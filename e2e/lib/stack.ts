@@ -175,11 +175,26 @@ export async function waitForUrl(url: string, timeoutMs: number, name: string) {
 
 export async function startBackend(secrets: Secrets) {
   log(`starting backend on ${API_URL}`);
+  const environment = backendEnv(secrets);
+  const args = ["-m", "uvicorn", "app.main:app", "--app-dir", BACKEND_DIR, "--host", "127.0.0.1", "--port", String(API_PORT)];
+  let executable = PYTHON;
+  if (process.platform === "win32") {
+    // A Windows venv's python.exe is a redirector, with a separate child
+    // interpreter and job lifetime. Launch the interpreter itself so the PID
+    // we record owns the API for its entire lifetime, including after up.ts exits.
+    const python = JSON.parse(execFileSync(PYTHON, ["-c",
+      "import json, sys, sysconfig; print(json.dumps({'executable': sys._base_executable, 'site': sysconfig.get_path('purelib')}))"],
+      { cwd: RUNTIME_DIR, env: environment, encoding: "utf8", windowsHide: true, timeout: 10_000 }));
+    executable = python.executable;
+    args.splice(0, 2, "-S", "-c",
+      "import runpy, site, sys; site.addsitedir(sys.argv.pop(1)); sys.argv[0] = 'uvicorn'; runpy.run_module('uvicorn', run_name='__main__')",
+      python.site);
+  }
   spawnLogged(
     "backend",
-    PYTHON,
-    ["-m", "uvicorn", "app.main:app", "--app-dir", BACKEND_DIR, "--host", "127.0.0.1", "--port", String(API_PORT)],
-    { cwd: RUNTIME_DIR, env: backendEnv(secrets) },
+    executable,
+    args,
+    { cwd: RUNTIME_DIR, env: environment },
   );
   await waitForUrl(`${API_URL}/health`, 60_000, "backend");
 }
