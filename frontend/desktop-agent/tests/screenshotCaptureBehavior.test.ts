@@ -151,3 +151,33 @@ test("a laptop on battery power still captures and uploads", async () => {
   await c.captureAndUploadScreenshot();
   assert.deepEqual(counts(), { captures: 1, uploads: 1 });
 });
+
+for (const status of ["idle", "active"]) {
+  test(`fifteen minutes without input blocks screenshots even with ${status} work status`, async () => {
+    const { c, counts } = screenshotContext({
+      trackingConfig: { screenshot_enabled: true, capture_during_idle: false, idle_threshold_minutes: 15 },
+      observedIdleSeconds: () => 15 * 60,
+    });
+    c.runtimeStatus.trackingStatus = status;
+    assert.equal(c.screenshotCaptureBlockReason(), "no_user_activity");
+    await c.captureAndUploadScreenshot();
+    assert.deepEqual(counts(), { captures: 0, uploads: 0 });
+  });
+}
+
+test("idle reached during screen acquisition discards the image", async () => {
+  let idleSeconds = 0;
+  const { c, counts } = screenshotContext({
+    trackingConfig: { screenshot_enabled: true, capture_during_idle: false, idle_threshold_minutes: 15 },
+    observedIdleSeconds: () => idleSeconds,
+    desktopCapturer: { getSources: async () => {
+      idleSeconds = 15 * 60;
+      return [{ name: "Screen", display_id: "1", thumbnail: {
+        isEmpty: () => false, getSize: () => ({ width: 20, height: 20 }),
+        toJPEG: () => Buffer.from("fake-jpeg"),
+      } }];
+    } },
+  });
+  await c.captureAndUploadScreenshot();
+  assert.equal(counts().uploads, 0);
+});

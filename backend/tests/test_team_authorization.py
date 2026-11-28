@@ -3042,10 +3042,11 @@ def test_daily_timesheet_uses_employee_local_date_for_sessions_and_screenshots(
     )
 
     monthly = client.get(
-        "/api/v1/timesheets/monthly?month_start=2026-07-01",
+        "/api/v1/timesheets/monthly?month_start=2026-07-29",
         headers=data["general_headers"],
     )
     assert monthly.status_code == 200
+    assert all("2026-07-26" <= row["date"] <= "2026-08-25" for row in monthly.json()["data"])
     assert any(
         row["employee_id"] == str(data["employee_a"].id)
         and row["date"] == "2026-07-29"
@@ -4235,7 +4236,7 @@ def test_payroll_cycle_settings_custom_range_and_xlsx_export_are_consistent(team
     updated = client.patch(
         "/api/v1/payroll/settings",
         headers=data["general_headers"],
-        json={"cycle_start_day": 27, "cycle_end_day": 26, "timezone": "Africa/Cairo"},
+        json={"cycle_start_day": 26, "cycle_end_day": 25, "timezone": "Africa/Cairo"},
     )
     forbidden = client.patch(
         "/api/v1/payroll/settings",
@@ -4256,8 +4257,8 @@ def test_payroll_cycle_settings_custom_range_and_xlsx_export_are_consistent(team
     assert defaults.json()["data"]["cycle_start_day"] == 26
     assert updated.status_code == 200
     assert updated.json()["data"] == {
-        "cycle_start_day": 27,
-        "cycle_end_day": 26,
+        "cycle_start_day": 26,
+        "cycle_end_day": 25,
         "timezone": "Africa/Cairo",
     }
     assert forbidden.status_code == 403
@@ -5753,3 +5754,115 @@ def test_audit_date_filter_uses_viewer_timezone(team_client):
     # In UTC the same event is on Sep 14 (demonstrating the timezone actually matters).
     assert total("date_from=2026-09-14&date_to=2026-09-14") == 1
     assert total("date_from=2026-09-15&date_to=2026-09-15") == 0
+
+
+@pytest.mark.parametrize("day,expected_start,expected_end", [
+    (date(2026, 11, 25), "2026-10-26", "2026-11-25"),
+    (date(2026, 11, 26), "2026-11-26", "2026-12-25"),
+])
+def test_employee_summary_uses_reporting_cycle(team_client, monkeypatch, day, expected_start, expected_end):
+    from app.api.v1 import employee_portal
+    client, data = team_client
+    monkeypatch.setattr(employee_portal, "local_today", lambda timezone: day)
+    token = create_employee_access_token(employee_id=data["employee_a"].id,
+        company_id=data["employee_a"].company_id)
+    response = client.get("/api/v1/employee-portal/summary",
+                          headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["month_start"] == expected_start
+    assert body["month_end"] == expected_end
+    assert "paid_rest_seconds" in body["month"]
+
+
+def test_employee_day_details_are_self_scoped_and_allow_empty_days(team_client):
+    client, data = team_client
+    token = create_employee_access_token(employee_id=data["employee_a"].id,
+        company_id=data["employee_a"].company_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    response = client.get(f"/api/v1/employee-portal/day?day=2026-01-02&employee_id={data['employee_b'].id}",
+                          headers=headers)
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["date"] == "2026-01-02"
+    assert body["timeline"]["date"] == "2026-01-02"
+    assert body["attendance"]["employee_id"] == str(data["employee_a"].id)
+    assert body["summary"]["active_seconds"] == 0
+    assert client.get("/api/v1/employee-portal/day?day=2099-01-01", headers=headers).status_code == 400
+    assert client.get("/api/v1/employee-portal/day?day=bad", headers=headers).status_code == 422
+    assert client.get("/api/v1/employee-portal/day?day=2026-01-02").status_code == 401
+
+
+def test_reporting_cycle_cannot_be_changed_in_settings(team_client):
+    client, data = team_client
+    response = client.patch("/api/v1/payroll/settings", headers=data["general_headers"],
+        json={"cycle_start_day": 27, "cycle_end_day": 26, "timezone": "Africa/Cairo"})
+    assert response.status_code == 422
+    stored = client.get("/api/v1/payroll/settings", headers=data["general_headers"]).json()["data"]
+    assert (stored["cycle_start_day"], stored["cycle_end_day"]) == (26, 25)
+
+
+def test_agent_month_uses_same_reporting_cycle_as_employee_portal(team_client, monkeypatch):
+    from app.api.v1 import agent
+    client, data = team_client
+    monkeypatch.setattr(agent, "local_today", lambda timezone: date(2026, 12, 26))
+    response = client.get("/api/v1/agent/summary", headers=data["device_headers"])
+    assert response.status_code == 200
+    bounds = response.json()["data"]["attendance_week"]
+    assert bounds["month_start"] == "2026-12-26"
+    assert bounds["month_end"] == "2027-01-25"
+
+
+def test_existing_custom_cycle_settings_are_normalized(team_client):
+    from app.models import CompanyPayrollSettings
+    client, data = team_client
+    with data["session_factory"]() as db:
+        db.add(CompanyPayrollSettings(company_id=data["employee_a"].company_id,
+            cycle_start_day=1, cycle_end_day=31, timezone="UTC"))
+        db.commit()
+    response = client.get("/api/v1/payroll/settings", headers=data["general_headers"])
+    assert response.status_code == 200
+    assert response.json()["data"] == {"cycle_start_day": 26, "cycle_end_day": 25, "timezone": "UTC"}
+    with data["session_factory"]() as db:
+        saved = db.scalar(select(CompanyPayrollSettings))
+        assert (saved.cycle_start_day, saved.cycle_end_day) == (26, 25)
+
+
+def test_employee_activity_counts_paid_break_once_in_day_details(team_client):
+    client, data = team_client
+    work_day = date(2026, 11, 24)
+    with data["session_factory"]() as db:
+        employee = db.get(Employee, data["employee_a"].id)
+        profile = get_or_create_work_profile(db, employee)
+        profile.shift_start = time(9)
+        profile.shift_end = time(11)
+        profile.working_days = [work_day.weekday()]
+        profile.weekly_off_days = []
+        profile.required_daily_minutes = 120
+        profile.break_rules = [{"name": "Paid rest", "minutes": 30, "paid": True,
+                                "start_time": "10:00", "end_time": "10:30"}]
+        session = db.get(WorkSession, data["session_a"].id)
+        session.started_at = datetime(2026, 11, 24, 9, tzinfo=UTC)
+        session.ended_at = datetime(2026, 11, 24, 11, tzinfo=UTC)
+        session.updated_at = session.ended_at
+        session.status = "ended"
+        session.active_seconds = 5400
+        session.idle_seconds = 1800
+        for kind, at in [("idle_started", datetime(2026, 11, 24, 10, tzinfo=UTC)),
+                         ("idle_ended", datetime(2026, 11, 24, 10, 30, tzinfo=UTC))]:
+            db.add(ActivityEvent(company_id=session.company_id, employee_id=session.employee_id,
+                device_id=session.device_id, session_id=session.id, event_type=kind,
+                event_timestamp=at, idempotency_key=str(uuid4())))
+        db.commit()
+    token = create_employee_access_token(employee_id=data["employee_a"].id,
+        company_id=data["employee_a"].company_id)
+    response = client.get("/api/v1/employee-portal/day?day=2026-11-24",
+        headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["summary"]["active_seconds"] == 5400
+    assert body["summary"]["paid_rest_seconds"] == 1800
+    assert body["summary"]["active_seconds"] + body["summary"]["paid_rest_seconds"] == 7200
+    assert body["attendance"]["total_payable_seconds"] == 7200
+    assert sum(item["duration_seconds"] for item in body["timeline"]["intervals"]
+               if item.get("paid_rest")) == 1800

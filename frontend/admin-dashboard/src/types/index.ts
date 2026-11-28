@@ -212,6 +212,8 @@ export interface WorkdayInterval {
   workCategory?: "extra" | "break_work" | null;
   /** Idle paid from the employee's saved break minutes. */
   savedBreakCover?: boolean;
+  breakPaid?: boolean;
+  paidRest?: boolean;
 }
 
 export interface WorkdayTimeline {

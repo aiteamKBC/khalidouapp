@@ -7,6 +7,7 @@ from app.models.admin_permission_override import AdminPermissionOverride
 from app.models.attendance_correction import AttendanceCorrection
 from app.models.company import Company
 from app.models.daily_attendance import DailyAttendance
+from app.models.deduction_policy import LatenessDeductionPolicy
 from app.models.device import Device
 from app.models.device_sign_in_attempt import DeviceSignInAttempt
 from app.models.device_token import DeviceToken
@@ -62,6 +63,7 @@ __all__ = [
     "CompanyPayrollSettings",
     "FinancialPolicyPeriod",
     "DailyAttendance",
+    "LatenessDeductionPolicy",
     "Device",
     "DeviceSignInAttempt",
     "DeviceToken",

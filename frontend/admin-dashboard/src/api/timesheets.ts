@@ -147,7 +147,7 @@ export async function listTimesheets(
     view === "weekly"
       ? startOfWeek(selectedDate)
       : view === "monthly"
-        ? startOfMonth(selectedDate)
+        ? selectedDate
         : selectedDate;
   const rows = await apiFetch<BackendTimesheet[]>(
     withQuery(path, {
@@ -182,13 +182,6 @@ function startOfWeek(value?: string): string | undefined {
   if (!parsed) return undefined;
   const mondayOffset = (parsed.getDay() + 6) % 7;
   parsed.setDate(parsed.getDate() - mondayOffset);
-  return localDateValue(parsed);
-}
-
-function startOfMonth(value?: string): string | undefined {
-  const parsed = parseDate(value);
-  if (!parsed) return undefined;
-  parsed.setDate(1);
   return localDateValue(parsed);
 }
 

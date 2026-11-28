@@ -16,6 +16,8 @@ export type PortalEmployee = {
 };
 
 export type PortalPeriod = {
+  paid_break_seconds?: number;
+  paid_rest_seconds?: number;
   active_seconds: number;
   tracked_active_seconds: number;
   idle_seconds: number;
@@ -33,7 +35,12 @@ export type PortalSummary = {
   today: PortalPeriod;
   week: PortalPeriod;
   month: PortalPeriod;
+  month_start?: string;
+  month_end?: string;
   days: Array<{
+    paid_break_seconds?: number;
+    paid_rest_seconds?: number;
+    approved_delayed_break_seconds?: number;
     date: string;
     active_seconds: number;
     idle_seconds: number;
@@ -211,6 +218,26 @@ export async function employeeSummary(token: string, signal?: AbortSignal): Prom
   >("/employee-portal/summary", { signal }, token);
   const { today_timeline, ...summary } = result;
   return { ...summary, todayTimeline: mapWorkdayTimeline(today_timeline) };
+}
+
+export type PortalDay = {
+  date: string;
+  summary: PortalPeriod;
+  timeline: WorkdayTimeline;
+  attendance: PortalSummary["daily_attendance"];
+};
+
+export async function employeeDay(
+  token: string,
+  day: string,
+  signal?: AbortSignal,
+): Promise<PortalDay> {
+  const result = await apiFetch<Omit<PortalDay, "timeline"> & { timeline: BackendWorkdayTimeline }>(
+    withQuery("/employee-portal/day", { day }),
+    { signal },
+    token,
+  );
+  return { ...result, timeline: mapWorkdayTimeline(result.timeline) };
 }
 
 export const employeeWorkProfile = (token: string, signal?: AbortSignal) =>

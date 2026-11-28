@@ -1,3 +1,4 @@
+import { reportingPeriod } from "@/lib/reporting-period";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -524,9 +525,7 @@ function selectedPeriodIncludesToday(view: "daily" | "weekly" | "monthly", selec
   if (!selected || !today) return false;
 
   if (view === "monthly") {
-    return (
-      selected.getFullYear() === today.getFullYear() && selected.getMonth() === today.getMonth()
-    );
+    return reportingPeriod(selectedDate).start === reportingPeriod(todayDateValue()).start;
   }
   if (view === "weekly") {
     return startOfLocalWeek(selected).getTime() === startOfLocalWeek(today).getTime();

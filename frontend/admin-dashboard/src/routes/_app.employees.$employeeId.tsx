@@ -1,3 +1,4 @@
+import { reportingPeriod, reportingMonth, reportingMonthBounds } from "@/lib/reporting-period";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -115,8 +116,8 @@ function EmployeeDetailPage() {
   const [timelineDay, setTimelineDay] = useState(() => {
     return toDateKey(new Date());
   });
-  const [attendanceMonth, setAttendanceMonth] = useState(() => toDateKey(new Date()).slice(0, 7));
-  const [payrollMonth, setPayrollMonth] = useState(() => toDateKey(new Date()).slice(0, 7));
+  const [attendanceMonth, setAttendanceMonth] = useState(() => reportingMonth());
+  const [payrollMonth, setPayrollMonth] = useState(() => reportingMonth());
   const [selectedAttendanceDay, setSelectedAttendanceDay] = useState<string | null>(null);
   const [screenshotDay, setScreenshotDay] = useState<string | null>(null);
   const [applicationHistoryDay, setApplicationHistoryDay] = useState(() => toDateKey(new Date()));
@@ -201,7 +202,15 @@ function EmployeeDetailPage() {
   });
   const ts = useQuery({
     queryKey: ["emp-ts", scope, employeeId, todayKey],
-    queryFn: ({ signal }) => listEmployeeTimesheets(employeeId, todayKey, todayKey, signal),
+    queryFn: ({ signal }) =>
+      listEmployeeTimesheets(
+        employeeId,
+        reportingPeriod(todayKey).start < toDateKey(startOfWeek(new Date()))
+          ? reportingPeriod(todayKey).start
+          : toDateKey(startOfWeek(new Date())),
+        todayKey,
+        signal,
+      ),
     enabled: activeTab === "profile" || activeTab === "timesheets",
     staleTime: 60_000,
     placeholderData: (previous) => previous,
@@ -325,13 +334,15 @@ function EmployeeDetailPage() {
     empShots.find((screenshot) => screenshot.id === previewScreenshotId) ?? null;
   const empTs = (ts.data ?? []).filter((timesheet) => timesheet.employeeId === e.id);
   const weekStart = startOfWeek(new Date());
-  const monthKey = todayKey.slice(0, 7);
+  const currentPeriod = reportingPeriod(todayKey);
   const todayTimesheet = empTs.find((timesheet) => timesheet.date === todayKey);
   const weekTimesheets = empTs.filter((timesheet) => {
     const date = dateKeyToDate(timesheet.date);
     return date >= weekStart;
   });
-  const monthTimesheets = empTs.filter((timesheet) => timesheet.date.startsWith(monthKey));
+  const monthTimesheets = empTs.filter(
+    (timesheet) => timesheet.date >= currentPeriod.start && timesheet.date <= currentPeriod.end,
+  );
   const timelineWorkedMinutes = Math.floor((timeline.data?.workedSeconds ?? 0) / 60);
   const timelineIdleMinutes = Math.floor((timeline.data?.idleSeconds ?? 0) / 60);
   const todaySummary = {
@@ -637,7 +648,7 @@ function EmployeeDetailPage() {
             <Card>
               <CardContent className="flex flex-wrap items-end justify-between gap-3 p-4">
                 <div className="space-y-1">
-                  <Label htmlFor="employee-attendance-month">Attendance month</Label>
+                  <Label htmlFor="employee-attendance-month">Attendance cycle ending month</Label>
                   <Input
                     id="employee-attendance-month"
                     type="month"
@@ -2010,11 +2021,7 @@ function CompactMetric({
 }
 
 function monthBounds(month: string) {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const start = `${year}-${String(monthNumber).padStart(2, "0")}-01`;
-  const lastDay = new Date(year, monthNumber, 0).getDate();
-  const end = `${year}-${String(monthNumber).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
-  return { start, end };
+  return reportingMonthBounds(month);
 }
 
 function formatSeconds(value: number) {

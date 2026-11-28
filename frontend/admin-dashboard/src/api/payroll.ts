@@ -36,6 +36,7 @@ export type PayrollEntry = {
   overtime_eligible: boolean;
   deduct_lateness: boolean;
   lateness_deduction_amount: number;
+  automatic_lateness_deduction_amount: number;
   lateness_note?: string | null;
   deduct_idle: boolean;
   idle_deduction_amount: number;

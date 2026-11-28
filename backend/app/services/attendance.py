@@ -730,6 +730,7 @@ def calculate_daily_attendance(
     # same-day break-bank credit. Under the old policy it is subtracted from work
     # and the whole break window is paid as break.
     worked_break_seconds = 0
+    worked_paid_break_seconds = 0
     for item, interval_start, interval_end in intervals:
         if item["type"] == "worked":
             # Work performed on an approved leave day is extra/overtime work.
@@ -746,12 +747,13 @@ def calculate_daily_attendance(
                 worked_in_shift = overlap_seconds(interval_start, interval_end, start_at, end_at)
                 interval_break_work = 0
                 for scheduled_break in schedule["breaks"]:
-                    interval_break_work += overlap_seconds(
-                        interval_start,
-                        interval_end,
-                        scheduled_break["start_at"],
-                        scheduled_break["end_at"],
+                    overlap = overlap_seconds(
+                        interval_start, interval_end,
+                        scheduled_break["start_at"], scheduled_break["end_at"],
                     )
+                    interval_break_work += overlap
+                    if scheduled_break["paid"]:
+                        worked_paid_break_seconds += overlap
                 worked_break_seconds += interval_break_work
                 if not policy_active:
                     # Old behavior: breaks are reported separately, so active
@@ -1309,6 +1311,7 @@ def calculate_daily_attendance(
             "financial_policy_active": bool(policy_active),
             "paid_late_allowance_seconds": paid_late_allowance,
             "worked_break_seconds": worked_break_seconds,
+            "worked_paid_break_seconds": worked_paid_break_seconds,
             "earned_break_credit_seconds": earned_break_credit,
             "approved_delayed_break_seconds": approved_delayed_break,
             "reserved_break_credit_seconds": reserved_break_credit,

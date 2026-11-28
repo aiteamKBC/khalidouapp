@@ -154,7 +154,8 @@ The current Khaliduo VPS uses the repository at
 machine, deploy a tested and pushed `main` commit with:
 
 ```powershell
-.\frontend\scripts\deploy-production.ps1
+.\scripts\test-khaliduo.ps1 -Suite all -Profile quick
+.\frontend\scripts\deploy-production.ps1 -QualityReport test-reports/<run>/summary.json
 ```
 
 For a desktop-only release, run the complete quality gate and pass its report:
@@ -167,8 +168,10 @@ For a desktop-only release, run the complete quality gate and pass its report:
 This mode retains the clean pushed-commit, quality-report, signature and artifact
 checks, then publishes the desktop files without redeploying the API/dashboard.
 
-The command intentionally prompts for SSH authentication and never stores the
-password. It verifies the pushed commit and signed desktop artifacts before it
+The command uses SSH key authentication by default. To enter the server password
+in your own PowerShell window, add `-InteractiveAuthentication`; the password is
+never stored. An alternate SSH key can be selected with `-IdentityFile <path>`.
+It verifies the pushed commit and signed desktop artifacts before it
 changes the server, then:
 
 - creates a PostgreSQL backup when `pg_dump` is available;
@@ -192,7 +195,7 @@ If the installer, blockmap, and `latest.yml` finished uploading but the final
 SSH publication step disconnected, resume only that atomic publication:
 
 ```powershell
-.\frontend\scripts\deploy-production.ps1 -ResumeDesktopPublish
+.\frontend\scripts\deploy-production.ps1 -ResumeDesktopPublish -QualityReport test-reports/<run>/summary.json
 ```
 
 Recovery mode revalidates the local signed installer, uses the existing

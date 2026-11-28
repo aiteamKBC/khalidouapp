@@ -1,4 +1,3 @@
-from calendar import monthrange
 from datetime import date, timedelta
 import logging
 from typing import Annotated
@@ -11,6 +10,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.services.reporting_periods import reporting_month_bounds
 from app.api.deps import DeviceAuthContext, get_current_device, get_current_employee
 from app.services.appearance import AppearanceUpdate, read_appearance, write_appearance
 from app.api.v1.employee_portal import (
@@ -425,8 +425,7 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
     device_timezone = context.device.timezone or (employee.timezone if employee else None) or "UTC"
     today = local_today(device_timezone)
     week_start = today - timedelta(days=today.weekday())
-    month_start = today.replace(day=1)
-    month_end = today.replace(day=monthrange(today.year, today.month)[1])
+    month_start, month_end = reporting_month_bounds(today)
 
     profile = get_or_create_work_profile(db, employee)
 

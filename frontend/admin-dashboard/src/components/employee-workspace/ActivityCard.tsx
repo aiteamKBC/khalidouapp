@@ -1,4 +1,6 @@
+import { activityData, activityDays } from "./activity-data";
 import { useId, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   CartesianGrid,
   Line,
@@ -8,7 +10,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { PortalSummary } from "@/api/employee-portal";
+import { employeeDay, type PortalSummary, type PortalWorkProfile } from "@/api/employee-portal";
+import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
+import { retryTransientRequest } from "@/api/client";
+import DayDetails from "./DayDetails";
+import BreakdownDrawer from "./BreakdownDrawer";
+import { mapSummaries } from "./adapters";
 import { countedSeconds, type SummaryKey, type TimeSummary } from "./model";
 import { fmtSeconds } from "./format";
 
@@ -17,7 +24,11 @@ export default function ActivityCard({
   summary,
   summaries,
   onBreakdown,
+  token,
+  profile,
 }: {
+  token: string;
+  profile?: PortalWorkProfile;
   summary: PortalSummary;
   summaries: TimeSummary[];
   onBreakdown: (key: SummaryKey) => void;
@@ -25,51 +36,57 @@ export default function ActivityCard({
   const [period, setPeriod] = useState<SummaryKey>("today");
   const [showWorked, setShowWorked] = useState(true);
   const [showIdle, setShowIdle] = useState(true);
+  const [selectedDay, setSelectedDay] = useState("");
+  const [dayBreakdownOpen, setDayBreakdownOpen] = useState(false);
   const chartId = useId();
-  const selected = summaries.find((item) => item.key === period)!;
-  const data = useMemo(() => {
-    if (period !== "today") {
-      const today = summary.todayTimeline.date;
-      const cursor = new Date(`${today}T12:00:00Z`);
-      if (period === "week")
-        cursor.setUTCDate(cursor.getUTCDate() - ((cursor.getUTCDay() + 6) % 7));
-      else cursor.setUTCDate(1);
-      const start = cursor.toISOString().slice(0, 10);
-      return summary.days
-        .filter((day) => day.date >= start && day.date <= today)
-        .sort((a, b) => a.date.localeCompare(b.date))
-        .map((day) => ({
-          label: day.date.slice(5),
-          worked: day.active_seconds / 3600,
-          idle: day.idle_seconds / 3600,
-        }));
+  const today = summary.todayTimeline.date;
+  const day = selectedDay || today;
+  const historical = day !== today;
+  const dayQuery = useQuery({
+    queryKey: ["employee-portal", jwtSubjectScopeKey(token), "day", day],
+    queryFn: ({ signal }) => employeeDay(token, day, signal),
+    enabled: period === "today" && historical,
+    retry: retryTransientRequest,
+    staleTime: 60_000,
+  });
+  const daySummary = useMemo(
+    () =>
+      historical && dayQuery.data
+        ? {
+            ...summary,
+            today: dayQuery.data.summary,
+            todayTimeline: dayQuery.data.timeline,
+            daily_attendance: dayQuery.data.attendance,
+          }
+        : summary,
+    [historical, dayQuery.data, summary],
+  );
+  const dayScope = useMemo(() => {
+    const scope = mapSummaries(daySummary, profile)[0];
+    return historical ? { ...scope, label: `Day · ${day}` } : scope;
+  }, [daySummary, profile, historical, day]);
+  const selected = period === "today" ? dayScope : summaries.find((item) => item.key === period)!;
+  const ready = period !== "today" || !historical || Boolean(dayQuery.data);
+  const data = useMemo(
+    () => activityData(period === "today" ? daySummary : summary, period),
+    [summary, daySummary, period],
+  );
+  const days = useMemo(
+    () => (period === "today" ? [] : activityDays(summary, period)),
+    [summary, period],
+  );
+  const selectDay = (value: string) => {
+    if (value && value <= today) {
+      setSelectedDay(value);
+      setPeriod("today");
+      setDayBreakdownOpen(false);
     }
-    const intervals = summary.todayTimeline.intervals.filter(
-      (item) => item.type === "worked" || item.type === "idle",
-    );
-    const buckets = new Map<number, { label: string; worked: number; idle: number }>();
-    for (const item of intervals) {
-      const start = Date.parse(item.startedAt);
-      const end = start + item.durationSeconds * 1000;
-      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
-      for (let hour = Math.floor(start / 3_600_000) * 3_600_000; hour < end; hour += 3_600_000) {
-        const bucket = buckets.get(hour) ?? {
-          label: new Date(hour).toLocaleTimeString([], {
-            timeZone: summary.todayTimeline.timezone,
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          }),
-          worked: 0,
-          idle: 0,
-        };
-        bucket[item.type === "worked" ? "worked" : "idle"] +=
-          Math.max(0, Math.min(end, hour + 3_600_000) - Math.max(start, hour)) / 3_600_000;
-        buckets.set(hour, bucket);
-      }
-    }
-    return [...buckets.entries()].sort(([a], [b]) => a - b).map(([, value]) => value);
-  }, [period, summary]);
+  };
+  const moveDay = (offset: number) => {
+    const next = new Date(`${day}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + offset);
+    selectDay(next.toISOString().slice(0, 10));
+  };
   return (
     <section className="k-card ew-activity" aria-labelledby={`${chartId}-title`}>
       <header className="ew-activity-header">
@@ -90,112 +107,232 @@ export default function ActivityCard({
           ))}
         </div>
       </header>
-      <div className="ew-activity-totals">
-        <div>
-          <span>Counted time</span>
-          <strong>{fmtSeconds(countedSeconds(selected.breakdown))}</strong>
-        </div>
-        <div>
-          <span>Idle</span>
-          <strong>{fmtSeconds(selected.breakdown.idleSeconds)}</strong>
-        </div>
-        <div>
-          <span>Manual approved</span>
-          <strong>{fmtSeconds(selected.breakdown.manualApprovedSeconds)}</strong>
-        </div>
-        <button type="button" onClick={() => onBreakdown(period)}>
-          View breakdown →
+      <div className="ew-activity-day-filter">
+        <label htmlFor={`${chartId}-day`}>Choose a day</label>
+        <button type="button" aria-label="Previous activity day" onClick={() => moveDay(-1)}>
+          ←
         </button>
-      </div>
-      <div className="ew-activity-legend" role="group" aria-label="Chart series">
+        <input
+          id={`${chartId}-day`}
+          type="date"
+          value={day}
+          max={today}
+          onChange={(event) => selectDay(event.target.value)}
+        />
         <button
           type="button"
-          aria-pressed={showWorked}
-          onClick={() => setShowWorked((value) => !value)}
+          aria-label="Next activity day"
+          disabled={day >= today}
+          onClick={() => moveDay(1)}
         >
-          <i className="ew-legend-worked" />
-          {period === "today" ? "Tracked activity" : "Counted time"}
+          →
         </button>
         <button
           type="button"
-          aria-pressed={showIdle}
-          onClick={() => setShowIdle((value) => !value)}
+          onClick={() => {
+            setSelectedDay("");
+            setPeriod("today");
+          }}
         >
-          <i className="ew-legend-idle" />
-          Idle
+          Today
         </button>
-        <span>Hours · {selected.range}</span>
       </div>
-      <div
-        className="ew-activity-chart"
-        role="img"
-        aria-label={`${period === "today" ? "Hourly tracked" : "Daily counted"} time and idle time in hours`}
-      >
-        {data.length ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart
-              data={data}
-              margin={{ top: 12, right: 18, bottom: 0, left: -18 }}
-              accessibilityLayer
+      {!ready ? (
+        <div className="ew-activity-chart" role={dayQuery.isError ? "alert" : "status"}>
+          {dayQuery.isError ? (
+            <>
+              Could not load this day.{" "}
+              <button type="button" onClick={() => void dayQuery.refetch()}>
+                Retry
+              </button>
+            </>
+          ) : (
+            "Loading selected day…"
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="ew-activity-totals">
+            <div>
+              <span>Counted time</span>
+              <strong>{fmtSeconds(countedSeconds(selected.breakdown))}</strong>
+            </div>
+            <div>
+              <span>Idle</span>
+              <strong>{fmtSeconds(selected.breakdown.idleSeconds)}</strong>
+            </div>
+            <div>
+              <span>Paid breaks</span>
+              <strong>{fmtSeconds(selected.breakdown.paidBreakSeconds ?? 0)}</strong>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                period === "today" && historical ? setDayBreakdownOpen(true) : onBreakdown(period)
+              }
             >
-              <CartesianGrid stroke="var(--k-line)" strokeDasharray="3 6" vertical={false} />
-              <XAxis
-                dataKey="label"
-                tick={{ fill: "var(--k-muted)", fontSize: 10 }}
-                axisLine={false}
-                tickLine={false}
-                minTickGap={25}
-              />
-              <YAxis
-                tick={{ fill: "var(--k-muted)", fontSize: 10 }}
-                axisLine={false}
-                tickLine={false}
-                domain={[0, "auto"]}
-              />
-              <Tooltip
-                formatter={(value, name) => [fmtSeconds(Number(value) * 3600), name]}
-                contentStyle={{
-                  background: "var(--k-card)",
-                  borderColor: "var(--k-line)",
-                  borderRadius: 10,
-                  color: "var(--k-ink)",
-                  fontSize: 12,
-                }}
-              />
-              <Line
-                hide={!showWorked}
-                type="monotone"
-                dataKey="worked"
-                name={period === "today" ? "Tracked activity" : "Counted time"}
-                stroke="var(--k-pink)"
-                strokeWidth={3}
-                dot={{ r: 3, fill: "var(--k-card)", strokeWidth: 2 }}
-                activeDot={{ r: 5 }}
-                isAnimationActive={false}
-              />
-              <Line
-                hide={!showIdle}
-                type="monotone"
-                dataKey="idle"
-                name="Idle"
-                stroke="var(--k-amber)"
-                strokeWidth={2}
-                strokeDasharray="5 5"
-                dot={{ r: 2 }}
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        ) : (
-          <p className="ew-hub-empty">No recorded activity for this period yet.</p>
-        )}
-      </div>
+              View breakdown →
+            </button>
+          </div>
+          <div className="ew-activity-legend" role="group" aria-label="Chart series">
+            <button
+              type="button"
+              aria-pressed={showWorked}
+              onClick={() => setShowWorked((value) => !value)}
+            >
+              <i className="ew-legend-worked" />
+              {period === "today" ? "Work + paid breaks" : "Counted time"}
+            </button>
+            <button
+              type="button"
+              aria-pressed={showIdle}
+              onClick={() => setShowIdle((value) => !value)}
+            >
+              <i className="ew-legend-idle" />
+              Idle
+            </button>
+            <span>
+              <i style={{ background: "var(--k-teal, #14b8a6)" }} />
+              Paid breaks (included)
+            </span>
+            <span>Hours · {selected.range}</span>
+          </div>
+          <div
+            className="ew-activity-chart"
+            role="img"
+            aria-label={`${period === "today" ? "Hourly tracked" : "Daily counted"} time and idle time in hours`}
+          >
+            {data.length ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={data}
+                  margin={{ top: 12, right: 18, bottom: 0, left: -18 }}
+                  accessibilityLayer
+                >
+                  <CartesianGrid stroke="var(--k-line)" strokeDasharray="3 6" vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: "var(--k-muted)", fontSize: 10 }}
+                    axisLine={false}
+                    tickLine={false}
+                    minTickGap={25}
+                  />
+                  <YAxis
+                    tick={{ fill: "var(--k-muted)", fontSize: 10 }}
+                    axisLine={false}
+                    tickLine={false}
+                    domain={[0, "auto"]}
+                  />
+                  <Tooltip
+                    formatter={(value, name) => [fmtSeconds(Number(value) * 3600), name]}
+                    contentStyle={{
+                      background: "var(--k-card)",
+                      borderColor: "var(--k-line)",
+                      borderRadius: 10,
+                      color: "var(--k-ink)",
+                      fontSize: 12,
+                    }}
+                  />
+                  <Line
+                    hide={!showWorked}
+                    type="monotone"
+                    dataKey="worked"
+                    name={period === "today" ? "Work + paid breaks" : "Counted time"}
+                    stroke="var(--k-pink)"
+                    strokeWidth={3}
+                    dot={{ r: 3, fill: "var(--k-card)", strokeWidth: 2 }}
+                    activeDot={{ r: 5 }}
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="paidBreak"
+                    name="Paid breaks (included)"
+                    stroke="var(--k-teal, #14b8a6)"
+                    strokeWidth={2}
+                    dot={{ r: 2 }}
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    hide={!showIdle}
+                    type="monotone"
+                    dataKey="idle"
+                    name="Idle"
+                    stroke="var(--k-amber)"
+                    strokeWidth={2}
+                    strokeDasharray="5 5"
+                    dot={{ r: 2 }}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <p className="ew-hub-empty">No recorded activity for this period yet.</p>
+            )}
+          </div>
+          {period === "today" ? (
+            <DayDetails
+              key={day}
+              token={token}
+              summary={summary}
+              profile={profile}
+              day={day}
+              showFilter={false}
+              expanded
+            />
+          ) : (
+            <div className="ew-activity-days">
+              <table aria-label="Activity by day">
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th>Counted time</th>
+                    <th>Paid breaks (included)</th>
+                    <th>Idle</th>
+                    <th>Manual approved</th>
+                    <th>Screenshots</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {days.map((item) => (
+                    <tr key={item.date}>
+                      <th scope="row">{item.date}</th>
+                      <td>{fmtSeconds(item.counted)}</td>
+                      <td>{fmtSeconds(item.paidBreak)}</td>
+                      <td>{fmtSeconds(item.idle)}</td>
+                      <td>{fmtSeconds(item.manual)}</td>
+                      <td>{item.screenshots}</td>
+                      <td>
+                        <button
+                          type="button"
+                          aria-label={`View details for ${item.date}`}
+                          onClick={() => selectDay(item.date)}
+                        >
+                          View day →
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
       <footer>
         {period === "today"
-          ? "Hourly chart shows tracked activity and idle time. Approved manual time is included in the total above."
-          : "Daily chart shows available records from the current month. Counted time includes approved manual time."}{" "}
+          ? "Hourly activity includes paid breaks. Approved manual time is included in the total above."
+          : "Daily chart follows the selected reporting period. Counted time includes paid breaks and approved manual time."}{" "}
         Pending requests are excluded.
       </footer>
+      <BreakdownDrawer
+        open={dayBreakdownOpen}
+        summary={dayScope}
+        scopes={[dayScope]}
+        onClose={() => setDayBreakdownOpen(false)}
+        onSelectScope={() => {}}
+      />
     </section>
   );
 }

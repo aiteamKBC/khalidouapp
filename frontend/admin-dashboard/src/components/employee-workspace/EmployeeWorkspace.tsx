@@ -1,3 +1,5 @@
+import DayDetails from "./DayDetails";
+import DeductionReport from "@/components/deductions/DeductionReport";
 import SelectMenu from "../tracker-ui/SelectMenu";
 import EmployeeTracker from "./EmployeeTracker";
 import MotionPage from "@/components/motion/MotionPage";
@@ -34,7 +36,6 @@ import {
 import { ApiClientError, retryTransientRequest } from "@/api/client";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import { useNotePrompt } from "@/components/note-prompt-dialog";
-import { WorkdayTimeline } from "@/components/workday-timeline";
 import Header from "./Header";
 import Tabs, { type TabKey } from "./Tabs";
 import TimeSummaryCards from "./TimeSummaryCards";
@@ -450,6 +451,7 @@ export default function EmployeeWorkspace({
           onRequestTime={() => setDrawer("manual")}
           panels={{
             screenshots: <ScreenshotsPanel token={token} />,
+            deductions: <DeductionReport token={token} />,
             tasks: (
               <section className="k-card p-3.5">
                 <div className="flex items-center justify-between">
@@ -467,10 +469,7 @@ export default function EmployeeWorkspace({
             ),
             attendance: (
               <>
-                <AttendancePanel attendance={attendance} activity={todayActivity} />
-                <section className="k-card mt-3 p-3.5">
-                  <WorkdayTimeline timeline={summaryQuery.data.todayTimeline} />
-                </section>
+                <DayDetails token={token} summary={summaryQuery.data} profile={workProfile.data} />
               </>
             ),
             insights: (
@@ -619,6 +618,7 @@ export default function EmployeeWorkspace({
               />
             </div>
 
+            {tab === "deductions" && <div role="tabpanel" id="panel-deductions" aria-labelledby="tab-deductions"><DeductionReport token={token} /></div>}
             {tab === "overview" ? (
               <div
                 role="tabpanel"
@@ -626,6 +626,7 @@ export default function EmployeeWorkspace({
                 aria-labelledby="tab-overview"
                 className="k-enter mt-3"
               >
+                <DayDetails token={token} summary={summaryQuery.data} profile={workProfile.data} />
                 <OverviewHub
                   token={token}
                   day={summaryQuery.data.todayTimeline.date}
@@ -636,6 +637,8 @@ export default function EmployeeWorkspace({
                   onOpenRequest={openRequest}
                 />
                 <ActivityCard
+                  token={token}
+                  profile={workProfile.data}
                   summary={summaryQuery.data}
                   summaries={summaries}
                   onBreakdown={(key) => {
@@ -863,6 +866,7 @@ export default function EmployeeWorkspace({
                 aria-labelledby="tab-attendance"
                 className="k-enter mt-3"
               >
+                <DayDetails token={token} summary={summaryQuery.data} profile={workProfile.data} />
                 <TimeSummaryCards
                   summaries={summaries}
                   onBreakdown={(key) => {
@@ -875,12 +879,6 @@ export default function EmployeeWorkspace({
                     <AttendancePanel attendance={attendance} activity={todayActivity} />
                   </div>
                   <div className="space-y-3 lg:col-span-7">
-                    <section className="k-card p-3.5">
-                      <h2 className="mb-3 font-ew-heading text-sm font-semibold text-ew-plum">
-                        Today’s workday timeline
-                      </h2>
-                      <WorkdayTimeline timeline={summaryQuery.data.todayTimeline} />
-                    </section>
                     <section className="k-card px-3.5 py-3">
                       <h2 className="font-ew-heading text-[13.5px] font-semibold text-ew-plum">
                         How time is counted
@@ -891,8 +889,8 @@ export default function EmployeeWorkspace({
                             className="mt-1 h-1 w-1 flex-none rounded-full bg-ew-pink"
                             aria-hidden="true"
                           />
-                          Worked time and approved manual time are counted. Idle, pending and
-                          rejected minutes never enter the total.
+                          Worked time, paid breaks and approved manual time are counted. Idle,
+                          pending and rejected minutes never enter the total.
                         </li>
                         <li className="flex gap-2">
                           <span

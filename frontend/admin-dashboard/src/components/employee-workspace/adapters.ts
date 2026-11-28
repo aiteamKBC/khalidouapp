@@ -1,3 +1,4 @@
+import { reportingPeriod } from "../../lib/reporting-period.ts";
 import type {
   PortalEmployee,
   PortalPeriod,
@@ -107,24 +108,20 @@ export function mapSummaries(
   profile?: PortalWorkProfile,
   now = new Date(),
 ): TimeSummary[] {
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const localDay = new Date(`${summary.todayTimeline.date}T12:00:00`);
+  const monday = new Date(localDay);
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   const sunday = new Date(monday);
   sunday.setDate(sunday.getDate() + 6);
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const bounds = reportingPeriod(summary.todayTimeline.date);
+  const monthStart = new Date(`${summary.month_start ?? bounds.start}T12:00:00`);
+  const monthEnd = new Date(`${summary.month_end ?? bounds.end}T12:00:00`);
   const format = (date: Date) =>
     date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   const specs: Array<[SummaryKey, string, string, Date, Date]> = [
-    ["today", "Today", format(now), now, now],
+    ["today", "Today", format(localDay), localDay, localDay],
     ["week", "This week", `${format(monday)} – ${format(sunday)}`, monday, sunday],
-    [
-      "month",
-      "This month",
-      now.toLocaleDateString("en-GB", { month: "long", year: "numeric" }),
-      monthStart,
-      monthEnd,
-    ],
+    ["month", "This month", `${format(monthStart)} – ${format(monthEnd)}`, monthStart, monthEnd],
   ];
   return specs.map(([key, label, range, start, end]) => {
     const period: PortalPeriod = summary[key];
@@ -135,6 +132,7 @@ export function mapSummaries(
       range,
       breakdown: {
         workedSeconds: period.tracked_active_seconds,
+        paidBreakSeconds: period.paid_rest_seconds ?? period.paid_break_seconds ?? 0,
         idleSeconds: period.idle_seconds,
         manualApprovedSeconds: period.manual_approved_seconds,
         manualPendingSeconds: period.manual_pending_seconds,
@@ -161,12 +159,25 @@ export function mapAttendance(summary: PortalSummary, profile?: PortalWorkProfil
   const day = summary.daily_attendance;
   const running = day.is_running ?? summary.todayTimeline.isRunning;
   const first = day.actual_first_activity_at ?? summary.todayTimeline.firstStartedAt ?? null;
+  const timezone = day.timezone ?? summary.todayTimeline.timezone;
+  const shiftTime = (value: string | null | undefined, fallback?: string | null) =>
+    value
+      ? new Date(value).toLocaleTimeString("en-GB", {
+          timeZone: timezone,
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        })
+      : fallback?.slice(0, 5);
+  const shiftStart = shiftTime(day.scheduled_start_at, profile?.shift_start);
+  const shiftEnd = shiftTime(day.scheduled_end_at, profile?.shift_end);
   return {
-    shiftStart: profile?.shift_start?.slice(0, 5) ?? "—",
-    shiftEnd: profile?.shift_end?.slice(0, 5) ?? "—",
+    timezone,
+    shiftStart: shiftStart ?? "—",
+    shiftEnd: shiftEnd ?? "—",
     shiftLabel:
-      profile?.shift_start && profile.shift_end
-        ? `Scheduled shift · ${profile.shift_start.slice(0, 5)} – ${profile.shift_end.slice(0, 5)}`
+      shiftStart && shiftEnd
+        ? `Scheduled shift · ${shiftStart} – ${shiftEnd}`
         : "No shift configured",
     status: running ? "active" : first ? "ended" : "not-started",
     firstActivity: first,
@@ -194,11 +205,13 @@ export function mapActivity(summary: PortalSummary): ActivityEntry[] {
     task: item.taskName ?? item.projectName ?? item.type,
     seconds: item.durationSeconds,
     kind:
-      item.type === "worked" || item.type === "manual"
-        ? "Worked"
-        : item.type === "idle"
-          ? "Idle"
-          : "Paused",
+      item.paidRest || item.savedBreakCover
+        ? "Paid break"
+        : item.type === "worked" || item.type === "manual"
+          ? "Worked"
+          : item.type === "idle"
+            ? "Idle"
+            : "Paused",
   }));
 }
 

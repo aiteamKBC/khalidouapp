@@ -135,6 +135,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Manage",
     items: [
       { to: "/payroll", label: "Payroll", icon: Banknote, permission: permissions.payrollView },
+      { to: "/deductions", label: "Deductions", icon: ScrollText, permission: permissions.payrollView, superAdminOrHr: true },
       {
         to: "/devices",
         label: "Devices",

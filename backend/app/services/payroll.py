@@ -32,6 +32,7 @@ from app.services.attendance import (
     calculate_daily_attendance,
     calculate_daily_attendance_bulk,
 )
+from app.services.deductions import attendance_deductions, company_policies
 from app.services.employee_archive import cap_to_employment_end
 from app.services.work_profiles import (
     DEFAULT_WORKING_DAYS,
@@ -112,6 +113,9 @@ def get_or_create_payroll_settings(db: Session, company_id: UUID) -> CompanyPayr
         )
         db.add(settings)
         db.flush()
+    # All reporting surfaces share the fixed company month.
+    settings.cycle_start_day = 26
+    settings.cycle_end_day = 25
     return settings
 
 
@@ -318,6 +322,7 @@ def calculate_employee_metrics(
     stored_attendance: dict[date, DailyAttendance] | None = None,
     meeting_dates: set[date] | None = None,
     collect_stale_days: set[date] | None = None,
+    deduction_policies: list | None = None,
 ) -> dict:
     """Compute one employee's payroll metrics for ``first``..``last``.
 
@@ -661,6 +666,10 @@ def calculate_employee_metrics(
             configured,
             configured * Decimal(employed_days) / Decimal(STANDARD_MONTH_DAYS),
         )
+    automatic_deductions = attendance_deductions(
+        employee, profile, attendance_rows,
+        company_policies(db, company_id) if deduction_policies is None else deduction_policies,
+    )
     needs_review = any(
         (
             late_minutes,
@@ -672,6 +681,10 @@ def calculate_employee_metrics(
         )
     )
     return {
+        "automatic_lateness_deductions": automatic_deductions,
+        "automatic_lateness_deduction_amount": float(sum(
+            (Decimal(str(r["amount"])) for r in automatic_deductions), Decimal(0)
+        )),
         "salary_type": profile.salary_type,
         "currency": profile.salary_currency or "EGP",
         "salary_amount": money(configured),
@@ -751,6 +764,7 @@ def recalculate_entry(entry: PayrollEntry) -> None:
         )
         + decimal(entry.additional_deduction_amount)
         + adjustment_deductions
+        + decimal((entry.calculation_snapshot or {}).get("automatic_lateness_deduction_amount", 0))
     )
     entry.total_bonuses = money(decimal(entry.bonus_amount) + adjustment_bonuses)
     entry.final_salary = money(
@@ -787,7 +801,7 @@ def refresh_run_entries(db: Session, run: PayrollRun) -> list[PayrollEntry]:
     first, last = (
         (run.period_start, run.period_end)
         if run.period_start is not None and run.period_end is not None
-        else month_bounds(run.month)
+        else payroll_period_bounds(run.month)
     )
     employees = db.scalars(
         select(Employee)
@@ -942,6 +956,8 @@ def refresh_run_entries(db: Session, run: PayrollRun) -> list[PayrollEntry]:
         for (warmed_employee_id, warmed_date), (warmed_row, _) in warmed.items():
             stored_attendance_by_employee[warmed_employee_id][warmed_date] = warmed_row
 
+    deduction_policies = company_policies(db, run.company_id)
+
     def employee_metrics(employee: Employee, collect_stale_days: set[date] | None = None):
         return calculate_employee_metrics(
             db,
@@ -959,6 +975,7 @@ def refresh_run_entries(db: Session, run: PayrollRun) -> list[PayrollEntry]:
             stored_attendance=stored_attendance_by_employee[employee.id],
             meeting_dates=meeting_dates_by_employee.get(employee.id, set()),
             collect_stale_days=collect_stale_days,
+            deduction_policies=deduction_policies,
         )
 
     # Rebuild every other stale attendance day in one batched pass as well. A
@@ -1088,6 +1105,7 @@ def serialize_entry(entry: PayrollEntry, *, include_details: bool = False) -> di
         "rejected_overtime_seconds": entry.rejected_overtime_seconds,
         "overtime_eligible": entry.overtime_eligible,
         "deduct_lateness": entry.deduct_lateness,
+        "automatic_lateness_deduction_amount": float((entry.calculation_snapshot or {}).get("automatic_lateness_deduction_amount", 0)),
         "lateness_deduction_amount": float(entry.lateness_deduction_amount),
         "lateness_note": entry.lateness_note,
         "deduct_idle": entry.deduct_idle,

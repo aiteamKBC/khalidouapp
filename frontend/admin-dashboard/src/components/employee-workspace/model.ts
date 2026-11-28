@@ -44,6 +44,7 @@ export type Task = {
 };
 
 export type Breakdown = {
+  paidBreakSeconds?: number;
   workedSeconds: number;
   idleSeconds: number;
   manualApprovedSeconds: number;
@@ -68,6 +69,7 @@ export type TimeSummary = {
 };
 
 export type Attendance = {
+  timezone?: string;
   signOut: string | null;
   shiftStart: string;
   shiftEnd: string;
@@ -87,7 +89,7 @@ export type ActivityEntry = {
   from: string;
   to: string;
   task: string;
-  kind: "Worked" | "Paused" | "Idle";
+  kind: "Worked" | "Paused" | "Idle" | "Paid break";
   seconds: number;
 };
 
@@ -129,5 +131,7 @@ export type Notification = {
 };
 
 export function countedSeconds(breakdown: Breakdown): number {
-  return breakdown.workedSeconds + breakdown.manualApprovedSeconds;
+  return (
+    breakdown.workedSeconds + breakdown.manualApprovedSeconds + (breakdown.paidBreakSeconds ?? 0)
+  );
 }

@@ -17,7 +17,8 @@ import {
   formatSessionStatus,
 } from "@/lib/format";
 
-type DisplayIntervalType = WorkdayIntervalType | "break_work" | "extra" | "leave" | "saved_break";
+type DisplayIntervalType =
+  WorkdayIntervalType | "break_work" | "extra" | "leave" | "saved_break" | "paid_break";
 
 const intervalStyles: Record<
   DisplayIntervalType,
@@ -49,6 +50,12 @@ const intervalStyles: Record<
   },
   saved_break: {
     label: "Saved break used",
+    bar: "bg-teal-500",
+    badge: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
+    icon: Coffee,
+  },
+  paid_break: {
+    label: "Paid break",
     bar: "bg-teal-500",
     badge: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
     icon: Coffee,
@@ -96,10 +103,12 @@ function resolveDisplayType(
   workCategory: "extra" | "break_work" | null | undefined,
   approvedLeave: boolean,
   savedBreakCover?: boolean,
+  paidRest?: boolean,
 ): DisplayIntervalType {
   if (approvedLeave) {
     return intervalType === "worked" ? "extra" : "leave";
   }
+  if (paidRest) return "paid_break";
   if (intervalType === "idle" && savedBreakCover) {
     return "saved_break";
   }
@@ -250,6 +259,7 @@ export function WorkdayActivityBar({
             interval.workCategory,
             timeline.approvedLeave,
             interval.savedBreakCover,
+            interval.paidRest,
           );
           const style = intervalStyles[displayType];
           const Icon = style.icon;
@@ -382,6 +392,7 @@ export function WorkdayTimeline({
             interval.workCategory,
             timeline.approvedLeave,
             interval.savedBreakCover,
+            interval.paidRest,
           );
           const style = intervalStyles[displayType];
           const Icon = style.icon;

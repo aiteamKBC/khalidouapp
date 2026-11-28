@@ -1,3 +1,4 @@
+import { reportingMonth, reportingMonthBounds } from "@/lib/reporting-period";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -114,12 +115,7 @@ export const Route = createFileRoute("/_app/payroll")({
   component: PayrollPage,
 });
 
-const currentMonth = new Date().toISOString().slice(0, 7);
-
-function lastDayOfMonth(month: string) {
-  const [year, monthNumber] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
-}
+const currentMonth = reportingMonth();
 
 function PayrollPage() {
   const search = Route.useSearch();
@@ -211,8 +207,10 @@ function PayrollPage() {
   const sheetUnavailable = sheet.isError && !sheet.data;
   const hasActiveEntryFilters =
     employeeId !== "all" || team !== "all" || status !== "all" || signal !== "all";
-  const periodStart = sheet.data?.run.period_start ?? filters.start_date ?? `${month}-01`;
-  const periodEnd = sheet.data?.run.period_end ?? filters.end_date ?? lastDayOfMonth(month);
+  const periodStart =
+    sheet.data?.run.period_start ?? filters.start_date ?? reportingMonthBounds(month).start;
+  const periodEnd =
+    sheet.data?.run.period_end ?? filters.end_date ?? reportingMonthBounds(month).end;
   const attendanceEntry = (sheet.data?.entries ?? []).find(
     (entry) => entry.employee_id === attendanceEmployeeId,
   );
@@ -1135,7 +1133,7 @@ function PayrollReviewSheet({
             </div>
             <Section
               title="Attendance evidence"
-              description="Raw attendance stays visible; nothing is deducted automatically."
+              description={`Lateness rules are applied automatically (${privateMoney(showAmounts, entry.automatic_lateness_deduction_amount ?? 0, entry.currency)}). Manual deductions below are additional.`}
             >
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <MiniMetric label="Expected" value={shortTime(entry.expected_seconds)} />
@@ -2179,31 +2177,17 @@ function PayrollCycleDialog({
         <DialogHeader>
           <DialogTitle>Payroll cycle settings</DialogTitle>
           <DialogDescription>
-            Default is day 26 to day 25. Salary conversion always uses a fixed 30-day month. A
-            31-day calendar period does not add another paid day. Custom ranges remain available in
-            the payroll filters.
+            The reporting month is fixed from day 26 to day 25. Salary conversion always uses a
+            fixed 30-day month. A 31-day calendar period does not add another paid day. Custom
+            ranges remain available in the payroll filters.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Cycle starts on day">
-            <Input
-              type="number"
-              min="1"
-              max="31"
-              value={form.cycle_start_day}
-              onChange={(event) =>
-                setForm({ ...form, cycle_start_day: Number(event.target.value) })
-              }
-            />
+            <Input type="number" min="1" max="31" value={26} readOnly />
           </Field>
           <Field label="Cycle ends on day">
-            <Input
-              type="number"
-              min="1"
-              max="31"
-              value={form.cycle_end_day}
-              onChange={(event) => setForm({ ...form, cycle_end_day: Number(event.target.value) })}
-            />
+            <Input type="number" min="1" max="31" value={25} readOnly />
           </Field>
           <div className="sm:col-span-2">
             <Field label="Company timezone">
@@ -2215,7 +2199,7 @@ function PayrollCycleDialog({
             </Field>
           </div>
           <div className="rounded-xl border bg-muted/20 p-3 text-sm sm:col-span-2">
-            Default example: day {form.cycle_start_day} of the previous month → day{" "}
+            Reporting period: day {form.cycle_start_day} of the previous month → day{" "}
             {form.cycle_end_day} of the selected ending month.
           </div>
         </div>

@@ -145,8 +145,8 @@ class ScheduleOverrideCreate(BaseModel):
 
 
 class PayrollSettingsUpdate(BaseModel):
-    cycle_start_day: int = Field(ge=1, le=31)
-    cycle_end_day: int = Field(ge=1, le=31)
+    cycle_start_day: Literal[26] = 26
+    cycle_end_day: Literal[25] = 25
     timezone: str = Field(min_length=1, max_length=80)
 
     @model_validator(mode="after")
@@ -553,7 +553,7 @@ def update_payroll_entry(
         first, last = (
             (run.period_start, run.period_end)
             if run.period_start is not None and run.period_end is not None
-            else month_bounds(run.month)
+            else payroll_period_bounds(run.month)
         )
         overtime_rows = db.scalars(
             select(OvertimeRecord).where(

@@ -1,3 +1,4 @@
+import { reportingPeriod } from "@/lib/reporting-period";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -126,7 +127,7 @@ function ScreenshotsPage() {
   const [date, setDate] = useState(search.day ?? todayIsoDate());
   const [rangeMode, setRangeMode] = useState(initialRangeMode);
   const [rangeStart, setRangeStart] = useState(
-    search.startDate ?? `${todayIsoDate().slice(0, 7)}-01`,
+    search.startDate ?? reportingPeriod(todayIsoDate()).start,
   );
   const [rangeEnd, setRangeEnd] = useState(search.endDate ?? todayIsoDate());
   const [workCategory, setWorkCategory] = useState("all");
@@ -411,7 +412,7 @@ function ScreenshotsPage() {
               setTeamId("all");
               setDate(todayIsoDate());
               setRangeMode(false);
-              setRangeStart(`${todayIsoDate().slice(0, 7)}-01`);
+              setRangeStart(reportingPeriod(todayIsoDate()).start);
               setRangeEnd(todayIsoDate());
               setSelectedFolderId(null);
               setWorkCategory("all");

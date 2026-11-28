@@ -20,6 +20,7 @@ import { Route as AppAttendanceRouteImport } from './routes/_app.attendance'
 import { Route as AppAuditLogRouteImport } from './routes/_app.audit-log'
 import { Route as AppBreaksRouteImport } from './routes/_app.breaks'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
+import { Route as AppDeductionsRouteImport } from './routes/_app.deductions'
 import { Route as AppDevicesRouteImport } from './routes/_app.devices'
 import { Route as AppEmployeesRouteImport } from './routes/_app.employees'
 import { Route as AppHistoryRouteImport } from './routes/_app.history'
@@ -97,6 +98,11 @@ const AppBreaksRoute = AppBreaksRouteImport.update({
 const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDeductionsRoute = AppDeductionsRouteImport.update({
+  id: '/deductions',
+  path: '/deductions',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDevicesRoute = AppDevicesRouteImport.update({
@@ -231,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/audit-log': typeof AppAuditLogRoute
   '/breaks': typeof AppBreaksRoute
   '/dashboard': typeof AppDashboardRoute
+  '/deductions': typeof AppDeductionsRoute
   '/devices': typeof AppDevicesRouteWithChildren
   '/employees': typeof AppEmployeesRouteWithChildren
   '/history': typeof AppHistoryRoute
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/audit-log': typeof AppAuditLogRoute
   '/breaks': typeof AppBreaksRoute
   '/dashboard': typeof AppDashboardRoute
+  '/deductions': typeof AppDeductionsRoute
   '/devices': typeof AppDevicesRouteWithChildren
   '/employees': typeof AppEmployeesRouteWithChildren
   '/history': typeof AppHistoryRoute
@@ -305,6 +313,7 @@ export interface FileRoutesById {
   '/_app/audit-log': typeof AppAuditLogRoute
   '/_app/breaks': typeof AppBreaksRoute
   '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/deductions': typeof AppDeductionsRoute
   '/_app/devices': typeof AppDevicesRouteWithChildren
   '/_app/employees': typeof AppEmployeesRouteWithChildren
   '/_app/history': typeof AppHistoryRoute
@@ -343,6 +352,7 @@ export interface FileRouteTypes {
     | '/audit-log'
     | '/breaks'
     | '/dashboard'
+    | '/deductions'
     | '/devices'
     | '/employees'
     | '/history'
@@ -379,6 +389,7 @@ export interface FileRouteTypes {
     | '/audit-log'
     | '/breaks'
     | '/dashboard'
+    | '/deductions'
     | '/devices'
     | '/employees'
     | '/history'
@@ -416,6 +427,7 @@ export interface FileRouteTypes {
     | '/_app/audit-log'
     | '/_app/breaks'
     | '/_app/dashboard'
+    | '/_app/deductions'
     | '/_app/devices'
     | '/_app/employees'
     | '/_app/history'
@@ -529,6 +541,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/deductions': {
+      id: '/_app/deductions'
+      path: '/deductions'
+      fullPath: '/deductions'
+      preLoaderRoute: typeof AppDeductionsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/devices': {
@@ -756,6 +775,7 @@ interface AppRouteChildren {
   AppAuditLogRoute: typeof AppAuditLogRoute
   AppBreaksRoute: typeof AppBreaksRoute
   AppDashboardRoute: typeof AppDashboardRoute
+  AppDeductionsRoute: typeof AppDeductionsRoute
   AppDevicesRoute: typeof AppDevicesRouteWithChildren
   AppEmployeesRoute: typeof AppEmployeesRouteWithChildren
   AppHistoryRoute: typeof AppHistoryRoute
@@ -783,6 +803,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAuditLogRoute: AppAuditLogRoute,
   AppBreaksRoute: AppBreaksRoute,
   AppDashboardRoute: AppDashboardRoute,
+  AppDeductionsRoute: AppDeductionsRoute,
   AppDevicesRoute: AppDevicesRouteWithChildren,
   AppEmployeesRoute: AppEmployeesRouteWithChildren,
   AppHistoryRoute: AppHistoryRoute,

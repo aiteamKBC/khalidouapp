@@ -8,6 +8,7 @@ from app.api.v1 import (
     auth,
     dashboard,
     devices,
+    deductions,
     downloads,
     employee_auth,
     employee_portal,
@@ -36,6 +37,7 @@ api_router.include_router(updates.router)
 api_router.include_router(agent.router)
 api_router.include_router(employee_auth.router)
 api_router.include_router(employee_portal.router)
+api_router.include_router(deductions.router)
 api_router.include_router(auth.router)
 api_router.include_router(people.router)
 api_router.include_router(payroll.router)

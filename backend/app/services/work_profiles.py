@@ -526,6 +526,12 @@ def payroll_preview(
     overtime_amount = (
         (Decimal(overtime_seconds) / Decimal(3600)) * hourly_rate * overtime_multiplier
     )
+    from app.services.deductions import attendance_deductions, company_policies
+
+    automatic_deductions = attendance_deductions(
+        employee, profile, attendance_rows, company_policies(db, company_id)
+    )
+    deduction_amount = sum((Decimal(str(row["amount"])) for row in automatic_deductions), Decimal(0))
     return {
         "employee_id": str(employee.id),
         "currency": profile.salary_currency or "EGP",
@@ -540,11 +546,11 @@ def payroll_preview(
         "idle_seconds": idle_seconds,
         "overtime_seconds": overtime_seconds,
         "overtime_amount": float(overtime_amount.quantize(Decimal("0.01"))),
-        "deduction_amount": 0,
-        "estimated_total": float((base_salary + overtime_amount).quantize(Decimal("0.01"))),
+        "deduction_amount": float(deduction_amount),
+        "estimated_total": float(max(Decimal(0), base_salary + overtime_amount - deduction_amount).quantize(Decimal("0.01"))),
         "notes": [
             "Salary rate uses 30 paid calendar days per month; weekly days off and scheduled breaks remain paid.",
-            "Idle and late deductions stay pending for Admin/HR review until a deduction decision is recorded.",
+            "Configured lateness rules apply automatically; other deductions need an Admin/HR decision.",
             "Preview uses a monthly base of 22 working days x 8 hours until a company payroll calendar is added.",
         ],
     }

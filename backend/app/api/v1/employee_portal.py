@@ -1,4 +1,3 @@
-from calendar import monthrange
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -10,6 +9,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.services.paid_rest_timeline import mark_paid_rest, paid_rest_seconds
+from app.services.reporting_periods import reporting_month_bounds
 from app.api.deps import get_current_employee
 from app.api.v1.timesheets import timesheet_rows
 from app.core.config import settings
@@ -62,7 +63,11 @@ from app.services.task_workflow import (
 from app.services.screenshots import build_thumbnail, serialize_screenshot
 from app.storage.local import LocalScreenshotStorage
 from app.services.activity_timeline import local_today
-from app.services.attendance import calculate_daily_attendance, serialize_daily_attendance
+from app.services.attendance import (
+    accountable_idle_seconds,
+    calculate_daily_attendance,
+    serialize_daily_attendance,
+)
 from app.services.time_adjustments import serialize_time_adjustment_request
 from app.services.work_profiles import (
     get_or_create_work_profile,
@@ -128,6 +133,15 @@ def period_summary(rows: list[dict], manual_status_seconds: dict[str, int] | Non
         "tracked_active_seconds": max(0, active_seconds - approved_manual_seconds),
         "idle_seconds": idle_seconds,
         "tracked_seconds": active_seconds + idle_seconds,
+        "paid_break_seconds": sum(int(row.get("paid_break_seconds", 0)) for row in rows),
+        "paid_rest_seconds": sum(
+            int(row.get(
+                "paid_rest_seconds",
+                int(row.get("paid_break_seconds", 0))
+                + int(row.get("approved_delayed_break_seconds", 0)),
+            ))
+            for row in rows
+        ),
         "adjustment_seconds": approved_manual_seconds,
         "manual_approved_seconds": approved_manual_seconds,
         "manual_pending_seconds": int(manual_status_seconds.get("pending", 0)),
@@ -186,8 +200,7 @@ def summary(
 ):
     today = local_today(current_employee.timezone)
     week_start = today - timedelta(days=today.weekday())
-    month_start = today.replace(day=1)
-    month_end = today.replace(day=monthrange(today.year, today.month)[1])
+    month_start, month_end = reporting_month_bounds(today)
     daily_rows = timesheet_rows(
         db,
         current_employee.company_id,
@@ -215,6 +228,13 @@ def summary(
         work_date=today,
         now=datetime.now(UTC),
     )
+    for row in daily_rows + weekly_rows + monthly_rows:
+        if row["date"] == today.isoformat():
+            row["paid_break_seconds"] = int(daily_attendance.paid_break_seconds or 0)
+            row["paid_rest_seconds"] = paid_rest_seconds(daily_attendance)
+            row["approved_delayed_break_seconds"] = int(
+                (daily_attendance.calculation_sources or {}).get("approved_delayed_break_seconds", 0)
+            )
     today_summary = reconcile_today_summary_with_timeline(
         period_summary(
             daily_rows,
@@ -239,10 +259,49 @@ def summary(
                 monthly_rows,
                 manual_request_status_seconds(db, current_employee, month_start, month_end),
             ),
-            "days": monthly_rows,
-            "today_timeline": today_timeline,
+            "month_start": month_start.isoformat(),
+            "month_end": month_end.isoformat(),
+            "days": sorted(
+                {row["date"]: row for row in weekly_rows + monthly_rows}.values(),
+                key=lambda row: row["date"],
+            ),
+            "today_timeline": mark_paid_rest(today_timeline, daily_attendance),
             "daily_attendance": serialize_daily_attendance(daily_attendance),
             "points_rule": "1 hour of approved active work = 1 point",
+        }
+    )
+
+
+@router.get("/day")
+def own_day(
+    current_employee: Annotated[Employee, Depends(get_current_employee)],
+    db: Annotated[Session, Depends(get_db)],
+    day: date,
+):
+    if day > local_today(current_employee.timezone):
+        raise ApiError("INVALID_DAY", "Choose today or an earlier day.", 400)
+    rows = timesheet_rows(
+        db, current_employee.company_id, day, day, current_employee.id,
+        refresh_current_attendance=False,
+    )
+    attendance, timeline = calculate_daily_attendance(
+        db, employee=current_employee, work_date=day, now=datetime.now(UTC), persist=False,
+    )
+    totals = reconcile_today_summary_with_timeline(
+        period_summary(rows, manual_request_status_seconds(db, current_employee, day, day)),
+        timeline,
+    )
+    totals["paid_break_seconds"] = int(attendance.paid_break_seconds or 0)
+    totals["paid_rest_seconds"] = paid_rest_seconds(attendance)
+    totals["idle_seconds"] = accountable_idle_seconds(attendance)
+    totals["tracked_seconds"] = totals["active_seconds"] + totals["idle_seconds"]
+    db.commit()
+    return success_response(
+        data={
+            "date": day.isoformat(),
+            "summary": totals,
+            "timeline": mark_paid_rest(timeline, attendance),
+            "attendance": serialize_daily_attendance(attendance),
         }
     )
 
@@ -269,7 +328,7 @@ def own_payroll_preview(
             db,
             company_id=current_employee.company_id,
             employee=current_employee,
-            start_date=start_date or today.replace(day=1),
+            start_date=start_date or reporting_month_bounds(today)[0],
             end_date=end_date or today,
         )
     )

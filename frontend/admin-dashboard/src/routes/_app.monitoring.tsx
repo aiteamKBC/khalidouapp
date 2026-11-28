@@ -1,3 +1,4 @@
+import { reportingMonth } from "@/lib/reporting-period";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -1048,7 +1049,7 @@ function AttendanceNotices({
                   to="/payroll"
                   search={{
                     employeeId: attendance.employeeId,
-                    month: attendance.date.slice(0, 7),
+                    month: reportingMonth(attendance.date),
                   }}
                 >
                   Review in payroll

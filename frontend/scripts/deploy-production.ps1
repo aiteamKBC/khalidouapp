@@ -9,7 +9,8 @@ param(
     [switch]$ValidateOnly,
     [switch]$ResumeDesktopPublish,
     [string]$QualityReport = '',
-    [string]$IdentityFile = ''
+    [string]$IdentityFile = '',
+    [switch]$InteractiveAuthentication
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,6 +23,9 @@ $installer = Join-Path $releaseRoot "KhaliduoSetup.exe"
 $blockmap = Join-Path $releaseRoot "KhaliduoSetup.exe.blockmap"
 $latestYml = Join-Path $releaseRoot "latest.yml"
 $sshArguments = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15')
+if ($InteractiveAuthentication) {
+    $sshArguments = @('-o', 'BatchMode=no', '-o', 'ConnectTimeout=15')
+}
 if (-not $IdentityFile) {
     $projectIdentity = Join-Path $env:USERPROFILE '.ssh/khaliduo_deploy'
     if (Test-Path -LiteralPath $projectIdentity -PathType Leaf) { $IdentityFile = $projectIdentity }
@@ -111,9 +115,16 @@ if (-not $SkipDesktop) {
 
     $latestLines = Get-Content -LiteralPath $latestYml
     $version = Get-YamlValue -Lines $latestLines -Key "version"
+    $desktopPackage = Get-Content -LiteralPath (Join-Path $desktopRoot 'package.json') -Raw | ConvertFrom-Json
+    if ($version -ne $desktopPackage.version) {
+        throw "Desktop release $version does not match package version $($desktopPackage.version). Rebuild the signed installer before deployment."
+    }
     $expectedSha512 = Get-YamlValue -Lines $latestLines -Key "sha512"
     $expectedSize = [int64](Get-YamlValue -Lines $latestLines -Key "size")
     $installerInfo = Get-Item -LiteralPath $installer
+    if ($installerInfo.VersionInfo.ProductVersion -ne $version) {
+        throw "Installer product version does not match latest.yml."
+    }
     if ($installerInfo.Length -ne $expectedSize) {
         throw "Installer size does not match latest.yml."
     }

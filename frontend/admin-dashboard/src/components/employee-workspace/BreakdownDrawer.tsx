@@ -33,6 +33,12 @@ export default function BreakdownDrawer({ open, summary, onClose, onSelectScope,
       counted: true,
       seconds: b.workedSeconds,
     },
+    {
+      label: "Paid breaks",
+      hint: "Paid rest, including saved breaks used",
+      counted: true,
+      seconds: b.paidBreakSeconds ?? 0,
+    },
     { label: "Idle", hint: "Tracked but no activity", counted: false, seconds: b.idleSeconds },
     {
       label: "Manual approved",
@@ -60,7 +66,7 @@ export default function BreakdownDrawer({ open, summary, onClose, onSelectScope,
       onClose={onClose}
       eyebrow={`Time breakdown · ${summary.range}`}
       title={summary.label}
-      description="Only worked time and approved manual time are counted. Pending and rejected minutes never enter the total."
+      description="Worked time, paid breaks and approved manual time are counted. Pending and rejected minutes never enter the total."
     >
       <div className="flex flex-wrap gap-1.5">
         {scopes.map((scope) => (
@@ -86,7 +92,7 @@ export default function BreakdownDrawer({ open, summary, onClose, onSelectScope,
           {fmtSeconds(counted, true)}
         </p>
         <p className="mt-1 text-[11.5px] text-ew-muted">
-          Worked plus approved manual time · {summary.range}
+          Worked, paid breaks and approved manual time · {summary.range}
         </p>
       </div>
 

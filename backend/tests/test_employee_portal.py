@@ -67,3 +67,15 @@ def test_employee_task_participation_uses_exists_instead_of_json_distinct() -> N
 
     assert "SELECT DISTINCT" not in compiled
     assert "EXISTS (SELECT 1" in compiled
+
+
+def test_period_summary_reports_paid_rest_separately_from_work_and_manual():
+    summary = period_summary([{
+        "active_seconds": 3600, "adjustment_seconds": 900, "idle_seconds": 300,
+        "screenshot_count": 0, "paid_break_seconds": 1800, "paid_rest_seconds": 1500,
+    }])
+    assert summary["active_seconds"] == 3600
+    assert summary["tracked_active_seconds"] == 2700
+    assert summary["paid_rest_seconds"] == 1500
+    assert summary["paid_break_seconds"] == 1800
+    assert summary["points"] == 1

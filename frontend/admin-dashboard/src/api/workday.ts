@@ -31,6 +31,8 @@ export type BackendWorkdayTimeline = {
     is_current: boolean;
     work_category?: "extra" | "break_work" | null;
     saved_break_cover?: boolean;
+    break_paid?: boolean;
+    paid_rest?: boolean;
   }>;
 };
 
@@ -66,6 +68,8 @@ export function mapWorkdayTimeline(row: BackendWorkdayTimeline): WorkdayTimeline
       isCurrent: interval.is_current,
       workCategory: interval.work_category ?? null,
       savedBreakCover: interval.saved_break_cover ?? false,
+      breakPaid: interval.break_paid ?? false,
+      paidRest: interval.paid_rest ?? false,
     })),
   };
 }

@@ -6,6 +6,7 @@ type Props = {
   attendance: Attendance;
   activity: ActivityEntry[];
   showActivity?: boolean;
+  title?: string;
 };
 
 export type WeekRow = {
@@ -26,15 +27,18 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default function AttendancePanel({ attendance, activity, showActivity = true }: Props) {
+export default function AttendancePanel({
+  attendance,
+  activity,
+  showActivity = true,
+  title = "Today's attendance",
+}: Props) {
   const activeSession = attendance.sessions.find((session) => session.end === null);
 
   return (
     <section className="k-card p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-ew-heading text-[13.5px] font-semibold text-ew-plum">
-          Today's attendance
-        </h2>
+        <h2 className="font-ew-heading text-[13.5px] font-semibold text-ew-plum">{title}</h2>
         <span
           className={`inline-flex items-center gap-1 rounded-full px-2 py-[3px] text-[10.5px] font-semibold ${
             attendance.status === "active" ? "bg-ew-ok-2 text-ew-ok" : "bg-ew-bg-2 text-ew-muted"
@@ -55,15 +59,20 @@ export default function AttendancePanel({ attendance, activity, showActivity = t
           </span>
         </Row>
         <Row label="First activity">
-          <span className="k-mono text-[11.5px]">{fmtClock(attendance.firstActivity)}</span>
+          <span className="k-mono text-[11.5px]">
+            {fmtClock(attendance.firstActivity, attendance.timezone)}
+          </span>
         </Row>
         <Row label="Last activity">
-          <span className="k-mono text-[11.5px]">{fmtClock(attendance.lastActivity)}</span>
+          <span className="k-mono text-[11.5px]">
+            {fmtClock(attendance.lastActivity, attendance.timezone)}
+          </span>
         </Row>
         <Row label="Session">
           {activeSession ? (
             <span className="text-[11.5px]">
-              Running since <span className="k-mono">{fmtClock(activeSession.start)}</span>
+              Running since{" "}
+              <span className="k-mono">{fmtClock(activeSession.start, attendance.timezone)}</span>
             </span>
           ) : (
             <span className="text-[11.5px]">No session yet</span>
@@ -71,7 +80,9 @@ export default function AttendancePanel({ attendance, activity, showActivity = t
         </Row>
         <Row label="Sign-out">
           <span className="text-[11.5px] text-ew-muted">
-            {attendance.signOut ? fmtClock(attendance.signOut) : "No sign-out recorded"}
+            {attendance.signOut
+              ? fmtClock(attendance.signOut, attendance.timezone)
+              : "No sign-out recorded"}
           </span>
         </Row>
         <Row label="Payable time">
@@ -120,7 +131,7 @@ export default function AttendancePanel({ attendance, activity, showActivity = t
                 <li key={entry.id} className="flex items-start gap-2">
                   <span
                     className={`mt-1 h-1.5 w-1.5 flex-none rounded-full ${
-                      entry.kind === "Worked"
+                      entry.kind === "Worked" || entry.kind === "Paid break"
                         ? "bg-ew-ok"
                         : entry.kind === "Idle"
                           ? "bg-ew-warn"

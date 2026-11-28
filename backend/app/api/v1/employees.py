@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, load_only
 
+from app.services.reporting_periods import reporting_month_bounds
 from app.api.deps import get_current_admin
 from app.api.v1.admin_utils import (
     apply_pagination,
@@ -1158,8 +1159,8 @@ def get_employee_payroll_preview(
 ):
     require_capability(current_admin, "payroll.view")
     employee = get_employee_or_404(db, current_admin, employee_id)
-    today = date.today()
-    start_date = start_date or today.replace(day=1)
+    today = local_today(employee.timezone)
+    start_date = start_date or reporting_month_bounds(today)[0]
     end_date = end_date or today
     return success_response(
         data=payroll_preview(

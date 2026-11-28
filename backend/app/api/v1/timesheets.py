@@ -1,4 +1,3 @@
-from calendar import monthrange
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 from uuid import UUID
@@ -8,6 +7,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.services.paid_rest_timeline import paid_rest_seconds
+from app.services.reporting_periods import reporting_month_bounds
+from app.services.financial_policy import company_today
 from app.api.deps import get_current_admin
 from app.api.v1.admin_utils import apply_pagination, count_for, pagination_meta
 from app.api.v1.team_auth import apply_employee_scope, ensure_employee_access
@@ -106,6 +108,7 @@ def _empty_timesheet_item(
         "adjustment_seconds": 0,
         "payable_seconds": 0,
         "paid_break_seconds": 0,
+        "paid_rest_seconds": 0,
         "paid_late_allowance_seconds": 0,
         "approved_delayed_break_seconds": 0,
         "approved_meeting_seconds": 0,
@@ -483,6 +486,7 @@ def timesheet_rows(
             item["_has_attendance_projection"] = True
             item["payable_seconds"] = max(0, int(attendance.total_payable_seconds))
             item["paid_break_seconds"] = max(0, int(attendance.paid_break_seconds))
+            item["paid_rest_seconds"] = paid_rest_seconds(attendance)
             item["paid_late_allowance_seconds"] = max(
                 0, int(calculation_sources.get("paid_late_allowance_seconds", 0))
             )
@@ -752,6 +756,7 @@ def timesheet_rows(
                 "adjustment_seconds": int(item["adjustment_seconds"]),
                 "payable_seconds": int(item["payable_seconds"]),
                 "paid_break_seconds": int(item["paid_break_seconds"]),
+                "paid_rest_seconds": int(item["paid_rest_seconds"]),
                 "paid_late_allowance_seconds": int(item["paid_late_allowance_seconds"]),
                 "approved_delayed_break_seconds": int(
                     item["approved_delayed_break_seconds"]
@@ -819,9 +824,8 @@ def monthly(
     month_start: date | None = None,
     team_id: UUID | None = None,
 ):
-    selected = month_start or date.today().replace(day=1)
-    start = selected.replace(day=1)
-    end = start.replace(day=monthrange(start.year, start.month)[1])
+    selected = month_start or company_today(db, current_admin.company_id)
+    start, end = reporting_month_bounds(selected)
     return success_response(
         data=timesheet_rows(
             db,

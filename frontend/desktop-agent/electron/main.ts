@@ -2006,16 +2006,29 @@ function syncRuntimeFromSession(session: WorkSession) {
     return;
   }
   const wasIdle = runtimeStatus.trackingStatus === "idle";
+  // Task/startup responses can arrive after a local away transition. Only an
+  // explicit local return (which sets status before sending) may resume work;
+  // a snapshot or device liveness is not evidence that the employee returned.
+  const preserveLocalAwayState =
+    ["idle", "locked", "sleeping"].includes(runtimeStatus.trackingStatus) &&
+    session.status === "active";
+  const nextStatus = systemSleeping
+    ? "sleeping"
+    : screenLocked
+      ? "locked"
+      : preserveLocalAwayState
+        ? runtimeStatus.trackingStatus
+        : session.status;
   runtimeStatus.trackingMovedToDevice = null;
   activeCounterDate = todayCounterDate;
   currentSessionId = session.id;
   runtimeStatus.sessionStartedAt = session.started_at;
-  runtimeStatus.trackingStatus = session.status;
-  if (session.status === "idle" && (changedSession || !wasIdle)) {
+  runtimeStatus.trackingStatus = nextStatus;
+  if (nextStatus === "idle" && (changedSession || !wasIdle)) {
     automaticIdleStartedDuringBreak = isInsideScheduledBreak(trackingNowDate());
     lastObservedSystemIdleSeconds = null;
     lastObservedOperatingSystemIdleSeconds = null;
-  } else if (session.status !== "idle") {
+  } else if (nextStatus !== "idle") {
     automaticIdleStartedDuringBreak = false;
   }
   runtimeStatus.activeSeconds = resolveSessionCounterSeconds({
@@ -2375,6 +2388,10 @@ function recalculateWorkedTime(options?: { finalCheckpoint?: boolean }) {
     !hasTrackingSession() ||
     !runtimeStatus.sessionStartedAt ||
     !runtimeStatus.enrolled ||
+    // Physical absence wins even if a delayed response/timer left work status
+    // active. Lock/suspend handlers checkpoint BEFORE setting these flags.
+    screenLocked ||
+    systemSleeping ||
     // A sign-out or quit in progress must never bank time via the periodic tick,
     // independent of the pause flags — a raced Resume could clear those flags
     // while teardown drains, so this defensive check does not rely on them (F3).
@@ -2812,7 +2829,9 @@ async function sendStateEvent(
     // resume and the idle-return prompt loops forever.
     const reconciledStatus = reconcileTrackingStatusAfterSync({
       postedStatus: status,
-      localStatusBeforeSync: latestLocalStatus,
+      localStatusBeforeSync: systemSleeping
+        ? "sleeping"
+        : screenLocked ? "locked" : latestLocalStatus,
       sessionEndedServerSide:
         Boolean(result.session.ended_at) ||
         result.session.status === "ended" ||
@@ -4186,11 +4205,15 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
   recalculateWorkedTime();
   const eventId = randomUUID();
   const status =
-    runtimeStatus.trackingStatus === "idle" ||
-    runtimeStatus.trackingStatus === "locked" ||
-    runtimeStatus.trackingStatus === "sleeping"
-      ? runtimeStatus.trackingStatus
-      : "active";
+    systemSleeping
+      ? "sleeping"
+      : screenLocked
+        ? "locked"
+        : runtimeStatus.trackingStatus === "idle" ||
+            runtimeStatus.trackingStatus === "locked" ||
+            runtimeStatus.trackingStatus === "sleeping"
+          ? runtimeStatus.trackingStatus
+          : "active";
   const integrityObservation = inputIntegrityObservation();
   const payload = {
     event_id: eventId,
@@ -4257,7 +4280,9 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
       // server is still catching up to a just-sent transition.
       const reconciledStatus = reconcileTrackingStatusAfterSync({
         postedStatus: status,
-        localStatusBeforeSync: latestLocalStatus,
+        localStatusBeforeSync: systemSleeping
+          ? "sleeping"
+          : screenLocked ? "locked" : latestLocalStatus,
         sessionEndedServerSide:
           Boolean(result.session.ended_at) ||
           result.session.status === "ended" ||
@@ -5408,9 +5433,8 @@ function schedulePaidPauseAutoResume(endsAt: string) {
     runtimeStatus.trackingPaused = false;
     runtimeStatus.paidPauseEndsAt = null;
     runtimeStatus.paidPauseRemainingSeconds = 0;
-    runtimeStatus.trackingStatus = currentSessionId
-      ? "active"
-      : runtimeStatus.trackingStatus;
+    // The paid allowance expiring is not a physical return. Keep idle/lock/
+    // sleep evidence until the normal input/unlock or employee resume path.
     rebuildTrayMenu();
     void heartbeatTick();
   }, delayMs);
@@ -6994,8 +7018,8 @@ function wireSystemEvents() {
   });
   powerMonitor.on("lock-screen", () => {
     // Physical lock state is always recorded, independent of work intent (D5).
-    screenLocked = true;
     recalculateWorkedTime();
+    screenLocked = true;
     invalidateInFlightScreenshotCaptures();
     if (waitingForInputAfterIdleSessionClose) {
       runtimeStatus.trackingStatus = "locked";
@@ -7036,8 +7060,8 @@ function wireSystemEvents() {
 
   powerMonitor.on("suspend", () => {
     // Physical sleep state is always recorded, independent of work intent (D5).
-    systemSleeping = true;
     recalculateWorkedTime();
+    systemSleeping = true;
     invalidateInFlightScreenshotCaptures();
     if (waitingForInputAfterIdleSessionClose) {
       runtimeStatus.trackingStatus = "sleeping";

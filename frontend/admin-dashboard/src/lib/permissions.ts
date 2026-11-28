@@ -49,6 +49,7 @@ export function requiredPermissionForPath(pathname: string): PermissionKey | und
   if (pathname.startsWith("/breaks")) return permissions.breaksView;
   if (pathname.startsWith("/holiday-requests")) return permissions.leaveRequestsView;
   if (pathname.startsWith("/payroll")) return permissions.payrollView;
+  if (pathname.startsWith("/deductions")) return permissions.payrollView;
   if (pathname.startsWith("/devices")) return permissions.devicesView;
   if (pathname.startsWith("/reports")) return permissions.reportsView;
   if (pathname.startsWith("/settings/tracking")) return permissions.settingsView;

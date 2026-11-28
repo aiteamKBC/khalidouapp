@@ -10,7 +10,7 @@ export function fmtMinutes(minutes: number): string {
   return fmtSeconds(minutes * 60);
 }
 
-export function fmtClock(iso: string | null): string {
+export function fmtClock(iso: string | null, timeZone?: string): string {
   if (!iso) return "â€”";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "â€”";
@@ -19,6 +19,7 @@ export function fmtClock(iso: string | null): string {
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
+      timeZone,
     })
     .toLowerCase();
 }

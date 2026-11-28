@@ -52,7 +52,7 @@ export default function EmployeeTracker({
   onProfile: () => void;
   onQuotes: () => void;
   onRequestTime: () => void;
-  panels: Record<"tasks" | "screenshots" | "attendance" | "insights" | "requests", ReactNode>;
+  panels: Record<"tasks" | "screenshots" | "attendance" | "insights" | "requests" | "deductions", ReactNode>;
   refreshError: boolean;
 }) {
   const client = useQueryClient();
@@ -144,6 +144,7 @@ export default function EmployeeTracker({
         { id: "screenshots", label: "Screenshots", icon: "ri-image-line" },
         { id: "tasks", label: "Tasks", icon: "ri-task-line" },
         { id: "attendance", label: "Attendance", icon: "ri-focus-line" },
+        { id: "deductions", label: "Deductions", icon: "ri-file-list-3-line" },
         { id: "insights", label: "Insights", icon: "ri-bar-chart-line" },
         { id: "requests", label: "Requests", icon: "ri-inbox-line" },
       ]}
