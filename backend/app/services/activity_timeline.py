@@ -302,6 +302,7 @@ def _timeline_transitions(
     heartbeats: list[tuple[datetime, dict | None]],
     *,
     session_id: UUID,
+    session_started_at: datetime,
     freshness_limit: timedelta,
     trusted_counter_min_version: str,
     issues: list[dict] | None = None,
@@ -320,8 +321,11 @@ def _timeline_transitions(
     transitions: list[tuple[datetime, str, str, bool]] = []
     flags = {"manual": False, "idle": False, "locked": False, "sleeping": False, "offline": False}
     last_explicit_at: datetime | None = None
-    last_explicit_type: str | None = None
-    state_at: datetime | None = None
+    # Task switches and some recovered sessions have an owned WorkSession but
+    # no session_started notification. Its persisted start is still a valid
+    # boundary; checkpoints must not all be ignored for lack of that message.
+    last_explicit_type: str | None = "session_started"
+    state_at: datetime | None = _utc(session_started_at)
     candidate: _StateCandidate | None = None
     previous_heartbeat: tuple[datetime, dict | None] | None = None
     reported_issues: set[tuple] = set()
@@ -1161,7 +1165,8 @@ def _assemble_workday_timeline(
         interval_count_before_session = len(intervals)
 
         for event_at, next_state, next_source, event_terminal in _timeline_transitions(
-            session_events, session_heartbeats, session_id=session.id, freshness_limit=freshness_limit,
+            session_events, session_heartbeats, session_id=session.id, session_started_at=session_start,
+            freshness_limit=freshness_limit,
             trusted_counter_min_version=trusted_counter_min_version,
             issues=evidence_issues,
         ):

@@ -137,6 +137,22 @@ def test_two_missing_transitions_between_frames_are_reported_as_unlocated_eviden
     assert any(i["code"] == "unresolved_checkpoint_interval" for i in timeline["evidence_issues"])
 
 
+@pytest.mark.parametrize("state", ["idle", "locked", "sleeping", "manual"])
+def test_task_switch_without_start_notification_still_reconciles_full_state(evidence_context, state):
+    db, employee, device = evidence_context
+    session, start, end, _, _ = scenario(db, employee, device,
+        actions=[("worked", 120), (state, 45), ("worked", 315)], snapshots=True,
+        lost=(START_EVENTS[state], END_EVENTS[state]))
+    started = db.scalar(select(ActivityEvent).where(ActivityEvent.session_id == session.id,
+        ActivityEvent.event_type == "session_started"))
+    db.delete(started)
+    db.commit()
+    timeline = build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
+                                     timezone_name="UTC", target_date=start.date(), now=end)
+    assert timeline["worked_seconds"] == 435 * 60
+    assert sum(i["duration_seconds"] for i in timeline["intervals"] if i["type"] != "worked") == 45 * 60
+
+
 @pytest.mark.parametrize("state", ["locked", "sleeping", "manual"])
 def test_startup_already_nonworking_does_not_invent_work_before_the_first_capture(evidence_context, state):
     db, employee, device = evidence_context

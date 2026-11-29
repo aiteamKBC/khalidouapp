@@ -20,6 +20,7 @@ CONTRACTS = [
     ("nested-pause-and-power", "backend.xml", "test_manual_pause_is_not_work_when_lock_and_sleep_are_nested", 5),
     ("process-freeze", "backend.xml", "test_known_nonworking_state_survives_a_frozen_process_without_heartbeats", 3),
     ("already-locked-startup", "backend.xml", "test_startup_already_nonworking_does_not_invent_work_before_the_first_capture", 3),
+    ("task-switch-session-boundary", "backend.xml", "test_task_switch_without_start_notification_still_reconciles_full_state", 4),
     ("unprovable-legacy-intent", "backend.xml", "test_legacy_missing_manual_resume_is_reported_for_review_without_inventing_intent", 1),
     ("unlocated-transitions", "backend.xml", "test_two_missing_transitions_between_frames_are_reported_as_unlocated_evidence", 1),
     ("company-isolation", "backend.xml", "test_attendance_detail_enforces_team_and_company_isolation", 1),
