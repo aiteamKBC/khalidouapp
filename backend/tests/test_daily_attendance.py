@@ -119,6 +119,134 @@ def _session(db, employee, device, started_at, ended_at):
     return row
 
 
+@pytest.mark.parametrize("pause_event", ["idle_started", "manual_pause_started", "screen_locked", "system_suspended"])
+@pytest.mark.parametrize("version", ["2.0.7", "2.0.10"])
+def test_active_heartbeat_recovers_only_an_unmatched_automatic_idle(attendance_context, pause_event, version):
+    db, employee, device, _ = attendance_context
+    started = datetime(2026, 7, 21, 9, tzinfo=UTC)
+    session = _session(db, employee, device, started, started + timedelta(hours=3))
+    session.active_seconds = 2 * 3600
+    session.idle_seconds = 3600
+    db.add(ActivityEvent(company_id=employee.company_id, employee_id=employee.id,
+        device_id=device.id, session_id=session.id, event_type=pause_event,
+        event_timestamp=started, payload={}, idempotency_key=str(uuid4())))
+    for minutes, active, idle, status in [(59, 0, 3540, "idle"), (60, 20, 3580, "active"),
+                                         (61, 80, 3580, "active"), (180, 7220, 3580, "active")]:
+        db.add(ActivityEvent(company_id=employee.company_id, employee_id=employee.id,
+            device_id=device.id, session_id=session.id, event_type="heartbeat",
+            event_timestamp=started + timedelta(minutes=minutes),
+            payload={"status": status, "active_seconds": active, "idle_seconds": idle,
+                     "agent_version": version}, idempotency_key=str(uuid4())))
+    db.commit()
+    timeline = build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
+        timezone_name="UTC", target_date=started.date(), now=session.ended_at)
+    batch = build_workday_timelines(db, company_id=employee.company_id,
+        requests=[(employee.id, "UTC", started.date())], now=session.ended_at)
+    assert batch[(employee.id, started.date())] == timeline
+    if pause_event == "idle_started":
+        assert timeline["first_started_at"] == (started + timedelta(minutes=60, seconds=-20)).isoformat()
+        assert timeline["worked_seconds"] == 2 * 3600 + 20
+        assert timeline["idle_seconds"] == 3580
+    else:
+        assert timeline["worked_seconds"] == 0
+    assert db.scalar(select(ActivityEvent.id).where(ActivityEvent.session_id == session.id,
+        ActivityEvent.event_type == "idle_ended")) is None
+
+
+def test_recovered_idle_return_preserves_later_real_idle_and_uses_work_time(attendance_context):
+    db, employee, device, _ = attendance_context
+    started = datetime(2026, 7, 21, 9, tzinfo=UTC)
+    session = _session(db, employee, device, started, started + timedelta(hours=4))
+    rows = [("idle_started", 0, {}),
+            ("heartbeat", 59, {"status": "idle", "active_seconds": 0, "idle_seconds": 3540}),
+            ("heartbeat", 60, {"status": "active", "active_seconds": 30, "idle_seconds": 3570}),
+            ("heartbeat", 61, {"status": "active", "active_seconds": 90, "idle_seconds": 3570}),
+            ("idle_started", 120, {}),
+            ("heartbeat", 121, {"status": "idle", "active_seconds": 3630, "idle_seconds": 3630}),
+            ("idle_ended", 180, {}),
+            ("heartbeat", 240, {"status": "active", "active_seconds": 7230, "idle_seconds": 7170})]
+    for event_type, minutes, payload in rows:
+        db.add(ActivityEvent(company_id=employee.company_id, employee_id=employee.id,
+            device_id=device.id, session_id=session.id, event_type=event_type,
+            event_timestamp=started + timedelta(minutes=minutes),
+            created_at=started + timedelta(days=1),
+            payload={**payload, "agent_version": "2.0.10"}, idempotency_key=str(uuid4())))
+    db.commit()
+    attendance, timeline = calculate_daily_attendance(db, employee=employee, work_date=started.date(),
+        now=session.ended_at, persist=False)
+    assert timeline["worked_seconds"] == 2 * 3600 + 30
+    assert timeline["idle_seconds"] == 2 * 3600 - 30
+    assert attendance.actual_first_activity_at == started + timedelta(minutes=59, seconds=30)
+    assert session.active_seconds == 4 * 3600
+
+
+@pytest.mark.parametrize("version,active", [("1.0.0", 20), ("2.0.10", 0), ("2.0.10", None)])
+def test_idle_recovery_requires_supported_advancing_work_counters(attendance_context, version, active):
+    db, employee, device, _ = attendance_context
+    started = datetime(2026, 7, 21, 9, tzinfo=UTC)
+    session = _session(db, employee, device, started, started + timedelta(hours=2))
+    for event_type, minutes, payload in [
+        ("idle_started", 0, {}),
+        ("heartbeat", 59, {"status": "idle", "active_seconds": 0}),
+        ("heartbeat", 60, {"status": "active", "active_seconds": active}),
+    ]:
+        db.add(ActivityEvent(company_id=employee.company_id, employee_id=employee.id,
+            device_id=device.id, session_id=session.id, event_type=event_type,
+            event_timestamp=started + timedelta(minutes=minutes),
+            payload={**payload, "agent_version": version}, idempotency_key=str(uuid4())))
+    db.commit()
+    timeline = build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
+        timezone_name="UTC", target_date=started.date(), now=session.ended_at)
+    assert timeline["worked_seconds"] == 0
+
+
+def test_idle_return_after_missing_heartbeats_does_not_credit_the_silent_gap(attendance_context):
+    db, employee, device, _ = attendance_context
+    started = datetime(2026, 7, 21, 9, tzinfo=UTC)
+    session = _session(db, employee, device, started, started + timedelta(hours=2))
+    for event_type, minutes, payload in [
+        ("idle_started", 0, {}),
+        ("heartbeat", 1, {"status": "idle", "active_seconds": 0, "idle_seconds": 60}),
+        ("heartbeat", 60, {"status": "active", "active_seconds": 3540, "idle_seconds": 60}),
+        ("heartbeat", 61, {"status": "active", "active_seconds": 3600, "idle_seconds": 60}),
+        ("heartbeat", 120, {"status": "active", "active_seconds": 7140, "idle_seconds": 60}),
+    ]:
+        db.add(ActivityEvent(company_id=employee.company_id, employee_id=employee.id,
+            device_id=device.id, session_id=session.id, event_type=event_type,
+            event_timestamp=started + timedelta(minutes=minutes),
+            payload={**payload, "agent_version": "2.0.10"}, idempotency_key=str(uuid4())))
+    db.commit()
+    timeline = build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
+        timezone_name="UTC", target_date=started.date(), now=session.ended_at)
+    assert timeline["worked_seconds"] == 3600
+    assert timeline["intervals"][-1]["started_at"] == (started + timedelta(hours=1)).isoformat()
+
+
+@pytest.mark.parametrize("sustained", [False, True])
+def test_idle_recovery_rejects_a_single_stale_active_echo_and_stops_at_idle_evidence(attendance_context, sustained):
+    db, employee, device, _ = attendance_context
+    started = datetime(2026, 7, 21, 9, tzinfo=UTC)
+    session = _session(db, employee, device, started, started + timedelta(hours=2))
+    samples = [(59, 0, 3540, "idle"), (60, 20, 3580, "active")]
+    if sustained:
+        samples += [(61, 80, 3580, "active"), (62, 80, 3640, "idle"), (120, 80, 7120, "idle")]
+    else:
+        samples += [(61, 0, 3660, "idle"), (120, 0, 7200, "idle")]
+    db.add(ActivityEvent(company_id=employee.company_id, employee_id=employee.id,
+        device_id=device.id, session_id=session.id, event_type="idle_started",
+        event_timestamp=started, payload={}, idempotency_key=str(uuid4())))
+    for minutes, active, idle, status in samples:
+        db.add(ActivityEvent(company_id=employee.company_id, employee_id=employee.id,
+            device_id=device.id, session_id=session.id, event_type="heartbeat",
+            event_timestamp=started + timedelta(minutes=minutes),
+            payload={"status": status,"active_seconds":active,"idle_seconds":idle,
+                     "agent_version":"2.0.10"},idempotency_key=str(uuid4())))
+    db.commit()
+    timeline=build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
+        timezone_name="UTC", target_date=started.date(), now=session.ended_at)
+    assert timeline["worked_seconds"] == (80 if sustained else 0)
+
+
 def test_historical_cache_refreshes_when_offline_session_arrives(attendance_context):
     db, employee, device, _ = attendance_context
     work_date = date(2026, 7, 21)

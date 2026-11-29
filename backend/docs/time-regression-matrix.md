@@ -1,6 +1,17 @@
 # Time regression coverage
 
 The time ledger contract is defined in [time-ledger-constitution.md](time-ledger-constitution.md).
+
+Consecutive accepted active heartbeats with advancing supported counters recover an unmatched
+automatic idle return in the timeline projection. This preserves the original
+ledger, never overrides manual pause/lock/sleep, uses work timestamps for offline
+replay, and does not backdate through a long silent gap. Regression coverage:
+`test_active_heartbeat_recovers_only_an_unmatched_automatic_idle`,
+`test_recovered_idle_return_preserves_later_real_idle_and_uses_work_time`,
+`test_idle_recovery_requires_supported_advancing_work_counters`, and
+`test_idle_return_after_missing_heartbeats_does_not_credit_the_silent_gap`, and
+`test_idle_recovery_rejects_a_single_stale_active_echo_and_stops_at_idle_evidence` in
+`tests/test_daily_attendance.py`.
 Run the following before publishing a time tracking release:
 
 | Layer | Coverage | Command (from that project directory) |

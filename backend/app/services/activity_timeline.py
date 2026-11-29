@@ -290,6 +290,99 @@ def _offline_gaps(
     return result
 
 
+def _timeline_transitions(
+    events: list[ActivityEvent],
+    heartbeats: list[tuple[datetime, dict | None]],
+    *,
+    freshness_limit: timedelta,
+    trusted_counter_min_version: str,
+) -> list[tuple[datetime, str]]:
+    """Recover a missing automatic-idle return from accepted work evidence.
+
+    Older clients can resume their active counter without delivering idle_ended.
+    The heartbeat is already in the immutable ledger; use its work timestamp,
+    supported counter deltas and two consecutive active statuses to end only
+    the unmatched automatic idle. One stale active snapshot cannot end a pause.
+    Never write a substitute event or override a manual pause, lock or sleep.
+    """
+    points = [(_utc(event.event_timestamp), 0, event) for event in events]
+    points.extend((_utc(at), 1, payload) for at, payload in heartbeats)
+    points.sort(key=lambda item: (item[0], item[1]))
+    transitions: list[tuple[datetime, str]] = []
+    state = "worked"
+    state_at: datetime | None = None
+    manual_pause = False
+    terminated = False
+    candidate_return: tuple[datetime, datetime] | None = None
+    recovered_work = False
+    previous_heartbeat: tuple[datetime, dict | None] | None = None
+    for at, kind, value in points:
+        if kind == 0:
+            event_type = value.event_type
+            transitions.append((at, event_type))
+            state = EVENT_STATES.get(event_type, state)
+            state_at = at
+            candidate_return = None
+            recovered_work = False
+            if event_type == "manual_pause_started":
+                manual_pause = True
+            elif event_type == "manual_pause_ended":
+                manual_pause = False
+            if event_type in TERMINAL_EVENTS:
+                terminated = True
+            continue
+        payload = value if isinstance(value, dict) else {}
+        if (state == "idle" and not manual_pause and not terminated
+                and state_at is not None and at > state_at
+                and payload.get("status") == "active" and previous_heartbeat is not None
+                and agent_version_counters_trusted(
+                    _payload_agent_version(payload), trusted_counter_min_version)):
+            previous_at, previous_payload = previous_heartbeat
+            active = _counter(payload, "active_seconds")
+            previous_active = _counter(previous_payload, "active_seconds")
+            if active is not None and previous_active is not None and active > previous_active:
+                # Backdate only within a short observed heartbeat interval. A
+                # lone active signal after a long silent gap proves its instant,
+                # not work throughout that gap. Offline replay keeps its original
+                # per-minute work timestamps, regardless of server receipt time.
+                return_at = at
+                if timedelta(0) < at - previous_at <= freshness_limit:
+                    return_at = max(state_at, previous_at,
+                        at - timedelta(seconds=active - previous_active))
+                if (candidate_return is not None and candidate_return[1] == previous_at
+                        and timedelta(0) < at - previous_at <= freshness_limit):
+                    return_at = candidate_return[0]
+                    transitions.append((return_at, "idle_ended"))
+                    state = "worked"
+                    state_at = return_at
+                    recovered_work = True
+                    candidate_return = None
+                else:
+                    candidate_return = (return_at, at)
+            else:
+                candidate_return = None
+        else:
+            candidate_return = None
+            if (recovered_work and state == "worked" and previous_heartbeat is not None
+                    and payload.get("status") == "idle"
+                    and agent_version_counters_trusted(
+                        _payload_agent_version(payload), trusted_counter_min_version)):
+                previous_at, previous_payload = previous_heartbeat
+                idle = _counter(payload, "idle_seconds")
+                previous_idle = _counter(previous_payload, "idle_seconds")
+                if idle is not None and previous_idle is not None and idle > previous_idle:
+                    idle_at = at
+                    if timedelta(0) < at - previous_at <= freshness_limit:
+                        idle_at = max(state_at, previous_at,
+                            at - timedelta(seconds=idle - previous_idle))
+                    transitions.append((idle_at, "idle_started"))
+                    state = "idle"
+                    state_at = idle_at
+                    recovered_work = False
+        previous_heartbeat = (at, payload)
+    return sorted(transitions, key=lambda item: item[0])
+
+
 def _exclude_gaps(interval: dict, gaps: list[tuple[datetime, datetime]]) -> list[dict]:
     segments = [(interval["started_at"], interval["ended_at"])]
     for gap_start, gap_end in gaps:
@@ -958,17 +1051,17 @@ def _assemble_workday_timeline(
         context = session_context[session.id]
         interval_count_before_session = len(intervals)
 
-        for event in session_events:
-            if event.event_type == "heartbeat":
-                continue
-            event_at = _utc(event.event_timestamp)
+        for event_at, event_type in _timeline_transitions(
+            session_events, session_heartbeats, freshness_limit=freshness_limit,
+            trusted_counter_min_version=trusted_counter_min_version,
+        ):
             if event_at <= visible_start:
-                if event.event_type in TERMINAL_EVENTS:
+                if event_type in TERMINAL_EVENTS:
                     terminated = True
                     break
-                state = EVENT_STATES.get(event.event_type, state)
+                state = EVENT_STATES.get(event_type, state)
                 state_source = (
-                    "manual_pause" if event.event_type == "manual_pause_started" else "activity"
+                    "manual_pause" if event_type == "manual_pause_started" else "activity"
                 )
                 continue
             if event_at >= visible_end:
@@ -985,12 +1078,12 @@ def _assemble_workday_timeline(
                 }
             )
             cursor = event_at
-            if event.event_type in TERMINAL_EVENTS:
+            if event_type in TERMINAL_EVENTS:
                 terminated = True
                 break
-            state = EVENT_STATES.get(event.event_type, state)
+            state = EVENT_STATES.get(event_type, state)
             state_source = (
-                "manual_pause" if event.event_type == "manual_pause_started" else "activity"
+                "manual_pause" if event_type == "manual_pause_started" else "activity"
             )
 
         if not terminated and cursor < visible_end:
