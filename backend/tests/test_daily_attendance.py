@@ -1765,6 +1765,7 @@ def test_reviewed_interior_gap_preserves_evening_ticket_and_bounds_overtime(atte
         requests=[(employee.id, "Africa/Cairo", start.date())], now=end)[(employee.id, start.date())]
     assert single == batch
     assert session.active_seconds == 46800 and overtime.recorded_extra_seconds == 21600
+    assert timeline["session_counters"] == {str(session.id):46800}
     correction.excluded_intervals = []
     db.flush()
     restored = build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
@@ -1805,6 +1806,50 @@ def test_interval_correction_endpoint_reconciles_overtime_and_audits_it(attendan
     audit = db.scalar(select(AuditLog).where(AuditLog.action=="attendance_correction_saved"))
     assert audit.details["overtime_changes"][0]["before"]["recorded"] == 21600
     assert audit.details["overtime_changes"][0]["after"]["recorded"] == 7020
+
+
+@pytest.mark.parametrize("removal", ["delete", "clear", "bounds", "zero_bounds"])
+@pytest.mark.parametrize("decision", ["pending", "rejected"])
+def test_correction_removal_restores_materialized_overtime_without_approving_it(attendance_context, removal, decision):
+    from starlette.requests import Request
+    from app.api.v1.attendance import (
+        AttendanceCorrectionUpdate, update_employee_day_correction, delete_employee_day_correction,
+    )
+    db, employee, device, admin = attendance_context
+    profile = employee.work_profile
+    profile.working_days, profile.weekly_off_days, profile.break_rules = list(range(7)), [], []
+    start, end = datetime(2026, 11, 28, 9, tzinfo=UTC), datetime(2026, 11, 28, 23, tzinfo=UTC)
+    session = _session(db, employee, device, start, end)
+    db.add(OvertimeRecord(company_id=employee.company_id,employee_id=employee.id,
+        work_session_id=session.id,work_date=start.date(),recorded_extra_seconds=21600,
+        approved_seconds=0,status=decision,overtime_enabled_snapshot=True))
+    db.commit()
+    request = Request({"type":"http","headers":[],"client":("127.0.0.1",1)})
+    common = dict(employee_id=employee.id,work_date=start.date(),request=request,current_admin=admin,db=db)
+    bounds = removal in {"bounds", "zero_bounds"}
+    payload = AttendanceCorrectionUpdate(reason="Reviewed temporary correction",
+        end_time=(time(17) if removal == "zero_bounds" else time(18)) if bounds else None,
+        excluded_intervals=None if bounds else [{"start_at":"2026-11-28T17:10:00Z","end_at":"2026-11-28T21:13:00Z"}])
+    update_employee_day_correction(payload=payload,**common)
+    overtime=db.scalar(select(OvertimeRecord).where(OvertimeRecord.work_session_id==session.id))
+    assert overtime is not None
+    assert overtime.recorded_extra_seconds == (0 if removal == "zero_bounds" else 3600 if bounds else 7020)
+    if decision == "rejected":
+        assert overtime.status == "rejected"
+    if removal == "clear":
+        response=update_employee_day_correction(payload=AttendanceCorrectionUpdate(
+            reason="Remove the temporary exclusion",excluded_intervals=[]),**common)
+    else:
+        response=delete_employee_day_correction(**common)
+    assert response["data"]["recorded_overtime_seconds"] == 21600
+    assert overtime.recorded_extra_seconds == 21600
+    assert overtime.approved_seconds == 0
+    assert overtime.status == decision
+    assert session.active_seconds == 50400
+    if removal != "clear":
+        audit=db.scalar(select(AuditLog).where(AuditLog.action=="attendance_correction_removed"))
+        assert audit.details["overtime_changes"]
+        assert "excluded_intervals" in audit.details["before"]
 
 
 def test_interval_correction_endpoint_rejects_a_gap_outside_the_employee_day(attendance_context):

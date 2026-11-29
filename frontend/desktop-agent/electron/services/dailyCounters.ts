@@ -82,9 +82,19 @@ export function reconcileWorkedToday(input: {
   activeSeconds: number;
   previousBaseSeconds: number;
   preservePreviousBase: boolean;
+  acceptedActiveSeconds?: number;
 }) {
   const trackedTodaySeconds = Math.max(0, input.trackedTodaySeconds);
   const activeSeconds = Math.max(0, input.activeSeconds);
+  if (input.acceptedActiveSeconds !== undefined &&
+      Number.isFinite(input.acceptedActiveSeconds) && input.acceptedActiveSeconds >= 0) {
+    // Workday projections may exclude reviewed absence while the immutable
+    // session upload counter stays larger. Keep a signed display offset and
+    // add only work accrued beyond the acknowledged counter. Never change the
+    // raw counter to match a corrected display or discard unuploaded live work.
+    const baseSeconds = trackedTodaySeconds - input.acceptedActiveSeconds;
+    return { baseSeconds, workedTodaySeconds: Math.max(0, baseSeconds + activeSeconds) };
+  }
   const serverBaseSeconds = Math.max(0, trackedTodaySeconds - activeSeconds);
   const baseSeconds = input.preservePreviousBase
     ? Math.max(0, input.previousBaseSeconds, serverBaseSeconds)

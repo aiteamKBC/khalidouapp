@@ -1363,7 +1363,7 @@ function observedIdleSeconds(
  * working" until Khaliduo was restarted. Restart it the same way here.
  */
 function restartBlindInputProbe(systemIdleSeconds: number) {
-  if (!inputIntegrityMonitor.missedInput(systemIdleSeconds)) {
+  if (!inputIntegrityMonitor.needsRestart(systemIdleSeconds)) {
     return;
   }
   const now = trackingElapsedMs();
@@ -1372,7 +1372,7 @@ function restartBlindInputProbe(systemIdleSeconds: number) {
   }
   lastInputProbeRestartAt = now;
   log.warn(
-    "Input-integrity probe stopped seeing keyboard and mouse input; restarting it",
+    "Input-integrity probe missed input or stopped reporting; restarting it",
   );
   inputIntegrityMonitor.stop();
   lastInputProbeStartAttemptAt = 0;
@@ -2050,7 +2050,7 @@ function syncRuntimeFromSession(session: WorkSession) {
   selectRuntimeTask(session.task_id);
 }
 
-function applyWorkdayState(workday?: WorkdayState | null) {
+function applyWorkdayState(workday?: WorkdayState | null, acceptedActiveSeconds?: number) {
   if (workday) {
     if (
       workday.work_date &&
@@ -2071,6 +2071,7 @@ function applyWorkdayState(workday?: WorkdayState | null) {
       activeSeconds: runtimeStatus.activeSeconds,
       previousBaseSeconds: workedTodayBaseSeconds,
       preservePreviousBase: true,
+      acceptedActiveSeconds,
     });
     workedTodayBaseSeconds = reconciled.baseSeconds;
     runtimeStatus.workedTodaySeconds = reconciled.workedTodaySeconds;
@@ -2479,6 +2480,7 @@ async function refreshWorkedTodayTotalOnce() {
     return;
   }
   const requestGeneration = enrollmentGeneration;
+  const requestSessionKey = currentSessionId || localTrackingSessionId;
   try {
     const previousTimelineDate = runtimeStatus.todayTimeline?.date ?? null;
     const summary = await getAgentSummary();
@@ -2488,6 +2490,8 @@ async function refreshWorkedTodayTotalOnce() {
     if (enrollmentGeneration !== requestGeneration || !runtimeStatus.enrolled) {
       return;
     }
+    if ((currentSessionId || localTrackingSessionId) !== requestSessionKey ||
+        summary.today_timeline.date !== localDateKey()) return;
     runtimeStatus.employeeName = summary.employee.name;
     runtimeStatus.employeeAvatarUrl = summary.employee.avatar_url;
     runtimeStatus.timeSummary = {
@@ -2518,12 +2522,16 @@ async function refreshWorkedTodayTotalOnce() {
       summary.today.tracked_active_seconds,
       summary.today_timeline?.worked_seconds ?? 0,
     );
+    const acceptedActiveSeconds = currentSessionId
+      ? summary.session_counters?.[currentSessionId]
+      : localTrackingSessionId ? undefined : runtimeStatus.activeSeconds;
     const reconciled = reconcileWorkedToday({
       trackedTodaySeconds,
       activeSeconds: runtimeStatus.activeSeconds,
       previousBaseSeconds: workedTodayBaseSeconds,
       preservePreviousBase:
         previousTimelineDate === summary.today_timeline?.date,
+      acceptedActiveSeconds,
     });
     workedTodayBaseSeconds = reconciled.baseSeconds;
     runtimeStatus.workedTodaySeconds = reconciled.workedTodaySeconds;
@@ -2823,7 +2831,7 @@ async function sendStateEvent(
     }
     const latestLocalStatus = runtimeStatus.trackingStatus;
     syncRuntimeFromSession(result.session);
-    applyWorkdayState(result.workday);
+    applyWorkdayState(result.workday, result.session.active_seconds);
     // Our posted transition is authoritative over a stale server echo of the
     // pre-transition status; otherwise a lagging "idle" snapshot reverts the
     // resume and the idle-return prompt loops forever.
@@ -4278,7 +4286,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
     );
     const latestLocalStatus = runtimeStatus.trackingStatus;
     syncRuntimeFromSession(result.session);
-    applyWorkdayState(result.workday);
+    applyWorkdayState(result.workday, result.session.active_seconds);
     if (serverClosedDuringNonWorking) {
       waitForInputAfterIdleSessionClose(status);
     } else {
@@ -5277,7 +5285,7 @@ async function startTrackingAutomatically() {
       syncRuntimeFromSession(current.session);
       freshSessionStartConfirmed = false;
       freshSessionStartPromptActive = false;
-      applyWorkdayState(current.workday);
+      applyWorkdayState(current.workday, current.session.active_seconds);
       applyPauseState(current.pause);
       startTimers();
       void syncPendingQueues(true);
@@ -5343,7 +5351,7 @@ async function startTrackingAutomatically() {
     freshSessionStartPromptActive = false;
     waitingForInputAfterIdleSessionClose = false;
     syncRuntimeFromSession(started.session);
-    applyWorkdayState(started.workday);
+    applyWorkdayState(started.workday, started.session.active_seconds);
     startTimers();
     void syncPendingQueues(true);
     await refreshWorkedTodayTotal();
@@ -5615,7 +5623,7 @@ async function stopTrackingSession(reason = "Stopped by employee") {
         return;
       }
       syncRuntimeFromSession(result.session);
-      applyWorkdayState(result.workday);
+      applyWorkdayState(result.workday, result.session.active_seconds);
       await refreshWorkedTodayTotal();
       runtimeStatus.connectionStatus = "online";
       runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
@@ -5718,7 +5726,7 @@ async function resumeTracking() {
     try {
       const result = await resumePaidPause(currentSessionId);
       syncRuntimeFromSession(result.session);
-      applyWorkdayState(result.workday);
+      applyWorkdayState(result.workday, result.session.active_seconds);
       applyPauseState(result.pause);
       runtimeStatus.connectionStatus = "online";
       runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
@@ -7819,7 +7827,7 @@ ipcMain.handle("agent:set-current-task", async (_, taskId: string | null) => {
     const result = await updateSessionTask(currentSessionId, taskId);
     await refreshTasks();
     syncRuntimeFromSession(result.session);
-    applyWorkdayState(result.workday);
+    applyWorkdayState(result.workday, result.session.active_seconds);
     runtimeStatus.connectionStatus = "online";
     runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
     rebuildTrayMenu();

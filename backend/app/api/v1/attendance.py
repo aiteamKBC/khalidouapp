@@ -788,6 +788,34 @@ def admin_close_session(
     )
 
 
+def _sync_corrected_day_overtime(
+    db: Session, employee: Employee, work_date: date, timezone: ZoneInfo,
+) -> list[dict]:
+    """Keep overtime review records aligned when an overlay changes or is removed."""
+    day_start = datetime.combine(work_date, time.min, tzinfo=timezone)
+    day_end = datetime.combine(work_date + timedelta(days=1), time.min, tzinfo=timezone)
+    day_sessions = db.scalars(select(WorkSession).where(
+        WorkSession.company_id == employee.company_id, WorkSession.employee_id == employee.id,
+        WorkSession.started_at >= day_start, WorkSession.started_at < day_end,
+    )).all()
+    statement = select(OvertimeRecord).where(
+        OvertimeRecord.company_id == employee.company_id,
+        OvertimeRecord.employee_id == employee.id, OvertimeRecord.work_date == work_date,
+    )
+    def snapshot(row: OvertimeRecord) -> dict:
+        return {"recorded": row.recorded_extra_seconds,
+                "approved": row.approved_seconds, "status": row.status}
+    before = {str(row.id): snapshot(row) for row in db.scalars(statement)}
+    seen_devices = set()
+    for session in day_sessions:
+        if session.device_id not in seen_devices:
+            sync_session_time_buckets(db, session, at=datetime.now(UTC))
+            seen_devices.add(session.device_id)
+    db.flush()
+    return [{"id": str(row.id), "before": before.get(str(row.id)), "after": snapshot(row)}
+            for row in db.scalars(statement) if before.get(str(row.id)) != snapshot(row)]
+
+
 @router.patch("/employee/{employee_id}/{work_date}/correction")
 def update_employee_day_correction(
     employee_id: UUID,
@@ -861,31 +889,12 @@ def update_employee_day_correction(
     correction.updated_by_admin_user_id = current_admin.id
     db.add(correction)
     db.flush()
-    # A reviewed interior gap changes the materialized overtime records too,
-    # so the overtime review screen cannot retain the pre-correction amount.
+    # All work bounds, including clearing an earlier bound, affect the records
+    # used by overtime review. A payable-only adjustment does not reclassify work.
     bucket_changes = []
-    if payload.excluded_intervals is not None:
-        day_start = datetime.combine(work_date, time.min, tzinfo=timezone)
-        day_end = datetime.combine(work_date + timedelta(days=1), time.min, tzinfo=timezone)
-        day_sessions = db.scalars(select(WorkSession).where(
-            WorkSession.company_id == employee.company_id, WorkSession.employee_id == employee.id,
-            WorkSession.started_at >= day_start, WorkSession.started_at < day_end,
-        )).all()
-        records = db.scalars(select(OvertimeRecord).where(
-            OvertimeRecord.employee_id == employee.id, OvertimeRecord.work_date == work_date,
-        )).all()
-        before_records = {str(row.id): {"recorded": row.recorded_extra_seconds,
-            "approved": row.approved_seconds, "status": row.status} for row in records}
-        seen_devices = set()
-        for session in day_sessions:
-            if session.device_id not in seen_devices:
-                sync_session_time_buckets(db, session, at=datetime.now(UTC))
-                seen_devices.add(session.device_id)
-        db.flush()
-        for row in records:
-            after = {"recorded": row.recorded_extra_seconds, "approved": row.approved_seconds, "status": row.status}
-            if before_records[str(row.id)] != after:
-                bucket_changes.append({"id": str(row.id), "before": before_records[str(row.id)], "after": after})
+    if (corrected_start or corrected_end or payload.excluded_intervals is not None
+            or (before and (before["start_at"] or before["end_at"] or before["excluded_intervals"]))):
+        bucket_changes = _sync_corrected_day_overtime(db, employee, work_date, timezone)
     attendance, timeline = calculate_daily_attendance(
         db,
         employee=employee,
@@ -966,9 +975,15 @@ def delete_employee_day_correction(
         "end_at": correction.corrected_end_at.isoformat() if correction.corrected_end_at else None,
         "payable_minutes_delta": int(correction.payable_seconds_delta / 60),
         "reason": correction.reason,
+        "excluded_intervals": correction.excluded_intervals,
     }
     db.delete(correction)
     db.flush()
+    try:
+        timezone = ZoneInfo(employee.timezone or "UTC")
+    except ZoneInfoNotFoundError:
+        timezone = ZoneInfo("UTC")
+    bucket_changes = _sync_corrected_day_overtime(db, employee, work_date, timezone)
     attendance, timeline = calculate_daily_attendance(
         db,
         employee=employee,
@@ -982,7 +997,7 @@ def delete_employee_day_correction(
         "attendance_correction",
         entity_id=employee.id,
         entity_name=f"{employee.name} · {work_date.isoformat()}",
-        details={"before": before},
+        details={"before": before, "overtime_changes": bucket_changes},
         request=request,
     )
     db.commit()

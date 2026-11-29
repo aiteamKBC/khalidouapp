@@ -517,6 +517,7 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
         else 0,
         "today": today_summary,
         "today_timeline": timeline,
+        "session_counters": timeline.get("session_counters", {}),
         "idle_request_periods": idle_request_periods,
         # Same-day saved-break ledger: seconds saved by working through a
         # scheduled break, what later idle already used automatically, and what

@@ -1154,6 +1154,11 @@ def _assemble_workday_timeline(
             min(continued_session_starts).isoformat() if continued_session_starts else None
         ),
         "worked_seconds": totals["worked"],
+        # Paired with the projection from these same loaded sessions. The
+        # desktop uses them to preserve unsynced live deltas after a correction
+        # without resurrecting excluded work from an immutable raw counter.
+        "session_counters": {str(session.id): int(session.active_seconds) for session in sessions
+                             if _utc(session.started_at) >= day_start},
         "idle_seconds": 0 if approved_leave else totals["idle"],
         "locked_seconds": totals["locked"],
         "sleeping_seconds": totals["sleeping"],

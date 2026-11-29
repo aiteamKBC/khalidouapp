@@ -77,6 +77,6 @@ test("a probe that sees nothing while Windows sees input has gone blind", () => 
   );
   // A freshly started probe gets the full window before it is judged.
   assert.equal(probeMissedInput({ ...base, probeStartedAt: now - 5_000 }), false);
-  // A probe that stopped reporting is already handled by the OS-clock fallback.
+  // Missing reports are handled separately by the monitor's restart watchdog.
   assert.equal(probeMissedInput({ ...base, sensorAvailable: false }), false);
 });

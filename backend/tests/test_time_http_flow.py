@@ -15,7 +15,7 @@ from app.core.security import create_device_token, create_jwt_token, hash_token
 from app.database.base import Base
 from app.database.session import get_db
 from app.main import app
-from app.models import ActivityEvent, AdminUser, Company, Device, DeviceToken, Employee, WorkSession
+from app.models import ActivityEvent, AdminUser, AttendanceCorrection, Company, Device, DeviceToken, Employee, WorkSession
 
 
 def _utc(value):
@@ -95,6 +95,39 @@ def _post(client, path, headers, body):
     response = client.post(f"/api/v1/{path}", headers=headers, json=body)
     assert response.status_code == 200, response.text
     return response.json()["data"]
+
+
+def test_corrected_summary_pairs_projected_work_with_own_device_raw_counters(time_http, monkeypatch):
+    from app.api.v1 import agent
+    client, data = time_http
+    day = datetime(2026, 11, 28, tzinfo=UTC).date()
+    monkeypatch.setattr(agent, "local_today", lambda _zone: day)
+    with data["factory"]() as db:
+        device = db.get(Device, data["device_id"])
+        admin = db.scalar(select(AdminUser).where(AdminUser.company_id==device.company_id))
+        other = Device(company_id=device.company_id,employee_id=device.employee_id,
+            device_name="Other endpoint",installation_id=str(uuid4()),operating_system="Windows 11",
+            timezone="Africa/Cairo",agent_version="9.9.9",status="active")
+        db.add(other);db.flush()
+        sessions=[]
+        for endpoint in [device,other]:
+            session=WorkSession(company_id=device.company_id,employee_id=device.employee_id,
+                device_id=endpoint.id,timezone="Africa/Cairo",status="ended",
+                started_at=datetime(2026,11,28,9,tzinfo=UTC),ended_at=datetime(2026,11,28,21,tzinfo=UTC),
+                active_seconds=43200,idle_seconds=0)
+            db.add(session);sessions.append(session)
+        db.add(AttendanceCorrection(company_id=device.company_id,employee_id=device.employee_id,
+            work_date=day,updated_by_admin_user_id=admin.id,reason="Confirmed two-hour absence",
+            payable_seconds_delta=0,excluded_intervals=[{
+                "start_at":"2026-11-28T17:00:00Z","end_at":"2026-11-28T19:00:00Z"}]))
+        db.commit()
+        own_id=str(sessions[0].id)
+    response=client.get("/api/v1/agent/summary",headers=data["device_headers"])
+    assert response.status_code==200,response.text
+    body=response.json()["data"]
+    assert body["today"]["tracked_active_seconds"]==36000
+    assert body["today_timeline"]["worked_seconds"]==36000
+    assert body["session_counters"]=={own_id:43200}
 
 
 @pytest.mark.parametrize("status", ["idle", "locked", "sleeping", "offline"])

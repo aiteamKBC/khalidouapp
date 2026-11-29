@@ -109,6 +109,32 @@ test("Windows idle remains the fallback before any probe report", () => {
   assert.equal(c.observedIdleSeconds(), 52);
 });
 
+for (const reportedOnce of [false, true]) {
+  test(`a live probe with ${reportedOnce ? "stalled reports" : "no first report"} is restarted without erasing absence`, () => {
+    const { c, children, report } = recoveryContext(1200);
+    c.observedIdleSeconds();
+    if (reportedOnce) report();
+    c.setClock(FIXED_NOW + 16_000);
+    assert.ok(c.observedIdleSeconds() >= 1200);
+    assert.equal(children.length, 2, "a hung process must not remain the permanent sensor");
+    c.setClock(FIXED_NOW + 17_000);
+    c.observedIdleSeconds();
+    assert.equal(children.length, 2, "restart attempts must remain bounded");
+    report(1);
+    assert.equal(c.observedIdleSeconds(), 0, "the recovered probe sees real input again");
+  });
+}
+
+test("repeated first-report failures cannot renew a zero Windows idle clock", () => {
+  const { c } = recoveryContext(0);
+  c.observedIdleSeconds();
+  for (let seconds = 1; seconds <= 1800; seconds++) {
+    c.setClock(FIXED_NOW + seconds * 1000);
+    const idle = c.observedIdleSeconds();
+    if (seconds >= 900) assert.equal(idle, seconds);
+  }
+});
+
 test("fresh physical input after recovery resets idle immediately", () => {
   const { c, report } = recoveryContext();
   c.observedIdleSeconds();

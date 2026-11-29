@@ -121,6 +121,13 @@ test("same-day local seconds remain visible while the server is slightly behind"
   );
 });
 
+test("a matched server counter preserves work awaiting the next heartbeat", () => {
+  assert.deepEqual(reconcileWorkedToday({
+    trackedTodaySeconds: 5090, activeSeconds: 100, acceptedActiveSeconds: 90,
+    previousBaseSeconds: 6000, preservePreviousBase: true,
+  }), { baseSeconds: 5000, workedTodaySeconds: 5100 });
+});
+
 test("a previous-day restored local session rolls over before replay", () => {
   assert.equal(
     shouldRolloverRestoredLocalSession({

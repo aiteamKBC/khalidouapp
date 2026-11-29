@@ -20,6 +20,7 @@ type ProbeReport = {
 };
 
 const SENSOR_STALE_AFTER_MS = 5_000;
+const PROBE_REPORT_TIMEOUT_MS = 15_000;
 const MAX_EVENT_COUNT = 1_000_000;
 // Windows silently removes a low-level hook whose callback runs too long (a busy
 // or sleeping machine), and the probe then keeps reporting zero events forever.
@@ -103,6 +104,7 @@ export class InputIntegrityMonitor {
   private lastRealInputAt = 0;
   private lastProbeEventAt = 0;
   private probeStartedAt = 0;
+  private firstStartedAt: number | null = null;
 
   get running() {
     return Boolean(this.child && !this.child.killed);
@@ -111,6 +113,7 @@ export class InputIntegrityMonitor {
   start(executablePath: string, initialSystemIdleSeconds: number) {
     if (this.running) return true;
     const now = trackingElapsedMs();
+    this.firstStartedAt ??= now;
     // Seed from Windows only once. Repeated blind-hook recovery used to reset
     // inactivity every minute and count an unattended machine as working all
     // night. Only a physical report or explicit confirmation can advance this
@@ -163,7 +166,10 @@ export class InputIntegrityMonitor {
       // Once the probe has reported, keep its clock through recovery, warmup,
       // or missing reports. Falling back to an OS clock stuck at zero in those
       // windows would erase the inactivity we are trying to preserve.
-      sensorAvailable: this.sensorAvailable(now) || this.hasReceivedReport,
+      // The first-report grace is bounded across restarts too. A probe that
+      // never reports must not keep trusting Windows stuck at zero forever.
+      sensorAvailable: this.sensorAvailable(now) || this.hasReceivedReport ||
+        (this.firstStartedAt !== null && now - this.firstStartedAt >= PROBE_REPORT_TIMEOUT_MS),
       lastTrustedInputAt: this.lastTrustedInputAt ?? now,
       systemIdleSeconds,
       now,
@@ -179,6 +185,15 @@ export class InputIntegrityMonitor {
       systemIdleSeconds,
       now,
     });
+  }
+
+  needsRestart(systemIdleSeconds: number, now = trackingElapsedMs()) {
+    // A process can stay alive after its message loop/stdout stops. Such a
+    // sensor is unavailable, so missedInput alone can never recover it.
+    return this.running && (
+      now - (this.lastReportAt ?? this.probeStartedAt) >= PROBE_REPORT_TIMEOUT_MS ||
+      this.missedInput(systemIdleSeconds, now)
+    );
   }
 
   /**

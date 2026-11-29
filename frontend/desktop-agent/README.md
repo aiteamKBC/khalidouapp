@@ -33,6 +33,16 @@ See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rule
 
 ## Recording and sync status
 
+### Time reliability in 2.0.10
+
+- Restart a probe that stays alive but stops reporting, including first-report
+  failures. Retries stay bounded and never erase trusted inactivity.
+- Pair workday projections with accepted session counters so a reviewed absence
+  updates the live display without rewriting raw uploads or losing new work.
+- Discard a delayed summary after a session switch or local midnight.
+- Attendance correction add/clear/delete operations reconcile overtime review
+  records; rejected decisions survive recalculation without approving new pay.
+
 ### Time reliability in 2.0.9
 
 Saved-break and meeting returns use the trusted inactivity clock before resuming

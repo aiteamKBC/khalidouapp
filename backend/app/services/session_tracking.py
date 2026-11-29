@@ -452,7 +452,8 @@ def sync_session_time_buckets(
             if record is not None:
                 record.recorded_extra_seconds = 0
                 record.approved_seconds = 0
-                record.status = "recorded_not_counted"
+                if record.status != "rejected":
+                    record.status = "recorded_not_counted"
                 db.add(record)
             continue
         enabled = employee_overtime_enabled(db, day_session.employee_id)
@@ -470,7 +471,7 @@ def sync_session_time_buckets(
         else:
             record.recorded_extra_seconds = day_session.extra_seconds
             record.approved_seconds = min(record.approved_seconds, day_session.extra_seconds)
-            if record.approved_seconds <= 0:
+            if record.approved_seconds <= 0 and record.status != "rejected":
                 record.status = status
         db.add(record)
 
