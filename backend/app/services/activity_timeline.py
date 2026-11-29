@@ -861,6 +861,47 @@ def _assemble_corrected_workday_timeline(
     return corrected
 
 
+def _display_counter_snapshot(
+    session: WorkSession, events: list[ActivityEvent],
+    heartbeats: list[tuple[datetime, dict]], intervals: list[dict],
+) -> int:
+    """The upload counter corresponding to state evidence used in this projection.
+
+    State transitions prove time between heartbeats without changing the raw
+    session counter. Their client checkpoint prevents the desktop adding those
+    same pre-transition seconds again as an unuploaded live delta.
+    """
+    counter = int(session.active_seconds)
+    checkpoint_at = _utc(session.started_at) if counter == 0 else None
+    candidates = [(at, payload.get("active_seconds")) for at, payload in heartbeats
+                  if isinstance(payload, dict)]
+    for event in events:
+        payload = event.payload or {}
+        if not isinstance(payload, dict):
+            continue
+        value = payload.get("active_seconds")
+        if (event.event_type not in EVENT_STATES
+                or payload.get("counter_session_id") != str(session.id)
+                or not isinstance(value, int) or isinstance(value, bool) or value < 0):
+            continue
+        candidates.append((_utc(event.event_timestamp), value))
+    for at, value in candidates:
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            continue
+        bounded = min(value, max(0, int((_utc(at) - _utc(session.started_at)).total_seconds())))
+        if bounded > counter:
+            counter, checkpoint_at = bounded, _utc(at)
+        elif bounded == counter:
+            checkpoint_at = max(checkpoint_at or _utc(at), _utc(at))
+    if session.ended_at is None and checkpoint_at is not None:
+        # A fresh active timeline projects work since the last heartbeat too.
+        # Include that SAME tail in the display anchor, otherwise the local
+        # ticker adds it again. A stale/offline/idle tail contains no work here.
+        counter += sum(max(0, int((item["ended_at"] - max(item["started_at"], checkpoint_at)).total_seconds()))
+                       for item in intervals if item["session_id"] == session.id and item["type"] == "worked")
+    return counter
+
+
 def _assemble_workday_timeline(
     *,
     sessions: list[WorkSession],
@@ -1157,7 +1198,9 @@ def _assemble_workday_timeline(
         # Paired with the projection from these same loaded sessions. The
         # desktop uses them to preserve unsynced live deltas after a correction
         # without resurrecting excluded work from an immutable raw counter.
-        "session_counters": {str(session.id): int(session.active_seconds) for session in sessions
+        "session_counters": {str(session.id): _display_counter_snapshot(
+                                session, events_by_session[session.id], heartbeats_by_session[session.id], intervals)
+                             for session in sessions
                              if _utc(session.started_at) >= day_start},
         "idle_seconds": 0 if approved_leave else totals["idle"],
         "locked_seconds": totals["locked"],

@@ -110,16 +110,20 @@ export class InputIntegrityMonitor {
     return Boolean(this.child && !this.child.killed);
   }
 
+  initializeIdleClock(systemIdleSeconds: number, now = trackingElapsedMs()) {
+    this.firstStartedAt ??= now;
+    this.lastTrustedInputAt ??=
+      now - Math.max(0, Math.floor(systemIdleSeconds)) * 1_000;
+  }
+
   start(executablePath: string, initialSystemIdleSeconds: number) {
     if (this.running) return true;
     const now = trackingElapsedMs();
-    this.firstStartedAt ??= now;
     // Seed from Windows only once. Repeated blind-hook recovery used to reset
     // inactivity every minute and count an unattended machine as working all
     // night. Only a physical report or explicit confirmation can advance this
     // timestamp after monitoring has begun.
-    this.lastTrustedInputAt ??=
-      now - Math.max(0, Math.floor(initialSystemIdleSeconds)) * 1_000;
+    this.initializeIdleClock(initialSystemIdleSeconds, now);
     this.lastReportAt = null;
     this.stdoutBuffer = "";
     this.lastRealInputAt = 0;

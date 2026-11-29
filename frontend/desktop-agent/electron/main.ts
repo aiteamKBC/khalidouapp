@@ -1333,6 +1333,7 @@ function startInputIntegrityMonitoring() {
   lastInputProbeStartAttemptAt = now;
   const executablePath = inputProbeExecutablePath();
   if (!fs.existsSync(executablePath)) {
+    inputIntegrityMonitor.initializeIdleClock(powerMonitor.getSystemIdleTime());
     if (!inputProbeMissingWasLogged) {
       inputProbeMissingWasLogged = true;
       log.warn("Input-integrity probe is unavailable", { executablePath });
@@ -2748,6 +2749,10 @@ async function sendStateEvent(
     idle_seconds: runtimeStatus.idleSeconds,
     agent_version: runtimeStatus.agentVersion,
     ...extraPayload,
+    // State changes can prove the last few seconds before the next heartbeat.
+    // Pair their projection with this same counter without rewriting the ledger.
+    active_seconds: runtimeStatus.activeSeconds,
+    counter_session_id: currentSessionId ?? localTrackingSessionId,
   };
   if (
     localTrackingSessionId &&

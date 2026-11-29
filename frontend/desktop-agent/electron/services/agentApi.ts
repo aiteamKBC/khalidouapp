@@ -422,7 +422,7 @@ export type AgentSummary = {
   activity_percent: number;
   today: AgentPeriodSummary;
   today_timeline: AgentWorkdayTimeline;
-  // Accepted raw counters paired with the projected total, for display only.
+  // Accepted counter checkpoints paired with the projection, for display only.
   session_counters?: Record<string, number>;
   idle_request_periods?: AgentIdleRequestPeriod[];
   break_bank?: AgentBreakBank;

@@ -61,3 +61,30 @@ test("a delayed summary cannot replace a newer session's display or timeline", a
   assert.equal(c.runtimeStatus.workedTodaySeconds, 27020);
   assert.equal(c.runtimeStatus.todayTimeline, undefined);
 });
+
+test("a pause checkpoint cannot count pre-pause seconds twice when the heartbeat counter lags", async () => {
+  let posted: any;
+  const c=context({
+    localDateKey:()=>"2026-09-10",
+    syncRuntimeFromSession:()=>{},
+    reconcileTrackingStatusAfterSync:()=>"idle",
+    sessionSnapshotIsApplicable:()=>true,
+    sendActivityEvent:async (request:any)=>{
+      posted=request.payload;
+      return {session:{id:"A",active_seconds:600},workday:{...correctedWorkday,normal_seconds:600,extra_seconds:0}};
+    },
+    getAgentSummary:async()=>({employee:{name:"Employee",avatar_url:null},
+      today:{tracked_active_seconds:604,idle_seconds:0},week:{},month:{},
+      today_timeline:{date:"2026-09-10",worked_seconds:604,intervals:[]},
+      session_counters:{A:posted.active_seconds ?? 600}}),
+  });
+  c.runtimeStatus.activeSeconds=604;
+  c.unpaidPauseActive=true;
+  moduleSource(c,"electron/services/dailyCounters.ts");
+  functions(c,"hasTrackingSession","applyWorkdayState","refreshWorkedTodayTotalOnce","sendStateEvent");
+  c.refreshWorkedTodayTotal=c.refreshWorkedTodayTotalOnce;
+  await c.sendStateEvent("manual_pause_started","idle");
+  assert.equal(c.runtimeStatus.workedTodaySeconds,604,"the four seconds were already included in the projection");
+  assert.equal(posted.active_seconds,604);
+  assert.equal(posted.counter_session_id,"A");
+});

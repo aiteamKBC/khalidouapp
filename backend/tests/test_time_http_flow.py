@@ -2,7 +2,7 @@
 
 import os
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -95,6 +95,44 @@ def _post(client, path, headers, body):
     response = client.post(f"/api/v1/{path}", headers=headers, json=body)
     assert response.status_code == 200, response.text
     return response.json()["data"]
+
+
+@pytest.mark.parametrize("reported_counter", [10,999999])
+def test_pause_summary_does_not_double_count_work_proven_between_heartbeats(time_http, monkeypatch, reported_counter):
+    from app.api.v1 import agent
+    from zoneinfo import ZoneInfo
+    client,data=time_http
+    start=datetime.now(UTC).replace(microsecond=0)-timedelta(minutes=5)
+    day=start.astimezone(ZoneInfo("Africa/Cairo")).date()
+    monkeypatch.setattr(agent,"local_today",lambda _zone:day)
+    started=_post(client,"agent/sessions/start",data["device_headers"],{"started_at":start.isoformat()})
+    sid=started["session"]["id"]
+    assert started["session"]["active_seconds"]==0
+    paused=_post(client,f"agent/sessions/{sid}/events",data["device_headers"],{
+        "event_id":str(uuid4()),"event_type":"manual_pause_started",
+        "event_timestamp":(start+timedelta(seconds=10)).isoformat(),
+        "payload":{"status":"idle","active_seconds":reported_counter,"counter_session_id":sid,"idle_seconds":0}})
+    assert paused["session"]["active_seconds"]==0,"the raw ledger remains unchanged"
+    response=client.get("/api/v1/agent/summary",headers=data["device_headers"])
+    assert response.status_code==200,response.text
+    body=response.json()["data"]
+    assert body["today_timeline"]["worked_seconds"]==10
+    assert body["session_counters"][sid]==10,"state checkpoints are bounded by their event timestamp"
+
+
+def test_live_summary_counter_includes_the_same_live_tail_as_its_projection(time_http):
+    client,data=time_http
+    start=datetime.now(UTC)-timedelta(seconds=10)
+    started=_post(client,"agent/sessions/start",data["device_headers"],{"started_at":start.isoformat()})
+    sid=started["session"]["id"]
+    response=client.get("/api/v1/agent/summary",headers=data["device_headers"])
+    assert response.status_code==200,response.text
+    body=response.json()["data"]
+    worked=body["today_timeline"]["worked_seconds"]
+    assert worked>=10
+    assert body["session_counters"][sid]==worked,"the desktop must not add the projected live tail twice"
+    with data["factory"]() as db:
+        assert db.get(WorkSession,UUID(sid)).active_seconds==0
 
 
 def test_corrected_summary_pairs_projected_work_with_own_device_raw_counters(time_http, monkeypatch):

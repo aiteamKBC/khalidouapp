@@ -36,10 +36,12 @@ See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rule
 ### Time reliability in 2.0.10
 
 - Restart a probe that stays alive but stops reporting, including first-report
-  failures. Retries stay bounded and never erase trusted inactivity.
+  failures or a missing executable. Retries stay bounded and never erase trusted inactivity.
 - Pair workday projections with accepted session counters so a reviewed absence
   updates the live display without rewriting raw uploads or losing new work.
 - Discard a delayed summary after a session switch or local midnight.
+- Pair projected live tails and state-transition counter checkpoints too, so
+  pre-pause work is not added again while the employee is paused.
 - Attendance correction add/clear/delete operations reconcile overtime review
   records; rejected decisions survive recalculation without approving new pay.
 

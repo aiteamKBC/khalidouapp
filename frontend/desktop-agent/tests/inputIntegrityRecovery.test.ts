@@ -135,6 +135,19 @@ test("repeated first-report failures cannot renew a zero Windows idle clock", ()
   }
 });
 
+test("a missing probe file cannot keep a zero Windows idle clock trusted forever", () => {
+  const { c,children,report }=recoveryContext(0,{fs:{existsSync:()=>false}});
+  c.observedIdleSeconds();
+  c.setClock(FIXED_NOW+1800_000);
+  assert.equal(c.observedIdleSeconds(),1800);
+  assert.equal(children.length,0);
+  c.fs.existsSync=()=>true;
+  c.setClock(FIXED_NOW+1831_000);
+  assert.equal(c.observedIdleSeconds(),1831);
+  report(1);
+  assert.equal(c.observedIdleSeconds(),0);
+});
+
 test("fresh physical input after recovery resets idle immediately", () => {
   const { c, report } = recoveryContext();
   c.observedIdleSeconds();
