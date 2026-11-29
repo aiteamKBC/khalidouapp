@@ -12,6 +12,7 @@ contract rejects deployment. The report must match the exact source contents.
 | Paid time | Independent 45-minute paid breaks and 15-minute paid late allowance; 0/1/14/15/16/20/60 minutes late |
 | Extra time | Recorded/rejected/approved outcomes; only approved extra seconds enter payable time |
 | HTTP and database | Same-response expected totals, malformed/cross-session state rejection, immutable closed sessions; SQLite and migrated disposable PostgreSQL |
+| Multiple computers | A device summary and an unrelated metadata commit cannot overwrite the employee-wide day; read-only projections stay independent and explicit batch writes update one existing row |
 | Offline storage | Actual SQLite file reopened twice; counters/events/image retained until acknowledgement; owned image cleanup after acknowledgement |
 | Delivery failures | Real Electron, loopback API and Toxiproxy; lost responses, retries, concurrent duplicates, actual API restart plus desktop process crash |
 | Secure sign-in | Windows enrollment waits for Electron's encryption key on disk; atomic flushed identity file; logout invalidates delayed persistence |

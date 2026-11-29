@@ -1,7 +1,7 @@
 """Time release gate through real HTTP routes, optionally on a migrated scratch PG DB."""
 
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, time
 from uuid import UUID, uuid4
 
 import pytest
@@ -15,7 +15,7 @@ from app.core.security import create_device_token, create_jwt_token, hash_token
 from app.database.base import Base
 from app.database.session import get_db
 from app.main import app
-from app.models import ActivityEvent, AdminUser, AttendanceCorrection, Company, Device, DeviceToken, Employee, WorkSession
+from app.models import ActivityEvent, AdminUser, AttendanceCorrection, Company, DailyAttendance, Device, DeviceToken, Employee, EmployeeWorkProfile, WorkSession
 
 
 def _utc(value):
@@ -95,6 +95,88 @@ def _post(client, path, headers, body):
     response = client.post(f"/api/v1/{path}", headers=headers, json=body)
     assert response.status_code == 200, response.text
     return response.json()["data"]
+
+
+def _two_computer_day(data):
+    from app.services.attendance import calculate_daily_attendance
+    start = datetime(2026, 4, 24, 8, tzinfo=UTC)
+    end = start + timedelta(minutes=90)
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        other = Device(company_id=employee.company_id, employee_id=employee.id, device_name="Other isolated computer",
+            installation_id=str(uuid4()), operating_system="Test only", timezone="Africa/Cairo", agent_version="2.0.11", status="active")
+        db.add(other); db.flush()
+        db.add(EmployeeWorkProfile(company_id=employee.company_id, employee_id=employee.id,
+            shift_start=time(0), shift_end=time(23, 59), working_days=list(range(7)), weekly_off_days=[],
+            required_daily_minutes=480, overtime_enabled=True, break_rules=[]))
+        for device_id, at, seconds in [(other.id, start, 3600), (data["device_id"], start + timedelta(hours=1), 1800)]:
+            db.add(WorkSession(company_id=employee.company_id, employee_id=employee.id, device_id=device_id,
+                timezone="Africa/Cairo", started_at=at, ended_at=at + timedelta(seconds=seconds),
+                status="ended", active_seconds=seconds, idle_seconds=0))
+        db.commit()
+        row, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(), now=end)
+        assert row.normal_worked_seconds == 5400
+        before = {key: getattr(row, key) for key in ["id", "total_payable_seconds", "calculated_at"]}
+        db.commit()
+    return start, end, before
+
+
+def test_device_summary_metadata_commit_cannot_overwrite_the_employee_day(time_http, monkeypatch):
+    from app.api.v1 import agent
+    client, data = time_http
+    start, _, before = _two_computer_day(data)
+    monkeypatch.setattr(agent, "local_today", lambda _zone: start.date())
+    response = client.get("/api/v1/agent/summary", headers=data["device_headers"])
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["today_timeline"]["worked_seconds"] == 1800
+    with data["factory"]() as db:
+        stored = db.get(DailyAttendance, before["id"])
+        assert stored.normal_worked_seconds == 5400, "one device cannot erase work from another computer"
+        assert stored.total_payable_seconds == before["total_payable_seconds"]
+        assert _utc(stored.calculated_at) == _utc(before["calculated_at"])
+
+
+@pytest.mark.parametrize("scope", ["employee_read_only", "device_read_only", "device_persist_requested"])
+def test_read_only_attendance_does_not_flush_with_an_unrelated_metadata_commit(time_http, scope):
+    from app.services.attendance import calculate_daily_attendance
+    _, data = time_http
+    start, end, before = _two_computer_day(data)
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        stored = db.get(DailyAttendance, before["id"])
+        projection, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(), now=end,
+            persist=scope == "device_persist_requested",
+            device_id=data["device_id"] if scope.startswith("device") else None)
+        assert projection.normal_worked_seconds == (1800 if scope.startswith("device") else 5400)
+        assert projection is not stored
+        assert not db.is_modified(stored)
+        db.get(Device, data["device_id"]).device_name = "A real unrelated metadata change"
+        db.commit()
+    with data["factory"]() as db:
+        stored = db.get(DailyAttendance, before["id"])
+        assert stored.normal_worked_seconds == 5400
+        assert stored.total_payable_seconds == before["total_payable_seconds"]
+        assert _utc(stored.calculated_at) == _utc(before["calculated_at"])
+
+
+def test_explicit_bulk_attendance_write_updates_one_existing_day_without_duplicates(time_http):
+    from app.services.attendance import calculate_daily_attendance_bulk
+    _, data = time_http
+    start, end, before = _two_computer_day(data)
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        db.add(WorkSession(company_id=employee.company_id, employee_id=employee.id, device_id=data["device_id"],
+            timezone="Africa/Cairo", started_at=end, ended_at=end + timedelta(seconds=60),
+            status="ended", active_seconds=60, idle_seconds=0))
+        db.commit()
+        for _ in range(2):
+            result = calculate_daily_attendance_bulk(db, company_id=employee.company_id,
+                requests=[(employee, start.date())], now=end + timedelta(seconds=60), persist=True)
+            assert result[(employee.id, start.date())][0].normal_worked_seconds == 5460
+            db.commit()
+        assert db.scalar(select(func.count(DailyAttendance.id)).where(
+            DailyAttendance.employee_id == employee.id, DailyAttendance.work_date == start.date())) == 1
+        assert db.get(DailyAttendance, before["id"]).normal_worked_seconds == 5460
 
 
 @pytest.mark.parametrize("state", ["idle", "locked", "sleeping", "manual"])

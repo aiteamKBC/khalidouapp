@@ -450,7 +450,16 @@ def calculate_daily_attendance_bulk(
             prefetched=inputs,
         )
     if persist:
-        db.add_all(row for row, _ in results.values())
+        # Pure calculations return independent snapshots. Apply their values to
+        # the loaded rows only at the explicit batch write boundary.
+        for key, (projection, timeline) in list(results.items()):
+            existing = existing_by_key.get(key)
+            if existing is not None:
+                for column in DailyAttendance.__table__.columns:
+                    if column.key not in {"id", "company_id", "employee_id", "work_date", "created_at", "updated_at"}:
+                        setattr(existing, column.key, getattr(projection, column.key))
+                results[key] = (existing, timeline)
+            db.add(results[key][0])
         db.flush()
     return results
 
@@ -590,6 +599,9 @@ def calculate_daily_attendance(
     profile: EmployeeWorkProfile | None = None,
     prefetched: "DailyAttendanceInputs | None" = None,
 ) -> tuple[DailyAttendance, dict]:
+    # The cache is keyed by employee/day, so a partial device view can never
+    # become its authoritative stored result.
+    persist = persist and device_id is None
     calculation_now = _utc(now or datetime.now(UTC))
     if prefetched is not None:
         effective_timezone = prefetched.timezone
@@ -1232,6 +1244,12 @@ def calculate_daily_attendance(
     )
     if row is not None and not isinstance(row, DailyAttendance):
         raise TypeError("existing_attendance must be a DailyAttendance row or None")
+    if row is not None and not persist:
+        # A caller may later commit device liveness or another unrelated change.
+        # Mutating a loaded ORM row here would silently flush a read-only,
+        # possibly device-scoped projection into the employee-wide cache.
+        row = DailyAttendance(**{column.key: getattr(row, column.key)
+                                  for column in DailyAttendance.__table__.columns})
     if row is None:
         row = DailyAttendance(
             company_id=employee.company_id,
