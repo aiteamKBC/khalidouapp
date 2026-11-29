@@ -144,7 +144,7 @@ from app.services.work_profiles import (
     resolve_day_policy,
 )
 from app.services.rate_limit import enforce_rate_limit, request_client_ip
-from app.services.attendance import calculate_daily_attendance
+from app.services.attendance import cached_daily_attendance, calculate_daily_attendance
 from app.services.device_location import refresh_device_location
 
 router = APIRouter(prefix="/agent", tags=["desktop-agent"])
@@ -443,6 +443,15 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
             manual_request_status_seconds(db, employee, start, end),
         )
 
+    # The device view is read-only. Materialize the employee-wide day explicitly
+    # so broad reports can use its in-shift idle/pay figures even on first use.
+    cached_daily_attendance(
+        db,
+        employee=employee,
+        work_date=today,
+        now=datetime.now(UTC),
+        profile=profile,
+    )
     attendance_row, timeline = calculate_daily_attendance(
         db,
         employee=employee,

@@ -121,19 +121,27 @@ def _two_computer_day(data):
     return start, end, before
 
 
-def test_device_summary_metadata_commit_cannot_overwrite_the_employee_day(time_http, monkeypatch):
+@pytest.mark.parametrize("cache_present", [True, False], ids=["existing-cache", "first-summary"])
+def test_device_summary_metadata_commit_cannot_overwrite_the_employee_day(time_http, monkeypatch, cache_present):
     from app.api.v1 import agent
     client, data = time_http
     start, _, before = _two_computer_day(data)
+    if not cache_present:
+        with data["factory"]() as db:
+            db.delete(db.get(DailyAttendance, before["id"]))
+            db.commit()
     monkeypatch.setattr(agent, "local_today", lambda _zone: start.date())
     response = client.get("/api/v1/agent/summary", headers=data["device_headers"])
     assert response.status_code == 200, response.text
     assert response.json()["data"]["today_timeline"]["worked_seconds"] == 1800
     with data["factory"]() as db:
-        stored = db.get(DailyAttendance, before["id"])
+        stored = db.scalar(select(DailyAttendance).where(
+            DailyAttendance.employee_id == data["employee_id"], DailyAttendance.work_date == start.date()))
         assert stored.normal_worked_seconds == 5400, "one device cannot erase work from another computer"
         assert stored.total_payable_seconds == before["total_payable_seconds"]
-        assert _utc(stored.calculated_at) == _utc(before["calculated_at"])
+        if cache_present:
+            assert stored.id == before["id"]
+            assert _utc(stored.calculated_at) == _utc(before["calculated_at"])
 
 
 @pytest.mark.parametrize("scope", ["employee_read_only", "device_read_only", "device_persist_requested"])
