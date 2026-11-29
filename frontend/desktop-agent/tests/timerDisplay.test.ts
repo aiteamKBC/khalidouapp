@@ -3,9 +3,41 @@ import test from "node:test";
 
 import {
   mainTimerSeconds,
+  elapsedWorkdayLimit,
   paidBreakSecondsToday,
   reconciledNormalTodaySeconds,
 } from "../src/timerDisplay.ts";
+
+test("a ten-hour cached timer cannot exceed an 11am to 6:10pm workday", () => {
+  const limit = elapsedWorkdayLimit({
+    nowMs: Date.parse("2026-11-28T16:10:00Z"), date: "2026-11-28", timezone: "Africa/Cairo",
+    sessionStartedAt: "2026-11-28T09:00:00Z", intervals: [], approvedManualSeconds: 0,
+  });
+  assert.equal(limit, 7 * 3600 + 600);
+  assert.equal(mainTimerSeconds({ isAutomaticIdle: false, isExtraTime: false,
+    currentIdleSeconds: 0, extraSeconds: 0, trackedTodaySeconds: 36000,
+    paidBreakSeconds: 3600, maximumElapsedSeconds: limit }), limit);
+});
+
+test("the display bound preserves earlier sessions and approved manual time", () => {
+  const limit = elapsedWorkdayLimit({
+    nowMs: Date.parse("2026-11-28T16:10:00Z"), date: "2026-11-28", timezone: "Africa/Cairo",
+    sessionStartedAt: "2026-11-28T15:00:00Z",
+    intervals: [{started_at: "2026-11-28T08:00:00Z"}], approvedManualSeconds: 1800,
+  });
+  assert.equal(limit, 8 * 3600 + 600 + 1800);
+});
+
+test("a stale timeline from yesterday cannot bound today's timer", () => {
+  assert.equal(elapsedWorkdayLimit({ nowMs: Date.parse("2026-11-28T16:10:00Z"),
+    date: "2026-11-27", timezone: "Africa/Cairo", sessionStartedAt: null,
+    intervals: [], approvedManualSeconds: 0 }), undefined);
+});
+
+test("missing or invalid historical timezone data cannot crash the display bound", () => {
+  assert.equal(elapsedWorkdayLimit({ nowMs: Date.now(), date: "2026-11-29",
+    timezone: "invalid/zone", sessionStartedAt: null, intervals: [], approvedManualSeconds: 0 }), undefined);
+});
 
 test("the paid-shift timer shows the full day after a same-day restart", () => {
   assert.equal(

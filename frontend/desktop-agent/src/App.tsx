@@ -64,6 +64,7 @@ import {
 } from "./screenshotRecovery";
 import {
   mainTimerSeconds,
+  elapsedWorkdayLimit,
   paidBreakSecondsToday,
   reconciledNormalTodaySeconds,
 } from "./timerDisplay";
@@ -785,13 +786,21 @@ function App() {
 
   const manualApprovedTodaySeconds =
     status.timeSummary?.today.manual_approved_seconds ?? 0;
-  const trackedTodaySeconds = Math.max(
+  const maximumElapsedSeconds = elapsedWorkdayLimit({
+    nowMs: trackingNowMs(),
+    date: status.todayTimeline?.date ?? null,
+    timezone: status.todayTimeline?.timezone || status.requestPolicy?.timezone || "UTC",
+    sessionStartedAt: status.sessionStartedAt,
+    intervals: status.todayTimeline?.intervals ?? [],
+    approvedManualSeconds: manualApprovedTodaySeconds,
+  });
+  const trackedTodaySeconds = Math.min(maximumElapsedSeconds ?? Infinity, Math.max(
     status.timeSummary?.today.active_seconds ?? 0,
     (status.timeSummary?.today.tracked_active_seconds ?? 0) +
       manualApprovedTodaySeconds,
     status.normalSeconds + status.extraSeconds + manualApprovedTodaySeconds,
     status.workedTodaySeconds + manualApprovedTodaySeconds,
-  );
+  ));
   const normalSeconds = status.enrolled
     ? reconciledNormalTodaySeconds({
         normalSeconds: status.normalSeconds,
@@ -1006,6 +1015,7 @@ function App() {
     !onSavedBreak;
   const displayedTimerSeconds = mainTimerSeconds({
     isAutomaticIdle: timerShowsIdle,
+    maximumElapsedSeconds,
     isExtraTime,
     currentIdleSeconds: status.currentIdleSeconds,
     extraSeconds,

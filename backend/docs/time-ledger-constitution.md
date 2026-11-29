@@ -46,6 +46,10 @@ violates any rule below, even when its screen appears correct.
     across the timeline, attendance, and desktop workday totals. They never add
     activity, rewrite session/event evidence, or close a running session. Raw
     first/last activity remains available in attendance calculation sources.
+14. Reviewed absence intervals inside a workday are reversible projection
+    exclusions. They preserve work before and after the gap, bound recorded and
+    approved overtime to the remaining evidence, and never rewrite raw sessions
+    or events. Sensor silence alone is not authorization to create an exclusion.
 
 ## Enforcement
 

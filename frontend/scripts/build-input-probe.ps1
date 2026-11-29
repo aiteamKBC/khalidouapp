@@ -21,9 +21,12 @@ if (-not (Test-Path -LiteralPath $source)) {
 }
 
 New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
-& $compiler /nologo /optimize+ /target:exe /platform:anycpu "/out:$output" $source
+& $compiler /nologo /optimize+ /target:exe /platform:anycpu /reference:System.Windows.Forms.dll "/out:$output" $source
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $output)) {
     throw "Input-integrity probe compilation failed."
 }
+
+& $output --self-test
+if ($LASTEXITCODE -ne 0) { throw "Input probe packet/accounting self-test failed." }
 
 Write-Host "Input-integrity probe created at: $output"

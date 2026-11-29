@@ -7,17 +7,50 @@ export function mainTimerSeconds(options: {
   // Paid scheduled-break time spent away; payroll pays it, so the paid-shift
   // timer counts it too. Work during a break is already in trackedTodaySeconds.
   paidBreakSeconds?: number;
+  maximumElapsedSeconds?: number;
 }) {
   if (options.isAutomaticIdle) {
     return Math.max(0, options.currentIdleSeconds);
   }
   if (options.isExtraTime) {
-    return Math.max(0, options.extraSeconds);
+    return Math.min(Math.max(0, options.extraSeconds), options.maximumElapsedSeconds ?? Infinity);
   }
-  return (
+  return Math.min(
     Math.max(0, options.trackedTodaySeconds) +
-    Math.max(0, options.paidBreakSeconds ?? 0)
+    Math.max(0, options.paidBreakSeconds ?? 0),
+    options.maximumElapsedSeconds ?? Infinity,
   );
+}
+
+// A cached total is never proof of time before today's first known session.
+// This bounds display only; it does not change the session ledger or payroll.
+export function elapsedWorkdayLimit(options: {
+  nowMs: number;
+  date: string | null;
+  timezone: string;
+  sessionStartedAt: string | null;
+  intervals: Array<{ started_at: string }>;
+  approvedManualSeconds: number;
+}): number | undefined {
+  if (!options.date || !Number.isFinite(options.nowMs)) return undefined;
+  let formatter: Intl.DateTimeFormat;
+  try {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: options.timezone, year: "numeric", month: "2-digit", day: "2-digit",
+    });
+  } catch { return undefined; }
+  const dateKey = (ms: number) => {
+    const parts = formatter.formatToParts(new Date(ms));
+    return ["year", "month", "day"].map(key => parts.find(p => p.type === key)?.value).join("-");
+  };
+  if (dateKey(options.nowMs) !== options.date) return undefined;
+  const starts = [options.sessionStartedAt, ...options.intervals.map(i => i.started_at)]
+    .filter((value): value is string => Boolean(value))
+    .map(Date.parse)
+    .filter(ms => Number.isFinite(ms) && ms <= options.nowMs && dateKey(ms) === options.date);
+  if (!starts.length) return undefined;
+  return Math.max(0, Math.floor((options.nowMs - Math.min(...starts)) / 1000)) +
+    Math.max(0, options.approvedManualSeconds);
 }
 
 type BreakTimelineInterval = {

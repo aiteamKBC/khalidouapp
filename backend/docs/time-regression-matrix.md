@@ -11,6 +11,7 @@ Run the following before publishing a time tracking release:
 | Desktop | Blind probe restart, physical vs injected input, missing/late reports, persistent inactivity; stop/restart/upgrade and durable offline replay | Full desktop suite |
 | Backend | Forty country/day-boundary cases: idle/locked/sleeping/offline, inflated counters, duplicate requests, immutable closed history, late events and fresh active return | `python -m pytest tests/test_session_tracking.py -q` |
 | Backend | Attendance, normal/overtime, shift boundaries, approved corrections, timesheets, device handover, stale HR liveness and location lookup failures | `python -m pytest -q` |
+| Backend | Reviewed interior absence preserves later ticket work, bounds pending/approved overtime, matches single/bulk timelines, reconciles materialized overtime and audits the change; invalid/naive/out-of-day gaps are rejected | `python -m pytest tests/test_daily_attendance.py -q -k 'interval or corrected'` |
 | HTTP | Real signed device/admin authentication, wrong Windows zone vs verified country, Cairo DST overnight idle and active return, long Unicode administrative reason and stale replay | `python -m pytest tests/test_time_http_flow.py -q` |
 | Dashboard | Monitoring date/polling policy, activity status, authorization boundaries and employee summary adapters | `node --experimental-strip-types --test src/lib/*.test.ts src/components/employee-workspace/adapters.test.ts` in `frontend/admin-dashboard` |
 

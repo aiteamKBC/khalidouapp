@@ -204,3 +204,76 @@ test("the real idle monitor stops banking work despite repeated blind-probe reco
   assert.equal(c.runtimeStatus.activeSeconds, 900);
   assert.equal(c.runtimeStatus.idleSeconds, 2700);
 });
+
+for (const coverage of ["saved break", "expired saved break", "meeting"] as const) {
+  test(`an OS idle clock stuck at zero cannot silently resume ${coverage} work`, async () => {
+    let poll = () => {};
+    let resumed = 0;
+    let reviews = 0;
+    const { c, report } = recoveryContext(0, {
+      idleTimer: null,
+      setInterval: (callback: () => void) => { poll = callback; return 1; },
+      maybeAutoEndMeeting: () => {},
+      maybeShowManualPauseReminder: () => {},
+      idleReturnVerification: null,
+      idleResumedAt: null,
+      idleWallClockStartedAt: null,
+      eligibleIdleSecondsBeforeCurrentIdle: 0,
+      lastHandledIdleReturnInputAt: 0,
+      automaticIdleStartPromise: null,
+      automaticIdleFinishPromise: null,
+      isFinishingAutomaticIdle: false,
+      savedBreakCover: null,
+      activeMeeting: coverage === "meeting" ? {} : null,
+      trackingConfig: { idle_threshold_minutes: 15 },
+      showIdleStartedReview: () => { reviews++; },
+      showAutomaticIdleReturnReview: () => { reviews++; },
+      showSavedBreakNotification: () => {},
+      savedBreakSecondsLeft: () => coverage === "meeting" ? 0 : 900,
+      setIdleAlertAttention: () => {},
+      LONG_IDLE_SESSION_SPLIT_SECONDS: 14400,
+    });
+    c.runtimeStatus.activeSeconds = 0;
+    c.lastDurationTickAt = FIXED_NOW;
+    c.sendStateEvent = async (type: string, status: string) => {
+      if (type === "idle_ended") resumed++;
+      c.runtimeStatus.trackingStatus = status;
+      return true;
+    };
+    moduleSource(c, "electron/services/idlePolicy.ts");
+    moduleSource(c, "electron/services/trackingTick.ts");
+    moduleSource(c, "electron/services/powerTransitionPolicy.ts");
+    functions(c, "hasTrackingSession", "recalculateWorkedTime", "startIdleMonitor",
+      "immediateIdleReturnInputDetected", "clearIdleReturnVerification",
+      "automaticIdleDurationSnapshot", "creditVerifiedReturnPeriod",
+      "finishAutomaticIdleAfterVerification", "resumeAutomaticIdle");
+    c.startIdleMonitor();
+    c.observedIdleSeconds();
+    // Fresh probe reports continue, but contain no physical or injected input.
+    // Windows incorrectly keeps reporting zero inactivity, as in the incident.
+    const awaySeconds = coverage === "expired saved break" ? 3600 : 1200;
+    for (let seconds = 1; seconds <= awaySeconds; seconds++) {
+      c.setClock(FIXED_NOW + seconds * 1000);
+      report();
+      poll();
+      c.recalculateWorkedTime();
+      await Promise.resolve();
+    }
+    assert.equal(resumed, 0, "absence must not become an implicit Continue click");
+    assert.equal(c.runtimeStatus.trackingStatus, "idle");
+    assert.equal(c.runtimeStatus.activeSeconds, 900);
+    // Real input still permits the existing silent return for these policies.
+    c.setClock(FIXED_NOW + (awaySeconds + 1) * 1000);
+    report(1);
+    poll();
+    await Promise.resolve();
+    if (coverage === "expired saved break") {
+      assert.equal(resumed, 0, "return after credit expires requires confirmation");
+      assert.ok(reviews > 0);
+      await c.resumeAutomaticIdle();
+    }
+    assert.equal(resumed, 1);
+    assert.equal(c.runtimeStatus.trackingStatus, "active");
+    if (coverage !== "expired saved break") assert.equal(reviews, 0);
+  });
+}

@@ -1733,6 +1733,92 @@ def test_corrected_arrival_excludes_false_overnight_work_from_every_projection(
     assert restored["worked_seconds"] == 14 * 3600, "the raw ledger remains recoverable"
 
 
+@pytest.mark.parametrize("status", ["pending", "approved"])
+def test_reviewed_interior_gap_preserves_evening_ticket_and_bounds_overtime(attendance_context, status):
+    db, employee, device, admin = attendance_context
+    employee.timezone = "Africa/Cairo"
+    profile = employee.work_profile
+    profile.shift_start, profile.shift_end = time(10), time(18)
+    profile.working_days, profile.weekly_off_days, profile.break_rules = list(range(7)), [], []
+    start, end = datetime(2026, 11, 28, 9, tzinfo=UTC), datetime(2026, 11, 28, 22, tzinfo=UTC)
+    session = _session(db, employee, device, start, end)
+    correction = AttendanceCorrection(company_id=employee.company_id, employee_id=employee.id,
+        work_date=start.date(), updated_by_admin_user_id=admin.id, payable_seconds_delta=0,
+        reason="Employee confirmed leaving 18:10 and returning for a ticket at 22:13 Cairo",
+        excluded_intervals=[{"start_at": "2026-11-28T16:10:00+00:00", "end_at": "2026-11-28T20:13:00+00:00"}])
+    overtime = OvertimeRecord(company_id=employee.company_id, employee_id=employee.id,
+        work_session_id=session.id, work_date=start.date(), recorded_extra_seconds=21600,
+        approved_seconds=21600 if status == "approved" else 0, status=status,
+        overtime_enabled_snapshot=True)
+    db.add_all([correction, overtime]); db.commit()
+    row, timeline = calculate_daily_attendance(db, employee=employee, work_date=start.date(), now=end)
+    assert timeline["worked_seconds"] == 32220
+    assert timeline["untracked_seconds"] == 14580
+    assert row.normal_worked_seconds == 25200
+    assert row.recorded_overtime_seconds == 7020
+    assert row.approved_overtime_seconds == (7020 if status == "approved" else 0)
+    assert any(i["type"] == "worked" and i["started_at"].startswith("2026-11-28T20:13:00")
+               for i in timeline["intervals"]), "the real evening ticket remains recorded"
+    single = build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
+        timezone_name="Africa/Cairo", target_date=start.date(), now=end)
+    batch = build_workday_timelines(db, company_id=employee.company_id,
+        requests=[(employee.id, "Africa/Cairo", start.date())], now=end)[(employee.id, start.date())]
+    assert single == batch
+    assert session.active_seconds == 46800 and overtime.recorded_extra_seconds == 21600
+    correction.excluded_intervals = []
+    db.flush()
+    restored = build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
+        timezone_name="Africa/Cairo", target_date=start.date(), now=end)
+    assert restored["worked_seconds"] == 46800, "removing the overlay restores the immutable evidence"
+
+
+def test_excluded_interval_api_validation_requires_aware_ordered_bounds():
+    from pydantic import ValidationError
+    from app.api.v1.attendance import AttendanceCorrectionUpdate
+    for start, end in [("2026-11-28T16:10:00", "2026-11-28T20:13:00"),
+                       ("2026-11-28T20:13:00Z", "2026-11-28T16:10:00Z")]:
+        with pytest.raises(ValidationError):
+            AttendanceCorrectionUpdate(reason="Verified work gap", excluded_intervals=[{"start_at": start,"end_at": end}])
+    assert AttendanceCorrectionUpdate(reason="Clear the reviewed exclusion", excluded_intervals=[]).excluded_intervals == []
+
+
+def test_interval_correction_endpoint_reconciles_overtime_and_audits_it(attendance_context):
+    from starlette.requests import Request
+    from app.api.v1.attendance import AttendanceCorrectionUpdate, update_employee_day_correction
+    db, employee, device, admin = attendance_context
+    profile = employee.work_profile
+    profile.working_days, profile.weekly_off_days, profile.break_rules = list(range(7)), [], []
+    start, end = datetime(2026, 11, 28, 9, tzinfo=UTC), datetime(2026, 11, 28, 23, tzinfo=UTC)
+    session = _session(db, employee, device, start, end)
+    overtime = OvertimeRecord(company_id=employee.company_id, employee_id=employee.id,
+        work_session_id=session.id, work_date=start.date(), recorded_extra_seconds=21600,
+        approved_seconds=0, status="pending", overtime_enabled_snapshot=True)
+    db.add(overtime); db.commit()
+    payload = AttendanceCorrectionUpdate(reason="Employee confirmed absence and later ticket work",
+        excluded_intervals=[{"start_at": "2026-11-28T17:10:00Z", "end_at": "2026-11-28T21:13:00Z"}])
+    response = update_employee_day_correction(employee_id=employee.id, work_date=start.date(),
+        payload=payload, request=Request({"type":"http","headers":[],"client":("127.0.0.1",1)}),
+        current_admin=admin, db=db)
+    assert response["success"] is True
+    assert overtime.recorded_extra_seconds == 7020
+    assert session.active_seconds == 50400
+    audit = db.scalar(select(AuditLog).where(AuditLog.action=="attendance_correction_saved"))
+    assert audit.details["overtime_changes"][0]["before"]["recorded"] == 21600
+    assert audit.details["overtime_changes"][0]["after"]["recorded"] == 7020
+
+
+def test_interval_correction_endpoint_rejects_a_gap_outside_the_employee_day(attendance_context):
+    from starlette.requests import Request
+    from app.api.v1.attendance import AttendanceCorrectionUpdate, update_employee_day_correction
+    from app.core.exceptions import ApiError
+    db, employee, _, admin = attendance_context
+    payload = AttendanceCorrectionUpdate(reason="Invalid day", excluded_intervals=[
+        {"start_at":"2026-11-27T23:00:00Z","end_at":"2026-11-28T01:00:00Z"}])
+    with pytest.raises(ApiError):
+        update_employee_day_correction(employee_id=employee.id, work_date=date(2026,11,28),
+            payload=payload, request=Request({"type":"http","headers":[]}), current_admin=admin, db=db)
+
+
 def test_corrected_end_bounds_work_without_closing_a_live_session(attendance_context):
     db, employee, device, admin = attendance_context
     start = datetime(2026, 11, 27, 9, tzinfo=UTC)

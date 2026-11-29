@@ -50,7 +50,7 @@ from app.services.attendance import (
 )
 from app.services.employee_archive import cap_to_employment_end, current_employee_clause
 from app.services.permissions import require_capability
-from app.services.session_tracking import close_open_session, session_zone, utc as _session_utc
+from app.services.session_tracking import close_open_session, session_zone, sync_session_time_buckets, utc as _session_utc
 from app.services.schedules import (
     effective_schedules_for_employees,
     effective_schedules_for_range,
@@ -64,15 +64,30 @@ _daily_refresh_lock = Lock()
 _daily_refreshes: set[tuple[int, UUID, date]] = set()
 
 
+class AttendanceExcludedInterval(BaseModel):
+    start_at: datetime
+    end_at: datetime
+
+    @model_validator(mode="after")
+    def validate_bounds(self):
+        if self.start_at.tzinfo is None or self.end_at.tzinfo is None:
+            raise ValueError("Excluded interval timestamps must include a timezone.")
+        if self.end_at <= self.start_at:
+            raise ValueError("Excluded interval end must be after its start.")
+        return self
+
+
 class AttendanceCorrectionUpdate(BaseModel):
     start_time: time | None = None
     end_time: time | None = None
     payable_minutes_delta: int = Field(default=0, ge=-1440, le=1440)
     reason: str = Field(min_length=3, max_length=2000)
+    excluded_intervals: list[AttendanceExcludedInterval] | None = Field(default=None, max_length=20)
 
     @model_validator(mode="after")
     def require_a_change(self):
-        if self.start_time is None and self.end_time is None and self.payable_minutes_delta == 0:
+        if (self.start_time is None and self.end_time is None and self.payable_minutes_delta == 0
+                and self.excluded_intervals is None):
             raise ValueError("Enter a corrected time or a payable-time adjustment.")
         return self
 
@@ -804,6 +819,11 @@ def update_employee_day_correction(
         timezone,
         next_day=next_day_end,
     )
+    if payload.excluded_intervals is not None:
+        day_start = datetime.combine(work_date, time.min, tzinfo=timezone)
+        day_end = datetime.combine(work_date + timedelta(days=1), time.min, tzinfo=timezone)
+        if any(item.start_at < day_start or item.end_at > day_end for item in payload.excluded_intervals):
+            raise ApiError("INVALID_CORRECTION_INTERVAL", "Excluded intervals must be inside the selected local day.", 422)
     correction = db.scalar(
         select(AttendanceCorrection).where(
             AttendanceCorrection.company_id == current_admin.company_id,
@@ -830,14 +850,42 @@ def update_employee_day_correction(
             else None,
             "payable_minutes_delta": int(correction.payable_seconds_delta / 60),
             "reason": correction.reason,
+            "excluded_intervals": correction.excluded_intervals,
         }
     correction.corrected_start_at = corrected_start
     correction.corrected_end_at = corrected_end
+    if payload.excluded_intervals is not None:
+        correction.excluded_intervals = [item.model_dump(mode="json") for item in payload.excluded_intervals]
     correction.payable_seconds_delta = payload.payable_minutes_delta * 60
     correction.reason = payload.reason.strip()
     correction.updated_by_admin_user_id = current_admin.id
     db.add(correction)
     db.flush()
+    # A reviewed interior gap changes the materialized overtime records too,
+    # so the overtime review screen cannot retain the pre-correction amount.
+    bucket_changes = []
+    if payload.excluded_intervals is not None:
+        day_start = datetime.combine(work_date, time.min, tzinfo=timezone)
+        day_end = datetime.combine(work_date + timedelta(days=1), time.min, tzinfo=timezone)
+        day_sessions = db.scalars(select(WorkSession).where(
+            WorkSession.company_id == employee.company_id, WorkSession.employee_id == employee.id,
+            WorkSession.started_at >= day_start, WorkSession.started_at < day_end,
+        )).all()
+        records = db.scalars(select(OvertimeRecord).where(
+            OvertimeRecord.employee_id == employee.id, OvertimeRecord.work_date == work_date,
+        )).all()
+        before_records = {str(row.id): {"recorded": row.recorded_extra_seconds,
+            "approved": row.approved_seconds, "status": row.status} for row in records}
+        seen_devices = set()
+        for session in day_sessions:
+            if session.device_id not in seen_devices:
+                sync_session_time_buckets(db, session, at=datetime.now(UTC))
+                seen_devices.add(session.device_id)
+        db.flush()
+        for row in records:
+            after = {"recorded": row.recorded_extra_seconds, "approved": row.approved_seconds, "status": row.status}
+            if before_records[str(row.id)] != after:
+                bucket_changes.append({"id": str(row.id), "before": before_records[str(row.id)], "after": after})
     attendance, timeline = calculate_daily_attendance(
         db,
         employee=employee,
@@ -853,11 +901,13 @@ def update_employee_day_correction(
         entity_name=f"{employee.name} · {work_date.isoformat()}",
         details={
             "before": before,
+            "overtime_changes": bucket_changes,
             "after": {
                 "start_at": corrected_start.isoformat() if corrected_start else None,
                 "end_at": corrected_end.isoformat() if corrected_end else None,
                 "payable_minutes_delta": payload.payable_minutes_delta,
                 "reason": payload.reason.strip(),
+                "excluded_intervals": correction.excluded_intervals,
             },
         },
         request=request,

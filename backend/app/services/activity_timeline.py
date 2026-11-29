@@ -836,7 +836,7 @@ def _assemble_corrected_workday_timeline(
 ) -> dict:
     raw = _assemble_workday_timeline(**assembly_inputs)
     if correction is None or not (
-        correction.corrected_start_at or correction.corrected_end_at
+        correction.corrected_start_at or correction.corrected_end_at or correction.excluded_intervals
     ):
         return raw
     # Correct the projection, never the immutable session/event ledger. Bounds
@@ -845,6 +845,7 @@ def _assemble_corrected_workday_timeline(
         **assembly_inputs,
         corrected_start_at=correction.corrected_start_at,
         corrected_end_at=correction.corrected_end_at,
+        excluded_intervals=correction.excluded_intervals,
     )
     raw_work = [item for item in raw["intervals"] if item["type"] == "worked"]
     corrected["uncorrected_first_started_at"] = raw["first_started_at"] if raw_work else None
@@ -856,6 +857,7 @@ def _assemble_corrected_workday_timeline(
     corrected["is_running"] = raw["is_running"]
     if raw["is_running"]:
         corrected["last_ended_at"] = None
+    corrected["attendance_excluded_intervals"] = correction.excluded_intervals or []
     return corrected
 
 
@@ -877,6 +879,7 @@ def _assemble_workday_timeline(
     trusted_counter_min_version: str = DEFAULT_REQUIRED_AGENT_VERSION,
     corrected_start_at: datetime | None = None,
     corrected_end_at: datetime | None = None,
+    excluded_intervals: list[dict] | None = None,
 ) -> dict:
     """Pure timeline assembly shared by the single- and batch-fetch paths.
 
@@ -996,6 +999,32 @@ def _assemble_workday_timeline(
              "ended_at": min(item["ended_at"], upper)}
             for item in connected_intervals
         ]
+    # Explicit, reviewed gaps within a day must preserve work on both sides
+    # (e.g. leaving at 18:10 and returning for a ticket at 22:13). They affect
+    # projected work only; the original events and session counters stay intact.
+    exclusions: list[tuple[datetime, datetime]] = []
+    for item in excluded_intervals or []:
+        try:
+            lower = max(day_start, _utc(datetime.fromisoformat(item["start_at"])))
+            upper = min(day_end, _utc(datetime.fromisoformat(item["end_at"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if upper > lower:
+            exclusions.append((lower, upper))
+    if exclusions:
+        corrected_intervals = []
+        for item in connected_intervals:
+            if item["type"] != "worked":
+                corrected_intervals.append(item)
+                continue
+            corrected_intervals.extend(_exclude_gaps(item, exclusions))
+            for lower, upper in exclusions:
+                start = max(item["started_at"], lower)
+                end = min(item["ended_at"], upper)
+                if end > start:
+                    corrected_intervals.append({**item, "type": "untracked",
+                        "source": "attendance_correction", "started_at": start, "ended_at": end})
+        connected_intervals = corrected_intervals
     valid_intervals = [
         item for item in connected_intervals if item["ended_at"] > item["started_at"]
     ]

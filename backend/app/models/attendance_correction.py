@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, JSON, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -30,6 +30,7 @@ class AttendanceCorrection(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     work_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     corrected_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     corrected_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    excluded_intervals: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     payable_seconds_delta: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     updated_by_admin_user_id: Mapped[UUID] = mapped_column(

@@ -33,6 +33,31 @@ See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rule
 
 ## Recording and sync status
 
+### Time reliability in 2.0.9
+
+Saved-break and meeting returns use the trusted inactivity clock before resuming
+without a dialog. A Windows idle value stuck at zero cannot confirm presence.
+The native input helper also registers a message-only Raw Input window alongside
+the low-level hooks, so loss of a hook does not stop device input observation.
+The two sources are combined without summing duplicate events. Only aggregate
+counts are retained; key values and typed text are not stored.
+
+`frontend/scripts/build-input-probe.ps1` compiles the helper and runs its x86/x64
+packet bounds/accounting self-test. `KhaliduoInputProbe.exe --raw-only-seconds=8`
+is a bounded Windows diagnostic with the hooks disabled. The ordinary app starts
+the helper without diagnostic arguments.
+
+The primary timer is bounded by elapsed time since today's earliest known
+session/interval, with separate allowance for approved manual time. This protects
+the display from an impossible cached total; it does not rewrite the ledger.
+Regression coverage includes saved-break expiry, explicit return, meeting mode,
+stuck Windows idle, a ten-hour stale display, earlier sessions and manual credit.
+The matching API release supports reviewed interior attendance exclusions, so
+an absence can be corrected while preserving a later evening work session.
+
+Windows API references: [low-level hook timeouts](https://learn.microsoft.com/windows/win32/winmsg/lowlevelmouseproc),
+[Raw Input registration](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerrawinputdevices).
+
 The desktop shell shows recording and upload status separately. A reachable
 server is not labelled up to date while activity, screenshots, or local work
 sessions remain in the durable queue. Local-save confirmation uses the actual

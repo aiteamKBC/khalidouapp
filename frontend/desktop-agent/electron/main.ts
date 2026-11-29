@@ -3795,6 +3795,7 @@ function startIdleMonitor() {
 
     const operatingSystemIdleSeconds = powerMonitor.getSystemIdleTime();
     const idleSeconds = observedIdleSeconds(operatingSystemIdleSeconds);
+    const previousSystemIdleSeconds = lastObservedSystemIdleSeconds;
     const previousOperatingSystemIdleSeconds =
       lastObservedOperatingSystemIdleSeconds;
     lastObservedOperatingSystemIdleSeconds = operatingSystemIdleSeconds;
@@ -3870,8 +3871,14 @@ function startIdleMonitor() {
       automaticIdleReturnAction({
         trackingStatus: runtimeStatus.trackingStatus,
         immediateInputDetected: immediateIdleReturnInputDetected(
-          operatingSystemIdleSeconds,
-          previousOperatingSystemIdleSeconds,
+          // Saved-break/meeting returns resume without a confirmation dialog.
+          // Use the same trusted inactivity clock that detected the absence:
+          // Windows stuck at zero may open an ordinary return review, but must
+          // never silently confirm presence or renew the work grace period.
+          activeMeeting || savedBreakCover ? idleSeconds : operatingSystemIdleSeconds,
+          activeMeeting || savedBreakCover
+            ? previousSystemIdleSeconds
+            : previousOperatingSystemIdleSeconds,
         ),
         confirmationAccepted: false,
         sustainedInputConfirmed: false,

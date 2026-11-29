@@ -1045,7 +1045,7 @@ def calculate_daily_attendance(
             )
         ).all()
     bounded_extra_by_session: dict[str, int] | None = None
-    if correction and (correction.corrected_start_at or correction.corrected_end_at):
+    if correction and (correction.corrected_start_at or correction.corrected_end_at or correction.excluded_intervals):
         bounded_extra_by_session = defaultdict(int)
         for item, interval_start, interval_end in worked_intervals:
             normal = (
@@ -1297,6 +1297,7 @@ def calculate_daily_attendance(
                 correction and (correction.corrected_start_at or correction.corrected_end_at)
             ),
             "attendance_adjustment_seconds": attendance_adjustment_seconds,
+            "attendance_excluded_intervals": correction.excluded_intervals if correction else [],
             "attendance_correction_reason": correction.reason if correction else None,
             "raw_idle_seconds": raw_eligible_idle,
             # Preserve every idle second observed by the connected agent for
