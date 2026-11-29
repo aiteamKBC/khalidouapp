@@ -206,7 +206,7 @@ if command -v pg_dump >/dev/null 2>&1; then
   # application keys needed to recover encrypted salaries from this archive.
   (
     cd "$APP_ROOT/backend"
-    "$APP_ROOT/venv/bin/python" "$APP_ROOT/scripts/operations/backup_database.py" \
+    PYTHONPATH="$APP_ROOT/backend" "$APP_ROOT/venv/bin/python" "$APP_ROOT/scripts/operations/backup_database.py" \
       --output "$BACKUP_ROOT/database/pre-deploy-$DEPLOY_ID" \
       --environment-file "$APP_ROOT/backend/.env" --keep-days 14
   )
