@@ -97,6 +97,31 @@ def _post(client, path, headers, body):
     return response.json()["data"]
 
 
+def test_confirming_heartbeat_response_includes_the_work_it_just_accepted(time_http):
+    client, data = time_http
+    headers = data["device_headers"]
+    started = datetime(2026, 4, 24, 2, tzinfo=UTC)
+    sid = _post(client, "agent/sessions/start", headers, {"started_at": started.isoformat()})["session"]["id"]
+    _post(client, f"agent/sessions/{sid}/events", headers, {
+        "event_id": str(uuid4()), "event_type": "idle_started",
+        "event_timestamp": (started + timedelta(minutes=1)).isoformat(),
+        "payload": {"status": "idle", "active_seconds": 60, "idle_seconds": 0,
+                    "counter_session_id": sid, "agent_version": "2.0.10"}})
+    for minutes, status, active, idle, expected in [
+        (2, "idle", 60, 60, 60), (3, "active", 90, 90, 60), (4, "active", 150, 90, 150),
+    ]:
+        payload = {"event_id": str(uuid4()), "timestamp": (started + timedelta(minutes=minutes)).isoformat(),
+                   "status": status, "active_seconds": active, "idle_seconds": idle, "agent_version": "2.0.10"}
+        response = _post(client, f"agent/sessions/{sid}/heartbeat", headers, payload)
+        assert response["session"]["normal_seconds"] + response["session"]["extra_seconds"] == expected
+    duplicate = _post(client, f"agent/sessions/{sid}/heartbeat", headers, payload)
+    assert duplicate["duplicate"] is True
+    assert duplicate["session"]["normal_seconds"] + duplicate["session"]["extra_seconds"] == 150
+    with data["factory"]() as db:
+        assert db.scalar(select(func.count(ActivityEvent.id)).where(ActivityEvent.session_id == UUID(sid),
+            ActivityEvent.event_type == "idle_ended")) == 0
+
+
 @pytest.mark.parametrize("reported_counter", [10,999999])
 def test_pause_summary_does_not_double_count_work_proven_between_heartbeats(time_http, monkeypatch, reported_counter):
     from app.api.v1 import agent

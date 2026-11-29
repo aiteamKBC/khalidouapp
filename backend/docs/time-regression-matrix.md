@@ -12,6 +12,10 @@ replay, and does not backdate through a long silent gap. Regression coverage:
 `test_idle_return_after_missing_heartbeats_does_not_credit_the_silent_gap`, and
 `test_idle_recovery_rejects_a_single_stale_active_echo_and_stops_at_idle_evidence` in
 `tests/test_daily_attendance.py`.
+
+The same heartbeat response must include the work evidence it just accepted;
+`test_confirming_heartbeat_response_includes_the_work_it_just_accepted` runs
+through the real HTTP routes on SQLite and the migrated PostgreSQL scratch DB.
 Run the following before publishing a time tracking release:
 
 | Layer | Coverage | Command (from that project directory) |

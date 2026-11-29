@@ -1301,6 +1301,9 @@ def record_heartbeat(
         # single episode - roughly 18 minutes instead of 123.
         session.idle_seconds = max(0, elapsed_seconds - session.active_seconds)
         finalize_due_pause(db, session, at=heartbeat_at)
+        # Timeline queries must include this accepted heartbeat, not just the
+        # previous one. The request's transaction still commits atomically below.
+        db.flush()
         sync_session_time_buckets(db, session, at=heartbeat_at)
 
     db.commit()
