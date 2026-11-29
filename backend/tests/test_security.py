@@ -1,6 +1,8 @@
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
+import pytest
+
 from starlette.requests import Request
 
 from app.core.config import settings
@@ -14,6 +16,21 @@ from app.core.security import (
 )
 from app.services.activity_timeline import local_today
 from app.services.rate_limit import request_client_ip
+
+
+@pytest.mark.parametrize("boundary", ["admin", "employee", "device"])
+def test_deeply_nested_untrusted_jwt_header_is_unauthorized(boundary):
+    """Malformed unauthenticated input must not escape as RecursionError/500."""
+    import base64
+    from app.api.deps import get_current_admin, get_current_device, get_current_employee
+    from app.core.exceptions import ApiError
+
+    header = base64.urlsafe_b64encode(b"[" * 1100 + b"0" + b"]" * 1100).decode().rstrip("=")
+    token = header + ".e30.invalid"
+    authenticate = {"admin": get_current_admin, "employee": get_current_employee, "device": get_current_device}[boundary]
+    with pytest.raises(ApiError) as error:
+        authenticate(token=token, db=None)
+    assert error.value.status_code == 401
 
 
 def test_tokens_created_in_the_same_second_are_unique() -> None:

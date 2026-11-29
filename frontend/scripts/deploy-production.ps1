@@ -177,8 +177,15 @@ DASHBOARD="$APP_ROOT/frontend/admin-dashboard"
 NEXT_OUTPUT="$DASHBOARD/.output.next-$DEPLOY_ID"
 ROLLBACK_OUTPUT="$DASHBOARD/.output.rollback-$DEPLOY_ID"
 API_NEEDS_RESTORE=0
+RUNTIME_NEEDS_ROLLBACK=0
+OLD_RUNTIME=""
 
 restore_deploy_services() {
+  if [ "$RUNTIME_NEEDS_ROLLBACK" -eq 1 ] && [ -n "$OLD_RUNTIME" ]; then
+    systemctl stop khaliduo-api >/dev/null 2>&1 || true
+    ln -s "$OLD_RUNTIME" "$APP_ROOT/venv.rollback-$DEPLOY_ID"
+    mv -Tf "$APP_ROOT/venv.rollback-$DEPLOY_ID" "$APP_ROOT/venv"
+  fi
   if [ "$API_NEEDS_RESTORE" -eq 1 ]; then
     systemctl start khaliduo-api >/dev/null 2>&1 || true
   fi
@@ -195,21 +202,56 @@ test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
 
 mkdir -p "$BACKUP_ROOT/database" "$BACKUP_ROOT/audits"
 if command -v pg_dump >/dev/null 2>&1; then
-  DATABASE_URL="$(
+  # Keep database passwords out of command arguments and include the private
+  # application keys needed to recover encrypted salaries from this archive.
+  (
     cd "$APP_ROOT/backend"
-    "$APP_ROOT/venv/bin/python" -c \
-      'from app.database.session import normalize_database_url; from app.core.config import settings; print(normalize_database_url(settings.database_url).replace("postgresql+psycopg://", "postgresql://", 1))'
-  )"
-  pg_dump \
-    --dbname="$DATABASE_URL" \
-    --format=custom \
-    --file="$BACKUP_ROOT/database/pre-deploy-$DEPLOY_ID.dump"
-  chmod 600 "$BACKUP_ROOT/database/pre-deploy-$DEPLOY_ID.dump"
+    "$APP_ROOT/venv/bin/python" "$APP_ROOT/scripts/operations/backup_database.py" \
+      --output "$BACKUP_ROOT/database/pre-deploy-$DEPLOY_ID" \
+      --environment-file "$APP_ROOT/backend/.env" --keep-days 14
+  )
 else
-  echo "WARNING: pg_dump is unavailable; database backup was skipped." >&2
+  echo "pg_dump is required; deployment stopped before changing the runtime or schema." >&2
+  exit 1
 fi
 
 cd "$APP_ROOT/backend"
+# Build dependencies beside the running environment. A failed download or
+# incompatible requirement must leave the current API environment intact.
+REQ_HASH="$(cat requirements.txt requirements-bootstrap.txt | sha256sum | cut -d ' ' -f 1)"
+PYTHON_TAG="$(python3 -c 'import sys; print(sys.implementation.cache_tag)')"
+NEXT_RUNTIME="$APP_ROOT/runtime/$PYTHON_TAG-$REQ_HASH"
+mkdir -p "$APP_ROOT/runtime"
+chmod 755 "$APP_ROOT/runtime"
+if ! "$NEXT_RUNTIME/bin/python" -m scripts.check_runtime_requirements >/dev/null 2>&1; then
+  # A damaged existing environment may itself be the active runtime. Never
+  # repair that directory in place while its API process is still running.
+  if [ -e "$NEXT_RUNTIME" ]; then
+    NEXT_RUNTIME="$NEXT_RUNTIME-$DEPLOY_ID"
+  fi
+  (
+    umask 022
+    python3 -m venv "$NEXT_RUNTIME"
+    "$NEXT_RUNTIME/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: -r requirements-bootstrap.txt
+    "$NEXT_RUNTIME/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: -r requirements.txt
+    "$NEXT_RUNTIME/bin/python" -m pip check
+    "$NEXT_RUNTIME/bin/python" -m scripts.check_runtime_requirements
+  )
+fi
+runuser -u www-data -- "$NEXT_RUNTIME/bin/python" -m scripts.check_runtime_requirements
+runuser -u www-data -- "$NEXT_RUNTIME/bin/python" -c 'import app.main'
+API_NEEDS_RESTORE=1
+systemctl stop khaliduo-api
+if [ -L "$APP_ROOT/venv" ]; then
+  OLD_RUNTIME="$(readlink -f "$APP_ROOT/venv")"
+else
+  test -d "$APP_ROOT/venv"
+  OLD_RUNTIME="$APP_ROOT/runtime/pre-managed-$DEPLOY_ID"
+  mv "$APP_ROOT/venv" "$OLD_RUNTIME"
+fi
+RUNTIME_NEEDS_ROLLBACK=1
+ln -s "$NEXT_RUNTIME" "$APP_ROOT/venv.next-$DEPLOY_ID"
+mv -Tf "$APP_ROOT/venv.next-$DEPLOY_ID" "$APP_ROOT/venv"
 if "$APP_ROOT/venv/bin/python" -m alembic current --check-heads >/dev/null; then
   echo "Database schema is already at the Alembic head."
 else
@@ -249,7 +291,10 @@ else
   systemctl restart khaliduo-api
 fi
 systemctl is-active --quiet khaliduo-api
+curl -fsS --retry 10 --retry-delay 1 --retry-connrefused --max-time 10 \
+  "http://127.0.0.1:8100/api/v1/health/db" >/dev/null
 API_NEEDS_RESTORE=0
+RUNTIME_NEEDS_ROLLBACK=0
 
 cd "$DASHBOARD"
 npm ci

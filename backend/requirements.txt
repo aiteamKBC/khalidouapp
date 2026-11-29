@@ -19,3 +19,7 @@ pytest==9.0.3
 httpx==0.28.1
 Pillow==13.0.0
 cryptography==50.0.0
+# Security-sensitive transitive dependencies must not drift on existing hosts.
+certifi==2026.11.20
+dnspython==2.9.2
+packaging==26.4
