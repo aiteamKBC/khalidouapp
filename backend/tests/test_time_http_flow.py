@@ -97,6 +97,57 @@ def _post(client, path, headers, body):
     return response.json()["data"]
 
 
+@pytest.mark.parametrize("state", ["idle", "locked", "sleeping", "manual"])
+def test_complete_checkpoint_repairs_missing_start_and_return_in_the_accepting_response(time_http, state):
+    """Independent clock: work 137s, stop 126s, work 97s = 234s."""
+    client, data = time_http
+    headers = data["device_headers"]
+    start = datetime(2026, 4, 24, 8, tzinfo=UTC)
+    sid = _post(client, "agent/sessions/start", headers, {"started_at": start.isoformat()})["session"]["id"]
+    for second in [60, 120, 180, 240, 300, 360]:
+        stopped = 137 <= second < 263
+        active = min(second, 137) + max(0, second - 263)
+        idle = min(126, max(0, second - 137)) if state == "idle" else 0
+        payload = {"event_id": str(uuid4()), "timestamp": (start + timedelta(seconds=second)).isoformat(),
+            "status": "idle" if stopped and state == "manual" else state if stopped else "active",
+            "active_seconds": active, "idle_seconds": idle, "agent_version": "2.0.11",
+            "state_snapshot": {"schema_version": 1, "session_id": sid,
+                "manual_pause_active": stopped and state == "manual",
+                "screen_locked": stopped and state == "locked", "system_sleeping": stopped and state == "sleeping"}}
+        response = _post(client, f"agent/sessions/{sid}/heartbeat", headers, payload)
+        projected = response["session"]["normal_seconds"] + response["session"]["extra_seconds"]
+        assert projected == active, (state, second, response)
+    duplicate = _post(client, f"agent/sessions/{sid}/heartbeat", headers, payload)
+    assert duplicate["duplicate"] is True
+    assert duplicate["session"]["normal_seconds"] + duplicate["session"]["extra_seconds"] == 234
+
+
+@pytest.mark.parametrize("invalid", ["scope", "boolean", "manual_status", "lock_status", "hidden_lock", "sleep_status"])
+def test_invalid_state_checkpoint_cannot_modify_the_accepted_ledger(time_http, invalid):
+    client, data = time_http
+    headers = data["device_headers"]
+    start = datetime(2026, 4, 24, 8, tzinfo=UTC)
+    sid = _post(client, "agent/sessions/start", headers, {"started_at": start.isoformat()})["session"]["id"]
+    frame = {"schema_version": 1, "session_id": sid, "manual_pause_active": False,
+             "screen_locked": False, "system_sleeping": False}
+    status = "active"
+    if invalid == "scope": frame["session_id"] = str(uuid4())
+    if invalid == "boolean": frame["manual_pause_active"] = "false"
+    if invalid == "manual_status": frame["manual_pause_active"] = True
+    if invalid == "lock_status": status = "locked"
+    if invalid == "hidden_lock": frame["screen_locked"] = True
+    if invalid == "sleep_status": frame["system_sleeping"] = True
+    with data["factory"]() as db:
+        before = db.scalar(select(func.count(ActivityEvent.id)).where(ActivityEvent.session_id == UUID(sid)))
+    response = client.post(f"/api/v1/agent/sessions/{sid}/heartbeat", headers=headers, json={
+        "event_id": str(uuid4()), "timestamp": (start + timedelta(seconds=60)).isoformat(), "status": status,
+        "active_seconds": 60, "idle_seconds": 0, "agent_version": "2.0.11", "state_snapshot": frame})
+    assert response.status_code == 422, response.text
+    with data["factory"]() as db:
+        assert db.scalar(select(func.count(ActivityEvent.id)).where(ActivityEvent.session_id == UUID(sid))) == before
+        assert db.get(WorkSession, UUID(sid)).active_seconds == 0
+
+
 def test_confirming_heartbeat_response_includes_the_work_it_just_accepted(time_http):
     client, data = time_http
     headers = data["device_headers"]

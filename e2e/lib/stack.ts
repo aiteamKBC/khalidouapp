@@ -272,11 +272,12 @@ export function killStrayServers() {
   }
 }
 
-export function killRecorded() {
+export function killRecorded(only?: string[]) {
   if (!fs.existsSync(PIDS_FILE)) return;
   const pids = readJson<Record<string, RecordedProcess>>(PIDS_FILE);
   const failures: string[] = [];
   for (const [name, recorded] of Object.entries(pids)) {
+    if (only && !only.includes(name)) continue;
     const pid = typeof recorded === "number" ? recorded : recorded.pid;
     try {
       if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("Invalid recorded PID");
@@ -309,5 +310,8 @@ export function killRecorded() {
   // Keep the evidence for another cleanup attempt instead of silently retiring
   // a PID record after a timeout or permission failure.
   if (failures.length) throw new Error(`Test process cleanup failed: ${failures.join("; ")}`);
-  fs.rmSync(PIDS_FILE, { force: true });
+  if (only) {
+    for (const name of only) delete pids[name];
+    fs.writeFileSync(PIDS_FILE, JSON.stringify(pids));
+  } else fs.rmSync(PIDS_FILE, { force: true });
 }

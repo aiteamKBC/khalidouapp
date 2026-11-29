@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 class SessionStartRequest(BaseModel):
@@ -22,6 +22,16 @@ class InputIntegrityObservation(BaseModel):
     injected_keyboard_events: int = Field(ge=0, le=1_000_000)
 
 
+class TrackingStateSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1]
+    session_id: UUID
+    manual_pause_active: StrictBool
+    screen_locked: StrictBool
+    system_sleeping: StrictBool
+
+
 class HeartbeatRequest(BaseModel):
     event_id: UUID
     timestamp: datetime
@@ -32,6 +42,7 @@ class HeartbeatRequest(BaseModel):
     mac_address: str | None = Field(default=None, max_length=32)
     timezone: str | None = Field(default=None, min_length=1, max_length=80)
     input_integrity: InputIntegrityObservation | None = None
+    state_snapshot: TrackingStateSnapshot | None = None
 
 
 class ActivityEventRequest(BaseModel):

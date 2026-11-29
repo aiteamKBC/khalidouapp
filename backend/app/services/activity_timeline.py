@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, TypedDict
+from typing import Any, NamedTuple, TypedDict
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -290,100 +290,208 @@ def _offline_gaps(
     return result
 
 
+class _StateCandidate(NamedTuple):
+    target: tuple[str, bool, bool, bool]
+    anchor: datetime
+    proof_at: datetime
+    presence: bool
+
+
 def _timeline_transitions(
     events: list[ActivityEvent],
     heartbeats: list[tuple[datetime, dict | None]],
     *,
+    session_id: UUID,
     freshness_limit: timedelta,
     trusted_counter_min_version: str,
-) -> list[tuple[datetime, str]]:
-    """Recover a missing automatic-idle return from accepted work evidence.
+    issues: list[dict] | None = None,
+) -> list[tuple[datetime, str, str, bool]]:
+    """Reconcile precise notifications with repeated, session-scoped checkpoints.
 
-    Older clients can resume their active counter without delivering idle_ended.
-    The heartbeat is already in the immutable ledger; use its work timestamp,
-    supported counter deltas and two consecutive active statuses to end only
-    the unmatched automatic idle. One stale active snapshot cannot end a pause.
-    Never write a substitute event or override a manual pause, lock or sleep.
+    Manual intent and physical power state are independent. A complete typed
+    frame is explicit local evidence. Legacy status echoes need two coherent
+    checkpoints; one stale echo never changes intent. Legacy power returns additionally need real input evidence, and
+    legacy pause intent cannot be cleared without an explicit Resume. Nothing
+    here writes or invents a ledger event.
     """
     points = [(_utc(event.event_timestamp), 0, event) for event in events]
     points.extend((_utc(at), 1, payload) for at, payload in heartbeats)
     points.sort(key=lambda item: (item[0], item[1]))
-    transitions: list[tuple[datetime, str]] = []
-    state = "worked"
+    transitions: list[tuple[datetime, str, str, bool]] = []
+    flags = {"manual": False, "idle": False, "locked": False, "sleeping": False, "offline": False}
+    last_explicit_at: datetime | None = None
+    last_explicit_type: str | None = None
     state_at: datetime | None = None
-    manual_pause = False
-    terminated = False
-    candidate_return: tuple[datetime, datetime] | None = None
-    recovered_work = False
+    candidate: _StateCandidate | None = None
     previous_heartbeat: tuple[datetime, dict | None] | None = None
+    reported_issues: set[tuple] = set()
+
+    def report(code: str, at: datetime, **details) -> None:
+        # A broken notification can persist for a whole shift. Report the
+        # evidence episode once instead of allocating an issue per heartbeat.
+        key = (code, state_at, tuple(sorted(details.items())))
+        if issues is not None and key not in reported_issues:
+            issues.append({"code": code, "at": at.isoformat(), "session_id": str(session_id), **details})
+            reported_issues.add(key)
+
+    def current() -> tuple[str, str]:
+        kind = ("sleeping" if flags["sleeping"] else "locked" if flags["locked"]
+                else "idle" if flags["manual"] or flags["idle"]
+                else "untracked" if flags["offline"] else "worked")
+        return kind, "manual_pause" if kind == "idle" and flags["manual"] else "activity"
+
+    def physical_input(payload: dict | None) -> bool:
+        observation = (payload or {}).get("input_integrity")
+        return bool(isinstance(observation, dict) and observation.get("sensor_available") is True
+                    and observation.get("sensor") == "windows_low_level_input"
+                    and (observation.get("real_mouse_events", 0) or observation.get("real_keyboard_events", 0)))
+
     for at, kind, value in points:
         if kind == 0:
             event_type = value.event_type
-            transitions.append((at, event_type))
-            state = EVENT_STATES.get(event_type, state)
-            state_at = at
-            candidate_return = None
-            recovered_work = False
-            if event_type == "manual_pause_started":
-                manual_pause = True
-            elif event_type == "manual_pause_ended":
-                manual_pause = False
             if event_type in TERMINAL_EVENTS:
-                terminated = True
+                transitions.append((at, *current(), True))
+                break
+            if event_type == "session_started":
+                flags = dict.fromkeys(flags, False)
+            elif event_type in {"idle_started", "idle_ended"}:
+                flags["idle"] = event_type == "idle_started"
+            elif event_type in {"manual_pause_started", "manual_pause_ended"}:
+                flags["manual"] = event_type == "manual_pause_started"
+                flags["idle"] = False
+            elif event_type in {"screen_locked", "screen_unlocked"}:
+                flags["locked"] = event_type == "screen_locked"
+                if event_type == "screen_unlocked": flags["idle"] = False
+            elif event_type in {"system_suspended", "system_resumed"}:
+                flags["sleeping"] = event_type == "system_suspended"
+                if event_type == "system_resumed": flags["idle"] = False
+            flags["offline"] = False
+            state_at = last_explicit_at = at
+            last_explicit_type = event_type
+            candidate = None
+            transitions.append((at, *current(), False))
             continue
         payload = value if isinstance(value, dict) else {}
-        if (state == "idle" and not manual_pause and not terminated
-                and state_at is not None and at > state_at
-                and payload.get("status") == "active" and previous_heartbeat is not None
-                and agent_version_counters_trusted(
-                    _payload_agent_version(payload), trusted_counter_min_version)):
-            previous_at, previous_payload = previous_heartbeat
-            active = _counter(payload, "active_seconds")
-            previous_active = _counter(previous_payload, "active_seconds")
-            if active is not None and previous_active is not None and active > previous_active:
-                # Backdate only within a short observed heartbeat interval. A
-                # lone active signal after a long silent gap proves its instant,
-                # not work throughout that gap. Offline replay keeps its original
-                # per-minute work timestamps, regardless of server receipt time.
-                return_at = at
-                if timedelta(0) < at - previous_at <= freshness_limit:
-                    return_at = max(state_at, previous_at,
-                        at - timedelta(seconds=active - previous_active))
-                if (candidate_return is not None and candidate_return[1] == previous_at
-                        and timedelta(0) < at - previous_at <= freshness_limit):
-                    return_at = candidate_return[0]
-                    transitions.append((return_at, "idle_ended"))
-                    state = "worked"
-                    state_at = return_at
-                    recovered_work = True
-                    candidate_return = None
-                else:
-                    candidate_return = (return_at, at)
-            else:
-                candidate_return = None
-        else:
-            candidate_return = None
-            if (recovered_work and state == "worked" and previous_heartbeat is not None
-                    and payload.get("status") == "idle"
-                    and agent_version_counters_trusted(
-                        _payload_agent_version(payload), trusted_counter_min_version)):
-                previous_at, previous_payload = previous_heartbeat
-                idle = _counter(payload, "idle_seconds")
-                previous_idle = _counter(previous_payload, "idle_seconds")
-                if idle is not None and previous_idle is not None and idle > previous_idle:
-                    idle_at = at
-                    if timedelta(0) < at - previous_at <= freshness_limit:
-                        idle_at = max(state_at, previous_at,
-                            at - timedelta(seconds=idle - previous_idle))
-                    transitions.append((idle_at, "idle_started"))
-                    state = "idle"
-                    state_at = idle_at
-                    recovered_work = False
+        previous = previous_heartbeat
         previous_heartbeat = (at, payload)
+        version = _payload_agent_version(payload)
+        snapshot = payload.get("state_snapshot")
+        full = bool(isinstance(snapshot, dict) and type(snapshot.get("schema_version")) is int
+                    and snapshot.get("schema_version") == 1 and str(snapshot.get("session_id")) == str(session_id)
+                    and all(type(snapshot.get(key)) is bool for key in
+                            ("manual_pause_active", "screen_locked", "system_sleeping")))
+        if previous is None and full and last_explicit_type == "session_started":
+            # A process can start on an already locked desktop, so it receives
+            # no lock callback. Its first scoped zero/prefix counters still
+            # prove that session startup was not a minute of active work.
+            nonworking = snapshot["manual_pause_active"] or snapshot["screen_locked"] or snapshot["system_sleeping"]
+            active, idle = _counter(payload, "active_seconds"), _counter(payload, "idle_seconds")
+            if nonworking and state_at is not None and active is not None and idle is not None:
+                anchor = at
+                if timedelta(0) <= at - state_at <= freshness_limit:
+                    anchor = min(at, state_at + timedelta(seconds=active + idle))
+                flags.update(manual=snapshot["manual_pause_active"], locked=snapshot["screen_locked"],
+                             sleeping=snapshot["system_sleeping"], idle=False, offline=False)
+                state_at = anchor
+                transitions.append((anchor, *current(), False))
+                continue
+        if (payload.get("status") == "active" and flags["manual"]
+                and not isinstance(payload.get("state_snapshot"), dict)):
+            report("manual_resume_not_proven", at)
+        if (previous is None or state_at is None or at <= (last_explicit_at or state_at)
+                or not agent_version_counters_trusted(version, trusted_counter_min_version)):
+            candidate = None
+            continue
+        previous_at, previous_payload = previous
+        span = at - previous_at
+        active, old_active = _counter(payload, "active_seconds"), _counter(previous_payload, "active_seconds")
+        idle, old_idle = _counter(payload, "idle_seconds"), _counter(previous_payload, "idle_seconds")
+        active_delta = active - old_active if active is not None and old_active is not None else None
+        idle_delta = idle - old_idle if idle is not None and old_idle is not None else None
+        manual = snapshot["manual_pause_active"] if full else flags["manual"]
+        observed = ("sleeping" if (full and snapshot["system_sleeping"]) or (not full and payload.get("status")=="sleeping")
+                    else "locked" if (full and snapshot["screen_locked"]) or (not full and payload.get("status")=="locked")
+                    else "idle" if manual else
+                    {"active": "worked", "idle": "idle", "locked": "locked", "sleeping": "sleeping",
+                     "offline": "untracked"}.get(payload.get("status")))
+        state, source = current()
+        desired_source = "manual_pause" if observed == "idle" and manual else "activity"
+        observed_locked = snapshot["screen_locked"] if full else observed=="locked" or (observed=="sleeping" and flags["locked"])
+        observed_sleeping = snapshot["system_sleeping"] if full else observed=="sleeping"
+        target = (observed, manual, observed_locked, observed_sleeping)
+        if (full and state == observed == "worked" and state_at <= previous_at
+                and timedelta(0) < span <= freshness_limit
+                and active_delta is not None and active_delta >= 0
+                and idle_delta is not None and idle_delta >= 0
+                and span.total_seconds() - active_delta - idle_delta > 2):
+            # Several lost transitions entirely between two captures cannot be
+            # located honestly from end-state flags. Surface the ambiguity,
+            # rather than presenting an unobserved interval as verified work.
+            report("unresolved_checkpoint_interval", at, projected=state, reported=observed)
+        if observed is None or ((observed, desired_source)==(state,source)
+                and (manual,observed_locked,observed_sleeping)==(flags["manual"],flags["locked"],flags["sleeping"])):
+            candidate = None
+            continue
+        presence = (physical_input(payload) or physical_input(previous_payload)
+                    or bool(candidate and candidate.proof_at == previous_at
+                            and timedelta(0) < span <= freshness_limit and candidate.presence))
+        reliable_nonwork = full or agent_version_counters_trusted(version, "2.0.10")
+        if observed == "worked":
+            permitted = (active_delta is not None and (active_delta >= 0 if full else active_delta > 0) and (full or not flags["manual"])
+                         and (full or state not in {"locked", "sleeping"} or presence))
+            delta = active_delta or 0
+        else:
+            # Older probe releases can report an inconsistent state. Their
+            # non-work checkpoints do not authorize retroactive deductions.
+            permitted = reliable_nonwork and active_delta is not None and active_delta >= 0
+            delta = max(0, idle_delta or 0) if observed == "idle" and not manual else 0
+        if not permitted:
+            if issues is not None and candidate is None:
+                report("unresolved_state_checkpoint", at, projected=state, reported=observed)
+            candidate = None
+            continue
+        anchor = at
+        if timedelta(0) < span <= freshness_limit and delta > 0:
+            anchor = max(state_at, previous_at, at - timedelta(seconds=delta))
+        elif (observed != "worked" and (observed in {"locked", "sleeping"} or manual)
+              and state == "worked" and timedelta(0) < span <= freshness_limit
+              and active_delta is not None and active_delta >= 0
+              and idle_delta is not None and idle_delta >= 0):
+            # Unlike ordinary idle, lock/sleep/manual pause accrue neither
+            # counter. The observed prefix locates a lost start between ticks.
+            anchor = max(state_at, min(at, previous_at + timedelta(seconds=active_delta + idle_delta)))
+        matches = bool(candidate and candidate.target == target and candidate.proof_at == previous_at
+                       and timedelta(0) < span <= freshness_limit)
+        coherent = (active_delta > 0 if observed == "worked" else active_delta <= 1
+                    and (observed != "idle" or manual or (idle_delta is not None and idle_delta > 0)))
+        idle_proven = (observed == "idle" and not manual and active_delta == 0
+                       and idle_delta is not None and idle_delta > 0
+                       and timedelta(0) < span <= freshness_limit)
+        # Unlike legacy status echoes, the complete frame records independent
+        # local intent and power flags. It is an explicit fact at capture time;
+        # do not wait another minute before stopping work after lock or pause.
+        if full or (matches and coherent) or idle_proven:
+            if matches: anchor = candidate.anchor
+            flags = {"manual": manual, "idle": observed == "idle" and not manual,
+                     "locked": observed_locked, "sleeping": observed_sleeping,
+                     "offline": observed == "untracked"}
+            state_at = anchor
+            transitions.append((anchor, *current(), False))
+            candidate = None
+        else:
+            candidate = _StateCandidate(target, anchor, at, presence)
+    if candidate is not None and issues is not None:
+        report("unconfirmed_state_checkpoint", candidate.proof_at,
+               projected=current()[0], reported=candidate.target[0])
     return sorted(transitions, key=lambda item: item[0])
 
 
 def _exclude_gaps(interval: dict, gaps: list[tuple[datetime, datetime]]) -> list[dict]:
+    # There are naturally no heartbeats while Windows sleeps. A known power
+    # state or explicit manual pause remains non-working until its return;
+    # silence must not erase that evidence and relabel it as unknown time.
+    if interval["type"] in {"locked", "sleeping"} or interval.get("source") == "manual_pause":
+        return [interval]
     segments = [(interval["started_at"], interval["ended_at"])]
     for gap_start, gap_end in gaps:
         next_segments: list[tuple[datetime, datetime]] = []
@@ -1022,6 +1130,7 @@ def _assemble_workday_timeline(
     all employees' data in a handful of queries and reuse identical logic.
     """
     intervals: list[dict] = []
+    evidence_issues: list[dict] = []
     offline_gaps_by_session: dict[UUID, list[tuple[datetime, datetime]]] = {}
     has_open_session = False
     continued_session_starts: list[datetime] = []
@@ -1051,18 +1160,16 @@ def _assemble_workday_timeline(
         context = session_context[session.id]
         interval_count_before_session = len(intervals)
 
-        for event_at, event_type in _timeline_transitions(
-            session_events, session_heartbeats, freshness_limit=freshness_limit,
+        for event_at, next_state, next_source, event_terminal in _timeline_transitions(
+            session_events, session_heartbeats, session_id=session.id, freshness_limit=freshness_limit,
             trusted_counter_min_version=trusted_counter_min_version,
+            issues=evidence_issues,
         ):
             if event_at <= visible_start:
-                if event_type in TERMINAL_EVENTS:
+                if event_terminal:
                     terminated = True
                     break
-                state = EVENT_STATES.get(event_type, state)
-                state_source = (
-                    "manual_pause" if event_type == "manual_pause_started" else "activity"
-                )
+                state, state_source = next_state, next_source
                 continue
             if event_at >= visible_end:
                 break
@@ -1078,13 +1185,10 @@ def _assemble_workday_timeline(
                 }
             )
             cursor = event_at
-            if event_type in TERMINAL_EVENTS:
+            if event_terminal:
                 terminated = True
                 break
-            state = EVENT_STATES.get(event_type, state)
-            state_source = (
-                "manual_pause" if event_type == "manual_pause_started" else "activity"
-            )
+            state, state_source = next_state, next_source
 
         if not terminated and cursor < visible_end:
             intervals.append(
@@ -1288,6 +1392,8 @@ def _assemble_workday_timeline(
             min(continued_session_starts).isoformat() if continued_session_starts else None
         ),
         "worked_seconds": totals["worked"],
+        "evidence_issues": evidence_issues[:100],
+        "evidence_issue_count": len(evidence_issues),
         # Paired with the projection from these same loaded sessions. The
         # desktop uses them to preserve unsynced live deltas after a correction
         # without resurrecting excluded work from an immutable raw counter.

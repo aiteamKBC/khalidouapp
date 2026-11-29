@@ -149,6 +149,7 @@ import { createCoalescedRefresh } from "./services/coalescedRefresh.js";
 import { getUserFacingError } from "./services/userFacingError.js";
 import { trackingTick } from "./services/trackingTick.js";
 import { TrackingHealthMonitor } from "./services/trackingHealth.js";
+import { trackingStateCheckpoint } from "./services/trackingStateSnapshot.js";
 import {
   ManualPauseReminder,
   manualPauseEventDetails,
@@ -4215,7 +4216,8 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
   if (
     !currentSessionId ||
     !runtimeStatus.enrolled ||
-    isPromotingLocalTrackingSessions
+    isPromotingLocalTrackingSessions ||
+    trackingPausedByUser
   ) {
     return;
   }
@@ -4224,16 +4226,10 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
   const requestEnrollmentGeneration = enrollmentGeneration;
   recalculateWorkedTime();
   const eventId = randomUUID();
-  const status =
-    systemSleeping
-      ? "sleeping"
-      : screenLocked
-        ? "locked"
-        : runtimeStatus.trackingStatus === "idle" ||
-            runtimeStatus.trackingStatus === "locked" ||
-            runtimeStatus.trackingStatus === "sleeping"
-          ? runtimeStatus.trackingStatus
-          : "active";
+  const { status, stateSnapshot } = trackingStateCheckpoint({
+    sessionId, trackingStatus: runtimeStatus.trackingStatus,
+    manualPauseActive: unpaidPauseActive, screenLocked, systemSleeping,
+  });
   const integrityObservation = inputIntegrityObservation();
   const payload = {
     event_id: eventId,
@@ -4243,18 +4239,21 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
     active_seconds: runtimeStatus.activeSeconds,
     agent_version: runtimeStatus.agentVersion,
     input_integrity: integrityObservation ?? null,
+    state_snapshot: stateSnapshot,
   };
 
   try {
     const result = await sendHeartbeat({
       sessionId,
       eventId,
+      timestamp: payload.timestamp,
       status,
       idleSeconds: runtimeStatus.idleSeconds,
       activeSeconds: runtimeStatus.activeSeconds,
       counterDate: activeCounterDate ?? localDateKey(),
       agentVersion: runtimeStatus.agentVersion,
       inputIntegrity: integrityObservation,
+      stateSnapshot,
     });
     if (
       !sessionSnapshotIsApplicable({
@@ -7027,6 +7026,9 @@ function startUpdateCheckSchedule() {
 }
 
 function wireSystemEvents() {
+  // Startup can happen while Windows is already locked, without a new lock
+  // event for this process. Initialize the physical fact before any heartbeat.
+  screenLocked = powerMonitor.getSystemIdleState?.(1) === "locked";
   onAcPower = !powerMonitor.isOnBatteryPower();
   powerMonitor.on("on-ac", () => {
     onAcPower = true;

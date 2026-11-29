@@ -16,6 +16,7 @@ const ISSUE_LABELS: Record<string, string> = {
   unexplained_idle: "Deductible idle after grace",
   attendance_corrected: "Attendance corrected",
   missing_check_in: "Missing check-in",
+  tracking_evidence_review_required: "Time data needs review",
 };
 
 export function attendanceStatusBadges(input: {

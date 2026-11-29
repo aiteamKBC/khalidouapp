@@ -1181,6 +1181,8 @@ def calculate_daily_attendance(
     total_payable = adjusted_normal_payable + approved_overtime
 
     issues: list[dict] = []
+    if timeline.get("evidence_issue_count", 0):
+        issues.append({"code": "tracking_evidence_review_required", "seconds": 0})
     if deductible_late:
         issues.append({"code": "late", "seconds": deductible_late})
     if early_leave:

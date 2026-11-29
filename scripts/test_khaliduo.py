@@ -12,7 +12,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from quality_report import fingerprint
+from quality_report import fingerprint, business_contracts
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
@@ -74,7 +74,9 @@ def main():
             step("backend", [sys.executable, "-m", "pytest", "-q", f"--hypothesis-seed={args.seed}",
                              f"--junitxml={report / 'backend.xml'}"], ROOT / "backend",
                  {"APP_ENV": "testing", "DATABASE_URL": "sqlite:///:memory:"})
-            step("desktop", [npm, "test"], ROOT / "frontend/desktop-agent")
+            files = sorted(glob.glob(str(ROOT / "frontend/desktop-agent/tests/*.test.ts")))
+            step("desktop", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",
+                             "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'desktop.xml'}", *files], ROOT / "frontend/desktop-agent")
             step("desktop-lint", [npm, "run", "lint"], ROOT / "frontend/desktop-agent")
             dashboard = ROOT / "frontend/admin-dashboard"
             files = sorted(glob.glob(str(dashboard / "src/lib/*.test.ts")))
@@ -98,8 +100,13 @@ def main():
                 projects = ["desktop", "chaos"] if args.profile == "quick" else ["desktop", "chaos", "web", "journey"]
                 step("playwright", [npx, "playwright", "test", *[f"--project={p}" for p in projects]], ROOT / "e2e",
                      {"E2E_REUSE_STACK": "1"}, timeout=3600)
+                shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "playwright.xml")
             if args.suite in ("all", "load"):
                 step("load", [node, str(ROOT / "e2e/lib/load.ts")], extra={"KHALIDUO_K6_REPORT": str(report / "k6.json")})
+        if args.suite == "all":
+            coverage = business_contracts(report)
+            (report / "business-contracts.json").write_text(json.dumps(coverage, indent=2), encoding="utf-8")
+            result["steps"].append({"name": "business-contracts", "status": "passed", "contracts": coverage})
         result["status"] = "passed"
     except (Exception, KeyboardInterrupt) as error:
         result["status"] = "failed"

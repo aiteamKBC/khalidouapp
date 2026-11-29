@@ -561,7 +561,7 @@ export async function enrollDeviceWithCredentials(
     deviceId: data.device.id,
     deviceName: data.device.name,
     deviceToken: data.device_token,
-  });
+  }, ensureStillAuthorized);
 }
 
 export async function getCurrentSession() {
@@ -872,6 +872,7 @@ export async function sendHeartbeat(options: {
   agentVersion: string;
   timestamp?: string;
   inputIntegrity?: InputIntegrityObservation;
+  stateSnapshot?: import("./trackingStateSnapshot.js").TrackingStateSnapshot;
 }) {
   const response = await axios.post<
     ApiSuccess<
@@ -895,6 +896,7 @@ export async function sendHeartbeat(options: {
       mac_address: getDeviceInfo(options.agentVersion).mac_address,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
       input_integrity: options.inputIntegrity ?? null,
+      state_snapshot: options.stateSnapshot ?? null,
     },
     { headers: getAuthHeaders() },
   );

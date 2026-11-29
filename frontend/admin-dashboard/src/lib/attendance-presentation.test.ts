@@ -7,6 +7,14 @@ import {
   overtimeReviewExplanation,
 } from "./attendance-presentation.ts";
 
+test("unresolved time evidence is visible as one review notice", () => {
+  const notices = buildAttendanceNotices({issues: [{code: "tracking_evidence_review_required"},
+    {code: "tracking_evidence_review_required"}], pendingManualSeconds: 0, pendingOvertimeSeconds: 0});
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].label, "Time data needs review");
+  assert.equal(notices[0].tone, "warning");
+});
+
 test("late arrival and early leave are both presented as attendance statuses", () => {
   assert.deepEqual(
     attendanceStatusBadges({

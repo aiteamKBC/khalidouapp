@@ -1147,6 +1147,16 @@ def record_heartbeat(
                     **session_response(db, existing_session), "restarted": False}
         db.commit()
         return response
+    if payload.state_snapshot is not None:
+        snapshot = payload.state_snapshot
+        if snapshot.session_id != session.id:
+            raise ApiError("TRACKING_STATE_SCOPE_MISMATCH", "Tracking state belongs to another session.", 422)
+        expected_status = ("sleeping" if snapshot.system_sleeping else "locked" if snapshot.screen_locked
+                           else "idle" if snapshot.manual_pause_active else payload.status)
+        if payload.status != expected_status or (
+            payload.status == "locked" and not snapshot.screen_locked
+        ) or (payload.status == "sleeping" and not snapshot.system_sleeping):
+            raise ApiError("TRACKING_STATE_CONFLICT", "Tracking status conflicts with the device state.", 422)
     # An unsupported agent must not silently continue payable tracking. The
     # timeline safeguard already refuses to trust its counters across long gaps;
     # this flag lets the desktop surface a clear update-required state. The floor

@@ -4,9 +4,56 @@ import argparse
 import hashlib
 import json
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Counts are minimum executed parameter variants for named business contracts,
+# not a substitute for assertions. The independent oracle uses action-only
+# expected seconds, so changing production logic cannot change its expectations.
+CONTRACTS = [
+    ("lost-notifications", "backend.xml", "test_employee_day_matches_independent_oracle_when_notifications_are_lost", 24),
+    ("paid-break-and-late-allowance", "backend.xml", "test_paid_45_minute_breaks_and_15_minute_late_allowance_have_independent_expected_pay", 28),
+    ("overtime-approval", "backend.xml", "test_overtime_is_visible_but_only_approved_seconds_are_payable", 3),
+    ("subminute-work", "backend.xml", "test_subminute_transitions_between_checkpoints_preserve_exact_work", 12),
+    ("nested-pause-and-power", "backend.xml", "test_manual_pause_is_not_work_when_lock_and_sleep_are_nested", 5),
+    ("process-freeze", "backend.xml", "test_known_nonworking_state_survives_a_frozen_process_without_heartbeats", 3),
+    ("already-locked-startup", "backend.xml", "test_startup_already_nonworking_does_not_invent_work_before_the_first_capture", 3),
+    ("unprovable-legacy-intent", "backend.xml", "test_legacy_missing_manual_resume_is_reported_for_review_without_inventing_intent", 1),
+    ("unlocated-transitions", "backend.xml", "test_two_missing_transitions_between_frames_are_reported_as_unlocated_evidence", 1),
+    ("company-isolation", "backend.xml", "test_attendance_detail_enforces_team_and_company_isolation", 1),
+    ("production-observation-is-complete", "backend.xml", "test_release_shift_cannot_pass_from_one_employee_or_unresolved_evidence", 5),
+    ("live-evidence-monitoring", "backend.xml", "test_live_release_evidence_conflict_gets_attention_before_the_shift_ends", 1),
+    ("offline-midnight", "backend.xml", "test_previous_day_bounded_recovery_credits_the_prior_workday", 1),
+    ("checkpoint-http", "postgres-http.xml", "test_complete_checkpoint_repairs_missing_start_and_return_in_the_accepting_response", 4),
+    ("checkpoint-admission", "postgres-http.xml", "test_invalid_state_checkpoint_cannot_modify_the_accepted_ledger", 6),
+    ("closed-ledger-immutability", "postgres-http.xml", "test_long_admin_reason_closes_and_late_replay_cannot_rewrite_ledger_over_http", 1),
+    ("disk-recovery-and-ack", "desktop.xml", "durable offline work, events and images survive disk reopen until acknowledgement", 1),
+    ("physical-intent-frame", "desktop.xml", "all intent/power combinations repeat the actual state, independent of a stale echo", 1),
+    ("secure-sign-in-persistence", "desktop.xml", "secure enrollment waits for the Windows key file to reach disk", 1),
+    ("signout-during-persistence", "desktop.xml", "logout during secure-storage persistence cannot resurrect an enrollment", 1),
+    ("stale-session-response", "desktop.xml", "a late heartbeat for A does not replace the newer session B", 1),
+    ("monotonic-accrual", "desktop.xml", "timer jitter preserves fractional seconds and a frozen process earns no work", 1),
+    ("recovery-idempotency", "desktop.xml", "retrying recovery of a 600s local record submits 600 again, never 1200", 1),
+    ("crash-and-server-restart", "playwright.xml", "server restart and desktop crash retain queued pause facts on disk and replay once", 1),
+    ("concurrent-redelivery", "playwright.xml", "concurrent redelivery of one ", 2),
+    ("remote-session-close", "playwright.xml", "an admin closing the session remotely stops tracking on the desktop", 1),
+]
+
+
+def business_contracts(folder):
+    documents = {}
+    coverage = []
+    for contract, filename, prefix, minimum in CONTRACTS:
+        if filename not in documents:
+            documents[filename] = list(ET.parse(folder / filename).getroot().iter("testcase"))
+        cases = [case for case in documents[filename] if case.get("name", "").startswith(prefix)]
+        completed = [case for case in cases if not any(case.find(tag) is not None for tag in ("skipped", "failure", "error"))]
+        if len(completed) < minimum or len(completed) != len(cases):
+            raise ValueError(f"Business contract {contract}: {len(completed)} executed/passed; requires {minimum}, no skipped variants")
+        coverage.append({"id": contract, "passed_variants": len(completed), "required_variants": minimum})
+    return coverage
 
 
 def fingerprint():
@@ -26,12 +73,13 @@ def fingerprint():
 
 def validate(path):
     report = json.loads(path.read_text(encoding="utf-8"))
-    required = {"backend", "desktop", "desktop-lint", "dashboard", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle"}
+    required = {"backend", "desktop", "desktop-lint", "dashboard", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle", "business-contracts"}
     passed = {step["name"] for step in report.get("steps", []) if step.get("status") == "passed"}
     if report.get("status") != "passed" or report.get("suite") != "all" or not required <= passed:
         raise ValueError("A complete passing all-suite report is required before deployment")
     if report.get("source_fingerprint") != fingerprint():
         raise ValueError("Source changed since the tests; run scripts/test-khaliduo.ps1 -Suite all again")
+    business_contracts(path.parent)
     return report
 
 

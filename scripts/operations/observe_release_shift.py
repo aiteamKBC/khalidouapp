@@ -34,6 +34,15 @@ def atomic_json(path: Path, value: dict) -> None:
     os.replace(temporary, path)
 
 
+def observation_status(*, final: bool, before_shift: bool, failures: bool,
+                       eligible: int, complete: int) -> str:
+    if final:
+        return "completed_passed" if not failures and eligible > 0 and complete == eligible else "completed_needs_review"
+    if failures:
+        return "attention_required"
+    return "waiting_for_shift" if before_shift else "observing_shift"
+
+
 def collect(config: dict, now: datetime) -> dict:
     company = UUID(config["company_id"])
     target_day = date.fromisoformat(config["target_date"])
@@ -113,7 +122,8 @@ def collect(config: dict, now: datetime) -> dict:
         report["eligible_employees"] = len(candidates)
         report["complete_shifts_observed"] = len(qualified)
         report["attendance_invariant_failures"] = []
-        if final and candidates:
+        report["time_evidence_reviews"] = []
+        if candidates:
             results = calculate_daily_attendance_bulk(db, company_id=company, profiles=profiles,
                 requests=[(employee, target_day) for employee in candidates],
                 existing_by_key={(employee.id, target_day): None for employee in candidates}, persist=False, now=now)
@@ -128,6 +138,9 @@ def collect(config: dict, now: datetime) -> dict:
                     or row.approved_overtime_seconds > row.recorded_overtime_seconds):
                     report["attendance_invariant_failures"].append(str(employee_id))
                 report["pending_overtime_seconds"] += max(0, row.recorded_overtime_seconds-row.approved_overtime_seconds)
+                if timeline.get("evidence_issue_count", 0):
+                    report["time_evidence_reviews"].append({"employee_id": str(employee_id),
+                        "count": timeline["evidence_issue_count"], "issues": timeline["evidence_issues"]})
                 report["attendance_summary"].append({"employee_id": str(employee_id),
                     "normal_worked_seconds": row.normal_worked_seconds, "paid_break_seconds": row.paid_break_seconds,
                     "paid_lateness_seconds": (row.calculation_sources or {}).get("paid_late_allowance_seconds", 0),
@@ -140,13 +153,9 @@ def collect(config: dict, now: datetime) -> dict:
         start = min((schedules[employee.id]["start_at"] for employee in candidates), default=until)
         db.rollback()
     failures = (not report["api_database_ready"] or any(report["invariants"].values())
-                or bool(report["attendance_invariant_failures"]))
-    if final:
-        report["status"] = "completed_passed" if not failures and qualified else "completed_needs_review"
-    else:
-        report["status"] = "waiting_for_shift" if now < start else "observing_shift"
-        if failures:
-            report["status"] = "attention_required"
+                or bool(report["attendance_invariant_failures"]) or bool(report["time_evidence_reviews"]))
+    report["status"] = observation_status(final=final, before_shift=now < start, failures=failures,
+        eligible=len(candidates), complete=len(qualified))
     return report
 
 

@@ -20,7 +20,15 @@ def gate(tmp_path):
     report = tmp_path.parent / f"{tmp_path.name}.json"
     data = {"status": "passed", "suite": "all", "source_fingerprint": module.fingerprint(),
             "steps": [{"name": name, "status": "passed"} for name in
-                      ["backend", "desktop", "desktop-lint", "dashboard", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle"]]}
+                      ["backend", "desktop", "desktop-lint", "dashboard", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle", "business-contracts"]]}
+    import xml.etree.ElementTree as ET
+    documents = {}
+    for _, filename, prefix, minimum in module.CONTRACTS:
+        document = documents.setdefault(filename, ET.Element("testsuites"))
+        for number in range(minimum):
+            ET.SubElement(document, "testcase", name=f"{prefix}[{number}]")
+    for filename, document in documents.items():
+        ET.ElementTree(document).write(tmp_path.parent / filename)
     report.write_text(json.dumps(data), encoding="utf-8")
     return module, tmp_path, report, data
 
@@ -44,4 +52,17 @@ def test_deployment_rejects_partial_quality_reports(gate, missing):
     data["steps"] = [step for step in data["steps"] if step["name"] != missing]
     report.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError, match="complete passing"):
+        module.validate(report)
+
+
+@pytest.mark.parametrize("problem", ["skipped", "failure", "error", "missing"])
+def test_deployment_requires_executed_business_scenarios_even_when_stages_are_green(gate, problem):
+    import xml.etree.ElementTree as ET
+    module, _, report, _ = gate
+    document = ET.parse(report.parent / "backend.xml")
+    case = next(document.getroot().iter("testcase"))
+    if problem == "missing": document.getroot().remove(case)
+    else: ET.SubElement(case, problem)
+    document.write(report.parent / "backend.xml")
+    with pytest.raises(ValueError, match="Business contract"):
         module.validate(report)

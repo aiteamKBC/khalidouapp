@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { asAdmin, poll, seed } from "../fixtures/api.ts";
 import { launchDesktop, newDesktopProfile, setNetwork, signIn, swal, type Desktop } from "../fixtures/desktop.ts";
 import { clearToxics, toxic } from "../fixtures/toxiproxy.ts";
+import { killRecorded, loadSecrets, startBackend } from "../lib/stack.ts";
 
 let desktop: Desktop;
 test.beforeAll(async () => {
@@ -88,4 +89,46 @@ test("connection resets during pause/resume replay once in order after recovery"
   const began = after.filter(e => e.event_type === "manual_pause_started").at(-1);
   const ended = after.filter(e => e.event_type === "manual_pause_ended").at(-1);
   expect(Date.parse(began.event_timestamp)).toBeLessThanOrEqual(Date.parse(ended.event_timestamp));
+});
+
+test("server restart and desktop crash retain queued pause facts on disk and replay once", async () => {
+  // Only the PID manifest for this throwaway loopback stack is eligible.
+  // PostgreSQL and signing/token secrets remain the same across the restart.
+  const admin = await asAdmin("super");
+  const sessions = await admin.get<any>(`/employees/${seed().employees.other.id}/sessions`);
+  const session = (Array.isArray(sessions) ? sessions : sessions.items).find((s: any) => !s.ended_at);
+  const events = () => admin.get<any[]>(`/sessions/${session.id}/events`);
+  const before = await events();
+  const count = (rows: any[], kind: string) => rows.filter(e => e.event_type === kind).length;
+  const profile = desktop.profile;
+  let stopped = false;
+  try {
+    killRecorded(["backend"]);
+    stopped = true;
+    await desktop.window.getByRole("button", { name: "Pause", exact: true }).click();
+    await poll("offline pause persisted", () => desktop.status(), s => s.trackingPaused === true);
+    await desktop.window.getByRole("button", { name: "Resume", exact: true }).click();
+    await poll("offline resume persisted", () => desktop.status(), s => s.trackingPaused === false);
+    desktop.kill();
+    await startBackend(loadSecrets());
+    stopped = false;
+    desktop = await launchDesktop(profile);
+    await poll("profile restored after crash", () => desktop.status(), s => s.enrolled === true);
+    await desktop.syncNow();
+    const recovered = await poll("crashed outbox replayed once", events, rows =>
+      count(rows, "manual_pause_started") === count(before, "manual_pause_started") + 1 &&
+      count(rows, "manual_pause_ended") === count(before, "manual_pause_ended") + 1,
+      { timeoutMs: 60_000 });
+    await desktop.syncNow();
+    const again = await events();
+    for (const kind of ["manual_pause_started", "manual_pause_ended"]) {
+      expect(count(again, kind)).toBe(count(recovered, kind));
+    }
+    const began = recovered.filter(e => e.event_type === "manual_pause_started").at(-1);
+    const ended = recovered.filter(e => e.event_type === "manual_pause_ended").at(-1);
+    expect(Date.parse(began.event_timestamp)).toBeLessThanOrEqual(Date.parse(ended.event_timestamp));
+    expect(desktop.pageErrors).toEqual([]);
+  } finally {
+    if (stopped) await startBackend(loadSecrets());
+  }
 });

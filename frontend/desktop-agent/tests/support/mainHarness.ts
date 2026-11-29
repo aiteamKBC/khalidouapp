@@ -186,6 +186,7 @@ export function context(overrides: Record<string, unknown> = {}) {
     syncClosedLocalSessions: async () => {},
     ...overrides,
   });
+  moduleSource(c, "electron/services/trackingStateSnapshot.ts");
   return c;
 }
 

@@ -2,6 +2,7 @@ import electronMain from 'electron/main';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ensureSecureStoragePersisted } from './secureStoragePersistence.js';
 
 const { app, safeStorage } = electronMain;
 
@@ -77,10 +78,13 @@ function readIdentityFile(): StoredIdentity | null {
 
 function writeIdentityFile(identity: StoredIdentity) {
   ensureUserDataDirectory();
-  fs.writeFileSync(getIdentityPath(), JSON.stringify(identity, null, 2), {
-    encoding: 'utf-8',
-    mode: 0o600,
-  });
+  const temporary = getIdentityPath() + '.tmp';
+  const descriptor = fs.openSync(temporary, 'w', 0o600);
+  try {
+    fs.writeFileSync(descriptor, JSON.stringify(identity, null, 2), 'utf-8');
+    fs.fsyncSync(descriptor);
+  } finally { fs.closeSync(descriptor); }
+  fs.renameSync(temporary, getIdentityPath());
 }
 
 export function ensureInstallationIdentity(): StoredIdentity {
@@ -136,13 +140,20 @@ export function discardUndecryptableEnrollment(): boolean {
   }
 }
 
-export function saveEnrollmentIdentity(enrollment: EnrollmentIdentity): StoredIdentity {
+export async function saveEnrollmentIdentity(enrollment: EnrollmentIdentity,
+  ensureStillAuthorized: () => boolean = () => true): Promise<StoredIdentity> {
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error('Windows secure storage is not available.');
   }
 
-  const current = ensureInstallationIdentity();
   const encryptedDeviceToken = safeStorage.encryptString(enrollment.deviceToken).toString('base64');
+  await ensureSecureStoragePersisted(app.getPath('userData'));
+  if (!ensureStillAuthorized()) {
+    const superseded = new Error('Enrollment was superseded by a sign-out or a newer enrollment.');
+    (superseded as { code?: string }).code = 'ENROLLMENT_SUPERSEDED';
+    throw superseded;
+  }
+  const current = ensureInstallationIdentity();
   const next: StoredIdentity = {
     ...current,
     companyId: enrollment.companyId,
