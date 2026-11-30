@@ -81,7 +81,8 @@ def main():
             dashboard = ROOT / "frontend/admin-dashboard"
             files = sorted(glob.glob(str(dashboard / "src/lib/*.test.ts")))
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
-            step("dashboard", [node, "--test", *files], dashboard)
+            step("dashboard", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",
+                               "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'dashboard.xml'}", *files], dashboard)
         if args.suite in ("all", "integration", "load"):
             if args.install_tools:
                 step("tools", [sys.executable, str(ROOT / "e2e/tools/setup.py")])

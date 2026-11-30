@@ -1,0 +1,64 @@
+# Khaliduo application boundaries
+
+Keep one deployable backend and one web application. The current workload fits
+a modular monolith: shared transactions remain local, and features can acquire
+clear boundaries without a framework or microservice migration.
+
+## Backend
+
+HTTP routers handle authentication, capability/scope checks, input validation
+and response envelopes. Reusable reads belong in services rather than another
+router. New examples are `employee_workspace`, `employee_queries`,
+`project_queries`, `timesheets`, and `team_scope`. SQLAlchemy remains the data
+access layer; do not add repository wrappers that only forward ORM methods.
+
+Keep tracking facts, schedule policy and projections separate. Attendance and
+timeline services own time arithmetic, including paid 30+15 minute breaks and
+the 15 minute paid lateness allowance. A UI clock must never create work, and
+missing evidence must never be relabelled idle. Closed tracking facts stay
+immutable. Overnight sessions must be split using actual employee-local day
+boundaries, including daylight-saving transitions.
+
+Project summaries select only visible project IDs, authorize those IDs on the
+server, and return small scalar read models. They reuse canonical task-time
+calculations. Administrative employee task previews filter participation before
+their five-item limit. Names still require People access.
+
+## Web
+
+Routes own navigation and small view state. Feature directories own API
+adapters, query hooks, pure models and focused UI components. Existing shared
+controls stay shared. Move a feature when changing it; avoid moving unrelated
+files just to match a folder diagram.
+
+TanStack Query is the sole server-data cache. Use scoped keys, cancellation
+signals and tab/drawer `enabled` conditions. Same-key refreshes retain their own
+cache. Changed identities, employees or dates must not display the previous
+result as current. Render pending/error states instead of misleading zeroes.
+Lazy-load heavy views and mount drawers when needed.
+
+Project entry reads summaries, then fetches task details for task views.
+Task boards consume all pages using stable IDs; failures/cancellation cannot
+publish a successful partial collection. Summaries round only after aggregating
+seconds, preserving work across short tasks.
+
+The personal full-day ribbon uses existing timeline evidence and is controlled
+by `EMPLOYEE_DAY_RIBBON_ENABLED`, default off. It introduces no camera/video
+capture. Its server bounds and observation timestamp are authoritative.
+
+## Delivery and remaining scope
+
+Use the exact-source all-suite gate, company/team/identity regression tests,
+PostgreSQL HTTP contracts, real browser workflows and authenticated load checks.
+Measure cold page request counts on the isolated stack; development latency is
+not a production SLA. Deploy backend before the web bundle, with an independent
+recovery copy and verified restore procedure.
+
+Payroll policy changes and SaaS tenancy/billing are outside this internal-company
+stabilization. Existing modules migrate incrementally as their behavior is
+reviewed; this document does not claim every legacy file has been refactored.
+
+References: [React lazy](https://react.dev/reference/react/lazy),
+[TanStack Query dependent reads](https://tanstack.com/query/latest/docs/framework/react/guides/dependent-queries),
+[FastAPI application structure](https://fastapi.tiangolo.com/tutorial/bigger-applications/),
+[SQLAlchemy relationship loading](https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html).
