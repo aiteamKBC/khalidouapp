@@ -30,7 +30,7 @@ import {
 import { toast } from "sonner";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { ProtectedImage } from "@/components/ProtectedImage";
-import { SCREENSHOT_REFRESH_INTERVAL_MS } from "@/lib/screenshot-display";
+import { useEmployeeDetailData } from "@/features/employee-detail/queries/useEmployeeDetailData";
 import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/admin/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
@@ -60,15 +60,10 @@ import { WorkdayTimeline } from "@/components/workday-timeline";
 import { ApplicationHistoryPanel } from "@/components/application-history-panel";
 import {
   employeeDisplayStatus,
-  getEmployee,
-  getEmployeeChangeHistory,
-  getWorkProfile,
   updateWorkProfile,
   type WorkProfile,
 } from "@/api/employees";
 import {
-  getDailyAttendance,
-  getEmployeeAttendanceRange,
   type EmployeeAttendanceRange,
 } from "@/api/attendance";
 import { CorrectAttendanceButton } from "@/components/attendance/attendance-correction-dialog";
@@ -78,14 +73,7 @@ import {
   updatePayrollEntry,
   type PayrollEntry,
 } from "@/api/payroll";
-import { listEmployeeLeaveRequests } from "@/api/leaveRequests";
-import { listTimeAdjustmentRequests } from "@/api/timeAdjustments";
-import { getWorkdayTimeline, listSessions, listActivity } from "@/api/sessions";
-import { downloadScreenshot, listScreenshotPage } from "@/api/screenshots";
-import { listEmployeeTimesheets } from "@/api/timesheets";
-import { listDevices } from "@/api/devices";
-import { listTeams } from "@/api/teams";
-import { listTasks } from "@/api/projects";
+import { downloadScreenshot } from "@/api/screenshots";
 import {
   formatAttendanceStart,
   formatClock,
@@ -127,12 +115,11 @@ function EmployeeDetailPage() {
   const canManagePayroll = can(permissions.payrollManage);
   const scope = scopedTeamIds();
   const todayKey = toDateKey(new Date());
-  const emp = useQuery({
-    queryKey: ["employee", scope, employeeId],
-    queryFn: ({ signal }) => getEmployee(employeeId, signal),
-    staleTime: 30_000,
-    placeholderData: (previous) => previous,
-    retry: retryTransientRequest,
+  const attendanceBounds = monthBounds(attendanceMonth);
+  const timesheetStart = [reportingPeriod(todayKey).start, toDateKey(startOfWeek(new Date()))].sort()[0];
+  const { emp, sessions, activity, timeline, shots, ts, devs, teams, tasks, profile, attendance, attendanceDetail, leaveRequests, timeRequests, history } = useEmployeeDetailData({
+    employeeId, scope, activeTab, timelineDay, todayKey, screenshotDay,
+    timesheetStart, attendanceMonth, attendanceBounds, selectedAttendanceDay,
   });
   const archiveMutation = useMutation({
     mutationFn: (details: PersonArchiveInput | null) =>
@@ -152,120 +139,6 @@ function EmployeeDetailPage() {
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Failed to change archive status"),
   });
-  const sessions = useQuery({
-    queryKey: ["sessions", scope, employeeId],
-    queryFn: ({ signal }) => listSessions(employeeId, undefined, signal),
-    enabled: activeTab === "sessions",
-    retry: retryTransientRequest,
-  });
-  const activity = useQuery({
-    queryKey: ["activity", scope, employeeId],
-    queryFn: ({ signal }) => listActivity(employeeId, undefined, signal),
-    enabled: activeTab === "activity",
-    retry: retryTransientRequest,
-  });
-  const timeline = useQuery({
-    queryKey: ["workday-timeline", scope, employeeId, timelineDay],
-    queryFn: ({ signal }) => getWorkdayTimeline(employeeId, timelineDay, signal),
-    enabled: activeTab === "profile" || activeTab === "workday",
-    staleTime: timelineDay === todayKey ? 30_000 : 5 * 60_000,
-    refetchInterval:
-      (activeTab === "profile" || activeTab === "workday") && timelineDay === todayKey
-        ? 60_000
-        : false,
-    refetchIntervalInBackground: false,
-    placeholderData: (previous) => previous,
-    retry: retryTransientRequest,
-  });
-  const shots = useQuery({
-    queryKey: ["emp-shots", scope, employeeId, screenshotDay],
-    queryFn: ({ signal }) =>
-      listScreenshotPage(
-        {
-          page: 1,
-          pageSize: 24,
-          employeeId,
-          day: screenshotDay ?? undefined,
-        },
-        signal,
-      ).then((page) => page.items),
-    enabled: activeTab === "screenshots",
-    staleTime:
-      !screenshotDay || screenshotDay === todayKey ? SCREENSHOT_REFRESH_INTERVAL_MS : 5 * 60_000,
-    placeholderData: (previous) => previous,
-    refetchInterval:
-      activeTab === "screenshots" && (!screenshotDay || screenshotDay === todayKey)
-        ? SCREENSHOT_REFRESH_INTERVAL_MS
-        : false,
-    refetchIntervalInBackground: false,
-    retry: retryTransientRequest,
-  });
-  const ts = useQuery({
-    queryKey: ["emp-ts", scope, employeeId, todayKey],
-    queryFn: ({ signal }) =>
-      listEmployeeTimesheets(
-        employeeId,
-        reportingPeriod(todayKey).start < toDateKey(startOfWeek(new Date()))
-          ? reportingPeriod(todayKey).start
-          : toDateKey(startOfWeek(new Date())),
-        todayKey,
-        signal,
-      ),
-    enabled: activeTab === "profile" || activeTab === "timesheets",
-    staleTime: 60_000,
-    placeholderData: (previous) => previous,
-    retry: retryTransientRequest,
-  });
-  const devs = useQuery({
-    queryKey: ["devices", scope],
-    queryFn: ({ signal }) => listDevices(scope, signal),
-    enabled: activeTab === "devices",
-    staleTime: 30_000,
-    placeholderData: (previous) => previous,
-    retry: retryTransientRequest,
-  });
-  const teams = useQuery({
-    queryKey: ["teams", scope],
-    queryFn: ({ signal }) => listTeams(scope, signal),
-    enabled: activeTab === "profile",
-    staleTime: 10 * 60_000,
-    gcTime: 30 * 60_000,
-    placeholderData: (previous) => previous,
-    retry: retryTransientRequest,
-  });
-  const tasks = useQuery({
-    queryKey: ["employee-detail-tasks", scope, employeeId],
-    queryFn: ({ signal }) => listTasks({ scopedTeamIds: scope }, signal),
-    enabled: activeTab === "profile",
-    staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
-    retry: retryTransientRequest,
-  });
-  const profile = useQuery({
-    queryKey: ["employee-work-profile", scope, employeeId],
-    queryFn: ({ signal }) => getWorkProfile(employeeId, signal),
-    enabled: activeTab === "schedule" || activeTab === "profile",
-    staleTime: 5 * 60_000,
-    retry: retryTransientRequest,
-  });
-  const attendanceBounds = monthBounds(attendanceMonth);
-  const attendance = useQuery({
-    queryKey: ["employee-attendance-range", scope, employeeId, attendanceMonth],
-    queryFn: ({ signal }) =>
-      getEmployeeAttendanceRange(employeeId, attendanceBounds.start, attendanceBounds.end, signal),
-    enabled: activeTab === "attendance",
-    staleTime: 30_000,
-    placeholderData: (previous) => previous,
-    refetchOnWindowFocus: false,
-    retry: retryTransientRequest,
-  });
-  const attendanceDetail = useQuery({
-    queryKey: ["employee-attendance-day", scope, employeeId, selectedAttendanceDay],
-    queryFn: ({ signal }) => getDailyAttendance(employeeId, selectedAttendanceDay!, signal),
-    enabled: activeTab === "attendance" && Boolean(selectedAttendanceDay),
-    staleTime: selectedAttendanceDay === todayKey ? 30_000 : 5 * 60_000,
-    retry: retryTransientRequest,
-  });
   const payroll = useQuery({
     queryKey: ["employee-payroll-sheet", scope, employeeId, payrollMonth],
     queryFn: ({ signal }) =>
@@ -282,35 +155,6 @@ function EmployeeDetailPage() {
     staleTime: 5 * 60_000,
     retry: retryTransientRequest,
   });
-  const leaveRequests = useQuery({
-    queryKey: ["employee-leave-requests", scope, employeeId],
-    queryFn: ({ signal }) => listEmployeeLeaveRequests(employeeId, signal),
-    enabled: activeTab === "requests",
-    staleTime: 30_000,
-    retry: retryTransientRequest,
-  });
-  const timeRequests = useQuery({
-    queryKey: ["employee-time-requests", scope, employeeId],
-    queryFn: ({ signal }) =>
-      listTimeAdjustmentRequests(
-        {
-          scopedTeamIds: scope,
-          employeeId,
-        },
-        signal,
-      ),
-    enabled: activeTab === "requests",
-    staleTime: 30_000,
-    retry: retryTransientRequest,
-  });
-  const history = useQuery({
-    queryKey: ["employee-change-history", scope, employeeId],
-    queryFn: ({ signal }) => getEmployeeChangeHistory(employeeId, signal),
-    enabled: activeTab === "history",
-    staleTime: 5 * 60_000,
-    retry: retryTransientRequest,
-  });
-
   useEffect(() => {
     if (!showAmounts) return;
     const hide = () => setShowAmounts(false);
@@ -322,7 +166,15 @@ function EmployeeDetailPage() {
     };
   }, [showAmounts]);
 
-  if (!emp.data) return <div className="text-sm text-muted-foreground">Loading...</div>;
+  if (emp.isError) return (
+    <div role="alert" className="space-y-3 rounded-xl border border-border p-5">
+      <BackButton fallbackHref="/people?tab=directory" />
+      <p className="font-semibold">Employee profile could not be loaded.</p>
+      <p className="text-sm text-muted-foreground">{emp.error instanceof Error ? emp.error.message : "Please try again."}</p>
+      <Button variant="outline" onClick={() => void emp.refetch()}>Try again</Button>
+    </div>
+  );
+  if (!emp.data) return <div role="status" className="text-sm text-muted-foreground">Loading employee profile...</div>;
 
   const e = emp.data;
   const canArchive = canArchiveEmployees(currentUser);
@@ -360,15 +212,7 @@ function EmployeeDetailPage() {
   };
   const weekSummary = summarizeTimesheets(weekTimesheets);
   const monthSummary = summarizeTimesheets(monthTimesheets);
-  const employeeTasks = (tasks.data ?? [])
-    .filter(
-      (task) =>
-        task.status === "active" &&
-        (task.assigneeEmployeeId === e.id ||
-          task.collaboratorEmployeeIds.includes(e.id) ||
-          task.checklist.some((item) => item.assigneeEmployeeId === e.id)),
-    )
-    .slice(0, 5);
+  const employeeTasks = tasks.data?.items ?? [];
 
   return (
     <div>
@@ -544,7 +388,10 @@ function EmployeeDetailPage() {
                       </div>
                     </div>
                   ))}
-                  {employeeTasks.length === 0 && (
+                  {tasks.isPending && <p role="status" className="text-sm text-muted-foreground">Loading assigned tasks...</p>}
+                  {tasks.isError && <p role="alert" className="text-sm text-destructive">Assigned tasks could not be loaded.</p>}
+                  {(tasks.data?.total ?? 0) > employeeTasks.length && <p className="text-xs text-muted-foreground">Showing {employeeTasks.length} of {tasks.data?.total} assigned tasks.</p>}
+                  {tasks.isSuccess && employeeTasks.length === 0 && (
                     <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
                       No assigned tasks right now.
                     </p>

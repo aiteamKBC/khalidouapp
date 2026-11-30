@@ -5216,6 +5216,9 @@ def test_no_grant_admin_cannot_read_employee_roster(team_client):
     overview = client.get("/api/v1/employees-overview", headers=headers)
     assert roster.status_code == 403
     assert overview.status_code == 403
+    assert client.get(
+        f"/api/v1/employees/{data['employee_a'].id}/task-preview", headers=headers
+    ).status_code == 403
 
 
 def test_capable_admins_still_read_roster(team_client):

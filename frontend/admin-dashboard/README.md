@@ -32,6 +32,11 @@ as idle, and the moving clock marker never adds worked seconds.
 
 Measure API counts before/after with `e2e/tools/audit_routes.ts` on the isolated
 stack. Its development timings are diagnostic, not production benchmarks.
+Administrative employee-detail reads live in `features/employee-detail/queries`.
+Only the visible tab fetches data; the small task preview filters participation
+and authorized teams before its five-item limit. Do not replace it with the
+first company task page. Changed employees/dates must not retain another
+person's previous profile, images or attendance while loading.
 `e2e/chaos/web-demand.spec.ts` verifies deferred reads and the personal ribbon;
 `src/lib/day-ribbon.test.ts` checks midnight/DST and evidence projection.
 

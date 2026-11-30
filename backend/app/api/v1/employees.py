@@ -71,6 +71,7 @@ from app.services.permissions import (
 )
 from app.services.person_access import disable_employee_tracking
 from app.services.employee_archive import current_employee_clause
+from app.services.employee_queries import employee_task_preview
 from app.services.request_notifications import employee_manager_summaries
 from app.services.input_integrity import summarize_input_integrity
 from app.services.work_profiles import (
@@ -936,6 +937,18 @@ def get_employee(
     data = serialize_employee(employee, invitation)
     data["work_profile"] = serialize_work_profile_for_admin(profile, current_admin)
     return success_response(data=data)
+
+
+@router.get("/employees/{employee_id}/task-preview")
+def get_employee_task_preview(
+    employee_id: UUID,
+    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+    team_id: Annotated[list[UUID] | None, Query()] = None,
+):
+    require_capability(current_admin, "people.view")
+    ensure_employee_access(db, current_admin, employee_id)
+    return success_response(data=employee_task_preview(db, current_admin, employee_id, team_id))
 
 
 @router.get("/employees/{employee_id}/work-profile")
