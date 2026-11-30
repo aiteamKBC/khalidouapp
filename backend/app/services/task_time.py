@@ -88,7 +88,9 @@ def employee_task_time_totals(
         start = session.started_at
         if start.tzinfo is None:
             start = start.replace(tzinfo=UTC)
-        end = min(observations[session.id]["effective_end_at"], now)
+        # Observation bounds already cap open sessions at now. Preserve the
+        # canonical endpoint of accepted closed facts when the read clock differs.
+        end = observations[session.id]["effective_end_at"]
         if end <= start:
             continue
         cursor = start.astimezone(zone).date()

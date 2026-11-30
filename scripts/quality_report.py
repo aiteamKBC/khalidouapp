@@ -75,6 +75,7 @@ CONTRACTS = [
     ("task-idle-paid-break-scope", "backend.xml", "test_task_idle_keeps_paid_breaks_and_outside_shift_out_of_idle", 2),
     ("task-idle-local-midnight", "backend.xml", "test_task_idle_history_keeps_the_next_local_day_of_an_overnight_session", 2),
     ("task-idle-stale-session", "backend.xml", "test_stale_open_task_session_ends_at_observed_evidence_instead_of_today", 1),
+    ("task-time-accepted-closed-clock", "backend.xml", "test_task_time_read_retains_accepted_closed_facts_before_and_after_their_recorded_clock_time", 2),
     ("hidden-task-work-is-not-read", "backend.xml", "test_invisible_default_work_does_not_rebuild_unrelated_employee_days", 2),
     ("selected-task-read-scope", "backend.xml", "test_task_metrics_can_read_one_task_without_rebuilding_another_tasks_history", 1),
     ("selected-task-team-access", "backend.xml", "test_task_metric_selection_cannot_expand_team_access", 2),

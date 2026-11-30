@@ -9,6 +9,7 @@ from sqlalchemy import delete, event, select
 
 from app.models import ActivityEvent, WorkSession
 from app.services.projects import employee_task_time_totals
+from app.services import task_time
 from app.services.work_profiles import get_or_create_work_profile
 from test_team_authorization import team_client  # noqa: F401
 
@@ -218,4 +219,46 @@ def test_stale_open_task_session_ends_at_observed_evidence_instead_of_today(team
             "active_seconds": 3600,
             "idle_seconds": 0,
             "tracked_seconds": 3600,
+        }
+
+
+@pytest.mark.parametrize("read_hour", [9, 11])
+def test_task_time_read_retains_accepted_closed_facts_before_and_after_their_recorded_clock_time(
+    team_client,
+    monkeypatch,
+    read_hour,
+):
+    _client, data = team_client
+    fixed_now = datetime(2026, 11, 2, read_hour, tzinfo=UTC)
+
+    class ReadClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_now if tz else fixed_now.replace(tzinfo=None)
+
+    monkeypatch.setattr(task_time, "datetime", ReadClock)
+    with data["session_factory"]() as db:
+        employee = _prepare(db, data)
+        start = datetime(2026, 11, 2, 10, tzinfo=UTC)
+        _session(
+            db,
+            data,
+            employee,
+            start=start,
+            end=start + timedelta(minutes=20),
+            active=600,
+            idle=600,
+            transitions=[("idle_started", start + timedelta(minutes=10))],
+        )
+        db.commit()
+        totals = employee_task_time_totals(
+            db,
+            company_id=employee.company_id,
+            employee_id=employee.id,
+            task_ids=[data["task_a"].id],
+        )
+        assert totals[data["task_a"].id] == {
+            "active_seconds": 600,
+            "idle_seconds": 600,
+            "tracked_seconds": 1200,
         }
