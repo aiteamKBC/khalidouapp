@@ -263,10 +263,15 @@ export async function listTasks(
 export async function listTaskMetrics(
   teamId?: string,
   signal?: AbortSignal,
+  taskId?: string,
 ): Promise<Array<{ taskId: string; activeMinutes: number; idleMinutes: number }>> {
   const rows = await apiFetch<
     Array<{ task_id: string; active_seconds: number; idle_seconds: number }>
-  >(withQuery("/task-metrics", { team_id: teamId }), { signal });
+  >(withQuery("/task-metrics", {
+    team_id: teamId,
+    task_id: taskId,
+    include_system_defaults: false,
+  }), { signal });
   return rows.map((row) => ({
     taskId: row.task_id,
     activeMinutes: Math.round(row.active_seconds / 60),

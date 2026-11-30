@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AdminUser, Employee, Project, Task, TaskCollaborator, WorkSession
 from app.services.permissions import has_capability
-from app.services.projects import employee_task_time_totals
+from app.services.task_time import employee_task_time_totals
 from app.services.team_scope import accessible_team_ids_statement, ensure_team_access
 
 
@@ -18,6 +18,8 @@ def build_task_metrics(
     team_id: UUID | None = None,
     *,
     project_ids: list[UUID] | None = None,
+    task_ids: list[UUID] | None = None,
+    include_system_defaults: bool = True,
 ) -> list[dict]:
     task_statement = (
         select(Task.id)
@@ -52,10 +54,18 @@ def build_task_metrics(
             return []
         task_statement = task_statement.where(Project.id.in_(project_ids))
         session_statement = session_statement.where(Project.id.in_(project_ids))
-    task_ids = list(db.scalars(task_statement).all())
+    if task_ids is not None:
+        if not task_ids:
+            return []
+        task_statement = task_statement.where(Task.id.in_(task_ids))
+        session_statement = session_statement.where(Task.id.in_(task_ids))
+    if not include_system_defaults:
+        task_statement = task_statement.where(_visible_task_condition())
+        session_statement = session_statement.where(_visible_task_condition())
+    visible_task_ids = list(db.scalars(task_statement).all())
     totals = {
         task_id: {"active_seconds": 0, "idle_seconds": 0, "tracked_seconds": 0}
-        for task_id in task_ids
+        for task_id in visible_task_ids
     }
     session_rows = list(db.execute(session_statement).all())
     employees_requiring_idle_rebuild = {
@@ -78,7 +88,7 @@ def build_task_metrics(
             db,
             company_id=current_admin.company_id,
             employee_id=employee_id,
-            task_ids=task_ids,
+            task_ids=visible_task_ids,
         )
         for task_id, metric in employee_totals.items():
             totals[task_id]["active_seconds"] += metric["active_seconds"]
@@ -104,6 +114,17 @@ STAGE_PROGRESS = {
     "ready_for_review": 80,
     "completed": 100,
 }
+
+
+def _visible_task_condition():
+    return not_(
+        and_(
+            Task.name == "General Work",
+            Task.assignee_employee_id.is_(None),
+            Task.created_by_employee_id.is_(None),
+            Project.name.startswith("General Work"),
+        )
+    )
 
 
 def project_summaries(db: Session, admin: AdminUser, project_ids: list[UUID]) -> list[dict]:
@@ -136,14 +157,7 @@ def project_summaries(db: Session, admin: AdminUser, project_ids: list[UUID]) ->
                 Task.company_id == admin.company_id,
                 Task.project_id.in_(visible_ids),
                 Task.status != "deleted",
-                not_(
-                    and_(
-                        Task.name == "General Work",
-                        Task.assignee_employee_id.is_(None),
-                        Task.created_by_employee_id.is_(None),
-                        Project.name.startswith("General Work"),
-                    )
-                ),
+                _visible_task_condition(),
             )
         )
     )
@@ -176,7 +190,9 @@ def project_summaries(db: Session, admin: AdminUser, project_ids: list[UUID]) ->
     metrics = (
         {
             UUID(row["task_id"]): row
-            for row in build_task_metrics(db, admin, project_ids=visible_ids)
+            for row in build_task_metrics(
+                db, admin, project_ids=visible_ids, task_ids=[task.id for task in tasks]
+            )
         }
         if tasks
         else {}

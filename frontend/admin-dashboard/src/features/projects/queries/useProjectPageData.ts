@@ -27,9 +27,12 @@ export function useProjectPageData(
     queryFn: ({ signal }) => listTasks({ scopedTeamIds: scope }, signal),
     enabled: view !== "projects" || Boolean(selectedTaskId),
   });
+  const metricTaskId = view === "employee" ? undefined : selectedTaskId ?? undefined;
   const taskMetrics = useQuery({
-    queryKey: ["task-metrics", scope],
-    queryFn: ({ signal }) => listTaskMetrics(scope?.length === 1 ? scope[0] : undefined, signal),
+    queryKey: ["task-metrics", scope, metricTaskId ?? "all"],
+    queryFn: ({ signal }) => listTaskMetrics(
+      scope?.length === 1 ? scope[0] : undefined, signal, metricTaskId,
+    ),
     enabled: view === "employee" || Boolean(selectedTaskId),
   });
   const employees = useQuery({

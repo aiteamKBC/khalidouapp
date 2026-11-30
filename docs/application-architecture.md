@@ -24,6 +24,12 @@ server, and return small scalar read models. They reuse canonical task-time
 calculations. Administrative employee task previews filter participation before
 their five-item limit. Names still require People access.
 
+Task-time reads batch historical evidence by calendar month through the same
+canonical timeline assembler and resolve historical schedules once per range.
+Avoid querying each employee-day separately; keep the batch window bounded.
+Selected-task drawers request just that task's metrics. Project summaries and
+web boards omit hidden system defaults before loading time evidence.
+
 Task files share one staging service. Preserve their display names in the
 database and use opaque storage names so long Arabic/Latin filenames work on
 Windows and Linux. Validate the size before writing. Clean up a known failure

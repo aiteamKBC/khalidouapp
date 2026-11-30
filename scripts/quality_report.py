@@ -71,6 +71,14 @@ CONTRACTS = [
     ("portable-attachment-names", "backend.xml", "test_long_attachment_names_survive_upload_and_download_on_all_server_platforms", 4),
     ("attachment-commit-boundary", "backend.xml", "test_attachment_storage_cleans_known_failure_but_preserves_an_accepted_commit_with_a_lost_reply", 2),
     ("media-durable-acknowledgement", "backend.xml", "test_media_file_sync_failure_cannot_acknowledge_an_upload_or_replace_the_last_accepted_file", 1),
+    ("historical-task-query-budget", "backend.xml", "test_task_idle_history_queries_grow_by_month_not_by_employee_day", 3),
+    ("task-idle-paid-break-scope", "backend.xml", "test_task_idle_keeps_paid_breaks_and_outside_shift_out_of_idle", 2),
+    ("task-idle-local-midnight", "backend.xml", "test_task_idle_history_keeps_the_next_local_day_of_an_overnight_session", 2),
+    ("task-idle-stale-session", "backend.xml", "test_stale_open_task_session_ends_at_observed_evidence_instead_of_today", 1),
+    ("hidden-task-work-is-not-read", "backend.xml", "test_invisible_default_work_does_not_rebuild_unrelated_employee_days", 2),
+    ("selected-task-read-scope", "backend.xml", "test_task_metrics_can_read_one_task_without_rebuilding_another_tasks_history", 1),
+    ("selected-task-team-access", "backend.xml", "test_task_metric_selection_cannot_expand_team_access", 2),
+    ("selected-task-browser-scope", "playwright.xml", "opening one task reads only its time metrics and employee view reads the full authorized set", 1),
 ]
 
 

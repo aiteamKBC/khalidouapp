@@ -390,8 +390,14 @@ def task_metrics(
     current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
     team_id: UUID | None = None,
+    task_id: UUID | None = None,
+    include_system_defaults: bool = True,
 ):
-    return success_response(data=build_task_metrics(db, current_admin, team_id))
+    return success_response(data=build_task_metrics(
+        db, current_admin, team_id,
+        task_ids=[task_id] if task_id is not None else None,
+        include_system_defaults=include_system_defaults,
+    ))
 
 
 @router.get("/projects/{project_id}/tasks")
