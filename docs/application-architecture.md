@@ -66,6 +66,12 @@ member metrics and editable team choices load only when that view needs them.
 View-only project accounts can inspect without People-directory access. Summary
 failures retain an unavailable state and offer retry rather than displaying zero.
 
+Administrative employee period cards use their authoritative timesheet ranges.
+Never select the larger raw/live counter or borrow a different period's total.
+Real zeroes remain zero; pending/failed reads remain unavailable with retry.
+Sum original seconds across dates before formatting, including the 26th–25th
+reporting boundary. Refresh visible current-period totals without background polling.
+
 The personal full-day ribbon uses existing timeline evidence and is controlled
 by `EMPLOYEE_DAY_RIBBON_ENABLED`, default off. It introduces no camera/video
 capture. Its server bounds and observation timestamp are authoritative.

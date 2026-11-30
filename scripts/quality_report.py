@@ -85,6 +85,11 @@ CONTRACTS = [
     ("project-detail-visible-data-only", "playwright.xml", "project detail overview reads its summary before task histories or the employee directory", 1),
     ("project-detail-read-only", "playwright.xml", "project detail grants inspection without People access or editing controls", 1),
     ("project-detail-retry", "playwright.xml", "project detail retries a failed summary without replacing its facts with zeroes", 1),
+    ("employee-period-canonical-zero", "playwright.xml", "employee period cards keep authoritative zeroes and never replace them with larger live or other-period totals", 1),
+    ("employee-period-retry", "playwright.xml", "failed employee period totals remain unavailable until a successful retry", 1),
+    ("employee-period-seconds", "playwright.xml", "employee periods add two thirty-second days before formatting a one-minute total", 1),
+    ("employee-period-boundary", "dashboard.xml", "employee period zeroes stay authoritative across the 26th reporting boundary", 1),
+    ("employee-period-raw-seconds", "dashboard.xml", "employee periods aggregate raw seconds before displaying rounded daily minutes", 1),
 ]
 
 

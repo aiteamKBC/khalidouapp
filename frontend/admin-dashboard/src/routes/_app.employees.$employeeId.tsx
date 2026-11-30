@@ -25,7 +25,6 @@ import {
   Settings2,
   Star,
   Trash2,
-  type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -82,6 +81,8 @@ import { ArchiveEmployeeDialog } from "@/components/people/archive-employee-dial
 import { ARCHIVE_REASON_LABELS, canArchiveEmployees } from "@/lib/employee-archive";
 import { permissions } from "@/lib/permissions";
 import { retryTransientRequest } from "@/api/client";
+import { employeePeriodTotals } from "@/lib/employee-period-summary";
+import { EmployeeMetricCard } from "@/features/employee-detail/components/EmployeeMetricCard";
 
 export const Route = createFileRoute("/_app/employees/$employeeId")({
   component: EmployeeDetailPage,
@@ -216,33 +217,12 @@ function EmployeeDetailPage() {
   const previewScreenshot =
     empShots.find((screenshot) => screenshot.id === previewScreenshotId) ?? null;
   const empTs = (ts.data ?? []).filter((timesheet) => timesheet.employeeId === e.id);
-  const weekStart = startOfWeek(new Date());
-  const currentPeriod = reportingPeriod(todayKey);
-  const todayTimesheet = empTs.find((timesheet) => timesheet.date === todayKey);
-  const weekTimesheets = empTs.filter((timesheet) => {
-    const date = dateKeyToDate(timesheet.date);
-    return date >= weekStart;
-  });
-  const monthTimesheets = empTs.filter(
-    (timesheet) => timesheet.date >= currentPeriod.start && timesheet.date <= currentPeriod.end,
-  );
-  const timelineWorkedMinutes = Math.floor((timeline.data?.workedSeconds ?? 0) / 60);
-  const timelineIdleMinutes = Math.floor((timeline.data?.idleSeconds ?? 0) / 60);
-  const todaySummary = {
-    totalMinutes: Math.max(
-      todayTimesheet?.totalMinutes ?? e.workedTodayMinutes,
-      timelineWorkedMinutes,
-    ),
-    activeMinutes: Math.max(
-      todayTimesheet?.activeMinutes ?? e.activeMinutes,
-      timelineWorkedMinutes,
-    ),
-    idleMinutes: Math.max(todayTimesheet?.idleMinutes ?? e.idleMinutes, timelineIdleMinutes),
-    points: todayTimesheet?.points ?? 0,
-    screenshots: todayTimesheet?.screenshotCount ?? 0,
-  };
-  const weekSummary = summarizeTimesheets(weekTimesheets);
-  const monthSummary = summarizeTimesheets(monthTimesheets);
+  const periodTotals = ts.data
+    ? employeePeriodTotals(empTs, e.id, todayKey, toDateKey(startOfWeek(new Date())))
+    : undefined;
+  const todaySummary = periodTotals?.today;
+  const weekSummary = periodTotals?.week;
+  const monthSummary = periodTotals?.month;
   const employeeTasks = tasks.data?.items ?? [];
 
   return (
@@ -336,42 +316,30 @@ function EmployeeDetailPage() {
 
         <TabsContent value="profile">
           <div className="space-y-5">
+            {ts.isError && (
+              <div role="alert" className="flex items-center justify-between rounded-lg border p-3 text-sm">
+                <span>Recorded time totals could not be loaded or refreshed.</span>
+                <Button variant="outline" onClick={() => void ts.refetch()}>
+                  Retry time totals
+                </Button>
+              </div>
+            )}
             <div className="grid gap-4 lg:grid-cols-3">
-              <EmployeeMetricCard
-                title="Today"
-                icon={Clock3}
-                minutes={todaySummary.totalMinutes}
-                activeMinutes={todaySummary.activeMinutes}
-                idleMinutes={todaySummary.idleMinutes}
-                points={todaySummary.points}
-                screenshots={todaySummary.screenshots}
-              />
-              <EmployeeMetricCard
-                title="This week"
-                icon={CalendarDays}
-                minutes={weekSummary.totalMinutes || todaySummary.totalMinutes}
-                activeMinutes={weekSummary.activeMinutes || todaySummary.activeMinutes}
-                idleMinutes={weekSummary.idleMinutes || todaySummary.idleMinutes}
-                points={weekSummary.points}
-                screenshots={weekSummary.screenshots}
-              />
-              <EmployeeMetricCard
-                title="This month"
-                icon={Star}
-                minutes={
-                  monthSummary.totalMinutes || weekSummary.totalMinutes || todaySummary.totalMinutes
-                }
-                activeMinutes={
-                  monthSummary.activeMinutes ||
-                  weekSummary.activeMinutes ||
-                  todaySummary.activeMinutes
-                }
-                idleMinutes={
-                  monthSummary.idleMinutes || weekSummary.idleMinutes || todaySummary.idleMinutes
-                }
-                points={monthSummary.points}
-                screenshots={monthSummary.screenshots}
-              />
+              {([
+                ["Today", Clock3, todaySummary],
+                ["This week", CalendarDays, weekSummary],
+                ["This month", Star, monthSummary],
+              ] as const).map(([title, icon, total]) => (
+                <EmployeeMetricCard
+                  key={title} title={title} icon={icon}
+                  totalSeconds={total?.totalSeconds}
+                  activeSeconds={total?.activeSeconds}
+                  idleSeconds={total?.idleSeconds}
+                  points={total?.points}
+                  screenshots={total?.screenshots}
+                  loading={ts.isPending}
+                />
+              ))}
             </div>
 
             <Card>
@@ -1139,70 +1107,6 @@ function EmployeeDetailPage() {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function EmployeeMetricCard({
-  title,
-  icon: Icon,
-  minutes,
-  activeMinutes,
-  idleMinutes,
-  points,
-  screenshots,
-}: {
-  title: string;
-  icon: LucideIcon;
-  minutes: number;
-  activeMinutes: number;
-  idleMinutes: number;
-  points: number;
-  screenshots: number;
-}) {
-  const totalForBar = Math.max(activeMinutes + idleMinutes, 1);
-  const activePercent = Math.round((activeMinutes / totalForBar) * 100);
-  const idlePercent = Math.max(0, 100 - activePercent);
-
-  return (
-    <Card className="overflow-hidden">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted-foreground">{title}</p>
-            <CardTitle className="text-3xl">{formatMinutes(minutes)}</CardTitle>
-          </div>
-          <Icon className="h-7 w-7 text-primary" />
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <span className="inline-flex items-center gap-1.5">
-            <Star className="h-4 w-4" />
-            {points.toFixed(2)} points
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Camera className="h-4 w-4" />
-            {screenshots}
-          </span>
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-muted">
-          <div className="h-full bg-success" style={{ width: `${activePercent}%` }} />
-        </div>
-        <div className="space-y-1 text-sm text-muted-foreground">
-          <MetricLegend
-            label="Worked (counted)"
-            value={formatMinutes(activeMinutes)}
-            color="bg-success"
-          />
-          <MetricLegend
-            label="Idle (not counted)"
-            value={formatMinutes(idleMinutes)}
-            color="bg-slate-400"
-          />
-          <MetricLegend label="Remaining idle share" value={`${idlePercent}%`} color="bg-warning" />
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -1984,18 +1888,6 @@ function summarizeAuditDetails(details: Record<string, unknown>) {
   return compact.length > 260 ? `${compact.slice(0, 257)}…` : compact;
 }
 
-function MetricLegend({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="inline-flex items-center gap-2">
-        <span className={`h-2 w-2 rounded-full ${color}`} />
-        {label}
-      </span>
-      <span className="font-medium text-foreground">{value}</span>
-    </div>
-  );
-}
-
 function toDateKey(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
@@ -2012,27 +1904,6 @@ function startOfWeek(date: Date) {
   result.setDate(result.getDate() - day);
   result.setHours(0, 0, 0, 0);
   return result;
-}
-
-function summarizeTimesheets(
-  timesheets: Array<{
-    totalMinutes: number;
-    activeMinutes: number;
-    idleMinutes: number;
-    points: number;
-    screenshotCount: number;
-  }>,
-) {
-  return timesheets.reduce(
-    (summary, timesheet) => ({
-      totalMinutes: summary.totalMinutes + timesheet.totalMinutes,
-      activeMinutes: summary.activeMinutes + timesheet.activeMinutes,
-      idleMinutes: summary.idleMinutes + timesheet.idleMinutes,
-      points: summary.points + timesheet.points,
-      screenshots: summary.screenshots + timesheet.screenshotCount,
-    }),
-    { totalMinutes: 0, activeMinutes: 0, idleMinutes: 0, points: 0, screenshots: 0 },
-  );
 }
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {

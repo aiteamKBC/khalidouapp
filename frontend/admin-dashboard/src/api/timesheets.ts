@@ -48,6 +48,9 @@ function mapTimesheet(row: BackendTimesheet, teamId: string): Timesheet {
     leaveType: row.leave_type ?? undefined,
     sessionCount: row.session_count ?? 0,
     totalMinutes: toMinutes(row.observed_tracked_seconds ?? row.total_tracked_seconds),
+    totalSeconds: row.observed_tracked_seconds ?? row.total_tracked_seconds,
+    activeSeconds: row.active_seconds,
+    idleSeconds: row.observed_idle_seconds ?? row.idle_seconds,
     observedSpanMinutes: toMinutes(
       row.observed_span_seconds ?? row.observed_tracked_seconds ?? row.total_tracked_seconds,
     ),

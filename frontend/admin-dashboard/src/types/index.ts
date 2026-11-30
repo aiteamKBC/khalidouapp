@@ -272,6 +272,9 @@ export interface Timesheet {
   leaveType?: string;
   sessionCount: number;
   totalMinutes: number;
+  totalSeconds?: number;
+  activeSeconds?: number;
+  idleSeconds?: number;
   observedSpanMinutes: number;
   untrackedMinutes: number;
   activeMinutes: number;

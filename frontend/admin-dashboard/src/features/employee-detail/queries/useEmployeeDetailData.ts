@@ -96,6 +96,8 @@ export function useEmployeeDetailData({
     queryFn: ({ signal }) => listEmployeeTimesheets(employeeId, timesheetStart, todayKey, signal),
     enabled: activeTab === "profile" || activeTab === "timesheets",
     staleTime: 60_000,
+    refetchInterval: activeTab === "profile" ? 60_000 : false,
+    refetchIntervalInBackground: false,
     retry: retryTransientRequest,
   });
   const devs = useQuery({
