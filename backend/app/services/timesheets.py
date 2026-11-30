@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.domain.timekeeping.calendar import (
@@ -349,30 +349,40 @@ def timesheet_rows(
 
     employee_ids = {key[0] for key in result_by_key}
     stored_attendance_by_key: dict[tuple[UUID, date], DailyAttendance] = {}
+    correction_keys = set()
     if employee_ids:
-        for attendance in db.scalars(
-            select(DailyAttendance).where(
-                DailyAttendance.company_id == company_id,
-                DailyAttendance.employee_id.in_(employee_ids),
-                DailyAttendance.work_date >= start_day,
-                DailyAttendance.work_date <= end_day,
-            )
+        # Union the keys first so corrections without a cached attendance row
+        # are included, while both sources still use one bounded database read.
+        day_keys = select(DailyAttendance.employee_id, DailyAttendance.work_date).where(
+            DailyAttendance.company_id == company_id,
+            DailyAttendance.employee_id.in_(employee_ids),
+            DailyAttendance.work_date.between(start_day, end_day),
+        ).union(select(AttendanceCorrection.employee_id, AttendanceCorrection.work_date).where(
+            AttendanceCorrection.company_id == company_id,
+            AttendanceCorrection.employee_id.in_(employee_ids),
+            AttendanceCorrection.work_date.between(start_day, end_day),
+        )).subquery()
+
+        def matches_day(model):
+            return and_(model.company_id == company_id,
+                model.employee_id == day_keys.c.employee_id,
+                model.work_date == day_keys.c.work_date)
+
+        for attendance, correction in db.execute(
+            select(DailyAttendance, AttendanceCorrection).select_from(day_keys)
+            .outerjoin(DailyAttendance, matches_day(DailyAttendance))
+            .outerjoin(AttendanceCorrection, matches_day(AttendanceCorrection))
         ).all():
-            stored_attendance_by_key[(attendance.employee_id, attendance.work_date)] = attendance
+            if attendance is not None:
+                stored_attendance_by_key[(attendance.employee_id, attendance.work_date)] = attendance
+            if correction is not None and (
+                correction.corrected_start_at or correction.corrected_end_at or correction.excluded_intervals
+            ):
+                correction_keys.add((correction.employee_id, correction.work_date))
 
     employees_by_id: dict[UUID, Employee] = {}
     # Correction facts outrank a missing/stale projection. Rebuild only these
     # employee-days in one batch; ordinary historical reads retain their cache.
-    correction_keys = set()
-    if employee_ids:
-        for correction in db.scalars(select(AttendanceCorrection).where(
-            AttendanceCorrection.company_id == company_id,
-            AttendanceCorrection.employee_id.in_(employee_ids),
-            AttendanceCorrection.work_date >= start_day,
-            AttendanceCorrection.work_date <= end_day,
-        )).all():
-            if correction.corrected_start_at or correction.corrected_end_at or correction.excluded_intervals:
-                correction_keys.add((correction.employee_id, correction.work_date))
     for key, cached in stored_attendance_by_key.items():
         sources = cached.calculation_sources or {}
         if sources.get("attendance_bounds_corrected") or sources.get("attendance_excluded_intervals"):
