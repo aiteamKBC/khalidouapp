@@ -64,6 +64,7 @@ def main():
         print(f"[quality] {label}: passed", flush=True)
 
     try:
+        step("protected-rules", [sys.executable, str(ROOT / "scripts/check_protected_rules.py")])
         if args.suite == "native":
             shell = shutil.which("powershell.exe" if WINDOWS else "pwsh")
             command = [shell, "-NoProfile", "-File", str(ROOT / "e2e/native/Test-WindowsTime.ps1"), "-Report", str(report / "native.json")]

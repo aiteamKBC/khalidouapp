@@ -69,3 +69,13 @@ HANDOVER.md
 /.hypothesis/
 /backend/.hypothesis/
 /test-reports/
+
+# Persistent local development only: credentials, PostgreSQL and logs.
+/.local-dev/
+.direnv/
+.envrc
+
+# Durable onboarding and protection documentation (not throwaway audit reports).
+!docs/manager-handoff.md
+!docs/protected-rules.md
+!docs/manager-codex-prompt.md

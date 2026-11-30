@@ -1,0 +1,675 @@
+{
+  "version": 1,
+  "production_behavior_baseline": "30dd56fd213507ae9e45705d78614e3656eb6a25",
+  "note": "Initial owner-authorized governance/local-setup additions are included; this is an integrity check, not a repository permission boundary.",
+  "rules": [
+    {
+      "id": "R01",
+      "risk_ar": "إزالة حماية النوم أو التوقف قد تحتسب ساعات التجمّد شغلًا أو تستأنف فترة راحة يدويًا.",
+      "paths": [
+        "frontend/desktop-agent/electron/main.ts",
+        "frontend/desktop-agent/electron/services/trackingTick.ts",
+        "frontend/desktop-agent/electron/services/powerTransitionPolicy.ts",
+        "frontend/desktop-agent/electron/services/manualPausePolicy.ts",
+        "frontend/desktop-agent/tests/trackingTick.test.ts",
+        "frontend/desktop-agent/tests/powerTransitionPolicy.test.ts",
+        "e2e/native/**"
+      ]
+    },
+    {
+      "id": "R02",
+      "risk_ar": "تغيير الساعة أو حدود اليوم قد يولّد ساعات غير حقيقية أو ينقلها ليوم آخر.",
+      "paths": [
+        "frontend/desktop-agent/electron/services/trackingClock.ts",
+        "frontend/desktop-agent/tests/*Clock*.test.ts",
+        "frontend/desktop-agent/tests/clockCalibration.test.ts",
+        "backend/app/domain/timekeeping/**"
+      ]
+    },
+    {
+      "id": "R03",
+      "risk_ar": "تغيير حساسية أو تصنيف الإدخال قد يجعل الشغل الحقيقي idle أو يعتمد حركة مصطنعة.",
+      "paths": [
+        "frontend/desktop-agent/native/input-probe/**",
+        "frontend/desktop-agent/electron/services/inputIntegrity.ts",
+        "frontend/desktop-agent/electron/services/idlePolicy.ts",
+        "frontend/desktop-agent/tests/inputIntegrity*.test.ts",
+        "frontend/desktop-agent/tests/idlePolicy.test.ts",
+        "frontend/scripts/build-input-probe.ps1"
+      ]
+    },
+    {
+      "id": "R04",
+      "risk_ar": "تغيير البريك أو السماح أو الاعتماد قد يخصم حقًا مدفوعًا أو يصرف overtime بلا اعتماد.",
+      "paths": [
+        "backend/app/services/attendance.py",
+        "backend/app/services/work_profiles.py",
+        "backend/app/services/schedules.py",
+        "backend/app/services/shift_reschedules.py",
+        "backend/app/services/time_adjustments.py",
+        "backend/app/models/*work_profile*.py",
+        "backend/app/models/*attendance*.py",
+        "backend/app/models/*overtime*.py",
+        "backend/tests/test_*break*.py",
+        "backend/tests/test_*lateness*.py",
+        "backend/tests/test_*overtime*.py"
+      ]
+    },
+    {
+      "id": "R05",
+      "risk_ar": "تغيير هوية أو جلسة العملية قد ينسب صورًا ووقتًا لحساب آخر أو يعيد جلسة قديمة.",
+      "paths": [
+        "frontend/desktop-agent/electron/services/**",
+        "backend/app/api/v1/agent.py",
+        "backend/app/services/session_tracking.py",
+        "backend/app/services/closed_session_recovery.py",
+        "backend/app/services/sync_ownership.py",
+        "backend/app/models/device.py",
+        "backend/app/models/work_session.py",
+        "backend/app/models/activity_event.py",
+        "frontend/desktop-agent/tests/queueIdentityDurability.test.ts",
+        "frontend/desktop-agent/tests/offlineRecoveryIdempotency.test.ts"
+      ]
+    },
+    {
+      "id": "R06",
+      "risk_ar": "تغيير الحفظ أو إعادة الإرسال قد يفقد صورًا وبيانات بعد انهيار أو يكرر/يحذف شغلًا.",
+      "paths": [
+        "backend/app/services/screenshots.py",
+        "backend/app/services/screenshot_deletion.py",
+        "backend/app/services/screenshot_retention.py",
+        "backend/app/schemas/screenshot.py",
+        "backend/app/schemas/session.py",
+        "backend/app/schemas/agent.py",
+        "backend/app/models/screenshot.py",
+        "backend/tests/test_screenshot_capture_policy.py",
+        "frontend/desktop-agent/tests/offline*.test.ts"
+      ]
+    },
+    {
+      "id": "R07",
+      "risk_ar": "تغيير إسقاط الوقت قد يعيد استبعادًا معتمدًا أو يخلط الأيام أو أجهزة أخرى.",
+      "paths": [
+        "backend/app/services/activity_timeline.py",
+        "backend/app/services/timesheets.py",
+        "backend/app/api/v1/timesheets.py",
+        "backend/app/api/v1/attendance.py",
+        "backend/tests/test_time_http_flow.py",
+        "backend/tests/test_*ledger*.py",
+        "backend/tests/test_*timeline*.py",
+        "backend/tests/test_*oracle*.py"
+      ]
+    },
+    {
+      "id": "R08",
+      "risk_ar": "تغيير حدود الوصول أو التاريخ قد يكشف بيانات شركة أو شخص آخر أو يعدّل حقائق دون دليل.",
+      "paths": [
+        "backend/app/core/**",
+        "backend/app/api/deps.py",
+        "backend/app/services/team_scope.py",
+        "backend/app/database/session.py",
+        "backend/app/api/v1/screenshots.py"
+      ]
+    },
+    {
+      "id": "R09",
+      "risk_ar": "تغيير الخصوصية قد يفعل رصدًا أو شريط 24 ساعة أو يكشف صورًا لم يوافق عليها.",
+      "paths": [
+        "backend/app/services/employee_workspace.py",
+        "frontend/admin-dashboard/src/features/employee-workspace/model/day-ribbon.ts",
+        "frontend/admin-dashboard/src/components/workday-timeline.tsx",
+        "backend/.env.example",
+        "backend/.env.root.example",
+        "frontend/admin-dashboard/.env.example",
+        "frontend/desktop-agent/.env.example"
+      ]
+    },
+    {
+      "id": "R10",
+      "risk_ar": "تغيير التوقيع والتحديث أو بوابات الإصدار قد يوقف التتبع أو يثبت ملفًا غير موثوق.",
+      "paths": [
+        "frontend/scripts/deploy-production.ps1",
+        "frontend/scripts/build-desktop-installer.ps1",
+        "frontend/scripts/setup-internal-code-signing.ps1",
+        "frontend/desktop-agent/package.json",
+        "frontend/desktop-agent/package-lock.json",
+        "frontend/desktop-agent/tests/installerPolicy.test.ts",
+        "frontend/desktop-agent/tests/updateInstallPolicy.test.ts",
+        "backend/app/services/agent_versions.py"
+      ]
+    },
+    {
+      "id": "R11",
+      "risk_ar": "تغيير الحماية أو أدوات التشغيل قد يتجاوز الاختبارات أو يلمس قاعدة بيانات الشغل بدل المحلية.",
+      "paths": [
+        "AGENTS.md",
+        "frontend/admin-dashboard/AGENTS.md",
+        "docs/protected-rules.md",
+        ".github/protected-rules.json",
+        ".github/workflows/**",
+        "scripts/check_protected_rules.py",
+        "scripts/quality_report.py",
+        "scripts/test_khaliduo.py",
+        "scripts/check_architecture.py",
+        "scripts/local_dev.py",
+        "local-dev.compose.yml",
+        "backend/tests/test_quality_gate.py",
+        "backend/tests/test_project_handoff.py"
+      ]
+    }
+  ],
+  "files": {
+    ".github/workflows/deploy-production.yml": {
+      "rule": "R11",
+      "sha256": "402488788b6cd3f1d3213816bdbd06920a7a620164a2c722df8e90630aaac4de"
+    },
+    ".github/workflows/native-power.yml": {
+      "rule": "R11",
+      "sha256": "df8944c0e72c4cdc3dc781761af0f0ce65bbfbdbb423f66cbb4df8c577d215bb"
+    },
+    ".github/workflows/quality.yml": {
+      "rule": "R11",
+      "sha256": "35f6f077d0358fb85a3c9b8e691d278c24d6fbf480e4acf88bf6bc9e42af586e"
+    },
+    "AGENTS.md": {
+      "rule": "R11",
+      "sha256": "b2a7438f4313bcc8eeca2af92324dde0a79daa595b0adb72d4c323834c482380"
+    },
+    "backend/.env.example": {
+      "rule": "R09",
+      "sha256": "897fd6c2bfd85d47374f1b518467fd341f6d85761a2c15ee6a32ffb769091cb8"
+    },
+    "backend/.env.root.example": {
+      "rule": "R09",
+      "sha256": "35577c3b24df07634860ac92086dfa6869dd067bca8aaab8998abcb58423c3ba"
+    },
+    "backend/app/api/deps.py": {
+      "rule": "R08",
+      "sha256": "bec621be3d841836b866eb96aff75482ee526681a0dc847d0adf7462ba1dd28d"
+    },
+    "backend/app/api/v1/agent.py": {
+      "rule": "R05",
+      "sha256": "f7806a09e6e79b12ced77ac999aacbfec30ce7cfb42a7ab515d3614fe31d00a9"
+    },
+    "backend/app/api/v1/attendance.py": {
+      "rule": "R07",
+      "sha256": "860f0d3efb40280451aecdae1c59d0e864d8116d5b8f5101c8524db7508294c8"
+    },
+    "backend/app/api/v1/screenshots.py": {
+      "rule": "R08",
+      "sha256": "1d09c50ee11a83cc25e8a97c0c5b4a7db92fa997a4a3e5a656bd9115e8a0b90e"
+    },
+    "backend/app/api/v1/timesheets.py": {
+      "rule": "R07",
+      "sha256": "ea67b79364b3d707e5467bb518b31c357377b24bbb32fe0c8a2302cb786041f1"
+    },
+    "backend/app/core/__init__.py": {
+      "rule": "R08",
+      "sha256": "78a5a952a1243e7ae76130287aa59d60a81d9475126033a6d64f4eecf772027c"
+    },
+    "backend/app/core/config.py": {
+      "rule": "R08",
+      "sha256": "40fc2fe16f9b38d10e75b1834f9e5914232b0f7049b925d9d753211e15beb765"
+    },
+    "backend/app/core/exceptions.py": {
+      "rule": "R08",
+      "sha256": "53991928eb7f56fd6a5f4ad13f4318707a81f555ca49100ced31952e97e85157"
+    },
+    "backend/app/core/field_encryption.py": {
+      "rule": "R08",
+      "sha256": "e478651ba17b41d0825dbe23b38a850b6a62d865ead1cb0b335b82edbf40be22"
+    },
+    "backend/app/core/responses.py": {
+      "rule": "R08",
+      "sha256": "f5592c2bc1c38dbb3054234531c8693474df90107cdfcaf763e7ba568fc22ef6"
+    },
+    "backend/app/core/security.py": {
+      "rule": "R08",
+      "sha256": "9f0acbcc41129c8baebaab299c6211a72111a706f46fedfb8bf85b1b65f9f2d9"
+    },
+    "backend/app/database/session.py": {
+      "rule": "R08",
+      "sha256": "a00814e6ab9c79286fa47f778f921599b3e72ee4464df7db1e8b9901fa93737f"
+    },
+    "backend/app/domain/timekeeping/__init__.py": {
+      "rule": "R02",
+      "sha256": "2bff7fdcfa2dfa50fcbbef4657f28af34c91bb59b80c0b682b986f844c97bca2"
+    },
+    "backend/app/domain/timekeeping/calendar.py": {
+      "rule": "R02",
+      "sha256": "08c7342bf46363d0028355694650ef5d5fb5956b39e8fcc5fea2ad3b34d30992"
+    },
+    "backend/app/domain/timekeeping/paid_rest.py": {
+      "rule": "R02",
+      "sha256": "d48ed2d80972ab381371802e95231367858aea1092a296756e4b710ed8e48d43"
+    },
+    "backend/app/domain/timekeeping/reporting_periods.py": {
+      "rule": "R02",
+      "sha256": "1484430c591ba87c8a88a6ef49acb0ceb156c15b5be418d33d02d3b35de3015d"
+    },
+    "backend/app/models/activity_event.py": {
+      "rule": "R05",
+      "sha256": "30a4dccf5e5da7f0bf06c7acfbbc3096cdf074015ce7c14725c493a1b6fe58cf"
+    },
+    "backend/app/models/attendance_correction.py": {
+      "rule": "R04",
+      "sha256": "975a31b02c32639e68550ad2c85fe484da60336db9835879d0b54eabb2a6001c"
+    },
+    "backend/app/models/daily_attendance.py": {
+      "rule": "R04",
+      "sha256": "31120e7748a8d5e095db6e2a3302e76f445b9b8ba28624cab56ce3e959f170df"
+    },
+    "backend/app/models/device.py": {
+      "rule": "R05",
+      "sha256": "0e29635a7210918a6870a7ec288bf12654766678c06dd6838635b26dca9608f2"
+    },
+    "backend/app/models/employee_work_profile.py": {
+      "rule": "R04",
+      "sha256": "68282653bcc78839341bff738969960c18e6fca32b43e265fb23f311b2f6cc29"
+    },
+    "backend/app/models/overtime_record.py": {
+      "rule": "R04",
+      "sha256": "ae72755530dfca2ff37be7d304448567787720bdb35fe303c87d1ea2e8ed479d"
+    },
+    "backend/app/models/screenshot.py": {
+      "rule": "R06",
+      "sha256": "39f9be8dd7bc58e73340fbff859a170d391e5448412bf1c5eb9d1e1579c3bf9b"
+    },
+    "backend/app/models/work_session.py": {
+      "rule": "R05",
+      "sha256": "e4da8608ecb16eeb30d0acf36ceaf7d9ccc25170648f4e2cbc64811b0bf993b8"
+    },
+    "backend/app/schemas/agent.py": {
+      "rule": "R06",
+      "sha256": "5aef008c7a866ceaaf24a8ce2343fff2857f027a77dd76adc8c9286548b1a407"
+    },
+    "backend/app/schemas/screenshot.py": {
+      "rule": "R06",
+      "sha256": "41aa82c904a0389c789c1de9a298c8a21f93e5a01a14063a10f8bca3c33c69d3"
+    },
+    "backend/app/schemas/session.py": {
+      "rule": "R06",
+      "sha256": "9f7856226bc00d697fbbf9baf47c3fea33cf18b40ae26d2610ad28b6afa2d069"
+    },
+    "backend/app/services/activity_timeline.py": {
+      "rule": "R07",
+      "sha256": "8a681609789c4fca3935101cf8fbde8f1844e05b3f27dd74996eec3ffd0bfd6f"
+    },
+    "backend/app/services/agent_versions.py": {
+      "rule": "R10",
+      "sha256": "2e543ec35aac2d60d578153a24e8541b254c0886c3c1a027df6c8d3c1c55d86e"
+    },
+    "backend/app/services/attendance.py": {
+      "rule": "R04",
+      "sha256": "16d830a275c9c5a9f90848025f4446255c16378bf0d3be599a7d99f5931f565f"
+    },
+    "backend/app/services/closed_session_recovery.py": {
+      "rule": "R05",
+      "sha256": "6b5e95f34cc944a482eeeba8b2ec4d943b8b3c22ccc85db3e325d29448756ada"
+    },
+    "backend/app/services/employee_workspace.py": {
+      "rule": "R09",
+      "sha256": "a2129aac37b07fe29d7570a920d9c630c4543a0fed8842f1f9130ef70d7b5d3f"
+    },
+    "backend/app/services/schedules.py": {
+      "rule": "R04",
+      "sha256": "537580ce612bb328a5b193f520a549e3708853e56a17dc3d758a8167c4817781"
+    },
+    "backend/app/services/screenshot_deletion.py": {
+      "rule": "R06",
+      "sha256": "12d1deac1b000e9cd890a8783d73ebb8c3e80db0b4cda1ea4b44764e3408bbb5"
+    },
+    "backend/app/services/screenshot_retention.py": {
+      "rule": "R06",
+      "sha256": "a9bf9c3bde2e0c3d3820c8b91bb6c45a3f274f81d5fbed44359cfa07d0f5c5ee"
+    },
+    "backend/app/services/screenshots.py": {
+      "rule": "R06",
+      "sha256": "4d45abaa3eaed9c704fbc3b7515b8a8818cb4ce73af4e0f1cc9284c2f90587a9"
+    },
+    "backend/app/services/session_tracking.py": {
+      "rule": "R05",
+      "sha256": "1b3d9d21c540b1388b7a12282bffb8656095b0f366c780ff7ed9be3bbc1acdf8"
+    },
+    "backend/app/services/shift_reschedules.py": {
+      "rule": "R04",
+      "sha256": "42ec5fc197bcd49ce2c956f5403872f90e0ddafe02a4278f7c5dfe09058f2be5"
+    },
+    "backend/app/services/sync_ownership.py": {
+      "rule": "R05",
+      "sha256": "ad5961391d1647854010a1ad3a8bb5ed3098ea1993da31900d5ae133c33adc09"
+    },
+    "backend/app/services/team_scope.py": {
+      "rule": "R08",
+      "sha256": "dc61fdcfb4f044f0f8be047da60551068aa4d259e336c75af8e6de90f80faf39"
+    },
+    "backend/app/services/time_adjustments.py": {
+      "rule": "R04",
+      "sha256": "a603202b73b588f5e70b14f257e40c03d3b559922c6c53fc6c807c680eed472d"
+    },
+    "backend/app/services/timesheets.py": {
+      "rule": "R07",
+      "sha256": "ba8d7dbb5e69ad2cc716ba2110145ccd5d8a35a6c05beb9b6f6f75c2739ccce3"
+    },
+    "backend/app/services/work_profiles.py": {
+      "rule": "R04",
+      "sha256": "6456496c08e11f33f98e8050c4a37526eb16a2762e1eecbb4878e751cfee1540"
+    },
+    "backend/tests/test_false_overtime_safeguard.py": {
+      "rule": "R04",
+      "sha256": "42fcdb43c30d06f1b5ae6df3efd5865bc9757bb66d283e5b93bc5dfa0ecde160"
+    },
+    "backend/tests/test_prayer_breaks.py": {
+      "rule": "R04",
+      "sha256": "bd1fddcf64560b600340fb8785e64ca30fc09292f710ba5cdce01ed68e9f1f50"
+    },
+    "backend/tests/test_project_handoff.py": {
+      "rule": "R11",
+      "sha256": "c815ccbbc534f0441340a936ccab34676ea1b2728a414dab1eba2b54eedd89b8"
+    },
+    "backend/tests/test_quality_gate.py": {
+      "rule": "R11",
+      "sha256": "92feb3559ab60624cd1907ba3ea584ae88520dfb5c9da3e6606f776eab594b2b"
+    },
+    "backend/tests/test_screenshot_capture_policy.py": {
+      "rule": "R06",
+      "sha256": "967b75aa0512f96e867187f96e590eddf31a846c1cbde611950f384297d04b1b"
+    },
+    "backend/tests/test_time_http_flow.py": {
+      "rule": "R07",
+      "sha256": "3abf0064ada193a59c3845cb036760d71ca57d5568b7425e9b86a6506b7203dc"
+    },
+    "docs/protected-rules.md": {
+      "rule": "R11",
+      "sha256": "fce056106ee6493c1f5ae2baeee15a432e97422f8a623d4a1cebc053557d1aa8"
+    },
+    "e2e/native/Suspend.cs": {
+      "rule": "R01",
+      "sha256": "ab6e5e69fa2ce3a6cc7310d860b46e856629f0ca35c07349222c9f9c9edfd003"
+    },
+    "e2e/native/Test-WindowsTime.ps1": {
+      "rule": "R01",
+      "sha256": "d761959487e27a5f521d8c09620ab7b1f15be0d40825641f18c5bbd6309c9b5f"
+    },
+    "e2e/native/clock-observer.mjs": {
+      "rule": "R01",
+      "sha256": "61ac9bed794a70826d100b6d26b2793b7a4f38bb9023234bcbb0126ae524d259"
+    },
+    "frontend/admin-dashboard/.env.example": {
+      "rule": "R09",
+      "sha256": "df37fcfc00a2383c31a825d268a5cd7f6b3033a48e51194a455cfd7168ba11cc"
+    },
+    "frontend/admin-dashboard/AGENTS.md": {
+      "rule": "R11",
+      "sha256": "f325419bab6d88476b5146b2506591ff3371d5edc06347cc352dc0221be7c7de"
+    },
+    "frontend/admin-dashboard/src/components/workday-timeline.tsx": {
+      "rule": "R09",
+      "sha256": "2c002b466677dd67dc74ea988738eeb4559fccf90133611c7b399eb071008aa9"
+    },
+    "frontend/admin-dashboard/src/features/employee-workspace/model/day-ribbon.ts": {
+      "rule": "R09",
+      "sha256": "cfa29deced92d10efb22fda9ea551830439a4b86cb6bb93b5979ac14f8c63f79"
+    },
+    "frontend/desktop-agent/.env.example": {
+      "rule": "R09",
+      "sha256": "6db8216006f2669e741ec70a9373d99f5c836c2b40ffe470cda655931c7891d8"
+    },
+    "frontend/desktop-agent/electron/main.ts": {
+      "rule": "R01",
+      "sha256": "d5bf29a6b3444d843e00d0c9b7e45ccd25fbe5dd3fd5b5f73b2a0004fe11a5c8"
+    },
+    "frontend/desktop-agent/electron/services/agentApi.ts": {
+      "rule": "R05",
+      "sha256": "66a62da0cf78500961477ceff7781d481577b971a90b7c76b655a35d168d56b1"
+    },
+    "frontend/desktop-agent/electron/services/breakWindows.ts": {
+      "rule": "R05",
+      "sha256": "524ff4b24124a13aa50e2c14344e1b13b755a617ca0286ab232a3898fc0c1faa"
+    },
+    "frontend/desktop-agent/electron/services/coalescedRefresh.ts": {
+      "rule": "R05",
+      "sha256": "146634f6068b4fa2e5bd2c669601d2bd2d01485cf4f129744bbf1b1082c0073a"
+    },
+    "frontend/desktop-agent/electron/services/crashRecovery.ts": {
+      "rule": "R05",
+      "sha256": "e2b99c8c5887f81b6a9ac84f79584f13e9cf6784ac66ad2e44e0dfcc7a30b596"
+    },
+    "frontend/desktop-agent/electron/services/dailyCounters.ts": {
+      "rule": "R05",
+      "sha256": "f32d138536391713336fa8c4c30be7514d5bb7a10db290c42ea77192ce71f7f6"
+    },
+    "frontend/desktop-agent/electron/services/durableFile.ts": {
+      "rule": "R05",
+      "sha256": "e6146c208a30e16f603f38fde5b4103b41750c029366a6c18aebc1ef6c500ec0"
+    },
+    "frontend/desktop-agent/electron/services/httpRetryPolicy.ts": {
+      "rule": "R05",
+      "sha256": "8887f519156c9b9f6e166be9856abe86cc755bdf01368dd860b38b4d1f80df91"
+    },
+    "frontend/desktop-agent/electron/services/identityStore.ts": {
+      "rule": "R05",
+      "sha256": "aece4ba5c05e999d56bbbbac0e572ddef7d99345bfb7ed7b9e76d359bd12a1a7"
+    },
+    "frontend/desktop-agent/electron/services/idlePolicy.ts": {
+      "rule": "R03",
+      "sha256": "a14f50307fba6ab11a937af8071ec68f0e6b936480ff0048ad3193927bf3e2a7"
+    },
+    "frontend/desktop-agent/electron/services/inputIntegrity.ts": {
+      "rule": "R03",
+      "sha256": "8eb152a6bd76c0dd5b01d3437cc81c7b0f5cb34b4d961a724aeecdda981769ce"
+    },
+    "frontend/desktop-agent/electron/services/legacyInstall.ts": {
+      "rule": "R05",
+      "sha256": "11c9213367ee8cb5bc12bbec8510cd8e55c345b84229f069c7caeace0384205d"
+    },
+    "frontend/desktop-agent/electron/services/legacySyncOwnership.ts": {
+      "rule": "R05",
+      "sha256": "d4fe92a542ae335bd1b83a26f7a1306d365a9464036b015a83fbdd12447c4546"
+    },
+    "frontend/desktop-agent/electron/services/localDayBoundary.ts": {
+      "rule": "R05",
+      "sha256": "309e522564cf59be18e1b3eee6b61602e002df9cf28534abca61a9bb8ab089e3"
+    },
+    "frontend/desktop-agent/electron/services/localDb.ts": {
+      "rule": "R05",
+      "sha256": "d487f6213e169093498956a78bd4428b15c7aaf69592c54d2b8b586a7b949a04"
+    },
+    "frontend/desktop-agent/electron/services/manualPausePolicy.ts": {
+      "rule": "R01",
+      "sha256": "8d16256beddb89cee5b2318a466ddeba71c567549f502bfe895419b7d60f521a"
+    },
+    "frontend/desktop-agent/electron/services/meetingStore.ts": {
+      "rule": "R05",
+      "sha256": "6febb0f1c94348a876efc7caba34abb5f016c206b4a11f1b84838a5a996c8a45"
+    },
+    "frontend/desktop-agent/electron/services/offlineTracking.ts": {
+      "rule": "R05",
+      "sha256": "58b7474628ea6c7840b68894778837eacdaf367ff5e5012baacfa0acd55fb187"
+    },
+    "frontend/desktop-agent/electron/services/pendingEventOrdering.ts": {
+      "rule": "R05",
+      "sha256": "49b9c4345e36ce56d58f18c028800cbb1cc3394a40e92ac77a0f98471ce4d4e3"
+    },
+    "frontend/desktop-agent/electron/services/pendingSyncPolicy.ts": {
+      "rule": "R05",
+      "sha256": "87c489ec45ca74bb1f2733565067636246c3356902c2570b6da65eb406594399"
+    },
+    "frontend/desktop-agent/electron/services/powerTransitionPolicy.ts": {
+      "rule": "R01",
+      "sha256": "c562c66be5a2186e5b474db678e01ab61befa2c4fdca56349ccab275bbe618d3"
+    },
+    "frontend/desktop-agent/electron/services/runtimePolicies.ts": {
+      "rule": "R05",
+      "sha256": "0128987dd5b2315d4eea02f50097bfc29042bb06f674a95afda081406d443c1a"
+    },
+    "frontend/desktop-agent/electron/services/screenshotCaptureGuard.ts": {
+      "rule": "R05",
+      "sha256": "b22f4c45325b242f31bd7715122c54bf0961b2d03c665e834cc4a124b3ea6eae"
+    },
+    "frontend/desktop-agent/electron/services/screenshotOutbox.ts": {
+      "rule": "R05",
+      "sha256": "a57f1cc77b020ae39a9fa3fec8858845612c596caef0ce45d1eb91829d5d1d21"
+    },
+    "frontend/desktop-agent/electron/services/screenshotPrivacy.ts": {
+      "rule": "R05",
+      "sha256": "b630d8eefa92a37d6d2928a9edbef241dec5880cd63f3264928be4cf7b24ae53"
+    },
+    "frontend/desktop-agent/electron/services/secureStoragePersistence.ts": {
+      "rule": "R05",
+      "sha256": "a7d676fed7785cc7908d18cb5d063a6721dffa951ffb30287d6e0293af264dc8"
+    },
+    "frontend/desktop-agent/electron/services/sessionSnapshotGuard.ts": {
+      "rule": "R05",
+      "sha256": "dd1a600bba94b313ee1ab49a231b4d679161cad7011f95501a9923e9faefc30c"
+    },
+    "frontend/desktop-agent/electron/services/syncIdentity.ts": {
+      "rule": "R05",
+      "sha256": "c32243c954b6fa1193a0872953fe3ed783a9b74d6b86435b0f55994bc3cb1794"
+    },
+    "frontend/desktop-agent/electron/services/syncStorageEvidence.ts": {
+      "rule": "R05",
+      "sha256": "98de272268fe2d5798d9ec7004c49c6be029bfbc4444860f234220c413dba16d"
+    },
+    "frontend/desktop-agent/electron/services/trackingClock.ts": {
+      "rule": "R02",
+      "sha256": "03d7861db80b5bed7855f1007b4dadd51d23de07970a689efe50c1f8d0bcdccb"
+    },
+    "frontend/desktop-agent/electron/services/trackingHealth.ts": {
+      "rule": "R05",
+      "sha256": "655164ff75454bef019e2b466ff7b9829e71e22910c88a2696f824c5de5977ec"
+    },
+    "frontend/desktop-agent/electron/services/trackingStartPolicy.ts": {
+      "rule": "R05",
+      "sha256": "df66a942fa07ba8527a7c54e338222f35e1ce05fca50079f45f81e0b9c9cd590"
+    },
+    "frontend/desktop-agent/electron/services/trackingStateSnapshot.ts": {
+      "rule": "R05",
+      "sha256": "17899859d1e3babfd833740eb431c63783caf5cd944156125b76d95d33e3583a"
+    },
+    "frontend/desktop-agent/electron/services/trackingStatusReconcile.ts": {
+      "rule": "R05",
+      "sha256": "258758468e93276081f0dba4f1251bdc0e0758f7cf3aa224f06446f38c2af6c8"
+    },
+    "frontend/desktop-agent/electron/services/trackingTick.ts": {
+      "rule": "R01",
+      "sha256": "c46b149edbf8df0e483b1f476e4838180fd45274755c2a1ebea7a8ef6f2570f8"
+    },
+    "frontend/desktop-agent/electron/services/updateInstallPolicy.ts": {
+      "rule": "R05",
+      "sha256": "c6447e052b38310c1118827e9feb95759c6cf2774990f3c7fe4c54b62a40cb0a"
+    },
+    "frontend/desktop-agent/electron/services/userFacingError.ts": {
+      "rule": "R05",
+      "sha256": "adbb85852d0c02f1d77e1f8b87979c82414e6533ace82ec5310e7b7477f8b97e"
+    },
+    "frontend/desktop-agent/native/input-probe/InputProbe.cs": {
+      "rule": "R03",
+      "sha256": "3416192e051f328d703a5d0667a82889a203b341c25b186742ac147b8d4b481d"
+    },
+    "frontend/desktop-agent/package-lock.json": {
+      "rule": "R10",
+      "sha256": "64f3bb6cad201da21ac53aa8764631826a9f15660582751ab3967498e9e53b00"
+    },
+    "frontend/desktop-agent/package.json": {
+      "rule": "R10",
+      "sha256": "4d5346a0591a1a747f5f61d017189db69d6785cc87ea581f56c90854bca6e1ab"
+    },
+    "frontend/desktop-agent/tests/clockCalibration.test.ts": {
+      "rule": "R02",
+      "sha256": "331b1d30983c9e203e0e5f0645b8d641e22e21ae99eeee444041df0889faff14"
+    },
+    "frontend/desktop-agent/tests/idlePolicy.test.ts": {
+      "rule": "R03",
+      "sha256": "b5883fca11b093da01ca18f69c7610fe77c971d4e823e067ca2b00218fcf0db4"
+    },
+    "frontend/desktop-agent/tests/inputIntegrity.test.ts": {
+      "rule": "R03",
+      "sha256": "2e49f61ae296c129f2b15166cc8f4a621ee3ffa827666b3ff4dc1b75720c7d57"
+    },
+    "frontend/desktop-agent/tests/inputIntegrityRecovery.test.ts": {
+      "rule": "R03",
+      "sha256": "bb6dd69000cda88b976e095b31a095959448f15c615a80b572d1297a94e75a37"
+    },
+    "frontend/desktop-agent/tests/installerPolicy.test.ts": {
+      "rule": "R10",
+      "sha256": "b7d1e15acc5530bfd92339b50781fd9f0a94a5c76e269df2c048f0f83f163c9e"
+    },
+    "frontend/desktop-agent/tests/offlineDiskDurability.test.ts": {
+      "rule": "R06",
+      "sha256": "e50e2a0ebc7a54f6f78ec17c97807730844d8b1d1e162d22f8967b6521360fb8"
+    },
+    "frontend/desktop-agent/tests/offlineRecoveryIdempotency.test.ts": {
+      "rule": "R05",
+      "sha256": "2ebfa1ec9a706ff07baacf1a1c4713539467c34b27a1020b07f709958c906cfb"
+    },
+    "frontend/desktop-agent/tests/offlineScreenshotLink.test.ts": {
+      "rule": "R06",
+      "sha256": "de75abb05459fe982c34da0efa1fe24c68f4254a26a613fffaf3154a80407f40"
+    },
+    "frontend/desktop-agent/tests/offlineTracking.test.ts": {
+      "rule": "R06",
+      "sha256": "a2113eff12efa28122ea713497dd51cd20a0527b0e7ae0c9fc1764041051a46b"
+    },
+    "frontend/desktop-agent/tests/powerTransitionPolicy.test.ts": {
+      "rule": "R01",
+      "sha256": "c3f864c9a17e8059520155d157ba7918b0d9f532ec8b8c3f8e98c4db8bd000b9"
+    },
+    "frontend/desktop-agent/tests/queueIdentityDurability.test.ts": {
+      "rule": "R05",
+      "sha256": "311724958b312037fb0ffcf80ef2b468fc0ce406afb94aafdb0d2c15a3a657ab"
+    },
+    "frontend/desktop-agent/tests/trackingClock.test.ts": {
+      "rule": "R02",
+      "sha256": "f495fdc3b0301fe3e2dac403a7ddea875cea3ab71a4ad1b1af75dfe2a45fa21e"
+    },
+    "frontend/desktop-agent/tests/trackingTick.test.ts": {
+      "rule": "R01",
+      "sha256": "779715038c03ea98b44e4d44b30c9610e9e68cffa5e8bbc98e738170597ba0a9"
+    },
+    "frontend/desktop-agent/tests/updateInstallPolicy.test.ts": {
+      "rule": "R10",
+      "sha256": "976cf4591c9c72a9cf990d94777213c60b4276af05365b9293e68d1d3e6de6eb"
+    },
+    "frontend/scripts/build-desktop-installer.ps1": {
+      "rule": "R10",
+      "sha256": "a4bcdc823e97cfe77a9c241106b03948bacb31a43bb7738c665a3bd91f7c532a"
+    },
+    "frontend/scripts/build-input-probe.ps1": {
+      "rule": "R03",
+      "sha256": "07520363c0df6c8683c80a90c6d3c78f0e203daf659001ab28003473f9903178"
+    },
+    "frontend/scripts/deploy-production.ps1": {
+      "rule": "R10",
+      "sha256": "b7fbd5cfc860689636b256dcb9f7c2d507d9d6a6e7d7ebd74eb9c8a92ce7f774"
+    },
+    "frontend/scripts/setup-internal-code-signing.ps1": {
+      "rule": "R10",
+      "sha256": "f8727fe0246f44010b4e2138fb689f7f010c6cc02627f02bdbe0e0ea6b9f7f65"
+    },
+    "local-dev.compose.yml": {
+      "rule": "R11",
+      "sha256": "466b93d3cc0ce1bb758f6388e33750094bd4cd41d9a1ece683099c61d0eeeeac"
+    },
+    "scripts/check_architecture.py": {
+      "rule": "R11",
+      "sha256": "abc73f947d361f63cf071a8182e03a087a770d81ba4fd4009e8f13c43cfb9751"
+    },
+    "scripts/check_protected_rules.py": {
+      "rule": "R11",
+      "sha256": "8fef9729ea80113d3936e2608412f41d3630d398c37d0114b05c9e3154156248"
+    },
+    "scripts/local_dev.py": {
+      "rule": "R11",
+      "sha256": "42855ae8054ed7ff0536140c7cbe9b90d399e1077547f57332634ae2793fc5ba"
+    },
+    "scripts/quality_report.py": {
+      "rule": "R11",
+      "sha256": "0ff024dfb2688329c6dba64d8a3c68ec40b8f7b8fb27defe8b0bc6666e0ca28c"
+    },
+    "scripts/test_khaliduo.py": {
+      "rule": "R11",
+      "sha256": "e6f4f4914ba34cf1dddd7edef0596a4cfbf29307080fcac6a2a4e748c5150e54"
+    }
+  }
+}
