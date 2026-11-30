@@ -620,7 +620,7 @@ def own_task_workspace(
     )
 
 
-@router.post("/tasks/{task_id}/comments")
+@router.post("/tasks/{task_id}/comments", status_code=201)
 def create_own_task_comment(
     task_id: UUID,
     payload: TaskCommentCreate,
@@ -659,10 +659,10 @@ def create_own_task_comment(
         f"comment:{comment.id}",
     )
     db.commit()
-    return success_response(data={"id": str(comment.id)}, status_code=201)
+    return success_response(data={"id": str(comment.id)})
 
 
-@router.post("/tasks/{task_id}/attachments")
+@router.post("/tasks/{task_id}/attachments", status_code=201)
 def upload_own_task_attachment(
     task_id: UUID,
     current_employee: Annotated[Employee, Depends(get_current_employee)],
@@ -705,7 +705,7 @@ def upload_own_task_attachment(
         f"attachment:{attachment.id}",
     )
     db.commit()
-    return success_response(data={"id": str(attachment.id)}, status_code=201)
+    return success_response(data={"id": str(attachment.id)})
 
 
 @router.get("/tasks/{task_id}/attachments/{attachment_id}/file")

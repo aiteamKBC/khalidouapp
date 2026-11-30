@@ -67,6 +67,7 @@ CONTRACTS = [
     ("project-read-only-mutations", "backend.xml", "test_project_view_only_cannot_write_through_any_project_task_surface", 18),
     ("tracking-settings-capability", "backend.xml", "test_tracking_settings_cannot_bypass_the_settings_view_permission", 2),
     ("project-read-only-browser", "playwright.xml", "a project viewer can inspect a task but has no editing controls or write access", 1),
+    ("creation-response-after-commit", "backend.xml", "test_creation_returns_created_only_after_one_persisted_result", 6),
 ]
 
 

@@ -19,7 +19,7 @@ test("a project viewer can inspect a task but has no editing controls or write a
     const upload = new FormData();
     upload.append("file", new Blob(["Isolated read-only attachment proof"], { type: "text/plain" }), "viewer-proof.txt");
     const uploaded = await fetch(`${API_URL}/tasks/${task.id}/attachments`, { method: "POST", headers: { Authorization: `Bearer ${superAdmin.accessToken}` }, body: upload });
-    expect(uploaded.ok).toBe(true);
+    expect(uploaded.status, await uploaded.text()).toBe(201);
     const viewer = await signInAs(page, "custom");
     const watch = watchPage(page);
     const calls: Array<{ method: string; path: string }> = [];

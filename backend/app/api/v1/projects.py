@@ -193,7 +193,7 @@ def get_project(
     )
 
 
-@router.post("/projects/{project_id}/duplicate")
+@router.post("/projects/{project_id}/duplicate", status_code=201)
 def duplicate_project(
     project_id: UUID,
     request: Request,
@@ -270,7 +270,7 @@ def duplicate_project(
     )
     db.commit()
     db.refresh(duplicate)
-    return success_response(data=serialize_project(duplicate), status_code=201)
+    return success_response(data=serialize_project(duplicate))
 
 
 @router.patch("/projects/{project_id}")
@@ -989,7 +989,7 @@ def task_workspace(
     )
 
 
-@router.post("/tasks/{task_id}/comments")
+@router.post("/tasks/{task_id}/comments", status_code=201)
 def create_task_comment(
     task_id: UUID,
     payload: TaskCommentCreate,
@@ -1030,10 +1030,10 @@ def create_task_comment(
         request=request,
     )
     db.commit()
-    return success_response(data={"id": str(comment.id)}, status_code=201)
+    return success_response(data={"id": str(comment.id)})
 
 
-@router.post("/tasks/{task_id}/dependencies")
+@router.post("/tasks/{task_id}/dependencies", status_code=201)
 def create_task_dependency(
     task_id: UUID,
     payload: TaskDependencyCreate,
@@ -1063,7 +1063,7 @@ def create_task_dependency(
     dependency = TaskDependency(task_id=task.id, depends_on_task_id=dependency_task.id)
     db.add(dependency)
     db.commit()
-    return success_response(data={"id": str(dependency.id)}, status_code=201)
+    return success_response(data={"id": str(dependency.id)})
 
 
 @router.delete("/tasks/{task_id}/dependencies/{dependency_id}")
@@ -1086,7 +1086,7 @@ def delete_task_dependency(
     return success_response(data={"deleted": True})
 
 
-@router.post("/tasks/{task_id}/attachments")
+@router.post("/tasks/{task_id}/attachments", status_code=201)
 def upload_task_attachment(
     task_id: UUID,
     current_admin: Annotated[AdminUser, Depends(_project_editor)],
@@ -1117,7 +1117,7 @@ def upload_task_attachment(
     db.add(attachment)
     db.commit()
     db.refresh(attachment)
-    return success_response(data={"id": str(attachment.id)}, status_code=201)
+    return success_response(data={"id": str(attachment.id)})
 
 
 @router.get("/tasks/{task_id}/attachments/{attachment_id}/file")
