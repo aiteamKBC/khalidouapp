@@ -50,6 +50,11 @@ capture. Its server bounds and observation timestamp are authoritative.
 
 Use the exact-source all-suite gate, company/team/identity regression tests,
 PostgreSQL HTTP contracts, real browser workflows and authenticated load checks.
+Undefined backend names (Ruff F821) and strict frontend type checks are required
+checks before the scenario suites. Project reads and edits have separate server
+capability dependencies; view-only accounts receive an inspection UI with file
+downloads, without editing controls. The settings route follows the same view
+and management distinction.
 Measure cold page request counts on the isolated stack; development latency is
 not a production SLA. Deploy backend before the web bundle, with an independent
 recovery copy and verified restore procedure.
@@ -62,3 +67,4 @@ References: [React lazy](https://react.dev/reference/react/lazy),
 [TanStack Query dependent reads](https://tanstack.com/query/latest/docs/framework/react/guides/dependent-queries),
 [FastAPI application structure](https://fastapi.tiangolo.com/tutorial/bigger-applications/),
 [SQLAlchemy relationship loading](https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html).
+[Ruff undefined-name checks](https://docs.astral.sh/ruff/rules/undefined-name/).

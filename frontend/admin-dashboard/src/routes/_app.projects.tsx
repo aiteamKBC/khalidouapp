@@ -4,6 +4,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useEffect,
+  lazy,
+  Suspense,
   useMemo,
   useState,
   type FormEvent,
@@ -131,6 +133,10 @@ export const Route = createFileRoute("/_app/projects")({
   component: ProjectsPage,
 });
 
+const ReadOnlyTaskDetails = lazy(
+  () => import("@/features/projects/components/ReadOnlyTaskDetails"),
+);
+
 const TASK_STAGES = [
   { value: "new_requests", label: "New requests" },
   { value: "backlog", label: "Backlog" },
@@ -153,7 +159,8 @@ function stageLabel(stage: string) {
 
 function ProjectsPage() {
   const { prompt, dialog: notePromptDialog } = useNotePrompt();
-  const { scopedTeamIds, user } = useAuth();
+  const { scopedTeamIds, user, can } = useAuth();
+  const canManageWork = can("projects.manage");
   const search = Route.useSearch();
   const navigate = useNavigate();
   const scope = scopedTeamIds();
@@ -193,6 +200,7 @@ function ProjectsPage() {
     view,
     taskOpen,
     selectedTaskId,
+    can("people.view"),
   );
 
   useEffect(() => {
@@ -439,6 +447,7 @@ function ProjectsPage() {
   );
 
   function openTaskDialog(stage: string = DEFAULT_STAGE) {
+    if (!canManageWork) return;
     setNewTaskStage(stage);
     setNewTaskProjectId(projectId !== "all" ? projectId : "");
     setTaskOpen(true);
@@ -524,14 +533,17 @@ function ProjectsPage() {
   }
 
   function handleDragStart(event: DragStartEvent) {
+    if (!canManageWork) return;
     setActiveDragTaskId(String(event.active.id));
   }
 
   function handleDragOver(event: DragOverEvent) {
+    if (!canManageWork) return;
     setDragOverStage((event.over?.data.current?.stage as string | undefined) ?? null);
   }
 
   async function handleDragEnd(event: DragEndEvent) {
+    if (!canManageWork) return;
     const source = kanbanTasks.find((task) => task.id === String(event.active.id));
     const targetId = event.over ? String(event.over.id) : null;
     const targetTask = targetId ? kanbanTasks.find((task) => task.id === targetId) : null;
@@ -637,16 +649,18 @@ function ProjectsPage() {
             : "Manage project work and connect employee tracking to team, project, and task context."
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setProjectOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              New project
-            </Button>
-            <Button onClick={() => openTaskDialog()}>
-              <ListTodo className="h-4 w-4 mr-2" />
-              Assign work
-            </Button>
-          </div>
+          canManageWork ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setProjectOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                New project
+              </Button>
+              <Button onClick={() => openTaskDialog()}>
+                <ListTodo className="h-4 w-4 mr-2" />
+                Assign work
+              </Button>
+            </div>
+          ) : undefined
         }
       />
 
@@ -688,9 +702,11 @@ function ProjectsPage() {
           title="Set up work tracking"
           description="Create your first project. Then assign a team member and task so tracked time always has context."
           action={
-            <Button onClick={() => setProjectOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" /> Create first project
-            </Button>
+            canManageWork ? (
+              <Button onClick={() => setProjectOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" /> Create first project
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -845,7 +861,7 @@ function ProjectsPage() {
                             <h2 className="text-xs font-semibold uppercase">{stage.label}</h2>
                             <p className="text-[11px] opacity-80">{stageTasks.length} tasks</p>
                           </div>
-                          {stage.value !== "new_requests" && (
+                          {canManageWork && stage.value !== "new_requests" && (
                             <Button
                               variant="ghost"
                               size="icon"
@@ -869,9 +885,10 @@ function ProjectsPage() {
                                 <SortableTaskShell
                                   key={task.id}
                                   task={task}
-                                  dragDisabled={["new_requests", "ready_for_review"].includes(
-                                    task.stage,
-                                  )}
+                                  dragDisabled={
+                                    !canManageWork ||
+                                    ["new_requests", "ready_for_review"].includes(task.stage)
+                                  }
                                   onClick={() => setSelectedTaskId(task.id)}
                                   className="cursor-pointer rounded-md border bg-background p-3 shadow-sm transition hover:border-primary/30 hover:shadow-md"
                                 >
@@ -902,7 +919,7 @@ function ProjectsPage() {
                                           : "Available to team"}
                                       </p>
                                     </div>
-                                    {!isTeamManagerOwnTask(task) && (
+                                    {canManageWork && !isTeamManagerOwnTask(task) && (
                                       <Button
                                         variant="ghost"
                                         size="icon"
@@ -987,9 +1004,10 @@ function ProjectsPage() {
                                   <Select
                                     value={task.stage}
                                     onValueChange={(value) => moveTask(task, value)}
-                                    disabled={["new_requests", "ready_for_review"].includes(
-                                      task.stage,
-                                    )}
+                                    disabled={
+                                      !canManageWork ||
+                                      ["new_requests", "ready_for_review"].includes(task.stage)
+                                    }
                                   >
                                     <SelectTrigger
                                       className="h-8 text-xs"
@@ -1008,15 +1026,16 @@ function ProjectsPage() {
                                 </SortableTaskShell>
                               ))
                             )}
-                            {!["new_requests", "completed"].includes(stage.value) && (
-                              <button
-                                type="button"
-                                onClick={() => openTaskDialog(stage.value)}
-                                className="h-12 w-full rounded-md border border-dashed bg-muted text-left text-sm text-muted-foreground px-3 hover:bg-muted/70"
-                              >
-                                Add a task...
-                              </button>
-                            )}
+                            {canManageWork &&
+                              !["new_requests", "completed"].includes(stage.value) && (
+                                <button
+                                  type="button"
+                                  onClick={() => openTaskDialog(stage.value)}
+                                  className="h-12 w-full rounded-md border border-dashed bg-muted text-left text-sm text-muted-foreground px-3 hover:bg-muted/70"
+                                >
+                                  Add a task...
+                                </button>
+                              )}
                           </div>
                         </SortableContext>
                       </KanbanColumn>
@@ -1090,19 +1109,21 @@ function ProjectsPage() {
                       <TableCell>{new Date(task.updatedAt).toLocaleDateString()}</TableCell>
                       <TableCell>{task.deadline ?? "—"}</TableCell>
                       <TableCell className="text-right">
-                        {task.status === "active" && !isTeamManagerOwnTask(task) && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              archiveTaskMutation.mutate(task.id);
-                            }}
-                          >
-                            <Archive className="h-4 w-4 mr-2" />
-                            Archive
-                          </Button>
-                        )}
+                        {canManageWork &&
+                          task.status === "active" &&
+                          !isTeamManagerOwnTask(task) && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                archiveTaskMutation.mutate(task.id);
+                              }}
+                            >
+                              <Archive className="h-4 w-4 mr-2" />
+                              Archive
+                            </Button>
+                          )}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -1265,33 +1286,35 @@ function ProjectsPage() {
                           className="text-right"
                           onClick={(event) => event.stopPropagation()}
                         >
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => duplicateProjectMutation.mutate(project.id)}
-                            >
-                              <Copy className="mr-1 h-4 w-4" /> Duplicate
-                            </Button>
-                            {project.status === "active" ? (
+                          {canManageWork && (
+                            <div className="flex justify-end gap-1">
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => archiveProjectMutation.mutate(project.id)}
+                                onClick={() => duplicateProjectMutation.mutate(project.id)}
                               >
-                                <Archive className="h-4 w-4 mr-2" />
-                                Archive
+                                <Copy className="mr-1 h-4 w-4" /> Duplicate
                               </Button>
-                            ) : (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => restoreProjectMutation.mutate(project.id)}
-                              >
-                                <RotateCcw className="mr-1 h-4 w-4" /> Restore
-                              </Button>
-                            )}
-                          </div>
+                              {project.status === "active" ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => archiveProjectMutation.mutate(project.id)}
+                                >
+                                  <Archive className="h-4 w-4 mr-2" />
+                                  Archive
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => restoreProjectMutation.mutate(project.id)}
+                                >
+                                  <RotateCcw className="mr-1 h-4 w-4" /> Restore
+                                </Button>
+                              )}
+                            </div>
+                          )}
                         </TableCell>
                       </TableRow>
                     );
@@ -1325,7 +1348,13 @@ function ProjectsPage() {
         }}
       >
         <SheetContent className="w-full overflow-y-auto sm:max-w-6xl">
+          {selectedTask && !canManageWork && (
+            <Suspense fallback={<p role="status">Loading task details...</p>}>
+              <ReadOnlyTaskDetails task={selectedTask} onOpenTask={setSelectedTaskId} />
+            </Suspense>
+          )}
           {selectedTask &&
+            canManageWork &&
             (() => {
               const project = activeProjects.find((item) => item.id === selectedTask.projectId);
               const members = (employees.data ?? []).filter(

@@ -47,6 +47,7 @@ from app.services.project_queries import build_task_metrics, project_summaries
 from app.services.permissions import require_capability
 from app.services.audit import record_audit_log
 from app.services.projects import (
+    employee_task_time_totals,
     get_project_or_404,
     get_task_or_404,
     serialize_project,
@@ -72,6 +73,16 @@ from app.services.task_workflow import (
     sync_pending_workflow_notifications_for_admin,
     workflow_request_for_decision,
 )
+
+def _project_reader(admin: Annotated[AdminUser, Depends(get_current_admin)]) -> AdminUser:
+    require_capability(admin, "projects.view")
+    return admin
+
+
+def _project_editor(admin: Annotated[AdminUser, Depends(get_current_admin)]) -> AdminUser:
+    require_capability(admin, "projects.manage")
+    return admin
+
 
 router = APIRouter(tags=["projects"])
 
@@ -111,7 +122,7 @@ def task_team_employees(db: Session, project: Project, employee_ids: list[UUID])
 
 @router.get("/projects")
 def list_projects(
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
     team_id: UUID | None = None,
     status: str | None = None,
@@ -143,7 +154,7 @@ def list_projects(
 def create_project(
     payload: ProjectCreate,
     request: Request,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     ensure_team_access(db, current_admin, payload.team_id)
@@ -174,7 +185,7 @@ def create_project(
 @router.get("/projects/{project_id}")
 def get_project(
     project_id: UUID,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
 ):
     return success_response(
@@ -186,7 +197,7 @@ def get_project(
 def duplicate_project(
     project_id: UUID,
     request: Request,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     source = get_project_or_404(db, current_admin, project_id)
@@ -267,7 +278,7 @@ def update_project(
     project_id: UUID,
     payload: ProjectUpdate,
     request: Request,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     project = get_project_or_404(db, current_admin, project_id)
@@ -298,7 +309,7 @@ def update_project(
 def archive_project(
     project_id: UUID,
     request: Request,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     project = get_project_or_404(db, current_admin, project_id)
@@ -321,7 +332,7 @@ def archive_project(
 
 @router.get("/tasks")
 def list_tasks(
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
     project_id: UUID | None = None,
     team_id: UUID | None = None,
@@ -366,17 +377,16 @@ def list_tasks(
 
 @router.get("/project-summaries")
 def get_project_summaries(
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
     project_id: Annotated[list[UUID], Query(min_length=1, max_length=100)],
 ):
-    require_capability(current_admin, "projects.view")
     return success_response(data=project_summaries(db, current_admin, project_id))
 
 
 @router.get("/task-metrics")
 def task_metrics(
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
     team_id: UUID | None = None,
 ):
@@ -386,7 +396,7 @@ def task_metrics(
 @router.get("/projects/{project_id}/tasks")
 def list_project_tasks(
     project_id: UUID,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
 ):
     project = get_project_or_404(db, current_admin, project_id)
@@ -407,7 +417,7 @@ def list_project_tasks(
 def create_task(
     payload: TaskCreate,
     request: Request,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     project = get_project_or_404(db, current_admin, payload.project_id)
@@ -481,7 +491,7 @@ def create_task(
 def approve_employee_task_request(
     task_id: UUID,
     payload: TaskApprovalRequest,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
@@ -530,7 +540,7 @@ def approve_employee_task_request(
 def reject_employee_task_request(
     task_id: UUID,
     payload: TaskDecisionRequest,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
@@ -582,7 +592,7 @@ def reject_employee_task_request(
 def approve_task_review(
     task_id: UUID,
     payload: TaskDecisionRequest,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
@@ -634,7 +644,7 @@ def approve_task_review(
 def return_task_review(
     task_id: UUID,
     payload: TaskReviewReturnRequest,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
@@ -690,7 +700,7 @@ def update_task(
     task_id: UUID,
     payload: TaskUpdate,
     request: Request,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
@@ -815,7 +825,7 @@ def update_task(
 @router.get("/tasks/{task_id}/workspace")
 def task_workspace(
     task_id: UUID,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
@@ -984,7 +994,7 @@ def create_task_comment(
     task_id: UUID,
     payload: TaskCommentCreate,
     request: Request,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, _project = get_task_or_404(db, current_admin, task_id)
@@ -1027,7 +1037,7 @@ def create_task_comment(
 def create_task_dependency(
     task_id: UUID,
     payload: TaskDependencyCreate,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, _project = get_task_or_404(db, current_admin, task_id)
@@ -1060,7 +1070,7 @@ def create_task_dependency(
 def delete_task_dependency(
     task_id: UUID,
     dependency_id: UUID,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, _project = get_task_or_404(db, current_admin, task_id)
@@ -1079,7 +1089,7 @@ def delete_task_dependency(
 @router.post("/tasks/{task_id}/attachments")
 def upload_task_attachment(
     task_id: UUID,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
     file: UploadFile = File(...),
 ):
@@ -1114,7 +1124,7 @@ def upload_task_attachment(
 def download_task_attachment(
     task_id: UUID,
     attachment_id: UUID,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, _project = get_task_or_404(db, current_admin, task_id)
@@ -1138,7 +1148,7 @@ def download_task_attachment(
 def create_checklist_item(
     task_id: UUID,
     payload: ChecklistItemCreate,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
@@ -1170,7 +1180,7 @@ def update_checklist_item(
     task_id: UUID,
     item_id: UUID,
     payload: ChecklistItemUpdate,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
@@ -1208,7 +1218,7 @@ def update_checklist_item(
 def delete_checklist_item(
     task_id: UUID,
     item_id: UUID,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, _ = get_task_or_404(db, current_admin, task_id)
@@ -1314,7 +1324,7 @@ def read_all_admin_notifications(
 def archive_task(
     task_id: UUID,
     request: Request,
-    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    current_admin: Annotated[AdminUser, Depends(_project_editor)],
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)

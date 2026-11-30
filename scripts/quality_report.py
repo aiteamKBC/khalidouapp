@@ -63,6 +63,10 @@ CONTRACTS = [
     ("team-roster-scope", "playwright.xml", "team device and timesheet tabs reuse their own roster and never fetch the company roster", 1),
     ("project-visible-data-only", "playwright.xml", "project summaries defer task histories, time metrics and employee choices until a task view opens", 1),
     ("five-workday-evidence", "backend.xml", "test_five_day_campaign_cannot_pass_from_partial_or_unhealthy_evidence", 7),
+    ("project-read-capability", "backend.xml", "test_project_read_surfaces_require_the_project_view_capability", 14),
+    ("project-read-only-mutations", "backend.xml", "test_project_view_only_cannot_write_through_any_project_task_surface", 18),
+    ("tracking-settings-capability", "backend.xml", "test_tracking_settings_cannot_bypass_the_settings_view_permission", 2),
+    ("project-read-only-browser", "playwright.xml", "a project viewer can inspect a task but has no editing controls or write access", 1),
 ]
 
 
@@ -97,7 +101,7 @@ def fingerprint():
 
 def validate(path):
     report = json.loads(path.read_text(encoding="utf-8"))
-    required = {"backend", "desktop", "desktop-lint", "dashboard", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle", "business-contracts"}
+    required = {"backend-static", "backend", "desktop", "desktop-lint", "dashboard-types", "dashboard", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle", "business-contracts"}
     passed = {step["name"] for step in report.get("steps", []) if step.get("status") == "passed"}
     if report.get("status") != "passed" or report.get("suite") != "all" or not required <= passed:
         raise ValueError("A complete passing all-suite report is required before deployment")

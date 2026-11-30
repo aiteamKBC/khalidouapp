@@ -11,8 +11,6 @@ type Route = {
   allowed: (user: { permissions: string[]; role: string; is_super_admin: boolean }) => boolean;
   /** A read endpoint the page depends on; must be refused when the page is. */
   api?: string;
-  /** A known gap: the API answers even when the page is refused. Reported as an annotation. */
-  apiUnguarded?: string;
 };
 
 const has = (key: string) => (u: { permissions: string[] }) => u.permissions.includes(key);
@@ -30,11 +28,11 @@ const ROUTES: Route[] = [
   { path: "/time-adjustments", allowed: has("time_requests.view"), api: "/time-adjustment-requests" },
   { path: "/holiday-requests", allowed: has("leave_requests.view"), api: "/leave-requests" },
   { path: "/screenshots", allowed: has("screenshots.view") },
+  { path: "/projects", allowed: has("projects.view"), api: "/projects" },
   {
     path: "/settings/tracking",
     allowed: has("settings.view"),
     api: "/settings/tracking",
-    apiUnguarded: "GET /settings/tracking has no permission check: any admin can read the tracking settings.",
   },
   { path: "/audit-log", allowed: has("audit.view") },
   { path: "/payroll", allowed: (u) => has("payroll.view")(u) && hrOrSuper(u), api: `/payroll/sheet?month=${month()}` },
@@ -72,7 +70,6 @@ for (const key of ADMINS) {
         if (route.api) {
           const status = await (await asAdmin(key)).status("GET", route.api);
           if (allowed) expect(status, `${route.api} for ${key}`).toBe(200);
-          else if (route.apiUnguarded && status === 200) test.info().annotations.push({ type: "known gap", description: route.apiUnguarded });
           else expect([401, 403], `${route.api} for ${key}`).toContain(status);
         }
       });

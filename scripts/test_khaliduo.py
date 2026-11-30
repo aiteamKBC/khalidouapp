@@ -71,6 +71,7 @@ def main():
                 command.append("-IncludeSleep")
             step("native-windows", command)
         if args.suite in ("all", "unit"):
+            step("backend-static", [sys.executable, "-m", "ruff", "check", "--select", "F821", "app"], ROOT / "backend")
             step("backend", [sys.executable, "-m", "pytest", "-q", f"--hypothesis-seed={args.seed}",
                              f"--junitxml={report / 'backend.xml'}"], ROOT / "backend",
                  {"APP_ENV": "testing", "DATABASE_URL": "sqlite:///:memory:"})
@@ -79,6 +80,7 @@ def main():
                              "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'desktop.xml'}", *files], ROOT / "frontend/desktop-agent")
             step("desktop-lint", [npm, "run", "lint"], ROOT / "frontend/desktop-agent")
             dashboard = ROOT / "frontend/admin-dashboard"
+            step("dashboard-types", [node, str(dashboard / "node_modules/typescript/bin/tsc"), "--noEmit"], dashboard)
             files = sorted(glob.glob(str(dashboard / "src/lib/*.test.ts")))
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
             step("dashboard", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",

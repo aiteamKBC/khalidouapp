@@ -10,6 +10,7 @@ export function useProjectPageData(
   view: ProjectView,
   taskOpen: boolean,
   selectedTaskId: string | null,
+  canViewPeople = true,
 ) {
   const teams = useQuery({
     queryKey: ["teams", scope],
@@ -34,7 +35,7 @@ export function useProjectPageData(
   const employees = useQuery({
     queryKey: ["employees", scope],
     queryFn: ({ signal }) => listEmployees(scope, signal),
-    enabled: view !== "projects" || taskOpen || Boolean(selectedTaskId),
+    enabled: canViewPeople && (view !== "projects" || taskOpen || Boolean(selectedTaskId)),
   });
 
   return { teams, projects, tasks, taskMetrics, employees };
