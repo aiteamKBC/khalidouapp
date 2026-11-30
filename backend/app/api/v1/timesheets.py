@@ -12,7 +12,7 @@ from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import AdminUser, Employee
 from app.services.financial_policy import company_today
-from app.services.reporting_periods import reporting_month_bounds
+from app.domain.timekeeping.reporting_periods import reporting_month_bounds
 from app.services.timesheets import timesheet_rows
 
 router = APIRouter(prefix="/timesheets", tags=["timesheets"])

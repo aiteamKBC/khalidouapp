@@ -1,8 +1,59 @@
-# Khaliduo application boundaries
+# Khaliduo clean architecture in a modular monolith
 
 Keep one deployable backend and one web application. The current workload fits
 a modular monolith: shared transactions remain local, and features can acquire
 clear boundaries without a framework or microservice migration.
+
+The architectural choice is **Clean Architecture within a modular monolith**.
+Business rules point inward; HTTP, SQL, background execution and React are
+replaceable outer adapters. A folder named `services` alone does not establish
+that boundary. The dependency checks below enforce the implemented boundaries.
+
+```mermaid
+flowchart LR
+  View[React feature components] --> Query[Feature query and action adapters]
+  Query --> Client[HTTP API adapters]
+  Query --> Model[Pure feature models and shared contracts]
+  Client --> Model
+  HTTP[FastAPI routes] --> Service[Application services and SQL read adapters]
+  Service --> Core[Pure timekeeping domain]
+  Service --> Ports[Application runtime ports]
+  Service --> DB[SQLAlchemy persistence models]
+```
+
+`backend/app/domain/timekeeping` owns the reporting calendar, employee-local day
+bounds and paid-rest projection rules. It imports only the permitted pure
+standard-library modules. It cannot import FastAPI, SQLAlchemy, settings,
+services or persistence models. Paid-rest calculations consume a small
+`PaidRestAttendance` protocol rather than an ORM class. Existing maintenance
+tools keep their old imports through two compatibility re-exports; active
+application callers import the domain directly.
+
+`backend/app/application/ports/runtime.py` defines the scheduling and client
+metadata capabilities consumed by existing email, audit and rate-limit adapters.
+They no longer import FastAPI. Route handlers supply compatible objects;
+callbacks, transaction ordering and transport behavior stay unchanged.
+
+SQL-heavy reads remain explicitly outer read adapters in `app/services`, rather
+than adding one forwarding repository per ORM call. These legacy services are
+not claimed to be a fully framework-free application layer. Additional business
+rules move into the domain as their use cases are reviewed.
+
+The web's pure `features/*/model` modules and shared `types` cannot depend,
+including transitively, on HTTP, React, query hooks or UI components. API
+adapters cannot import presentation, even for types. Query adapters cannot
+import their views. All `features/*/components` consume query/action adapters
+instead of importing the API or TanStack Query at runtime. Status contracts
+live under `types/status.ts`; the badge imports them, not the other way around.
+The day ribbon and read-only task inspection follow this separation too.
+
+Run `backend/.venv/Scripts/python.exe scripts/check_architecture.py` from the
+repository root, or `npm --prefix frontend/admin-dashboard run check:architecture`
+for just the web. The full/unit suite and GitHub CI run these checks, and the
+deployment gate requires the `architecture` stage. Negative fixture tests prove
+that outward imports, type-only UI ownership, dynamic import bypasses and direct
+model network reads are rejected. These checks enforce dependency direction;
+they are not an authorization or sandbox mechanism.
 
 ## Backend
 

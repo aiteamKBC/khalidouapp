@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, load_only
 
-from app.services.reporting_periods import reporting_month_bounds
+from app.domain.timekeeping.reporting_periods import reporting_month_bounds
 from app.api.deps import get_current_admin
 from app.api.v1.admin_utils import (
     apply_pagination,

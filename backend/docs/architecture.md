@@ -1,6 +1,9 @@
 # Architecture
 
-Khaliduo uses the common "one backend, two frontends" layout.
+Khaliduo uses Clean Architecture boundaries within a modular monolith: one
+backend and two frontends. The authoritative layer rules, implemented modules,
+compatibility imports and automated dependency checks are documented in
+[the application architecture](../../docs/application-architecture.md).
 
 ```mermaid
 flowchart LR
@@ -12,9 +15,9 @@ flowchart LR
 
 ## Active Applications
 
-- `backend-api/`: shared FastAPI backend, PostgreSQL models, migrations, storage, and authorization.
-- `desktop-agent/`: employee-facing Electron app that records time, sends activity, uploads screenshots, and sends time adjustment requests.
-- `admin-dashboard/`: admin-facing dashboard for teams, employees, screenshots, devices, timesheets, reports, users, audit log, and time requests.
+- `backend/`: shared FastAPI backend, pure domain rules, application ports, PostgreSQL models, migrations, storage, and authorization.
+- `frontend/desktop-agent/`: employee-facing Electron app that records time, sends activity, uploads screenshots, and sends time adjustment requests.
+- `frontend/admin-dashboard/`: admin-facing dashboard with feature models, query/action adapters and presentation components.
 
 ## Inactive References
 

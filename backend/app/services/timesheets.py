@@ -2,12 +2,17 @@
 
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.services.paid_rest_timeline import paid_rest_seconds
+from app.domain.timekeeping.calendar import (
+    clip_to_workday as _clip_to_workday,
+    employee_local_date as _employee_local_date,
+    normalize_utc as _utc,
+    workday_bounds as _workday_bounds,
+)
+from app.domain.timekeeping.paid_rest import paid_rest_seconds
 from app.services.team_scope import apply_employee_scope, ensure_employee_access
 from app.models import (
     AdminUser,
@@ -37,39 +42,6 @@ from app.services.schedules import (
 )
 
 ACTIVE_SESSION_STATUSES = {"active", "idle", "locked", "sleeping"}
-
-
-def _utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
-
-
-def _zone(timezone_name: str | None) -> ZoneInfo:
-    try:
-        return ZoneInfo(timezone_name or "UTC")
-    except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo("UTC")
-
-
-def _employee_local_date(value: datetime, timezone_name: str | None) -> date:
-    return _utc(value).astimezone(_zone(timezone_name)).date()
-
-
-def _workday_bounds(work_date: date, timezone_name: str | None) -> tuple[datetime, datetime]:
-    zone = _zone(timezone_name)
-    day_start = datetime.combine(work_date, time.min, tzinfo=zone).astimezone(UTC)
-    day_end = datetime.combine(work_date + timedelta(days=1), time.min, tzinfo=zone).astimezone(UTC)
-    return day_start, day_end
-
-
-def _clip_to_workday(
-    value: datetime,
-    work_date: date,
-    timezone_name: str | None,
-) -> datetime:
-    day_start, day_end = _workday_bounds(work_date, timezone_name)
-    return min(max(_utc(value), day_start), day_end)
 
 
 def _empty_timesheet_item(

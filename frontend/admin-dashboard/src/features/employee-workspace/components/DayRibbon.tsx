@@ -1,11 +1,9 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Clock3, Radio, ScanLine } from "lucide-react";
-import { employeeDay, type PortalSummary, type PortalWorkProfile } from "@/api/employee-portal";
-import { retryTransientRequest } from "@/api/client";
-import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
+import type { PortalSummary, PortalWorkProfile } from "@/api/employee-portal";
 import { fmtSeconds } from "@/components/employee-workspace/format";
 import { buildDayRibbon, ribbonLabels, ribbonStateAt, ribbonTime } from "../model/day-ribbon";
+import { useEmployeeDayData } from "../queries/useEmployeeDayData";
 import "./day-ribbon.css";
 
 function useServerClock(serverNow?: string) {
@@ -40,21 +38,7 @@ export default function DayRibbon({
   const today = summary.todayTimeline.date,
     day = selectedDay || today;
   const id = useId();
-  const details = useQuery({
-    queryKey: ["employee-portal", jwtSubjectScopeKey(token), "day", day],
-    queryFn: ({ signal }) => employeeDay(token, day, signal),
-    enabled: day !== today,
-    staleTime: 60_000,
-    retry: retryTransientRequest,
-  });
-  const current =
-    day === today
-      ? {
-          timeline: summary.todayTimeline,
-          attendance: summary.daily_attendance,
-          summary: summary.today,
-        }
-      : details.data;
+  const { details, current } = useEmployeeDayData(token, day, summary);
   const moveDay = (offset: number) => {
     const next = new Date(`${day}T12:00:00Z`);
     next.setUTCDate(next.getUTCDate() + offset);

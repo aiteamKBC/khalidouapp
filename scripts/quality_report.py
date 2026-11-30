@@ -142,7 +142,7 @@ def fingerprint():
 
 def validate(path):
     report = json.loads(path.read_text(encoding="utf-8"))
-    required = {"backend-static", "backend", "desktop", "desktop-lint", "dashboard-types", "dashboard", "web-asset-build", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle", "business-contracts"}
+    required = {"architecture", "backend-static", "backend", "desktop", "desktop-lint", "dashboard-types", "dashboard", "web-asset-build", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle", "business-contracts"}
     passed = {step["name"] for step in report.get("steps", []) if step.get("status") == "passed"}
     if report.get("status") != "passed" or report.get("suite") != "all" or not required <= passed:
         raise ValueError("A complete passing all-suite report is required before deployment")

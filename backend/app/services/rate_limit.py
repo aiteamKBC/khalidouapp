@@ -3,7 +3,7 @@ from ipaddress import ip_address, ip_network
 from threading import Lock
 from time import monotonic
 
-from fastapi import Request
+from app.application.ports.runtime import RequestMetadata
 
 from app.core.config import settings
 from app.core.exceptions import ApiError
@@ -52,7 +52,7 @@ class InMemoryRateLimiter:
 limiter = InMemoryRateLimiter()
 
 
-def request_client_ip(request: Request) -> str:
+def request_client_ip(request: RequestMetadata) -> str:
     peer = request.client.host if request.client else "unknown"
     try:
         peer_address = ip_address(peer)
@@ -74,7 +74,7 @@ def request_client_ip(request: Request) -> str:
 
 
 def enforce_rate_limit(
-    request: Request,
+    request: RequestMetadata,
     *,
     action: str,
     limit: int,

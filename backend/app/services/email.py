@@ -9,7 +9,7 @@ from hashlib import sha256
 from uuid import UUID
 
 import httpx
-from fastapi import BackgroundTasks
+from app.application.ports.runtime import TaskScheduler
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -206,7 +206,7 @@ def _deliver_reserved_email(
 
 def enqueue_email_once(
     db: Session,
-    background_tasks: BackgroundTasks,
+    background_tasks: TaskScheduler,
     *,
     company_id: UUID | None,
     to: str,
@@ -259,7 +259,7 @@ def enqueue_email_once(
 
 def enqueue_admin_credentials_email(
     db: Session,
-    background_tasks: BackgroundTasks,
+    background_tasks: TaskScheduler,
     *,
     company_id: UUID,
     to: str,
@@ -287,7 +287,7 @@ def enqueue_admin_credentials_email(
 
 def enqueue_admin_password_reset_link_email(
     db: Session,
-    background_tasks: BackgroundTasks,
+    background_tasks: TaskScheduler,
     *,
     company_id: UUID,
     to: str,
@@ -315,7 +315,7 @@ def enqueue_admin_password_reset_link_email(
 
 def enqueue_employee_invitation_email(
     db: Session,
-    background_tasks: BackgroundTasks,
+    background_tasks: TaskScheduler,
     *,
     company_id: UUID,
     to: str,

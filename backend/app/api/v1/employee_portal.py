@@ -9,8 +9,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.services.paid_rest_timeline import mark_paid_rest, paid_rest_seconds
-from app.services.reporting_periods import reporting_month_bounds
+from app.domain.timekeeping.paid_rest import mark_paid_rest, paid_rest_seconds
+from app.domain.timekeeping.reporting_periods import reporting_month_bounds
 from app.api.deps import get_current_employee
 from app.services.timesheets import timesheet_rows
 from app.services.task_attachments import MAX_TASK_ATTACHMENT_BYTES, stage_task_attachment

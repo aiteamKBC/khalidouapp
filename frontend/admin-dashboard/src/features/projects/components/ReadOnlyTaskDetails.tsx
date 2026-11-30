@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { getTaskWorkspace, downloadTaskAttachment } from "@/api/projects";
+import { useTaskInspectionData } from "../queries/useTaskInspectionData";
 import { Button } from "@/components/admin/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
 import { SheetHeader, SheetTitle, SheetDescription } from "@/components/admin/sheet";
@@ -14,14 +13,10 @@ export default function ReadOnlyTaskDetails({
   task: Task;
   onOpenTask: (id: string) => void;
 }) {
-  const workspace = useQuery({
-    queryKey: ["task-workspace", task.id],
-    queryFn: ({ signal }) => getTaskWorkspace(task.id, signal),
-    staleTime: 30_000,
-  });
+  const { workspace, downloadAttachment } = useTaskInspectionData(task.id);
   async function download(id: string, name: string) {
     try {
-      const blob = await downloadTaskAttachment(task.id, id);
+      const blob = await downloadAttachment(id);
       const url = URL.createObjectURL(blob);
       try {
         const anchor = document.createElement("a");

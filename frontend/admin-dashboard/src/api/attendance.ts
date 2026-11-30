@@ -1,7 +1,7 @@
 import { apiFetch, apiFetchWithMeta } from "@/api/client";
 import { mapWorkdayTimeline, type BackendWorkdayTimeline } from "@/api/workday";
 import type { WorkdayTimeline } from "@/types";
-import type { AnyStatus } from "@/components/ui/status-badge";
+import type { AnyStatus } from "@/types/status";
 
 export type DailyAttendance = {
   id: string;

@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from fastapi import BackgroundTasks
+from app.application.ports.runtime import TaskScheduler
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -134,7 +134,7 @@ def request_recipients(db: Session, employee: Employee) -> list[RequestRecipient
 
 def enqueue_request_review_emails(
     db: Session,
-    background_tasks: BackgroundTasks,
+    background_tasks: TaskScheduler,
     *,
     employee: Employee,
     request_id: UUID,

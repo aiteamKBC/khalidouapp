@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.services.reporting_periods import reporting_month_bounds
+from app.domain.timekeeping.reporting_periods import reporting_month_bounds
 from app.api.deps import DeviceAuthContext, get_current_device, get_current_employee
 from app.services.appearance import AppearanceUpdate, read_appearance, write_appearance
 from app.services.employee_workspace import (

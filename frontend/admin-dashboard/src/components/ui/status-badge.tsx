@@ -1,36 +1,6 @@
 import { cn } from "@/lib/utils";
-import type {
-  DeviceStatus,
-  EmployeeStatus,
-  TeamStatus,
-  TimeAdjustmentStatus,
-  UserStatus,
-} from "@/types";
-
-export type AnyStatus =
-  | EmployeeStatus
-  | DeviceStatus
-  | TeamStatus
-  | UserStatus
-  | TimeAdjustmentStatus
-  | "invited"
-  | "app_pending"
-  | "expired"
-  | "revoked"
-  | "complete"
-  | "draft"
-  | "needs_review"
-  | "paid"
-  | "in_progress"
-  | "missing"
-  | "present"
-  | "late"
-  | "left_early"
-  | "not_started"
-  | "absent"
-  | "approved_leave"
-  | "off_day"
-  | "worked_off_day";
+import type { AnyStatus } from "@/types/status";
+export type { AnyStatus } from "@/types/status";
 
 const styles: Record<string, string> = {
   active: "bg-success/15 text-success ring-success/30",

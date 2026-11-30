@@ -71,6 +71,7 @@ def main():
                 command.append("-IncludeSleep")
             step("native-windows", command)
         if args.suite in ("all", "unit"):
+            step("architecture", [sys.executable, str(ROOT / "scripts/check_architecture.py")])
             step("backend-static", [sys.executable, "-m", "ruff", "check", "--select", "F821", "app"], ROOT / "backend")
             step("backend", [sys.executable, "-m", "pytest", "-q", f"--hypothesis-seed={args.seed}",
                              f"--junitxml={report / 'backend.xml'}"], ROOT / "backend",
@@ -83,6 +84,7 @@ def main():
             step("dashboard-types", [node, str(dashboard / "node_modules/typescript/bin/tsc"), "--noEmit"], dashboard)
             files = sorted(glob.glob(str(dashboard / "src/lib/*.test.ts")))
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
+            files.extend(sorted(glob.glob(str(dashboard / "scripts/*.test.mjs"))))
             step("dashboard", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",
                                "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'dashboard.xml'}", *files], dashboard)
             step("web-asset-build", [node, str(ROOT / "e2e/tools/web_asset_contract.ts"), str(report), sys.executable])

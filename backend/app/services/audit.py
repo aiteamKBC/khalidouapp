@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import Request
+from app.application.ports.runtime import RequestMetadata
 from sqlalchemy.orm import Session
 
 from app.models import AdminUser, AuditLog
@@ -40,7 +40,7 @@ def redact_financial_audit_details(value: Any) -> Any:
     return value
 
 
-def request_ip(request: Request | None) -> str | None:
+def request_ip(request: RequestMetadata | None) -> str | None:
     if request is None or request.client is None:
         return None
     forwarded_for = request.headers.get("x-forwarded-for")
@@ -58,7 +58,7 @@ def record_audit_log(
     entity_id: UUID | None = None,
     entity_name: str | None = None,
     details: dict[str, Any] | None = None,
-    request: Request | None = None,
+    request: RequestMetadata | None = None,
 ) -> None:
     safe_details = (
         redact_financial_audit_details(details)

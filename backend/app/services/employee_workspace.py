@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from app.models import Employee, TimeAdjustmentRequest
 from app.services.timesheets import timesheet_rows
 from app.services.attendance import calculate_daily_attendance, serialize_daily_attendance
-from app.services.paid_rest_timeline import mark_paid_rest, paid_rest_seconds
-from app.services.reporting_periods import reporting_month_bounds
+from app.domain.timekeeping.paid_rest import mark_paid_rest, paid_rest_seconds
+from app.domain.timekeeping.reporting_periods import reporting_month_bounds
 
 def period_summary(rows: list[dict], manual_status_seconds: dict[str, int] | None = None) -> dict:
     active_seconds = sum(int(row["active_seconds"]) for row in rows)
