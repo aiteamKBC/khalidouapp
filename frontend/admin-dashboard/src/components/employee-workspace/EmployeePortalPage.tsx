@@ -61,7 +61,7 @@ export default function EmployeePortalPage({
       </main>
     );
   }
-  if (!token && handoffLoading) {
+  if (handoffLoading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-muted/40 p-5">
         <Card className="w-full max-w-md p-8 text-center shadow-xl">

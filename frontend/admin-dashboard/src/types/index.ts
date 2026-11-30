@@ -219,6 +219,9 @@ export interface WorkdayInterval {
 export interface WorkdayTimeline {
   date: string;
   timezone: string;
+  dayStartedAt?: string;
+  dayEndedAt?: string;
+  evidenceIssueCount?: number;
   firstStartedAt?: string;
   lastEndedAt?: string;
   lastActivityAt?: string;

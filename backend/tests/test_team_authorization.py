@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.v1 import attendance as attendance_api
-from app.api.v1 import timesheets as timesheets_api
+from app.services import timesheets as timesheets_service
 from app.core.config import settings
 from app.core.security import create_device_token, create_employee_access_token, hash_token
 from app.core.security import create_jwt_token, hash_password
@@ -576,7 +576,7 @@ def test_dashboard_work_trend_is_lightweight_and_team_scoped(
         raise AssertionError("Dashboard trend must not rebuild employee timelines")
 
     monkeypatch.setattr(
-        timesheets_api,
+        timesheets_service,
         "cached_daily_attendance",
         unexpected_attendance_rebuild,
     )
@@ -651,7 +651,7 @@ def test_daily_timesheet_includes_scoped_empty_employees_in_bounded_queries(
         raise AssertionError("Daily timesheet list must not rebuild employee timelines")
 
     monkeypatch.setattr(
-        timesheets_api,
+        timesheets_service,
         "cached_daily_attendance",
         unexpected_attendance_rebuild,
     )

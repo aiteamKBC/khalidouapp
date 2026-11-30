@@ -10,6 +10,35 @@ notifications, and protected screenshots. Desktop handoff and screenshot deletio
 with tracked-time deduction remain available. The Electron application is separate.
 Run `npm run test:employee-workspace` to check time counting and workflow mappings.
 
+## Architecture and request ownership
+
+Keep TanStack Start's file routes as entry points. New feature logic belongs in
+`src/features/<feature>/model`, `queries`, and `components`; shared UI primitives
+stay in `src/components`. Existing presentation components are migrated as they
+change, keeping public routes and existing workflows stable.
+
+The employee workspace uses `features/employee-workspace/queries` to own account
+scoped query keys and visibility rules. A tab or drawer enables only the reads
+it consumes. Heavy views and drawers load with React `lazy` and local `Suspense`
+boundaries, preserving the surrounding navigation while a section loads.
+Propagate cancellation signals, keep data scoped to the signed-in identity, and
+clear private caches on logout. Do not introduce a second global data cache.
+
+The optional personal full-day ribbon uses existing server timeline data. Its
+production rollout defaults off (`EMPLOYEE_DAY_RIBBON_ENABLED=false`) and does
+not collect camera/video or additional activity. Local-midnight boundaries and
+the observation timestamp come from the server; blank time is never classified
+as idle, and the moving clock marker never adds worked seconds.
+
+Measure API counts before/after with `e2e/tools/audit_routes.ts` on the isolated
+stack. Its development timings are diagnostic, not production benchmarks.
+`e2e/chaos/web-demand.spec.ts` verifies deferred reads and the personal ribbon;
+`src/lib/day-ribbon.test.ts` checks midnight/DST and evidence projection.
+
+References: [React lazy](https://react.dev/reference/react/lazy),
+[TanStack dependent queries](https://tanstack.com/query/latest/docs/framework/react/guides/dependent-queries),
+[TanStack automatic route splitting](https://tanstack.com/router/latest/docs/guide/automatic-code-splitting).
+
 ## Development
 
 ```powershell

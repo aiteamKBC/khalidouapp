@@ -35,6 +35,8 @@ export default function EmployeeTracker({
   onRequestTime,
   panels,
   refreshError,
+  view,
+  onViewChange,
 }: {
   token: string;
   profile: Employee;
@@ -52,12 +54,17 @@ export default function EmployeeTracker({
   onProfile: () => void;
   onQuotes: () => void;
   onRequestTime: () => void;
-  panels: Record<"tasks" | "screenshots" | "attendance" | "insights" | "requests" | "deductions", ReactNode>;
+  panels: Record<
+    "tasks" | "screenshots" | "attendance" | "insights" | "requests" | "deductions",
+    ReactNode
+  >;
   refreshError: boolean;
+  view: string;
+  onViewChange: (view: string) => void;
 }) {
   const client = useQueryClient();
   const scope = ["employee-portal", jwtSubjectScopeKey(token)];
-  const [view, setView] = useState("tracker");
+  const setView = onViewChange;
   const [projectSelection, setProjectId] = useState<string | null>(null);
   const projectId =
     projectSelection ??

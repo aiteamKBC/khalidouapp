@@ -69,6 +69,8 @@ export function backendEnv(secrets: Secrets): NodeJS.ProcessEnv {
     PYTHONUNBUFFERED: "1",
     PYTHONUTF8: "1",
     APP_ENV: "development",
+    // Preview only: production defaults this new personal view to disabled.
+    EMPLOYEE_DAY_RIBBON_ENABLED: "true",
     DATABASE_URL,
     JWT_SECRET_KEY: secrets.jwt,
     DEVICE_TOKEN_SECRET: secrets.device,

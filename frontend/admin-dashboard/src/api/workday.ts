@@ -3,6 +3,9 @@ import type { WorkdayTimeline } from "@/types";
 export type BackendWorkdayTimeline = {
   date: string;
   timezone: string;
+  day_started_at?: string;
+  day_ended_at?: string;
+  evidence_issue_count?: number;
   first_started_at?: string | null;
   last_ended_at?: string | null;
   last_activity_at?: string | null;
@@ -40,6 +43,9 @@ export function mapWorkdayTimeline(row: BackendWorkdayTimeline): WorkdayTimeline
   return {
     date: row.date,
     timezone: row.timezone,
+    dayStartedAt: row.day_started_at,
+    dayEndedAt: row.day_ended_at,
+    evidenceIssueCount: row.evidence_issue_count ?? 0,
     firstStartedAt: row.first_started_at ?? undefined,
     lastEndedAt: row.last_ended_at ?? undefined,
     lastActivityAt: row.last_activity_at ?? undefined,

@@ -270,7 +270,7 @@ export default function ActivityCard({
               <p className="ew-hub-empty">No recorded activity for this period yet.</p>
             )}
           </div>
-          {period === "today" ? (
+          {period === "today" && historical ? (
             <DayDetails
               key={day}
               token={token}
@@ -278,9 +278,8 @@ export default function ActivityCard({
               profile={profile}
               day={day}
               showFilter={false}
-              expanded
             />
-          ) : (
+          ) : period !== "today" ? (
             <div className="ew-activity-days">
               <table aria-label="Activity by day">
                 <thead>
@@ -317,7 +316,7 @@ export default function ActivityCard({
                 </tbody>
               </table>
             </div>
-          )}
+          ) : null}
         </>
       )}
       <footer>

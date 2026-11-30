@@ -1307,7 +1307,7 @@ def employee_status(
     )
     effective_timezone = (device.timezone if device else None) or employee.timezone
     employee_today = local_today(effective_timezone)
-    from app.api.v1.timesheets import timesheet_rows
+    from app.services.timesheets import timesheet_rows
 
     canonical_rows = timesheet_rows(
         db,

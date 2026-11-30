@@ -1,5 +1,6 @@
 import { WorkspaceIcon } from "./WorkspaceIcon";
-export type TabKey = "overview" | "tasks" | "attendance" | "requests" | "screenshots" | "deductions";
+export type { WorkspaceTab as TabKey } from "@/features/employee-workspace/model/query-policy";
+import type { WorkspaceTab as TabKey } from "@/features/employee-workspace/model/query-policy";
 
 type Props = {
   value: TabKey;

@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -95,6 +95,116 @@ def _post(client, path, headers, body):
     response = client.post(f"/api/v1/{path}", headers=headers, json=body)
     assert response.status_code == 200, response.text
     return response.json()["data"]
+
+
+@pytest.mark.parametrize("selected", ["2026-10-22", "2026-10-26", "2026-11-01"])
+def test_employee_summary_keeps_independent_period_totals_with_a_bounded_query_budget(time_http, monkeypatch, selected, record_property):
+    from datetime import date
+    from app.api.v1 import employee_portal
+    from app.services.reporting_periods import reporting_month_bounds
+    client, data = time_http
+    today = date.fromisoformat(selected)
+    week_start = today - timedelta(days=today.weekday())
+    week_end = week_start + timedelta(days=6)
+    month_start, month_end = reporting_month_bounds(today)
+    days = sorted({month_start, week_start, today, today + timedelta(days=1), month_end})
+    monkeypatch.setattr(employee_portal, "local_today", lambda _zone: today)
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        company_id = employee.company_id
+        db.add(EmployeeWorkProfile(company_id=company_id, employee_id=employee.id,
+            shift_start=time(0), shift_end=time(23,59), working_days=list(range(7)), weekly_off_days=[],
+            required_daily_minutes=480, overtime_enabled=True, break_rules=[], late_grace_minutes=0))
+        for day in days:
+            at = datetime.combine(day, time(8), tzinfo=UTC)
+            db.add(WorkSession(company_id=company_id, employee_id=employee.id, device_id=data["device_id"],
+                timezone="Africa/Cairo", started_at=at, ended_at=at+timedelta(hours=2), status="ended", active_seconds=7200, idle_seconds=0))
+        db.commit()
+    token = create_jwt_token(subject=data["employee_id"],company_id=company_id,token_type="employee_access",expires_delta=timedelta(minutes=15))
+    headers = {"Authorization":"Bearer "+token}
+    assert client.get("/api/v1/employee-portal/summary",headers=headers).status_code == 200
+    statements = []
+    def capture(_conn,_cursor,statement,_parameters,_context,_many):
+        if statement.lstrip().upper().startswith("SELECT"):statements.append(statement)
+    engine = data["factory"].kw["bind"]
+    event.listen(engine,"before_cursor_execute",capture)
+    try: response = client.get("/api/v1/employee-portal/summary",headers=headers)
+    finally:event.remove(engine,"before_cursor_execute",capture)
+    assert response.status_code == 200,response.text
+    body = response.json()["data"]
+    assert body["today"]["active_seconds"] == 7200
+    assert body["week"]["active_seconds"] == 7200*sum(week_start <= day <= week_end for day in days)
+    assert body["month"]["active_seconds"] == 7200*sum(month_start <= day <= month_end for day in days)
+    assert {row["date"] for row in body["days"]} == {day.isoformat() for day in days}
+    assert body["daily_attendance"]["normal_worked_seconds"] == 7200
+    record_property("select_count",len(statements))
+    assert len(statements) <= 40, f"one employee summary issued {len(statements)} SELECTs"
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_personal_day_ribbon_rollout_defaults_off_and_never_accepts_another_company(time_http, monkeypatch, enabled):
+    from app.core.config import Settings, settings
+    client, data = time_http
+    assert Settings.model_fields["employee_day_ribbon_enabled"].default is False
+    monkeypatch.setattr(settings, "employee_day_ribbon_enabled", enabled)
+    with data["factory"]() as db: company_id = db.get(Employee, data["employee_id"]).company_id
+    def headers(company):
+        token = create_jwt_token(subject=data["employee_id"], company_id=company, token_type="employee_access", expires_delta=timedelta(minutes=15))
+        return {"Authorization":"Bearer "+token}
+    response = client.get("/api/v1/employee-portal/summary", headers=headers(company_id))
+    assert response.status_code == 200,response.text
+    assert response.json()["data"]["features"]["day_ribbon"] is enabled
+    assert client.get("/api/v1/employee-portal/summary", headers=headers(uuid4())).status_code == 401
+
+
+@pytest.mark.parametrize(("selected", "hours"), [("2026-04-24",23),("2026-10-29",25),("2026-11-29",24)])
+def test_personal_day_exposes_actual_midnight_bounds_across_cairo_dst(time_http, selected, hours):
+    client, data = time_http
+    with data["factory"]() as db: company_id = db.get(Employee,data["employee_id"]).company_id
+    token = create_jwt_token(subject=data["employee_id"],company_id=company_id,token_type="employee_access",expires_delta=timedelta(minutes=15))
+    response = client.get("/api/v1/employee-portal/day",params={"day":selected},headers={"Authorization":"Bearer "+token})
+    assert response.status_code == 200,response.text
+    timeline = response.json()["data"]["timeline"]
+    assert timeline["date"] == selected
+    assert timeline["timezone"] == "Africa/Cairo"
+    assert (datetime.fromisoformat(timeline["day_ended_at"])-datetime.fromisoformat(timeline["day_started_at"])).total_seconds() == hours*3600
+
+
+@pytest.mark.parametrize("zone_name", ["UTC", "Africa/Cairo"])
+@pytest.mark.parametrize("after_midnight", ["worked", "idle"])
+def test_timesheet_splits_one_overnight_session_at_each_local_midnight_without_lost_or_doubled_work(time_http, zone_name, after_midnight):
+    from zoneinfo import ZoneInfo
+    client, data = time_http
+    with data["factory"]() as db:
+        employee=db.get(Employee,data["employee_id"]);employee.timezone=zone_name
+        device=db.get(Device,data["device_id"]);device.timezone=zone_name
+        db.add(EmployeeWorkProfile(company_id=employee.company_id,employee_id=employee.id,
+            shift_start=time(0),shift_end=time(23,59),working_days=list(range(7)),weekly_off_days=[],
+            required_daily_minutes=480,overtime_enabled=True,break_rules=[],late_grace_minutes=0))
+        start=datetime(2026,11,28,23,tzinfo=ZoneInfo(zone_name)).astimezone(UTC)
+        work = 7200 if after_midnight == "worked" else 3600
+        session = WorkSession(company_id=employee.company_id,employee_id=employee.id,device_id=device.id,
+            timezone=zone_name,started_at=start,ended_at=start+timedelta(hours=2),status="ended",active_seconds=work,idle_seconds=7200-work)
+        db.add(session);db.flush()
+        if after_midnight == "idle":
+            for second in range(0,7201,60):
+                db.add(ActivityEvent(company_id=employee.company_id,employee_id=employee.id,device_id=device.id,
+                    session_id=session.id,event_type="heartbeat",event_timestamp=start+timedelta(seconds=second),idempotency_key=str(uuid4()),
+                    payload={"status":"active" if second<3600 else "idle","active_seconds":min(second,3600),"idle_seconds":max(0,second-3600),"agent_version":"2.0.11"}))
+        db.commit()
+    response=client.get(f"/api/v1/timesheets/employee/{data['employee_id']}",params={"start_date":"2026-11-28","end_date":"2026-11-29"},headers=data["admin_headers"])
+    assert response.status_code==200,response.text
+    rows={row["date"]:row for row in response.json()["data"]}
+    assert set(rows)=={"2026-11-28","2026-11-29"}
+    assert rows["2026-11-28"]["active_seconds"]==3600
+    assert rows["2026-11-29"]["active_seconds"]==(3600 if after_midnight=="worked" else 0)
+    assert sum(row["active_seconds"] for row in rows.values())==work
+    assert rows["2026-11-29"]["observed_idle_seconds"]==7200-work
+    for day in rows:
+        daily=client.get("/api/v1/timesheets/daily",params={"day":day},headers=data["admin_headers"])
+        item=next(r for r in daily.json()["data"] if r["employee_id"]==str(data["employee_id"]))
+        assert item["active_seconds"]==rows[day]["active_seconds"]
+        assert item["last_signal_at"] is not None
 
 
 def _two_computer_day(data):

@@ -32,7 +32,7 @@ def work_trend(
     if (end_date - start_date).days > 30:
         raise ApiError("DATE_RANGE_TOO_LARGE", "Dashboard trend is limited to 31 days.", 400)
 
-    from app.api.v1.timesheets import timesheet_rows
+    from app.services.timesheets import timesheet_rows
 
     rows = timesheet_rows(
         db,
@@ -138,7 +138,7 @@ def summary(
         len(idle_candidates) - idle_employees - on_break_employees,
     )
     online_employees = max(0, int(connected_employees or 0) - off_shift_employees)
-    from app.api.v1.timesheets import timesheet_rows
+    from app.services.timesheets import timesheet_rows
 
     canonical_today = timesheet_rows(
         db,

@@ -560,7 +560,7 @@ def team_summary(
         len(idle_candidates) - idle_employees - on_break_employees,
     )
     online_employees = max(0, int(connected_employees or 0) - off_shift_employees)
-    from app.api.v1.timesheets import timesheet_rows
+    from app.services.timesheets import timesheet_rows
 
     canonical_today = timesheet_rows(
         db,
@@ -637,7 +637,7 @@ def team_timesheets(
     current_admin: Annotated[AdminUser, Depends(get_current_admin)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    from app.api.v1.timesheets import timesheet_rows
+    from app.services.timesheets import timesheet_rows
 
     ensure_team_access(db, current_admin, team_id)
     return success_response(

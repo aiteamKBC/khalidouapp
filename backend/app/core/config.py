@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     app_env: str = Field(default="development", alias="APP_ENV")
     app_name: str = Field(default="Khaliduo", alias="APP_NAME")
+    employee_day_ribbon_enabled: bool = Field(default=False, alias="EMPLOYEE_DAY_RIBBON_ENABLED")
     database_url: str = Field(default="", alias="DATABASE_URL")
     database_pool_size: int = Field(default=10, alias="DATABASE_POOL_SIZE")
     database_max_overflow: int = Field(default=2, alias="DATABASE_MAX_OVERFLOW")

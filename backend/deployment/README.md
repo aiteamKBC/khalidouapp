@@ -1,5 +1,34 @@
 # Production VPS deployment
 
+## Application boundaries
+
+The application remains one deployable backend with feature services. HTTP
+routers handle authentication, input and response envelopes. Shared use cases
+and database reads live in `app/services`, depending on models and core services
+rather than importing HTTP route modules.
+
+`services/team_scope.py` owns company/team access rules;
+`services/timesheets.py` builds attendance-backed daily projections;
+`services/employee_workspace.py` aggregates the personal workspace. Compatibility
+exports preserve older imports while callers migrate. Employee summaries reuse
+one union date range for today/week/reporting month. Midnight-spanning sessions
+use canonical per-day timelines, never a copied whole-session counter.
+
+New personal UI capabilities default off until rollout is enabled. The full-day
+activity ribbon uses `EMPLOYEE_DAY_RIBBON_ENABLED` (default `false`), existing
+employee-authenticated data and actual server local-midnight boundaries. It
+does not change capture, tracking, paid-break or late-grace policies.
+
+The release contracts verify independent expected totals, query budgets,
+company/team scope, local-midnight splitting and DST. Keep the existing module
+boundaries unless a concrete change needs a new one; avoid generic repository
+wrappers that only forward SQLAlchemy calls.
+
+References: [FastAPI application structure](https://fastapi.tiangolo.com/tutorial/bigger-applications/)
+and [SQLAlchemy relationship loading](https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html).
+
+## Deployment options
+
 The production Compose stack runs PostgreSQL, FastAPI, the Admin Dashboard, and Nginx. PostgreSQL is private to the Docker network; screenshots and database data use persistent Docker volumes.
 
 ## 1. DNS

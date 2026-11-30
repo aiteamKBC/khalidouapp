@@ -13,12 +13,12 @@ from sqlalchemy.orm import Session
 from app.services.reporting_periods import reporting_month_bounds
 from app.api.deps import DeviceAuthContext, get_current_device, get_current_employee
 from app.services.appearance import AppearanceUpdate, read_appearance, write_appearance
-from app.api.v1.employee_portal import (
+from app.services.employee_workspace import (
     manual_request_status_seconds,
     period_summary,
     reconcile_today_summary_with_timeline,
 )
-from app.api.v1.timesheets import timesheet_rows
+from app.services.timesheets import timesheet_rows
 from app.core.responses import success_response
 from app.core.config import settings
 from app.core.exceptions import ApiError

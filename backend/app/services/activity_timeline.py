@@ -1380,6 +1380,8 @@ def _assemble_workday_timeline(
     return {
         "date": selected_date.isoformat(),
         "timezone": zone.key,
+        "day_started_at": day_start.isoformat(),
+        "day_ended_at": day_end.isoformat(),
         "deducted_seconds": deducted_seconds,
         "first_started_at": max(first_started_at, day_start).isoformat()
         if first_started_at

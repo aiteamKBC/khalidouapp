@@ -32,6 +32,8 @@ export type PortalPeriod = {
 };
 
 export type PortalSummary = {
+  features?: { day_ribbon?: boolean };
+  server_now?: string;
   today: PortalPeriod;
   week: PortalPeriod;
   month: PortalPeriod;
