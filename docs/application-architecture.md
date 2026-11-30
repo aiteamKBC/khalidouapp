@@ -110,6 +110,13 @@ Measure cold page request counts on the isolated stack; development latency is
 not a production SLA. Deploy backend before the web bundle, with an independent
 recovery copy and verified restore procedure.
 
+Before publishing a web build, retain the two previous generations of immutable
+hashed public assets. An already-open tab can then load an unvisited route after
+deployment. Preserve dependencies as well as the route module, never replace new
+assets on a filename conflict, and keep each generation's original inventory so
+retention remains bounded. HTML, server code and private configuration are not
+copied into the public asset set.
+
 Payroll policy changes and SaaS tenancy/billing are outside this internal-company
 stabilization. Existing modules migrate incrementally as their behavior is
 reviewed; this document does not claim every legacy file has been refactored.

@@ -300,6 +300,8 @@ cd "$DASHBOARD"
 npm ci
 KHALIDUO_OUTPUT_DIR="$NEXT_OUTPUT" npm run build
 test -s "$NEXT_OUTPUT/server/index.mjs"
+"$APP_ROOT/venv/bin/python" "$APP_ROOT/scripts/operations/preserve_web_assets.py" \
+  --current-output "$DASHBOARD/.output" --next-output "$NEXT_OUTPUT"
 
 systemctl stop khaliduo-dashboard
 if [ -d "$DASHBOARD/.output" ]; then

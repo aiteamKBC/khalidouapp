@@ -106,6 +106,8 @@ CONTRACTS = [
     ("report-filter-without-people-access", "backend.xml", "test_report_employee_options_work_without_people_directory_access", 1),
     ("report-filter-scope-and-pagination", "backend.xml", "test_report_employee_options_are_paginated_and_cannot_expand_team_scope", 1),
     ("report-postgresql-subminute-contract", "postgres-http.xml", "test_combined_report_snapshot_preserves_subminute_work_and_legacy_reads_over_http", 1),
+    ("open-tab-deployment-assets", "backend.xml", "test_previous_lazy_route_and_its_dependency_survive_deployment_over_http", 1),
+    ("bounded-web-asset-retention", "backend.xml", "test_web_asset_generations_stay_bounded_across_repeated_releases", 1),
 ]
 
 
