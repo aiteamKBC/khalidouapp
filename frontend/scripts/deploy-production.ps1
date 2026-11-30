@@ -298,10 +298,11 @@ RUNTIME_NEEDS_ROLLBACK=0
 
 cd "$DASHBOARD"
 npm ci
-KHALIDUO_OUTPUT_DIR="$NEXT_OUTPUT" npm run build
+KHALIDUO_OUTPUT_DIR="$NEXT_OUTPUT" \
+KHALIDUO_PREVIOUS_WEB_OUTPUT="$DASHBOARD/.output" \
+KHALIDUO_ASSET_PYTHON="$APP_ROOT/venv/bin/python" npm run build
 test -s "$NEXT_OUTPUT/server/index.mjs"
-"$APP_ROOT/venv/bin/python" "$APP_ROOT/scripts/operations/preserve_web_assets.py" \
-  --current-output "$DASHBOARD/.output" --next-output "$NEXT_OUTPUT"
+test -s "$NEXT_OUTPUT/asset-generations.json"
 
 systemctl stop khaliduo-dashboard
 if [ -d "$DASHBOARD/.output" ]; then

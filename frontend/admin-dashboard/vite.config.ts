@@ -5,8 +5,10 @@
 //     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { retainWebAssets } from "./config/retain-web-assets.ts";
 
 export default defineConfig({
+  vite: { plugins: [retainWebAssets()] },
   nitro: {
     // Hostinger runs the regular npm build without the Dockerfile environment.
     // Default to a persistent Node server so its LiteSpeed proxy has an upstream.

@@ -85,6 +85,7 @@ def main():
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
             step("dashboard", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",
                                "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'dashboard.xml'}", *files], dashboard)
+            step("web-asset-build", [node, str(ROOT / "e2e/tools/web_asset_contract.ts"), str(report), sys.executable])
         if args.suite in ("all", "integration", "load"):
             if args.install_tools:
                 step("tools", [sys.executable, str(ROOT / "e2e/tools/setup.py")])

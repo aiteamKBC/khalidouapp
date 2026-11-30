@@ -116,6 +116,10 @@ deployment. Preserve dependencies as well as the route module, never replace new
 assets on a filename conflict, and keep each generation's original inventory so
 retention remains bounded. HTML, server code and private configuration are not
 copied into the public asset set.
+Retention runs in the Nitro environment's build-start hook, after client files
+exist and before the compiled static asset registry is generated. Copying files
+after the build is insufficient. The release gate compiles and starts the actual
+Node output and requests both a retained route module and its retained dependency.
 
 Payroll policy changes and SaaS tenancy/billing are outside this internal-company
 stabilization. Existing modules migrate incrementally as their behavior is
