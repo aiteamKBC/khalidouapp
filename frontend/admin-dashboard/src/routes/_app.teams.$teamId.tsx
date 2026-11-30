@@ -112,7 +112,20 @@ function TeamDetailPage() {
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [editingTeamRole, setEditingTeamRole] = useState<TeamMemberRole>("member");
   const [ownerId, setOwnerId] = useState("");
-  const { team, stats, emps, allEmps, ownerUsers, adminUsers, shots, ts, devs, workTasks, workProjects, workMetrics } = useTeamDetailData(teamId, activeTab, canManage);
+  const {
+    team,
+    stats,
+    emps,
+    allEmps,
+    ownerUsers,
+    adminUsers,
+    shots,
+    ts,
+    devs,
+    workTasks,
+    workProjects,
+    workMetrics,
+  } = useTeamDetailData(teamId, activeTab, canManage);
   const [memberId, setMemberId] = useState("");
   const [memberRole, setMemberRole] = useState<TeamMemberRole>("member");
 
@@ -768,10 +781,7 @@ function TeamDetailPage() {
               description="Completed and in-progress timesheets will appear here."
             />
           ) : (
-            <TeamTimesheetsPanel
-              timesheets={ts.data ?? []}
-              employees={emps.data ?? []}
-            />
+            <TeamTimesheetsPanel timesheets={ts.data ?? []} employees={emps.data ?? []} />
           )}
         </TabsContent>
 

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -43,9 +43,10 @@ from app.schemas.admin import (
     TaskReviewReturnRequest,
     TaskUpdate,
 )
+from app.services.project_queries import build_task_metrics, project_summaries
+from app.services.permissions import require_capability
 from app.services.audit import record_audit_log
 from app.services.projects import (
-    employee_task_time_totals,
     get_project_or_404,
     get_task_or_404,
     serialize_project,
@@ -328,6 +329,7 @@ def list_tasks(
     status: str | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=100, ge=1, le=200),
+    sort: Literal["default", "id"] = "default",
 ):
     statement = (
         select(Task, Project, Team)
@@ -351,7 +353,9 @@ def list_tasks(
         statement = statement.where(Task.status != "deleted")
     if stage:
         statement = statement.where(Task.stage == stage)
-    statement = statement.order_by(Team.name, Project.name, Task.stage, Task.position, Task.name)
+    statement = statement.order_by(Task.id) if sort == "id" else statement.order_by(
+        Team.name, Project.name, Task.stage, Task.position, Task.name, Task.id
+    )
     total = count_for(db, statement)
     rows = db.execute(apply_pagination(statement, page, page_size)).all()
     return success_response(
@@ -360,83 +364,23 @@ def list_tasks(
     )
 
 
+@router.get("/project-summaries")
+def get_project_summaries(
+    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+    project_id: Annotated[list[UUID], Query(min_length=1, max_length=100)],
+):
+    require_capability(current_admin, "projects.view")
+    return success_response(data=project_summaries(db, current_admin, project_id))
+
+
 @router.get("/task-metrics")
 def task_metrics(
     current_admin: Annotated[AdminUser, Depends(get_current_admin)],
     db: Annotated[Session, Depends(get_db)],
     team_id: UUID | None = None,
 ):
-    task_statement = (
-        select(Task.id)
-        .join(Project, Project.id == Task.project_id)
-        .where(Task.company_id == current_admin.company_id)
-    )
-    session_statement = (
-        select(
-            WorkSession.employee_id,
-            WorkSession.task_id,
-            func.coalesce(func.sum(WorkSession.active_seconds), 0),
-            func.coalesce(func.sum(WorkSession.idle_seconds), 0),
-            func.coalesce(func.sum(WorkSession.deducted_seconds), 0),
-        )
-        .join(Task, Task.id == WorkSession.task_id)
-        .join(Project, Project.id == Task.project_id)
-        .where(WorkSession.company_id == current_admin.company_id, WorkSession.task_id.is_not(None))
-        .group_by(WorkSession.employee_id, WorkSession.task_id)
-    )
-    if team_id:
-        ensure_team_access(db, current_admin, team_id)
-        task_statement = task_statement.where(Project.team_id == team_id)
-        session_statement = session_statement.where(Project.team_id == team_id)
-    else:
-        accessible_teams = accessible_team_ids_statement(current_admin)
-        task_statement = task_statement.where(Project.team_id.in_(accessible_teams))
-        session_statement = session_statement.where(
-            Project.team_id.in_(accessible_team_ids_statement(current_admin))
-        )
-    task_ids = list(db.scalars(task_statement).all())
-    totals = {
-        task_id: {"active_seconds": 0, "idle_seconds": 0, "tracked_seconds": 0}
-        for task_id in task_ids
-    }
-    session_rows = list(db.execute(session_statement).all())
-    employees_requiring_idle_rebuild = {
-        employee_id
-        for employee_id, _task_id, _active, idle, _deducted in session_rows
-        if int(idle or 0) > 0
-    }
-    for employee_id, task_id, raw_active, _idle, deducted in session_rows:
-        if employee_id in employees_requiring_idle_rebuild or task_id not in totals:
-            continue
-        active_seconds = max(0, int(raw_active or 0) - int(deducted or 0))
-        totals[task_id]["active_seconds"] += active_seconds
-        totals[task_id]["tracked_seconds"] += active_seconds
-
-    # Accurate idle attribution needs the schedule-scoped workday timeline.
-    # Only employees with actual idle counters take that more expensive path;
-    # active-only employees are aggregated in the bounded query above.
-    for employee_id in employees_requiring_idle_rebuild:
-        employee_totals = employee_task_time_totals(
-            db,
-            company_id=current_admin.company_id,
-            employee_id=employee_id,
-            task_ids=task_ids,
-        )
-        for task_id, metric in employee_totals.items():
-            totals[task_id]["active_seconds"] += metric["active_seconds"]
-            totals[task_id]["idle_seconds"] += metric["idle_seconds"]
-            totals[task_id]["tracked_seconds"] += metric["tracked_seconds"]
-    return success_response(
-        data=[
-            {
-                "task_id": str(task_id),
-                "active_seconds": metric["active_seconds"],
-                "idle_seconds": metric["idle_seconds"],
-            }
-            for task_id, metric in totals.items()
-            if metric["tracked_seconds"] > 0
-        ]
-    )
+    return success_response(data=build_task_metrics(db, current_admin, team_id))
 
 
 @router.get("/projects/{project_id}/tasks")

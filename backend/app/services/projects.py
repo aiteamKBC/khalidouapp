@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
-from app.api.v1.team_auth import ensure_team_access
+from app.services.team_scope import ensure_team_access
 from app.core.exceptions import ApiError
 from app.models import (
     AdminUser,

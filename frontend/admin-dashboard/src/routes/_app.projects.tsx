@@ -100,9 +100,6 @@ import {
   deleteChecklistItem,
   archiveProject,
   archiveTask,
-  listProjects,
-  listTasks,
-  listTaskMetrics,
   updateTask,
   updateChecklistItem,
   addTaskDependency,
@@ -119,13 +116,14 @@ import {
   returnTaskReview,
   type TaskReviewReturnStage,
 } from "@/api/projects";
-import { listTeams } from "@/api/teams";
-import { listEmployees } from "@/api/employees";
 import { useAuth } from "@/lib/auth";
 import type { Task } from "@/types";
 import { toast } from "sonner";
+import {
+  useProjectPageData,
+  useProjectSummaries,
+} from "@/features/projects/queries/useProjectPageData";
 import { formatDateTime, formatMinutes } from "@/lib/format";
-import { projectWorkflowProgress } from "@/lib/project-progress";
 
 export const Route = createFileRoute("/_app/projects")({
   validateSearch: (search: Record<string, unknown>): { taskId?: string } =>
@@ -160,29 +158,6 @@ function ProjectsPage() {
   const navigate = useNavigate();
   const scope = scopedTeamIds();
   const queryClient = useQueryClient();
-  const teams = useQuery({
-    queryKey: ["teams", scope],
-    queryFn: ({ signal }) => listTeams(scope, signal),
-    staleTime: 10 * 60_000,
-    gcTime: 30 * 60_000,
-  });
-  const projects = useQuery({
-    queryKey: ["projects", scope],
-    queryFn: ({ signal }) => listProjects(scope, signal),
-  });
-  const tasks = useQuery({
-    queryKey: ["tasks", scope],
-    queryFn: ({ signal }) => listTasks({ scopedTeamIds: scope }, signal),
-  });
-  const taskMetrics = useQuery({
-    queryKey: ["task-metrics", scope],
-    queryFn: ({ signal }) => listTaskMetrics(scope?.length === 1 ? scope[0] : undefined, signal),
-  });
-  const employees = useQuery({
-    queryKey: ["employees", scope],
-    queryFn: ({ signal }) => listEmployees(scope, signal),
-  });
-
   const [q, setQ] = useState("");
   const [teamId, setTeamId] = useState("all");
   const [projectId, setProjectId] = useState("all");
@@ -213,6 +188,13 @@ function ProjectsPage() {
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
 
+  const { teams, projects, tasks, taskMetrics, employees } = useProjectPageData(
+    scope,
+    view,
+    taskOpen,
+    selectedTaskId,
+  );
+
   useEffect(() => {
     if (search.taskId) setSelectedTaskId(search.taskId);
   }, [search.taskId]);
@@ -223,6 +205,7 @@ function ProjectsPage() {
 
   const invalidate = async () => {
     await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["project-summaries"] }),
       queryClient.invalidateQueries({ queryKey: ["projects"] }),
       queryClient.invalidateQueries({ queryKey: ["tasks"] }),
     ]);
@@ -306,6 +289,7 @@ function ProjectsPage() {
         current.map((task) => (task.id === saved.id ? saved : task)),
       );
       void queryClient.invalidateQueries({ queryKey: ["task-workspace", saved.id] });
+      void queryClient.invalidateQueries({ queryKey: ["project-summaries"] });
     },
   });
   const checklistMutation = useMutation({
@@ -400,6 +384,7 @@ function ProjectsPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["task-workspace", task.id] }),
         queryClient.invalidateQueries({ queryKey: ["task-notifications"] }),
+        queryClient.invalidateQueries({ queryKey: ["project-summaries"] }),
       ]);
     },
     onError: (error) =>
@@ -626,6 +611,14 @@ function ProjectsPage() {
     return true;
   });
   const projectPage = useAdminPagination(projectRows, JSON.stringify([q, teamId, projectStatus]));
+  const summaries = useProjectSummaries(
+    projectPage.items.map((project) => project.id),
+    view === "projects",
+    scope,
+  );
+  const summaryByProject = new Map(
+    (summaries.data ?? []).map((summary) => [summary.projectId, summary]),
+  );
   const kanbanTasks = filteredTasks.filter((task) => task.status === "active");
   const selectedTaskProject = activeProjects.find((project) => project.id === newTaskProjectId);
   const assigneeCandidates = (employees.data ?? []).filter(
@@ -808,7 +801,18 @@ function ProjectsPage() {
             </Card>
           </div>
 
-          {view === "projects" ? null : view === "kanban" ? (
+          {view === "projects" ? null : tasks.isPending ? (
+            <Card role="status" className="p-5 text-sm text-muted-foreground">
+              Loading tasks...
+            </Card>
+          ) : tasks.isError ? (
+            <Card role="alert" className="space-y-3 p-5">
+              <p>Tasks could not be loaded.</p>
+              <Button variant="outline" onClick={() => void tasks.refetch()}>
+                Retry tasks
+              </Button>
+            </Card>
+          ) : view === "kanban" ? (
             <DndContext
               sensors={dragSensors}
               onDragStart={handleDragStart}
@@ -1150,6 +1154,17 @@ function ProjectsPage() {
                   </button>
                 </div>
               </div>
+              {summaries.isError && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between border-b p-3 text-sm"
+                >
+                  <span>Project summaries could not be loaded.</span>
+                  <Button variant="outline" size="sm" onClick={() => void summaries.refetch()}>
+                    Retry summaries
+                  </Button>
+                </div>
+              )}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -1166,21 +1181,10 @@ function ProjectsPage() {
                 <TableBody>
                   {projectPage.items.map((project) => {
                     const team = (teams.data ?? []).find((item) => item.id === project.teamId);
-                    const projectTasks = (tasks.data ?? []).filter(
-                      (task) => task.projectId === project.id,
-                    );
-                    const memberIds = new Set(
-                      projectTasks.flatMap((task) =>
-                        [task.assigneeEmployeeId, ...task.collaboratorEmployeeIds].filter(Boolean),
-                      ),
-                    );
-                    const progress = projectWorkflowProgress(projectTasks);
-                    const tracked = (taskMetrics.data ?? [])
-                      .filter((metric) => projectTasks.some((task) => task.id === metric.taskId))
-                      .reduce((sum, metric) => sum + metric.activeMinutes + metric.idleMinutes, 0);
-                    const lastActive = [...projectTasks].sort((a, b) =>
-                      b.updatedAt.localeCompare(a.updatedAt),
-                    )[0]?.updatedAt;
+                    const summary = summaryByProject.get(project.id);
+                    const progress = summary?.progress;
+                    const tracked = summary ? Math.floor(summary.trackedSeconds / 60) : undefined;
+                    const lastActive = summary?.lastActiveAt;
                     return (
                       <TableRow
                         key={project.id}
@@ -1216,41 +1220,44 @@ function ProjectsPage() {
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <div className="flex -space-x-2">
-                              {[...memberIds].slice(0, 4).map((id) => {
-                                const employee = (employees.data ?? []).find(
-                                  (item) => item.id === id,
-                                );
-                                return (
-                                  <Avatar key={id} className="h-7 w-7 border-2 border-background">
-                                    <AvatarFallback className="text-[9px]">
-                                      {employee?.name
-                                        .split(" ")
-                                        .map((part) => part[0])
-                                        .slice(0, 2)
-                                        .join("") ?? "?"}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                );
-                              })}
+                              {(summary?.members ?? []).map((member) => (
+                                <Avatar
+                                  key={member.id}
+                                  className="h-7 w-7 border-2 border-background"
+                                >
+                                  <AvatarFallback className="text-[9px]">
+                                    {member.name
+                                      ?.split(" ")
+                                      .map((part) => part[0])
+                                      .slice(0, 2)
+                                      .join("") ?? "?"}
+                                  </AvatarFallback>
+                                </Avatar>
+                              ))}
                             </div>
-                            {memberIds.size > 4 && (
+                            {(summary?.memberCount ?? 0) > 4 && (
                               <span className="text-xs text-muted-foreground">
-                                +{memberIds.size - 4}
+                                +{summary!.memberCount - 4}
                               </span>
                             )}
-                            {memberIds.size === 0 && (
+                            {summary?.memberCount === 0 && (
                               <span className="text-xs text-muted-foreground">No members</span>
                             )}
+                            {!summary && <span className="text-xs text-muted-foreground">—</span>}
                           </div>
                         </TableCell>
-                        <TableCell>{projectTasks.length}</TableCell>
+                        <TableCell>{summary?.taskCount ?? "—"}</TableCell>
                         <TableCell className="min-w-36">
                           <div className="flex items-center gap-2">
                             <Progress value={progress} className="h-1.5" />
-                            <span className="text-xs">{progress}%</span>
+                            <span className="text-xs">
+                              {progress === undefined ? "—" : `${progress}%`}
+                            </span>
                           </div>
                         </TableCell>
-                        <TableCell>{formatMinutes(tracked)}</TableCell>
+                        <TableCell>
+                          {tracked === undefined ? "—" : formatMinutes(tracked)}
+                        </TableCell>
                         <TableCell>
                           {lastActive ? new Date(lastActive).toLocaleDateString() : "—"}
                         </TableCell>

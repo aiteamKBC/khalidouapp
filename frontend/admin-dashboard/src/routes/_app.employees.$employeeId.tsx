@@ -58,14 +58,8 @@ import {
 } from "@/components/admin/table";
 import { WorkdayTimeline } from "@/components/workday-timeline";
 import { ApplicationHistoryPanel } from "@/components/application-history-panel";
-import {
-  employeeDisplayStatus,
-  updateWorkProfile,
-  type WorkProfile,
-} from "@/api/employees";
-import {
-  type EmployeeAttendanceRange,
-} from "@/api/attendance";
+import { employeeDisplayStatus, updateWorkProfile, type WorkProfile } from "@/api/employees";
+import { type EmployeeAttendanceRange } from "@/api/attendance";
 import { CorrectAttendanceButton } from "@/components/attendance/attendance-correction-dialog";
 import {
   getPayrollEntry,
@@ -116,10 +110,37 @@ function EmployeeDetailPage() {
   const scope = scopedTeamIds();
   const todayKey = toDateKey(new Date());
   const attendanceBounds = monthBounds(attendanceMonth);
-  const timesheetStart = [reportingPeriod(todayKey).start, toDateKey(startOfWeek(new Date()))].sort()[0];
-  const { emp, sessions, activity, timeline, shots, ts, devs, teams, tasks, profile, attendance, attendanceDetail, leaveRequests, timeRequests, history } = useEmployeeDetailData({
-    employeeId, scope, activeTab, timelineDay, todayKey, screenshotDay,
-    timesheetStart, attendanceMonth, attendanceBounds, selectedAttendanceDay,
+  const timesheetStart = [
+    reportingPeriod(todayKey).start,
+    toDateKey(startOfWeek(new Date())),
+  ].sort()[0];
+  const {
+    emp,
+    sessions,
+    activity,
+    timeline,
+    shots,
+    ts,
+    devs,
+    teams,
+    tasks,
+    profile,
+    attendance,
+    attendanceDetail,
+    leaveRequests,
+    timeRequests,
+    history,
+  } = useEmployeeDetailData({
+    employeeId,
+    scope,
+    activeTab,
+    timelineDay,
+    todayKey,
+    screenshotDay,
+    timesheetStart,
+    attendanceMonth,
+    attendanceBounds,
+    selectedAttendanceDay,
   });
   const archiveMutation = useMutation({
     mutationFn: (details: PersonArchiveInput | null) =>
@@ -166,15 +187,25 @@ function EmployeeDetailPage() {
     };
   }, [showAmounts]);
 
-  if (emp.isError) return (
-    <div role="alert" className="space-y-3 rounded-xl border border-border p-5">
-      <BackButton fallbackHref="/people?tab=directory" />
-      <p className="font-semibold">Employee profile could not be loaded.</p>
-      <p className="text-sm text-muted-foreground">{emp.error instanceof Error ? emp.error.message : "Please try again."}</p>
-      <Button variant="outline" onClick={() => void emp.refetch()}>Try again</Button>
-    </div>
-  );
-  if (!emp.data) return <div role="status" className="text-sm text-muted-foreground">Loading employee profile...</div>;
+  if (emp.isError)
+    return (
+      <div role="alert" className="space-y-3 rounded-xl border border-border p-5">
+        <BackButton fallbackHref="/people?tab=directory" />
+        <p className="font-semibold">Employee profile could not be loaded.</p>
+        <p className="text-sm text-muted-foreground">
+          {emp.error instanceof Error ? emp.error.message : "Please try again."}
+        </p>
+        <Button variant="outline" onClick={() => void emp.refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  if (!emp.data)
+    return (
+      <div role="status" className="text-sm text-muted-foreground">
+        Loading employee profile...
+      </div>
+    );
 
   const e = emp.data;
   const canArchive = canArchiveEmployees(currentUser);
@@ -388,9 +419,21 @@ function EmployeeDetailPage() {
                       </div>
                     </div>
                   ))}
-                  {tasks.isPending && <p role="status" className="text-sm text-muted-foreground">Loading assigned tasks...</p>}
-                  {tasks.isError && <p role="alert" className="text-sm text-destructive">Assigned tasks could not be loaded.</p>}
-                  {(tasks.data?.total ?? 0) > employeeTasks.length && <p className="text-xs text-muted-foreground">Showing {employeeTasks.length} of {tasks.data?.total} assigned tasks.</p>}
+                  {tasks.isPending && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      Loading assigned tasks...
+                    </p>
+                  )}
+                  {tasks.isError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      Assigned tasks could not be loaded.
+                    </p>
+                  )}
+                  {(tasks.data?.total ?? 0) > employeeTasks.length && (
+                    <p className="text-xs text-muted-foreground">
+                      Showing {employeeTasks.length} of {tasks.data?.total} assigned tasks.
+                    </p>
+                  )}
                   {tasks.isSuccess && employeeTasks.length === 0 && (
                     <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
                       No assigned tasks right now.

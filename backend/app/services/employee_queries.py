@@ -1,4 +1,5 @@
 """Small administrative employee read models; no tracking or payroll writes."""
+
 from uuid import UUID
 
 from sqlalchemy import and_, exists, func, not_, or_, select
@@ -25,8 +26,12 @@ def employee_task_preview(
     )
     statement = (
         select(
-            Task.id, Task.name, Task.stage, Task.priority,
-            Project.name.label("project_name"), Team.name.label("team_name"),
+            Task.id,
+            Task.name,
+            Task.stage,
+            Task.priority,
+            Project.name.label("project_name"),
+            Team.name.label("team_name"),
             func.count().over().label("total"),
         )
         .join(Project, Project.id == Task.project_id)
@@ -38,20 +43,29 @@ def employee_task_preview(
             Team.id.in_(accessible_team_ids_statement(admin)),
             Task.status == "active",
             participates,
-            not_(and_(
-                Task.name == "General Work",
-                Task.assignee_employee_id.is_(None),
-                Task.created_by_employee_id.is_(None),
-                Project.name.startswith("General Work"),
-            )),
+            not_(
+                and_(
+                    Task.name == "General Work",
+                    Task.assignee_employee_id.is_(None),
+                    Task.created_by_employee_id.is_(None),
+                    Project.name.startswith("General Work"),
+                )
+            ),
         )
     )
     if team_ids:
         statement = statement.where(Team.id.in_(team_ids))
-    rows = list(db.execute(statement.order_by(
-        Team.name, Project.name, Task.stage, Task.position, Task.name, Task.id
-    ).limit(5)).mappings())
+    rows = list(
+        db.execute(
+            statement.order_by(
+                Team.name, Project.name, Task.stage, Task.position, Task.name, Task.id
+            ).limit(5)
+        ).mappings()
+    )
     return {
-        "items": [{**{key: value for key, value in row.items() if key != "total"}, "id": str(row["id"])} for row in rows],
+        "items": [
+            {**{key: value for key, value in row.items() if key != "total"}, "id": str(row["id"])}
+            for row in rows
+        ],
         "total": rows[0]["total"] if rows else 0,
     }

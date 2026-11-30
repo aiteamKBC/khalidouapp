@@ -104,9 +104,17 @@ export async function getTeam(id: string, signal?: AbortSignal): Promise<Team | 
 }
 
 /** Header data only. Membership and owners belong to their own scoped queries. */
-export async function getTeamSummary(id: string, signal?: AbortSignal): Promise<Pick<Team, "id" | "name" | "description" | "status">> {
+export async function getTeamSummary(
+  id: string,
+  signal?: AbortSignal,
+): Promise<Pick<Team, "id" | "name" | "description" | "status">> {
   const team = await apiFetch<BackendTeam>(`/teams/${id}`, { signal });
-  return { id: team.id, name: normalizeAiAcronym(team.name), description: team.description ?? "", status: team.status === "deleted" ? "archived" : team.status };
+  return {
+    id: team.id,
+    name: normalizeAiAcronym(team.name),
+    description: team.description ?? "",
+    status: team.status === "deleted" ? "archived" : team.status,
+  };
 }
 
 export async function createTeam(input: TeamCreateInput): Promise<Team> {

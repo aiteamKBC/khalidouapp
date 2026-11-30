@@ -75,5 +75,18 @@ export function useTeamDetailData(teamId: string, activeTab: string, canManage: 
     queryFn: ({ signal }) => listTaskMetrics(teamId, signal),
     enabled: activeTab === "work",
   });
-  return { team, stats, emps, allEmps, ownerUsers, adminUsers, shots, ts, devs, workTasks, workProjects, workMetrics };
+  return {
+    team,
+    stats,
+    emps,
+    allEmps,
+    ownerUsers,
+    adminUsers,
+    shots,
+    ts,
+    devs,
+    workTasks,
+    workProjects,
+    workMetrics,
+  };
 }

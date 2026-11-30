@@ -1,4 +1,5 @@
-import { apiFetch, apiFile, withQuery } from "./client";
+import { apiFetch, apiFetchWithMeta, apiFile, withQuery } from "./client";
+import { readTaskCollection } from "@/lib/task-collection";
 import { normalizeAiAcronym } from "@/lib/text";
 import type { Project, Task } from "@/types";
 
@@ -227,16 +228,31 @@ export async function listTasks(
   const teamId =
     options?.teamId ??
     (options?.scopedTeamIds?.length === 1 ? options.scopedTeamIds[0] : undefined);
-  const tasks = await apiFetch<BackendTask[]>(
-    withQuery("/tasks", {
-      page_size: 200,
-      project_id: options?.projectId,
-      team_id: teamId,
-    }),
-    { signal },
+  const tasks = await readTaskCollection(
+    (page) =>
+      apiFetchWithMeta<BackendTask[]>(
+        withQuery("/tasks", {
+          page,
+          page_size: 200,
+          sort: "id",
+          project_id: options?.projectId,
+          team_id: teamId,
+        }),
+        { signal },
+      ),
+    signal,
   );
   return tasks
     .map(mapTask)
+    .sort(
+      (a, b) =>
+        a.teamName.localeCompare(b.teamName) ||
+        a.projectName.localeCompare(b.projectName) ||
+        a.stage.localeCompare(b.stage) ||
+        a.position - b.position ||
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id),
+    )
     .filter(
       (task) =>
         !task.isSystemDefault &&

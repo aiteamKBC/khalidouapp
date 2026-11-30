@@ -27,7 +27,18 @@ type EmployeeDetailInput = {
 
 // Same-key refreshes retain cached data. Changed employees/dates must load their
 // own results, especially before displaying images, attendance or editable forms.
-export function useEmployeeDetailData({ employeeId, scope, activeTab, timelineDay, todayKey, screenshotDay, timesheetStart, attendanceMonth, attendanceBounds, selectedAttendanceDay }: EmployeeDetailInput) {
+export function useEmployeeDetailData({
+  employeeId,
+  scope,
+  activeTab,
+  timelineDay,
+  todayKey,
+  screenshotDay,
+  timesheetStart,
+  attendanceMonth,
+  attendanceBounds,
+  selectedAttendanceDay,
+}: EmployeeDetailInput) {
   const emp = useQuery({
     queryKey: ["employee", scope, employeeId],
     queryFn: ({ signal }) => getEmployee(employeeId, signal),
@@ -82,13 +93,7 @@ export function useEmployeeDetailData({ employeeId, scope, activeTab, timelineDa
   });
   const ts = useQuery({
     queryKey: ["emp-ts", scope, employeeId, todayKey],
-    queryFn: ({ signal }) =>
-      listEmployeeTimesheets(
-        employeeId,
-        timesheetStart,
-        todayKey,
-        signal,
-      ),
+    queryFn: ({ signal }) => listEmployeeTimesheets(employeeId, timesheetStart, todayKey, signal),
     enabled: activeTab === "profile" || activeTab === "timesheets",
     staleTime: 60_000,
     retry: retryTransientRequest,
@@ -168,5 +173,21 @@ export function useEmployeeDetailData({ employeeId, scope, activeTab, timelineDa
     retry: retryTransientRequest,
   });
 
-  return { emp, sessions, activity, timeline, shots, ts, devs, teams, tasks, profile, attendance, attendanceDetail, leaveRequests, timeRequests, history };
+  return {
+    emp,
+    sessions,
+    activity,
+    timeline,
+    shots,
+    ts,
+    devs,
+    teams,
+    tasks,
+    profile,
+    attendance,
+    attendanceDetail,
+    leaveRequests,
+    timeRequests,
+    history,
+  };
 }
