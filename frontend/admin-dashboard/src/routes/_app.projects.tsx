@@ -125,7 +125,8 @@ import {
   useProjectPageData,
   useProjectSummaries,
 } from "@/features/projects/queries/useProjectPageData";
-import { formatDateTime, formatMinutes } from "@/lib/format";
+import { formatDateTime, formatMinutes, formatDurationSeconds } from "@/lib/format";
+import { sumTaskTime, type TaskTimeMetric } from "@/lib/task-time-metrics";
 
 export const Route = createFileRoute("/_app/projects")({
   validateSearch: (search: Record<string, unknown>): { taskId?: string } =>
@@ -1592,11 +1593,7 @@ function ProjectsPage() {
                           <div>
                             <p className="text-xs text-muted-foreground">Tracked</p>
                             <p className="font-medium">
-                              {formatMinutes(
-                                (taskMetrics.data ?? []).find(
-                                  (metric) => metric.taskId === selectedTask.id,
-                                )?.activeMinutes ?? 0,
-                              )}
+                              {formatDurationSeconds(sumTaskTime(taskMetrics.data ?? [], [selectedTask.id]).totalSeconds)}
                             </p>
                           </div>
                           <div>
@@ -2766,7 +2763,7 @@ function EmployeePerformance({
 }: {
   employees: import("@/types").Employee[];
   tasks: Task[];
-  metrics: Array<{ taskId: string; activeMinutes: number; idleMinutes: number }>;
+  metrics: TaskTimeMetric[];
   onOpenTask: (id: string) => void;
 }) {
   const weekStart = new Date();
@@ -2805,11 +2802,7 @@ function EmployeePerformance({
         const progress = checklist.length
           ? Math.round((checklist.filter((item) => item.completed).length / checklist.length) * 100)
           : 0;
-        const ownMetrics = metrics.filter((metric) =>
-          own.some((task) => task.id === metric.taskId),
-        );
-        const active = ownMetrics.reduce((sum, metric) => sum + metric.activeMinutes, 0);
-        const idle = ownMetrics.reduce((sum, metric) => sum + metric.idleMinutes, 0);
+        const { activeSeconds: active, idleSeconds: idle } = sumTaskTime(metrics, own.map(task => task.id));
         const current = own.find((task) => task.id === employee.currentTaskId);
         const plannedMinutes = own
           .filter(
@@ -2882,8 +2875,8 @@ function EmployeePerformance({
               )}
             </div>
             <p className="mt-3 text-xs text-muted-foreground">
-              Tracked {formatMinutes(active + idle)} · Active {formatMinutes(active)} · Idle{" "}
-              {formatMinutes(idle)}
+              Time on assigned tasks {formatDurationSeconds(active + idle)} · Active {formatDurationSeconds(active)} · Idle{" "}
+              {formatDurationSeconds(idle)}
             </p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {own.slice(0, 5).map((task) => (

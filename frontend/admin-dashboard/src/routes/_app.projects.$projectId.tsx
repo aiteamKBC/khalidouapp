@@ -38,7 +38,8 @@ import {
   TableRow,
 } from "@/components/admin/table";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDateTime, formatMinutes } from "@/lib/format";
+import { formatDateTime, formatMinutes, formatDurationSeconds } from "@/lib/format";
+import { sumTaskTime, type TaskTimeMetric } from "@/lib/task-time-metrics";
 import { useAuth } from "@/lib/auth";
 import {
   useProjectDetailData,
@@ -432,7 +433,7 @@ function MembersTable({
 }: {
   employees: import("@/types").Employee[];
   tasks: import("@/types").Task[];
-  metrics: Array<{ taskId: string; activeMinutes: number; idleMinutes: number }>;
+  metrics: TaskTimeMetric[];
 }) {
   return (
     <Card className="overflow-x-auto">
@@ -443,7 +444,7 @@ function MembersTable({
             <TableHead>Project role</TableHead>
             <TableHead>Tasks</TableHead>
             <TableHead>Current task</TableHead>
-            <TableHead>Assigned-task time</TableHead>
+            <TableHead>Time on assigned tasks</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -453,9 +454,7 @@ function MembersTable({
                 task.assigneeEmployeeId === employee.id ||
                 task.collaboratorEmployeeIds.includes(employee.id),
             );
-            const tracked = metrics
-              .filter((metric) => own.some((task) => task.id === metric.taskId))
-              .reduce((sum, metric) => sum + metric.activeMinutes + metric.idleMinutes, 0);
+            const tracked = sumTaskTime(metrics, own.map(task => task.id)).totalSeconds;
             const current = own.find((task) => task.id === employee.currentTaskId);
             return (
               <TableRow key={employee.id}>
@@ -463,7 +462,7 @@ function MembersTable({
                 <TableCell>Team member</TableCell>
                 <TableCell>{own.length}</TableCell>
                 <TableCell>{current?.name ?? "—"}</TableCell>
-                <TableCell>{formatMinutes(tracked)}</TableCell>
+                <TableCell>{formatDurationSeconds(tracked)}</TableCell>
               </TableRow>
             );
           })}

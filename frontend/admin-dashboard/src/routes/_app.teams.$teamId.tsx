@@ -1,3 +1,4 @@
+import { sumTaskTime, type TaskTimeMetric } from "@/lib/task-time-metrics";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
@@ -57,6 +58,7 @@ import {
 } from "@/api/teams";
 import { updatePersonRole } from "@/api/people";
 import { useTeamDetailData } from "@/features/team-detail/queries/useTeamDetailData";
+import { formatDurationSeconds } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { permissions } from "@/lib/permissions";
 import { formatDate, formatDateTime, formatMinutes, formatRelative } from "@/lib/format";
@@ -1588,7 +1590,7 @@ function TeamWorkDashboard({
   tasks: Task[];
   employees: Employee[];
   projects: Project[];
-  metrics: Array<{ taskId: string; activeMinutes: number; idleMinutes: number }>;
+  metrics: TaskTimeMetric[];
 }) {
   const now = new Date();
   const weekStart = new Date(now);
@@ -1734,9 +1736,7 @@ function TeamWorkDashboard({
                       100,
                   )
                 : null;
-              const active = metrics
-                .filter((metric) => own.some((task) => task.id === metric.taskId))
-                .reduce((sum, metric) => sum + metric.activeMinutes, 0);
+              const active = sumTaskTime(metrics, own.map(task => task.id)).activeSeconds;
               const completed = own.filter((task) => task.stage === "completed").length;
               const progress = own.length ? Math.round((completed / own.length) * 100) : 0;
               return (
@@ -1793,8 +1793,8 @@ function TeamWorkDashboard({
                       <p className="text-muted-foreground">Done</p>
                     </div>
                     <div className="rounded-xl border p-2">
-                      <p className="text-base font-extrabold">{formatMinutes(active)}</p>
-                      <p className="text-muted-foreground">Tracked</p>
+                      <p className="text-base font-extrabold">{formatDurationSeconds(active)}</p>
+                      <p className="text-muted-foreground">Active task time</p>
                     </div>
                   </div>
                   {own.length > 0 && (
@@ -1818,9 +1818,7 @@ function TeamWorkDashboard({
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((project) => {
             const projectTasks = tasks.filter((task) => task.projectId === project.id);
-            const tracked = metrics
-              .filter((metric) => projectTasks.some((task) => task.id === metric.taskId))
-              .reduce((sum, metric) => sum + metric.activeMinutes + metric.idleMinutes, 0);
+            const tracked = sumTaskTime(metrics, projectTasks.map(task => task.id)).totalSeconds;
             return (
               <Link
                 key={project.id}
@@ -1833,7 +1831,7 @@ function TeamWorkDashboard({
                   {projectTasks.length} completed
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {formatMinutes(tracked)} tracked
+                  {formatDurationSeconds(tracked)} tracked
                 </p>
               </Link>
             );

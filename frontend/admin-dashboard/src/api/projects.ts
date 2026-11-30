@@ -1,5 +1,6 @@
 import { apiFetch, apiFetchWithMeta, apiFile, withQuery } from "./client";
 import { readTaskCollection } from "@/lib/task-collection";
+import { mapTaskTimeMetrics, type TaskTimeMetric } from "@/lib/task-time-metrics";
 import { normalizeAiAcronym } from "@/lib/text";
 import type { Project, Task } from "@/types";
 
@@ -267,7 +268,7 @@ export async function listTaskMetrics(
   signal?: AbortSignal,
   taskId?: string,
   projectId?: string,
-): Promise<Array<{ taskId: string; activeMinutes: number; idleMinutes: number }>> {
+): Promise<TaskTimeMetric[]> {
   const rows = await apiFetch<
     Array<{ task_id: string; active_seconds: number; idle_seconds: number }>
   >(withQuery("/task-metrics", {
@@ -276,11 +277,7 @@ export async function listTaskMetrics(
     project_id: projectId,
     include_system_defaults: false,
   }), { signal });
-  return rows.map((row) => ({
-    taskId: row.task_id,
-    activeMinutes: Math.round(row.active_seconds / 60),
-    idleMinutes: Math.round(row.idle_seconds / 60),
-  }));
+  return mapTaskTimeMetrics(rows);
 }
 
 export async function createTask(input: TaskCreateInput): Promise<Task> {

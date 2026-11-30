@@ -90,6 +90,8 @@ CONTRACTS = [
     ("employee-period-seconds", "playwright.xml", "employee periods add two thirty-second days before formatting a one-minute total", 1),
     ("employee-period-boundary", "dashboard.xml", "employee period zeroes stay authoritative across the 26th reporting boundary", 1),
     ("employee-period-raw-seconds", "dashboard.xml", "employee periods aggregate raw seconds before displaying rounded daily minutes", 1),
+    ("task-time-raw-seconds", "dashboard.xml", "task metrics preserve two thirty-second tasks as exactly one minute", 1),
+    ("task-time-ui-consistency", "playwright.xml", "task time adds two thirty-second tasks exactly once in", 3),
 ]
 
 

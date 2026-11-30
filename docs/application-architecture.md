@@ -72,6 +72,11 @@ Real zeroes remain zero; pending/failed reads remain unavailable with retry.
 Sum original seconds across dates before formatting, including the 26th–25th
 reporting boundary. Refresh visible current-period totals without background polling.
 
+Task metric adapters also preserve seconds. Share the scoped aggregation helper
+across task, project and team views; round once when formatting their result.
+Time shared by assigned tasks is labelled as task time, distinct from an
+employee's authoritative attendance totals.
+
 The personal full-day ribbon uses existing timeline evidence and is controlled
 by `EMPLOYEE_DAY_RIBBON_ENABLED`, default off. It introduces no camera/video
 capture. Its server bounds and observation timestamp are authoritative.
