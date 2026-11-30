@@ -39,9 +39,9 @@ export function isPermanentScreenshotSyncFailure(options: {
   responseStatus?: number;
   apiErrorCode?: string;
 }): boolean {
-  if (options.apiErrorCode === "SCREENSHOT_AC_POWER_REQUIRED") {
-    return true;
-  }
+  // A power-policy disagreement with an older server is repairable. Keep the
+  // original image rather than treating it as a permanently invalid payload.
+  if (options.responseStatus === 403) return options.apiErrorCode === "SCREENSHOT_CAPTURE_DISABLED";
   return (
     options.responseStatus !== undefined &&
     [400, 403, 404, 413, 422].includes(options.responseStatus)

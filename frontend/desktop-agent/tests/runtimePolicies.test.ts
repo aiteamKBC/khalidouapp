@@ -103,13 +103,13 @@ test("an HTTP rejection does not make the whole agent appear offline", () => {
   assert.equal(connectionStatusAfterApiFailure(undefined), "offline");
 });
 
-test("an AC-power rejection is quarantined instead of retried forever", () => {
+test("an older server's AC-power rejection retains the screenshot for retry after policy repair", () => {
   assert.equal(
     isPermanentScreenshotSyncFailure({
       responseStatus: 409,
       apiErrorCode: "SCREENSHOT_AC_POWER_REQUIRED",
     }),
-    true,
+    false,
   );
   assert.equal(
     isPermanentScreenshotSyncFailure({ responseStatus: 409 }),
@@ -118,6 +118,8 @@ test("an AC-power rejection is quarantined instead of retried forever", () => {
 });
 
 test("server and authentication failures remain retryable", () => {
+  assert.equal(isPermanentScreenshotSyncFailure({ responseStatus: 403 }), false);
+  assert.equal(isPermanentScreenshotSyncFailure({ responseStatus: 403, apiErrorCode: "SCREENSHOT_CAPTURE_DISABLED" }), true);
   assert.equal(
     isPermanentScreenshotSyncFailure({ responseStatus: 401 }),
     false,

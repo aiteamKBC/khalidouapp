@@ -150,6 +150,37 @@ capture. Its server bounds and observation timestamp are authoritative.
 
 ## Delivery and remaining scope
 
+### Desktop durable outbox
+
+`syncIdentity` captures a non-secret company/employee/device owner and keeps the
+request credential in memory. SQLite queues and local sessions persist the full
+owner key; delivery filters that owner before applying its limit and ordering.
+Every screenshot request uses the captured credential, with generation checks
+after each await. The server also validates an optional capture-owner contract.
+Changing accounts cannot relabel or purge another owner's pending evidence.
+
+`durableFile` loops over partial writes, verifies length, flushes, then publishes
+the file atomically. A failed write leaves the last accepted DB intact and marks
+persistence unhealthy. `screenshotOutbox` saves a durable owner/metadata manifest
+and JPEG before HTTP, so startup can rebuild a lost queue insertion. Terminal
+cleanup removes both owned files only after a successful upload acknowledgement
+or an explicit permanent payload/policy rejection. Temporarily unreadable files
+remain retryable. Uncommitted legacy DB snapshots are retained for recovery.
+
+Legacy queues lacking an owner are never adopted from the current login. A
+bounded, rotating ownership-proof query uses authenticated server references,
+then binds only records proved to belong to that employee/device/company. Purely
+offline or never-initiated sessionless legacy records may lack enough proof;
+they remain retained for review, without blocking newly owner-bound delivery.
+Recording health separates current work from retained earlier records and sends
+only validated storage/queue counts as heartbeat diagnostics. These counts do
+not participate in time credit. AC, battery and unknown legacy power metadata
+share the same capture policy; pause/lock/sleep and privacy controls stay separate.
+
+Timesheets honor approved absence exclusions even without changed arrival or
+departure, including zero-work corrections. Batched overnight reconstruction
+preserves the selected device's scope instead of substituting employee totals.
+
 Use the exact-source all-suite gate, company/team/identity regression tests,
 PostgreSQL HTTP contracts, real browser workflows and authenticated load checks.
 Undefined backend names (Ruff F821) and strict frontend type checks are required

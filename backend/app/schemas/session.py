@@ -32,7 +32,17 @@ class TrackingStateSnapshot(BaseModel):
     system_sleeping: StrictBool
 
 
+class SyncStorageEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    database_ready: StrictBool
+    pending_events: int = Field(ge=0, le=2_147_483_647)
+    pending_screenshots: int = Field(ge=0, le=2_147_483_647)
+    pending_sessions: int = Field(ge=0, le=2_147_483_647)
+    retained_records: int = Field(ge=0, le=2_147_483_647)
+
+
 class HeartbeatRequest(BaseModel):
+    sync_health: SyncStorageEvidence | None = None
     event_id: UUID
     timestamp: datetime
     status: str = Field(pattern="^(active|idle|locked|offline|sleeping)$")

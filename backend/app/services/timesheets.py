@@ -16,6 +16,7 @@ from app.domain.timekeeping.paid_rest import paid_rest_seconds
 from app.services.team_scope import apply_employee_scope, ensure_employee_access
 from app.models import (
     AdminUser,
+    AttendanceCorrection,
     DailyAttendance,
     Employee,
     EmployeeWorkProfile,
@@ -184,10 +185,12 @@ def timesheet_rows(
     # Cumulative counters belong to a whole session. For midnight-spanning
     # sessions use the canonical per-day evidence instead of copying the same
     # counter into both days (or assigning everything to the start date).
+    timelines = {}
     if overnight_keys:
         timelines = build_workday_timelines(
             db,
             company_id=company_id,
+            device_id=device_id,
             now=calculation_now,
             requests=[
                 (eid, str(result_by_key[(eid, day)]["timezone"]), day)
@@ -358,6 +361,34 @@ def timesheet_rows(
             stored_attendance_by_key[(attendance.employee_id, attendance.work_date)] = attendance
 
     employees_by_id: dict[UUID, Employee] = {}
+    # Correction facts outrank a missing/stale projection. Rebuild only these
+    # employee-days in one batch; ordinary historical reads retain their cache.
+    correction_keys = set()
+    if employee_ids:
+        for correction in db.scalars(select(AttendanceCorrection).where(
+            AttendanceCorrection.company_id == company_id,
+            AttendanceCorrection.employee_id.in_(employee_ids),
+            AttendanceCorrection.work_date >= start_day,
+            AttendanceCorrection.work_date <= end_day,
+        )).all():
+            if correction.corrected_start_at or correction.corrected_end_at or correction.excluded_intervals:
+                correction_keys.add((correction.employee_id, correction.work_date))
+    for key, cached in stored_attendance_by_key.items():
+        sources = cached.calculation_sources or {}
+        if sources.get("attendance_bounds_corrected") or sources.get("attendance_excluded_intervals"):
+            correction_keys.add(key)
+    correction_keys.intersection_update(result_by_key)
+    correction_timelines = {key: timelines[key] for key in correction_keys if key in timelines}
+    missing_corrections = correction_keys - correction_timelines.keys()
+    if missing_corrections:
+        correction_timelines.update(build_workday_timelines(db, company_id=company_id,
+            device_id=device_id, now=calculation_now,
+            requests=[(eid, str(result_by_key[(eid, day)]["timezone"]), day) for eid, day in missing_corrections]))
+    for key, corrected in correction_timelines.items():
+        item = result_by_key[key]
+        item["deducted_seconds"] = int(corrected.get("deducted_seconds", 0))
+        item["active_seconds"] = max(0, int(corrected["worked_seconds"]) - item["deducted_seconds"])
+        item["idle_seconds"] = item["_observed_idle_seconds"] = int(corrected["idle_seconds"])
     profiles_by_employee_id: dict[UUID, EmployeeWorkProfile] = {}
     if employee_ids and refresh_current_attendance:
         employees_by_id = {
@@ -568,11 +599,17 @@ def timesheet_rows(
             # Older attendance rows predating this field fall back to 0, leaving
             # the counter untouched until the next recalculation (D7).
             worked_evidence_seconds = (
-                int(timeline["worked_seconds"])
+                int(correction_timelines[(row_employee_id, work_date)]["worked_seconds"])
+                if (row_employee_id, work_date) in correction_timelines
+                else int(timeline["worked_seconds"])
                 if timeline is not None
                 else int(calculation_sources.get("worked_seconds", 0))
             )
-            if calculation_sources.get("attendance_bounds_corrected", False):
+            if (
+                (row_employee_id, work_date) in correction_timelines
+                or calculation_sources.get("attendance_bounds_corrected", False)
+                or calculation_sources.get("attendance_excluded_intervals")
+            ):
                 # A confirmed correction may reduce work all the way to zero.
                 # Raw cumulative counters must not restore the excluded hours.
                 item["active_seconds"] = max(

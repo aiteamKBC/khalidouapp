@@ -159,11 +159,19 @@ export function context(overrides: Record<string, unknown> = {}) {
     // real-DB tests are unaffected.
     enqueuePendingEvent: noop,
     markPendingEventUploaded: noop,
+    enqueuePendingScreenshot: noop,
+    markPendingScreenshotUploaded: noop,
+    stageCapturedScreenshot: noop,
+    restoreScreenshotOutbox: noop,
+    reconcileLegacySyncOwnership: async () => {},
+    getPendingScreenshotDirectory: () => ".",
+    cleanupTerminalScreenshotFiles: noop,
     // Operation-bound stale-startup cleanup (Gap 3). getDeviceToken supplies the
     // captured credential; endOrphanedStartupSession closes an orphaned session
     // under its original identity. Seeded so extracted startup code resolves them;
     // a Gap-3 test loads the real endOrphanedStartupSession over this noop.
     getDeviceToken: () => "synthetic-device-token",
+    loadIdentity: () => ({ companyId: "test-company", employeeId: "test-employee", deviceId: "device" }),
     endOrphanedStartupSession: async () => {},
     notifyRendererStatus: noop,
     rebuildTrayMenu: noop,
@@ -181,12 +189,22 @@ export function context(overrides: Record<string, unknown> = {}) {
     activeTimeBucket: () => "normal",
     safeErrorForLog: (e: { message?: string }) => e?.message,
     inputIntegrityObservation: () => undefined,
+    trackingSyncSnapshot: () => ({ databaseReady: true, pendingEvents: 0, pendingScreenshots: 0, pendingSessions: 0, retainedRecords: 0 }),
     scheduleAutomaticTrackingRestart: noop,
     waitForInputAfterIdleSessionClose: noop,
     syncClosedLocalSessions: async () => {},
     ...overrides,
   });
   moduleSource(c, "electron/services/trackingStateSnapshot.ts");
+  moduleSource(c, "electron/services/syncIdentity.ts");
+  moduleSource(c, "electron/services/syncStorageEvidence.ts");
+  if (!overrides.stageCapturedScreenshot) {
+    c.stageCapturedScreenshot = (directory: string, metadata: Record<string, unknown>, _image: Buffer, owner: unknown) => {
+      const filePath = path.join(directory, `${metadata.screenshotId}.jpg`);
+      (c.enqueuePendingScreenshot as (value: unknown) => void)({ screenshotId: metadata.screenshotId, metadata, filePath, owner });
+      return filePath;
+    };
+  }
   return c;
 }
 
@@ -230,6 +248,16 @@ export function moduleSource(c: vm.Context, relativePath: string) {
   );
 }
 
+export function sourceFunctions(c: vm.Context, relativePath: string, ...names: string[]) {
+  const filename = path.join(desktop, relativePath);
+  const ast = ts.createSourceFile(filename, fs.readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true);
+  for (const name of names) {
+    const node = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name);
+    assert.ok(node, `Missing source function ${relativePath}:${name}`);
+    evaluate(c, node.getText(ast));
+  }
+}
+
 const temporaryDirectories: string[] = [];
 
 export async function databaseContext(overrides: Record<string, unknown> = {}) {
@@ -245,7 +273,9 @@ export async function databaseContext(overrides: Record<string, unknown> = {}) {
   // localDb imports these helpers; the sandbox strips imports, so load their
   // definitions into the context first.
   moduleSource(c, "electron/services/pendingEventOrdering.ts");
+  moduleSource(c, "electron/services/durableFile.ts");
   moduleSource(c, "electron/services/localDb.ts");
+  moduleSource(c, "electron/services/screenshotOutbox.ts");
   await (c as unknown as { initializeLocalDatabase: () => Promise<void> })
     .initializeLocalDatabase();
   (c as Record<string, unknown>).testDirectory = directory;

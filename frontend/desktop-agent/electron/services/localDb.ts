@@ -4,9 +4,12 @@ import initSqlJs, { type Database } from 'sql.js';
 import log from 'electron-log/main';
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 import { orderedDuePendingEvents } from './pendingEventOrdering.js';
 import type { TrackingSyncSnapshot } from './trackingHealth.js';
+import { writeDurableFile } from './durableFile.js';
+import { activeSyncOwner, syncOwnerKey, type SyncOwner } from './syncIdentity.js';
 
 const { app } = electronMain;
 
@@ -68,7 +71,7 @@ function persist() {
   // A row in the in-memory database is not proof of a successful disk save.
   // Only the final atomic rename restores this read-only health signal.
   persistenceHealthy = false;
-  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
   // Write to a temp file, flush it to disk, then atomically rename over the
   // real database. fs.writeFileSync truncates the target first, so an
   // interrupted write (power loss, forced kill) would leave offline.sqlite
@@ -76,16 +79,8 @@ function persist() {
   // atomic, so the on-disk database is always a complete, previously-valid
   // snapshot — never a partial one.
   const target = dbPath();
-  const temporary = `${target}.tmp`;
   const data = Buffer.from(database.export());
-  const handle = fs.openSync(temporary, 'w');
-  try {
-    fs.writeSync(handle, data);
-    fs.fsyncSync(handle);
-  } finally {
-    fs.closeSync(handle);
-  }
-  fs.renameSync(temporary, target);
+  writeDurableFile(target, data);
   persistenceHealthy = true;
 }
 
@@ -131,14 +126,14 @@ export async function initializeLocalDatabase() {
 
   const SQL = await initSqlJs({ locateFile: locateSqlWasm });
   const filePath = dbPath();
-  // A crash during persist() can leave a stale temp file behind. It is never
-  // the source of truth, so discard it before loading the real database.
+  // An older build may have left an uncommitted snapshot. Keep the evidence
+  // separate from the last accepted DB instead of silently deleting it.
   const temporaryPath = `${filePath}.tmp`;
   if (fs.existsSync(temporaryPath)) {
     try {
-      fs.rmSync(temporaryPath);
+      fs.renameSync(temporaryPath, `${filePath}.uncommitted-${randomUUID()}`);
     } catch (error) {
-      log.warn('Could not remove stale offline database temp file', error);
+      log.warn('Uncommitted offline snapshot retained at its original path', error);
     }
   }
   if (fs.existsSync(filePath)) {
@@ -233,6 +228,13 @@ export async function initializeLocalDatabase() {
     );
   `);
   ensureColumn("local_sessions", "device_id", "text");
+  // Legacy rows have no provable owner. Retain them until server evidence can
+  // establish ownership; never adopt them simply because somebody is signed in.
+  ensureColumn("local_sessions", "owner_key", "text");
+  ensureColumn("pending_events", "owner_key", "text");
+  ensureColumn("pending_screenshots", "owner_key", "text");
+  database.run("create index if not exists ix_pending_events_owner on pending_events(owner_key, status, created_at)");
+  database.run("create index if not exists ix_pending_screenshots_owner on pending_screenshots(owner_key, status, created_at)");
   ensureColumn("local_sessions", "last_checkpoint_at", "text");
   ensureColumn("local_sessions", "synced_at", "text");
   // Durable recovery baseline: the server session's counters captured the FIRST
@@ -284,14 +286,15 @@ export function createLocalTrackingSession(options: {
   database.run(
     `insert into local_sessions
       (session_id, device_id, started_at, ended_at, status, active_seconds,
-       idle_seconds, last_checkpoint_at, synced_at)
-     values (?, ?, ?, null, ?, 0, 0, ?, null)`,
+       idle_seconds, last_checkpoint_at, synced_at, owner_key)
+     values (?, ?, ?, null, ?, 0, 0, ?, null, ?)`,
     [
       options.sessionId,
       options.deviceId,
       options.startedAt,
       options.status,
       options.startedAt,
+      syncOwnerKey(activeSyncOwner()),
     ],
   );
   persist();
@@ -356,10 +359,10 @@ export function getOpenLocalTrackingSession(
               active_seconds as activeSeconds, idle_seconds as idleSeconds,
               coalesce(last_checkpoint_at, started_at) as lastCheckpointAt
        from local_sessions
-       where device_id = ? and ended_at is null and synced_at is null
+       where device_id = ? and owner_key = ? and ended_at is null and synced_at is null
        order by started_at desc, rowid desc
        limit 1`,
-      [deviceId],
+      [deviceId, syncOwnerKey(activeSyncOwner())],
     )[0] ?? null
   );
 }
@@ -373,9 +376,9 @@ export function getPendingLocalTrackingSessions(
             active_seconds as activeSeconds, idle_seconds as idleSeconds,
             coalesce(last_checkpoint_at, started_at) as lastCheckpointAt
      from local_sessions
-     where device_id = ? and synced_at is null
+     where device_id = ? and owner_key = ? and synced_at is null
      order by started_at asc, rowid asc`,
-    [deviceId],
+    [deviceId, syncOwnerKey(activeSyncOwner())],
   );
 }
 
@@ -389,9 +392,9 @@ export function getPendingLocalTrackingSession(
               active_seconds as activeSeconds, idle_seconds as idleSeconds,
               coalesce(last_checkpoint_at, started_at) as lastCheckpointAt
        from local_sessions
-       where session_id = ? and synced_at is null
+       where session_id = ? and owner_key = ? and synced_at is null
        limit 1`,
-      [sessionId],
+      [sessionId, syncOwnerKey(activeSyncOwner())],
     )[0] ?? null
   );
 }
@@ -512,6 +515,7 @@ export function getLocalTrackingEvents(
 }
 
 export function enqueuePendingEvent(options: {
+  owner?: SyncOwner | null;
   id: string;
   method: string;
   endpoint: string;
@@ -533,8 +537,8 @@ export function enqueuePendingEvent(options: {
   const createdAt = options.createdAt ?? now;
   database.run(
     `insert or ignore into pending_events
-      (id, method, endpoint, payload_json, idempotency_key, status, attempts, next_attempt_at, created_at, updated_at)
-     values (?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
+      (id, method, endpoint, payload_json, idempotency_key, status, attempts, next_attempt_at, created_at, updated_at, owner_key)
+     values (?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?)`,
     [
       options.id,
       options.method,
@@ -544,6 +548,9 @@ export function enqueuePendingEvent(options: {
       now,
       createdAt,
       now,
+      syncOwnerKey(
+        options.owner === undefined ? activeSyncOwner() : options.owner,
+      ),
     ],
   );
   persist();
@@ -557,12 +564,15 @@ export function getDuePendingEvents(
   // ordering policy decide what is deliverable, so a backed-off predecessor
   // blocks its session's later events instead of being skipped past. Ordering
   // by created_at then rowid gives a stable causal order per session.
-  const ordered = rows<PendingEvent & { endpoint: string; nextAttemptAt: string }>(
+  const ordered = rows<
+    PendingEvent & { endpoint: string; nextAttemptAt: string }
+  >(
     `select id, method, endpoint, payload_json as payloadJson, attempts,
             next_attempt_at as nextAttemptAt
      from pending_events
-     where status in ('pending', 'failed')
+     where status in ('pending', 'failed') and owner_key = ?
      order by created_at asc, rowid asc`,
+    [syncOwnerKey(activeSyncOwner())],
   );
   return orderedDuePendingEvents(ordered, {
     now: trackingNowMs(),
@@ -684,6 +694,7 @@ export function markPendingEventPermanentlyRejected(id: string, attempts: number
 }
 
 export function enqueuePendingScreenshot(options: {
+  owner?: SyncOwner | null;
   screenshotId: string;
   metadata: Record<string, unknown>;
   filePath: string;
@@ -693,12 +704,96 @@ export function enqueuePendingScreenshot(options: {
   }
   const now = trackingNowDate().toISOString();
   database.run(
-    `insert or replace into pending_screenshots
-      (screenshot_id, metadata_json, file_path, status, attempts, next_attempt_at, created_at, updated_at)
-     values (?, ?, ?, 'pending', 0, ?, ?, ?)`,
-    [options.screenshotId, JSON.stringify(options.metadata), options.filePath, now, now, now],
+    `insert or ignore into pending_screenshots
+      (screenshot_id, metadata_json, file_path, status, attempts, next_attempt_at, created_at, updated_at, owner_key)
+      values (?, ?, ?, 'pending', 0, ?, ?, ?, ?)`,
+    [
+      options.screenshotId,
+      JSON.stringify(options.metadata),
+      options.filePath,
+      now,
+      now,
+      now,
+      syncOwnerKey(
+        options.owner === undefined ? activeSyncOwner() : options.owner,
+      ),
+    ],
   );
-  persist();
+  if (database.getRowsModified() > 0 || !persistenceHealthy) persist();
+}
+
+export type LegacyQueueBatch = {
+  events: { id: string; endpoint: string }[];
+  screenshots: { screenshotId: string; metadataJson: string }[];
+  sessions: { sessionId: string; serverSessionId: string | null; deviceId: string | null }[];
+};
+
+export function legacyQueueBatch(offset: number, limit = 30): LegacyQueueBatch {
+  return {
+    events: rows(
+      `select id, endpoint from pending_events where owner_key is null and status in ('pending','failed') order by rowid limit ? offset ?`,
+      [limit, offset],
+    ),
+    screenshots: rows(
+      `select screenshot_id as screenshotId, metadata_json as metadataJson from pending_screenshots where owner_key is null and status in ('pending','failed') order by rowid limit ? offset ?`,
+      [limit, offset],
+    ),
+    sessions: rows(
+      `select session_id as sessionId, server_session_id as serverSessionId, device_id as deviceId from local_sessions where owner_key is null and synced_at is null order by rowid limit ? offset ?`,
+      [limit, offset],
+    ),
+  };
+}
+
+export function bindVerifiedLegacyQueue(
+  batch: LegacyQueueBatch,
+  proof: { session_ids: string[]; screenshot_ids: string[] },
+  owner: SyncOwner,
+) {
+  if (!database) return;
+  const key = syncOwnerKey(owner);
+  if (!key) return;
+  const sessions = new Set(proof.session_ids),
+    screenshots = new Set(proof.screenshot_ids);
+  let changed = false;
+  const bind = (table: string, idField: string, id: string) => {
+    database!.run(
+      `update ${table} set owner_key = ? where ${idField} = ? and owner_key is null`,
+      [key, id],
+    );
+    changed ||= database!.getRowsModified() > 0;
+  };
+  for (const row of batch.sessions) {
+    if (
+      row.deviceId === owner.deviceId &&
+      sessions.has(row.serverSessionId || row.sessionId)
+    )
+      bind("local_sessions", "session_id", row.sessionId);
+  }
+  for (const row of batch.events) {
+    const id = /^\/agent\/sessions\/([^/]+)\//.exec(row.endpoint)?.[1];
+    if (id && sessions.has(id)) bind("pending_events", "id", row.id);
+  }
+  for (const row of batch.screenshots) {
+    try {
+      const metadata = JSON.parse(row.metadataJson);
+      const local = metadata.localSessionId
+        ? rows<{ owner: string | null }>(
+            `select owner_key as owner from local_sessions where session_id = ?`,
+            [metadata.localSessionId],
+          )[0]
+        : null;
+      if (
+        screenshots.has(row.screenshotId) ||
+        sessions.has(metadata.sessionId) ||
+        local?.owner === key
+      )
+        bind("pending_screenshots", "screenshot_id", row.screenshotId);
+    } catch {
+      /* Keep unreadable evidence without assigning it to a current user. */
+    }
+  }
+  if (changed || !persistenceHealthy) persist();
 }
 
 export function getDuePendingScreenshots(
@@ -709,10 +804,16 @@ export function getDuePendingScreenshots(
   return rows<PendingScreenshot>(
     `select screenshot_id as screenshotId, metadata_json as metadataJson, file_path as filePath, attempts
      from pending_screenshots
-     where status in ('pending', 'failed')${ignoreNextAttempt ? '' : ' and next_attempt_at <= ?'}
+      where status in ('pending', 'failed') and owner_key = ?${ignoreNextAttempt ? "" : " and next_attempt_at <= ?"}
      order by created_at asc
      limit ?`,
-    ignoreNextAttempt ? [limit] : [trackingNowDate().toISOString(), limit],
+    ignoreNextAttempt
+      ? [syncOwnerKey(activeSyncOwner()), limit]
+      : [
+          syncOwnerKey(activeSyncOwner()),
+          trackingNowDate().toISOString(),
+          limit,
+        ],
   );
 }
 
@@ -746,7 +847,8 @@ export function listTerminalPendingScreenshots(): Array<{
   return rows<{ screenshotId: string; filePath: string }>(
     `select screenshot_id as screenshotId, file_path as filePath
      from pending_screenshots
-     where status in ('uploaded', 'dead')`,
+     where status in ('uploaded', 'dead') and owner_key = ?`,
+    [syncOwnerKey(activeSyncOwner())],
   );
 }
 
@@ -788,19 +890,20 @@ export function trackingSyncSnapshot(
   };
   if (!database) return empty;
   try {
+    const owner = syncOwnerKey(activeSyncOwner());
     const events = rows<{ count: number; oldest: string | null }>(
       `select count(*) as count, min(created_at) as oldest from pending_events
-       where status in ('pending', 'failed')`,
+       where status in ('pending', 'failed') and owner_key = ?`, [owner],
     )[0];
     const screenshots = rows<{ count: number; oldest: string | null }>(
       `select count(*) as count, min(created_at) as oldest from pending_screenshots
-       where status in ('pending', 'failed')`,
+       where status in ('pending', 'failed') and owner_key = ?`, [owner],
     )[0];
     // Include CLOSED sessions awaiting recovery, not just the running session.
     const sessions = rows<{ count: number; oldest: string | null }>(
       `select count(*) as count, min(started_at) as oldest from local_sessions
-       where device_id = ? and synced_at is null`,
-      [deviceId],
+       where device_id = ? and owner_key = ? and synced_at is null`,
+      [deviceId, owner],
     )[0];
     const checkpoint = localSessionId
       ? rows<{ savedAt: string | null }>(
@@ -814,6 +917,10 @@ export function trackingSyncSnapshot(
       .sort((left, right) => Date.parse(left) - Date.parse(right));
     return {
       databaseReady: persistenceHealthy,
+      retainedRecords: rows<{ count: number }>(`select
+        (select count(*) from pending_events where status in ('pending','failed') and (owner_key is null or owner_key <> ?)) +
+        (select count(*) from pending_screenshots where status in ('pending','failed') and (owner_key is null or owner_key <> ?)) +
+        (select count(*) from local_sessions where synced_at is null and (owner_key is null or owner_key <> ?)) as count`, [owner, owner, owner])[0]?.count ?? 0,
       pendingEvents: events?.count ?? 0,
       pendingScreenshots: screenshots?.count ?? 0,
       pendingSessions: sessions?.count ?? 0,
@@ -833,7 +940,10 @@ export function purgeTerminalPendingEvents() {
   if (!database) {
     return;
   }
-  database.run(`delete from pending_events where status in ('uploaded', 'dead')`);
+  database.run(
+    `delete from pending_events where status in ('uploaded', 'dead') and owner_key = ?`,
+    [syncOwnerKey(activeSyncOwner())],
+  );
   if (database.getRowsModified() > 0) {
     persist();
   }

@@ -6,6 +6,7 @@ export const SYNC_DELAY_WARNING_MS = 5 * 60_000;
 export type HealthTone = "ok" | "muted" | "warning" | "error";
 
 export type TrackingSyncSnapshot = {
+  retainedRecords?: number;
   databaseReady: boolean;
   pendingEvents: number;
   pendingScreenshots: number;
@@ -107,6 +108,8 @@ export class TrackingHealthMonitor {
     let sync: TrackingHealth["sync"];
     if (!input.sync.databaseReady) {
       sync = { state: "unavailable", tone: "error", label: "Local storage unavailable", detail: "Saved activity could not be checked. Open Khaliduo and contact support if this continues." };
+    } else if ((input.sync.retainedRecords ?? 0) > 0 && input.connectionStatus === "online") {
+      sync = { state: "pending", tone: "warning", label: "Earlier records retained", detail: "Some earlier records await their original sign-in or ownership verification. Your current work continues." };
     } else if (delayed) {
       sync = { state: "delayed", tone: "warning", label: "Sync is delayed", detail: pending > 0 ? "Saved activity is still waiting to upload. Automatic retries continue." : "There is no recent server confirmation. Check your connection or try syncing now." };
     } else if (pending > 0) {

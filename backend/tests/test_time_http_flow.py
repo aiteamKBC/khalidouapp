@@ -207,6 +207,74 @@ def test_timesheet_splits_one_overnight_session_at_each_local_midnight_without_l
         assert item["last_signal_at"] is not None
 
 
+@pytest.mark.parametrize("excluded_seconds", [900, 5400])
+@pytest.mark.parametrize("cache_state", ["fresh", "missing", "stale"])
+def test_exclusion_only_correction_is_authoritative_in_timesheets(time_http, excluded_seconds, cache_state):
+    from app.services.timesheets import timesheet_rows
+    from app.services.attendance import calculate_daily_attendance
+    client, data = time_http
+    start = datetime(2026, 11, 27, 9, tzinfo=UTC)
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        employee.timezone = "UTC"
+        db.add(EmployeeWorkProfile(company_id=employee.company_id, employee_id=employee.id,
+            shift_start=time(9), shift_end=time(17), working_days=list(range(7)),
+            weekly_off_days=[], break_rules=[], late_grace_minutes=0))
+        db.add(WorkSession(company_id=employee.company_id, employee_id=employee.id,
+            device_id=data["device_id"], timezone="UTC", status="ended", started_at=start,
+            ended_at=start+timedelta(minutes=90), active_seconds=5400, idle_seconds=0))
+        db.flush()
+        if cache_state == "stale":
+            calculate_daily_attendance(db, employee=employee, work_date=start.date(), now=start+timedelta(hours=9))
+            db.commit()
+        db.add(AttendanceCorrection(company_id=employee.company_id, employee_id=employee.id,
+            work_date=start.date(), corrected_start_at=None, corrected_end_at=None,
+            updated_by_admin_user_id=db.scalar(select(AdminUser).where(AdminUser.company_id == employee.company_id)).id,
+            payable_seconds_delta=0, excluded_intervals=[{
+                "start_at": start.isoformat(), "end_at": (start+timedelta(seconds=excluded_seconds)).isoformat(),
+            }], reason="Approved exclusion; no change to attendance bounds"))
+        db.commit()
+        if cache_state == "fresh":
+            calculate_daily_attendance(db, employee=employee, work_date=start.date(), now=start+timedelta(hours=9))
+            db.commit()
+        result = timesheet_rows(db, employee.company_id, start.date(), start.date(), employee_id=employee.id, refresh_current_attendance=False)
+        assert sum(row["active_seconds"] for row in result) == 5400-excluded_seconds
+    response = client.patch(f'/api/v1/attendance/employee/{data["employee_id"]}/{start.date().isoformat()}/correction',
+        headers=data['admin_headers'],json={'start_time':None,'end_time':None,'payable_minutes_delta':0,
+        'reason':'Approved exclusion with unchanged arrival and departure','excluded_intervals':[{
+            'start_at':start.isoformat(),'end_at':(start+timedelta(seconds=excluded_seconds)).isoformat()}]})
+    assert response.status_code==200,response.text
+    response=client.get(f'/api/v1/timesheets/employee/{data["employee_id"]}',headers=data['admin_headers'],
+        params={'start_date':str(start.date()),'end_date':str(start.date())})
+    assert response.status_code==200,response.text
+    assert sum(row['active_seconds'] for row in response.json()['data']) == 5400-excluded_seconds
+
+
+@pytest.mark.parametrize("zone_name", ["UTC", "Africa/Cairo"])
+def test_overnight_timesheets_keep_device_scope(time_http, zone_name):
+    from zoneinfo import ZoneInfo
+    from app.services.timesheets import timesheet_rows
+    client, data = time_http
+    start = datetime(2026, 11, 27, 23, 30, tzinfo=ZoneInfo(zone_name)).astimezone(UTC)
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        employee.timezone = zone_name
+        second = Device(company_id=employee.company_id, employee_id=employee.id,
+            device_name="Other computer", installation_id=str(uuid4()), operating_system="Test", agent_version="9.9.9", status="active")
+        db.add(second); db.flush()
+        for device_id, at, seconds in [(data["device_id"], start, 3600), (second.id, start+timedelta(hours=2), 1800)]:
+            db.add(WorkSession(company_id=employee.company_id, employee_id=employee.id,
+                device_id=device_id, timezone=zone_name, status="ended", started_at=at,
+                ended_at=at+timedelta(seconds=seconds), active_seconds=seconds, idle_seconds=0))
+        db.commit()
+        local_day = start.astimezone(ZoneInfo(zone_name)).date()
+        scoped = timesheet_rows(db, employee.company_id, local_day, local_day+timedelta(days=1),
+            employee_id=employee.id, device_id=data["device_id"])
+        assert sum(row["active_seconds"] for row in scoped) == 3600
+        whole = timesheet_rows(db, employee.company_id, local_day, local_day+timedelta(days=1), employee_id=employee.id)
+        assert sum(row["active_seconds"] for row in whole) == 5400
+
+
 def _two_computer_day(data):
     from app.services.attendance import calculate_daily_attendance
     start = datetime(2026, 4, 24, 8, tzinfo=UTC)
@@ -229,6 +297,60 @@ def _two_computer_day(data):
         before = {key: getattr(row, key) for key in ["id", "total_payable_seconds", "calculated_at"]}
         db.commit()
     return start, end, before
+
+
+def test_legacy_sync_ownership_only_proves_the_authenticated_employee_device_and_company(time_http):
+    from app.models import Screenshot
+    client, data = time_http
+    start = datetime(2026, 11, 27, 9, tzinfo=UTC)
+    with data["factory"]() as db:
+        current = db.get(Device, data["device_id"])
+        company = Company(name="Other ownership scope", status="active")
+        db.add(company); db.flush()
+        employee = Employee(company_id=company.id, name="Other test", email=f"{uuid4()}@example.com", employee_code="OTHER", timezone="UTC", status="active")
+        db.add(employee); db.flush()
+        other_device = Device(company_id=company.id, employee_id=employee.id, device_name="Other owner", installation_id=str(uuid4()), operating_system="Test", agent_version="9.9.9", status="active")
+        same_employee_device = Device(company_id=current.company_id, employee_id=current.employee_id, device_name="Same employee other computer", installation_id=str(uuid4()), operating_system="Test", agent_version="9.9.9", status="active")
+        db.add_all([other_device, same_employee_device]); db.flush()
+        sessions=[]
+        for device in [current, same_employee_device, other_device]:
+            row=WorkSession(company_id=device.company_id, employee_id=device.employee_id, device_id=device.id, timezone="UTC", started_at=start, ended_at=start+timedelta(minutes=5), status="ended", active_seconds=300, idle_seconds=0)
+            db.add(row); sessions.append(row)
+        captures=[]
+        for device in [current, same_employee_device, other_device]:
+            row=Screenshot(company_id=device.company_id,employee_id=device.employee_id,device_id=device.id,
+                captured_at=start,storage_path=f"test/{uuid4()}.jpg",mime_type="image/jpeg",width=20,height=20,
+                file_size=10,checksum="a"*64,status="initiated")
+            db.add(row); captures.append(row)
+        db.flush()
+        ids=[str(row.id) for row in sessions];shot_ids=[str(row.id) for row in captures];db.commit()
+    response=client.post('/api/v1/agent/sync/ownership',headers=data['device_headers'],json={'session_ids':ids+[str(uuid4())],'screenshot_ids':shot_ids+[str(uuid4())]})
+    assert response.status_code==200,response.text
+    assert response.json()['data']=={'session_ids':[ids[0]],'screenshot_ids':[shot_ids[0]]}
+    assert client.post('/api/v1/agent/sync/ownership',headers=data['device_headers'],json={'session_ids':[str(uuid4()) for _ in range(101)]}).status_code==422
+    assert client.post('/api/v1/agent/sync/ownership',json={'session_ids':ids}).status_code==401
+
+
+def test_sync_storage_health_is_metadata_and_never_work_credit(time_http):
+    client, data = time_http
+    start = datetime.now(UTC)-timedelta(minutes=2)
+    started = _post(client, 'agent/sessions/start', data['device_headers'], {'started_at': start.isoformat()})
+    sid = started['session']['id']
+    health = {'database_ready': True, 'pending_events': 10000, 'pending_screenshots': 20000, 'pending_sessions': 30000, 'retained_records': 40000}
+    _post(client, f'agent/sessions/{sid}/heartbeat', data['device_headers'], {
+        'event_id':str(uuid4()),'timestamp':(start+timedelta(seconds=60)).isoformat(),'status':'active',
+        'active_seconds':60,'idle_seconds':0,'agent_version':'2.0.12','sync_health':health,
+    })
+    with data['factory']() as db:
+        assert db.get(WorkSession, UUID(sid)).active_seconds == 60
+        event=db.scalar(select(ActivityEvent).where(ActivityEvent.session_id==UUID(sid),ActivityEvent.event_type=='heartbeat'))
+        assert event.payload['sync_health']==health
+    invalid = {**health, 'device_token':'never-store-credentials'}
+    response=client.post(f'/api/v1/agent/sessions/{sid}/heartbeat',headers=data['device_headers'],json={
+        'event_id':str(uuid4()),'timestamp':(start+timedelta(seconds=60)).isoformat(),'status':'active',
+        'active_seconds':60,'idle_seconds':0,'agent_version':'2.0.12','sync_health':invalid,
+    })
+    assert response.status_code==422
 
 
 @pytest.mark.parametrize("cache_present", [True, False], ids=["existing-cache", "first-summary"])

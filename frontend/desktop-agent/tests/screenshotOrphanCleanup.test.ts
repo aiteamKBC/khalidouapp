@@ -68,7 +68,7 @@ test("a permanently-rejected first upload leaves no orphan JPEG and no pending r
   };
   screenshotDependencies(c);
   c.initiateScreenshot = async () => {
-    throw Object.assign(new Error("company capture disabled"), { status: 403 });
+    throw Object.assign(new Error("company capture disabled"), { status: 403, code: "SCREENSHOT_CAPTURE_DISABLED" });
   };
 
   await c.captureAndUploadScreenshot();

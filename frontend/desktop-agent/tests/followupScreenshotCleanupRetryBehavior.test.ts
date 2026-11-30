@@ -32,6 +32,7 @@ test("a locked file keeps its row and is retried on the next pass, then succeeds
     },
     purgeTerminalPendingEvents: () => {},
     fs: {
+      existsSync: () => false,
       rmSync: () => {
         deletionAttempts += 1;
         if (locked) {
@@ -67,7 +68,7 @@ test("a terminal row whose file is already gone is retired without error", () =>
     },
     purgeTerminalPendingEvents: () => {},
     // force:true makes rmSync a no-op on a missing file.
-    fs: { rmSync: () => {} },
+    fs: { rmSync: () => {}, existsSync: () => false },
   });
   c.cleanupTerminalScreenshotFiles();
   assert.equal(rows.length, 0);

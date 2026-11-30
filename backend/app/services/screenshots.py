@@ -208,12 +208,11 @@ def initiate_screenshot(
 ) -> dict[str, Any]:
     validate_screenshot_size(payload.file_size)
     validate_screenshot_dimensions(payload.width, payload.height)
-    if payload.power_source != "ac":
-        raise ApiError(
-            "SCREENSHOT_AC_POWER_REQUIRED",
-            "Screenshot capture is allowed only while the device reports AC power.",
-            409,
-        )
+    owner = payload.capture_owner
+    if owner is not None and (owner.company_id, owner.employee_id, owner.device_id) != (device.company_id, device.employee_id, device.id):
+        raise ApiError("SCREENSHOT_OWNER_MISMATCH", "The capture belongs to a different signed-in identity.", 409)
+    # Capture policy is independent of AC/battery state. Keep the reported
+    # source for diagnostics; older captures may legitimately report unknown.
     tracking_settings = db.scalar(
         select(TrackingSettings).where(TrackingSettings.company_id == device.company_id)
     )

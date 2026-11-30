@@ -15,6 +15,8 @@ import {
 } from "./identityStore.js";
 import { isReplayable, isTransientTransportError } from "./httpRetryPolicy.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
+import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
+import { activeSyncOwner, syncContextIsCurrent, syncOwnerKey, type SyncContext, type SyncOwner } from "./syncIdentity.js";
 
 // Connecting to the production host sometimes fails outright: a share of new
 // TCP connections from some networks never reach the server (confirmed by
@@ -464,8 +466,14 @@ function getDeviceInfo(agentVersion: string) {
   };
 }
 
-function getAuthHeaders() {
-  const token = getDeviceToken();
+function getAuthHeaders(context?: SyncContext) {
+  if (context && !syncContextIsCurrent(context)) {
+    throw Object.assign(
+      new Error("The original sync identity is no longer active."),
+      { code: "SYNC_IDENTITY_CHANGED" },
+    );
+  }
+  const token = context?.token ?? getDeviceToken();
   if (!token) {
     throw new Error("Device is not enrolled.");
   }
@@ -873,6 +881,7 @@ export async function sendHeartbeat(options: {
   timestamp?: string;
   inputIntegrity?: InputIntegrityObservation;
   stateSnapshot?: import("./trackingStateSnapshot.js").TrackingStateSnapshot;
+  syncHealth?: SyncStorageEvidence;
 }) {
   const response = await axios.post<
     ApiSuccess<
@@ -897,19 +906,23 @@ export async function sendHeartbeat(options: {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
       input_integrity: options.inputIntegrity ?? null,
       state_snapshot: options.stateSnapshot ?? null,
+      sync_health: options.syncHealth ?? null,
     },
     { headers: getAuthHeaders() },
   );
   return response.data.data;
 }
 
-export async function sendActivityEvent(options: {
-  sessionId: string;
-  eventId: string;
-  eventType: string;
-  eventTimestamp?: string;
-  payload?: Record<string, unknown>;
-}) {
+export async function sendActivityEvent(
+  options: {
+    sessionId: string;
+    eventId: string;
+    eventType: string;
+    eventTimestamp?: string;
+    payload?: Record<string, unknown>;
+  },
+  context?: SyncContext,
+) {
   const response = await axios.post<
     ApiSuccess<SessionPayload & { duplicate: boolean }>
   >(
@@ -917,10 +930,11 @@ export async function sendActivityEvent(options: {
     {
       event_id: options.eventId,
       event_type: options.eventType,
-      event_timestamp: options.eventTimestamp ?? trackingNowDate().toISOString(),
+      event_timestamp:
+        options.eventTimestamp ?? trackingNowDate().toISOString(),
       payload: options.payload ?? {},
     },
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(context) },
   );
   return response.data.data;
 }
@@ -929,17 +943,34 @@ export async function sendQueuedRequest(
   method: string,
   endpoint: string,
   payload: Record<string, unknown>,
+  context?: SyncContext,
 ) {
   const response = await axios.request<ApiSuccess<Record<string, unknown>>>({
     method,
     url: `${getApiBaseUrl()}${endpoint}`,
     data: payload,
-    headers: getAuthHeaders(),
+    headers: getAuthHeaders(context),
   });
   return response.data.data;
 }
 
+export async function resolveSyncOwnership(
+  sessionIds: string[],
+  screenshotIds: string[],
+  context: SyncContext,
+) {
+  const response = await axios.post<
+    ApiSuccess<{ session_ids: string[]; screenshot_ids: string[] }>
+  >(
+    `${getApiBaseUrl()}/agent/sync/ownership`,
+    { session_ids: sessionIds, screenshot_ids: screenshotIds },
+    { headers: getAuthHeaders(context) },
+  );
+  return response.data.data;
+}
+
 export type ScreenshotMetadata = {
+  owner?: SyncOwner;
   screenshotId: string;
   sessionId?: string | null;
   // The local (offline) tracking session this capture belonged to, when it was
@@ -959,13 +990,34 @@ export type ScreenshotMetadata = {
   trackingStatus?: string | null;
 };
 
-export async function initiateScreenshot(metadata: ScreenshotMetadata) {
+export async function initiateScreenshot(
+  metadata: ScreenshotMetadata,
+  context?: SyncContext,
+) {
+  const owner = metadata.owner ?? context?.owner ?? activeSyncOwner();
+  if (
+    metadata.owner &&
+    syncOwnerKey(metadata.owner) !==
+      syncOwnerKey(context?.owner ?? activeSyncOwner())
+  ) {
+    throw Object.assign(
+      new Error("Capture ownership does not match the active sender."),
+      { code: "SYNC_IDENTITY_CHANGED" },
+    );
+  }
   const response = await axios.post<
     ApiSuccess<{ upload_url: string; duplicate: boolean }>
   >(
     `${getApiBaseUrl()}/agent/screenshots/initiate`,
     {
       screenshot_id: metadata.screenshotId,
+      capture_owner: owner
+        ? {
+            company_id: owner.companyId,
+            employee_id: owner.employeeId,
+            device_id: owner.deviceId,
+          }
+        : undefined,
       session_id: metadata.sessionId,
       captured_at: metadata.capturedAt,
       width: metadata.width,
@@ -979,7 +1031,7 @@ export async function initiateScreenshot(metadata: ScreenshotMetadata) {
       power_source: metadata.powerSource ?? "unknown",
       tracking_status: metadata.trackingStatus,
     },
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(context) },
   );
   return response.data.data;
 }
@@ -1011,6 +1063,7 @@ export async function uploadScreenshot(
   screenshotId: string,
   content: Buffer,
   mimeType: "image/jpeg" | "image/webp",
+  context?: SyncContext,
 ) {
   const form = new FormData();
   form.append("file", content, {
@@ -1024,7 +1077,7 @@ export async function uploadScreenshot(
     form,
     {
       headers: {
-        ...getAuthHeaders(),
+        ...getAuthHeaders(context),
         ...form.getHeaders(),
       },
       maxBodyLength: Infinity,
@@ -1034,18 +1087,21 @@ export async function uploadScreenshot(
   return response.data.data;
 }
 
-export async function completeScreenshot(options: {
-  screenshotId: string;
-  checksum: string;
-  fileSize: number;
-}) {
+export async function completeScreenshot(
+  options: {
+    screenshotId: string;
+    checksum: string;
+    fileSize: number;
+  },
+  context?: SyncContext,
+) {
   const response = await axios.post<ApiSuccess<Record<string, unknown>>>(
     `${getApiBaseUrl()}/agent/screenshots/${options.screenshotId}/complete`,
     {
       checksum: options.checksum,
       file_size: options.fileSize,
     },
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(context) },
   );
   return response.data.data;
 }

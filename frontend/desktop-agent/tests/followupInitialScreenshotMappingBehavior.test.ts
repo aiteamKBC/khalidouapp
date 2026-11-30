@@ -21,6 +21,7 @@ const image = {
 function captureContext(overrides: Record<string, unknown> = {}) {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "khaliduo-cap-"));
   const uploads: Array<{ sessionId: string | null | undefined }> = [];
+  const acknowledged: string[] = [];
   let enqueued:
     | { metadata: { sessionId?: string | null; localSessionId?: string | null } }
     | null = null;
@@ -49,6 +50,7 @@ function captureContext(overrides: Record<string, unknown> = {}) {
     },
     uploadScreenshot: async () => {},
     completeScreenshot: async () => {},
+    markPendingScreenshotUploaded: (id: string) => { acknowledged.push(id); },
     showScreenshotCapturedNotification: () => {},
     cleanupTerminalScreenshotFiles: () => {},
     ...overrides,
@@ -62,6 +64,7 @@ function captureContext(overrides: Record<string, unknown> = {}) {
         captureAndUploadScreenshot: () => Promise<void>;
       }).captureAndUploadScreenshot(),
     uploads,
+    acknowledged,
     enqueued: () => enqueued,
     cleanup: () => fs.rmSync(tempDir, { recursive: true, force: true }),
   };
@@ -103,7 +106,8 @@ test("a promoted local-session capture uploads against the resolved server sessi
       "server-A",
       "the image keeps its original session association",
     );
-    assert.equal(cap.enqueued(), null, "a resolved capture uploads directly");
+    assert.ok(cap.enqueued(), "a resolved capture is persisted before its direct upload");
+    assert.equal(cap.acknowledged.length, 1, "only the completed direct upload is acknowledged");
   } finally {
     cap.cleanup();
   }

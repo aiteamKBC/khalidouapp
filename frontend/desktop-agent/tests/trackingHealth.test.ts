@@ -10,6 +10,16 @@ import {
 const NOW = Date.parse("2026-11-27T12:00:00Z");
 const iso = (offset = 0) => new Date(NOW + offset).toISOString();
 
+test("retained records from an earlier identity do not imply the current work stopped or synced", () => {
+  const monitor = new TrackingHealthMonitor();
+  const state = input();
+  state.sync.retainedRecords = 3;
+  const health = monitor.sample(state, NOW, 1000);
+  assert.equal(health.tracking.state, "recording");
+  assert.equal(health.sync.state, "pending");
+  assert.equal(health.sync.label, "Earlier records retained");
+});
+
 function input(overrides: Partial<TrackingHealthInput> = {}): TrackingHealthInput {
   return {
     identityKey: "employee-device:1",

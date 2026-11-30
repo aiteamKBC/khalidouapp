@@ -19,6 +19,7 @@ from app.services.employee_workspace import (
     reconcile_today_summary_with_timeline,
 )
 from app.services.timesheets import timesheet_rows
+from app.services.sync_ownership import owned_sync_references
 from app.core.responses import success_response
 from app.core.config import settings
 from app.core.exceptions import ApiError
@@ -41,6 +42,7 @@ from app.models import (
 )
 from app.schemas.agent import (
     AgentChecklistItemCreate,
+    AgentSyncOwnershipRequest,
     AgentChecklistItemUpdate,
     AgentLeaveRequestCreate,
     AgentMeetingEnd,
@@ -148,6 +150,15 @@ from app.services.attendance import cached_daily_attendance, calculate_daily_att
 from app.services.device_location import refresh_device_location
 
 router = APIRouter(prefix="/agent", tags=["desktop-agent"])
+
+
+@router.post("/sync/ownership")
+def agent_sync_ownership(
+    payload: AgentSyncOwnershipRequest,
+    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    return success_response(owned_sync_references(db, context.device, payload.session_ids, payload.screenshot_ids))
 
 @router.get("/appearance")
 def get_appearance(

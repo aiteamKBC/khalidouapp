@@ -21,6 +21,11 @@ class RefreshDeviceTokenRequest(BaseModel):
     rotate_reason: str | None = Field(default=None, max_length=120)
 
 
+class AgentSyncOwnershipRequest(BaseModel):
+    session_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    screenshot_ids: list[UUID] = Field(default_factory=list, max_length=100)
+
+
 class AgentTimeAdjustmentRequestCreate(BaseModel):
     requested_date: date | None = None
     request_type: str = Field(

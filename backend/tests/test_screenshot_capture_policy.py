@@ -106,14 +106,33 @@ def test_capture_does_not_require_timer_and_off_shift_is_categorized(screenshot_
     assert screenshot.power_source == "ac"
 
 
-def test_battery_capture_is_rejected_by_server(screenshot_context):
+def test_legacy_unknown_power_metadata_does_not_discard_a_valid_capture(screenshot_context):
     db, device = screenshot_context
-    with pytest.raises(ApiError, match="AC power"):
-        initiate_screenshot(
-            db,
-            device,
-            _payload(datetime(2026, 7, 21, 12, 0, tzinfo=UTC), "battery"),
-        )
+    payload = _payload(datetime(2026, 7, 21, 12, tzinfo=UTC), "unknown")
+    assert initiate_screenshot(db, device, payload)["duplicate"] is False
+    assert db.get(Screenshot, payload.screenshot_id).power_source == "unknown"
+
+
+def test_battery_upload_matches_the_desktop_capture_contract(screenshot_context):
+    db, device = screenshot_context
+    payload = _payload(datetime(2026, 7, 21, 12, tzinfo=UTC), "battery")
+    result = initiate_screenshot(db, device, payload)
+    assert result["duplicate"] is False
+    assert db.get(Screenshot, payload.screenshot_id).power_source == "battery"
+
+
+@pytest.mark.parametrize("field", ["company_id", "employee_id", "device_id"])
+def test_capture_owner_cannot_be_replaced_by_another_signed_in_identity(screenshot_context, field):
+    from app.schemas.screenshot import ScreenshotCaptureOwner
+    db, device = screenshot_context
+    values = {"company_id": device.company_id, "employee_id": device.employee_id, "device_id": device.id}
+    values[field] = uuid4()
+    payload = _payload(datetime(2026, 7, 21, 12, tzinfo=UTC), "battery")
+    payload.capture_owner = ScreenshotCaptureOwner(**values)
+    with pytest.raises(ApiError) as failure:
+        initiate_screenshot(db, device, payload)
+    assert failure.value.code == "SCREENSHOT_OWNER_MISMATCH"
+    assert db.get(Screenshot, payload.screenshot_id) is None
 
 
 def test_skip_events_are_idempotent_and_auditable(screenshot_context):

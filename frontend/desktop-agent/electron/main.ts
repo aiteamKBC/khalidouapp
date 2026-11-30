@@ -1,3 +1,7 @@
+import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
+import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
+import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
+import { syncStorageEvidence } from "./services/syncStorageEvidence.js";
 import { trackingNowMs, trackingNowDate, trackingElapsedMs, trackingClockSynchronized } from "./services/trackingClock.js";
 import electronCommon from "electron/common";
 import electronMain from "electron/main";
@@ -83,7 +87,6 @@ import {
   trackingSyncSnapshot,
   createLocalTrackingSession,
   enqueuePendingEvent,
-  enqueuePendingScreenshot,
   getDuePendingEvents,
   getDuePendingScreenshots,
   getLocalTrackingEvents,
@@ -418,6 +421,7 @@ type ForegroundActivity = {
 };
 
 type ForegroundActivitySegment = ForegroundActivity & {
+  owner?: SyncOwner | null;
   sessionId: string;
   startedAt: number;
   lastObservedAt: number;
@@ -1922,6 +1926,7 @@ function removeOwnedScreenshotFile(filePath: string): ScreenshotFileRemoval {
   try {
     // force:true also succeeds when the file is already absent.
     fs.rmSync(resolved, { force: true });
+    if (fs.existsSync(`${resolved}.metadata.json`)) fs.rmSync(`${resolved}.metadata.json`, { force: true });
     return "removed";
   } catch (error) {
     // The owned file is still on disk (e.g. EPERM / in use). Report failure so
@@ -4037,6 +4042,9 @@ async function uploadForegroundActivitySegment(
   segment: ForegroundActivitySegment,
   endedAtMs: number,
 ) {
+  const context = captureSyncContext();
+  const owner =
+    segment.owner === undefined ? (context?.owner ?? null) : segment.owner;
   const effectiveEnd = Math.max(segment.startedAt + 1_000, endedAtMs);
   const durationSeconds = Math.max(
     1,
@@ -4066,17 +4074,28 @@ async function uploadForegroundActivitySegment(
     id: eventId,
     method: "POST",
     endpoint: queueEndpoint,
+    owner,
     payload: queuePayload,
     idempotencyKey: eventId,
   });
+  if (
+    !context ||
+    syncOwnerKey(owner) !== syncOwnerKey(context.owner) ||
+    !syncContextIsCurrent(context)
+  )
+    return;
   try {
-    await sendActivityEvent({
-      sessionId: segment.sessionId,
-      eventId,
-      eventType: "foreground_activity",
-      eventTimestamp,
-      payload,
-    });
+    await sendActivityEvent(
+      {
+        sessionId: segment.sessionId,
+        eventId,
+        eventType: "foreground_activity",
+        eventTimestamp,
+        payload,
+      },
+      context,
+    );
+    if (!syncContextIsCurrent(context)) return;
     markPendingEventUploaded(eventId);
   } catch (error) {
     // Already durably queued above; leave it for ordered retry.
@@ -4142,6 +4161,8 @@ async function foregroundActivityTick() {
   foregroundActivityTickRunning = true;
   try {
     const sessionId = currentSessionId;
+    const generation = enrollmentGeneration;
+    const owner = activeSyncOwner();
     const shouldCapture =
       Boolean(sessionId) &&
       runtimeStatus.enrolled &&
@@ -4153,6 +4174,11 @@ async function foregroundActivityTick() {
     }
 
     const activity = await readForegroundActivity();
+    if (
+      generation !== enrollmentGeneration ||
+      syncOwnerKey(owner) !== syncOwnerKey(activeSyncOwner())
+    )
+      return;
     const observedAt = trackingNowMs();
     if (
       !foregroundActivityTimer ||
@@ -4179,8 +4205,14 @@ async function foregroundActivityTick() {
         FOREGROUND_SEGMENT_MAX_MS
       ) {
         await flushForegroundActivitySegment(observedAt);
+        if (
+          generation !== enrollmentGeneration ||
+          currentSessionId !== sessionId
+        )
+          return;
         foregroundActivitySegment = {
           ...activity,
+          owner,
           sessionId,
           startedAt: observedAt,
           lastObservedAt: observedAt,
@@ -4190,8 +4222,11 @@ async function foregroundActivityTick() {
     }
 
     await flushForegroundActivitySegment(observedAt);
+    if (generation !== enrollmentGeneration || currentSessionId !== sessionId)
+      return;
     foregroundActivitySegment = {
       ...activity,
+      owner,
       sessionId,
       startedAt: observedAt,
       lastObservedAt: observedAt,
@@ -4231,6 +4266,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
     manualPauseActive: unpaidPauseActive, screenLocked, systemSleeping,
   });
   const integrityObservation = inputIntegrityObservation();
+  const syncHealth = syncStorageEvidence(trackingSyncSnapshot(runtimeStatus.deviceId, localTrackingSessionId));
   const payload = {
     event_id: eventId,
     timestamp: trackingNowDate().toISOString(),
@@ -4240,6 +4276,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
     agent_version: runtimeStatus.agentVersion,
     input_integrity: integrityObservation ?? null,
     state_snapshot: stateSnapshot,
+    sync_health: syncHealth,
   };
 
   try {
@@ -4254,6 +4291,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
       agentVersion: runtimeStatus.agentVersion,
       inputIntegrity: integrityObservation,
       stateSnapshot,
+      syncHealth,
     });
     if (
       !sessionSnapshotIsApplicable({
@@ -4681,14 +4719,21 @@ async function captureAndUploadScreenshot() {
   // / power change that lands mid-capture cancels the image instead of
   // uploading work captured after the employee stopped.
   const captureGeneration = screenshotCaptureGeneration;
+  const captureEnrollmentGeneration = enrollmentGeneration;
+  const captureContext = captureSyncContext();
+  if (!captureContext) return;
   // Freeze the capture-time session identity so every display in this capture —
   // and any later queued upload — references the session that was active when
   // the pixels were taken, never whichever session becomes current later. When
   // tracking is local-only (offline), record the local session id so the upload
   // can resolve it to the recovered server session after promotion.
   const captureSessionId = currentSessionId;
-  const captureLocalSessionId = currentSessionId ? null : localTrackingSessionId;
+  const captureLocalSessionId = currentSessionId
+    ? null
+    : localTrackingSessionId;
   const captureRemainsAllowed = () =>
+    enrollmentGeneration === captureEnrollmentGeneration &&
+    syncContextIsCurrent(captureContext) &&
     captureRemainsEligible({
       blockReasonNow: screenshotCaptureBlockReason(),
       generationAtStart: captureGeneration,
@@ -4755,14 +4800,16 @@ async function captureAndUploadScreenshot() {
   let uploadSessionId = captureSessionId;
   let deferForSessionPromotion = false;
   if (!uploadSessionId && captureLocalSessionId) {
-    const resolvedSessionId =
-      getServerSessionIdForLocalSession(captureLocalSessionId);
+    const resolvedSessionId = getServerSessionIdForLocalSession(
+      captureLocalSessionId,
+    );
     if (resolvedSessionId) {
       uploadSessionId = resolvedSessionId;
     } else {
       deferForSessionPromotion = true;
     }
   }
+  const staged: { metadata: ScreenshotMetadata; jpeg: Buffer }[] = [];
   for (const [index, source] of sources.entries()) {
     if (source.thumbnail.isEmpty()) {
       log.warn("Screen source was empty", {
@@ -4789,6 +4836,7 @@ async function captureAndUploadScreenshot() {
     const checksum = createHash("sha256").update(jpeg).digest("hex");
     const size = protectedThumbnail.getSize();
     const metadata: ScreenshotMetadata = {
+      owner: captureContext.owner,
       screenshotId,
       sessionId: uploadSessionId,
       localSessionId: captureLocalSessionId,
@@ -4805,43 +4853,46 @@ async function captureAndUploadScreenshot() {
       trackingStatus: runtimeStatus.trackingStatus,
     };
 
+    stageCapturedScreenshot(
+      getPendingScreenshotDirectory(),
+      metadata,
+      jpeg,
+      captureContext.owner,
+    );
+    staged.push({ metadata, jpeg });
+  }
+  // Persist the entire display batch before starting any network operation.
+  for (const { metadata, jpeg } of staged) {
+    if (!captureRemainsAllowed()) return;
+    const screenshotId = metadata.screenshotId;
     if (deferForSessionPromotion) {
-      // The capture belongs to a local session that is not yet promoted. Persist
-      // it for later; the queued replay resolves the mapping once the session is
-      // promoted and never attaches it to whichever session is current then.
-      const pendingDirectory = getPendingScreenshotDirectory();
-      fs.mkdirSync(pendingDirectory, { recursive: true });
-      const filePath = path.join(pendingDirectory, `${screenshotId}.jpg`);
-      fs.writeFileSync(filePath, jpeg);
-      enqueuePendingScreenshot({ screenshotId, metadata, filePath });
       queued += 1;
-      log.info("Deferred a screenshot for a not-yet-promoted local session", {
-        screenshotId,
-        localSessionId: captureLocalSessionId,
-      });
       continue;
     }
 
     try {
-      await initiateScreenshot(metadata);
-      await uploadScreenshot(screenshotId, jpeg, "image/jpeg");
-      await completeScreenshot({
-        screenshotId,
-        checksum,
-        fileSize: jpeg.length,
-      });
+      await initiateScreenshot(metadata, captureContext);
+      if (!captureRemainsAllowed()) return;
+      await uploadScreenshot(screenshotId, jpeg, "image/jpeg", captureContext);
+      if (!captureRemainsAllowed()) return;
+      await completeScreenshot(
+        {
+          screenshotId,
+          checksum: metadata.checksum,
+          fileSize: jpeg.length,
+        },
+        captureContext,
+      );
+      if (!captureRemainsAllowed()) return;
+      markPendingScreenshotUploaded(screenshotId);
       uploaded += 1;
     } catch (error) {
+      if (!captureRemainsAllowed()) return;
       const responseStatus = apiResponseStatus(error);
       const permanentlyRejected = isPermanentScreenshotSyncFailure({
         responseStatus,
         apiErrorCode: apiErrorCode(error),
       });
-      const pendingDirectory = getPendingScreenshotDirectory();
-      fs.mkdirSync(pendingDirectory, { recursive: true });
-      const filePath = path.join(pendingDirectory, `${screenshotId}.jpg`);
-      fs.writeFileSync(filePath, jpeg);
-      enqueuePendingScreenshot({ screenshotId, metadata, filePath });
       if (permanentlyRejected) {
         // The very first upload was permanently rejected (e.g. company capture
         // disabled). It will never be accepted, so retire the row and remove the
@@ -4849,7 +4900,6 @@ async function captureAndUploadScreenshot() {
         // purge path would ever clean. It is NOT counted as "queued" so the
         // notification does not claim a rejected image is waiting to sync.
         markPendingScreenshotFailed(screenshotId, 0, true);
-        removeOwnedScreenshotFile(filePath);
         rejected += 1;
       } else {
         // A transient/authentication failure keeps the image and metadata for a
@@ -4884,7 +4934,7 @@ async function captureAndUploadScreenshot() {
   }
   // Remove owned files/rows for any capture that was just permanently rejected
   // so a rejected JPEG never lingers on disk with no queue record.
-  if (rejected > 0) {
+  if (uploaded > 0 || rejected > 0) {
     cleanupTerminalScreenshotFiles();
   }
   rebuildTrayMenu();
@@ -4966,10 +5016,20 @@ async function syncClosedLocalSessions() {
 
 async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
   const generation = enrollmentGeneration;
+  const context = captureSyncContext();
+  if (!context) return;
+  const stillCurrent = () =>
+    generation === enrollmentGeneration &&
+    runtimeStatus.enrolled &&
+    syncContextIsCurrent(context);
+  restoreScreenshotOutbox(getPendingScreenshotDirectory());
+  await reconcileLegacySyncOwnership(context, stillCurrent);
+  if (!stillCurrent()) return;
   await syncClosedLocalSessions();
-  if (generation !== enrollmentGeneration || !runtimeStatus.enrolled) return;
+  if (!stillCurrent()) return;
   const failedGroups = new Set<string>();
   for (const event of getDuePendingEvents(25, { force: forcePendingQueues })) {
+    if (!stillCurrent()) return;
     const eventGroup = sessionGroupForEndpoint(event.endpoint);
     if (failedGroups.has(eventGroup)) {
       continue;
@@ -4979,7 +5039,9 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
         event.method,
         event.endpoint,
         JSON.parse(event.payloadJson) as Record<string, unknown>,
+        context,
       )) as { ignored?: boolean } | null;
+      if (!stillCurrent()) return;
       if (response?.ignored === true) {
         // The server accepted the request but ignored it (e.g. an event that
         // reached an already-closed session). Its payload may hold work that was
@@ -4999,6 +5061,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
       runtimeStatus.connectionStatus = "online";
       runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
     } catch (error) {
+      if (!stillCurrent()) return;
       const responseStatus = apiResponseStatus(error);
       if (isAuthPendingEventSyncFailure(responseStatus)) {
         // The device token was rejected (invalid/expired/revoked). Never delete
@@ -5045,18 +5108,20 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
   for (const screenshot of getDuePendingScreenshots(10, {
     force: forcePendingQueues,
   })) {
+    if (!stillCurrent()) return;
     let metadata: ScreenshotMetadata;
     let content: Buffer;
     try {
       metadata = JSON.parse(screenshot.metadataJson) as ScreenshotMetadata;
       content = fs.readFileSync(screenshot.filePath);
     } catch (error) {
-      // The local image or its metadata is missing/unreadable (manual cleanup,
-      // antivirus, disk issue). The upload can never succeed, so drop the row
-      // permanently and remove any leftover file instead of retrying forever
-      // and stalling the head of the queue on every pass.
-      markPendingScreenshotFailed(screenshot.screenshotId, screenshot.attempts, true);
-      log.warn("Dropped unreadable pending screenshot", safeErrorForLog(error));
+      // A disk/antivirus lock may be temporary. Retain the row and its file for
+      // retry or review, and continue to other items instead of erasing evidence.
+      markPendingScreenshotFailed(screenshot.screenshotId, screenshot.attempts);
+      log.warn(
+        "Unreadable pending screenshot retained for retry and review",
+        safeErrorForLog(error),
+      );
       continue;
     }
     if (!metadata.sessionId && metadata.localSessionId) {
@@ -5084,23 +5149,31 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
       metadata = { ...metadata, sessionId: resolvedSessionId };
     }
     try {
-      await initiateScreenshot(metadata);
+      await initiateScreenshot(metadata, context);
+      if (!stillCurrent()) return;
       await uploadScreenshot(
         screenshot.screenshotId,
         content,
         metadata.mimeType,
+        context,
       );
-      await completeScreenshot({
-        screenshotId: screenshot.screenshotId,
-        checksum: metadata.checksum,
-        fileSize: metadata.fileSize,
-      });
+      if (!stillCurrent()) return;
+      await completeScreenshot(
+        {
+          screenshotId: screenshot.screenshotId,
+          checksum: metadata.checksum,
+          fileSize: metadata.fileSize,
+        },
+        context,
+      );
+      if (!stillCurrent()) return;
       // Mark terminal; the trailing cleanup removes the owned file and only then
       // retires the row, so a failed file delete never orphans the JPEG.
       markPendingScreenshotUploaded(screenshot.screenshotId);
       runtimeStatus.connectionStatus = "online";
       runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
     } catch (error) {
+      if (!stillCurrent()) return;
       const responseStatus = apiResponseStatus(error);
       const permanentlyRejected = isPermanentScreenshotSyncFailure({
         responseStatus,
@@ -5727,8 +5800,22 @@ async function resumeTracking() {
     runtimeStatus.trackingPaused &&
     Boolean(runtimeStatus.paidPauseEndsAt);
   if (isPaidPause && currentSessionId) {
+    const requestSessionId = currentSessionId;
+    const requestGeneration = enrollmentGeneration;
     try {
-      const result = await resumePaidPause(currentSessionId);
+      const result = await resumePaidPause(requestSessionId);
+      if (
+        currentSessionId !== requestSessionId ||
+        enrollmentGeneration !== requestGeneration ||
+        !runtimeStatus.enrolled ||
+        isSigningOut ||
+        isQuitting
+      ) {
+        return {
+          success: false,
+          message: "The tracking session changed while resuming.",
+        };
+      }
       syncRuntimeFromSession(result.session);
       applyWorkdayState(result.workday, result.session.active_seconds);
       applyPauseState(result.pause);

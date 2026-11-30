@@ -4,7 +4,14 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
+class ScreenshotCaptureOwner(BaseModel):
+    company_id: UUID
+    employee_id: UUID
+    device_id: UUID
+
+
 class ScreenshotInitiateRequest(BaseModel):
+    capture_owner: ScreenshotCaptureOwner | None = None
     screenshot_id: UUID
     session_id: UUID | None = None
     captured_at: datetime

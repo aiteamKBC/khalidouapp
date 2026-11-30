@@ -1424,6 +1424,7 @@ def build_workday_timelines(
     company_id: UUID,
     requests: list[tuple[UUID, str, date]],
     now: datetime | None = None,
+    device_id: UUID | None = None,
 ) -> dict[tuple[UUID, date], dict]:
     """Batch equivalent of ``build_workday_timeline`` for many employees.
 
@@ -1478,7 +1479,7 @@ def build_workday_timelines(
         leaves_by_employee[employee_id].append((start_date, end_date))
 
     # Sessions overlapping the window for every requested employee (one query).
-    session_rows = db.execute(
+    session_statement = (
         select(WorkSession, Project.name, Task.name)
         .outerjoin(Project, Project.id == WorkSession.project_id)
         .outerjoin(Task, Task.id == WorkSession.task_id)
@@ -1489,7 +1490,10 @@ def build_workday_timelines(
             or_(WorkSession.ended_at.is_(None), WorkSession.ended_at > window_start),
         )
         .order_by(WorkSession.started_at)
-    ).all()
+    )
+    if device_id is not None:
+        session_statement = session_statement.where(WorkSession.device_id == device_id)
+    session_rows = db.execute(session_statement).all()
     sessions_by_employee: dict[UUID, list[WorkSession]] = defaultdict(list)
     session_context: dict[UUID, dict] = {}
     all_sessions: list[WorkSession] = []
