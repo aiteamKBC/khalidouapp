@@ -5,21 +5,43 @@ from io import StringIO
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from sqlalchemy import and_, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
-from app.api.v1.team_auth import accessible_employee_ids_statement, apply_employee_scope
+from app.services.team_scope import accessible_employee_ids_statement
 from app.core.responses import success_response
 from app.database.session import get_db
-from app.models import AdminUser, Employee, Screenshot, TimeAdjustmentRequest, WorkSession
-from app.services.attendance import accountable_idle_totals
-from app.services.employee_archive import current_employee_clause
+from app.models import AdminUser, Screenshot
+from app.services.report_queries import employee_report_rows, report_employee_options
 from app.services.permissions import require_capability
 
 router = APIRouter(prefix="/reports", tags=["reports"])
+
+
+@router.get("/employee-options")
+def employee_options(
+    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+    team_id: UUID | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=100, ge=1, le=100),
+):
+    require_capability(current_admin, "reports.view")
+    rows, total = report_employee_options(
+        db, current_admin=current_admin, team_id=team_id, page=page, page_size=page_size
+    )
+    return success_response(
+        data=rows,
+        meta={
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "total_pages": (total + page_size - 1) // page_size,
+        },
+    )
 
 
 @router.get("/summary")
@@ -30,6 +52,7 @@ def summary(
     employee_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    include_employees: bool = False,
 ):
     require_capability(current_admin, "reports.view")
     employee_scope = accessible_employee_ids_statement(db, current_admin, team_id)
@@ -62,18 +85,19 @@ def summary(
             < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC)
         )
     screenshots = db.scalar(screenshots_query) or 0
-    report_rows = employee_report(
-        current_admin,
+    report_rows = employee_report_rows(
         db,
+        current_admin=current_admin,
         team_id=team_id,
         employee_id=employee_id,
         date_from=date_from,
         date_to=date_to,
-    )["data"]
+    )
     return success_response(
         data={
             "total_tracked_seconds": sum(int(item["total_seconds"]) for item in report_rows),
             "screenshots": int(screenshots or 0),
+            **({"employees": report_rows} if include_employees else {}),
         }
     )
 
@@ -88,94 +112,15 @@ def employee_report(
     date_to: date | None = None,
 ):
     require_capability(current_admin, "reports.view")
-    # Date bounds live in the session join so employees with no in-range work
-    # still appear with zero; the same bounds scope idle and adjustments below,
-    # so every reported number honours the team/employee/date filters (W9).
-    session_join = WorkSession.employee_id == Employee.id
-    if date_from is not None:
-        session_join = and_(
-            session_join,
-            WorkSession.started_at >= datetime.combine(date_from, time.min, tzinfo=UTC),
-        )
-    if date_to is not None:
-        session_join = and_(
-            session_join,
-            WorkSession.started_at
-            < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC),
-        )
-    statement = (
-        select(
-            Employee.id,
-            Employee.name,
-            Employee.email,
-            func.coalesce(func.sum(WorkSession.active_seconds), 0),
-        )
-        .outerjoin(WorkSession, session_join)
-        .where(Employee.company_id == current_admin.company_id)
-        .group_by(Employee.id, Employee.name, Employee.email)
-        .order_by(Employee.name)
-    )
-    if employee_id is not None:
-        statement = statement.where(Employee.id == employee_id)
-    else:
-        statement = statement.where(current_employee_clause())
-    statement = apply_employee_scope(statement, db, current_admin, Employee.id, team_id)
-    rows = db.execute(statement).all()
-    idle_by_employee = accountable_idle_totals(
-        db,
-        company_id=current_admin.company_id,
-        employee_ids={row[0] for row in rows},
-        start_date=date_from,
-        end_date=date_to,
-    )
-    adjustment_statement = (
-        select(
-            TimeAdjustmentRequest.employee_id,
-            func.coalesce(func.sum(TimeAdjustmentRequest.approved_seconds), 0),
-        )
-        .where(
-            TimeAdjustmentRequest.company_id == current_admin.company_id,
-            TimeAdjustmentRequest.status == "approved",
-            TimeAdjustmentRequest.request_type != "delayed_break",
-        )
-        .group_by(TimeAdjustmentRequest.employee_id)
-    )
-    if employee_id is not None:
-        adjustment_statement = adjustment_statement.where(
-            TimeAdjustmentRequest.employee_id == employee_id
-        )
-    if date_from is not None:
-        adjustment_statement = adjustment_statement.where(
-            TimeAdjustmentRequest.requested_date >= date_from
-        )
-    if date_to is not None:
-        adjustment_statement = adjustment_statement.where(
-            TimeAdjustmentRequest.requested_date <= date_to
-        )
-    adjustment_statement = apply_employee_scope(
-        adjustment_statement,
-        db,
-        current_admin,
-        TimeAdjustmentRequest.employee_id,
-        team_id,
-    )
-    adjustments = {row[0]: int(row[1]) for row in db.execute(adjustment_statement).all()}
     return success_response(
-        data=[
-            {
-                "employee_id": str(row[0]),
-                "name": row[1],
-                "email": row[2],
-                "active_seconds": int(row[3]) + adjustments.get(row[0], 0),
-                "idle_seconds": idle_by_employee.get(row[0], 0),
-                "total_seconds": (
-                    int(row[3])
-                    + adjustments.get(row[0], 0)
-                    + idle_by_employee.get(row[0], 0)
-                ),
-            }
-            for row in rows
-        ]
+        data=employee_report_rows(
+            db,
+            current_admin=current_admin,
+            team_id=team_id,
+            employee_id=employee_id,
+            date_from=date_from,
+            date_to=date_to,
+        )
     )
 
 
@@ -223,7 +168,5 @@ def export_csv(
     output = StringIO()
     writer = csv.DictWriter(output, fieldnames=fieldnames)
     writer.writeheader()
-    writer.writerows(
-        {key: _csv_safe(row.get(key)) for key in fieldnames} for row in rows
-    )
+    writer.writerows({key: _csv_safe(row.get(key)) for key in fieldnames} for row in rows)
     return Response(content=output.getvalue(), media_type="text/csv")

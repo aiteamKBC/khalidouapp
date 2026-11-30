@@ -1,5 +1,7 @@
-import { apiFetch, toMinutes, withQuery } from "./client";
-import type { Team } from "@/types";
+import { apiFetch, apiFetchWithMeta, withQuery } from "./client";
+import type { ReportEmployeeRow, ReportSnapshot } from "@/features/reports/model/report";
+export { buildReport } from "@/features/reports/model/report";
+export type { ReportEmployeeRow } from "@/features/reports/model/report";
 
 type BackendReportSummary = {
   total_tracked_seconds: number;
@@ -13,14 +15,6 @@ type BackendEmployeeReportRow = {
   active_seconds: number;
   idle_seconds: number;
   total_seconds: number;
-};
-
-export type ReportEmployeeRow = {
-  employeeId: string;
-  name: string;
-  activeSeconds: number;
-  idleSeconds: number;
-  totalSeconds: number;
 };
 
 export type ReportFilters = {
@@ -50,10 +44,9 @@ function reportQueryParams(filters: ReportFilters) {
 }
 
 export async function fetchReportTotals(filters: ReportFilters, signal?: AbortSignal) {
-  return apiFetch<BackendReportSummary>(
-    withQuery("/reports/summary", reportQueryParams(filters)),
-    { signal },
-  );
+  return apiFetch<BackendReportSummary>(withQuery("/reports/summary", reportQueryParams(filters)), {
+    signal,
+  });
 }
 
 export async function fetchEmployeeReport(
@@ -64,47 +57,46 @@ export async function fetchEmployeeReport(
     withQuery("/reports/employees", reportQueryParams(filters)),
     { signal },
   );
-  return rows.map((row) => ({
+  return rows.map(mapEmployeeReport);
+}
+
+function mapEmployeeReport(row: BackendEmployeeReportRow): ReportEmployeeRow {
+  return {
     employeeId: row.employee_id,
     name: row.name,
     activeSeconds: row.active_seconds,
     idleSeconds: row.idle_seconds,
     totalSeconds: row.total_seconds,
-  }));
+  };
 }
 
-/**
- * Build the report view model from server-filtered data. The summary and the
- * per-employee rows are both filtered by the same team/employee/date query, so
- * the headline cards, charts, and export all agree (W9).
- */
-export function buildReport(
-  summary: BackendReportSummary,
-  teams: Team[],
-  employeeRows: ReportEmployeeRow[],
-) {
-  const hours = (seconds: number) => Math.round(seconds / 3600);
-  const rowsById = new Map(employeeRows.map((row) => [row.employeeId, row]));
+export async function fetchReportSnapshot(
+  filters: ReportFilters,
+  signal?: AbortSignal,
+): Promise<ReportSnapshot> {
+  const result = await apiFetch<BackendReportSummary & { employees: BackendEmployeeReportRow[] }>(
+    withQuery("/reports/summary", { ...reportQueryParams(filters), include_employees: true }),
+    { signal },
+  );
+  if (!Array.isArray(result.employees))
+    throw new Error("Report details are unavailable. Please retry.");
+  return { ...result, employees: result.employees.map(mapEmployeeReport) };
+}
 
-  return {
-    byTeam: teams.map((team) => ({
-      team: team.name,
-      hours: hours(
-        team.employeeIds.reduce(
-          (sum, employeeId) => sum + (rowsById.get(employeeId)?.totalSeconds ?? 0),
-          0,
-        ),
-      ),
-    })),
-    byEmployee: employeeRows.map((row) => ({
-      employee: row.name,
-      hours: hours(row.totalSeconds),
-    })),
-    activeVsIdle: {
-      active: hours(employeeRows.reduce((sum, row) => sum + row.activeSeconds, 0)),
-      idle: hours(employeeRows.reduce((sum, row) => sum + row.idleSeconds, 0)),
-    },
-    totalHours: Math.round(toMinutes(summary.total_tracked_seconds) / 60),
-    screenshots: summary.screenshots,
-  };
+export async function fetchReportEmployeeOptions(filters: ReportFilters, signal?: AbortSignal) {
+  const { team_id } = reportQueryParams(filters);
+  const rows: { id: string; name: string }[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const result = await apiFetchWithMeta<{ id: string; name: string }[]>(
+      withQuery("/reports/employee-options", { team_id, page, page_size: 100 }),
+      { signal },
+    );
+    rows.push(...result.data);
+    const count = Number(result.meta.total_pages ?? 1);
+    totalPages = Number.isFinite(count) && count > 0 ? count : 1;
+    page += 1;
+  } while (page <= totalPages);
+  return rows;
 }

@@ -84,6 +84,15 @@ Aggregate raw seconds across employees before formatting; preserve fractional
 minutes in CSV output. Activity bars use measured category seconds, so an empty
 row cannot acquire an invented full-width untracked gap.
 
+Report row reads live in `report_queries`. The web asks for summary and employee
+rows together via the opt-in combined response, avoiding duplicate historical
+aggregation and partially loaded charts. Other API consumers keep the original
+response shape. Report cards preserve seconds; charts retain fractional hours
+and CSV includes exact tracked seconds. Export controls require export access.
+Employee filter choices use a small paginated report-scoped endpoint, with the
+same authorized employee IDs and only IDs/names, instead of reading the People
+directory or rebuilding time evidence for a dropdown.
+
 The personal full-day ribbon uses existing timeline evidence and is controlled
 by `EMPLOYEE_DAY_RIBBON_ENABLED`, default off. It introduces no camera/video
 capture. Its server bounds and observation timestamp are authoritative.

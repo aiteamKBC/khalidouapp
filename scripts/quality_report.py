@@ -97,6 +97,15 @@ CONTRACTS = [
     ("timesheet-ui-and-export-seconds", "playwright.xml", "timesheet totals add raw seconds before rounding across employees", 1),
     ("timesheet-period-handoff", "playwright.xml", "timesheet date changes hide previous period totals and prevent stale exports", 1),
     ("timesheet-unavailable-is-not-zero", "playwright.xml", "unavailable timesheet totals never masquerade as zero work", 1),
+    ("report-snapshot-scope", "backend.xml", "test_report_snapshot_reuses_the_same_authorized_rows_and_retains_legacy_summary", 3),
+    ("report-snapshot-team-boundary", "backend.xml", "test_report_snapshot_cannot_expand_a_team_owners_authorized_scope", 1),
+    ("report-exact-duration", "playwright.xml", "report duration keeps thirteen minutes instead of rounding to zero hours", 1),
+    ("report-snapshot-failure", "playwright.xml", "failed report snapshots stay unavailable and cannot export an incomplete report", 1),
+    ("report-view-export-separation", "playwright.xml", "report viewing permission does not expose the export action", 1),
+    ("report-chart-and-csv-seconds", "dashboard.xml", "report charts and CSV retain thirteen minutes as original seconds and fractional hours", 1),
+    ("report-filter-without-people-access", "backend.xml", "test_report_employee_options_work_without_people_directory_access", 1),
+    ("report-filter-scope-and-pagination", "backend.xml", "test_report_employee_options_are_paginated_and_cannot_expand_team_scope", 1),
+    ("report-postgresql-subminute-contract", "postgres-http.xml", "test_combined_report_snapshot_preserves_subminute_work_and_legacy_reads_over_http", 1),
 ]
 
 

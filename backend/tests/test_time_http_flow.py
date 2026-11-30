@@ -526,3 +526,30 @@ def test_offline_duplicate_and_return_preserve_bounded_non_working_tail_over_htt
         assert _utc(old.ended_at) == datetime(2026, 11, 26, 10, 0, 1, tzinfo=UTC)
         for event in db.scalars(select(ActivityEvent).where(ActivityEvent.session_id == old.id)):
             assert _utc(old.started_at) <= _utc(event.event_timestamp) <= _utc(old.ended_at)
+
+
+def test_combined_report_snapshot_preserves_subminute_work_and_legacy_reads_over_http(time_http):
+    client, data = time_http
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        for minute in (0, 10):
+            start = datetime(2026, 11, 26, 10, minute, tzinfo=UTC)
+            db.add(WorkSession(company_id=employee.company_id, employee_id=employee.id,
+                device_id=data["device_id"], started_at=start,
+                ended_at=start + timedelta(seconds=30), status="ended",
+                active_seconds=30, idle_seconds=0, timezone="Africa/Cairo"))
+        db.commit()
+    query = f"employee_id={data['employee_id']}&date_from=2026-11-26&date_to=2026-11-26"
+    combined = client.get(f"/api/v1/reports/summary?include_employees=true&{query}", headers=data["admin_headers"])
+    legacy = client.get(f"/api/v1/reports/summary?{query}", headers=data["admin_headers"])
+    rows = client.get(f"/api/v1/reports/employees?{query}", headers=data["admin_headers"])
+    assert combined.status_code == legacy.status_code == rows.status_code == 200
+    result = combined.json()["data"]
+    assert result["total_tracked_seconds"] == 60
+    assert result["employees"] == rows.json()["data"]
+    assert result["employees"][0]["active_seconds"] == 60
+    assert "employees" not in legacy.json()["data"]
+    assert legacy.json()["data"]["total_tracked_seconds"] == 60
+    with data["factory"]() as db:
+        saved = list(db.scalars(select(WorkSession).where(WorkSession.employee_id == data["employee_id"])))
+        assert len(saved) == 2 and all(row.active_seconds == 30 and row.status == "ended" for row in saved)

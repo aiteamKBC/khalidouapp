@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import {
@@ -27,19 +26,18 @@ import {
   SelectValue,
 } from "@/components/admin/select";
 import { StatCard } from "@/components/ui/stat-card";
-import { buildReport, fetchEmployeeReport, fetchReportTotals } from "@/api/reports";
-import { listTeams } from "@/api/teams";
-import { listEmployees } from "@/api/employees";
+import { buildReport } from "@/features/reports/model/report";
+import { useReportPageData } from "@/features/reports/queries/useReportPageData";
 import { useAuth } from "@/lib/auth";
 import { Clock, Camera, Activity, Coffee } from "lucide-react";
-import { downloadCSV } from "@/lib/format";
+import { downloadCSV, formatDurationSeconds } from "@/lib/format";
 
 export const Route = createFileRoute("/_app/reports")({
   component: ReportsPage,
 });
 
 function ReportsPage() {
-  const { scopedTeamIds } = useAuth();
+  const { scopedTeamIds, can } = useAuth();
   const scope = scopedTeamIds();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -55,35 +53,17 @@ function ReportsPage() {
     dateFrom: from || undefined,
     dateTo: to || undefined,
   };
-  const filterKey = { teamId, empId, from, to, scope };
-  const totals = useQuery({
-    queryKey: ["report-totals", filterKey],
-    queryFn: ({ signal }) => fetchReportTotals(reportFilters, signal),
-  });
-  const employeeRows = useQuery({
-    queryKey: ["report-employees", filterKey],
-    queryFn: ({ signal }) => fetchEmployeeReport(reportFilters, signal),
-  });
-  const teams = useQuery({
-    queryKey: ["teams", scope],
-    queryFn: ({ signal }) => listTeams(scope, signal),
-    staleTime: 10 * 60_000,
-    gcTime: 30 * 60_000,
-  });
-  const emps = useQuery({
-    queryKey: ["employees", scope],
-    queryFn: ({ signal }) => listEmployees(scope, signal),
-  });
+  const { snapshot: totals, teams, employees: emps } = useReportPageData(reportFilters);
   const report = useMemo(
     () =>
-      totals.data
+      totals.isSuccess && teams.isSuccess
         ? buildReport(
             totals.data,
-            (teams.data ?? []).filter((team) => teamId === "all" || team.id === teamId),
-            employeeRows.data ?? [],
+            teams.data.filter((team) => teamId === "all" || team.id === teamId),
+            totals.data.employees,
           )
         : undefined,
-    [totals.data, teams.data, employeeRows.data, teamId],
+    [totals.data, totals.isSuccess, teams.data, teams.isSuccess, teamId],
   );
 
   return (
@@ -92,17 +72,20 @@ function ReportsPage() {
         title="Reports"
         description="Aggregated productivity insights."
         actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={() =>
-                report && downloadCSV("report-hours-by-employee.csv", report.byEmployee)
-              }
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Export CSV
-            </Button>
-          </>
+          can("reports.export") ? (
+            <>
+              <Button
+                variant="outline"
+                disabled={!report || totals.isFetching || teams.isFetching}
+                onClick={() =>
+                  report && downloadCSV("report-hours-by-employee.csv", report.byEmployee)
+                }
+              >
+                <Download className="h-4 w-4 mr-2" />
+                Export CSV
+              </Button>
+            </>
+          ) : undefined
         }
       />
 
@@ -110,7 +93,13 @@ function ReportsPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <DateInput value={from} onChange={(e) => setFrom(e.target.value)} placeholder="From" />
           <DateInput value={to} onChange={(e) => setTo(e.target.value)} placeholder="To" />
-          <Select value={teamId} onValueChange={setTeamId}>
+          <Select
+            value={teamId}
+            onValueChange={(value) => {
+              setTeamId(value);
+              setEmpId("all");
+            }}
+          >
             <SelectTrigger>
               <SelectValue placeholder="Team" />
             </SelectTrigger>
@@ -150,24 +139,54 @@ function ReportsPage() {
         </div>
       </Card>
 
+      {(totals.isPending || teams.isPending) && (
+        <Card className="mb-4 p-6 text-sm text-muted-foreground" role="status">
+          Loading selected report…
+        </Card>
+      )}
+      {(totals.isError || teams.isError) && (
+        <Card className="mb-4 flex items-center justify-between gap-4 p-6" role="alert">
+          <p className="text-sm font-semibold">Reports could not be loaded</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (totals.isError) void totals.refetch();
+              if (teams.isError) void teams.refetch();
+            }}
+          >
+            Retry reports
+          </Button>
+        </Card>
+      )}
+      {emps.isError && (
+        <Card className="mb-4 flex items-center justify-between gap-4 p-4">
+          <p className="text-sm text-muted-foreground">
+            Employee filter options could not be loaded.
+          </p>
+          <Button variant="outline" onClick={() => void emps.refetch()}>
+            Retry employee filters
+          </Button>
+        </Card>
+      )}
+
       {report && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
             <StatCard
-              label="Total hours"
-              value={`${report.totalHours}h`}
+              label="Tracked time"
+              value={formatDurationSeconds(report.totalSeconds)}
               icon={Clock}
               tone="info"
             />
             <StatCard
               label="Active"
-              value={`${report.activeVsIdle.active}h`}
+              value={formatDurationSeconds(report.activeSeconds)}
               icon={Activity}
               tone="success"
             />
             <StatCard
               label="Idle"
-              value={`${report.activeVsIdle.idle}h`}
+              value={formatDurationSeconds(report.idleSeconds)}
               icon={Coffee}
               tone="warning"
             />
@@ -185,6 +204,7 @@ function ReportsPage() {
                     <XAxis dataKey="team" stroke="var(--muted-foreground)" fontSize={12} />
                     <YAxis stroke="var(--muted-foreground)" fontSize={12} />
                     <Tooltip
+                      formatter={(value) => `${Number(value).toFixed(2)} h`}
                       contentStyle={{
                         background: "var(--popover)",
                         border: "1px solid var(--border)",
@@ -220,6 +240,7 @@ function ReportsPage() {
                     </Pie>
                     <Legend />
                     <Tooltip
+                      formatter={(value) => `${Number(value).toFixed(2)} h`}
                       contentStyle={{
                         background: "var(--popover)",
                         border: "1px solid var(--border)",
@@ -250,6 +271,7 @@ function ReportsPage() {
                     />
                     <YAxis stroke="var(--muted-foreground)" fontSize={12} />
                     <Tooltip
+                      formatter={(value) => `${Number(value).toFixed(2)} h`}
                       contentStyle={{
                         background: "var(--popover)",
                         border: "1px solid var(--border)",
