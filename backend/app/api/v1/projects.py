@@ -189,9 +189,12 @@ def get_project(
     current_admin: Annotated[AdminUser, Depends(_project_reader)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    return success_response(
-        data=serialize_project(get_project_or_404(db, current_admin, project_id))
-    )
+    project = get_project_or_404(db, current_admin, project_id)
+    data = serialize_project(project)
+    data["team_name"] = db.scalar(select(Team.name).where(
+        Team.id == project.team_id, Team.company_id == current_admin.company_id,
+    ))
+    return success_response(data=data)
 
 
 @router.post("/projects/{project_id}/duplicate", status_code=201)
@@ -391,10 +394,12 @@ def task_metrics(
     db: Annotated[Session, Depends(get_db)],
     team_id: UUID | None = None,
     task_id: UUID | None = None,
+    project_id: UUID | None = None,
     include_system_defaults: bool = True,
 ):
     return success_response(data=build_task_metrics(
         db, current_admin, team_id,
+        project_ids=[project_id] if project_id is not None else None,
         task_ids=[task_id] if task_id is not None else None,
         include_system_defaults=include_system_defaults,
     ))

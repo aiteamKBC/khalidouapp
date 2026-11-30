@@ -230,6 +230,8 @@ def project_summaries(db: Session, admin: AdminUser, project_ids: list[UUID]) ->
                 "project_id": str(project.id),
                 "task_count": len(own),
                 "progress": progress,
+                "progress_task_count": len(progress_tasks),
+                "completed_task_count": sum(task.stage == "completed" for task in own),
                 "member_count": len(members),
                 "members": [
                     {"id": str(employee_id), "name": names.get(employee_id)}

@@ -4,6 +4,8 @@ export type ProjectSummary = {
   projectId: string;
   taskCount: number;
   progress: number;
+  progressTaskCount: number;
+  completedTaskCount: number;
   memberCount: number;
   members: Array<{ id: string; name: string | null }>;
   trackedSeconds: number;
@@ -22,6 +24,8 @@ export async function getProjectSummaries(
       project_id: string;
       task_count: number;
       progress: number;
+      progress_task_count?: number;
+      completed_task_count?: number;
       member_count: number;
       members: ProjectSummary["members"];
       tracked_seconds: number;
@@ -32,6 +36,8 @@ export async function getProjectSummaries(
     projectId: row.project_id,
     taskCount: row.task_count,
     progress: row.progress,
+    progressTaskCount: row.progress_task_count ?? row.task_count,
+    completedTaskCount: row.completed_task_count ?? 0,
     memberCount: row.member_count,
     members: row.members,
     trackedSeconds: row.tracked_seconds,

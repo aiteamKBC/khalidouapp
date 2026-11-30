@@ -102,3 +102,41 @@ def test_task_metric_selection_cannot_expand_team_access(team_client, other_task
     assert response.status_code == (422 if other_task == "not-a-uuid" else 200)
     if response.status_code == 200:
         assert response.json()["data"] == []
+
+
+def test_project_metric_selection_does_not_rebuild_another_projects_history(
+    team_client, monkeypatch
+):
+    client, data = team_client
+    with data["session_factory"]() as db:
+        project = Project(
+            company_id=data["project_a"].company_id,
+            team_id=data["team_a"].id,
+            name="Another visible project",
+            status="active",
+        )
+        db.add(project)
+        db.commit()
+        project_id = project.id
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("The selected project has no task evidence to rebuild")
+
+    monkeypatch.setattr(project_queries, "employee_task_time_totals", forbidden)
+    response = client.get(
+        f"/api/v1/task-metrics?project_id={project_id}", headers=data["owner_headers"]
+    )
+    assert response.status_code == 200
+    assert response.json()["data"] == []
+    outside = client.get(
+        f"/api/v1/task-metrics?project_id={data['project_b'].id}", headers=data["owner_headers"]
+    )
+    assert outside.status_code == 200 and outside.json()["data"] == []
+
+
+def test_project_detail_header_has_its_authorized_team_name_without_a_roster_read(team_client):
+    client, data = team_client
+    response = client.get(f"/api/v1/projects/{data['project_a'].id}", headers=data["owner_headers"])
+    assert response.status_code == 200
+    assert response.json()["data"]["team_name"] == data["team_a"].name
+    assert "members" not in response.json()["data"]

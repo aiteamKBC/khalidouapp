@@ -60,6 +60,12 @@ Task boards consume all pages using stable IDs; failures/cancellation cannot
 publish a successful partial collection. Summaries round only after aggregating
 seconds, preserving work across short tasks.
 
+Project route parents render their detail outlet instead of mounting the board
+for a child URL. Project detail opens its summary first; tasks, employee names,
+member metrics and editable team choices load only when that view needs them.
+View-only project accounts can inspect without People-directory access. Summary
+failures retain an unavailable state and offer retry rather than displaying zero.
+
 The personal full-day ribbon uses existing timeline evidence and is controlled
 by `EMPLOYEE_DAY_RIBBON_ENABLED`, default off. It introduces no camera/video
 capture. Its server bounds and observation timestamp are authoritative.
@@ -86,3 +92,4 @@ References: [React lazy](https://react.dev/reference/react/lazy),
 [FastAPI application structure](https://fastapi.tiangolo.com/tutorial/bigger-applications/),
 [SQLAlchemy relationship loading](https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html).
 [Ruff undefined-name checks](https://docs.astral.sh/ruff/rules/undefined-name/).
+[TanStack nested routes](https://tanstack.com/router/latest/docs/routing/routing-concepts).

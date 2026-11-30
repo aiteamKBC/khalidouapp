@@ -51,6 +51,7 @@ export interface Team {
 export interface Project {
   id: string;
   teamId: string;
+  teamName?: string;
   name: string;
   description?: string;
   status: "active" | "archived";

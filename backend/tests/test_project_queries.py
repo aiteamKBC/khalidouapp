@@ -54,6 +54,8 @@ def test_project_summary_counts_all_tasks_and_preserves_subminute_work(team_clie
     summary = response.json()["data"][0]
     assert summary["task_count"] == 206
     assert summary["progress"] == 98
+    assert summary["progress_task_count"] == 206
+    assert summary["completed_task_count"] == 200
     assert summary["tracked_seconds"] == 60
     assert summary["member_count"] == 2
     assert {member["id"] for member in summary["members"]} == {

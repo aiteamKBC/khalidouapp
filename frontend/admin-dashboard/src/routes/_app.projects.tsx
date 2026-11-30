@@ -1,6 +1,6 @@
 import { AdminPagination } from "@/components/admin/pagination";
 import { useAdminPagination } from "@/components/admin/useAdminPagination";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useEffect,
@@ -130,8 +130,13 @@ import { formatDateTime, formatMinutes } from "@/lib/format";
 export const Route = createFileRoute("/_app/projects")({
   validateSearch: (search: Record<string, unknown>): { taskId?: string } =>
     typeof search.taskId === "string" && search.taskId ? { taskId: search.taskId } : {},
-  component: ProjectsPage,
+  component: ProjectsRoute,
 });
+
+function ProjectsRoute() {
+  const detail = useMatch({ from: "/_app/projects/$projectId", shouldThrow: false });
+  return detail ? <Outlet /> : <ProjectsPage />;
+}
 
 const ReadOnlyTaskDetails = lazy(
   () => import("@/features/projects/components/ReadOnlyTaskDetails"),

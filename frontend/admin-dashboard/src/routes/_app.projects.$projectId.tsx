@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
   Archive,
@@ -13,15 +13,7 @@ import {
   RotateCcw,
   Users,
 } from "lucide-react";
-import {
-  duplicateProject,
-  getProject,
-  listTaskMetrics,
-  listTasks,
-  updateProject,
-} from "@/api/projects";
-import { listEmployees } from "@/api/employees";
-import { listTeams } from "@/api/teams";
+import { duplicateProject, updateProject } from "@/api/projects";
 import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/admin/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
@@ -47,7 +39,11 @@ import {
 } from "@/components/admin/table";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime, formatMinutes } from "@/lib/format";
-import { projectProgressTasks, projectWorkflowProgress } from "@/lib/project-progress";
+import { useAuth } from "@/lib/auth";
+import {
+  useProjectDetailData,
+  type ProjectDetailTab,
+} from "@/features/projects/queries/useProjectDetailData";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/projects/$projectId")({
@@ -58,41 +54,34 @@ function ProjectDetailPage() {
   const { projectId } = Route.useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"overview" | "members" | "tasks" | "activity">("overview");
+  const { can } = useAuth();
+  const canManageWork = can("projects.manage");
+  const canViewPeople = can("people.view");
+  const [tab, setTab] = useState<ProjectDetailTab>("overview");
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [teamId, setTeamId] = useState("");
-  const project = useQuery({
-    queryKey: ["project", projectId],
-    queryFn: ({ signal }) => getProject(projectId, signal),
-  });
-  const tasks = useQuery({
-    queryKey: ["tasks", "project", projectId],
-    queryFn: ({ signal }) => listTasks({ projectId }, signal),
-  });
-  const teams = useQuery({
-    queryKey: ["teams", "project-detail"],
-    queryFn: ({ signal }) => listTeams(undefined, signal),
-    staleTime: 10 * 60_000,
-    gcTime: 30 * 60_000,
-  });
-  const employees = useQuery({
-    queryKey: ["employees", project.data?.teamId],
-    queryFn: ({ signal }) =>
-      listEmployees(project.data?.teamId ? [project.data.teamId] : undefined, signal),
-    enabled: Boolean(project.data?.teamId),
-  });
-  const metrics = useQuery({
-    queryKey: ["task-metrics", project.data?.teamId],
-    queryFn: ({ signal }) => listTaskMetrics(project.data?.teamId, signal),
-    enabled: Boolean(project.data?.teamId),
-  });
+  useEffect(() => {
+    setTab("overview");
+    setEditOpen(false);
+  }, [projectId]);
+  useEffect(() => {
+    if (!canViewPeople && tab === "members") setTab("overview");
+  }, [canViewPeople, tab]);
+  const { project, summary, tasks, teams, employees, metrics } = useProjectDetailData(
+    projectId,
+    tab,
+    editOpen && canManageWork,
+    canViewPeople,
+  );
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["project", projectId] }),
       queryClient.invalidateQueries({ queryKey: ["projects"] }),
       queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+      queryClient.invalidateQueries({ queryKey: ["project-summaries"] }),
+      queryClient.invalidateQueries({ queryKey: ["task-metrics"] }),
     ]);
   };
   const editMutation = useMutation({
@@ -117,25 +106,37 @@ function ProjectDetailPage() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "Duplicate failed"),
   });
   const projectTasks = useMemo(() => tasks.data ?? [], [tasks.data]);
-  const completed = projectTasks.filter((task) => task.stage === "completed").length;
-  const progressTasks = projectProgressTasks(projectTasks);
-  const progress = projectWorkflowProgress(projectTasks);
-  const projectMetrics = (metrics.data ?? []).filter((metric) =>
-    projectTasks.some((task) => task.id === metric.taskId),
+  const progress = summary.data?.progress;
+  const tracked = summary.data ? Math.floor(summary.data.trackedSeconds / 60) : undefined;
+  const lastActivity = summary.data?.lastActiveAt;
+  const memberIds = new Set(
+    projectTasks.flatMap((task) => [task.assigneeEmployeeId, ...task.collaboratorEmployeeIds]),
   );
-  const tracked = projectMetrics.reduce(
-    (sum, metric) => sum + metric.activeMinutes + metric.idleMinutes,
-    0,
-  );
-  const lastActivity = useMemo(
-    () => [...projectTasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.updatedAt,
-    [projectTasks],
-  );
-  const team = (teams.data ?? []).find((item) => item.id === project.data?.teamId);
+  const projectMembers = (employees.data ?? []).filter((employee) => memberIds.has(employee.id));
+  const needsPeople = canViewPeople && (tab === "members" || tab === "tasks");
+  const detailError =
+    tasks.isError || (needsPeople && employees.isError) || (tab === "members" && metrics.isError);
+  const detailPending =
+    tasks.isPending ||
+    (needsPeople && employees.isPending) ||
+    (tab === "members" && metrics.isPending);
+  const retryDetails = () => {
+    void tasks.refetch();
+    if (needsPeople) void employees.refetch();
+    if (tab === "members") void metrics.refetch();
+  };
 
   if (project.isLoading)
     return <p className="p-6 text-sm text-muted-foreground">Loading project...</p>;
-  if (!project.data) return <p className="p-6 text-sm text-destructive">Project not found.</p>;
+  if (!project.data)
+    return (
+      <div role="alert" className="space-y-3 p-6 text-sm">
+        <p>Project could not be loaded.</p>
+        <Button variant="outline" onClick={() => void project.refetch()}>
+          Retry project
+        </Button>
+      </div>
+    );
 
   function openEdit() {
     setName(project.data?.name ?? "");
@@ -156,45 +157,67 @@ function ProjectDetailPage() {
             <div>
               <h1 className="text-2xl font-semibold">{project.data.name}</h1>
               <p className="text-sm text-muted-foreground">
-                {team?.name ?? "Team"} · Created{" "}
+                {project.data.teamName ?? "Team"} · Created{" "}
                 {new Date(project.data.createdAt).toLocaleDateString()}
               </p>
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={openEdit}>
-            <Edit3 className="mr-2 h-4 w-4" /> Edit
-          </Button>
-          <Button
-            variant="outline"
-            loading={duplicateMutation.isPending}
-            disabled={duplicateMutation.isPending}
-            onClick={() => duplicateMutation.mutate()}
-          >
-            <Copy className="mr-2 h-4 w-4" /> Duplicate
-          </Button>
-          {project.data.status === "active" ? (
-            <Button variant="outline" onClick={() => statusMutation.mutate("archived")}>
-              <Archive className="mr-2 h-4 w-4" /> Archive
+        {canManageWork && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={openEdit}>
+              <Edit3 className="mr-2 h-4 w-4" /> Edit
             </Button>
-          ) : (
-            <Button variant="outline" onClick={() => statusMutation.mutate("active")}>
-              <RotateCcw className="mr-2 h-4 w-4" /> Restore
+            <Button
+              variant="outline"
+              loading={duplicateMutation.isPending}
+              disabled={duplicateMutation.isPending}
+              onClick={() => duplicateMutation.mutate()}
+            >
+              <Copy className="mr-2 h-4 w-4" /> Duplicate
             </Button>
-          )}
-        </div>
+            {project.data.status === "active" ? (
+              <Button variant="outline" onClick={() => statusMutation.mutate("archived")}>
+                <Archive className="mr-2 h-4 w-4" /> Archive
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => statusMutation.mutate("active")}>
+                <RotateCcw className="mr-2 h-4 w-4" /> Restore
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <MetricCard icon={BriefcaseBusiness} label="Status">
           <StatusBadge status={project.data.status} />
         </MetricCard>
-        <MetricCard icon={Users} label="Members" value={(employees.data ?? []).length} />
-        <MetricCard icon={ListTodo} label="Tasks" value={projectTasks.length} />
-        <MetricCard icon={CheckCircle2} label="Progress" value={`${progress}%`} />
-        <MetricCard icon={Clock3} label="Tracked" value={formatMinutes(tracked)} />
+        <MetricCard icon={Users} label="Members" value={summary.data?.memberCount ?? "—"} />
+        <MetricCard icon={ListTodo} label="Tasks" value={summary.data?.taskCount ?? "—"} />
+        <MetricCard
+          icon={CheckCircle2}
+          label="Progress"
+          value={progress === undefined ? "—" : `${progress}%`}
+        />
+        <MetricCard
+          icon={Clock3}
+          label="Tracked"
+          value={tracked === undefined ? "—" : formatMinutes(tracked)}
+        />
       </div>
+
+      {summary.isError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-lg border p-3 text-sm"
+        >
+          <span>Project summary could not be loaded.</span>
+          <Button variant="outline" onClick={() => void summary.refetch()}>
+            Retry summary
+          </Button>
+        </div>
+      )}
 
       <div className="flex gap-1 overflow-x-auto border-b">
         {(
@@ -204,16 +227,18 @@ function ProjectDetailPage() {
             ["tasks", "Tasks"],
             ["activity", "Activity"],
           ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => setTab(value)}
-            className={`border-b-2 px-4 py-3 text-sm font-medium ${tab === value ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          >
-            {label}
-          </button>
-        ))}
+        )
+          .filter(([value]) => value !== "members" || canViewPeople)
+          .map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setTab(value)}
+              className={`border-b-2 px-4 py-3 text-sm font-medium ${tab === value ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            >
+              {label}
+            </button>
+          ))}
       </div>
 
       {tab === "overview" && (
@@ -226,18 +251,27 @@ function ProjectDetailPage() {
               <div>
                 <div className="mb-2 flex justify-between text-sm">
                   <span>
-                    Average stage across {progressTasks.length} active task
-                    {progressTasks.length === 1 ? "" : "s"} ({completed} completed)
+                    Average stage across {summary.data?.progressTaskCount ?? "—"} active tasks (
+                    {summary.data?.completedTaskCount ?? "—"} completed)
                   </span>
-                  <strong>{progress}%</strong>
+                  <strong>{progress === undefined ? "—" : `${progress}%`}</strong>
                 </div>
                 <Progress value={progress} />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Summary label="Tracked" value={formatMinutes(tracked)} />
+                <Summary
+                  label="Tracked"
+                  value={tracked === undefined ? "—" : formatMinutes(tracked)}
+                />
                 <Summary
                   label="Last active"
-                  value={lastActivity ? new Date(lastActivity).toLocaleDateString() : "No activity"}
+                  value={
+                    lastActivity
+                      ? new Date(lastActivity).toLocaleDateString()
+                      : summary.data
+                        ? "No activity"
+                        : "—"
+                  }
                 />
               </div>
             </CardContent>
@@ -247,7 +281,7 @@ function ProjectDetailPage() {
               <CardTitle>Project information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
-              <Summary label="Team" value={team?.name ?? "—"} />
+              <Summary label="Team" value={project.data.teamName ?? "—"} />
               <Summary label="Description" value={project.data.description || "No description"} />
               <Summary label="Updated" value={formatDateTime(project.data.updatedAt)} />
             </CardContent>
@@ -255,15 +289,31 @@ function ProjectDetailPage() {
         </div>
       )}
 
-      {tab === "members" && (
+      {tab !== "overview" && detailError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-lg border p-3 text-sm"
+        >
+          <span>Project details could not be loaded.</span>
+          <Button variant="outline" onClick={retryDetails}>
+            Retry project details
+          </Button>
+        </div>
+      )}
+      {tab !== "overview" && !detailError && detailPending && (
+        <p role="status">Loading project details...</p>
+      )}
+      {tab === "members" && canViewPeople && !detailError && !detailPending && (
         <MembersTable
-          employees={employees.data ?? []}
+          employees={projectMembers}
           tasks={projectTasks}
           metrics={metrics.data ?? []}
         />
       )}
-      {tab === "tasks" && <TasksTable tasks={projectTasks} employees={employees.data ?? []} />}
-      {tab === "activity" && (
+      {tab === "tasks" && !detailError && !detailPending && (
+        <TasksTable tasks={projectTasks} employees={employees.data ?? []} />
+      )}
+      {tab === "activity" && !detailError && !detailPending && (
         <Card>
           <CardHeader>
             <CardTitle>Recent activity</CardTitle>
@@ -288,56 +338,58 @@ function ProjectDetailPage() {
         </Card>
       )}
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit project</DialogTitle>
-          </DialogHeader>
-          <form
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              editMutation.mutate();
-            }}
-          >
-            <div className="space-y-1.5">
-              <Label>Name</Label>
-              <Input value={name} onChange={(event) => setName(event.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Description</Label>
-              <Textarea
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Team</Label>
-              <Select value={teamId} onValueChange={setTeamId}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(teams.data ?? []).map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                loading={editMutation.isPending}
-                disabled={!name.trim() || !teamId || editMutation.isPending}
-              >
-                Save project
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {canManageWork && (
+        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit project</DialogTitle>
+            </DialogHeader>
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                editMutation.mutate();
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label>Name</Label>
+                <Input value={name} onChange={(event) => setName(event.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Description</Label>
+                <Textarea
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Team</Label>
+                <Select value={teamId} onValueChange={setTeamId}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(teams.data ?? []).map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  loading={editMutation.isPending}
+                  disabled={!name.trim() || !teamId || editMutation.isPending}
+                >
+                  Save project
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -354,7 +406,7 @@ function MetricCard({
   children?: ReactNode;
 }) {
   return (
-    <Card className="p-4">
+    <Card className="p-4" role="group" aria-label={`${label} summary`}>
       <div className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
         <Icon className="h-4 w-4" />
         {label}
@@ -391,7 +443,7 @@ function MembersTable({
             <TableHead>Project role</TableHead>
             <TableHead>Tasks</TableHead>
             <TableHead>Current task</TableHead>
-            <TableHead>Tracked</TableHead>
+            <TableHead>Assigned-task time</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -451,13 +503,19 @@ function TasksTable({
             return (
               <TableRow key={task.id}>
                 <TableCell>
-                  <Link to="/projects" className="font-medium hover:text-primary">
+                  <Link
+                    to="/projects"
+                    search={{ taskId: task.id }}
+                    className="font-medium hover:text-primary"
+                  >
                     {task.name}
                   </Link>
                 </TableCell>
                 <TableCell>
-                  {employees.find((employee) => employee.id === task.assigneeEmployeeId)?.name ??
-                    "Unassigned"}
+                  {task.assigneeEmployeeId
+                    ? (employees.find((employee) => employee.id === task.assigneeEmployeeId)
+                        ?.name ?? "Assigned employee")
+                    : "Unassigned"}
                 </TableCell>
                 <TableCell>{task.stage.replaceAll("_", " ")}</TableCell>
                 <TableCell>{task.deadline ?? "—"}</TableCell>

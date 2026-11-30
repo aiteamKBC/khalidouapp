@@ -6,6 +6,7 @@ import type { Project, Task } from "@/types";
 type BackendProject = {
   id: string;
   team_id: string;
+  team_name?: string | null;
   name: string;
   description?: string | null;
   status: "active" | "archived" | "deleted";
@@ -103,6 +104,7 @@ function mapProject(project: BackendProject): Project {
   return {
     id: project.id,
     teamId: project.team_id,
+    teamName: project.team_name ?? undefined,
     name: project.name,
     description: project.description ?? "",
     status: project.status === "deleted" ? "archived" : project.status,
@@ -264,12 +266,14 @@ export async function listTaskMetrics(
   teamId?: string,
   signal?: AbortSignal,
   taskId?: string,
+  projectId?: string,
 ): Promise<Array<{ taskId: string; activeMinutes: number; idleMinutes: number }>> {
   const rows = await apiFetch<
     Array<{ task_id: string; active_seconds: number; idle_seconds: number }>
   >(withQuery("/task-metrics", {
     team_id: teamId,
     task_id: taskId,
+    project_id: projectId,
     include_system_defaults: false,
   }), { signal });
   return rows.map((row) => ({

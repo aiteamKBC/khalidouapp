@@ -79,6 +79,11 @@ CONTRACTS = [
     ("selected-task-read-scope", "backend.xml", "test_task_metrics_can_read_one_task_without_rebuilding_another_tasks_history", 1),
     ("selected-task-team-access", "backend.xml", "test_task_metric_selection_cannot_expand_team_access", 2),
     ("selected-task-browser-scope", "playwright.xml", "opening one task reads only its time metrics and employee view reads the full authorized set", 1),
+    ("selected-project-read-scope", "backend.xml", "test_project_metric_selection_does_not_rebuild_another_projects_history", 1),
+    ("project-header-without-roster", "backend.xml", "test_project_detail_header_has_its_authorized_team_name_without_a_roster_read", 1),
+    ("project-detail-visible-data-only", "playwright.xml", "project detail overview reads its summary before task histories or the employee directory", 1),
+    ("project-detail-read-only", "playwright.xml", "project detail grants inspection without People access or editing controls", 1),
+    ("project-detail-retry", "playwright.xml", "project detail retries a failed summary without replacing its facts with zeroes", 1),
 ]
 
 
