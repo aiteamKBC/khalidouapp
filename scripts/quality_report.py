@@ -92,6 +92,11 @@ CONTRACTS = [
     ("employee-period-raw-seconds", "dashboard.xml", "employee periods aggregate raw seconds before displaying rounded daily minutes", 1),
     ("task-time-raw-seconds", "dashboard.xml", "task metrics preserve two thirty-second tasks as exactly one minute", 1),
     ("task-time-ui-consistency", "playwright.xml", "task time adds two thirty-second tasks exactly once in", 3),
+    ("timesheet-exact-seconds", "dashboard.xml", "timesheet totals preserve raw seconds across employees and all time categories", 1),
+    ("timesheet-empty-breakdown", "dashboard.xml", "an empty timesheet has no invented full-width untracked interval", 1),
+    ("timesheet-ui-and-export-seconds", "playwright.xml", "timesheet totals add raw seconds before rounding across employees", 1),
+    ("timesheet-period-handoff", "playwright.xml", "timesheet date changes hide previous period totals and prevent stale exports", 1),
+    ("timesheet-unavailable-is-not-zero", "playwright.xml", "unavailable timesheet totals never masquerade as zero work", 1),
 ]
 
 

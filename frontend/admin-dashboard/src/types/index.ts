@@ -275,6 +275,9 @@ export interface Timesheet {
   totalSeconds?: number;
   activeSeconds?: number;
   idleSeconds?: number;
+  overtimeSeconds?: number;
+  untrackedSeconds?: number;
+  observedSpanSeconds?: number;
   observedSpanMinutes: number;
   untrackedMinutes: number;
   activeMinutes: number;

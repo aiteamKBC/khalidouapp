@@ -51,6 +51,10 @@ function mapTimesheet(row: BackendTimesheet, teamId: string): Timesheet {
     totalSeconds: row.observed_tracked_seconds ?? row.total_tracked_seconds,
     activeSeconds: row.active_seconds,
     idleSeconds: row.observed_idle_seconds ?? row.idle_seconds,
+    overtimeSeconds: row.recorded_overtime_seconds ?? 0,
+    untrackedSeconds: row.untracked_seconds ?? 0,
+    observedSpanSeconds:
+      row.observed_span_seconds ?? row.observed_tracked_seconds ?? row.total_tracked_seconds,
     observedSpanMinutes: toMinutes(
       row.observed_span_seconds ?? row.observed_tracked_seconds ?? row.total_tracked_seconds,
     ),

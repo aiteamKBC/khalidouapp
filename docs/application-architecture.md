@@ -77,6 +77,13 @@ across task, project and team views; round once when formatting their result.
 Time shared by assigned tasks is labelled as task time, distinct from an
 employee's authoritative attendance totals.
 
+Timesheet page reads live in their feature query hook. A date, team or view
+change clears the previous projection until the selected key resolves. Failed
+totals remain unavailable, and exports wait for a successful completed read.
+Aggregate raw seconds across employees before formatting; preserve fractional
+minutes in CSV output. Activity bars use measured category seconds, so an empty
+row cannot acquire an invented full-width untracked gap.
+
 The personal full-day ribbon uses existing timeline evidence and is controlled
 by `EMPLOYEE_DAY_RIBBON_ENABLED`, default off. It introduces no camera/video
 capture. Its server bounds and observation timestamp are authoritative.

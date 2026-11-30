@@ -35,11 +35,21 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/admin/tabs";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { WorkdayTimeline } from "@/components/workday-timeline";
 import { getDailyAttendance } from "@/api/attendance";
-import { listTimesheetEmployeeOptions, listTimesheets } from "@/api/timesheets";
-import { listTeams } from "@/api/teams";
 import { retryTransientRequest } from "@/api/client";
+import { useTimesheetPageData } from "@/features/timesheets/queries/useTimesheetPageData";
+import {
+  summarizeTimesheets,
+  timesheetBreakdown,
+  timesheetDurations,
+} from "@/features/timesheets/model/timesheet-totals";
 import { useAuth } from "@/lib/auth";
-import { downloadCSV, formatClock, formatMinutes, formatRelative } from "@/lib/format";
+import {
+  downloadCSV,
+  formatClock,
+  formatMinutes,
+  formatRelative,
+  formatDurationSeconds,
+} from "@/lib/format";
 import { paginateRows } from "@/lib/timesheet-pagination";
 import type { LucideIcon } from "lucide-react";
 import type { Timesheet } from "@/types";
@@ -60,31 +70,18 @@ function TimesheetsPage() {
   const perPage = 50;
   const isCurrentPeriod = selectedPeriodIncludesToday(view, date);
 
-  const emps = useQuery({
-    queryKey: ["timesheetEmployeeOptions", scope, teamId],
-    queryFn: ({ signal }) => listTimesheetEmployeeOptions(scope, teamId, signal),
-    staleTime: 10 * 60_000,
-    gcTime: 30 * 60_000,
-    placeholderData: (previous) => previous,
-    retry: retryTransientRequest,
+  const {
+    employees: emps,
+    teams,
+    timesheets: ts,
+  } = useTimesheetPageData({
+    scope,
+    teamId,
+    view,
+    date,
+    currentPeriod: isCurrentPeriod,
   });
-  const teams = useQuery({
-    queryKey: ["teams", scope],
-    queryFn: ({ signal }) => listTeams(scope, signal),
-    staleTime: 10 * 60_000,
-    gcTime: 30 * 60_000,
-    retry: retryTransientRequest,
-  });
-
-  const ts = useQuery({
-    queryKey: ["ts", scope, view, date, teamId],
-    queryFn: ({ signal }) => listTimesheets(scope, view, date, teamId, signal),
-    placeholderData: (previous) => previous,
-    staleTime: isCurrentPeriod ? 30_000 : 5 * 60_000,
-    refetchInterval: isCurrentPeriod ? 60_000 : false,
-    refetchIntervalInBackground: false,
-    retry: retryTransientRequest,
-  });
+  const totalsAvailable = ts.isSuccess;
 
   const filtered = useMemo(
     () =>
@@ -105,20 +102,7 @@ function TimesheetsPage() {
     () => new Map((teams.data ?? []).map((team) => [team.id, team.name])),
     [teams.data],
   );
-  const totals = useMemo(
-    () =>
-      filtered.reduce(
-        (sum, row) => ({
-          regular: sum.regular + Math.max(0, row.activeMinutes - row.overtimeMinutes),
-          overtime: sum.overtime + row.overtimeMinutes,
-          untracked: sum.untracked + row.untrackedMinutes,
-          idle: sum.idle + row.idleMinutes,
-          screenshots: sum.screenshots + row.screenshotCount,
-        }),
-        { regular: 0, overtime: 0, untracked: 0, idle: 0, screenshots: 0 },
-      ),
-    [filtered],
-  );
+  const totals = useMemo(() => summarizeTimesheets(filtered), [filtered]);
   const empName = (id: string, fallback?: string) => fallback ?? employeeNameById.get(id) ?? id;
   const teamName = (id: string) => (id ? (teamNameById.get(id) ?? id) : "Unassigned");
 
@@ -130,28 +114,32 @@ function TimesheetsPage() {
         actions={
           <Button
             variant="outline"
+            disabled={!totalsAvailable || ts.isFetching}
             onClick={() =>
               downloadCSV(
                 "timesheets.csv",
-                filtered.map((t) => ({
-                  date: t.date,
-                  employee: empName(t.employeeId, t.employeeName),
-                  team: teamName(t.teamId),
-                  total_minutes: t.totalMinutes,
-                  regular_work_minutes: Math.max(0, t.activeMinutes - t.overtimeMinutes),
-                  overtime_minutes: t.overtimeMinutes,
-                  observed_span_minutes: t.observedSpanMinutes,
-                  untracked_minutes: t.untrackedMinutes,
-                  active_minutes: t.activeMinutes,
-                  recorded_idle_minutes: t.idleMinutes,
-                  shift_idle_minutes: t.accountableIdleMinutes,
-                  manual_adjustment_minutes: t.adjustmentMinutes,
-                  deleted_screenshot_minutes: t.deductedMinutes,
-                  points: t.points,
-                  screenshots: t.screenshotCount,
-                  status: t.status,
-                  leave_type: t.leaveType ?? "",
-                })),
+                filtered.map((t) => {
+                  const duration = timesheetDurations(t);
+                  return {
+                    date: t.date,
+                    employee: empName(t.employeeId, t.employeeName),
+                    team: teamName(t.teamId),
+                    total_minutes: (t.totalSeconds ?? t.totalMinutes * 60) / 60,
+                    regular_work_minutes: duration.regular / 60,
+                    overtime_minutes: duration.overtime / 60,
+                    observed_span_minutes: duration.observedSpan / 60,
+                    untracked_minutes: duration.untracked / 60,
+                    active_minutes: duration.active / 60,
+                    recorded_idle_minutes: duration.idle / 60,
+                    shift_idle_minutes: t.accountableIdleMinutes,
+                    manual_adjustment_minutes: t.adjustmentMinutes,
+                    deleted_screenshot_minutes: t.deductedMinutes,
+                    points: t.points,
+                    screenshots: t.screenshotCount,
+                    status: t.status,
+                    leave_type: t.leaveType ?? "",
+                  };
+                }),
               )
             }
           >
@@ -265,33 +253,41 @@ function TimesheetsPage() {
         <TimesheetMetric
           icon={Clock3}
           label="Regular work"
-          value={formatMinutes(totals.regular)}
+          value={totalsAvailable ? formatDurationSeconds(totals.regular) : "—"}
           tone="green"
         />
         <TimesheetMetric
           icon={TimerReset}
           label="Overtime"
-          value={formatMinutes(totals.overtime)}
+          value={totalsAvailable ? formatDurationSeconds(totals.overtime) : "—"}
           tone="fuchsia"
         />
         <TimesheetMetric
           icon={Coffee}
           label="Recorded idle"
-          value={formatMinutes(totals.idle)}
+          value={totalsAvailable ? formatDurationSeconds(totals.idle) : "—"}
           tone="amber"
         />
         <TimesheetMetric
           icon={AlertTriangle}
           label="Untracked gaps"
-          value={formatMinutes(totals.untracked)}
+          value={totalsAvailable ? formatDurationSeconds(totals.untracked) : "—"}
         />
-        <TimesheetMetric icon={Camera} label="Screenshots" value={totals.screenshots} />
+        <TimesheetMetric
+          icon={Camera}
+          label="Screenshots"
+          value={totalsAvailable ? totals.screenshots : "—"}
+        />
       </div>
 
       <Card className="mb-4 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
           <p className="text-sm font-extrabold">
-            {filtered.length} {filtered.length === 1 ? "record" : "records"}
+            {ts.isPending
+              ? "Loading selected period…"
+              : ts.isError && !ts.data
+                ? "Records unavailable"
+                : `${filtered.length} ${filtered.length === 1 ? "record" : "records"}`}
           </p>
           {ts.isFetching && !ts.isPending && (
             <span className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
@@ -330,17 +326,8 @@ function TimesheetsPage() {
             </div>
           ) : (
             pagination.rows.map((t) => {
-              const regularActiveMinutes = Math.max(0, t.activeMinutes - t.overtimeMinutes);
-              const regularPct = t.observedSpanMinutes
-                ? Math.round((regularActiveMinutes / t.observedSpanMinutes) * 100)
-                : 0;
-              const overtimePct = t.observedSpanMinutes
-                ? Math.round((t.overtimeMinutes / t.observedSpanMinutes) * 100)
-                : 0;
-              const idlePct = t.observedSpanMinutes
-                ? Math.round((t.idleMinutes / t.observedSpanMinutes) * 100)
-                : 0;
-              const untrackedPct = Math.max(0, 100 - regularPct - overtimePct - idlePct);
+              const duration = timesheetDurations(t);
+              const breakdown = timesheetBreakdown(t);
               return (
                 <div
                   key={t.id}
@@ -392,28 +379,28 @@ function TimesheetsPage() {
                         Observed span (work + idle)
                       </span>
                       <span className="font-mono-numeric font-extrabold">
-                        {formatMinutes(t.observedSpanMinutes)}
+                        {formatDurationSeconds(duration.observedSpan)}
                       </span>
                     </div>
                     <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-                      <span
-                        className="bg-success"
-                        style={{ width: `${Math.max(0, regularPct)}%` }}
-                      />
+                      <span className="bg-success" style={{ width: `${breakdown.regular}%` }} />
                       <span
                         className="bg-fuchsia-500 dark:bg-pink-400"
-                        style={{ width: `${Math.max(0, overtimePct)}%` }}
+                        style={{ width: `${breakdown.overtime}%` }}
                       />
-                      <span className="bg-warning" style={{ width: `${Math.max(0, idlePct)}%` }} />
-                      <span className="bg-destructive/35" style={{ width: `${untrackedPct}%` }} />
+                      <span className="bg-warning" style={{ width: `${breakdown.idle}%` }} />
+                      <span
+                        className="bg-destructive/35"
+                        style={{ width: `${breakdown.untracked}%` }}
+                      />
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground sm:grid-cols-6">
-                      <span>Regular {formatMinutes(regularActiveMinutes)}</span>
+                      <span>Regular {formatDurationSeconds(duration.regular)}</span>
                       <span className="font-semibold text-fuchsia-700 dark:text-pink-300">
-                        Overtime {formatMinutes(t.overtimeMinutes)}
+                        Overtime {formatDurationSeconds(duration.overtime)}
                       </span>
-                      <span>Recorded idle {formatMinutes(t.idleMinutes)}</span>
-                      <span>Untracked {formatMinutes(t.untrackedMinutes)}</span>
+                      <span>Recorded idle {formatDurationSeconds(duration.idle)}</span>
+                      <span>Untracked {formatDurationSeconds(duration.untracked)}</span>
                       <span>Shift idle {formatMinutes(t.accountableIdleMinutes)}</span>
                       <span>Manual {formatMinutes(t.adjustmentMinutes)}</span>
                     </div>
