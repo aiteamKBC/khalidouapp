@@ -1,7 +1,27 @@
+import os
 from pathlib import Path
 from uuid import uuid4
 
 from app.core.config import settings
+
+
+def sync_parent_directories(path: Path, root: Path) -> None:
+    """Persist new directory entries on POSIX before acknowledging private media."""
+    if os.name == "nt":
+        return  # Windows has no equivalent directory file descriptor API.
+    directory = path.parent
+    stop = root.parent
+    if root not in path.parents:
+        raise ValueError("Media must remain inside its configured storage root")
+    while True:
+        descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+        if directory == stop:
+            break
+        directory = directory.parent
 
 
 class LocalScreenshotStorage:
@@ -27,11 +47,18 @@ class LocalScreenshotStorage:
         path = self.resolve(relative_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary_path = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+        created = False
         try:
-            temporary_path.write_bytes(content)
+            with temporary_path.open("xb") as handle:
+                created = True
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
             temporary_path.replace(path)
+            sync_parent_directories(path, self.root)
         finally:
-            temporary_path.unlink(missing_ok=True)
+            if created:
+                temporary_path.unlink(missing_ok=True)
         return path
 
     def delete(self, relative_path: str) -> bool:

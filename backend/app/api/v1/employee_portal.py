@@ -13,6 +13,7 @@ from app.services.paid_rest_timeline import mark_paid_rest, paid_rest_seconds
 from app.services.reporting_periods import reporting_month_bounds
 from app.api.deps import get_current_employee
 from app.services.timesheets import timesheet_rows
+from app.services.task_attachments import MAX_TASK_ATTACHMENT_BYTES, stage_task_attachment
 from app.services.employee_workspace import (build_employee_summary, period_summary, reconcile_today_summary_with_timeline, manual_request_status_seconds)
 from app.core.config import settings
 from app.core.exceptions import ApiError
@@ -670,30 +671,12 @@ def upload_own_task_attachment(
     file: UploadFile = File(...),
 ):
     task, project, _team = participant_task(db, current_employee, task_id)
-    content = file.file.read(20 * 1024 * 1024 + 1)
-    if not content:
-        raise ApiError("EMPTY_ATTACHMENT", "The selected file is empty.", 400)
-    if len(content) > 20 * 1024 * 1024:
-        raise ApiError("ATTACHMENT_TOO_LARGE", "Attachments must be 20 MB or smaller.", 413)
-    safe_name = Path(file.filename or "attachment").name[:255]
-    relative_path = Path(str(current_employee.company_id)) / str(task.id) / f"{uuid4()}-{safe_name}"
-    root = settings.screenshot_storage_path.parent / "task-attachments"
-    target = root / relative_path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(content)
-    attachment = TaskAttachment(
-        company_id=current_employee.company_id,
-        task_id=task.id,
-        uploader_employee_id=current_employee.id,
-        file_name=safe_name,
-        content_type=file.content_type,
-        size_bytes=len(content),
-        storage_path=str(relative_path),
+    attachment = stage_task_attachment(
+        db, task, uploader=current_employee, filename=file.filename,
+        content_type=file.content_type, content=file.file.read(MAX_TASK_ATTACHMENT_BYTES + 1),
     )
-    db.add(attachment)
-    db.flush()
     record_task_activity(
-        db, task, "attachment_added", employee=current_employee, details={"file_name": safe_name}
+        db, task, "attachment_added", employee=current_employee, details={"file_name": attachment.file_name}
     )
     notify_project_admins(
         db,
@@ -701,7 +684,7 @@ def upload_own_task_attachment(
         project,
         "task_attachment",
         "Task attachment added",
-        f"{current_employee.name} attached {safe_name} to {task.name}.",
+        f"{current_employee.name} attached {attachment.file_name} to {task.name}.",
         f"attachment:{attachment.id}",
     )
     db.commit()

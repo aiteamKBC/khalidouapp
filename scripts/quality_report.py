@@ -68,6 +68,9 @@ CONTRACTS = [
     ("tracking-settings-capability", "backend.xml", "test_tracking_settings_cannot_bypass_the_settings_view_permission", 2),
     ("project-read-only-browser", "playwright.xml", "a project viewer can inspect a task but has no editing controls or write access", 1),
     ("creation-response-after-commit", "backend.xml", "test_creation_returns_created_only_after_one_persisted_result", 6),
+    ("portable-attachment-names", "backend.xml", "test_long_attachment_names_survive_upload_and_download_on_all_server_platforms", 4),
+    ("attachment-commit-boundary", "backend.xml", "test_attachment_storage_cleans_known_failure_but_preserves_an_accepted_commit_with_a_lost_reply", 2),
+    ("media-durable-acknowledgement", "backend.xml", "test_media_file_sync_failure_cannot_acknowledge_an_upload_or_replace_the_last_accepted_file", 1),
 ]
 
 

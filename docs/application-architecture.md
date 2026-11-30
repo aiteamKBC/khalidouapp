@@ -24,6 +24,18 @@ server, and return small scalar read models. They reuse canonical task-time
 calculations. Administrative employee task previews filter participation before
 their five-item limit. Names still require People access.
 
+Task files share one staging service. Preserve their display names in the
+database and use opaque storage names so long Arabic/Latin filenames work on
+Windows and Linux. Validate the size before writing. Clean up a known failure
+before commit, but retain bytes after an uncertain commit acknowledgement.
+Private media writes synchronize file contents before success; POSIX directory
+entries are synchronized after the atomic screenshot replacement. A failed
+write must not tell the client it can discard its queued source.
+
+Creation status codes belong to HTTP route declarations. Response envelope
+helpers stay independent of transport status, preventing an error response
+after a successful database commit.
+
 ## Web
 
 Routes own navigation and small view state. Feature directories own API

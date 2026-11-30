@@ -109,3 +109,19 @@ def test_local_screenshot_storage_rejects_paths_outside_root(tmp_path, relative_
         storage.save(relative_path, b"not-allowed")
     with pytest.raises(ValueError, match="inside the screenshot storage root"):
         storage.delete(relative_path)
+
+
+def test_media_file_sync_failure_cannot_acknowledge_an_upload_or_replace_the_last_accepted_file(
+    tmp_path, monkeypatch
+):
+    storage = LocalScreenshotStorage(tmp_path)
+    original = storage.save("company/employee/shot.jpg", b"last accepted image")
+
+    def disk_failure(_descriptor):
+        raise OSError("Simulated disk synchronization failure")
+
+    monkeypatch.setattr("app.storage.local.os.fsync", disk_failure)
+    with pytest.raises(OSError, match="synchronization failure"):
+        storage.save("company/employee/shot.jpg", b"not acknowledged")
+    assert original.read_bytes() == b"last accepted image"
+    assert list(original.parent.iterdir()) == [original]

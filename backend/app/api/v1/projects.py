@@ -45,6 +45,7 @@ from app.schemas.admin import (
 )
 from app.services.project_queries import build_task_metrics, project_summaries
 from app.services.permissions import require_capability
+from app.services.task_attachments import MAX_TASK_ATTACHMENT_BYTES, stage_task_attachment
 from app.services.audit import record_audit_log
 from app.services.projects import (
     employee_task_time_totals,
@@ -1094,27 +1095,10 @@ def upload_task_attachment(
     file: UploadFile = File(...),
 ):
     task, _project = get_task_or_404(db, current_admin, task_id)
-    content = file.file.read(20 * 1024 * 1024 + 1)
-    if not content:
-        raise ApiError("EMPTY_ATTACHMENT", "The selected file is empty.", 400)
-    if len(content) > 20 * 1024 * 1024:
-        raise ApiError("ATTACHMENT_TOO_LARGE", "Attachments must be 20 MB or smaller.", 413)
-    safe_name = Path(file.filename or "attachment").name[:255]
-    relative_path = Path(str(current_admin.company_id)) / str(task.id) / f"{uuid4()}-{safe_name}"
-    root = settings.screenshot_storage_path.parent / "task-attachments"
-    target = root / relative_path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(content)
-    attachment = TaskAttachment(
-        company_id=current_admin.company_id,
-        task_id=task.id,
-        uploader_admin_user_id=current_admin.id,
-        file_name=safe_name,
-        content_type=file.content_type,
-        size_bytes=len(content),
-        storage_path=str(relative_path),
+    attachment = stage_task_attachment(
+        db, task, uploader=current_admin, filename=file.filename,
+        content_type=file.content_type, content=file.file.read(MAX_TASK_ATTACHMENT_BYTES + 1),
     )
-    db.add(attachment)
     db.commit()
     db.refresh(attachment)
     return success_response(data={"id": str(attachment.id)})

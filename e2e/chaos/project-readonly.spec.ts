@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { adminLogin, request, seed } from "../fixtures/api.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
 import { API_URL } from "../lib/env.ts";
+import { readFile } from "node:fs/promises";
 
 test("a project viewer can inspect a task but has no editing controls or write access", async ({ page }) => {
   const superAdmin = await adminLogin("super");
@@ -30,7 +31,10 @@ test("a project viewer can inspect a task but has no editing controls or write a
     await expect(page.getByText(`${project.name} · View only`, { exact: true })).toBeVisible();
     const downloaded = page.waitForEvent("download");
     await page.getByRole("button", { name: "viewer-proof.txt", exact: true }).click();
-    expect((await downloaded).suggestedFilename()).toBe("viewer-proof.txt");
+    const saved = await downloaded;
+    expect(saved.suggestedFilename()).toBe("viewer-proof.txt");
+    expect(await saved.failure()).toBeNull();
+    expect(await readFile((await saved.path())!, "utf8")).toBe("Isolated read-only attachment proof");
     await expect(page.getByLabel("Task name", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "New project", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Assign work", exact: true })).toHaveCount(0);
