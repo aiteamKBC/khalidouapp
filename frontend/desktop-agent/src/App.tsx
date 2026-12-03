@@ -797,13 +797,38 @@ function App() {
 
   const manualApprovedTodaySeconds =
     status.timeSummary?.today.manual_approved_seconds ?? 0;
+  const displayNowMs = trackingNowMs();
+  const workdayTimezone = status.todayTimeline?.timezone || status.requestPolicy?.timezone || "UTC";
+  const summaryIsCurrent = status.todayTimeline?.date ===
+    localDateAt(new Date(displayNowMs).toISOString(), workdayTimezone);
+  const authoritativePaidRestSeconds = summaryIsCurrent
+    ? status.timeSummary?.today.paid_rest_seconds
+    : undefined;
+  const runningBreakEndsAtMs = Date.parse(status.scheduledBreak?.endsAt ?? "");
+  const savedBreakEndsAtMs = status.savedBreakCover
+    ? Date.parse(status.savedBreakCover.endsAt)
+    : null;
+  const timelinePaidRestSeconds = paidBreakSecondsToday(
+    status.todayTimeline?.intervals ?? [], displayNowMs, null,
+  );
+  const paidRestTodaySeconds = paidBreakSecondsToday(
+    status.todayTimeline?.intervals ?? [],
+    displayNowMs,
+    Number.isFinite(runningBreakEndsAtMs) ? runningBreakEndsAtMs : null,
+    savedBreakEndsAtMs !== null && Number.isFinite(savedBreakEndsAtMs)
+      ? savedBreakEndsAtMs : null,
+    authoritativePaidRestSeconds,
+  );
   const maximumElapsedSeconds = elapsedWorkdayLimit({
-    nowMs: trackingNowMs(),
+    nowMs: displayNowMs,
     date: status.todayTimeline?.date ?? null,
-    timezone: status.todayTimeline?.timezone || status.requestPolicy?.timezone || "UTC",
+    timezone: workdayTimezone,
     sessionStartedAt: status.sessionStartedAt,
     intervals: status.todayTimeline?.intervals ?? [],
     approvedManualSeconds: manualApprovedTodaySeconds,
+    approvedPaidRestSeconds: manualApprovedTodaySeconds > 0
+      ? Math.max(0, (authoritativePaidRestSeconds ?? 0) - timelinePaidRestSeconds)
+      : 0,
   });
   const trackedTodaySeconds = Math.min(maximumElapsedSeconds ?? Infinity, Math.max(
     status.timeSummary?.today.active_seconds ?? 0,
@@ -855,6 +880,12 @@ function App() {
         counted: true,
       },
       {
+        label: "Paid rest",
+        seconds: paidRestTodaySeconds,
+        className: "approved",
+        counted: true,
+      },
+      {
         label: "Manual pending",
         seconds: period?.manual_pending_seconds ?? 0,
         className: "pending",
@@ -880,6 +911,7 @@ function App() {
     status.todayTimeline?.idle_seconds,
     status.timeSummary,
     normalSeconds,
+    paidRestTodaySeconds,
   ]);
 
   const idleRequestOptions = useMemo<IdleRequestOption[]>(() => {
@@ -941,9 +973,9 @@ function App() {
     return Math.max(0, shiftEnd - leavingTime);
   }, [earlyLeaveTime, status.requestPolicy?.shift_end]);
 
-  const countedTodaySeconds = timeBreakdown.segments
+  const countedTodaySeconds = Math.min(maximumElapsedSeconds ?? Infinity, timeBreakdown.segments
     .filter((segment) => segment.counted)
-    .reduce((total, segment) => total + segment.seconds, 0);
+    .reduce((total, segment) => total + segment.seconds, 0));
   const targetProgress = Math.max(
     0,
     Math.min(
@@ -977,9 +1009,6 @@ function App() {
   // Away while saved break minutes pay for it: also not shown as idle.
   const onSavedBreak =
     isTracking && isIdleState && !isPaused && Boolean(status.savedBreakCover);
-  const savedBreakEndsAtMs = status.savedBreakCover
-    ? Date.parse(status.savedBreakCover.endsAt)
-    : null;
   const timerTone = isPaused
     ? "paused"
     : isTracking && isExtraTime
@@ -1014,9 +1043,6 @@ function App() {
               ? "Daily hours"
               : "Paid shift"
         : "No timer running";
-  const runningBreakEndsAtMs = status.scheduledBreak
-    ? Date.parse(status.scheduledBreak.endsAt)
-    : null;
   // The main timer shows the idle counter only for automatic idle outside
   // any break; the tracker card's idle face follows the same flag.
   const timerShowsIdle =
@@ -1031,14 +1057,7 @@ function App() {
     currentIdleSeconds: status.currentIdleSeconds,
     extraSeconds,
     trackedTodaySeconds,
-    paidBreakSeconds: paidBreakSecondsToday(
-      status.todayTimeline?.intervals ?? [],
-      trackingNowMs(),
-      Number.isFinite(runningBreakEndsAtMs) ? runningBreakEndsAtMs : null,
-      savedBreakEndsAtMs !== null && Number.isFinite(savedBreakEndsAtMs)
-        ? savedBreakEndsAtMs
-        : null,
-    ),
+    paidBreakSeconds: paidRestTodaySeconds,
   });
 
   async function refreshStatusAfterEnrollment() {
@@ -2600,7 +2619,7 @@ function HomeView({
                   ? "Idle time (outside breaks)"
                   : isExtraTime
                     ? "Overtime recorded today"
-                    : "Worked today"
+                    : "Paid today"
               }
               clock={formatDuration(displayedTimerSeconds)}
               targetProgress={targetProgress}
@@ -2612,7 +2631,7 @@ function HomeView({
                   ? `Idle for ${formatDuration(displayedTimerSeconds)} after the idle threshold`
                   : isExtraTime
                     ? `Recorded overtime ${formatDuration(displayedTimerSeconds)}`
-                    : `Worked today ${formatDuration(trackedTodaySeconds)}; ${formatDuration(countedTodaySeconds)} counts toward the ${formatDuration(status.dailyTargetSeconds)} target`
+                    : `Paid today ${formatDuration(displayedTimerSeconds)}; ${formatDuration(countedTodaySeconds)} counts toward the ${formatDuration(status.dailyTargetSeconds)} target`
               }
               projectTaskLabel={`${
                 selectedProject?.name ??

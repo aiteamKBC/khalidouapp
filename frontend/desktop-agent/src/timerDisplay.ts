@@ -31,6 +31,8 @@ export function elapsedWorkdayLimit(options: {
   sessionStartedAt: string | null;
   intervals: Array<{ started_at: string }>;
   approvedManualSeconds: number;
+  // Approved rest missing from the recorded span after a manual recovery.
+  approvedPaidRestSeconds?: number;
 }): number | undefined {
   if (!options.date || !Number.isFinite(options.nowMs)) return undefined;
   let formatter: Intl.DateTimeFormat;
@@ -50,7 +52,8 @@ export function elapsedWorkdayLimit(options: {
     .filter(ms => Number.isFinite(ms) && ms <= options.nowMs && dateKey(ms) === options.date);
   if (!starts.length) return undefined;
   return Math.max(0, Math.floor((options.nowMs - Math.min(...starts)) / 1000)) +
-    Math.max(0, options.approvedManualSeconds);
+    Math.max(0, options.approvedManualSeconds) +
+    Math.max(0, options.approvedPaidRestSeconds ?? 0);
 }
 
 type BreakTimelineInterval = {
@@ -73,13 +76,16 @@ export function paidBreakSecondsToday(
   nowMs: number,
   runningBreakEndsAtMs: number | null,
   savedBreakEndsAtMs: number | null = null,
+  authoritativePaidRestSeconds?: number,
 ) {
   let total = 0;
+  let snapshotTotal = 0;
   for (const interval of intervals) {
     const paidBreak = interval.type === "break" && interval.break_paid === true;
     const savedBreak = interval.type === "idle" && interval.saved_break_cover === true;
     if (!paidBreak && !savedBreak) continue;
     let seconds = Math.max(0, interval.duration_seconds);
+    snapshotTotal += seconds;
     const startedAtMs = Date.parse(interval.started_at);
     const liveUntilMs = paidBreak ? runningBreakEndsAtMs : savedBreakEndsAtMs;
     if (interval.is_current && liveUntilMs !== null && Number.isFinite(startedAtMs)) {
@@ -89,6 +95,12 @@ export function paidBreakSecondsToday(
       seconds = Math.max(seconds, liveSeconds);
     }
     total += seconds;
+  }
+  // The attendance projection also knows about approved rest outside recorded
+  // sessions. Replace the snapshot total; add only growth since that snapshot.
+  // An explicit zero stays zero rather than falling back to older intervals.
+  if (authoritativePaidRestSeconds !== undefined && Number.isFinite(authoritativePaidRestSeconds)) {
+    return Math.max(0, authoritativePaidRestSeconds) + Math.max(0, total - snapshotTotal);
   }
   return total;
 }
