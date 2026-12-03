@@ -183,7 +183,7 @@ test("06 · 'I was working' opens Requests on that idle period and files an expl
     expect(idleRequest.reason).toContain("Whiteboard session");
     const reviewRow = web.page.getByRole("row").filter({ hasText: idleRequest.reason });
     await expect(reviewRow).toBeVisible({ timeout: 25_000 });
-    await expect(reviewRow).toContainText("Pending");
+    await expect(reviewRow.getByRole("cell").nth(6)).toHaveText("pending");
     await web.watch.assertClean();
   } finally {
     await web.close();
