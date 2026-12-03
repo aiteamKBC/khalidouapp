@@ -148,3 +148,47 @@ test("idle paid from saved break minutes counts like a paid break", () => {
     600 + 480,
   );
 });
+
+test("approved morning recovery retains paid lunch absent from the recorded timeline", () => {
+  const nowMs = Date.parse("2026-12-03T15:21:33Z");
+  const intervals = [
+    { type: "idle", started_at: "2026-12-03T14:01:49Z", duration_seconds: 289, is_current: false, saved_break_cover: true },
+    { type: "idle", started_at: "2026-12-03T14:40:33Z", duration_seconds: 102, is_current: false, saved_break_cover: true },
+  ];
+  // 10:00-15:07:44 recovery: 4:37:44 work and 30 minutes paid lunch.
+  // Recorded afternoon work is 2:07:18; saved rest paid for 6:31 away.
+  const paidRest = paidBreakSecondsToday(intervals, nowMs, null, null, 2191);
+  assert.equal(paidRest, 36 * 60 + 31);
+  const limit = elapsedWorkdayLimit({
+    nowMs, date: "2026-12-03", timezone: "Africa/Cairo",
+    sessionStartedAt: "2026-12-03T13:07:44Z", intervals,
+    approvedManualSeconds: 16664,
+    approvedPaidRestSeconds: 1800,
+  });
+  assert.equal(limit, 7 * 3600 + 21 * 60 + 33);
+  assert.equal(mainTimerSeconds({
+    isAutomaticIdle: false, isExtraTime: false, currentIdleSeconds: 0,
+    extraSeconds: 0, trackedTodaySeconds: 16664 + 7638,
+    paidBreakSeconds: paidRest, maximumElapsedSeconds: limit,
+  }), 7 * 3600 + 21 * 60 + 33);
+});
+
+test("authoritative paid rest replaces timeline totals, including an explicit zero", () => {
+  const intervals = [
+    { type: "break", started_at: "2026-12-03T10:30:00Z", duration_seconds: 1800, is_current: false, break_paid: true },
+  ];
+  const nowMs = Date.parse("2026-12-03T15:00:00Z");
+  assert.equal(paidBreakSecondsToday(intervals, nowMs, null, null, 1800), 1800);
+  assert.equal(paidBreakSecondsToday(intervals, nowMs, null, null, 0), 0);
+  assert.equal(paidBreakSecondsToday(intervals, nowMs, null), 1800);
+});
+
+test("authoritative paid rest grows only by the new seconds of the current paid row", () => {
+  const intervals = [
+    { type: "idle", started_at: "2026-12-03T14:00:00Z", duration_seconds: 60, is_current: true, saved_break_cover: true },
+  ];
+  const nowMs = Date.parse("2026-12-03T14:03:00Z");
+  const coverEnd = Date.parse("2026-12-03T14:05:00Z");
+  // Server total already includes the first minute of this row.
+  assert.equal(paidBreakSecondsToday(intervals, nowMs, null, coverEnd, 1860), 1980);
+});

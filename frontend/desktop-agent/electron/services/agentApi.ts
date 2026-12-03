@@ -317,6 +317,8 @@ export type AgentPeriodSummary = {
   idle_seconds: number;
   eligible_idle_seconds?: number;
   tracked_seconds: number;
+  paid_break_seconds?: number;
+  paid_rest_seconds?: number;
   adjustment_seconds: number;
   manual_approved_seconds: number;
   manual_pending_seconds: number;
