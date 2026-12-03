@@ -54,6 +54,7 @@ import {
   totalRequestableIdleMinutes,
 } from "./idleRequests";
 import { OperationTimeoutError, withOperationTimeout } from "./promiseTimeout";
+import { requestManualSync } from "./manualSync";
 import { STATUS_CONFIRMATION_TIMEOUT_MS, unconfirmedTrackingHealth } from "./trackingHealthPresentation";
 import { toValidDate } from "./safeDate";
 import { ShiftRescheduleCard } from "./ShiftRescheduleCard";
@@ -1036,12 +1037,17 @@ function App() {
     setIsSyncing(true);
     setSyncError(null);
     try {
-      const nextStatus = await withOperationTimeout((async () => {
-        await window.khaliduo!.syncNow();
-        return window.khaliduo!.getAgentStatus();
-      })(), TRACKING_CONTROL_TIMEOUT_MS);
+      const result = await requestManualSync({
+        sync: () => window.khaliduo!.syncNow(),
+        status: () => window.khaliduo!.getAgentStatus(),
+        timeoutMs: TRACKING_CONTROL_TIMEOUT_MS,
+      });
+      const nextStatus = result.status;
       setStatus((current) => current.enrolled && current.deviceId === deviceId && nextStatus.deviceId === deviceId
         ? nextStatus : current);
+      if (result.continuing && nextStatus.deviceId === deviceId) {
+        pushToast("Sync is continuing in the background. Progress is shown above.");
+      }
     } catch {
       setSyncError("Sync could not finish. Automatic retries continue; check your connection and try again.");
     } finally {
