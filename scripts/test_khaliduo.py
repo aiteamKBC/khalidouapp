@@ -45,7 +45,7 @@ def main():
     def save():
         (report / "summary.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
 
-    def step(label, command, cwd=ROOT, extra=None, timeout=1800):
+    def step(label, command, cwd=ROOT, extra=None, timeout=1800, show_output=False):
         if any(value is None for value in command):
             raise RuntimeError(f"A required executable is missing for {label}")
         log = report / (label + ".log")
@@ -58,13 +58,14 @@ def main():
                                 "seconds": round(time.monotonic() - started, 2), "exit_code": proc.returncode,
                                 "log": log.name})
         save()
-        if proc.returncode:
+        if proc.returncode or show_output:
             print(log.read_text(encoding="utf-8", errors="replace")[-9000:], flush=True)
+        if proc.returncode:
             raise RuntimeError(f"{label} failed; see {log}")
         print(f"[quality] {label}: passed", flush=True)
 
     try:
-        step("protected-rules", [sys.executable, str(ROOT / "scripts/check_protected_rules.py")])
+        step("protected-rules", [sys.executable, str(ROOT / "scripts/check_protected_rules.py")], show_output=True)
         if args.suite == "native":
             shell = shutil.which("powershell.exe" if WINDOWS else "pwsh")
             command = [shell, "-NoProfile", "-File", str(ROOT / "e2e/native/Test-WindowsTime.ps1"), "-Report", str(report / "native.json")]

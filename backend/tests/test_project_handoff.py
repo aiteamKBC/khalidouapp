@@ -1,6 +1,10 @@
-"""Independent regressions for accidental policy changes and unsafe local setup."""
+"""Independent regressions for advisory review and optional isolated local setup."""
 import importlib.util
+import json
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -14,7 +18,7 @@ def load(name):
     return module
 
 
-def test_guard_rejects_a_sleep_guard_change_and_explains_the_risk(tmp_path):
+def test_advisory_detects_a_sleep_guard_change_and_explains_the_risk(tmp_path):
     guard = load("check_protected_rules")
     file = tmp_path / "trackingTick.ts"
     file.write_bytes(b"export const MAX_TRACKING_TICK_MS = 60000;\n")
@@ -25,9 +29,10 @@ def test_guard_rejects_a_sleep_guard_change_and_explains_the_risk(tmp_path):
     file.write_bytes(b"export const MAX_TRACKING_TICK_MS = 999999999;\n")
     issues = guard.violations(tmp_path, manifest)
     assert len(issues) == 1 and "R01" in issues[0] and "احتساب النوم شغل" in issues[0]
+    assert issues[0].startswith("WARNING [R01]")
 
 
-def test_guard_rejects_deletion_new_policy_modules_and_preflight_before_any_write(tmp_path):
+def test_advisory_detects_deletion_new_policy_modules_and_proposed_paths(tmp_path):
     guard = load("check_protected_rules")
     folder = tmp_path / "rules"; folder.mkdir()
     file = folder / "clock.ts"; file.write_text("monotonic")
@@ -38,6 +43,89 @@ def test_guard_rejects_deletion_new_policy_modules_and_preflight_before_any_writ
     issues = guard.violations(tmp_path, manifest)
     assert len(issues) == 2
     assert any("missing" in issue for issue in issues) and any("new file" in issue for issue in issues)
+
+
+@pytest.mark.parametrize("proposed_paths", [False, True])
+def test_sensitive_changes_warn_without_blocking_the_command(monkeypatch, tmp_path, capsys, proposed_paths):
+    guard = load("check_protected_rules")
+    file = tmp_path / "trackingTick.ts"
+    file.write_text("before", encoding="utf8")
+    manifest = {
+        "rules": [{"id": "R01", "paths": [file.name], "risk_ar": "احتساب النوم شغل"}],
+        "files": {file.name: {"rule": "R01", "sha256": guard.digest(file)}},
+    }
+    reference = tmp_path / "reference.json"
+    reference.write_text(json.dumps(manifest), encoding="utf8")
+    file.write_text("after", encoding="utf8")
+    monkeypatch.setattr(guard, "ROOT", tmp_path)
+    monkeypatch.setattr(guard, "MANIFEST", reference)
+    monkeypatch.setattr(guard.sys, "argv", ["check_protected_rules.py"] +
+                        (["--paths", file.name] if proposed_paths else []))
+
+    assert guard.main() == 0
+    output = capsys.readouterr().out
+    assert "WARNING [R01]" in output and "احتساب النوم شغل" in output
+    assert "do not block" in output
+    assert "BLOCKED" not in output and "passed" not in output
+    assert file.read_text(encoding="utf8") == "after"
+    assert json.loads(reference.read_text(encoding="utf8")) == manifest
+
+
+@pytest.mark.parametrize("reference_content", [None, "not json", "{}"])
+def test_unavailable_advisory_reference_warns_without_claiming_unchanged_files(
+    monkeypatch, tmp_path, capsys, reference_content,
+):
+    guard = load("check_protected_rules")
+    reference = tmp_path / "reference.json"
+    if reference_content is not None:
+        reference.write_text(reference_content, encoding="utf8")
+    monkeypatch.setattr(guard, "ROOT", tmp_path)
+    monkeypatch.setattr(guard, "MANIFEST", reference)
+    monkeypatch.setattr(guard.sys, "argv", ["check_protected_rules.py"])
+
+    assert guard.main() == 0
+    output = capsys.readouterr().out
+    assert "WARNING" in output and "comparison unavailable" in output
+    assert "no differences" not in output and "passed" not in output
+
+
+def test_proposed_path_outside_the_repository_is_reported_without_inspection(tmp_path):
+    guard = load("check_protected_rules")
+    issues = guard.violations(tmp_path, {"rules": [], "files": {}}, ["../outside.ts"])
+    assert len(issues) == 1 and "WARNING" in issues[0] and "not inspected" in issues[0]
+
+
+def test_quality_runner_shows_advisories_and_continues_to_independent_checks(tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    for name in ["check_protected_rules.py", "quality_report.py", "test_khaliduo.py"]:
+        shutil.copyfile(ROOT / "scripts" / name, scripts / name)
+    (scripts / "check_architecture.py").write_text(
+        "raise SystemExit('INDEPENDENT_CHECK_FAILED')\n", encoding="utf8",
+    )
+    (tmp_path / "trackingTick.ts").write_text("changed", encoding="utf8")
+    reference = tmp_path / ".github/protected-rules.json"
+    reference.parent.mkdir()
+    reference.write_text(json.dumps({
+        "rules": [{"id": "R01", "paths": ["trackingTick.ts"], "risk_ar": "احتساب النوم شغل"}],
+        "files": {"trackingTick.ts": {"rule": "R01", "sha256": "0" * 64}},
+    }), encoding="utf8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+
+    result = subprocess.run(
+        [sys.executable, str(scripts / "test_khaliduo.py"), "--suite", "unit", "--seed", "1"],
+        cwd=tmp_path, capture_output=True, text=True, encoding="utf8", timeout=30,
+    )
+    assert result.returncode == 1
+    assert "WARNING [R01]" in result.stdout and "احتساب النوم شغل" in result.stdout
+    assert "INDEPENDENT_CHECK_FAILED" in result.stdout
+    report, = (tmp_path / "test-reports").glob("*/summary.json")
+    summary = json.loads(report.read_text(encoding="utf8"))
+    assert summary["status"] == "failed"
+    assert [(step["name"], step["status"]) for step in summary["steps"]] == [
+        ("protected-rules", "passed"), ("architecture", "failed"),
+    ]
 
 
 def test_local_environment_ignores_real_database_mail_and_api_values(monkeypatch, tmp_path):

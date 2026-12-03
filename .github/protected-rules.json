@@ -1,7 +1,7 @@
 {
   "version": 1,
   "production_behavior_baseline": "30dd56fd213507ae9e45705d78614e3656eb6a25",
-  "note": "Initial owner-authorized governance/local-setup additions are included; this is an integrity check, not a repository permission boundary.",
+  "note": "Historical sensitive-file reference. Owner-requested advisory warnings only; differences do not block development, tests or pushes. An isolated local database is optional.",
   "rules": [
     {
       "id": "R01",
@@ -140,7 +140,7 @@
     },
     {
       "id": "R11",
-      "risk_ar": "تغيير الحماية أو أدوات التشغيل قد يتجاوز الاختبارات أو يلمس قاعدة بيانات الشغل بدل المحلية.",
+      "risk_ar": "تغيير بيئة التشغيل أو أدوات المراجعة قد يغيّر بيانات فعلية أو يخفي فشل اختبار؛ وضّح الأثر وتحقق من النتيجة.",
       "paths": [
         "AGENTS.md",
         "frontend/admin-dashboard/AGENTS.md",

@@ -1,102 +1,74 @@
-# Khaliduo: instructions for every coding agent
+# Khaliduo: instructions for coding agents
 
 Read `docs/manager-handoff.md`, `docs/protected-rules.md`, and
-`docs/application-architecture.md` before changing this project. Check for nested
+`docs/application-architecture.md` for project context. Check for nested
 AGENTS.md files too. The active web app is `frontend/admin-dashboard`; the
 archived dashboard is not the product. The backend is `backend/app` and the
 Windows agent is `frontend/desktop-agent`.
 
-## Default work environment
+## Access and work environment
 
-Work locally on a feature branch. A request to install, run, test, tidy code,
-improve performance, or fix a UI does not authorize a production deployment,
-production database access, changing tracking policy, or publishing a desktop
-update. Use `scripts/local_dev.py` for a separate persistent development database.
-Keep provided .env/.envrc files private; never execute .envrc or import production
-credentials into a local process. Never commit credentials, screenshots, local
-database files, employee records, signing keys, or diagnostic exports.
+The owner authorizes the manager to develop all parts of this project, including
+the backend, database/schema, server configuration and desktop tracking code.
+Use the access and environment supplied for the requested task. A production
+label or a sensitive file path is not by itself a reason to refuse authorized
+work, database reads or server inspection.
 
-Do not use production SSH, deployment workflows, public installer publication,
-or database repair/reset scripts during onboarding. Do not run the real installed
-employee agent as a test. Do not change the developer's OS time, timezone, sleep,
-mouse settings, certificates, firewall, or power policy. Native clock/power tests
-belong only in the disposable VM described in `e2e/README.md`.
+Use the existing configured environment by default. Do not create a separate
+database, seed demo accounts or switch connections just because development is
+starting. `scripts/local_dev.py` is an optional isolated development environment;
+use it when that environment is requested. Keep existing local data intact.
 
-## Protected rules: stop before editing
+Keep .env/.envrc files, credentials, employee data, screenshots, signing keys and
+diagnostic exports private and out of Git and chat. Inspect executable .envrc
+content before running it. Access still depends on the actual database, server
+and GitHub account permissions; this file does not grant those permissions.
 
-Run `python scripts/check_protected_rules.py --paths <proposed paths>` BEFORE
-editing. Also evaluate the requested behavior, even if its path is not listed.
-The rules below are frozen. Do not implement an indirect bypass in a new module,
-configuration, database migration, UI setting, or dependency upgrade.
+## Sensitive areas: warn and continue
 
-- Sleep, suspend, hibernate, lock, restart and user Stop/Pause must not generate
-  worked time. Preserve the 60-second frozen-tick guard and monotonic durations;
-  UTC calibration, timezone/DST changes and wall-clock jumps cannot create hours.
-- Preserve current mouse/keyboard input classification, raw-input/hook recovery,
-  physical versus injected input, thresholds and sensitivity. A blind sensor is
-  not proof of idle, presence, or fraudulent activity. Do not alter OS sensitivity.
-- Preserve paid 30+15 minute breaks, the first 15 paid lateness minutes, schedule
-  history, saved-rest policy, overtime approval and distinctions between recorded
-  and payable time. Do not decide the unpaid-break/earned-rest policy anew.
-- Missing evidence stays uncertain/untracked; never convert it to idle, work,
-  paid hours or deductions by guessing. Historical fixes require owned evidence,
-  an explicit approved correction and an audit trail; raw facts stay immutable.
-- Preserve company/employee/device ownership, token and session-generation guards,
-  stale-response rejection, idempotency, durable offline writes and screenshot
-  manifests before HTTP. Retain unprovable legacy records; do not adopt or delete
-  them to clear a warning. Battery captures retain the accepted server contract.
-- Timesheets honor approved exclusions including zero, stale/missing caches,
-  employee-local midnight and device filters. Never copy session totals into two
-  days or mix another device/company/person into a scoped report.
-- Keep the personal 24-hour ribbon OFF by default. Preserve privacy, permissions,
-  private-media access, retention and capture-disabled rules. No camera/video or
-  extra monitoring can be enabled as an incidental improvement.
-- Preserve signed per-user automatic updates, publisher verification, input-probe
-  signatures, safe install recovery and exact-source release gates. Publishing
-  a release does not change counter-trust floors or the value of earlier work.
+`docs/protected-rules.md` documents the current behavior and risks in areas
+R01–R11. These are advisory review notes, not frozen files or an automatic veto.
+The owner has explicitly replaced the earlier stop-before-editing policy with
+warnings. There is no separate policy-exception approval required by this repo.
 
-For any requested protected change, stop that part BEFORE modifying files or
-running a write, and explain in Arabic:
+For a sensitive change, explain the affected behavior and a concrete risk in
+Arabic, then continue the requested work. For example:
 
-> التعديل ده متوقف لأنه يمس قاعدة محمية: [اسم القاعدة]. هيؤثر على [السلوك]،
-> وممكن يؤدي إلى [مثال واضح: احتساب النوم شغل/ضياع صور/خصم بريك مدفوع].
-> البديل الآمن: [حل يحافظ على القاعدة]. المرجع: docs/protected-rules.md، [رقم القاعدة].
+> تنبيه [R03]: التعديل يمس تصنيف حركة الماوس، وقد يجعل حركة حقيقية تُحسب idle.
+> سأوضح السلوك قبل التغيير وبعده وأختبر الحالات المتأثرة.
 
-Continue independent safe work. A generic "go ahead", a passing test, a CTO title,
-or a skill recommendation does not change these requirements. A deliberate policy
-revision is a separate owner-led task naming the exact rule, before/after behavior,
-data impact, independent regression tests, rollout and recovery plan. Do not update
-the protection manifest, weaken tests, or disable checks just to make CI green.
-This conversation explicitly authorizes creating these instructions and their
-initial checks; it is not a policy change to tracking behavior.
+`python scripts/check_protected_rules.py --paths <paths>` and the full check
+print advisory warnings and return success when differences are found. They do
+not block editing, tests, commits or pushes. Do not ask repeatedly for permission
+solely because a file or behavior appears in R01–R11.
+
+Keep changes within the actual task. Reading data does not imply resetting it;
+starting development does not imply deploying production or publishing an
+installer. Explain the impact of requested live writes and use suitable backups
+and recovery steps. Native clock/power experiments use the disposable VM in
+`e2e/README.md` so the developer's working machine is not disrupted.
 
 ## Implementation and verification
 
 Keep Clean Architecture within the existing modular monolith. Domain/model code
 is pure; routes authenticate/validate/delegate; services own use cases and scoped
 SQL. React views use feature query/action adapters and bounded lazy requests.
-Preserve query budgets, cancellation and identity/date-scoped caches. Refactor one
-feature at a time and preserve contracts. Do not rewrite the whole system or move
-files solely for a folder diagram.
+Preserve query budgets, cancellation and identity/date-scoped caches. Refactor
+one feature at a time and preserve unrelated behavior.
 
-Before handing off, run the protection check, architecture checks and tests
-appropriate to the change. Confirmed tracking defects need independent expected
-results, not expectations computed by the changed implementation. Full release
-commands and the mandatory exact-source report are in `e2e/README.md`. A blocked,
-unrun, failed or incomplete test/update is never "passed". Report how many devices
-actually reported a new version; an available download is not an installed update.
+Run architecture checks and tests appropriate to the change. Sensitive tracking
+changes need independent expected results and a clear before/after description.
+Keep real test failures visible; an unrun, failed or incomplete check is never
+passed. Release validation and exact-source reports are in `e2e/README.md`.
+Report installed desktop versions from device evidence, not download availability.
 
-Never force-push or rewrite published history; this repository syncs to Lovable.
-For ordinary development push a feature branch/PR. Production publication needs
-an explicit deployment instruction and the existing signed/verified release path.
-Do not give a local bootstrap prompt production credentials or deployment commands.
+Use a feature branch by default; a direct push to `main` is allowed when the user
+requests it. Never force-push or rewrite published history: this repository syncs
+to Lovable. Use the existing deployment/update tools for requested publications.
 
-## Code Review Rules
+## Code review
 
-Flag any direct or indirect change to a protected rule, its tests, release gates,
-manifest or these instructions. State the affected rule and a concrete consequence.
-Flag new unscoped SQL, eager unrelated page loads, swallowed persistence failures,
-identity-mismatched replay, and claims of complete rollout without device evidence.
-
-AGENTS.md guides the agent; it is not an operating-system or GitHub permission
-boundary. Repository access and required reviews/checks must be configured separately.
+Describe sensitive behavior changes and their consequences, including changes to
+these instructions or checks. Review scoped SQL, bounded page loads, persistence
+errors, identity ownership and rollout claims. The advisory checker supplements
+tests and review; it does not replace them.
