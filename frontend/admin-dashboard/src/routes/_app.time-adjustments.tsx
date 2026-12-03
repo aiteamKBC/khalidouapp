@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, X } from "lucide-react";
+import { Check, CheckCheck, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Card } from "@/components/admin/card";
@@ -36,7 +36,6 @@ import { listEmployees } from "@/api/employees";
 import { listTeams } from "@/api/teams";
 import {
   bulkReviewTimeAdjustmentRequests,
-  listTimeAdjustmentRequests,
   reviewTimeAdjustmentRequest,
 } from "@/api/timeAdjustments";
 import { useAuth } from "@/lib/auth";
@@ -44,6 +43,7 @@ import { permissions } from "@/lib/permissions";
 import { formatDate, formatDateTime, formatMinutes } from "@/lib/format";
 import { toast } from "sonner";
 import type { TimeAdjustmentStatus } from "@/types";
+import { useTimeAdjustmentRequests } from "@/features/time-adjustments/queries/useTimeAdjustmentRequests";
 
 export const Route = createFileRoute("/_app/time-adjustments")({
   component: TimeAdjustmentsPage,
@@ -84,19 +84,11 @@ function TimeAdjustmentsPage() {
     queryKey: ["employees", scope],
     queryFn: ({ signal }) => listEmployees(scope, signal),
   });
-  const requests = useQuery({
-    queryKey: ["time-adjustments", scope, teamId, employeeId, status],
-    queryFn: ({ signal }) =>
-      listTimeAdjustmentRequests(
-        {
-          scopedTeamIds: scope,
-          teamId,
-          employeeId,
-          status,
-          requestGroup: "time",
-        },
-        signal,
-      ),
+  const requests = useTimeAdjustmentRequests({
+    scopedTeamIds: scope,
+    teamId,
+    employeeId,
+    status,
   });
 
   const reviewMutation = useMutation({
@@ -202,7 +194,27 @@ function TimeAdjustmentsPage() {
       <PageHeader
         title="Time Requests"
         description="Review requests to add missing tracked time or approve explained idle time."
+        actions={
+          <Button
+            variant="outline"
+            aria-label="Refresh requests"
+            loading={requests.isFetching}
+            onClick={() => void requests.refetch()}
+          >
+            <RefreshCw className="h-4 w-4" />
+            Refresh requests
+          </Button>
+        }
       />
+
+      {requests.isError ? (
+        <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">
+          <p>Could not load time requests. Use Refresh requests to try again.</p>
+          {requests.data !== undefined ? (
+            <p className="mt-1 text-muted-foreground">Showing the last loaded requests; new submissions may be missing.</p>
+          ) : null}
+        </div>
+      ) : null}
 
       <Card className="p-4 mb-4">
         <div className="grid gap-3 sm:grid-cols-3">
@@ -350,6 +362,19 @@ function TimeAdjustmentsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
+            {requests.isPending ? (
+              <TableRow>
+                <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
+                  Loading time requests…
+                </TableCell>
+              </TableRow>
+            ) : requests.isSuccess && requests.data.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
+                  No time requests match these filters.
+                </TableCell>
+              </TableRow>
+            ) : null}
             {(requests.data ?? []).map((request) => {
               const reviewingStatus = reviewingRequests[request.id];
               return (
