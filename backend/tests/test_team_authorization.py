@@ -1375,7 +1375,10 @@ def test_schedule_override_rejects_overlapping_breaks(team_client):
 
 def test_team_day_override_applies_to_members_and_employee_override_wins(team_client):
     client, data = team_client
-    day = local_today("UTC") + timedelta(days=1)
+    # The fixture works Mondays. Tomorrow may be a weekly off day, which
+    # correctly has no scheduled start and cannot exercise shift precedence.
+    today = local_today("UTC")
+    day = today + timedelta(days=7 - today.weekday())
     team_override = client.post(
         "/api/v1/payroll/schedule-overrides",
         json={

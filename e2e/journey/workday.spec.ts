@@ -143,7 +143,7 @@ test("05 · idle past the threshold → 'Are you still working?' → Continue wo
   await expect(window.locator(".swal2-popup")).toHaveCount(0);
 });
 
-test("06 · 'I was working' opens Requests on that idle period and files an explanation", async () => {
+test("06 · 'I was working' opens Requests on that idle period and files an explanation", async ({ browser }) => {
   test.setTimeout(5 * 60_000);
   const { window } = desktop;
   await desktop.goIdle(65);
@@ -166,16 +166,28 @@ test("06 · 'I was working' opens Requests on that idle period and files an expl
   await expect(period).not.toHaveValue("", { timeout: 15_000 });
   await expect(window.locator(".k-error")).toHaveCount(0);
 
-  await dialog.locator("#idle-request-reason").fill("Whiteboard session with the design team, away from my desk.");
-  await dialog.getByRole("button", { name: "Submit to HR" }).click();
+  // Open HR's queue before submitting from Electron. This exercises the real
+  // upload and ensures an already-open review page discovers the new request.
+  const web = await webPage(browser, "hr", "/time-adjustments");
+  try {
+    await expect(web.page.getByRole("heading", { name: "Time Requests", exact: true })).toBeVisible();
+    await dialog.locator("#idle-request-reason").fill("Whiteboard session with the design team, away from my desk.");
+    await dialog.getByRole("button", { name: "Submit to HR" }).click();
 
-  const request = await poll(
-    "idle_time request on the server",
-    () => hr.get<any>(`/time-adjustment-requests?employee_id=${dina().id}`),
-    (rows) => listOf(rows).some((r) => r.request_type === "idle_time" && r.status === "pending"),
-  );
-  const idleRequest = listOf(request).find((r) => r.request_type === "idle_time");
-  expect(idleRequest.reason).toContain("Whiteboard session");
+    const request = await poll(
+      "idle_time request on the server",
+      () => hr.get<any>(`/time-adjustment-requests?employee_id=${dina().id}`),
+      (rows) => listOf(rows).some((r) => r.request_type === "idle_time" && r.status === "pending"),
+    );
+    const idleRequest = listOf(request).find((r) => r.request_type === "idle_time");
+    expect(idleRequest.reason).toContain("Whiteboard session");
+    const reviewRow = web.page.getByRole("row").filter({ hasText: idleRequest.reason });
+    await expect(reviewRow).toBeVisible({ timeout: 25_000 });
+    await expect(reviewRow).toContainText("Pending");
+    await web.watch.assertClean();
+  } finally {
+    await web.close();
+  }
 });
 
 async function attendanceToday() {
