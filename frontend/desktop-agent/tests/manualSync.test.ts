@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { requestManualSync } from "../src/manualSync.ts";
+import { manualSyncFailureRecovered, requestManualSync } from "../src/manualSync.ts";
 import { OperationTimeoutError } from "../src/promiseTimeout.ts";
 
 test("a long upload returns live progress without cancelling the pending sync", async () => {
@@ -54,4 +54,37 @@ test("a late sync rejection after the UI deadline remains handled", async () => 
   await requestManualSync({ sync: () => upload, status: async () => ({}), timeoutMs: 10 });
   fail(new Error("Later upload failure"));
   await new Promise<void>((resolve) => setImmediate(resolve));
+});
+
+const failure = {
+  deviceId: "device-A", lastServerContactAt: "2026-12-03T13:00:00Z", message: "Sync failed",
+};
+const recovered = {
+  enrolled: true, deviceId: "device-A", responsive: true,
+  syncState: "synced", lastServerContactAt: "2026-12-03T13:01:00Z",
+};
+
+test("a newer confirmed empty queue clears an earlier manual sync failure", () => {
+  assert.equal(manualSyncFailureRecovered(failure, recovered), true);
+});
+
+test("a cached synced badge cannot erase a later manual sync failure", () => {
+  assert.equal(manualSyncFailureRecovered(failure, {
+    ...recovered, lastServerContactAt: failure.lastServerContactAt,
+  }), false);
+});
+
+test("an unresolved backlog or unresponsive runtime keeps the failure visible", () => {
+  assert.equal(manualSyncFailureRecovered(failure, { ...recovered, syncState: "delayed" }), false);
+  assert.equal(manualSyncFailureRecovered(failure, { ...recovered, responsive: false }), false);
+});
+
+test("an error from a previous identity does not appear on the next account", () => {
+  assert.equal(manualSyncFailureRecovered(failure, { ...recovered, deviceId: "device-B" }), true);
+  assert.equal(manualSyncFailureRecovered(failure, { ...recovered, enrolled: false }), true);
+});
+
+test("recovery requires an actual server timestamp, including on first connection", () => {
+  assert.equal(manualSyncFailureRecovered(failure, { ...recovered, lastServerContactAt: null }), false);
+  assert.equal(manualSyncFailureRecovered({ ...failure, lastServerContactAt: null }, recovered), true);
 });
