@@ -54,6 +54,7 @@ import {
   totalRequestableIdleMinutes,
 } from "./idleRequests";
 import { OperationTimeoutError, withOperationTimeout } from "./promiseTimeout";
+import { manualSyncFailureRecovered, requestManualSync, type ManualSyncFailure } from "./manualSync";
 import { STATUS_CONFIRMATION_TIMEOUT_MS, unconfirmedTrackingHealth } from "./trackingHealthPresentation";
 import { toValidDate } from "./safeDate";
 import { ShiftRescheduleCard } from "./ShiftRescheduleCard";
@@ -596,7 +597,17 @@ function App() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<ManualSyncFailure | null>(null);
+  useEffect(() => {
+    if (syncError && manualSyncFailureRecovered(syncError, {
+      enrolled: status.enrolled,
+      deviceId: status.deviceId,
+      responsive: !runtimeUnresponsive,
+      syncState: status.trackingHealth?.sync.state,
+      lastServerContactAt: status.lastSuccessfulSyncAt,
+    })) setSyncError(null);
+  }, [syncError, status.enrolled, status.deviceId, status.trackingHealth?.sync.state,
+    status.lastSuccessfulSyncAt, runtimeUnresponsive]);
   const [recentScreenshots, setRecentScreenshots] = useState<
     RecentScreenshot[] | null
   >(null);
@@ -1036,14 +1047,23 @@ function App() {
     setIsSyncing(true);
     setSyncError(null);
     try {
-      const nextStatus = await withOperationTimeout((async () => {
-        await window.khaliduo!.syncNow();
-        return window.khaliduo!.getAgentStatus();
-      })(), TRACKING_CONTROL_TIMEOUT_MS);
+      const result = await requestManualSync({
+        sync: () => window.khaliduo!.syncNow(),
+        status: () => window.khaliduo!.getAgentStatus(),
+        timeoutMs: TRACKING_CONTROL_TIMEOUT_MS,
+      });
+      const nextStatus = result.status;
       setStatus((current) => current.enrolled && current.deviceId === deviceId && nextStatus.deviceId === deviceId
         ? nextStatus : current);
+      if (result.continuing && nextStatus.deviceId === deviceId) {
+        pushToast("Sync is continuing in the background. Progress is shown above.");
+      }
     } catch {
-      setSyncError("Sync could not finish. Automatic retries continue; check your connection and try again.");
+      setSyncError({
+        deviceId,
+        lastServerContactAt: status.lastSuccessfulSyncAt,
+        message: "Sync could not finish. Automatic retries continue; check your connection and try again.",
+      });
     } finally {
       setIsSyncing(false);
     }
@@ -1932,7 +1952,7 @@ function App() {
         <TrackingHealthPanel
           health={status.trackingHealth}
           syncing={isSyncing}
-          error={syncError}
+          error={syncError?.message ?? null}
           onSync={() => void refreshStatusAfterEnrollment()}
         />
       ) : null}
