@@ -49,11 +49,23 @@ test("paid shift and daily goal include approved rest absent from recorded sessi
         last_ended_at: null, intervals,
       },
     };
-    await desktop.app.evaluate(({ ipcMain }, status) => {
+    await desktop.app.evaluate(({ ipcMain, BrowserWindow }, status) => {
       (globalThis as any).__paidRestDisplayFixture = status;
       ipcMain.removeHandler("agent:get-status");
       ipcMain.handle("agent:get-status", () => (globalThis as any).__paidRestDisplayFixture);
+      ipcMain.removeHandler("agent:get-recent-screenshots");
+      ipcMain.handle("agent:get-recent-screenshots", () => ({ success: true, screenshots: [] }));
+      // Native background status events must use the same renderer fixture as
+      // status polling; otherwise the real un-enrolled process signs the UI out.
+      const contents = BrowserWindow.getAllWindows()[0].webContents;
+      const send = contents.send.bind(contents);
+      contents.send = (channel, ...values) => send(channel, ...(
+        channel === "agent:status-changed"
+          ? [(globalThis as any).__paidRestDisplayFixture]
+          : values
+      ));
     }, fixture);
+    await expect.poll(() => desktop.status()).toMatchObject({ enrolled: true });
     await desktop.window.reload();
     await expect(desktop.window.locator(".tp-hero-timer")).toHaveAttribute(
       "aria-label", "Paid today 07:21:33; 07:21:33 counts toward the 08:00:00 target",
