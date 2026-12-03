@@ -88,19 +88,18 @@ function rows<T>(sql: string, params: SqlValue[] = []): T[] {
   if (!database) {
     throw new Error('Local database is not initialized.');
   }
-  const result = database.exec(sql, params);
-  if (!result[0]) {
-    return [];
+  // sql.js 1.14.1 exec() leaks WASM stack space on every call (upstream #630).
+  // Frequent queue/status reads exhaust it after days of uptime even with a
+  // small, healthy disk file. A short-lived prepared statement avoids that path.
+  const statement = database.prepare(sql);
+  try {
+    statement.bind(params);
+    const result: T[] = [];
+    while (statement.step()) result.push(statement.getAsObject() as T);
+    return result;
+  } finally {
+    statement.free();
   }
-
-  const columns = result[0].columns;
-  return result[0].values.map((valueRow) => {
-    const row: Record<string, SqlValue> = {};
-    columns.forEach((column, index) => {
-      row[column] = valueRow[index] as SqlValue;
-    });
-    return row as T;
-  });
 }
 
 function nextAttemptAt(attempts: number) {
@@ -144,7 +143,7 @@ export async function initializeLocalDatabase() {
       // loss) only fails on first access. Force a read of the schema page now
       // so corruption is detected and recovered here, instead of throwing a
       // few lines below during table setup and bricking startup.
-      database.exec('select count(*) from sqlite_master');
+      rows('select count(*) from sqlite_master');
     } catch (error) {
       // Discard the unreadable handle, quarantine the file for diagnostics,
       // and start fresh so the agent still boots and can resume tracking.
