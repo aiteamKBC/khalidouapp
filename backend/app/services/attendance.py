@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import exists, literal, or_, select, union_all
 from sqlalchemy.orm import Session, load_only
 
+from app.domain.timekeeping.manual_overtime import OVERTIME_RECOVERY_REQUEST, allocate_overtime_recovery, mark_overtime_recovery
+
 from app.models import (
     ActivityEvent,
     AttendanceCorrection,
@@ -806,7 +808,7 @@ def calculate_daily_attendance(
         int(row.approved_seconds or row.requested_seconds)
         for row in adjustments
         if row.status == "approved"
-        and row.request_type not in {"early_leave", DELAYED_BREAK_REQUEST}
+        and row.request_type not in {"early_leave", DELAYED_BREAK_REQUEST, OVERTIME_RECOVERY_REQUEST}
     )
     pending_manual = sum(
         int(row.requested_seconds)
@@ -1049,13 +1051,70 @@ def calculate_daily_attendance(
     if prefetched is not None:
         overtime_rows = prefetched.overtime_rows
     else:
-        overtime_rows = db.scalars(
-            select(OvertimeRecord).where(
+        overtime_statement = select(OvertimeRecord).where(
                 OvertimeRecord.company_id == employee.company_id,
                 OvertimeRecord.employee_id == employee.id,
                 OvertimeRecord.work_date == work_date,
             )
-        ).all()
+        if device_id is not None:
+            overtime_statement = overtime_statement.where(OvertimeRecord.work_session_id.in_(
+                select(WorkSession.id).where(WorkSession.company_id == employee.company_id,
+                    WorkSession.employee_id == employee.id, WorkSession.device_id == device_id)))
+        overtime_rows = db.scalars(overtime_statement).all()
+    recovery_credits: dict[str, int] = {}
+    allocations = {}
+    recovery_recorded_by_session: dict[str, int] = defaultdict(int)
+    # A distinct, explicitly reviewed request type avoids reinterpreting old
+    # manual approvals or changing the employee's weekly schedule. The new
+    # approval covers only its explicit source window, reserving previously
+    # approved raw work and reconciling genuine late facts within that window.
+    recoveries = sorted(
+        (row for row in adjustments if row.request_type == OVERTIME_RECOVERY_REQUEST
+         and row.status == "approved" and row.reviewed_by_admin_user_id is not None
+         and row.reviewed_at is not None and row.source_start_at is not None
+         and row.source_end_at is not None and (device_id is None or row.device_id == device_id)),
+        key=lambda row: (_utc(row.created_at), str(row.id)),
+    )
+    if recoveries and not (start_at or end_at) and not leave and profile.overtime_enabled:
+        lower = _utc(_parsed(timeline["day_started_at"]))
+        upper = min(_utc(_parsed(timeline["day_ended_at"])), calculation_now)
+        if correction and correction.corrected_start_at:
+            lower = max(lower, _utc(correction.corrected_start_at))
+        if correction and correction.corrected_end_at:
+            upper = min(upper, _utc(correction.corrected_end_at))
+        # Already approved raw work is reserved first. A recovery can then
+        # authorize both missing work and genuinely late recorded work in its
+        # explicit source window, without changing the raw overtime records.
+        raw_approved_remaining = {
+            str(row.work_session_id): min(row.approved_seconds, row.recorded_extra_seconds)
+            for row in overtime_rows if row.status == "approved"
+        }
+        blocked = []
+        for item, begin, finish in worked_intervals:
+            key = str(item.get("session_id"))
+            take = min(int((finish - begin).total_seconds()), raw_approved_remaining.get(key, 0))
+            if take > 0:
+                blocked.append((begin, begin + timedelta(seconds=take)))
+                raw_approved_remaining[key] -= take
+        for item in (correction.excluded_intervals or []) if correction else []:
+            begin, finish = _parsed(item.get("start_at")), _parsed(item.get("end_at"))
+            if begin and finish:
+                blocked.append((_utc(begin), _utc(finish)))
+        allocations = allocate_overtime_recovery(
+            [(str(row.id), _utc(row.source_start_at), _utc(row.source_end_at),
+              int(row.approved_seconds if row.approved_seconds is not None else row.requested_seconds))
+             for row in recoveries], lower=lower, upper=upper, blocked=blocked,
+        )
+        recovery_credits = {key: int(sum((end - start).total_seconds() for start, end in spans))
+                            for key, spans in allocations.items()}
+        for item, begin, finish in worked_intervals:
+            covered = sum(overlap_seconds(begin, finish, start, end)
+                          for spans in allocations.values() for start, end in spans)
+            recovery_recorded_by_session[str(item.get("session_id"))] += min(
+                int((finish - begin).total_seconds()), covered)
+    recovered_recorded_overtime = sum(recovery_recorded_by_session.values())
+    approved_overtime_recovery = sum(recovery_credits.values())
+    approved_manual_overtime = max(0, approved_overtime_recovery - recovered_recorded_overtime)
     bounded_extra_by_session: dict[str, int] | None = None
     if correction and (correction.corrected_start_at or correction.corrected_end_at or correction.excluded_intervals):
         bounded_extra_by_session = defaultdict(int)
@@ -1096,7 +1155,8 @@ def calculate_daily_attendance(
             if overtime_row.status == "approved"
             else 0
         )
-        row_unapproved = max(0, row_recorded - row_approved)
+        row_unapproved = max(0, row_recorded - row_approved
+            - recovery_recorded_by_session.get(str(overtime_row.work_session_id), 0))
         overtime_rows_total += row_recorded
         if overtime_row.status == "rejected":
             rejected_overtime += row_unapproved
@@ -1112,11 +1172,18 @@ def calculate_daily_attendance(
     # per-session overtime record is materialized. Classify that bounded gap
     # according to the employee's policy instead of losing it or calling a
     # rejected decision "pending".
-    unclassified_overtime = max(0, recorded_overtime - overtime_rows_total)
+    materialized_sessions = {str(row.work_session_id) for row in overtime_rows}
+    recovered_unclassified = sum(value for key, value in recovery_recorded_by_session.items()
+                                 if key not in materialized_sessions)
+    unclassified_overtime = max(0, recorded_overtime - overtime_rows_total - recovered_unclassified)
     if profile.overtime_enabled:
         pending_overtime += unclassified_overtime
     else:
         recorded_only_overtime += unclassified_overtime
+
+    recorded_overtime += approved_manual_overtime
+    approved_overtime += approved_overtime_recovery
+    unapproved_overtime = max(0, recorded_overtime - approved_overtime)
 
     # Admin screenshot deletions remove proven work from the session ledger
     # (WorkSession.deducted_seconds, surfaced per day by the timeline). Attendance
@@ -1303,6 +1370,10 @@ def calculate_daily_attendance(
             "leave_request_id": str(leave.id) if leave else None,
             "approved_early_leave_seconds": approved_early_leave_seconds,
             "approved_manual_requested_seconds": approved_manual_requested,
+            "approved_manual_overtime_seconds": approved_manual_overtime,
+            "approved_overtime_recovery_seconds": approved_overtime_recovery,
+            "recovered_recorded_overtime_seconds": recovered_recorded_overtime,
+            "overtime_recovery_credits": recovery_credits,
             "schedule_override_id": schedule["override_id"],
             "schedule_type": "flexible" if flexible else "fixed",
             "flexible_target_reached_at": (
@@ -1355,6 +1426,9 @@ def calculate_daily_attendance(
     if persist:
         db.add(row)
         db.flush()
+    timeline = mark_overtime_recovery(timeline, allocations,
+        worked=[(begin, finish) for _, begin, finish in worked_intervals],
+        manual_seconds=approved_manual_overtime, now=calculation_now)
     return row, timeline
 
 

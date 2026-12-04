@@ -255,6 +255,7 @@ export type TrackingConfig = {
   capture_during_idle: boolean;
   offline_threshold_minutes: number;
   screenshot_retention_days: number;
+  counter_trust_min_version?: string;
   request_policy?: RequestPolicy;
 };
 
@@ -285,7 +286,7 @@ export type RequestPolicy = {
 
 export type TimeAdjustmentRequest = {
   id: string;
-  request_type: "idle_time" | "early_leave" | "manual_time" | "delayed_break";
+  request_type: "idle_time" | "early_leave" | "manual_time" | "delayed_break" | "overtime_recovery";
   requested_date: string;
   source_start_at: string | null;
   source_end_at: string | null;
@@ -359,7 +360,7 @@ export type AgentWorkdayTimeline = {
   leave_seconds?: number;
   intervals: Array<{
     type: "worked" | "idle" | "locked" | "sleeping" | "break";
-    source?: "activity" | "manual_pause" | "scheduled_break";
+    source?: string | null;
     started_at: string;
     ended_at: string | null;
     duration_seconds: number;

@@ -119,6 +119,179 @@ def _session(db, employee, device, started_at, ended_at):
     return row
 
 
+def _offday_recovery_context(ctx, *, status="approved", approved_seconds=25200,
+                             request_type="overtime_recovery", bounds=True):
+    db, employee, device, admin = ctx
+    start = datetime(2026, 11, 28, 8, 30, tzinfo=UTC)  # Saturday, a configured day off.
+    session = _session(db, employee, device, start + timedelta(hours=2), start + timedelta(hours=4))
+    request = TimeAdjustmentRequest(company_id=employee.company_id, employee_id=employee.id,
+        device_id=device.id, requested_date=start.date(), request_type=request_type,
+        requested_seconds=25200, approved_seconds=approved_seconds, status=status,
+        source_start_at=start if bounds else None, source_end_at=start + timedelta(hours=7) if bounds else None,
+        reason="Owner-attested offday meeting/work recovery", reviewed_by_admin_user_id=admin.id,
+        reviewed_at=start + timedelta(hours=7))
+    db.add(request); db.commit()
+    return start, session, request
+
+
+def test_explicit_offday_recovery_pays_seven_hours_once_and_preserves_raw_work(attendance_context):
+    db, employee, device, _ = attendance_context
+    start, session, request = _offday_recovery_context(attendance_context)
+    raw = (session.active_seconds, session.idle_seconds, session.started_at, session.ended_at)
+    row, timeline = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
+        now=start + timedelta(hours=7))
+    assert timeline["worked_seconds"] == 7200
+    assert timeline["manual_seconds"] == 18000
+    assert timeline["intervals"][0]["type"] == "manual"
+    assert timeline["intervals"][0]["source"] == "overtime_recovery"
+    assert row.normal_worked_seconds == row.approved_manual_seconds == 0
+    assert row.recorded_overtime_seconds == row.approved_overtime_seconds == row.total_payable_seconds == 25200
+    assert row.unapproved_overtime_seconds == 0
+    assert row.calculation_sources["approved_manual_overtime_seconds"] == 18000
+    from app.services.timesheets import timesheet_rows
+    result = timesheet_rows(db, employee.company_id, start.date(), start.date(), employee.id,
+                           device_id=device.id)[0]
+    assert result["active_seconds"] == result["payable_seconds"] == 25200
+    assert result["adjustment_seconds"] == 18000
+    assert (session.active_seconds, session.idle_seconds, session.started_at, session.ended_at) == raw
+    assert request.approved_seconds == 25200
+
+
+@pytest.mark.parametrize("status,seconds,kind,bounds", [
+    ("pending", None, "overtime_recovery", True),
+    ("rejected", None, "overtime_recovery", True),
+    ("approved", 0, "overtime_recovery", True),
+    ("approved", 25200, "manual_time", True),
+    ("approved", 25200, "overtime_recovery", False),
+])
+def test_offday_work_is_not_paid_from_unapproved_unbounded_or_legacy_requests(
+    attendance_context, status, seconds, kind, bounds,
+):
+    db, employee, _, _ = attendance_context
+    start, _, _ = _offday_recovery_context(attendance_context, status=status,
+        approved_seconds=seconds, request_type=kind, bounds=bounds)
+    row, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
+        now=start + timedelta(hours=7))
+    assert row.total_payable_seconds == row.approved_overtime_seconds == 0
+
+
+def test_late_work_and_overlapping_approvals_cannot_double_offday_recovery(attendance_context):
+    db, employee, device, admin = attendance_context
+    start, original, request = _offday_recovery_context(attendance_context)
+    db.add(OvertimeRecord(company_id=employee.company_id, employee_id=employee.id,
+        work_session_id=original.id, work_date=start.date(), recorded_extra_seconds=7200,
+        approved_seconds=7200, status="approved", overtime_enabled_snapshot=True))
+    db.add(TimeAdjustmentRequest(company_id=employee.company_id, employee_id=employee.id,
+        device_id=device.id, requested_date=start.date(), request_type="overtime_recovery",
+        requested_seconds=25200, approved_seconds=25200, status="approved",
+        source_start_at=start, source_end_at=start + timedelta(hours=7), reason="Overlapping approval",
+        reviewed_by_admin_user_id=admin.id, reviewed_at=start + timedelta(hours=7)))
+    # A genuine one-hour checkpoint arrives after review. Its work stays raw;
+    # the approved missing part shrinks from five hours to four.
+    _session(db, employee, device, start, start + timedelta(hours=1)); db.commit()
+    row, timeline = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
+        now=start + timedelta(hours=7))
+    assert timeline["worked_seconds"] == 10800
+    assert row.approved_overtime_seconds == row.recorded_overtime_seconds == row.total_payable_seconds == 25200
+    assert row.unapproved_overtime_seconds == 0
+    assert row.calculation_sources["approved_manual_overtime_seconds"] == 14400
+    assert row.calculation_sources["recovered_recorded_overtime_seconds"] == 3600
+    assert request.approved_seconds == 25200
+    from app.services.timesheets import timesheet_rows
+    result = timesheet_rows(db, employee.company_id, start.date(), start.date(), employee.id,
+                           device_id=device.id)[0]
+    assert result["active_seconds"] == 25200 and result["adjustment_seconds"] == 14400
+
+
+def test_offday_recovery_honors_exclusions_and_device_ownership(attendance_context):
+    db, employee, device, admin = attendance_context
+    start, _, _ = _offday_recovery_context(attendance_context)
+    db.add(AttendanceCorrection(company_id=employee.company_id, employee_id=employee.id,
+        work_date=start.date(), reason="Approved exclusion", updated_by_admin_user_id=admin.id, excluded_intervals=[{
+            "start_at": start.isoformat(), "end_at": (start + timedelta(hours=1)).isoformat()}]))
+    other = Device(company_id=employee.company_id, employee_id=employee.id, device_name="Other device",
+        installation_id="unrelated-recovery-device", operating_system="Windows", agent_version="2.0.15")
+    db.add(other); db.commit()
+    row, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
+        now=start + timedelta(hours=7), device_id=device.id)
+    assert row.total_payable_seconds == 21600
+    other_row, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
+        now=start + timedelta(hours=7), device_id=other.id)
+    assert other_row.total_payable_seconds == other_row.recorded_overtime_seconds == 0
+
+
+def test_offday_recovery_without_sensor_sessions_is_an_approved_credit_only(attendance_context):
+    db, employee, device, _ = attendance_context
+    start, session, _ = _offday_recovery_context(attendance_context)
+    db.delete(session); db.commit()
+    from app.services.timesheets import timesheet_rows
+    result = timesheet_rows(db, employee.company_id, start.date(), start.date(), employee.id,
+                           device_id=device.id)[0]
+    assert result["active_seconds"] == result["adjustment_seconds"] == result["payable_seconds"] == 25200
+    assert db.scalar(select(WorkSession.id).where(WorkSession.employee_id == employee.id)) is None
+
+
+@pytest.mark.parametrize("constraint", ["no_review", "overtime_disabled", "scheduled_day"])
+def test_offday_recovery_does_not_bypass_review_or_schedule_policy(attendance_context, constraint):
+    db, employee, _, _ = attendance_context
+    start, _, request = _offday_recovery_context(attendance_context)
+    profile = db.scalar(select(EmployeeWorkProfile).where(EmployeeWorkProfile.employee_id == employee.id))
+    if constraint == "no_review": request.reviewed_by_admin_user_id = None
+    if constraint == "overtime_disabled": profile.overtime_enabled = False
+    if constraint == "scheduled_day": profile.working_days = list(range(7)); profile.weekly_off_days = []
+    db.commit()
+    row, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
+        now=start + timedelta(hours=7))
+    assert row.approved_overtime_seconds == 0
+    assert row.calculation_sources["approved_manual_overtime_seconds"] == 0
+
+
+def test_offday_recovery_never_credits_future_time_and_reaches_payroll(attendance_context):
+    db, employee, _, _ = attendance_context
+    start, _, _ = _offday_recovery_context(attendance_context)
+    before, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
+        now=start + timedelta(hours=5))
+    assert before.total_payable_seconds == 18000
+    after, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
+        now=start + timedelta(hours=7))
+    assert after.total_payable_seconds == 25200
+    profile = db.scalar(select(EmployeeWorkProfile).where(EmployeeWorkProfile.employee_id == employee.id))
+    metrics = calculate_employee_metrics(db, company_id=employee.company_id, employee=employee,
+        profile=profile, first=start.date(), last=start.date(), overrides=[])
+    assert metrics["approved_overtime_seconds"] == 25200
+
+
+def test_overtime_recovery_allocation_respects_the_employee_local_midnight():
+    from app.domain.timekeeping.manual_overtime import allocate_overtime_recovery
+    from zoneinfo import ZoneInfo
+    start = datetime(2026, 11, 28, tzinfo=ZoneInfo("Africa/Cairo"))
+    credits = allocate_overtime_recovery([
+        ("one", start - timedelta(hours=1), start + timedelta(hours=2), 10800),
+        ("duplicate-window", start - timedelta(hours=1), start + timedelta(hours=2), 10800),
+    ], lower=start, upper=start + timedelta(days=1), blocked=[])
+    assert sum(int((end - begin).total_seconds()) for spans in credits.values() for begin, end in spans) == 7200
+
+
+def test_reviewed_recovery_marks_only_its_approved_part_of_a_gap_as_manual():
+    from app.domain.timekeeping.manual_overtime import mark_overtime_recovery
+    start = datetime(2026,11,28,10,tzinfo=UTC)
+    timeline = {"worked_seconds":420,"manual_seconds":0,"untracked_seconds":180,"intervals":[
+        {"type":"worked","source":"activity","started_at":start.isoformat(),
+         "ended_at":(start+timedelta(minutes=2)).isoformat(),"duration_seconds":120,"is_current":False},
+        {"type":"untracked","source":"agent_restart","started_at":(start+timedelta(minutes=2)).isoformat(),
+         "ended_at":(start+timedelta(minutes=5)).isoformat(),"duration_seconds":180,"is_current":False},
+        {"type":"worked","source":"activity","started_at":(start+timedelta(minutes=5)).isoformat(),
+         "ended_at":(start+timedelta(minutes=10)).isoformat(),"duration_seconds":300,"is_current":False},
+    ]}
+    result = mark_overtime_recovery(timeline,{"reviewed-request":[(start+timedelta(minutes=2),start+timedelta(minutes=4))]},
+        worked=[(start,start+timedelta(minutes=2)),(start+timedelta(minutes=5),start+timedelta(minutes=10))],
+        manual_seconds=120,now=start+timedelta(minutes=10))
+    assert result["worked_seconds"] == timeline["worked_seconds"] == 420
+    assert result["manual_seconds"] == 120 and result["untracked_seconds"] == 60
+    assert [item["source"] for item in result["intervals"] if item["type"]=="untracked"] == ["agent_restart"]
+    assert timeline["untracked_seconds"] == 180
+
+
 @pytest.mark.parametrize("pause_event", ["idle_started", "manual_pause_started", "screen_locked", "system_suspended"])
 @pytest.mark.parametrize("version", ["2.0.7", "2.0.10"])
 def test_active_heartbeat_recovers_only_an_unmatched_automatic_idle(attendance_context, pause_event, version):

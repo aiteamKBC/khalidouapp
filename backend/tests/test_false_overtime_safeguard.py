@@ -37,6 +37,26 @@ from app.services.session_tracking import record_heartbeat, start_or_get_session
 DAY = date(2026, 9, 10)
 
 
+@pytest.mark.parametrize("previous_run,previous_version,next_version,expected", [
+    ("old-process", "2.0.15", "2.0.15", 52),
+    (None, "2.0.14", "2.0.15", 52),
+    (None, "2.0.15", "2.0.15", 0),  # Same-process offline promotion is not a restart.
+    ("new-process", "2.0.15", "2.0.15", 0),
+    ("old-process", "1.1.95", "1.1.95", 55),
+])
+def test_a_known_restart_never_turns_the_closed_app_span_into_work(
+    previous_run, previous_version, next_version, expected,
+):
+    start = datetime(2026, 11, 30, 10, tzinfo=UTC)
+    old = {"agent_version":previous_version,"active_seconds":600,"idle_seconds":0,
+           "observation_run_id":previous_run,"observed_idle_seconds":0}
+    new = {"agent_version":next_version,"active_seconds":603,"idle_seconds":0,
+           "observation_run_id":"new-process","observed_idle_seconds":0}
+    gaps = _offline_gaps([(start,old),(start+timedelta(seconds=55),new)],
+        freshness_limit=timedelta(seconds=120))
+    assert sum(int((end-begin).total_seconds()) for begin,end in gaps) == expected
+
+
 @pytest.mark.parametrize("version,previous_run,next_run,expected_gap", [
     ("2.0.15", "one-run", "one-run", 0),
     ("2.0.15", "before-restart", "after-restart", 600),
@@ -145,6 +165,24 @@ def _timeline(db, employee, *, now):
         target_date=DAY,
         now=now,
     )
+
+
+def test_restart_gap_has_a_specific_reason_and_keeps_only_observed_work(ctx):
+    db, _, employee, device = ctx
+    start = datetime.combine(DAY,time(10),tzinfo=UTC)
+    session = _session(db,employee,device,started_at=start,ended_at=start+timedelta(minutes=10))
+    session.active_seconds = 548
+    _heartbeat(db,session,at=start+timedelta(minutes=5),active=300,idle=0,version="2.0.14")
+    run = str(uuid4())
+    for seconds,active in [(355,303),(600,548)]:
+        db.add(ActivityEvent(company_id=employee.company_id,employee_id=employee.id,device_id=device.id,
+            session_id=session.id,event_type="heartbeat",event_timestamp=start+timedelta(seconds=seconds),
+            idempotency_key=str(uuid4()),payload={"status":"active","active_seconds":active,"idle_seconds":0,
+                "agent_version":"2.0.16","observation_run_id":run,"observed_idle_seconds":0}))
+    db.commit()
+    result = _timeline(db,employee,now=start+timedelta(minutes=10))
+    assert result["worked_seconds"] == 548 and result["untracked_seconds"] == 52
+    assert [item["source"] for item in result["intervals"] if item["type"]=="untracked"] == ["agent_restart"]
 
 
 def test_1195_hibernate_gap_with_ten_hour_jump_is_untracked_not_overtime(ctx):

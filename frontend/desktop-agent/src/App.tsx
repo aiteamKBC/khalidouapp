@@ -42,7 +42,7 @@ import {
   type TimelineRow,
 } from "./ui/tracker/TrackerCards";
 import {
-  TIMELINE_LABELS,
+  timelineLabel,
   timelineIntervalsForDisplay,
   timelineIntervalPresentation,
   timelineDisplayType,
@@ -2888,7 +2888,7 @@ function Timeline({
     rows.push({
       key: `${interval.session_id}-${interval.started_at}-${index}`,
       displayType,
-      label: TIMELINE_LABELS[displayType],
+      label: timelineLabel(displayType, interval.source),
       detail:
         displaysWork && (interval.task_name || interval.project_name)
           ? (interval.task_name ?? interval.project_name)
@@ -5577,6 +5577,7 @@ function MoreView({
                 <span>
                   {(request.request_type === "idle_time" && "Idle time") ||
                     (request.request_type === "early_leave" && "Early leave") ||
+                    (request.request_type === "overtime_recovery" && "Overtime recovery") ||
                     "Manual time"}{" "}
                   · {formatDuration(request.requested_minutes * 60)}
                 </span>

@@ -30,6 +30,10 @@ export const TIMELINE_LABELS: Record<TimelineDisplayType, string> = {
   saved_break: "Saved break used",
 };
 
+export function timelineLabel(type: TimelineDisplayType, source?: string | null) {
+  return type === "untracked" && source === "agent_restart" ? "App restart" : TIMELINE_LABELS[type];
+}
+
 export function timelineIntervalsForDisplay<T>(intervals: readonly T[]): T[] {
   // The employee must be able to audit the day from its first recorded interval.
   // The container scrolls, so silently dropping older intervals is never needed.

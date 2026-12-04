@@ -134,6 +134,37 @@ def test_authenticated_delayed_history_is_idempotent_and_never_reopens_a_closed_
     assert retained["retained"][0]["reason"] == "closed_session_is_immutable"
 
 
+def test_reviewed_offday_recovery_reaches_payable_overtime_without_rewriting_sessions(time_http):
+    from app.models import TimeAdjustmentRequest
+    from app.services.attendance import calculate_daily_attendance
+    client, data = time_http
+    start = datetime(2026, 11, 28, 8, 30, tzinfo=UTC)
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        db.add(EmployeeWorkProfile(company_id=employee.company_id, employee_id=employee.id,
+            shift_start=time(10), shift_end=time(18), working_days=[0,1,2,3,4], weekly_off_days=[5,6],
+            required_daily_minutes=480, overtime_enabled=True))
+        session = WorkSession(company_id=employee.company_id, employee_id=employee.id, device_id=data["device_id"],
+            timezone="Africa/Cairo", started_at=start + timedelta(hours=2), ended_at=start + timedelta(hours=4),
+            status="ended", active_seconds=7200, idle_seconds=0)
+        request = TimeAdjustmentRequest(company_id=employee.company_id, employee_id=employee.id,
+            device_id=data["device_id"], request_type="overtime_recovery", requested_date=start.date(),
+            source_start_at=start, source_end_at=start + timedelta(hours=7), requested_seconds=25200,
+            status="pending", reason="Explicit owner-approved offday recovery")
+        db.add_all([session,request]); db.commit()
+        session_id, request_id = session.id, request.id
+    response = client.patch(f"/api/v1/time-adjustment-requests/{request_id}", headers=data["admin_headers"],
+        json={"status":"approved","admin_note":"Approve this bounded recovery as overtime."})
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["approved_seconds"] == 25200
+    with data["factory"]() as db:
+        employee = db.get(Employee, data["employee_id"])
+        row, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(), persist=False)
+        assert row.approved_overtime_seconds == row.total_payable_seconds == 25200
+        raw = db.get(WorkSession,session_id)
+        assert (raw.active_seconds,raw.idle_seconds,raw.status)==(7200,0,"ended")
+
+
 @pytest.mark.parametrize("selected", ["2026-10-22", "2026-10-26", "2026-11-01"])
 def test_employee_summary_keeps_independent_period_totals_with_a_bounded_query_budget(time_http, monkeypatch, selected, record_property):
     from datetime import date
