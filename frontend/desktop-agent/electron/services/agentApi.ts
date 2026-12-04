@@ -14,6 +14,8 @@ import {
   saveEnrollmentIdentity,
 } from "./identityStore.js";
 import { isReplayable, isTransientTransportError } from "./httpRetryPolicy.js";
+import { createTransportLookup } from "./transportLookup.js";
+import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
 import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
 import { activeSyncOwner, syncContextIsCurrent, syncOwnerKey, type SyncContext, type SyncOwner } from "./syncIdentity.js";
@@ -32,10 +34,11 @@ const RETRY_DELAY_MS = 350;
 // Pooled sockets for the normal path (reused across calls); separate
 // keep-alive-off agents for retries, so a retry always opens a new connection
 // rather than grabbing a half-dead pooled socket.
-const pooledHttp = new http.Agent({ keepAlive: true, maxSockets: 16 });
-const pooledHttps = new https.Agent({ keepAlive: true, maxSockets: 16 });
-const freshHttp = new http.Agent({ keepAlive: false });
-const freshHttps = new https.Agent({ keepAlive: false });
+const transportLookup = createTransportLookup();
+const pooledHttp = new http.Agent({ keepAlive: true, maxSockets: 16, lookup: transportLookup });
+const pooledHttps = new https.Agent({ keepAlive: true, maxSockets: 16, lookup: transportLookup });
+const freshHttp = new http.Agent({ keepAlive: false, lookup: transportLookup });
+const freshHttps = new https.Agent({ keepAlive: false, lookup: transportLookup });
 
 const axios = axiosLibrary.create({
   timeout: FAST_TIMEOUT_MS,
@@ -64,6 +67,12 @@ const networkStats: NetworkStats = {
   lastFailureAt: null,
   lastErrorCode: null,
 };
+let transportUnavailable = false;
+let transportRecoveryListener: (() => void) | null = null;
+
+export function setTransportRecoveryListener(listener: (() => void) | null) {
+  transportRecoveryListener = listener;
+}
 
 export function getNetworkStats(): NetworkStats {
   return { ...networkStats };
@@ -82,6 +91,10 @@ axios.interceptors.response.use(
     networkStats.lastSuccessAt = trackingNowDate().toISOString();
     const config = response.config as RetryableConfig;
     if (config.__retryCount) networkStats.recoveredByRetry += 1;
+    if (transportUnavailable) {
+      transportUnavailable = false;
+      transportRecoveryListener?.();
+    }
     return response;
   },
   async (error: AxiosError) => {
@@ -104,6 +117,7 @@ axios.interceptors.response.use(
     networkStats.failures += 1;
     networkStats.lastFailureAt = trackingNowDate().toISOString();
     networkStats.lastErrorCode = error.code ?? error.message ?? "unknown";
+    if (isTransientTransportError(error)) transportUnavailable = true;
     return Promise.reject(error);
   },
 );
@@ -884,6 +898,7 @@ export async function sendHeartbeat(options: {
   inputIntegrity?: InputIntegrityObservation;
   stateSnapshot?: import("./trackingStateSnapshot.js").TrackingStateSnapshot;
   syncHealth?: SyncStorageEvidence;
+  observation?: IdleObservationSnapshot;
 }) {
   const response = await axios.post<
     ApiSuccess<
@@ -909,6 +924,7 @@ export async function sendHeartbeat(options: {
       input_integrity: options.inputIntegrity ?? null,
       state_snapshot: options.stateSnapshot ?? null,
       sync_health: options.syncHealth ?? null,
+      ...options.observation,
     },
     { headers: getAuthHeaders() },
   );
@@ -953,6 +969,27 @@ export async function sendQueuedRequest(
     data: payload,
     headers: getAuthHeaders(context),
   });
+  const result = response.data.data;
+  const heartbeat = /^\/agent\/sessions\/([^/]+)\/heartbeat$/.exec(endpoint);
+  if (heartbeat && result.ignored === true && result.ignore_reason === "stale_session_signal") {
+    const replay = await replayHeartbeatHistory(heartbeat[1], [payload], context);
+    if (replay.accepted_event_ids.includes(String(payload.event_id))) {
+      return { ...result, ignored: false, history_replayed: true };
+    }
+  }
+  return result;
+}
+
+export async function replayHeartbeatHistory(
+  sessionId: string,
+  heartbeats: Record<string, unknown>[],
+  context?: SyncContext,
+) {
+  const response = await axios.post<ApiSuccess<{
+    accepted_event_ids: string[];
+    retained: Array<{ event_id: string; reason: string }>;
+  }>>(`${getApiBaseUrl()}/agent/sessions/${sessionId}/heartbeats/replay`,
+    { heartbeats }, { headers: getAuthHeaders(context), timeout: 30_000 });
   return response.data.data;
 }
 

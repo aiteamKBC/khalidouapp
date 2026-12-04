@@ -97,6 +97,43 @@ def _post(client, path, headers, body):
     return response.json()["data"]
 
 
+def test_authenticated_delayed_history_is_idempotent_and_never_reopens_a_closed_session(time_http):
+    client, data = time_http
+    start = datetime.now(UTC) - timedelta(minutes=20)
+    with data["factory"]() as db:
+        device = db.get(Device, data["device_id"])
+        session = WorkSession(company_id=device.company_id, employee_id=device.employee_id,
+            device_id=device.id, started_at=start, timezone="Africa/Cairo", status="idle",
+            active_seconds=600, idle_seconds=0)
+        db.add(session)
+        db.flush()
+        session_id = session.id
+        for minute, active in [(5, 300), (20, 600)]:
+            db.add(ActivityEvent(company_id=device.company_id, employee_id=device.employee_id,
+                device_id=device.id, session_id=session.id, event_type="heartbeat",
+                event_timestamp=start + timedelta(minutes=minute), idempotency_key=str(uuid4()),
+                payload={"status": "idle", "active_seconds": active, "idle_seconds": 0, "agent_version": "2.0.14"}))
+        db.commit()
+    path = f"agent/sessions/{session_id}/heartbeats/replay"
+    body = {"heartbeats": [{"event_id": str(uuid4()), "timestamp": (start + timedelta(minutes=10)).isoformat(),
+                           "status": "idle", "active_seconds": 600, "idle_seconds": 0, "agent_version": "2.0.14"}]}
+    assert client.post(f"/api/v1/{path}", json=body).status_code == 401
+    accepted = _post(client, path, data["device_headers"], body)
+    assert accepted["accepted_event_ids"] == [body["heartbeats"][0]["event_id"]]
+    assert _post(client, path, data["device_headers"], body) == accepted
+    with data["factory"]() as db:
+        assert db.scalar(select(func.count(ActivityEvent.id)).where(ActivityEvent.session_id == session_id)) == 3
+        session = db.get(WorkSession, session_id)
+        assert (session.active_seconds, session.idle_seconds, session.status) == (600, 0, "idle")
+        session.ended_at = start + timedelta(minutes=20)
+        session.status = "ended"
+        db.commit()
+    body["heartbeats"][0]["event_id"] = str(uuid4())
+    retained = _post(client, path, data["device_headers"], body)
+    assert retained["accepted_event_ids"] == []
+    assert retained["retained"][0]["reason"] == "closed_session_is_immutable"
+
+
 @pytest.mark.parametrize("selected", ["2026-10-22", "2026-10-26", "2026-11-01"])
 def test_employee_summary_keeps_independent_period_totals_with_a_bounded_query_budget(time_http, monkeypatch, selected, record_property):
     from datetime import date

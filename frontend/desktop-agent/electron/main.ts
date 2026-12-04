@@ -2,6 +2,7 @@ import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
 import { syncStorageEvidence } from "./services/syncStorageEvidence.js";
+import { createObservedIdleCounter } from "./services/observedIdle.js";
 import { trackingNowMs, trackingNowDate, trackingElapsedMs, trackingClockSynchronized } from "./services/trackingClock.js";
 import electronCommon from "electron/common";
 import electronMain from "electron/main";
@@ -22,6 +23,7 @@ import {
   getApiBaseUrl,
   getLocalNetworkInfo,
   getNetworkStats,
+  setTransportRecoveryListener,
   recordDiagnosticsOpen,
   endSession,
   getAgentConfig,
@@ -52,6 +54,7 @@ import {
   sendQueuedRequest,
   sendActivityEvent,
   sendHeartbeat,
+  replayHeartbeatHistory,
   resumePaidPause,
   recoverClosedSession,
   startSession,
@@ -88,6 +91,7 @@ import {
   createLocalTrackingSession,
   enqueuePendingEvent,
   getDuePendingEvents,
+  getOwnedIgnoredHeartbeats,
   getDuePendingScreenshots,
   getLocalTrackingEvents,
   getOpenLocalTrackingSession,
@@ -97,6 +101,7 @@ import {
   getServerSessionIdForLocalSession,
   hasPendingEventsForSession,
   initializeLocalDatabase,
+  setPendingSyncListener,
   listTerminalPendingScreenshots,
   markLocalTrackingSessionSynced,
   setRecoveryBaseline,
@@ -479,8 +484,13 @@ let screenshotWindowEndsAt: number | null = null;
 // a full pause→resume cycle within one await — cannot yield a new image.
 let screenshotCaptureGeneration = 0;
 let syncTimer: ReturnType<typeof setInterval> | null = null;
-let pendingQueueSyncPromise: Promise<void> | null = null;
+let pendingQueueSyncPromise: Promise<number | undefined> | null = null;
+let immediateQueueSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingQueueSyncRequested = false;
+let pendingQueueForceRequested = false;
 const closedSessionRecoveryRetryAt = new Map<string, number>();
+const heartbeatHistoryRetryAt = new Map<string, number>();
+const idleObservationCounter = createObservedIdleCounter(randomUUID);
 let automaticTrackingRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let trackingWatchdogTimer: ReturnType<typeof setInterval> | null = null;
 let isStartingTrackingAutomatically = false;
@@ -1400,6 +1410,21 @@ function heartbeatStatus(
   return ["idle", "locked", "offline", "sleeping"].includes(status)
     ? (status as "idle" | "locked" | "offline" | "sleeping")
     : "active";
+}
+
+function trackingObservationIdentity() {
+  const owner = activeSyncOwner();
+  const sessionId = currentSessionId ?? localTrackingSessionId;
+  return owner && sessionId ? `${enrollmentGeneration}|${syncOwnerKey(owner)}|${sessionId}` : null;
+}
+
+function recordObservedIdleTick(elapsedSeconds: number) {
+  idleObservationCounter.record(trackingObservationIdentity(), runtimeStatus.trackingStatus,
+    elapsedSeconds, screenLocked || systemSleeping || trackingPausedByUser || unpaidPauseActive);
+}
+
+function idleObservationSnapshot() {
+  return idleObservationCounter.snapshot(trackingObservationIdentity());
 }
 
 function checkpointActiveLocalTrackingSession(force = false) {
@@ -2437,6 +2462,7 @@ function recalculateWorkedTime(options?: { finalCheckpoint?: boolean }) {
   if (elapsedSeconds === 0) {
     return;
   }
+  recordObservedIdleTick(elapsedSeconds);
 
   if (runtimeStatus.paidPauseEndsAt) {
     runtimeStatus.paidPauseRemainingSeconds = Math.max(
@@ -4267,6 +4293,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
   });
   const integrityObservation = inputIntegrityObservation();
   const syncHealth = syncStorageEvidence(trackingSyncSnapshot(runtimeStatus.deviceId, localTrackingSessionId));
+  const observation = idleObservationSnapshot();
   const payload = {
     event_id: eventId,
     timestamp: trackingNowDate().toISOString(),
@@ -4277,6 +4304,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
     input_integrity: integrityObservation ?? null,
     state_snapshot: stateSnapshot,
     sync_health: syncHealth,
+    ...observation,
   };
 
   try {
@@ -4292,6 +4320,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
       inputIntegrity: integrityObservation,
       stateSnapshot,
       syncHealth,
+      observation,
     });
     if (
       !sessionSnapshotIsApplicable({
@@ -4521,13 +4550,13 @@ function startTimers() {
   }
   if (!heartbeatTimer) {
     const parsedHeartbeatSeconds = Number(
-      process.env.HEARTBEAT_INTERVAL_SECONDS ?? "60",
+      process.env.HEARTBEAT_INTERVAL_SECONDS ?? "10",
     );
     // A malformed env value (NaN) would make Math.max(10, NaN) === NaN, and
     // setInterval(fn, NaN) fires as fast as the loop allows, hammering the API.
     const heartbeatSeconds = Number.isFinite(parsedHeartbeatSeconds)
       ? parsedHeartbeatSeconds
-      : 60;
+      : 10;
     heartbeatTimer = setInterval(
       () => void heartbeatTick(),
       Math.max(10, heartbeatSeconds) * 1000,
@@ -4548,6 +4577,10 @@ function startScreenshotMonitoring() {
 
 function clearRuntimeTimers() {
   lastDurationTickAt = null;
+  if (immediateQueueSyncTimer) clearTimeout(immediateQueueSyncTimer);
+  immediateQueueSyncTimer = null;
+  pendingQueueSyncRequested = false;
+  pendingQueueForceRequested = false;
   if (foregroundActivityTimer) {
     clearInterval(foregroundActivityTimer);
     foregroundActivityTimer = null;
@@ -5014,10 +5047,38 @@ async function syncClosedLocalSessions() {
   }
 }
 
+async function syncRetainedHeartbeatHistory(context: Parameters<typeof replayHeartbeatHistory>[2], stillCurrent: () => boolean) {
+  const sessionId = currentSessionId;
+  if (!sessionId || trackingNowMs() < (heartbeatHistoryRetryAt.get(sessionId) ?? 0)) return 0;
+  const retained = getOwnedIgnoredHeartbeats(sessionId, 25);
+  if (!retained.length) return 0;
+  try {
+    const records = retained.map(row => ({ row, payload: JSON.parse(row.payloadJson) as Record<string, unknown> }));
+    const result = await replayHeartbeatHistory(sessionId, records.map(item => item.payload), context);
+    if (!stillCurrent()) return 0;
+    const accepted = new Set(result.accepted_event_ids);
+    let delivered = 0;
+    for (const { row, payload } of records) {
+      if (accepted.has(String(payload.event_id))) {
+        markPendingEventUploaded(row.id);
+        delivered++;
+      }
+    }
+    heartbeatHistoryRetryAt.set(sessionId, trackingNowMs() + (delivered ? 0 : 30_000));
+    return delivered;
+  } catch (error) {
+    // Old/temporarily unavailable APIs leave the owned payloads on disk.
+    if (stillCurrent()) heartbeatHistoryRetryAt.set(sessionId, trackingNowMs() + 30_000);
+    log.warn("Delayed checkpoints retained until history replay succeeds", safeErrorForLog(error));
+    return 0;
+  }
+}
+
 async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
   const generation = enrollmentGeneration;
   const context = captureSyncContext();
   if (!context) return;
+  let delivered = 0;
   const stillCurrent = () =>
     generation === enrollmentGeneration &&
     runtimeStatus.enrolled &&
@@ -5026,6 +5087,8 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
   await reconcileLegacySyncOwnership(context, stillCurrent);
   if (!stillCurrent()) return;
   await syncClosedLocalSessions();
+  if (!stillCurrent()) return;
+  delivered += await syncRetainedHeartbeatHistory(context, stillCurrent);
   if (!stillCurrent()) return;
   const failedGroups = new Set<string>();
   for (const event of getDuePendingEvents(25, { force: forcePendingQueues })) {
@@ -5058,6 +5121,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
       } else {
         markPendingEventUploaded(event.id);
       }
+      delivered++;
       runtimeStatus.connectionStatus = "online";
       runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
     } catch (error) {
@@ -5170,6 +5234,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
       // Mark terminal; the trailing cleanup removes the owned file and only then
       // retires the row, so a failed file delete never orphans the JPEG.
       markPendingScreenshotUploaded(screenshot.screenshotId);
+      delivered++;
       runtimeStatus.connectionStatus = "online";
       runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
     } catch (error) {
@@ -5200,6 +5265,23 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
   // stays bounded by in-flight work and no rejected JPEG is left on disk.
   cleanupTerminalScreenshotFiles();
   rebuildTrayMenu();
+  return delivered;
+}
+
+function requestImmediateQueueSync(force = false) {
+  if (!runtimeStatus.enrolled || isQuitting || isSigningOut) return;
+  pendingQueueSyncRequested = true;
+  pendingQueueForceRequested ||= force;
+  if (immediateQueueSyncTimer || pendingQueueSyncPromise) return;
+  immediateQueueSyncTimer = setTimeout(() => {
+    immediateQueueSyncTimer = null;
+    const force = pendingQueueForceRequested;
+    pendingQueueForceRequested = false;
+    pendingQueueSyncRequested = false;
+    void syncPendingQueues(force).catch(error => {
+      log.warn("Immediate outbox delivery retained for retry", safeErrorForLog(error));
+    });
+  }, 0);
 }
 
 async function syncPendingQueues(forcePendingQueues = false) {
@@ -5207,17 +5289,29 @@ async function syncPendingQueues(forcePendingQueues = false) {
     return;
   }
   if (pendingQueueSyncPromise) {
+    if (forcePendingQueues) {
+      pendingQueueSyncRequested = true;
+      pendingQueueForceRequested = true;
+    }
     await pendingQueueSyncPromise;
     return;
   }
 
+  const generation = enrollmentGeneration;
   const syncPromise = syncPendingQueuesOnce(forcePendingQueues);
   pendingQueueSyncPromise = syncPromise;
+  let delivered = 0;
   try {
-    await syncPromise;
+    delivered = (await syncPromise) ?? 0;
   } finally {
     if (pendingQueueSyncPromise === syncPromise) {
       pendingQueueSyncPromise = null;
+    }
+    if (generation === enrollmentGeneration && runtimeStatus.enrolled &&
+      (pendingQueueSyncRequested || (delivered > 0 &&
+        (getDuePendingEvents(1).length > 0 || getDuePendingScreenshots(1).length > 0 ||
+          (currentSessionId && getOwnedIgnoredHeartbeats(currentSessionId, 1).length > 0))))) {
+      requestImmediateQueueSync(pendingQueueForceRequested);
     }
   }
 }
@@ -7418,6 +7512,8 @@ app.whenReady().then(async () => {
     const launchedForCrashRecovery = isCrashRecoveryLaunch(process.argv);
     startCrashRecoveryWatchdog(recoveryAttempt);
     await initializeLocalDatabase();
+    setPendingSyncListener(() => requestImmediateQueueSync());
+    setTransportRecoveryListener(() => requestImmediateQueueSync(true));
     hydrateIdentityStatus();
     // Restart-safe cleanup: if a previous run crashed after marking a screenshot
     // terminal but before deleting its file, remove the orphan now.

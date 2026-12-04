@@ -23,7 +23,7 @@ def _is_agent_ingestion_path(path: str, method: str = "POST") -> bool:
         return method.upper() == "POST"
     if not path.startswith("/api/v1/agent/sessions/"):
         return False
-    return method.upper() == "POST" and path.endswith(("/heartbeat", "/events"))
+    return method.upper() == "POST" and path.endswith(("/heartbeat", "/heartbeats/replay", "/events"))
 
 
 async def retention_worker() -> None:

@@ -51,6 +51,11 @@ export type LocalTrackingEvent = {
 
 let database: Database | null = null;
 let persistenceHealthy = false;
+let pendingSyncListener: (() => void) | null = null;
+
+export function setPendingSyncListener(listener: (() => void) | null) {
+  pendingSyncListener = listener;
+}
 
 function dbPath() {
   return path.join(app.getPath('userData'), 'offline.sqlite');
@@ -552,7 +557,9 @@ export function enqueuePendingEvent(options: {
       ),
     ],
   );
+  const inserted = database.getRowsModified() > 0;
   persist();
+  if (inserted) pendingSyncListener?.();
 }
 
 export function getDuePendingEvents(
@@ -652,6 +659,15 @@ export function listIgnoredPendingEvents(): Array<{
   );
 }
 
+export function getOwnedIgnoredHeartbeats(sessionId: string, limit = 25): PendingEvent[] {
+  return rows<PendingEvent>(
+    `select id, method, endpoint, payload_json as payloadJson, attempts
+     from pending_events where status = 'ignored' and owner_key = ? and endpoint = ?
+     order by created_at asc, rowid asc limit ?`,
+    [syncOwnerKey(activeSyncOwner()), `/agent/sessions/${sessionId}/heartbeat`, limit],
+  );
+}
+
 export function listPendingMeetingEvents(): Array<{
   id: string;
   endpoint: string;
@@ -718,7 +734,9 @@ export function enqueuePendingScreenshot(options: {
       ),
     ],
   );
-  if (database.getRowsModified() > 0 || !persistenceHealthy) persist();
+  const inserted = database.getRowsModified() > 0;
+  if (inserted || !persistenceHealthy) persist();
+  if (inserted) pendingSyncListener?.();
 }
 
 export type LegacyQueueBatch = {

@@ -66,6 +66,7 @@ from app.schemas.session import (
     ActivityEventRequest,
     ClosedSessionRecoveryRequest,
     HeartbeatRequest,
+    HeartbeatHistoryRequest,
     PauseStartRequest,
     SessionEndRequest,
     SessionTaskUpdateRequest,
@@ -93,6 +94,7 @@ from app.services.session_tracking import (
     update_session_task,
 )
 from app.services.closed_session_recovery import recover_closed_session
+from app.services.heartbeat_replay import replay_heartbeat_history
 from app.services.screenshots import (
     available_screenshot_preview_path,
     complete_screenshot,
@@ -1137,6 +1139,18 @@ def heartbeat(
     # it when needed; doing a full-day rebuild in every agent heartbeat caused
     # reconnect bursts to starve the interactive admin API.
     return success_response(data=response)
+
+
+@router.post("/sessions/{session_id}/heartbeats/replay")
+def replay_heartbeats(
+    session_id: UUID,
+    payload: HeartbeatHistoryRequest,
+    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    return success_response(data=replay_heartbeat_history(
+        db, device=context.device, session_id=session_id, payload=payload,
+    ))
 
 
 @router.post("/sessions/{session_id}/pause")
