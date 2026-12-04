@@ -41,6 +41,8 @@ from app.services.session_tracking import (
 )
 from app.services.activity_timeline import build_workday_timeline, session_observation_bounds
 from app.services.closed_session_recovery import recover_closed_session
+from app.services.heartbeat_replay import replay_heartbeat_history
+from app.schemas.session import HeartbeatHistoryRequest
 
 
 @pytest.fixture()
@@ -90,6 +92,126 @@ def tracking_context():
         db.close()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def _delayed_checkpoint_context(db, device):
+    start = datetime(2026, 11, 30, 10, tzinfo=UTC)
+    device.agent_version = "2.0.15"
+    session = WorkSession(
+        company_id=device.company_id, employee_id=device.employee_id, device_id=device.id,
+        timezone="UTC", started_at=start, status="idle", active_seconds=600, idle_seconds=600,
+    )
+    db.add(session)
+    db.flush()
+    db.add(ActivityEvent(
+        company_id=device.company_id, employee_id=device.employee_id, device_id=device.id,
+        session_id=session.id, event_type="session_started", event_timestamp=start,
+        idempotency_key=str(uuid4()), payload={},
+    ))
+    db.add(ActivityEvent(
+        company_id=device.company_id, employee_id=device.employee_id, device_id=device.id,
+        session_id=session.id, event_type="idle_started", event_timestamp=start + timedelta(minutes=10),
+        idempotency_key=str(uuid4()), payload={},
+    ))
+    for minute, active, status in ((5, 300, "active"), (20, 600, "idle")):
+        db.add(ActivityEvent(
+            company_id=device.company_id, employee_id=device.employee_id, device_id=device.id,
+            session_id=session.id, event_type="heartbeat", event_timestamp=start + timedelta(minutes=minute),
+            idempotency_key=str(uuid4()), payload={
+                "status": status, "active_seconds": active, "idle_seconds": 0,
+                "agent_version": "2.0.14",
+            },
+        ))
+    db.commit()
+    frames = [HeartbeatRequest(
+        event_id=uuid4(), timestamp=start + timedelta(minutes=minute),
+        status="active" if minute < 10 else "idle", active_seconds=min(minute * 60, 600),
+        idle_seconds=0, agent_version="2.0.14",
+    ) for minute in range(6, 20)]
+    return start, session, frames
+
+
+def test_owned_delayed_checkpoints_restore_a_network_gap_without_rewinding_live_state(tracking_context):
+    db, device = tracking_context
+    start, session, frames = _delayed_checkpoint_context(db, device)
+    def timeline():
+        return build_workday_timeline(
+            db, company_id=device.company_id, employee_id=device.employee_id,
+            device_id=device.id, timezone_name="UTC", target_date=start.date(),
+            now=start + timedelta(minutes=20),
+        )
+    assert timeline()["untracked_seconds"] == 600
+    db.refresh(session)
+    before = (session.status, session.active_seconds, session.idle_seconds, session.started_at, session.ended_at)
+    result = replay_heartbeat_history(db, device=device, session_id=session.id,
+        payload=HeartbeatHistoryRequest(heartbeats=frames))
+    assert len(result["accepted_event_ids"]) == 14
+    assert result["retained"] == []
+    assert timeline()["untracked_seconds"] == 0
+    assert timeline()["worked_seconds"] == 600
+    db.refresh(session)
+    assert (session.status, session.active_seconds, session.idle_seconds, session.started_at, session.ended_at) == before
+    again = replay_heartbeat_history(db, device=device, session_id=session.id,
+        payload=HeartbeatHistoryRequest(heartbeats=frames))
+    assert len(again["accepted_event_ids"]) == 14
+    assert db.scalar(select(func.count(ActivityEvent.id)).where(
+        ActivityEvent.session_id == session.id, ActivityEvent.event_type == "heartbeat")) == 16
+    from app.models import AuditLog
+    assert db.scalar(select(func.count(AuditLog.id)).where(
+        AuditLog.entity_id == session.id, AuditLog.action == "heartbeat_history_replayed")) == 1
+
+
+def test_history_replay_retains_closed_session_facts_without_reopening_them(tracking_context):
+    db, device = tracking_context
+    start, session, frames = _delayed_checkpoint_context(db, device)
+    session.ended_at = start + timedelta(minutes=20)
+    session.status = "ended"
+    db.commit()
+    result = replay_heartbeat_history(db, device=device, session_id=session.id,
+        payload=HeartbeatHistoryRequest(heartbeats=frames))
+    assert result["accepted_event_ids"] == []
+    assert {item["reason"] for item in result["retained"]} == {"closed_session_is_immutable"}
+    assert db.scalar(select(func.count(ActivityEvent.id)).where(
+        ActivityEvent.session_id == session.id, ActivityEvent.event_type == "heartbeat")) == 2
+    assert session.status == "ended"
+    assert session.active_seconds == 600
+
+
+@pytest.mark.parametrize("changes,reason", [
+    ({"active_seconds": 299}, "counter_not_monotonic"),
+    ({"active_seconds": 601}, "counter_exceeds_confirmed_bounds"),
+    ({"active_seconds": None}, "untrusted_counter_checkpoint"),
+    ({"agent_version": "1.1.95"}, "untrusted_counter_checkpoint"),
+    ({"agent_version": "unknown"}, "untrusted_counter_checkpoint"),
+    ({"timestamp": datetime(2026, 11, 30, 9, tzinfo=UTC)}, "outside_session_bounds"),
+    ({"timestamp": datetime(2026, 11, 30, 10, 21, tzinfo=UTC)}, "not_historical_yet"),
+])
+def test_unprovable_history_is_retained_without_creating_work(tracking_context, changes, reason):
+    db, device = tracking_context
+    _start, session, frames = _delayed_checkpoint_context(db, device)
+    frame = HeartbeatRequest.model_validate({**frames[0].model_dump(), **changes})
+    result = replay_heartbeat_history(db, device=device, session_id=session.id,
+        payload=HeartbeatHistoryRequest(heartbeats=[frame]))
+    assert result["accepted_event_ids"] == []
+    assert result["retained"][0]["reason"] == reason
+    assert session.active_seconds == 600
+
+
+def test_history_replay_cannot_claim_another_device_session(tracking_context):
+    db, device = tracking_context
+    start, _session, frames = _delayed_checkpoint_context(db, device)
+    other = Device(company_id=device.company_id, employee_id=device.employee_id,
+        device_name="Other", installation_id="other-history-device", operating_system="Windows", agent_version="2.0.15")
+    db.add(other)
+    db.flush()
+    session = WorkSession(company_id=device.company_id, employee_id=device.employee_id,
+        device_id=other.id, started_at=start, timezone="UTC", status="active")
+    db.add(session)
+    db.commit()
+    with pytest.raises(ApiError) as failure:
+        replay_heartbeat_history(db, device=device, session_id=session.id,
+            payload=HeartbeatHistoryRequest(heartbeats=frames))
+    assert failure.value.status_code == 404
 
 
 @pytest.mark.parametrize("last_worked, arrival, continued", [

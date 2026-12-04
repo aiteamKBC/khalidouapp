@@ -275,6 +275,18 @@ def _offline_gaps(
                 if previous_idle is not None and next_idle is not None
                 else 0
             )
+            # Eligible/payable idle may not advance on a weekly off. New
+            # clients separately report locally observed idle for gap proof.
+            # Never join counters across app restarts or owner/session changes.
+            if (next_payload or {}).get("observation_run_id") is not None:
+                previous_observed = _counter(previous_payload, "observed_idle_seconds")
+                next_observed = _counter(next_payload, "observed_idle_seconds")
+                observed_idle = (
+                    max(0, next_observed - previous_observed)
+                    if (previous_payload or {}).get("observation_run_id") == (next_payload or {}).get("observation_run_id")
+                    and previous_observed is not None and next_observed is not None
+                    else 0
+                )
             observed_seconds = min(gap_seconds, observed_active + observed_idle)
         else:
             observed_seconds = 0

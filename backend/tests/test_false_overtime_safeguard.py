@@ -30,11 +30,30 @@ from app.models import (
     WorkSession,
 )
 from app.schemas.session import HeartbeatRequest, SessionStartRequest
-from app.services.activity_timeline import build_workday_timeline
+from app.services.activity_timeline import _offline_gaps, build_workday_timeline
 from app.services.attendance import calculate_daily_attendance
 from app.services.session_tracking import record_heartbeat, start_or_get_session
 
 DAY = date(2026, 9, 10)
+
+
+@pytest.mark.parametrize("version,previous_run,next_run,expected_gap", [
+    ("2.0.15", "one-run", "one-run", 0),
+    ("2.0.15", "before-restart", "after-restart", 600),
+    ("1.1.95", "one-run", "one-run", 900),
+])
+def test_observed_off_shift_idle_proves_delivery_gap_without_changing_payable_counters(
+    version, previous_run, next_run, expected_gap,
+):
+    start = datetime(2026, 11, 30, 10, tzinfo=UTC)
+    previous = {"active_seconds": 300, "idle_seconds": 0, "agent_version": version,
+                "observation_run_id": previous_run, "observed_idle_seconds": 0}
+    following = {"active_seconds": 600, "idle_seconds": 0, "agent_version": version,
+                 "observation_run_id": next_run, "observed_idle_seconds": 600}
+    gaps = _offline_gaps([(start, previous), (start + timedelta(minutes=15), following)],
+                         freshness_limit=timedelta(seconds=120))
+    assert sum(int((end - begin).total_seconds()) for begin, end in gaps) == expected_gap
+    assert previous["idle_seconds"] == following["idle_seconds"] == 0
 
 
 @pytest.fixture()

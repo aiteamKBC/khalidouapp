@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 
 class SessionStartRequest(BaseModel):
@@ -48,11 +48,23 @@ class HeartbeatRequest(BaseModel):
     status: str = Field(pattern="^(active|idle|locked|offline|sleeping)$")
     idle_seconds: int = Field(ge=0)
     active_seconds: int | None = Field(default=None, ge=0)
+    observation_run_id: UUID | None = None
+    observed_idle_seconds: int | None = Field(default=None, ge=0)
     agent_version: str = Field(min_length=1, max_length=50)
     mac_address: str | None = Field(default=None, max_length=32)
     timezone: str | None = Field(default=None, min_length=1, max_length=80)
     input_integrity: InputIntegrityObservation | None = None
     state_snapshot: TrackingStateSnapshot | None = None
+
+    @model_validator(mode="after")
+    def observation_counter_pair(self) -> Self:
+        if (self.observation_run_id is None) != (self.observed_idle_seconds is None):
+            raise ValueError("Observed idle requires both the counter and its observation run.")
+        return self
+
+
+class HeartbeatHistoryRequest(BaseModel):
+    heartbeats: list[HeartbeatRequest] = Field(min_length=1, max_length=100)
 
 
 class ActivityEventRequest(BaseModel):
