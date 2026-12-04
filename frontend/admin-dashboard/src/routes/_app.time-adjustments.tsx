@@ -53,6 +53,7 @@ const requestTypeLabel: Record<string, string> = {
   idle_time: "Idle time",
   early_leave: "Early leave",
   manual_time: "Manual time",
+  overtime_recovery: "Overtime recovery",
 };
 
 type BulkReviewAction = {

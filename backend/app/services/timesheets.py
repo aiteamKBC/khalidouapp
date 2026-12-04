@@ -13,6 +13,7 @@ from app.domain.timekeeping.calendar import (
     workday_bounds as _workday_bounds,
 )
 from app.domain.timekeeping.paid_rest import paid_rest_seconds
+from app.domain.timekeeping.manual_overtime import OVERTIME_RECOVERY_REQUEST
 from app.services.team_scope import apply_employee_scope, ensure_employee_access
 from app.models import (
     AdminUser,
@@ -641,6 +642,7 @@ def timesheet_rows(
             Employee.timezone,
             TimeAdjustmentRequest.requested_date,
             func.coalesce(func.sum(TimeAdjustmentRequest.approved_seconds), 0),
+            TimeAdjustmentRequest.request_type,
         )
         .join(Employee, Employee.id == TimeAdjustmentRequest.employee_id)
         .where(
@@ -655,6 +657,7 @@ def timesheet_rows(
             Employee.name,
             Employee.timezone,
             TimeAdjustmentRequest.requested_date,
+            TimeAdjustmentRequest.request_type,
         )
         .order_by(TimeAdjustmentRequest.requested_date.desc(), Employee.name)
     )
@@ -666,6 +669,11 @@ def timesheet_rows(
         adjustment_statement = adjustment_statement.where(Employee.id == employee_id)
     elif current_admin is not None:
         adjustment_statement = adjustment_statement.where(current_employee_clause())
+    if device_id:
+        adjustment_statement = adjustment_statement.where(or_(
+            TimeAdjustmentRequest.request_type != OVERTIME_RECOVERY_REQUEST,
+            TimeAdjustmentRequest.device_id == device_id,
+        ))
 
     for row in db.execute(adjustment_statement).all():
         work_date = row[3]
@@ -677,8 +685,23 @@ def timesheet_rows(
                 row[2],
                 work_date,
             )
-        result_by_key[key]["adjustment_seconds"] += int(row[4])
-        result_by_key[key]["active_seconds"] += int(row[4])
+        credit = int(row[4])
+        if row[5] == OVERTIME_RECOVERY_REQUEST:
+            attendance = stored_attendance_by_key.get(key)
+            if attendance is None:
+                recovery_employee = db.get(Employee, row[0])
+                if recovery_employee is None or recovery_employee.company_id != company_id:
+                    continue
+                attendance, _ = calculate_daily_attendance(
+                    db, employee=recovery_employee, work_date=work_date,
+                    device_id=device_id, persist=False,
+                )
+                stored_attendance_by_key[key] = attendance
+            credit = int((attendance.calculation_sources or {}).get("approved_manual_overtime_seconds", 0))
+            result_by_key[key]["payable_seconds"] = int(attendance.total_payable_seconds)
+            result_by_key[key]["recorded_overtime_seconds"] = int(attendance.recorded_overtime_seconds)
+        result_by_key[key]["adjustment_seconds"] += credit
+        result_by_key[key]["active_seconds"] += credit
 
     employee_ids = {key[0] for key in result_by_key}
     team_by_employee: dict[UUID, str] = {}
