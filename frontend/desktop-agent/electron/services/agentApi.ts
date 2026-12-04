@@ -360,7 +360,7 @@ export type AgentWorkdayTimeline = {
   leave_seconds?: number;
   intervals: Array<{
     type: "worked" | "idle" | "locked" | "sleeping" | "break";
-    source?: "activity" | "manual_pause" | "scheduled_break";
+    source?: string | null;
     started_at: string;
     ended_at: string | null;
     duration_seconds: number;
@@ -372,7 +372,6 @@ export type AgentWorkdayTimeline = {
     break_paid?: boolean | null;
     // Idle paid from the employee's saved break minutes.
     saved_break_cover?: boolean;
-    source?: string | null;
   }>;
 };
 
