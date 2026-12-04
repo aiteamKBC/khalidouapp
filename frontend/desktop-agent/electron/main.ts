@@ -3,6 +3,7 @@ import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/scr
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
 import { syncStorageEvidence } from "./services/syncStorageEvidence.js";
 import { createObservedIdleCounter } from "./services/observedIdle.js";
+import { recoverSessionCounterFloor } from "./services/counterContinuity.js";
 import { trackingNowMs, trackingNowDate, trackingElapsedMs, trackingClockSynchronized } from "./services/trackingClock.js";
 import electronCommon from "electron/common";
 import electronMain from "electron/main";
@@ -92,6 +93,7 @@ import {
   enqueuePendingEvent,
   getDuePendingEvents,
   getOwnedIgnoredHeartbeats,
+  getOwnedHeartbeatSnapshots,
   getDuePendingScreenshots,
   getLocalTrackingEvents,
   getOpenLocalTrackingSession,
@@ -2006,8 +2008,8 @@ function syncRuntimeFromSession(session: WorkSession) {
   // Today's portion of the session. For a session continued from a previous day
   // the server reports a multi-day total, so today's counters are only what we
   // accrued locally since the midnight reset — not the server total, not 0.
-  const localActiveSeconds = changedSession ? 0 : runtimeStatus.activeSeconds;
-  const localIdleSeconds = changedSession ? 0 : runtimeStatus.idleSeconds;
+  let localActiveSeconds = changedSession ? 0 : runtimeStatus.activeSeconds;
+  let localIdleSeconds = changedSession ? 0 : runtimeStatus.idleSeconds;
   if (
     session.ended_at ||
     session.status === "ended" ||
@@ -2036,6 +2038,18 @@ function syncRuntimeFromSession(session: WorkSession) {
       workedTodayBaseSeconds + runtimeStatus.activeSeconds;
     lastDurationTickAt = null;
     return;
+  }
+  if (changedSession && belongsToToday) {
+    // Adopt the owned durable tail before timers/new heartbeats start. A
+    // restart must not replace locally recorded work with an older server echo.
+    const floor = recoverSessionCounterFloor(getOwnedHeartbeatSnapshots(session.id), {
+      sessionId: session.id, startedAt: session.started_at, nowMs: trackingNowMs(),
+      minimumVersion: trackingConfig.counter_trust_min_version,
+    });
+    if (floor) {
+      localActiveSeconds = Math.max(localActiveSeconds, floor.activeSeconds);
+      localIdleSeconds = Math.max(localIdleSeconds, floor.idleSeconds);
+    }
   }
   const wasIdle = runtimeStatus.trackingStatus === "idle";
   // Task/startup responses can arrive after a local away transition. Only an
@@ -2073,6 +2087,10 @@ function syncRuntimeFromSession(session: WorkSession) {
     serverSeconds: session.idle_seconds,
     localSeconds: localIdleSeconds,
   });
+  if (changedSession && belongsToToday && runtimeStatus.activeSeconds > session.active_seconds) {
+    runtimeStatus.idleSeconds = Math.min(runtimeStatus.idleSeconds,
+      Math.max(0, Math.floor((trackingNowMs() - Date.parse(session.started_at)) / 1000) - runtimeStatus.activeSeconds));
+  }
   runtimeStatus.workedTodaySeconds =
     workedTodayBaseSeconds + runtimeStatus.activeSeconds;
   if (changedSession) {

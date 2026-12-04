@@ -360,6 +360,7 @@ def config(
                 "email": employee.email,
             },
             **serialize_tracking_settings(settings_row),
+            "counter_trust_min_version": settings.required_agent_version,
             "request_policy": {
                 "timezone": device_timezone,
                 "shift_start": day_policy["shift_start"].isoformat(timespec="minutes")

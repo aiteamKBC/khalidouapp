@@ -668,6 +668,19 @@ export function getOwnedIgnoredHeartbeats(sessionId: string, limit = 25): Pendin
   );
 }
 
+export function getOwnedHeartbeatSnapshots(sessionId: string): Array<Record<string, unknown>> {
+  if (!persistenceHealthy) return [];
+  return rows<{ payloadJson: string }>(
+    `select payload_json as payloadJson from pending_events where owner_key = ?
+     and endpoint = ? and status in ('pending','failed','ignored')
+     order by created_at desc, rowid desc limit 500`,
+    [syncOwnerKey(activeSyncOwner()), `/agent/sessions/${sessionId}/heartbeat`],
+  ).flatMap(row => {
+    try { return [JSON.parse(row.payloadJson) as Record<string, unknown>]; }
+    catch { return []; }
+  });
+}
+
 export function listPendingMeetingEvents(): Array<{
   id: string;
   endpoint: string;

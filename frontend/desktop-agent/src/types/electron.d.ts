@@ -236,6 +236,7 @@ export type WorkdayTimeline = {
     break_paid?: boolean | null;
     // Idle paid from the employee's saved break minutes.
     saved_break_cover?: boolean;
+    source?: string | null;
   }>;
 };
 
@@ -319,7 +320,7 @@ export type AgentProject = {
 
 export type TimeAdjustmentRequest = {
   id: string;
-  request_type: "idle_time" | "early_leave" | "manual_time";
+  request_type: "idle_time" | "early_leave" | "manual_time" | "overtime_recovery";
   requested_date: string;
   source_start_at: string | null;
   source_end_at: string | null;

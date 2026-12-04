@@ -141,6 +141,9 @@ def test_explicit_offday_recovery_pays_seven_hours_once_and_preserves_raw_work(a
     row, timeline = calculate_daily_attendance(db, employee=employee, work_date=start.date(),
         now=start + timedelta(hours=7))
     assert timeline["worked_seconds"] == 7200
+    assert timeline["manual_seconds"] == 18000
+    assert timeline["intervals"][0]["type"] == "manual"
+    assert timeline["intervals"][0]["source"] == "overtime_recovery"
     assert row.normal_worked_seconds == row.approved_manual_seconds == 0
     assert row.recorded_overtime_seconds == row.approved_overtime_seconds == row.total_payable_seconds == 25200
     assert row.unapproved_overtime_seconds == 0
@@ -267,6 +270,26 @@ def test_overtime_recovery_allocation_respects_the_employee_local_midnight():
         ("duplicate-window", start - timedelta(hours=1), start + timedelta(hours=2), 10800),
     ], lower=start, upper=start + timedelta(days=1), blocked=[])
     assert sum(int((end - begin).total_seconds()) for spans in credits.values() for begin, end in spans) == 7200
+
+
+def test_reviewed_recovery_marks_only_its_approved_part_of_a_gap_as_manual():
+    from app.domain.timekeeping.manual_overtime import mark_overtime_recovery
+    start = datetime(2026,11,28,10,tzinfo=UTC)
+    timeline = {"worked_seconds":420,"manual_seconds":0,"untracked_seconds":180,"intervals":[
+        {"type":"worked","source":"activity","started_at":start.isoformat(),
+         "ended_at":(start+timedelta(minutes=2)).isoformat(),"duration_seconds":120,"is_current":False},
+        {"type":"untracked","source":"agent_restart","started_at":(start+timedelta(minutes=2)).isoformat(),
+         "ended_at":(start+timedelta(minutes=5)).isoformat(),"duration_seconds":180,"is_current":False},
+        {"type":"worked","source":"activity","started_at":(start+timedelta(minutes=5)).isoformat(),
+         "ended_at":(start+timedelta(minutes=10)).isoformat(),"duration_seconds":300,"is_current":False},
+    ]}
+    result = mark_overtime_recovery(timeline,{"reviewed-request":[(start+timedelta(minutes=2),start+timedelta(minutes=4))]},
+        worked=[(start,start+timedelta(minutes=2)),(start+timedelta(minutes=5),start+timedelta(minutes=10))],
+        manual_seconds=120,now=start+timedelta(minutes=10))
+    assert result["worked_seconds"] == timeline["worked_seconds"] == 420
+    assert result["manual_seconds"] == 120 and result["untracked_seconds"] == 60
+    assert [item["source"] for item in result["intervals"] if item["type"]=="untracked"] == ["agent_restart"]
+    assert timeline["untracked_seconds"] == 180
 
 
 @pytest.mark.parametrize("pause_event", ["idle_started", "manual_pause_started", "screen_locked", "system_suspended"])

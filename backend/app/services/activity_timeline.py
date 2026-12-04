@@ -217,6 +217,15 @@ def _payload_agent_version(payload: dict | None) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _observation_restarted(previous_payload: dict | None, next_payload: dict | None) -> bool:
+    previous, following = previous_payload or {}, next_payload or {}
+    previous_run, next_run = previous.get("observation_run_id"), following.get("observation_run_id")
+    previous_version, next_version = _payload_agent_version(previous), _payload_agent_version(following)
+    return bool(next_run and next_run != previous_run and (
+        previous_run or (previous_version and next_version and previous_version != next_version)
+    ))
+
+
 def _offline_gaps(
     heartbeats: list[tuple[datetime, dict | None]],
     *,
@@ -252,7 +261,8 @@ def _offline_gaps(
         strict=False,
     ):
         gap_seconds = max(0, int((next_at - previous_at).total_seconds()))
-        if gap_seconds <= int(freshness_limit.total_seconds()):
+        restarted = _observation_restarted(previous_payload, next_payload)
+        if gap_seconds <= int(freshness_limit.total_seconds()) and not restarted:
             continue
         # The counter delta is reported by the client running at the end of the
         # gap. Trust it only when that release is supported.
@@ -291,7 +301,9 @@ def _offline_gaps(
         else:
             observed_seconds = 0
         unobserved_seconds = max(0, gap_seconds - observed_seconds)
-        if unobserved_seconds <= int(freshness_limit.total_seconds()):
+        if unobserved_seconds <= 0 or (
+            unobserved_seconds <= int(freshness_limit.total_seconds()) and not restarted
+        ):
             continue
         result.append(
             (
@@ -1148,6 +1160,7 @@ def _assemble_workday_timeline(
     intervals: list[dict] = []
     evidence_issues: list[dict] = []
     offline_gaps_by_session: dict[UUID, list[tuple[datetime, datetime]]] = {}
+    restart_gaps: list[tuple[datetime, datetime]] = []
     has_open_session = False
     continued_session_starts: list[datetime] = []
     for session in sessions:
@@ -1160,6 +1173,10 @@ def _assemble_workday_timeline(
             freshness_limit=freshness_limit,
             trusted_counter_min_version=trusted_counter_min_version,
         )
+        by_start = dict(offline_gaps_by_session[session.id])
+        restart_gaps.extend((previous_at, by_start[previous_at])
+            for (previous_at, previous), (_, following) in zip(session_heartbeats, session_heartbeats[1:])
+            if previous_at in by_start and _observation_restarted(previous, following))
         observation = observations[session.id]
         is_fresh = observation["is_fresh"]
         session_end = observation["effective_end_at"]
@@ -1323,6 +1340,11 @@ def _assemble_workday_timeline(
             merged.append(interval)
 
     merged = _insert_untracked_gaps(merged)
+    for item in merged:
+        if item["type"] == "untracked" and any(
+            start <= item["started_at"] and item["ended_at"] <= end for start, end in restart_gaps
+        ):
+            item["source"] = "agent_restart"
 
     totals = {
         "worked": 0,

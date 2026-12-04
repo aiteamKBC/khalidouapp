@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   TIMELINE_LABELS,
+  timelineLabel,
   timelineIntervalsForDisplay,
   timelineIntervalPresentation,
   timelineDisplayType,
@@ -18,6 +19,12 @@ test("the employee timeline keeps intervals from the start of the day", () => {
 test("scheduled break intervals have a visible timeline label", () => {
   assert.equal(timelineDisplayType("break", false), "break");
   assert.equal(TIMELINE_LABELS.break, "Break");
+});
+
+test("a proven app restart explains an untracked span without relabeling it as work", () => {
+  assert.equal(timelineLabel("untracked", "agent_restart"), "App restart");
+  assert.equal(timelineLabel("untracked", "missing_device_signal"), "Untracked");
+  assert.equal(timelineDisplayType("untracked", false), "untracked");
 });
 
 test("approved leave still overrides non-work timeline labels", () => {

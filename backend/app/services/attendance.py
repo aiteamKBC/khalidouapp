@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import exists, literal, or_, select, union_all
 from sqlalchemy.orm import Session, load_only
 
-from app.domain.timekeeping.manual_overtime import OVERTIME_RECOVERY_REQUEST, allocate_overtime_recovery
+from app.domain.timekeeping.manual_overtime import OVERTIME_RECOVERY_REQUEST, allocate_overtime_recovery, mark_overtime_recovery
 
 from app.models import (
     ActivityEvent,
@@ -1062,6 +1062,7 @@ def calculate_daily_attendance(
                     WorkSession.employee_id == employee.id, WorkSession.device_id == device_id)))
         overtime_rows = db.scalars(overtime_statement).all()
     recovery_credits: dict[str, int] = {}
+    allocations = {}
     recovery_recorded_by_session: dict[str, int] = defaultdict(int)
     # A distinct, explicitly reviewed request type avoids reinterpreting old
     # manual approvals or changing the employee's weekly schedule. The new
@@ -1425,6 +1426,9 @@ def calculate_daily_attendance(
     if persist:
         db.add(row)
         db.flush()
+    timeline = mark_overtime_recovery(timeline, allocations,
+        worked=[(begin, finish) for _, begin, finish in worked_intervals],
+        manual_seconds=approved_manual_overtime, now=calculation_now)
     return row, timeline
 
 
