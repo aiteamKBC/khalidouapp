@@ -222,6 +222,42 @@ test("every acquired screenshot is durable before the first network request reso
   }
 });
 
+test("an immediate queue wakeup cannot upload a capture already being sent by the foreground batch", async () => {
+  const { c } = await rig(2);
+  const started = deferred<void>(), release = deferred<void>();
+  let initiations = 0;
+  c.initiateScreenshot = async () => {
+    initiations++;
+    if (initiations === 1) { started.resolve(); await release.promise; }
+  };
+  const sending = c.captureAndUploadScreenshot();
+  await started.promise;
+  try {
+    await c.syncPendingQueuesOnce(true);
+    assert.equal(initiations, 1, "the worker must leave both leased captures to their original sender");
+    assert.equal(c.getDuePendingScreenshots(10, { force: true }).length, 2);
+  } finally {
+    release.resolve();
+    await sending;
+  }
+  assert.equal(initiations, 2, "each display has exactly one initiation");
+  assert.equal(c.inFlightScreenshotUploads.size, 0);
+});
+
+test("a failed direct capture releases its lease so the durable worker can recover it", async () => {
+  const { c } = await rig();
+  let initiations = 0;
+  c.initiateScreenshot = async () => {
+    if (++initiations === 1) throw Object.assign(new Error("offline"), { status: 503 });
+  };
+  await c.captureAndUploadScreenshot();
+  assert.equal(c.inFlightScreenshotUploads.size, 0);
+  assert.equal(c.getDuePendingScreenshots(10, { force: true }).length, 1);
+  await c.syncPendingQueuesOnce(true);
+  assert.equal(initiations, 2);
+  assert.equal(c.getDuePendingScreenshots(10, { force: true }).length, 0);
+});
+
 test("a short disk write cannot acknowledge a snapshot that loses queued work on reopen", async () => {
   const c = (await databaseContext()) as vm.Context & Record<string, any>;
   c.fs = {

@@ -493,6 +493,7 @@ let pendingQueueSyncRequested = false;
 let pendingQueueForceRequested = false;
 const closedSessionRecoveryRetryAt = new Map<string, number>();
 const heartbeatHistoryRetryAt = new Map<string, number>();
+const inFlightScreenshotUploads = new Set<string>();
 const queueBackpressure = createServerBackpressure({
   now: trackingElapsedMs,
   wallNow: trackingNowMs,
@@ -4925,63 +4926,78 @@ async function captureAndUploadScreenshot() {
     staged.push({ metadata, jpeg });
   }
   // Persist the entire display batch before starting any network operation.
-  for (const { metadata, jpeg } of staged) {
-    if (!captureRemainsAllowed()) return;
-    const screenshotId = metadata.screenshotId;
-    if (deferForSessionPromotion) {
-      queued += 1;
-      continue;
+  // The immediate outbox wakeup must not race the foreground uploader for the
+  // same durable capture. Lease the whole owned batch before the first await.
+  const directUploadKeys = staged.map(({ metadata }) =>
+    `${syncOwnerKey(captureContext.owner)}:${metadata.screenshotId}`);
+  for (const key of directUploadKeys) inFlightScreenshotUploads.add(key);
+  try {
+    for (const { metadata, jpeg } of staged) {
+      if (!captureRemainsAllowed()) return;
+      const screenshotId = metadata.screenshotId;
+      if (deferForSessionPromotion) {
+        queued += 1;
+        continue;
+      }
+      if (queueBackpressure.remainingMs() > 0) {
+        queued += 1;
+        continue;
+      }
+
+      try {
+        await initiateScreenshot(metadata, captureContext);
+        if (!captureRemainsAllowed()) return;
+        await uploadScreenshot(screenshotId, jpeg, "image/jpeg", captureContext);
+        if (!captureRemainsAllowed()) return;
+        await completeScreenshot(
+          {
+            screenshotId,
+            checksum: metadata.checksum,
+            fileSize: jpeg.length,
+          },
+          captureContext,
+        );
+        if (!captureRemainsAllowed()) return;
+        markPendingScreenshotUploaded(screenshotId);
+        uploaded += 1;
+      } catch (error) {
+        if (!captureRemainsAllowed()) return;
+        const responseStatus = apiResponseStatus(error);
+        const permanentlyRejected = isPermanentScreenshotSyncFailure({
+          responseStatus,
+          apiErrorCode: apiErrorCode(error),
+        });
+        if (permanentlyRejected) {
+          // The very first upload was permanently rejected (e.g. company capture
+          // disabled). It will never be accepted, so retire the row and remove the
+          // owned file now instead of leaving an orphan JPEG that no retry or
+          // purge path would ever clean. It is NOT counted as "queued" so the
+          // notification does not claim a rejected image is waiting to sync.
+          markPendingScreenshotFailed(screenshotId, 0, true);
+          rejected += 1;
+        } else {
+          // A transient/authentication failure keeps the image and metadata for a
+          // later retry under the same identity.
+          queueBackpressure.defer(error);
+          queued += 1;
+        }
+        runtimeStatus.connectionStatus =
+          connectionStatusAfterApiFailure(responseStatus);
+        log.warn(
+          permanentlyRejected
+            ? "Screen capture permanently rejected and discarded"
+            : "Screen capture queued for retry",
+          {
+            displayId: metadata.displayId,
+            error: safeErrorForLog(error),
+          },
+        );
+      }
     }
 
-    try {
-      await initiateScreenshot(metadata, captureContext);
-      if (!captureRemainsAllowed()) return;
-      await uploadScreenshot(screenshotId, jpeg, "image/jpeg", captureContext);
-      if (!captureRemainsAllowed()) return;
-      await completeScreenshot(
-        {
-          screenshotId,
-          checksum: metadata.checksum,
-          fileSize: jpeg.length,
-        },
-        captureContext,
-      );
-      if (!captureRemainsAllowed()) return;
-      markPendingScreenshotUploaded(screenshotId);
-      uploaded += 1;
-    } catch (error) {
-      if (!captureRemainsAllowed()) return;
-      const responseStatus = apiResponseStatus(error);
-      const permanentlyRejected = isPermanentScreenshotSyncFailure({
-        responseStatus,
-        apiErrorCode: apiErrorCode(error),
-      });
-      if (permanentlyRejected) {
-        // The very first upload was permanently rejected (e.g. company capture
-        // disabled). It will never be accepted, so retire the row and remove the
-        // owned file now instead of leaving an orphan JPEG that no retry or
-        // purge path would ever clean. It is NOT counted as "queued" so the
-        // notification does not claim a rejected image is waiting to sync.
-        markPendingScreenshotFailed(screenshotId, 0, true);
-        rejected += 1;
-      } else {
-        // A transient/authentication failure keeps the image and metadata for a
-        // later retry under the same identity.
-        queueBackpressure.defer(error);
-        queued += 1;
-      }
-      runtimeStatus.connectionStatus =
-        connectionStatusAfterApiFailure(responseStatus);
-      log.warn(
-        permanentlyRejected
-          ? "Screen capture permanently rejected and discarded"
-          : "Screen capture queued for retry",
-        {
-          displayId: metadata.displayId,
-          error: safeErrorForLog(error),
-        },
-      );
-    }
+  } finally {
+    for (const key of directUploadKeys) inFlightScreenshotUploads.delete(key);
+    if (syncContextIsCurrent(captureContext)) requestImmediateQueueSync();
   }
 
   runtimeStatus.lastScreenshotAt = capturedAt;
@@ -5209,6 +5225,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
     force: forcePendingQueues,
   })) {
     if (!stillCurrent()) return;
+    if (inFlightScreenshotUploads.has(`${syncOwnerKey(context.owner)}:${screenshot.screenshotId}`)) continue;
     let metadata: ScreenshotMetadata;
     let content: Buffer;
     try {

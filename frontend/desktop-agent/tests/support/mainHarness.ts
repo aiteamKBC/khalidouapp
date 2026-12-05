@@ -149,6 +149,7 @@ export function context(overrides: Record<string, unknown> = {}) {
     requestImmediateQueueSync: noop,
     syncRetainedHeartbeatHistory: async () => 0,
     heartbeatHistoryRetryAt: new Map(),
+    inFlightScreenshotUploads: new Set(),
     recordObservedIdleTick: noop,
     idleObservationSnapshot: () => undefined,
     lastDurationTickAt: FIXED_NOW - 1000,
