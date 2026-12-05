@@ -69,7 +69,7 @@ for (const [flag, state] of [["screenLocked", "locked"], ["systemSleeping", "sle
     moduleSource(c, "electron/services/sessionSnapshotGuard.ts");
     moduleSource(c, "electron/services/idlePolicy.ts");
     moduleSource(c, "electron/services/trackingStatusReconcile.ts");
-    functions(c, "heartbeatTick");
+    functions(c, "heartbeatTickOnce", "heartbeatTick");
     await c.heartbeatTick({ refreshMetadata: false });
     assert.equal(postedStatus, state);
     assert.equal(c.runtimeStatus.trackingStatus, state);

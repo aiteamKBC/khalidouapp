@@ -157,6 +157,7 @@ import {
 } from "./services/idlePolicy.js";
 import { sessionGroupForEndpoint } from "./services/pendingEventOrdering.js";
 import { createCoalescedRefresh } from "./services/coalescedRefresh.js";
+import { createCoalescedOperation } from "./services/coalescedOperation.js";
 import { getUserFacingError } from "./services/userFacingError.js";
 import { trackingTick } from "./services/trackingTick.js";
 import { TrackingHealthMonitor } from "./services/trackingHealth.js";
@@ -494,6 +495,7 @@ let pendingQueueForceRequested = false;
 const closedSessionRecoveryRetryAt = new Map<string, number>();
 const heartbeatHistoryRetryAt = new Map<string, number>();
 const inFlightScreenshotUploads = new Set<string>();
+const heartbeatDelivery = createCoalescedOperation();
 const queueBackpressure = createServerBackpressure({
   now: trackingElapsedMs,
   wallNow: trackingNowMs,
@@ -4303,6 +4305,19 @@ function startForegroundActivityMonitoring() {
 }
 
 async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
+  const sessionId = currentSessionId;
+  const generation = enrollmentGeneration;
+  const context = captureSyncContext();
+  if (!sessionId || !context || !runtimeStatus.enrolled || trackingPausedByUser || isPromotingLocalTrackingSessions) return;
+  const key = `${generation}:${syncOwnerKey(context.owner)}:${sessionId}`;
+  await heartbeatDelivery.run(key, async () => {
+    // A waiting checkpoint must never run against a newer task or account.
+    if (generation !== enrollmentGeneration || currentSessionId !== sessionId || !syncContextIsCurrent(context)) return;
+    await heartbeatTickOnce(options);
+  });
+}
+
+async function heartbeatTickOnce(options: { refreshMetadata?: boolean } = {}) {
   if (
     !currentSessionId ||
     !runtimeStatus.enrolled ||
@@ -4335,6 +4350,21 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
     sync_health: syncHealth,
     ...observation,
   };
+
+  const retainCheckpoint = () => enqueuePendingEvent({
+    id: eventId,
+    method: "POST",
+    endpoint: `/agent/sessions/${sessionId}/heartbeat`,
+    payload,
+    idempotencyKey: eventId,
+  });
+  if (queueBackpressure.remainingMs() > 0) {
+    // Keep the observation durably without making the live timer bypass a
+    // Retry-After that the outbox is already honoring. Its scoped wakeup drains it.
+    retainCheckpoint();
+    rebuildTrayMenu();
+    return;
+  }
 
   try {
     const result = await sendHeartbeat({
@@ -4473,13 +4503,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
       beginLocalTrackingSession();
       scheduleAutomaticTrackingRestart(1_000);
     } else {
-      enqueuePendingEvent({
-        id: eventId,
-        method: "POST",
-        endpoint: `/agent/sessions/${sessionId}/heartbeat`,
-        payload,
-        idempotencyKey: eventId,
-      });
+      retainCheckpoint();
     }
     log.warn("Heartbeat failed", safeErrorForLog(error));
     queueBackpressure.defer(error);
