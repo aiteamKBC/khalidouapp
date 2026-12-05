@@ -211,6 +211,17 @@ def initiate_screenshot(
     owner = payload.capture_owner
     if owner is not None and (owner.company_id, owner.employee_id, owner.device_id) != (device.company_id, device.employee_id, device.id):
         raise ApiError("SCREENSHOT_OWNER_MISMATCH", "The capture belongs to a different signed-in identity.", 409)
+    # A capture can be retried before its first response arrives. Serialize
+    # initiation on the same owner lock as heartbeat/start, before looking up
+    # the screenshot id, so concurrent retries acknowledge one durable row and
+    # capture event instead of racing into a primary-key violation.
+    owned_device = db.scalar(select(Device.id).where(
+        Device.id == device.id,
+        Device.company_id == device.company_id,
+        Device.employee_id == device.employee_id,
+    ).with_for_update())
+    if owned_device is None:
+        raise ApiError("SCREENSHOT_OWNER_MISMATCH", "The capture owner is no longer assigned to this device.", 409)
     # Capture policy is independent of AC/battery state. Keep the reported
     # source for diagnostics; older captures may legitimately report unknown.
     tracking_settings = db.scalar(
@@ -230,6 +241,8 @@ def initiate_screenshot(
         )
     )
     if existing is not None:
+        if existing.employee_id != device.employee_id or existing.device_id != device.id:
+            raise ApiError("SCREENSHOT_OWNER_MISMATCH", "The capture belongs to another device or employee.", 409)
         return {
             "screenshot": serialize_screenshot(existing),
             "upload_url": f"/api/v1/agent/screenshots/{existing.id}/upload",

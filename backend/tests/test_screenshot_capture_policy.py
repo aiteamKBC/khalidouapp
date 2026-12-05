@@ -121,6 +121,30 @@ def test_battery_upload_matches_the_desktop_capture_contract(screenshot_context)
     assert db.get(Screenshot, payload.screenshot_id).power_source == "battery"
 
 
+def test_capture_retry_acknowledges_one_row_and_one_capture_event(screenshot_context):
+    db, device = screenshot_context
+    payload = _payload(datetime(2026, 7, 21, 12, tzinfo=UTC))
+    assert initiate_screenshot(db, device, payload)["duplicate"] is False
+    assert initiate_screenshot(db, device, payload)["duplicate"] is True
+    assert db.scalar(select(func.count()).select_from(Screenshot)) == 1
+    assert db.scalar(select(func.count()).select_from(ScreenshotCaptureEvent)) == 1
+
+
+def test_capture_retry_cannot_acknowledge_another_device_in_the_same_company(screenshot_context):
+    db, device = screenshot_context
+    payload = _payload(datetime(2026, 7, 21, 12, tzinfo=UTC))
+    initiate_screenshot(db, device, payload)
+    other = Device(company_id=device.company_id, employee_id=device.employee_id,
+        device_name="Other device", installation_id=str(uuid4()),
+        operating_system="Windows 11", agent_version="2.0.16", status="active")
+    db.add(other)
+    db.commit()
+    with pytest.raises(ApiError) as failure:
+        initiate_screenshot(db, other, payload)
+    assert failure.value.code == "SCREENSHOT_OWNER_MISMATCH"
+    assert db.get(Screenshot, payload.screenshot_id).device_id == device.id
+
+
 @pytest.mark.parametrize("field", ["company_id", "employee_id", "device_id"])
 def test_capture_owner_cannot_be_replaced_by_another_signed_in_identity(screenshot_context, field):
     from app.schemas.screenshot import ScreenshotCaptureOwner
