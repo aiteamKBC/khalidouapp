@@ -443,20 +443,6 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
 
     profile = get_or_create_work_profile(db, employee)
 
-    def summarize(start: date, end: date) -> dict:
-        rows = timesheet_rows(
-            db,
-            context.device.company_id,
-            start,
-            end,
-            context.device.employee_id,
-            device_id=context.device.id,
-        )
-        return period_summary(
-            rows,
-            manual_request_status_seconds(db, employee, start, end),
-        )
-
     # The device view is read-only. Materialize the employee-wide day explicitly
     # so broad reports can use its in-shift idle/pay figures even on first use.
     cached_daily_attendance(
@@ -476,6 +462,28 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
         timezone_name=device_timezone,
     )
     attendance_sources = attendance_row.calculation_sources or {}
+    # All three periods overlap today. Read their union once so each refresh
+    # does not rebuild today's device evidence and scan historical facts three
+    # times while live heartbeats wait for the same database/thread capacity.
+    week_end = week_start + timedelta(days=6)
+    rows = timesheet_rows(
+        db,
+        context.device.company_id,
+        min(week_start, month_start),
+        max(week_end, month_end),
+        context.device.employee_id,
+        device_id=context.device.id,
+    )
+
+    def rows_between(start: date, end: date) -> list[dict]:
+        return [row for row in rows if start.isoformat() <= row["date"] <= end.isoformat()]
+
+    def summarize(start: date, end: date) -> dict:
+        return period_summary(
+            rows_between(start, end),
+            manual_request_status_seconds(db, employee, start, end),
+        )
+
     today_summary = reconcile_today_summary_with_timeline(summarize(today, today), timeline)
     today_summary["eligible_idle_seconds"] = _eligible_idle_seconds(
         db,
@@ -512,16 +520,7 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
         timeline=timeline,
         timezone_name=device_timezone,
     )
-    # Same rows and order as the week summary always used.
-    week_end = week_start + timedelta(days=6)
-    week_rows = timesheet_rows(
-        db,
-        context.device.company_id,
-        week_start,
-        week_end,
-        context.device.employee_id,
-        device_id=context.device.id,
-    )
+    week_rows = rows_between(week_start, week_end)
     return {
         "employee": {
             "id": str(employee.id),

@@ -97,6 +97,72 @@ def _post(client, path, headers, body):
     return response.json()["data"]
 
 
+def test_capture_initiation_retries_are_idempotent_under_postgres_concurrency(time_http):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.models import Screenshot, ScreenshotCaptureEvent
+    client, data = time_http
+    body = {"screenshot_id": str(uuid4()), "captured_at": datetime.now(UTC).isoformat(),
+        "width": 1920, "height": 1080, "file_size": 1000, "mime_type": "image/jpeg",
+        "checksum": "a" * 64, "display_count": 1, "power_source": "ac"}
+
+    def initiate(_):
+        return _post(client, "agent/screenshots/initiate", data["device_headers"], body)
+
+    # The migrated PostgreSQL gate exercises actual row-lock concurrency.
+    # SQLite's shared in-memory connection does not support FOR UPDATE.
+    with data["factory"]() as db:
+        postgres = db.get_bind().dialect.name == "postgresql"
+    if postgres:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            responses = list(pool.map(initiate, range(8)))
+    else:
+        responses = [initiate(i) for i in range(8)]
+    assert sum(not row["duplicate"] for row in responses) == 1
+    assert {row["screenshot"]["id"] for row in responses} == {body["screenshot_id"]}
+    with data["factory"]() as db:
+        assert db.scalar(select(func.count()).select_from(Screenshot).where(
+            Screenshot.id == UUID(body["screenshot_id"]))) == 1
+        assert db.scalar(select(func.count()).select_from(ScreenshotCaptureEvent).where(
+            ScreenshotCaptureEvent.screenshot_id == UUID(body["screenshot_id"]))) == 1
+
+
+def test_agent_summary_reads_overlapping_periods_once_without_mixing_dates(time_http, monkeypatch):
+    from app.api.v1 import agent
+    from datetime import date
+    client, data = time_http
+    monkeypatch.setattr(agent, "local_today", lambda _zone: date(2026, 5, 1))
+    calls = []
+    original = agent.timesheet_rows
+
+    def counted(*args, **kwargs):
+        calls.append((args[2], args[3], kwargs.get("device_id")))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(agent, "timesheet_rows", counted)
+    with data["factory"]() as db:
+        device = db.get(Device, data["device_id"])
+        for day, seconds in [(25, 30), (26, 60), (27, 120)]:
+            start = datetime(2026, 4, day, 9, tzinfo=UTC)
+            db.add(WorkSession(company_id=device.company_id, employee_id=device.employee_id,
+                device_id=device.id, timezone="Africa/Cairo", started_at=start,
+                ended_at=start + timedelta(seconds=seconds), status="ended",
+                active_seconds=seconds, idle_seconds=0))
+        for day, seconds in [(1, 180), (3, 240), (4, 300), (25, 360), (26, 420)]:
+            start = datetime(2026, 5, day, 9, tzinfo=UTC)
+            db.add(WorkSession(company_id=device.company_id, employee_id=device.employee_id,
+                device_id=device.id, timezone="Africa/Cairo", started_at=start,
+                ended_at=start + timedelta(seconds=seconds), status="ended",
+                active_seconds=seconds, idle_seconds=0))
+        db.commit()
+    response = client.get("/api/v1/agent/summary", headers=data["device_headers"])
+    assert response.status_code == 200, response.text
+    body = response.json()["data"]
+    assert calls == [(date(2026, 4, 26), date(2026, 5, 25), data["device_id"])]
+    assert body["today"]["active_seconds"] == 180
+    assert body["week"]["active_seconds"] == 540
+    assert body["month"]["active_seconds"] == 1260
+
+
 def test_authenticated_delayed_history_is_idempotent_and_never_reopens_a_closed_session(time_http):
     client, data = time_http
     start = datetime.now(UTC) - timedelta(minutes=20)
