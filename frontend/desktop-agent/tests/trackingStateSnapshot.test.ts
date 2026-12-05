@@ -29,7 +29,7 @@ test("heartbeat delivery and its durable retry retain the same captured state an
     });
     moduleSource(c, "electron/services/runtimePolicies.ts");
     moduleSource(c, "electron/services/sessionSnapshotGuard.ts");
-    functions(c, "currentTimezone", "localDateKey", "heartbeatTick");
+    functions(c, "currentTimezone", "localDateKey", "heartbeatTickOnce", "heartbeatTick");
     await c.heartbeatTick({refreshMetadata: false});
     assert.ok(sent && queued, "the actual failed request must be persisted");
     assert.equal(sent.timestamp, queued.payload.timestamp);

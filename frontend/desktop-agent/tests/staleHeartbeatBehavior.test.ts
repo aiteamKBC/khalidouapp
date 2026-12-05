@@ -41,6 +41,7 @@ function heartbeatContext(release: { fn?: (value: unknown) => void }) {
     "currentTimezone",
     "localDateKey",
     "syncRuntimeFromSession",
+    "heartbeatTickOnce",
     "heartbeatTick",
   );
   return c as unknown as Ctx;

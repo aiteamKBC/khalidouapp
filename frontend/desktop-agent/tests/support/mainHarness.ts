@@ -212,6 +212,8 @@ export function context(overrides: Record<string, unknown> = {}) {
   moduleSource(c, "electron/services/syncIdentity.ts");
   moduleSource(c, "electron/services/syncStorageEvidence.ts");
   moduleSource(c, "electron/services/serverBackpressure.ts");
+  moduleSource(c, "electron/services/coalescedOperation.ts");
+  c.heartbeatDelivery = (c.createCoalescedOperation as () => unknown)();
   c.queueBackpressure = (c.createServerBackpressure as any)({
     now: () => (c.trackingElapsedMs as () => number)(),
     wallNow: () => (c.trackingNowMs as () => number)(),

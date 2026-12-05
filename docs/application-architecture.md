@@ -177,6 +177,15 @@ only validated storage/queue counts as heartbeat diagnostics. These counts do
 not participate in time credit. AC, battery and unknown legacy power metadata
 share the same capture policy; pause/lock/sleep and privacy controls stay separate.
 
+Live heartbeat delivery has one active request and one latest waiting callback
+per enrollment generation, owner and session. Waiting callbacks recheck that
+scope before observing the current counters; changing tasks or accounts cannot
+send an older callback for a newer session. Each caller waits for its own batch,
+so continued timer ticks cannot indefinitely extend an update's final checkpoint.
+During server `Retry-After`, observed checkpoints enter the existing durable
+owned outbox instead of bypassing the shared backpressure timer. This bounds
+network concurrency without changing accrual, input classification or approval.
+
 Timesheets honor approved absence exclusions even without changed arrival or
 departure, including zero-work corrections. Batched overnight reconstruction
 preserves the selected device's scope instead of substituting employee totals.

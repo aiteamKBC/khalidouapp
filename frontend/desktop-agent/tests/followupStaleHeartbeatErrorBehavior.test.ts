@@ -33,7 +33,7 @@ function heartbeatContext(overrides: Record<string, unknown> = {}) {
   });
   moduleSource(c, "electron/services/runtimePolicies.ts");
   moduleSource(c, "electron/services/sessionSnapshotGuard.ts");
-  functions(c, "heartbeatTick");
+  functions(c, "heartbeatTickOnce", "heartbeatTick");
   return {
     c: c as Record<string, unknown> & {
       heartbeatTick: (o?: { refreshMetadata?: boolean }) => Promise<void>;
