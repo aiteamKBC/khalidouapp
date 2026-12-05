@@ -107,8 +107,10 @@ function rows<T>(sql: string, params: SqlValue[] = []): T[] {
   }
 }
 
-function nextAttemptAt(attempts: number) {
-  const backoffMs = Math.min(5 * 60 * 1000, 10_000 * 2 ** attempts);
+function nextAttemptAt(attempts: number, retryDelayMs?: number) {
+  const backoffMs = retryDelayMs !== undefined && Number.isFinite(retryDelayMs) && retryDelayMs >= 1_000
+    ? retryDelayMs
+    : Math.min(5 * 60 * 1000, 10_000 * 2 ** attempts);
   return new Date(trackingNowMs() + backoffMs).toISOString();
 }
 
@@ -700,13 +702,13 @@ export function listPendingMeetingEvents(): Array<{
   );
 }
 
-export function markPendingEventFailed(id: string, attempts: number) {
+export function markPendingEventFailed(id: string, attempts: number, retryDelayMs?: number) {
   const nextAttempts = attempts + 1;
   database?.run(
     `update pending_events
      set status = 'failed', attempts = ?, next_attempt_at = ?, updated_at = ?
      where id = ?`,
-    [nextAttempts, nextAttemptAt(nextAttempts), trackingNowDate().toISOString(), id],
+    [nextAttempts, nextAttemptAt(nextAttempts, retryDelayMs), trackingNowDate().toISOString(), id],
   );
   persist();
 }
@@ -1003,6 +1005,7 @@ export function markPendingScreenshotFailed(
   screenshotId: string,
   attempts: number,
   permanentlyRejected = false,
+  retryDelayMs?: number,
 ) {
   const nextAttempts = attempts + 1;
   const status = permanentlyRejected ? 'dead' : 'failed';
@@ -1010,7 +1013,7 @@ export function markPendingScreenshotFailed(
     `update pending_screenshots
      set status = ?, attempts = ?, next_attempt_at = ?, updated_at = ?
      where screenshot_id = ?`,
-    [status, nextAttempts, nextAttemptAt(nextAttempts), trackingNowDate().toISOString(), screenshotId],
+    [status, nextAttempts, nextAttemptAt(nextAttempts, retryDelayMs), trackingNowDate().toISOString(), screenshotId],
   );
   persist();
 }
