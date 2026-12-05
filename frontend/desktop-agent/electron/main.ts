@@ -4,6 +4,7 @@ import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js"
 import { syncStorageEvidence } from "./services/syncStorageEvidence.js";
 import { createObservedIdleCounter } from "./services/observedIdle.js";
 import { recoverSessionCounterFloor } from "./services/counterContinuity.js";
+import { createServerBackpressure } from "./services/serverBackpressure.js";
 import { trackingNowMs, trackingNowDate, trackingElapsedMs, trackingClockSynchronized } from "./services/trackingClock.js";
 import electronCommon from "electron/common";
 import electronMain from "electron/main";
@@ -492,6 +493,15 @@ let pendingQueueSyncRequested = false;
 let pendingQueueForceRequested = false;
 const closedSessionRecoveryRetryAt = new Map<string, number>();
 const heartbeatHistoryRetryAt = new Map<string, number>();
+const queueBackpressure = createServerBackpressure({
+  now: trackingElapsedMs,
+  wallNow: trackingNowMs,
+  scope: () => {
+    const owner = activeSyncOwner();
+    return owner ? `${enrollmentGeneration}:${syncOwnerKey(owner)}` : null;
+  },
+  ready: () => requestImmediateQueueSync(),
+});
 const idleObservationCounter = createObservedIdleCounter(randomUUID);
 let automaticTrackingRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let trackingWatchdogTimer: ReturnType<typeof setInterval> | null = null;
@@ -4471,6 +4481,7 @@ async function heartbeatTick(options: { refreshMetadata?: boolean } = {}) {
       });
     }
     log.warn("Heartbeat failed", safeErrorForLog(error));
+    queueBackpressure.defer(error);
   } finally {
     if (
       options.refreshMetadata !== false &&
@@ -4595,6 +4606,7 @@ function startScreenshotMonitoring() {
 
 function clearRuntimeTimers() {
   lastDurationTickAt = null;
+  queueBackpressure.clear();
   if (immediateQueueSyncTimer) clearTimeout(immediateQueueSyncTimer);
   immediateQueueSyncTimer = null;
   pendingQueueSyncRequested = false;
@@ -4955,6 +4967,7 @@ async function captureAndUploadScreenshot() {
       } else {
         // A transient/authentication failure keeps the image and metadata for a
         // later retry under the same identity.
+        queueBackpressure.defer(error);
         queued += 1;
       }
       runtimeStatus.connectionStatus =
@@ -5086,7 +5099,10 @@ async function syncRetainedHeartbeatHistory(context: Parameters<typeof replayHea
     return delivered;
   } catch (error) {
     // Old/temporarily unavailable APIs leave the owned payloads on disk.
-    if (stillCurrent()) heartbeatHistoryRetryAt.set(sessionId, trackingNowMs() + 30_000);
+    if (stillCurrent()) {
+      const retryDelayMs = queueBackpressure.defer(error);
+      heartbeatHistoryRetryAt.set(sessionId, trackingNowMs() + (retryDelayMs ?? 30_000));
+    }
     log.warn("Delayed checkpoints retained until history replay succeeds", safeErrorForLog(error));
     return 0;
   }
@@ -5108,6 +5124,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
   if (!stillCurrent()) return;
   delivered += await syncRetainedHeartbeatHistory(context, stillCurrent);
   if (!stillCurrent()) return;
+  if (queueBackpressure.remainingMs() > 0) return delivered;
   const failedGroups = new Set<string>();
   for (const event of getDuePendingEvents(25, { force: forcePendingQueues })) {
     if (!stillCurrent()) return;
@@ -5167,7 +5184,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
         markPendingEventPermanentlyRejected(event.id, event.attempts);
       } else {
         // Connection and server failures must never erase recorded work.
-        markPendingEventFailed(event.id, event.attempts);
+        markPendingEventFailed(event.id, event.attempts, queueBackpressure.defer(error) ?? undefined);
         // The due list was selected before this delivery failed. Block later
         // members of the same causal chain for this pass so an End/Resume cannot
         // overtake the predecessor that was just moved into backoff.
@@ -5181,6 +5198,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
       if (!permanentlyRejected) {
         // Avoid multiplying requests while the API is unavailable. A later
         // single-flight pass resumes from the durable local queue.
+        if (queueBackpressure.remainingMs() > 0) return delivered;
         break;
       }
       continue;
@@ -5266,6 +5284,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
         screenshot.screenshotId,
         screenshot.attempts,
         permanentlyRejected,
+        queueBackpressure.defer(error) ?? undefined,
       );
       runtimeStatus.connectionStatus =
         connectionStatusAfterApiFailure(responseStatus);
@@ -5306,6 +5325,9 @@ async function syncPendingQueues(forcePendingQueues = false) {
   if (!runtimeStatus.enrolled) {
     return;
   }
+  // Neither a new durable write nor a manual force pass bypasses Retry-After.
+  // The one scoped timer resumes delivery automatically when it expires.
+  if (queueBackpressure.remainingMs() > 0) return;
   if (pendingQueueSyncPromise) {
     if (forcePendingQueues) {
       pendingQueueSyncRequested = true;

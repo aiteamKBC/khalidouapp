@@ -210,6 +210,18 @@ export function context(overrides: Record<string, unknown> = {}) {
   moduleSource(c, "electron/services/trackingStateSnapshot.ts");
   moduleSource(c, "electron/services/syncIdentity.ts");
   moduleSource(c, "electron/services/syncStorageEvidence.ts");
+  moduleSource(c, "electron/services/serverBackpressure.ts");
+  c.queueBackpressure = (c.createServerBackpressure as any)({
+    now: () => (c.trackingElapsedMs as () => number)(),
+    wallNow: () => (c.trackingNowMs as () => number)(),
+    scope: () => {
+      const owner = (c.activeSyncOwner as () => unknown)();
+      return owner ? `${c.enrollmentGeneration}:${(c.syncOwnerKey as (o: unknown) => string)(owner)}` : null;
+    },
+    ready: () => (c.requestImmediateQueueSync as () => void)(),
+    setTimer: c.setTimeout,
+    clearTimer: c.clearTimeout,
+  });
   if (!overrides.stageCapturedScreenshot) {
     c.stageCapturedScreenshot = (directory: string, metadata: Record<string, unknown>, _image: Buffer, owner: unknown) => {
       const filePath = path.join(directory, `${metadata.screenshotId}.jpg`);
