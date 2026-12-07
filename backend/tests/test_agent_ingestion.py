@@ -25,7 +25,7 @@ def test_slow_media_cannot_take_all_tracking_capacity(monkeypatch):
         started = asyncio.Event()
         release = asyncio.Event()
 
-        @app.post("/api/v1/agent/screenshots/held")
+        @app.post("/api/v1/agent/screenshots/held/upload")
         async def media():
             started.set()
             await release.wait()
@@ -36,7 +36,7 @@ def test_slow_media_cannot_take_all_tracking_capacity(monkeypatch):
             return {"accepted": True}
 
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            uploads = [asyncio.create_task(client.post("/api/v1/agent/screenshots/held")) for _ in range(4)]
+            uploads = [asyncio.create_task(client.post("/api/v1/agent/screenshots/held/upload")) for _ in range(4)]
             try:
                 await asyncio.wait_for(started.wait(), 1)
                 # All four requests have reached admission before this heartbeat.
@@ -97,7 +97,7 @@ def test_overload_stays_bounded_and_health_is_not_queued(monkeypatch):
         active = 0
 
         @app.post("/api/v1/agent/sessions/test/heartbeat")
-        @app.post("/api/v1/agent/screenshots/held")
+        @app.post("/api/v1/agent/screenshots/held/upload")
         async def heartbeat():
             nonlocal active
             active += 1
@@ -122,14 +122,14 @@ def test_overload_stays_bounded_and_health_is_not_queued(monkeypatch):
                 assert all(r.headers["retry-after"] == "2" for r in replies)
                 assert active == 4
                 # Media has a sub-budget, not extra capacity above the total.
-                assert (await asyncio.wait_for(client.post("/api/v1/agent/screenshots/held"), 1)).status_code == 429
+                assert (await asyncio.wait_for(client.post("/api/v1/agent/screenshots/held/upload"), 1)).status_code == 429
                 assert active == 4
             finally:
                 release.set()
                 await asyncio.gather(*held)
             # Timeout/rejection must not leak a permit for the following pass.
             assert (await client.post("/api/v1/agent/sessions/test/heartbeat")).status_code == 200
-            assert (await client.post("/api/v1/agent/screenshots/held")).status_code == 200
+            assert (await client.post("/api/v1/agent/screenshots/held/upload")).status_code == 200
 
     asyncio.run(scenario())
 
@@ -140,7 +140,7 @@ def test_partial_upload_disconnect_and_endpoint_failure_release_capacity(monkeyp
         body_waiting = asyncio.Event()
         body_release = asyncio.Event()
 
-        @app.post("/api/v1/agent/screenshots/body")
+        @app.post("/api/v1/agent/screenshots/body/upload")
         async def upload(request: Request):
             content = await request.body()
             if content == b"fail":
@@ -157,7 +157,7 @@ def test_partial_upload_disconnect_and_endpoint_failure_release_capacity(monkeyp
             await body_release.wait()
 
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test") as client:
-            upload_task = asyncio.create_task(client.post("/api/v1/agent/screenshots/body", content=partial_body()))
+            upload_task = asyncio.create_task(client.post("/api/v1/agent/screenshots/body/upload", content=partial_body()))
             try:
                 await asyncio.wait_for(body_waiting.wait(), 1)
                 assert (await client.post("/api/v1/agent/sessions/test/heartbeat")).status_code == 200
@@ -167,7 +167,39 @@ def test_partial_upload_disconnect_and_endpoint_failure_release_capacity(monkeyp
             finally:
                 body_release.set()
                 await asyncio.gather(upload_task, return_exceptions=True)
-            assert (await client.post("/api/v1/agent/screenshots/body", content=b"fail")).status_code == 500
-            assert (await client.post("/api/v1/agent/screenshots/body", content=b"saved")).status_code == 200
+            assert (await client.post("/api/v1/agent/screenshots/body/upload", content=b"fail")).status_code == 500
+            assert (await client.post("/api/v1/agent/screenshots/body/upload", content=b"saved")).status_code == 200
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("path", [
+    "/api/v1/agent/screenshots/initiate",
+    "/api/v1/agent/screenshots/test/complete",
+])
+def test_small_capture_metadata_keeps_the_full_ingestion_budget(monkeypatch, path):
+    async def scenario():
+        app = admission_app(monkeypatch)
+        all_started = asyncio.Event()
+        release = asyncio.Event()
+        started = 0
+
+        @app.post(path)
+        async def metadata():
+            nonlocal started
+            started += 1
+            if started == 4:
+                all_started.set()
+            await release.wait()
+            return {"accepted": True}
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            requests = [asyncio.create_task(client.post(path)) for _ in range(4)]
+            try:
+                await asyncio.wait_for(all_started.wait(), 1)
+            finally:
+                release.set()
+                responses = await asyncio.gather(*requests)
+            assert [r.status_code for r in responses] == [200, 200, 200, 200]
 
     asyncio.run(scenario())

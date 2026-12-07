@@ -10,7 +10,10 @@ def agent_ingestion_kind(path: str, method: str) -> IngestionKind | None:
     if method.upper() != "POST":
         return None
     if path.startswith("/api/v1/agent/screenshots/"):
-        return "media"
+        # Initiation/completion are small metadata operations. Restrict only
+        # the binary body transfer, so concurrent idempotent metadata retries
+        # can still use the whole normal ingestion budget.
+        return "media" if path.endswith("/upload") else "tracking"
     if path.startswith("/api/v1/agent/sessions/") and path.endswith(
         ("/heartbeat", "/heartbeats/replay", "/events")
     ):

@@ -187,8 +187,9 @@ owned outbox instead of bypassing the shared backpressure timer. This bounds
 network concurrency without changing accrual, input classification or approval.
 
 Server admission keeps the existing total ingestion limit and reserves most of
-it for time checkpoints/events. Screenshot ingestion, including multipart body
-reception, can occupy at most one quarter (minimum one) of those same slots.
+it for time checkpoints/events. Binary screenshot uploads, including multipart
+body reception, can occupy at most one quarter (minimum one) of those same slots.
+Small screenshot initiation/completion requests retain the normal total budget.
 A full server accepts at most one capacity-sized group of waiters for 250 ms;
 continued overload retains the existing 429/Retry-After contract. Neither media
 nor waiting requests can enlarge the database/thread budget. Health and read
