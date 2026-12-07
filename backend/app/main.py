@@ -13,17 +13,14 @@ from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.responses import error_response
 from app.database.session import get_sessionmaker
+from app.services.agent_ingestion import AgentIngestionAdmission, agent_ingestion_kind
 from app.services.screenshot_retention import cleanup_expired_screenshots
 
 logger = logging.getLogger(__name__)
 
 
 def _is_agent_ingestion_path(path: str, method: str = "POST") -> bool:
-    if path.startswith("/api/v1/agent/screenshots/"):
-        return method.upper() == "POST"
-    if not path.startswith("/api/v1/agent/sessions/"):
-        return False
-    return method.upper() == "POST" and path.endswith(("/heartbeat", "/heartbeats/replay", "/events"))
+    return agent_ingestion_kind(path, method) is not None
 
 
 async def retention_worker() -> None:
@@ -54,7 +51,7 @@ async def lifespan(_: FastAPI):
 
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
-    agent_ingestion_slots = asyncio.Semaphore(settings.agent_ingestion_concurrency)
+    agent_ingestion = AgentIngestionAdmission(settings.agent_ingestion_concurrency)
     app = FastAPI(
         title=settings.app_name,
         version="1.0.0",
@@ -76,8 +73,10 @@ def create_app() -> FastAPI:
     async def add_security_headers(request: Request, call_next):
         started_at = perf_counter()
         ingestion_slot_acquired = False
-        if _is_agent_ingestion_path(request.url.path, request.method):
-            if agent_ingestion_slots.locked():
+        ingestion_kind = agent_ingestion_kind(request.url.path, request.method)
+        if ingestion_kind is not None:
+            ingestion_slot_acquired = await agent_ingestion.acquire(ingestion_kind)
+            if not ingestion_slot_acquired:
                 response = error_response(
                     code="AGENT_INGESTION_BUSY",
                     message="The server is catching up. Please retry this tracking update shortly.",
@@ -86,8 +85,6 @@ def create_app() -> FastAPI:
                 )
                 response.headers["Retry-After"] = "2"
             else:
-                await agent_ingestion_slots.acquire()
-                ingestion_slot_acquired = True
                 response = None
         else:
             response = None
@@ -95,8 +92,8 @@ def create_app() -> FastAPI:
             if response is None:
                 response = await call_next(request)
         finally:
-            if ingestion_slot_acquired:
-                agent_ingestion_slots.release()
+            if ingestion_slot_acquired and ingestion_kind is not None:
+                agent_ingestion.release(ingestion_kind)
         duration_ms = (perf_counter() - started_at) * 1000
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")

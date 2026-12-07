@@ -186,6 +186,14 @@ During server `Retry-After`, observed checkpoints enter the existing durable
 owned outbox instead of bypassing the shared backpressure timer. This bounds
 network concurrency without changing accrual, input classification or approval.
 
+Server admission keeps the existing total ingestion limit and reserves most of
+it for time checkpoints/events. Screenshot ingestion, including multipart body
+reception, can occupy at most one quarter (minimum one) of those same slots.
+A full server accepts at most one capacity-sized group of waiters for 250 ms;
+continued overload retains the existing 429/Retry-After contract. Neither media
+nor waiting requests can enlarge the database/thread budget. Health and read
+routes do not wait for an ingestion permit.
+
 Timesheets honor approved absence exclusions even without changed arrival or
 departure, including zero-work corrections. Batched overnight reconstruction
 preserves the selected device's scope instead of substituting employee totals.
