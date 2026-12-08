@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AccessBoundary, Field, Notice, Panel } from "./HostParts";
-import { HciAsyncView } from "./parts";
+import { HciAsyncView, HciHeading } from "./parts";
 import { asLoad, useEmployees, useInstruments, useVersions } from "../queries/data";
 import { useCampaigns, useDeliveryActions } from "../queries/delivery";
 import { useHciSession } from "../queries/HciSession";
@@ -49,7 +49,7 @@ function WorkflowsBody() {
   const operation = useOperation();
   return (
     <div className="hci-stack">
-      <h1 className="hci-page-title">Assessment campaigns</h1>
+      <HciHeading>Assessment campaigns</HciHeading>
       <p className="hci-text">
         Choose reviewed content, define its purpose and window, then allocate it to eligible
         employees. Participation is voluntary.

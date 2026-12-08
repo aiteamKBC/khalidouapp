@@ -49,7 +49,7 @@ export function ContentLibrary({
     <>
       <HciPageHeader
         title="Content library"
-        lead="Instrument versions and where each one is in review."
+        lead="Review questionnaire and assessment versions before they are used."
         action={createAction}
       />
       <HciNote>
@@ -109,7 +109,7 @@ export function ContentLibrary({
                         </dd>
                       </div>
                       <div>
-                        <dt>Classification</dt>
+                        <dt>Source privacy</dt>
                         <dd>
                           <bdi>{row.classification}</bdi>
                         </dd>

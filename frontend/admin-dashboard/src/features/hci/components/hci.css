@@ -1,27 +1,11 @@
+@import "../../admin-workspaces/design-tokens.css";
+
 /*
  * Khaliduo HCI (kits 002-004) — scoped presentation layer.
  * Every selector starts with .hci and every token with --hci-. No body, reset or element
  * rules outside .hci. Dark mode follows a `dark` class on an ancestor. Sizes are in rem.
  */
 .hci {
-  --hci-bg: oklch(0.985 0.004 300);
-  --hci-surface: oklch(1 0 0);
-  --hci-surface-quiet: oklch(0.965 0.008 300);
-  --hci-text: oklch(0.23 0.04 290);
-  --hci-text-muted: oklch(0.42 0.03 290);
-  --hci-border: oklch(0.6 0.03 295);
-  --hci-border-quiet: oklch(0.88 0.012 295);
-  --hci-accent: oklch(0.298 0.087 290);
-  --hci-on-accent: oklch(1 0 0);
-  --hci-accent-soft: oklch(0.945 0.02 300);
-  --hci-focus: oklch(0.463 0.178 355);
-  --hci-positive-text: oklch(0.36 0.09 155);
-  --hci-positive-bg: oklch(0.96 0.03 155);
-  --hci-attention-text: oklch(0.4 0.15 355);
-  --hci-attention-bg: oklch(0.965 0.018 355);
-  --hci-danger-text: oklch(0.4 0.14 27);
-  --hci-danger-bg: oklch(0.965 0.02 27);
-
   flex: 1;
   width: 100%;
   max-width: 64rem;
@@ -29,7 +13,7 @@
   padding: 1.25rem clamp(min(1rem, 5vw), 4vw, 2.5rem) 3rem;
   box-sizing: border-box;
   color: var(--hci-text);
-  font-size: 1.125rem;
+  font-size: 1rem;
   line-height: 1.5;
   overflow-wrap: break-word;
 }

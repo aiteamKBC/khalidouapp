@@ -10,6 +10,7 @@ import { HciAsyncView } from "./parts";
 import type { HciLinkSlot, HciNavLinkSlot, HciSectionId } from "./types";
 import "./hci.css";
 import "./host.css";
+import "./hci-design.css";
 
 const sections: {
   id: HciSectionId;
@@ -52,6 +53,7 @@ function HciLayoutBody() {
   return (
     <HciFrame
       current={current}
+      navigationKey={path}
       sections={links}
       backLink={(props) => <Link to="/workspace" {...props} />}
       banner={

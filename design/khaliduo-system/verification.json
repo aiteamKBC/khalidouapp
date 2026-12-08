@@ -1,0 +1,533 @@
+{
+  "checkedAt": "2026-12-08T19:13:14.810Z",
+  "scope": "Standalone design prototype only; not a WCAG certification or application test.",
+  "contrast": [
+    {
+      "foreground": "--foreground",
+      "foregroundHex": "#242033",
+      "background": "--card",
+      "backgroundHex": "#FFFFFF",
+      "ratio": 15.8,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--foreground",
+      "foregroundHex": "#242033",
+      "background": "--background",
+      "backgroundHex": "#F5F3F8",
+      "ratio": 14.34,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--muted-foreground",
+      "foregroundHex": "#625C70",
+      "background": "--card",
+      "backgroundHex": "#FFFFFF",
+      "ratio": 6.39,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--muted-foreground",
+      "foregroundHex": "#625C70",
+      "background": "--background",
+      "backgroundHex": "#F5F3F8",
+      "ratio": 5.8,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--muted-foreground",
+      "foregroundHex": "#625C70",
+      "background": "--muted",
+      "backgroundHex": "#F0EEF4",
+      "ratio": 5.55,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--primary-foreground",
+      "foregroundHex": "#FFFFFF",
+      "background": "--primary",
+      "backgroundHex": "#30264F",
+      "ratio": 13.85,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--primary-foreground",
+      "foregroundHex": "#FFFFFF",
+      "background": "--primary-hover",
+      "backgroundHex": "#211B3A",
+      "ratio": 16.37,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--secondary-foreground",
+      "foregroundHex": "#30264F",
+      "background": "--secondary",
+      "backgroundHex": "#EEEAF5",
+      "ratio": 11.69,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--accent-foreground",
+      "foregroundHex": "#A50049",
+      "background": "--accent",
+      "backgroundHex": "#FBEAF1",
+      "ratio": 6.73,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--brand-accent",
+      "foregroundHex": "#BA0053",
+      "background": "--card",
+      "backgroundHex": "#FFFFFF",
+      "ratio": 6.54,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--brand-accent",
+      "foregroundHex": "#BA0053",
+      "background": "--background",
+      "backgroundHex": "#F5F3F8",
+      "ratio": 5.93,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--success",
+      "foregroundHex": "#176346",
+      "background": "--success-subtle",
+      "backgroundHex": "#EAF5EF",
+      "ratio": 6.46,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--warning",
+      "foregroundHex": "#805300",
+      "background": "--warning-subtle",
+      "backgroundHex": "#FFF4D8",
+      "ratio": 6.08,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--destructive",
+      "foregroundHex": "#B42335",
+      "background": "--destructive-subtle",
+      "backgroundHex": "#FDEEF0",
+      "ratio": 5.77,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--info",
+      "foregroundHex": "#245E99",
+      "background": "--info-subtle",
+      "backgroundHex": "#EDF3FC",
+      "ratio": 6,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--success-foreground",
+      "foregroundHex": "#FFFFFF",
+      "background": "--success",
+      "backgroundHex": "#176346",
+      "ratio": 7.22,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--warning-foreground",
+      "foregroundHex": "#FFFFFF",
+      "background": "--warning",
+      "backgroundHex": "#805300",
+      "ratio": 6.66,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--destructive-foreground",
+      "foregroundHex": "#FFFFFF",
+      "background": "--destructive",
+      "backgroundHex": "#B42335",
+      "ratio": 6.5,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--info-foreground",
+      "foregroundHex": "#FFFFFF",
+      "background": "--info",
+      "backgroundHex": "#245E99",
+      "ratio": 6.7,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--sidebar-foreground",
+      "foregroundHex": "#E6E1F1",
+      "background": "--sidebar",
+      "backgroundHex": "#211B48",
+      "ratio": 12.48,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--sidebar-muted",
+      "foregroundHex": "#BDB4D3",
+      "background": "--sidebar",
+      "backgroundHex": "#211B48",
+      "ratio": 8.09,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--sidebar-accent-foreground",
+      "foregroundHex": "#FFFFFF",
+      "background": "--sidebar-accent",
+      "backgroundHex": "#3E355E",
+      "ratio": 11.2,
+      "minimum": 4.5,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--input",
+      "foregroundHex": "#8A8299",
+      "background": "--card",
+      "backgroundHex": "#FFFFFF",
+      "ratio": 3.66,
+      "minimum": 3,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--ring",
+      "foregroundHex": "#BA0053",
+      "background": "--card",
+      "backgroundHex": "#FFFFFF",
+      "ratio": 6.54,
+      "minimum": 3,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--ring",
+      "foregroundHex": "#BA0053",
+      "background": "--background",
+      "backgroundHex": "#F5F3F8",
+      "ratio": 5.93,
+      "minimum": 3,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--sidebar-ring",
+      "foregroundHex": "#FFFFFF",
+      "background": "--sidebar",
+      "backgroundHex": "#211B48",
+      "ratio": 15.97,
+      "minimum": 3,
+      "result": "PASS"
+    },
+    {
+      "foreground": "--disabled-foreground",
+      "foregroundHex": "#686170",
+      "background": "--disabled",
+      "backgroundHex": "#EAE7EE",
+      "ratio": 4.86,
+      "minimum": 4.5,
+      "result": "PASS"
+    }
+  ],
+  "layout": [
+    {
+      "screen": "workspaces",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "overview",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "profile",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "library",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "assignments",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "assessment",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "style",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "components",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "teams",
+      "width": 1440,
+      "result": "PASS"
+    },
+    {
+      "screen": "workspaces",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "overview",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "profile",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "library",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "assignments",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "assessment",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "style",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "components",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "teams",
+      "width": 1024,
+      "result": "PASS"
+    },
+    {
+      "screen": "workspaces",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "overview",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "profile",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "library",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "assignments",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "assessment",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "style",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "components",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "teams",
+      "width": 768,
+      "result": "PASS"
+    },
+    {
+      "screen": "workspaces",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "overview",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "profile",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "library",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "assignments",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "assessment",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "style",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "components",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "teams",
+      "width": 390,
+      "result": "PASS"
+    },
+    {
+      "screen": "workspaces",
+      "width": 320,
+      "result": "PASS"
+    },
+    {
+      "screen": "overview",
+      "width": 320,
+      "result": "PASS"
+    },
+    {
+      "screen": "profile",
+      "width": 320,
+      "result": "PASS"
+    },
+    {
+      "screen": "library",
+      "width": 320,
+      "result": "PASS"
+    },
+    {
+      "screen": "assignments",
+      "width": 320,
+      "result": "PASS"
+    },
+    {
+      "screen": "assessment",
+      "width": 320,
+      "result": "PASS"
+    },
+    {
+      "screen": "style",
+      "width": 320,
+      "result": "PASS"
+    },
+    {
+      "screen": "components",
+      "width": 320,
+      "result": "PASS"
+    },
+    {
+      "screen": "teams",
+      "width": 320,
+      "result": "PASS"
+    }
+  ],
+  "checks": [
+    {
+      "name": "45 screen/viewport combinations have no detected horizontal overflow, text below 14px or tested controls below 44px",
+      "result": "PASS"
+    },
+    {
+      "name": "Searchable specialization filters, selects with keyboard and does not move neighboring fields",
+      "result": "PASS"
+    },
+    {
+      "name": "Department changes clear specialization; Academic Quality does not receive software tracks; Escape restores focus",
+      "result": "PASS"
+    },
+    {
+      "name": "Unsaved navigation opens a modal; keep editing preserves values; successful save confirms completion",
+      "result": "PASS"
+    },
+    {
+      "name": "Validation focuses a missing field; discard exits safely; library search, empty state and status filtering work",
+      "result": "PASS"
+    },
+    {
+      "name": "Employee tabs support arrow keys; instructions gate entry; sample finishes without a score or submission",
+      "result": "PASS"
+    },
+    {
+      "name": "Resume preserves the selected assignment title, due date and immutable assigned version",
+      "result": "PASS"
+    },
+    {
+      "name": "Retry reaches a loaded state; modal traps focus, supports Escape and restores the opener",
+      "result": "PASS"
+    },
+    {
+      "name": "390px embedded mobile adaptation and expandable navigation work",
+      "result": "PASS"
+    },
+    {
+      "name": "Reduced motion removes transitions",
+      "result": "PASS"
+    },
+    {
+      "name": "No JavaScript runtime errors and no HTTP requests during the design review",
+      "result": "PASS"
+    }
+  ],
+  "consoleErrors": [],
+  "httpRequests": [],
+  "notChecked": [
+    "Screen readers (NVDA / JAWS / VoiceOver)",
+    "Real browser zoom at 200% and 400%",
+    "Windows high contrast / forced colors",
+    "Touch devices and iOS Safari",
+    "Complete WCAG 2.2 audit",
+    "Actual React/Radix integration",
+    "Production permissions, persistence, scoring and deadline behavior"
+  ]
+}

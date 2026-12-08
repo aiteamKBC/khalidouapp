@@ -299,7 +299,7 @@ test("reduced motion keeps card content visible with a static keyboard focus sta
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Prepare employee profiles and assessment content.", {
+    page.getByText("Connect employee profiles, reviewed assessments and development plans.", {
       exact: true,
     }),
   ).toBeVisible();

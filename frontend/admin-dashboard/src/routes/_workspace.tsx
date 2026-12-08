@@ -22,7 +22,10 @@ function WorkspaceLayout() {
       homeLink={
         <Link to="/workspace" className="kh-brand" aria-label="Khaliduo workspaces">
           <BrandLogo className="kh-brand-logo" />
-          <span className="kh-brand-name">Khaliduo</span>
+          <span className="kh-brand-copy">
+            <span className="kh-brand-name">Khaliduo</span>
+            <span className="kh-brand-caption">Kent Business College</span>
+          </span>
         </Link>
       }
       controls={

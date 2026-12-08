@@ -11,7 +11,7 @@ export function WorkspaceShell({
   controls: ReactNode;
 }) {
   return (
-    <div className="khaliduo-workspaces kh-shell">
+    <div className="khaliduo-workspaces kh-design kh-shell">
       <a className="kh-skip" href="#main-content">
         Skip to content
       </a>
@@ -21,7 +21,7 @@ export function WorkspaceShell({
       </header>
       {children}
       <footer className="kh-footer">
-        <span>Kent Consultancy</span>
+        <span>Kent Business College · Khaliduo</span>
       </footer>
     </div>
   );

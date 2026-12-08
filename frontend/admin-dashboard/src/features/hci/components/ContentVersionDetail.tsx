@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
-import { HciAsyncView, HciContentStatus, HciEmpty, HciNote, HciPager } from "./parts";
+import { HciAsyncView, HciContentStatus, HciEmpty, HciHeading, HciNote, HciPager } from "./parts";
 import type {
   HciAsync,
   HciContentRow,
@@ -85,9 +85,9 @@ export function ContentVersionDetail({
           <>
             <header className="hci-identity">
               <div className="hci-row-main">
-                <h1 className="hci-title">
+                <HciHeading>
                   <bdi>{version.instrumentTitle}</bdi>
-                </h1>
+                </HciHeading>
                 <HciContentStatus state={version.state} />
               </div>
               <dl className="hci-fields">

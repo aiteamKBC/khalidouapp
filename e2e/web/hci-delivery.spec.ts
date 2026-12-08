@@ -3,6 +3,114 @@ import crypto from "node:crypto";
 import { asAdmin, employeeLogin, seed } from "../fixtures/api.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
 
+test("mobile HCI navigation is a keyboard disclosure and focuses the destination heading", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAs(page, "super");
+  const watch = watchPage(page);
+  await page.goto("/hci");
+  await expect(
+    page.getByRole("heading", { name: "Overview", exact: true }),
+  ).toBeVisible();
+  const menu = page.getByRole("button", {
+    name: "Open navigation",
+    exact: true,
+  });
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await menu.focus();
+  await menu.press("Space");
+  await expect(
+    page.getByRole("button", { name: "Close navigation", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await page
+    .getByRole("navigation", { name: "HCI sections", exact: true })
+    .getByRole("link", { name: "Employees", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/hci\/employees$/);
+  await expect(
+    page.getByRole("heading", { name: "Employees", exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("heading", { name: "Employees", exact: true }),
+  ).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "Open navigation", exact: true }),
+  ).toHaveAttribute("aria-expanded", "false");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await watch.assertClean();
+});
+
+test("department popup preserves profile geometry and Escape focus while reset keeps server values", async ({
+  page,
+}) => {
+  await signInAs(page, "super");
+  await page.goto(`/hci/employees/${seed().employees.other.id}`);
+  const seniority = page.getByLabel("Seniority", { exact: true });
+  await expect(seniority).toBeVisible();
+  const original = await seniority.inputValue();
+  const position = () =>
+    seniority.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { y: rect.top + scrollY, height: rect.height };
+    });
+  const before = await position();
+  const trigger = page.getByRole("button", { name: /^Department / });
+  await trigger.focus();
+  await trigger.press("Enter");
+  const popup = page.getByRole("dialog", {
+    name: "Choose a department",
+    exact: true,
+  });
+  await expect(popup).toBeVisible();
+  await expect(
+    page.getByLabel("Search departments", { exact: true }),
+  ).toBeFocused();
+  const after = await position();
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  expect(Math.abs(after.height - before.height)).toBeLessThan(1);
+  expect(
+    await popup.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return (
+        rect.left >= 0 &&
+        rect.right <= innerWidth + 1 &&
+        rect.top >= 0 &&
+        rect.bottom <= innerHeight + 1
+      );
+    }),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(popup).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "PUT" &&
+      new URL(request.url()).pathname.endsWith(
+        `/hci/employees/${seed().employees.other.id}`,
+      )
+    )
+      writes.push(request.url());
+  });
+  await seniority.selectOption(original === "lead" ? "senior" : "lead");
+  await expect(
+    page.getByText("You have unsaved changes.", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Reset changes", exact: true })
+    .click();
+  await expect(seniority).toHaveValue(original);
+  await expect(
+    page.getByText("You have unsaved changes.", { exact: true }),
+  ).not.toBeVisible();
+  expect(writes).toEqual([]);
+});
+
 async function fixtureCampaign(human = false, confidential = false) {
   const admin = await asAdmin("super");
   const tag = crypto.randomUUID().slice(0, 8);

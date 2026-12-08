@@ -39,12 +39,13 @@ export function HciOverview({ sections }: HciOverviewProps) {
     <>
       <HciPageHeader
         title="Overview"
-        lead="Set up the people, departments and content that assessments will rely on."
+        lead="People first. Progress next. Choose the next useful step for your team."
       />
       <HciNote>
         <p>
-          Only explicitly activated campaigns can be allocated. Anonymous and mental well-being
-          collection require separate privacy verification.
+          Start with a confirmed employee profile, review the source content, then allocate an
+          activated campaign. Confidential responses are linked to the employee, with continuing
+          workplace screenshots disclosed before participation.
         </p>
       </HciNote>
       {visible.length === 0 ? (

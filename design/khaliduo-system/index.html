@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Khaliduo design proposal. Fictional data, local interactions, no application connection.">
+  <title>Khaliduo — Design proposal</title>
+  <link rel="icon" href="assets/khaliduo-logo.png">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="prototype.css">
+  <script src="prototype.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#page-main">Skip to content</a>
+  <header class="review-bar" aria-label="Design review controls">
+    <div class="review-brand"><span class="review-dot" aria-hidden="true"></span><strong>Khaliduo</strong><span class="subtle">Design proposal / 01</span></div>
+    <div class="review-controls">
+      <label for="screen-select" class="sr-only">Preview screen</label>
+      <select id="screen-select">
+        <option value="workspaces">01 · Workspaces</option>
+        <option value="overview">02 · HCI overview</option>
+        <option value="profile">03 · Employee profile</option>
+        <option value="library">04 · Content library</option>
+        <option value="assignments">05 · My assignments</option>
+        <option value="assessment">06 · Assessment entry</option>
+        <option value="style">07 · Style board</option>
+        <option value="components">08 · Component sheet</option>
+        <option value="teams">09 · Teams continuity</option>
+      </select>
+      <button id="mobile-toggle" class="btn secondary" aria-pressed="false">Mobile preview</button>
+    </div>
+  </header>
+  <div class="preview-stage"><div id="prototype"></div></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p>This inspectable prototype needs JavaScript to switch screens. The complete design guide is in DESIGN-SYSTEM.md.</p></noscript>
+</body>
+</html>

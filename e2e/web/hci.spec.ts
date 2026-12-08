@@ -25,6 +25,7 @@ test("HCI profiles reuse HR identity and reject a stale save without overwriting
   expect(saved).toMatchObject({ id: before.id, name: before.name, employee_code: before.employee_code, job_title: before.job_title, specialization: "backend", seniority: "senior", department_id: dept.id, revision: before.revision + 1 });
   await owner.put(`/hci/employees/${before.id}`, { expected_revision: saved.revision, department_id: dept.id, specialization: "qa", seniority: "lead" });
   await page.getByLabel("Seniority", { exact: true }).selectOption("mid");
+  await expect(page.getByText("Saved.", { exact: true })).not.toBeVisible();
   await page.getByRole("button", { name: "Save details", exact: true }).click();
   await expect(page.getByText("Not saved: this profile changed elsewhere", { exact: true })).toBeVisible();
   expect((await owner.get(`/hci/employees/${before.id}`)).seniority).toBe("lead");

@@ -1,0 +1,137 @@
+/* Scoped integration of the supplied design proposal; semantic values retain their source names. */
+@font-face {
+  font-family: "Workspace Inter";
+  src: url("/fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Tajawal";
+  src: url("/fonts/Tajawal-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+/* The supplied light palette, isolated from HR Manager and existing themes. */
+.kh-design {
+  font-family: "Workspace Inter", "Segoe UI", Arial, sans-serif;
+  --kh-bg: var(--kds-background);
+  --kh-surface: var(--kds-card);
+  --kh-text: var(--kds-foreground);
+  --kh-text-muted: var(--kds-muted-foreground);
+  --kh-border: var(--kds-input);
+  --kh-border-quiet: var(--kds-border);
+  --kh-accent: var(--kds-primary);
+  --kh-on-accent: var(--kds-primary-foreground);
+  --kh-accent-soft: var(--kds-secondary);
+  --kh-focus: var(--kds-ring);
+  --kh-existing-text: var(--kds-success);
+  --kh-existing-bg: var(--kds-success-subtle);
+  --kh-preparation-text: var(--kds-info);
+  --kh-preparation-bg: var(--kds-info-subtle);
+  --kh-shadow: var(--kds-shadow-card);
+  --hci-bg: var(--kh-bg);
+  --hci-surface: var(--kh-surface);
+  --hci-surface-quiet: var(--kds-muted);
+  --hci-text: var(--kh-text);
+  --hci-text-muted: var(--kh-text-muted);
+  --hci-border: var(--kh-border);
+  --hci-border-quiet: var(--kh-border-quiet);
+  --hci-accent: var(--kh-accent);
+  --hci-on-accent: var(--kh-on-accent);
+  --hci-accent-soft: var(--kh-accent-soft);
+  --hci-focus: var(--kh-focus);
+  --hci-positive-text: var(--kds-success);
+  --hci-positive-bg: var(--kds-success-subtle);
+  --hci-attention-text: var(--kds-warning);
+  --hci-attention-bg: var(--kds-warning-subtle);
+  --hci-danger-text: var(--kds-destructive);
+  --hci-danger-bg: var(--kds-destructive-subtle);
+  --kds-background: #f5f3f8;
+  --kds-foreground: #242033;
+  --kds-card: #ffffff;
+  --kds-card-foreground: #242033;
+  --kds-popover: #ffffff;
+  --kds-popover-foreground: #242033;
+  --kds-primary: #30264f;
+  --kds-primary-foreground: #ffffff;
+  --kds-primary-hover: #211b3a;
+  --kds-secondary: #eeeaf5;
+  --kds-secondary-foreground: #30264f;
+  --kds-accent: #fbeaf1;
+  --kds-accent-foreground: #a50049;
+  --kds-brand-accent: #ba0053;
+  --kds-muted: #f0eef4;
+  --kds-muted-foreground: #625c70;
+  --kds-border: #dfdbe7;
+  --kds-input: #8a8299;
+  --kds-ring: #ba0053;
+  --kds-success: #176346;
+  --kds-success-foreground: #ffffff;
+  --kds-success-subtle: #eaf5ef;
+  --kds-warning: #805300;
+  --kds-warning-foreground: #ffffff;
+  --kds-warning-subtle: #fff4d8;
+  --kds-destructive: #b42335;
+  --kds-destructive-foreground: #ffffff;
+  --kds-destructive-subtle: #fdeef0;
+  --kds-info: #245e99;
+  --kds-info-foreground: #ffffff;
+  --kds-info-subtle: #edf3fc;
+  --kds-sidebar: #211b48;
+  --kds-sidebar-foreground: #e6e1f1;
+  --kds-sidebar-muted: #bdb4d3;
+  --kds-sidebar-accent: #3e355e;
+  --kds-sidebar-accent-foreground: #ffffff;
+  --kds-sidebar-ring: #ffffff;
+  --kds-disabled: #eae7ee;
+  --kds-disabled-foreground: #686170;
+  --kds-overlay: #17112680;
+  --kds-radius: 0.75rem;
+  --kds-radius-control: 0.5rem;
+  --kds-radius-card: 0.75rem;
+  --kds-radius-dialog: 1rem;
+  --kds-radius-pill: 999px;
+  --kds-shadow-card: 0 2px 8px #211b4806;
+  --kds-shadow-popover: 0 8px 28px #211b4824;
+  --kds-shadow-dialog: 0 20px 64px #211b4833;
+  --kds-font-sans: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
+  --kds-font-arabic: "Tajawal", Tahoma, Arial, sans-serif;
+  --kds-text-display: 2.5rem;
+  --kds-text-h1: 2rem;
+  --kds-text-h2: 1.5rem;
+  --kds-text-h3: 1.125rem;
+  --kds-text-body: 1rem;
+  --kds-text-small: 0.875rem;
+  --kds-leading-body: 1.5;
+  --kds-space-1: 0.25rem;
+  --kds-space-2: 0.5rem;
+  --kds-space-3: 0.75rem;
+  --kds-space-4: 1rem;
+  --kds-space-5: 1.25rem;
+  --kds-space-6: 1.5rem;
+  --kds-space-8: 2rem;
+  --kds-space-10: 2.5rem;
+  --kds-space-12: 3rem;
+  --kds-control-height: 2.75rem;
+  --kds-sidebar-width: 15rem;
+  --kds-page-max: 80rem;
+  --kds-reading-max: 45rem;
+  --kds-motion-fast: 120ms;
+  --kds-motion-normal: 180ms;
+  --kds-motion-dialog: 200ms;
+  --kds-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --kds-z-sticky: 10;
+  --kds-z-popover: 30;
+  --kds-z-modal: 50;
+  --kds-z-toast: 60;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kh-design {
+    --kds-motion-fast: 0ms;
+    --kds-motion-normal: 0ms;
+    --kds-motion-dialog: 0ms;
+  }
+}

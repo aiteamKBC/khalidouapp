@@ -54,7 +54,7 @@ export function EmployeeDirectory({
     <>
       <HciPageHeader
         title="Employees"
-        lead="Existing employees from HR Manager. Open one to set their HCI details."
+        lead="Existing employees from HR Manager. Open a profile to confirm its assessment setup."
       />
       <div className="hci-toolbar" role="search" aria-label="Find employees">
         <HciSearchField id="hci-employee-search" label="Search by name or code" control={search} />

@@ -10,6 +10,8 @@ import {
 import { useUnsavedChanges } from "../queries/forms";
 import { DimensionResults } from "./EmployeeDevelopment";
 import type { Assignment } from "../model/delivery";
+import { assessmentDate } from "../model/presentation";
+import { ClipboardList } from "lucide-react";
 import "./participant.css";
 
 const message = (error: unknown) =>
@@ -32,7 +34,7 @@ export default function ParticipantAssessments({ token }: { token: string }) {
       />
     );
   return (
-    <section className="hci-participant">
+    <section className="hci-participant kh-design">
       <h2>My assessments</h2>
       <p>
         Assigned assessments use the privacy information shown before participation. Time and
@@ -50,7 +52,13 @@ export default function ParticipantAssessments({ token }: { token: string }) {
           {!list.data?.length && <p>No assessments on this page.</p>}
           {list.data?.map((row) => (
             <article className="assessment-card" key={row.id}>
-              <h3>{row.title}</h3>
+              <div className="assessment-card-heading">
+                <span className="assessment-icon" aria-hidden="true">
+                  <ClipboardList size={22} />
+                </span>
+                <h3>{row.title}</h3>
+                <span className="assessment-status">{row.status.replaceAll("_", " ")}</span>
+              </div>
               <p>{row.purpose}</p>
               {row.collection_enabled &&
                 row.notification &&
@@ -61,10 +69,17 @@ export default function ParticipantAssessments({ token }: { token: string }) {
                       : "An assessment is available for your review."}
                   </p>
                 )}
-              <p>
-                {row.status.replaceAll("_", " ")} · Due {new Date(row.closes_at).toLocaleString()}
-              </p>
-              <button onClick={() => setSelected(row.id)}>Open assessment</button>
+              <p>Due {assessmentDate(row.closes_at)}</p>
+              <div className="assessment-card-footer">
+                <span>
+                  {row.status === "in_progress"
+                    ? "Continue from your saved answers."
+                    : row.status === "assigned"
+                      ? "Read the instructions before you begin."
+                      : "Review the available submission details."}
+                </span>
+                <button onClick={() => setSelected(row.id)}>Open assessment</button>
+              </div>
             </article>
           ))}
           <div className="assessment-actions">
@@ -96,14 +111,14 @@ function AssessmentDetail({
   const denied = participantAccessDenied(query.error);
   if (!query.data || denied)
     return (
-      <section className="hci-participant">
+      <section className="hci-participant kh-design">
         <p role="alert">{message(query.error)}</p>
         <button onClick={() => void query.refetch()}>Retry assessment</button>
         <button onClick={onBack}>Back to assessments</button>
       </section>
     );
   return (
-    <section className="hci-participant">
+    <section className="hci-participant kh-design">
       {query.isError && (
         <p role="alert">
           Could not refresh the assessment. Your unsaved answers remain on this page.
@@ -199,7 +214,10 @@ function AssessmentEditor({
       </button>
       <h2>{initial.title}</h2>
       <p>{initial.purpose}</p>
-      <p>Status: {initial.status.replaceAll("_", " ")}</p>
+      <div className="assessment-metadata">
+        <span className="assessment-status">{initial.status.replaceAll("_", " ")}</span>
+        <span>Due {assessmentDate(initial.closes_at)}</span>
+      </div>
       {initial.privacy_notice && (
         <aside className="assessment-card" aria-label="Assessment privacy">
           <h3>Confidential and identity-linked</h3>
@@ -207,8 +225,8 @@ function AssessmentEditor({
           {initial.responses_retained_until && (
             <p>
               Assessment responses stop being available after{" "}
-              {new Date(initial.responses_retained_until).toLocaleString()}. Retention cleanup
-              removes saved responses separately from workplace screenshot retention.
+              {assessmentDate(initial.responses_retained_until)}. Retention cleanup removes saved
+              responses separately from workplace screenshot retention.
             </p>
           )}
         </aside>
@@ -229,6 +247,12 @@ function AssessmentEditor({
       {initial.status === "assigned" ? (
         <div className="assessment-card">
           <h3>Before you begin</h3>
+          {initial.instructions && (
+            <details open>
+              <summary>Assessment instructions</summary>
+              <p className="assessment-instructions">{initial.instructions}</p>
+            </details>
+          )}
           <label>
             Assessment language
             <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy}>
@@ -241,8 +265,7 @@ function AssessmentEditor({
           </label>
           <p>{initial.consent_text}</p>
           <p>
-            Available {new Date(initial.opens_at).toLocaleString()} –{" "}
-            {new Date(initial.closes_at).toLocaleString()}.{" "}
+            Available {assessmentDate(initial.opens_at)} – {assessmentDate(initial.closes_at)}.{" "}
             {initial.duration_minutes
               ? `Time limit: ${initial.duration_minutes} minutes.`
               : "No separate timed limit."}
@@ -268,6 +291,7 @@ function AssessmentEditor({
           )}
           <div className="assessment-actions">
             <button
+              className="assessment-primary"
               disabled={
                 !consent ||
                 busy ||
@@ -312,12 +336,23 @@ function AssessmentEditor({
             {Object.values(editor.answers).filter((value) => value !== null && value !== "").length}{" "}
             answered
           </p>
+          <progress
+            className="assessment-progress"
+            value={index + 1}
+            max={Math.max(items.length, 1)}
+            aria-label="Question position"
+          />
           {item && (
             <fieldset className="assessment-card" disabled={locked}>
               <legend>
                 {item.original_id} · {item.dimension || "Assessment question"}
               </legend>
-              <p dir={initial.language === "ar" ? "rtl" : "ltr"}>{item.prompt}</p>
+              <p
+                lang={initial.language === "ar" ? "ar" : "en"}
+                dir={initial.language === "ar" ? "rtl" : "ltr"}
+              >
+                {item.prompt}
+              </p>
               {initial.language === "ar" && item.stimulus_text && (
                 <p dir="ltr">{item.stimulus_text}</p>
               )}
@@ -421,6 +456,7 @@ function AssessmentEditor({
           )}
           <div className="assessment-actions">
             <button
+              className="assessment-primary"
               disabled={locked || editor.status === "conflict"}
               onClick={() => {
                 if (

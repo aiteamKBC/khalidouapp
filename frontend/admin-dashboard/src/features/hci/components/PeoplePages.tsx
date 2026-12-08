@@ -197,6 +197,12 @@ function ProfileForm({
         },
       }}
       canEdit={canEdit}
+      dirty={dirty || stackDirty}
+      onReset={() => {
+        load(base);
+        operation.reset();
+      }}
+      specializationDisabled={!department.id && !specialization}
       onSpecializationChange={(value) => {
         setSpecialization(value);
         setStack("");
