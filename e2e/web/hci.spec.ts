@@ -114,6 +114,7 @@ test("content editing is lazy and preserves source bounds without fabricating a 
   await expect(page.getByLabel("Original lower bound", { exact: true })).toHaveValue("0");
   await expect(page.getByLabel("Original upper bound", { exact: true })).toHaveValue("3");
   await page.getByLabel("Original question wording", { exact: true }).fill("Preserved source wording after review");
+  await page.getByLabel("Scientific references (one per line)", { exact: true }).fill("Synthetic reference, not a scientific claim\n");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText("Preserved source wording after review", { exact: true })).toBeVisible();
   const items = await owner.get(`/hci/content/versions/${draft.id}/questions`);
@@ -253,4 +254,86 @@ test("profile-only viewers can filter unassigned employees without loading denie
     const current = (await owner.get("/hci/access")).find((row: { id: string }) => row.id === original.id);
     await owner.put(`/hci/access/${original.id}`, { expected_revision: current.revision, grants: original.grants });
   }
+});
+
+test("transient reconnect errors preserve profile edits while authoritative denials block cached data", async ({ page, context }) => {
+  await signInAs(page, "super"); let mode = "normal";
+  const employeePath = `/api/v1/hci/employees/${seed().employees.day.id}`;
+  await page.route("**/api/v1/hci/**", route => {
+    const denied = mode === "denied" && new URL(route.request().url()).pathname === employeePath;
+    if (route.request().method() === "GET" && (mode === "transient" || denied)) return route.fulfill({ status: denied ? 403 : 503, contentType: "application/json", json: { error: { message: denied ? "Synthetic authoritative denial" : "Synthetic reconnect outage" } } });
+    return route.continue();
+  });
+  await page.goto(`/hci/employees/${seed().employees.day.id}`);
+  const field = page.getByLabel("Specialization", { exact: true }); await expect(field).toBeVisible();
+  const changed = await field.inputValue() === "backend" ? "qa" : "backend"; await field.selectOption(changed);
+  await page.clock.install(); await page.clock.fastForward(16_000); mode = "transient";
+  await context.setOffline(true); await page.waitForFunction(() => !navigator.onLine);
+  await context.setOffline(false); await page.waitForFunction(() => navigator.onLine);
+  for (let attempt = 0; attempt < 5; attempt++) { await page.clock.fastForward(4_000); await page.clock.runFor(1_000); }
+  await expect(page.getByRole("alert", { name: "employee profile refresh unavailable", exact: true })).toBeVisible();
+  await expect(field).toHaveValue(changed);
+  mode = "normal";
+  await page.getByRole("button", { name: "Retry employee profile refresh", exact: true }).click();
+  await expect(page.getByRole("alert", { name: "employee profile refresh unavailable", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry HCI access refresh", exact: true }).click();
+  await expect(field).toHaveValue(changed);
+  mode = "denied"; await page.clock.fastForward(16_000);
+  await context.setOffline(true); await page.waitForFunction(() => !navigator.onLine);
+  await context.setOffline(false); await page.waitForFunction(() => navigator.onLine);
+  await expect(page.getByRole("alert")).toContainText("Synthetic authoritative denial");
+  await expect(field).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText(seed().employees.day.name);
+});
+
+test("transient reconnect errors preserve source edits and question paging cannot discard an open draft", async ({ page, context }) => {
+  const owner = await asAdmin("super");
+  const parent = await owner.post("/hci/content/instruments", { code: `RETRY_${unique().toUpperCase()}`, title: `Reconnect source ${unique()}`, module: "M1", classification: "identified" });
+  const definition = { ...syntheticDraft("Reconnect draft"), items: Array.from({ length: 11 }, (_, position) => ({ original_id: `Q-${position + 1}`, prompt: `Synthetic source item ${position + 1}`, kind: "free_text" })) };
+  const draft = await owner.post(`/hci/content/instruments/${parent.id}/versions`, definition);
+  await signInAs(page, "super"); let fail = false;
+  await page.route("**/api/v1/hci/**", route => fail && route.request().method() === "GET" ? route.fulfill({ status: 503, contentType: "application/json", json: { error: { message: "Synthetic reconnect outage" } } }) : route.continue());
+  await page.goto(`/hci/content/${draft.id}`);
+  await page.getByRole("button", { name: "Edit source and questions", exact: true }).click();
+  const field = page.getByLabel("Original question wording", { exact: true });
+  await field.fill("Unsaved source correction after review");
+  await expect(page.getByRole("navigation", { name: "Question pages", exact: true }).getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await page.clock.install(); await page.clock.fastForward(16_000); fail = true;
+  await context.setOffline(true); await page.waitForFunction(() => !navigator.onLine);
+  await context.setOffline(false); await page.waitForFunction(() => navigator.onLine);
+  for (let attempt = 0; attempt < 5; attempt++) { await page.clock.fastForward(4_000); await page.clock.runFor(1_000); }
+  await expect(page.getByRole("alert", { name: "draft editor refresh unavailable", exact: true })).toBeVisible();
+  await expect(field).toHaveValue("Unsaved source correction after review");
+  const changedDefinition = { ...definition, items: definition.items.map((item, position) => position === 0 ? { ...item, prompt: "Accepted source change by another editor" } : item) };
+  await owner.put(`/hci/content/versions/${draft.id}`, { ...changedDefinition, expected_revision: draft.revision });
+  fail = false; await page.getByRole("button", { name: "Retry draft editor refresh", exact: true }).click();
+  await expect(page.getByRole("alert", { name: "draft editor refresh unavailable", exact: true })).toHaveCount(0);
+  await expect(field).toHaveValue("Unsaved source correction after review");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Not saved: the record changed." })).toBeVisible();
+  await expect(field).toHaveValue("Unsaved source correction after review");
+  const stored = await owner.get(`/hci/content/versions/${draft.id}/questions`);
+  expect(stored[0].prompt).toBe("Accepted source change by another editor");
+});
+
+test("a stale question preview cannot authorize review of a newer content revision", async ({ page }) => {
+  const owner = await asAdmin("super");
+  const parent = await owner.post("/hci/content/instruments", { code: `MATCH_${unique().toUpperCase()}`, title: `Revision preview ${unique()}`, module: "M1", classification: "identified" });
+  const draft = await owner.post(`/hci/content/instruments/${parent.id}/versions`, syntheticDraft("Matching source"));
+  const scoring = await owner.put(`/hci/content/versions/${draft.id}/assessor?expected_revision=${draft.revision}`, { scoring_methodology: "Synthetic scoring reference", answer_keys: [{ item_id: "ORIG-001", answer: "B" }] });
+  const reviewed = await owner.post(`/hci/content/versions/${draft.id}/actions/submit`, { expected_revision: scoring.revision });
+  await signInAs(page, "super"); let stale = true;
+  await page.route(`**/api/v1/hci/content/versions/${draft.id}/questions?**`, async route => {
+    const response = await route.fetch(); const body = await response.json();
+    if (stale) body.meta.revision = reviewed.revision - 1;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`/hci/content/${draft.id}`);
+  await expect(page.getByRole("alert")).toContainText("This content changed while you were reading it.");
+  await expect(page.getByRole("checkbox", { name: "I have checked this version against the recorded source.", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Publish content version", exact: true })).toBeDisabled();
+  expect((await owner.get(`/hci/content/versions/${draft.id}`)).status).toBe("in_review");
+  stale = false; await page.getByRole("button", { name: "Refresh content preview", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "I have checked this version against the recorded source.", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish content version", exact: true })).toBeDisabled();
 });

@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # not a substitute for assertions. The independent oracle uses action-only
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
+    ("hci-review-matching-preview", "hci-browser.xml", "a stale question preview cannot authorize review of a newer content revision", 1),
+    ("hci-reconnect-preserves-profile", "hci-browser.xml", "transient reconnect errors preserve profile edits while authoritative denials block cached data", 1),
+    ("hci-reconnect-preserves-source", "hci-browser.xml", "transient reconnect errors preserve source edits and question paging cannot discard an open draft", 1),
     ("hci-postgres-concurrent-profile", "postgres-http.xml", "test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision", 1),
     ("hci-postgres-concurrent-version", "postgres-http.xml", "test_postgres_parallel_version_creation_serializes_the_instrument_sequence", 1),
     ("hci-browser-cross-tab-identity", "hci-browser.xml", "a late broad-scope profile response cannot appear after a cross-tab switch to a team lead", 1),

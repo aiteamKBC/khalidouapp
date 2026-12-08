@@ -3,8 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ContentVersionDetail } from "./ContentVersionDetail";
 import { DraftEditor } from "./DraftEditor";
 import { SourceFigure } from "./Figure";
-import { AccessBoundary, Field, Notice } from "./HostParts";
-import { asLoad, paging, useHciActions, useQuestions, useVersion } from "../queries/data";
+import { AccessBoundary, Field, Notice, QueryRefreshNotice } from "./HostParts";
+import { asStableLoad, paging, useHciActions, useQuestions, useVersion } from "../queries/data";
 import { useOperation } from "../queries/forms";
 import { useHciSession } from "../queries/HciSession";
 import {
@@ -27,8 +27,8 @@ function VersionBody({ id }: { id: string }) {
   const [page, setPage] = useState(1);
   const version = useVersion(id);
   const questions = useQuestions(id, { page, page_size: 10 });
-  const loadedVersion = asLoad(version);
-  const loadedQuestions = asLoad(questions);
+  const loadedVersion = asStableLoad(version);
+  const loadedQuestions = asStableLoad(questions);
   if (loadedVersion.status !== "ready")
     return (
       <HciAsyncView result={loadedVersion} subject="content version">
@@ -42,16 +42,20 @@ function VersionBody({ id }: { id: string }) {
       </HciAsyncView>
     );
   return (
-    <VersionView
-      version={loadedVersion.data}
-      questions={loadedQuestions.data}
-      page={page}
-      setPage={setPage}
-      reload={() => {
-        void version.refetch();
-        void questions.refetch();
-      }}
-    />
+    <>
+      <QueryRefreshNotice query={version} subject="content version" />
+      <QueryRefreshNotice query={questions} subject="questions" />
+      <VersionView
+        version={loadedVersion.data}
+        questions={loadedQuestions.data}
+        page={page}
+        setPage={setPage}
+        reload={() => {
+          void version.refetch();
+          void questions.refetch();
+        }}
+      />
+    </>
   );
 }
 function VersionView({
@@ -62,7 +66,7 @@ function VersionView({
   reload,
 }: {
   version: ContentVersion & { instrument: Instrument };
-  questions: HciPage<ContentItem>;
+  questions: HciPage<ContentItem, { revision: number }>;
   page: number;
   setPage: (value: number) => void;
   reload: () => void;
@@ -82,7 +86,8 @@ function VersionView({
   const canPublish = hasHci(context.data, "hci.content.publish", true);
   const canAssessor = hasHci(context.data, "hci.assessor.view");
   const canUpload = hasHci(context.data, "hci.assessor.manage", true);
-  const locked = operation.busy || editorOpen;
+  const matchingPreview = questions.meta.revision === version.revision;
+  const locked = operation.busy || editorOpen || !matchingPreview;
   const source = version.source;
   const ordinary = {
     version: {
@@ -143,10 +148,27 @@ function VersionView({
           </p>
         </details>
       ) : null}
+      {!matchingPreview ? (
+        <div className="hci-alert" role="alert">
+          <div>
+            <p>
+              This content changed while you were reading it. Refresh the preview before reviewing
+              this version.
+            </p>
+            <button type="button" className="hci-button" onClick={reload}>
+              Refresh content preview
+            </button>
+          </div>
+        </div>
+      ) : null}
       <ContentVersionDetail
         backLink={(props) => <Link to="/hci/content" {...props} />}
         result={{ status: "ready", data: ordinary }}
-        questionsPaging={paging(questions.meta, page, setPage)}
+        questionsPaging={{
+          ...paging(questions.meta, page, setPage),
+          hasNext: !editorOpen && page < questions.meta.total_pages,
+          hasPrevious: !editorOpen && page > 1,
+        }}
         renderQuestion={(row) => {
           const item = questions.data.find((question) => question.original_id === row.originalId);
           return item ? <QuestionDetails item={item} /> : null;
@@ -154,7 +176,7 @@ function VersionView({
         sourceReview={{
           acknowledged: sourceReview === version.revision || Boolean(version.approval_reference),
           onChange:
-            canPublish && version.status === "in_review"
+            canPublish && version.status === "in_review" && matchingPreview
               ? (value) => setSourceReview(value ? version.revision : null)
               : undefined,
         }}
@@ -297,8 +319,8 @@ function VersionView({
             ) : null}
             {editorOpen ? (
               <p>
-                Close the draft editor before changing the version state or uploading restricted
-                material.
+                Close the draft editor before changing question pages, the version state or
+                uploading restricted material.
               </p>
             ) : null}
             <Notice
@@ -311,13 +333,21 @@ function VersionView({
           </>
         }
         draftEditor={
-          canManage && version.status === "draft" ? (
+          canManage && (version.status === "draft" || editorOpen) ? (
             editorOpen ? (
-              <DraftEditor
-                id={version.id}
-                instrumentId={version.instrument_id}
-                close={() => setEditorOpen(false)}
-              />
+              <>
+                {version.status !== "draft" ? (
+                  <p className="hci-text">
+                    The server version is no longer a draft. Your local edits are kept here; saving
+                    requires an editable version.
+                  </p>
+                ) : null}
+                <DraftEditor
+                  id={version.id}
+                  instrumentId={version.instrument_id}
+                  close={() => setEditorOpen(false)}
+                />
+              </>
             ) : (
               <button type="button" className="hci-button" onClick={() => setEditorOpen(true)}>
                 Edit source and questions

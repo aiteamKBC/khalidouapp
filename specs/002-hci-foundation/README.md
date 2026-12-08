@@ -10,4 +10,6 @@ Departments are entered manually, with uniqueness within the company. Archive ke
 
 The client partitions data by company, subject, authentication generation and effective HCI capabilities/team scope. Obsolete requests and actions are discarded after account changes. Context revalidation changes the resource namespace when permissions change. The server checks current authority on every request; the UI is not a substitute for server authorization or an instantaneous permission-revocation broadcast.
 
+An already mounted editor survives a transient revalidation failure in the same scoped record, with an explicit refresh warning/retry. Initial failures and authoritative access denials still block data. This keeps unsaved work without labelling cached content as freshly verified.
+
 Assessment delivery, surveys, attempts and scoring execution are not enabled by these three kits. No desktop tracking or payroll behavior changes.

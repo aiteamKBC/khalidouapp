@@ -17,16 +17,28 @@ export function errorMessage(error: unknown) {
 export function isConflict(error: unknown) {
   return error instanceof ApiClientError && error.status === 409;
 }
-export function asLoad<T>(
-  query: {
-    isPending: boolean;
-    isError: boolean;
-    data: T | undefined;
-    error: unknown;
-    refetch: () => unknown;
-  },
-  pending = false,
-): LoadResult<T> {
+export interface HciReadState<T = unknown> {
+  isPending: boolean;
+  isError: boolean;
+  data: T | undefined;
+  error: unknown;
+  refetch: () => unknown;
+}
+export function isRevalidationFailure(query: HciReadState): boolean {
+  return (
+    query.isError &&
+    query.data !== undefined &&
+    query.error instanceof Error &&
+    retryHci(0, query.error)
+  );
+}
+// Only for mounted editors/their frame. Query keys already bind identity, scope,
+// record and page. Initial failures and authoritative denials still block; a
+// transient revalidation failure must not unmount and erase local unsaved state.
+export function asStableLoad<T>(query: HciReadState<T>): LoadResult<T> {
+  return isRevalidationFailure(query) ? { status: "ready", data: query.data as T } : asLoad(query);
+}
+export function asLoad<T>(query: HciReadState<T>, pending = false): LoadResult<T> {
   if (pending || query.isPending) return { status: "loading" };
   if (query.isError || query.data === undefined)
     return {
@@ -186,7 +198,10 @@ export function useHciActions() {
     cloneVersion: (...args: Parameters<typeof api.cloneVersion>) =>
       execute(() => api.cloneVersion(...args), content),
     uploadAssessor: (...args: Parameters<typeof api.uploadAssessor>) =>
-      execute(() => api.uploadAssessor(...args), ["version", "versions", "instruments", "draft"]),
+      execute(
+        () => api.uploadAssessor(...args),
+        ["version", "versions", "instruments", "draft", "questions"],
+      ),
     uploadAsset: (...args: Parameters<typeof api.uploadAsset>) =>
       execute(() => api.uploadAsset(...args), []),
   };

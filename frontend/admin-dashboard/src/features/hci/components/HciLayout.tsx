@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { HciSessionProvider, useHciSession } from "../queries/HciSession";
-import { asLoad } from "../queries/data";
+import { asStableLoad, isRevalidationFailure } from "../queries/data";
+import { QueryRefreshNotice } from "./HostParts";
 import { hasHci, type HciCapability } from "../model/contracts";
 import { HciFrame } from "./HciFrame";
 import { HciOverview } from "./HciOverview";
@@ -46,8 +47,13 @@ function HciLayoutBody() {
       current={current}
       sections={links}
       backLink={(props) => <Link to="/workspace" {...props} />}
+      banner={
+        isRevalidationFailure(context) ? (
+          <QueryRefreshNotice query={context} subject="HCI access" />
+        ) : undefined
+      }
     >
-      <HciAsyncView result={asLoad(context)} subject="HCI access">
+      <HciAsyncView result={asStableLoad(context)} subject="HCI access">
         {() => (
           <Fragment key={scope}>
             <Outlet />

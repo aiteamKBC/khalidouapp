@@ -2,6 +2,24 @@ import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode 
 import { useHciSession } from "../queries/HciSession";
 import { hasHci, type HciCapability } from "../model/contracts";
 import { HciNote } from "./parts";
+import { isRevalidationFailure, type HciReadState } from "../queries/data";
+
+export function QueryRefreshNotice({ query, subject }: { query: HciReadState; subject: string }) {
+  if (!isRevalidationFailure(query)) return null;
+  return (
+    <div className="hci-alert" role="alert" aria-label={`${subject} refresh unavailable`}>
+      <div>
+        <p>
+          Could not refresh {subject}. Your existing edits are still here. The server checks access
+          when you save.
+        </p>
+        <button type="button" className="hci-button" onClick={() => void query.refetch()}>
+          Retry {subject} refresh
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function AccessBoundary({
   capability,

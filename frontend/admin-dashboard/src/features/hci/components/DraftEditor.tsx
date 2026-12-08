@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Field, Notice } from "./HostParts";
+import { Field, Notice, QueryRefreshNotice } from "./HostParts";
 import { HciAsyncView } from "./parts";
 import { SourceFigure } from "./Figure";
-import { asLoad, useDraft, useHciActions } from "../queries/data";
+import { asStableLoad, useDraft, useHciActions } from "../queries/data";
 import { useOperation, useUnsavedChanges } from "../queries/forms";
 import type { ContentItem, DraftDefinition, DraftEditorData } from "../model/contracts";
 
@@ -17,19 +17,22 @@ export function DraftEditor({
 }) {
   const query = useDraft(id, true);
   return (
-    <HciAsyncView result={asLoad(query)} subject="draft editor">
-      {(draft) => (
-        <DraftForm
-          key={draft.id}
-          original={draft}
-          instrumentId={instrumentId}
-          close={close}
-          reload={() => {
-            close();
-          }}
-        />
-      )}
-    </HciAsyncView>
+    <>
+      <QueryRefreshNotice query={query} subject="draft editor" />
+      <HciAsyncView result={asStableLoad(query)} subject="draft editor">
+        {(draft) => (
+          <DraftForm
+            key={draft.id}
+            original={draft}
+            instrumentId={instrumentId}
+            close={close}
+            reload={() => {
+              close();
+            }}
+          />
+        )}
+      </HciAsyncView>
+    </>
   );
 }
 function blankItem(): ContentItem {
@@ -63,6 +66,7 @@ function DraftForm({
     items: structuredClone(original.items),
   }));
   const [dirty, setDirty] = useState(false);
+  const [baseRevision] = useState(original.revision);
   const [index, setIndex] = useState(0);
   const [uploadCount, setUploadCount] = useState(0);
   const actions = useHciActions();
@@ -89,7 +93,16 @@ function DraftForm({
         if (!busy)
           void operation.run(
             () =>
-              actions.saveVersion(original.id, { ...draft, expected_revision: original.revision }),
+              actions.saveVersion(original.id, {
+                ...draft,
+                source: {
+                  ...draft.source,
+                  scientific_references: draft.source.scientific_references.filter(
+                    (reference) => reference.trim().length > 0,
+                  ),
+                },
+                expected_revision: baseRevision,
+              }),
             () => {
               setDirty(false);
               close();

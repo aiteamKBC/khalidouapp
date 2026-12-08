@@ -107,14 +107,22 @@ export const createVersion = (id: string, body: DraftDefinition) =>
   apiFetch<ContentVersion>(`/hci/content/instruments/${id}/versions`, json("POST", body));
 export const getVersion = (id: string, signal?: AbortSignal) =>
   apiFetch<ContentVersion & { instrument: Instrument }>(`/hci/content/versions/${id}`, { signal });
-export const getQuestions = (id: string, input: ListInput, signal?: AbortSignal) =>
-  page<ContentItem>(
+export const getQuestions = async (id: string, input: ListInput, signal?: AbortSignal) => {
+  const result = await page<ContentItem, { revision: number }>(
     withQuery(`/hci/content/versions/${id}/questions`, {
       page: input.page,
       page_size: input.page_size,
     }),
     signal,
   );
+  if (!Number.isInteger(result.meta.revision) || result.meta.revision < 1)
+    throw new ApiClientError(
+      "The question preview could not be verified. Refresh this version.",
+      "HCI_INVALID_REVISION",
+      502,
+    );
+  return result;
+};
 export const getDraftEditor = (id: string, signal?: AbortSignal) =>
   apiFetch<DraftEditorData>(`/hci/content/versions/${id}/editor`, { signal });
 export const saveVersion = (id: string, body: DraftDefinition & { expected_revision: number }) =>

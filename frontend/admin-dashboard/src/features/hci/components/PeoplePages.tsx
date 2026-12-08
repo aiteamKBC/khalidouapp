@@ -5,10 +5,11 @@ import { EmployeeHciProfile } from "./EmployeeHciProfile";
 import { Departments } from "./Departments";
 import { HciAccess } from "./HciAccess";
 import { DepartmentPicker } from "./DepartmentPicker";
-import { AccessBoundary, Field, Notice } from "./HostParts";
+import { AccessBoundary, Field, Notice, QueryRefreshNotice } from "./HostParts";
 import { HciAsyncView, HciSearchField } from "./parts";
 import {
   asLoad,
+  asStableLoad,
   paging,
   useAccess,
   useDepartments,
@@ -113,18 +114,21 @@ export function EmployeeProfilePage({ employeeId }: { employeeId: string }) {
 function ProfileBody({ id }: { id: string }) {
   const query = useProfile(id);
   return (
-    <HciAsyncView result={asLoad(query)} subject="employee profile">
-      {(profile) => (
-        <ProfileForm
-          key={profile.id}
-          original={profile}
-          reload={async () => {
-            const latest = await query.refetch();
-            return latest.data;
-          }}
-        />
-      )}
-    </HciAsyncView>
+    <>
+      <QueryRefreshNotice query={query} subject="employee profile" />
+      <HciAsyncView result={asStableLoad(query)} subject="employee profile">
+        {(profile) => (
+          <ProfileForm
+            key={profile.id}
+            original={profile}
+            reload={async () => {
+              const latest = await query.refetch();
+              return latest.isError ? undefined : latest.data;
+            }}
+          />
+        )}
+      </HciAsyncView>
+    </>
   );
 }
 function ProfileForm({
