@@ -16,6 +16,7 @@ from app.models import Employee
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign, HciDepartmentPolicy
 from app.models.hci_profile import HciEmployeeProfile
+from app.models.hci_foundation import HciDepartment
 from app.schemas.hci_delivery import AssignInput, CampaignInput
 from app.services.hci_access import HciContext
 from app.services.hci_configuration import policy_for, source_rules
@@ -239,6 +240,8 @@ def allocate(
                 context.admin,
                 Employee.id,
             )
+            .order_by(Employee.id)
+            .with_for_update(of=Employee)
         )
     )
     if len(employees) != len(payload.employee_ids):
@@ -277,12 +280,18 @@ def allocate(
     policies = {
         p.department_id: p
         for p in db.scalars(
-            select(HciDepartmentPolicy).where(
+            select(HciDepartmentPolicy)
+            .join(HciDepartment, HciDepartment.id == HciDepartmentPolicy.department_id)
+            .where(
                 HciDepartmentPolicy.company_id == context.admin.company_id,
+                HciDepartment.company_id == context.admin.company_id,
+                HciDepartment.is_active.is_(True),
                 HciDepartmentPolicy.department_id.in_(
                     [p.department_id for p in profiles.values() if p.department_id]
                 ),
             )
+            .order_by(HciDepartment.id)
+            .with_for_update(of=HciDepartment)
         )
     }
     created = 0

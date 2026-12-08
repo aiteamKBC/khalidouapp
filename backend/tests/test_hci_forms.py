@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
+from uuid import UUID
+from app.models.hci_foundation import HciDepartment
 
 from test_hci_foundation import data, hci_api  # noqa: F401
 from test_hci_delivery import approved_synthetic_collection  # noqa: F401
@@ -159,6 +161,17 @@ def test_expanded_technical_form_checks_approved_stack_and_freezes_exact_bluepri
             json={**profile, "expected_revision": 1, "stack": "Django"},
         )
     )
+    with h.factory() as db:
+        db.get(HciDepartment, UUID(department["id"])).is_active = False
+        db.commit()
+    blocked = h.request("POST", f"/campaigns/{campaign['id']}/assign", json=allocation)
+    assert (
+        blocked.status_code == 422
+        and blocked.json()["error"]["code"] == "HCI_TECHNICAL_ELIGIBILITY_REQUIRED"
+    )
+    with h.factory() as db:
+        db.get(HciDepartment, UUID(department["id"])).is_active = True
+        db.commit()
     assert (
         data(h.request("POST", f"/campaigns/{campaign['id']}/assign", json=allocation))["created"]
         == 1

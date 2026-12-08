@@ -8,6 +8,52 @@ from sqlalchemy import select
 from test_hci_foundation import data, hci_api  # noqa: F401
 from test_hci_content import draft_body, instrument
 from app.models import AuditLog
+from test_hci_delivery import approved_synthetic_collection, source, campaign  # noqa: F401
+from app.models.hci_delivery import HciAssignment
+
+
+def test_postgres_parallel_objective_allocations_use_one_unseen_form(
+    hci_api, approved_synthetic_collection
+):
+    h = hci_api
+    assert h.engine.dialect.name == "postgresql"
+    version = source(h, code="TEC", module="M1", technical_ids=list(range(1, 11)))
+    campaigns = []
+    for index in range(2):
+        row, _ = campaign(h, version, request_key=f"parallel-form-{index}")
+        campaigns.append(
+            data(
+                h.request(
+                    "POST",
+                    f"/campaigns/{row['id']}/activate",
+                    json={"expected_revision": 1},
+                )
+            )
+        )
+    gate = Barrier(2)
+
+    def allocate(row):
+        gate.wait(timeout=10)
+        return h.request(
+            "POST",
+            f"/campaigns/{row['id']}/assign",
+            json={
+                "expected_revision": row["revision"],
+                "employee_ids": [str(h.employees["visible"].id)],
+            },
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = [pool.submit(allocate, row) for row in campaigns]
+        outcomes = [future.result(timeout=20) for future in pending]
+    assert sorted(outcomes) == [200, 409]
+    with h.factory() as db:
+        rows = db.scalars(
+            select(HciAssignment).where(
+                HciAssignment.employee_id == h.employees["visible"].id
+            )
+        ).all()
+        assert len(rows) == 1
 
 
 def test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision(hci_api):

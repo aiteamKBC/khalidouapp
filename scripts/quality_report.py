@@ -14,6 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
     (
+        "hci-parallel-alternate-form",
+        "postgres-http.xml",
+        "test_postgres_parallel_objective_allocations_use_one_unseen_form",
+        1,
+    ),
+    (
         "hci-human-rubric-browser",
         "hci-browser.xml",
         "authorized assessor reviews written responses and preserves the original rubric scale",
