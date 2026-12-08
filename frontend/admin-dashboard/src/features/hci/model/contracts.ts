@@ -8,6 +8,11 @@ export type HciCapability =
   | "hci.content.publish"
   | "hci.assessor.view"
   | "hci.assessor.manage"
+  | "hci.campaigns.view"
+  | "hci.campaigns.manage"
+  | "hci.results.view"
+  | "hci.results.restricted"
+  | "hci.actions.manage"
   | "hci.access.manage";
 export type VersionState = "draft" | "in_review" | "published" | "retired";
 export type ModuleCode = "M1" | "M2" | "M3" | "M4" | "M5";
@@ -46,12 +51,14 @@ export interface EmployeeRow {
   department_active: boolean | null;
 }
 export interface EmployeeProfile extends EmployeeRow {
+  stack: string | null;
   specialization: string | null;
   seniority: string | null;
   revision: number;
   updated_at: string | null;
 }
 export interface ProfileWrite {
+  stack?: string | null;
   department_id: string | null;
   specialization: string | null;
   seniority: string | null;
@@ -88,6 +95,7 @@ export interface Instrument {
   } | null;
 }
 export interface SourceMetadata {
+  bank_type?: "original" | "expanded_technical";
   document_name: string;
   document_path: string;
   source_version: string;
@@ -97,14 +105,18 @@ export interface SourceMetadata {
   instructions: string;
 }
 export interface ContentChoice {
+  text_ar?: string;
   id: string;
   text: string;
   stimulus_asset_id: string | null;
 }
 export interface ContentItem {
+  prompt_ar?: string;
+  stimulus_text?: string;
   original_id: string;
   prompt: string;
-  kind: "scale" | "single_choice" | "free_text";
+  kind: "scale" | "single_choice" | "free_text" | "numeric_entry";
+  numeric_format?: "exact" | "two_decimal";
   dimension: string | null;
   choices: ContentChoice[];
   scale_min: number | null;

@@ -1,0 +1,74 @@
+.hci-participant {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ew-ink, #202338);
+  max-width: 64rem;
+  margin: 1rem auto;
+}
+.hci-participant h2 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin: 1rem 0;
+}
+.hci-participant h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.hci-participant p {
+  margin: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+.hci-participant button {
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.6rem 1rem;
+  min-height: 2.75rem;
+  background: var(--ew-card, #fff);
+}
+.hci-participant button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.hci-participant :focus-visible {
+  outline: 3px solid #6552a8;
+  outline-offset: 3px;
+}
+.hci-participant label {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+.hci-participant select,
+.hci-participant textarea {
+  padding: 0.6rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background: var(--ew-card, #fff);
+  max-width: 100%;
+}
+.hci-participant textarea {
+  width: 100%;
+  min-height: 10rem;
+  min-width: 0;
+  flex: 1 1 100%;
+}
+.assessment-card {
+  padding: 1.25rem;
+  border: 1px solid var(--ew-line, #c9cbd5);
+  border-radius: 0.75rem;
+  background: var(--ew-card, #fff);
+  margin: 1rem 0;
+  min-width: 0;
+}
+.assessment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.assessment-instructions {
+  white-space: pre-wrap;
+}

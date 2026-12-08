@@ -18,7 +18,8 @@ export type HciNavLinkSlot = (props: HciNavLinkSlotProps) => ReactNode;
 /** Link slot for one row of a list. */
 export type HciRowLinkSlot<Row> = (row: Row, props: HciLinkSlotProps) => ReactNode;
 
-export type HciSectionId = "overview" | "employees" | "departments" | "content" | "access";
+export type HciSectionId =
+  "overview" | "employees" | "departments" | "content" | "access" | "workflows";
 
 /**
  * One request's state. `loading` and `error` carry no data on purpose: a component can never

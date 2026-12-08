@@ -119,8 +119,11 @@ export const useInstruments = (
     api.getInstruments(input, signal),
   );
 export const useVersions = (id: string, input: ListInput) =>
-  useHciRead(["versions", id, input], "hci.content.view", (signal) =>
-    api.getVersions(id, input, signal),
+  useHciRead(
+    ["versions", id, input],
+    "hci.content.view",
+    (signal) => api.getVersions(id, input, signal),
+    Boolean(id),
   );
 export const useVersion = (id: string) =>
   useHciRead(["version", id], "hci.content.view", (signal) => api.getVersion(id, signal));

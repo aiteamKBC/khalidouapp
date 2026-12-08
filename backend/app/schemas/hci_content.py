@@ -20,6 +20,10 @@ class InstrumentCreate(HciInput):
 
     @model_validator(mode="after")
     def preserve_module_privacy(self):
+        if self.code in {"ADHD", "SAD"}:
+            raise ValueError(
+                "Private clinical resources belong outside the HCIS assessment engine and employee profiles."
+            )
         expected = {
             "M1": "identified",
             "M2": "restricted",
@@ -47,18 +51,22 @@ class SourceMetadata(HciInput):
     ] = Field(default_factory=list, max_length=60)
     validation_note: str = Field(default="", max_length=4000)
     instructions: str = Field(default="", max_length=20000)
+    bank_type: Literal["original", "expanded_technical"] = "original"
+    role_form_reference: str = Field(default="", max_length=1000)
 
 
 class Choice(HciInput):
     id: ItemId
     text: str = Field(max_length=2000)
+    text_ar: str = Field(default="", max_length=2000)
     stimulus_asset_id: UUID | None = None
 
 
 class ContentItem(HciInput):
     original_id: ItemId
     prompt: str = Field(max_length=8000)
-    kind: Literal["scale", "single_choice", "free_text"]
+    kind: Literal["scale", "single_choice", "free_text", "numeric_entry"]
+    numeric_format: Literal["exact", "two_decimal"] = "exact"
     dimension: str | None = Field(default=None, max_length=240)
     choices: list[Choice] = Field(default_factory=list, max_length=20)
     scale_min: int | None = Field(default=None, ge=-1000, le=1000)
@@ -66,6 +74,12 @@ class ContentItem(HciInput):
     stimulus_asset_id: UUID | None = None
     media_required: StrictBool = False
     source_note: str = Field(default="", max_length=2000)
+    prompt_ar: str = Field(default="", max_length=8000)
+    stimulus_text: str = Field(default="", max_length=8000)
+    category: Literal["fundamentals", "role", "stack", "scenarios"] | None = None
+    difficulty: Literal["easy", "medium", "hard"] | None = None
+    specialization: str | None = Field(default=None, max_length=40)
+    stack: str | None = Field(default=None, max_length=120)
 
     @model_validator(mode="after")
     def consistent_shape(self):
@@ -93,6 +107,14 @@ class VersionDraft(HciInput):
 
     @model_validator(mode="after")
     def original_ids_are_unique(self):
+        if self.source.bank_type == "expanded_technical" and any(
+            item.kind != "single_choice"
+            or not all((item.category, item.difficulty, item.specialization, item.stack))
+            for item in self.items
+        ):
+            raise ValueError(
+                "Expanded technical forms require single-choice items with explicit category, difficulty, specialization and stack."
+            )
         if len({item.original_id for item in self.items}) != len(self.items):
             raise ValueError("Original item IDs must be unique in this version.")
         assets = {item.stimulus_asset_id for item in self.items if item.stimulus_asset_id}

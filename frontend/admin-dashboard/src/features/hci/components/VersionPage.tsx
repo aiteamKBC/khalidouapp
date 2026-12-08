@@ -15,6 +15,7 @@ import {
   type Instrument,
 } from "../model/contracts";
 import { HciAsyncView } from "./parts";
+import { SourceScoringSetup } from "./SourceScoringSetup";
 
 export function ContentVersionPage({ versionId }: { versionId: string }) {
   return (
@@ -55,6 +56,7 @@ function VersionBody({ id }: { id: string }) {
           void questions.refetch();
         }}
       />
+      <SourceScoringSetup version={loadedVersion.data} />
     </>
   );
 }

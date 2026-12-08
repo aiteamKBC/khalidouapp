@@ -2,13 +2,21 @@ import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { HciLinkSlot, HciNavLinkSlot, HciSectionId } from "./types";
 
-const order: HciSectionId[] = ["overview", "employees", "departments", "content", "access"];
+const order: HciSectionId[] = [
+  "overview",
+  "employees",
+  "departments",
+  "content",
+  "workflows",
+  "access",
+];
 export const hciSectionLabels: Record<HciSectionId, string> = {
   overview: "Overview",
   employees: "Employees",
   departments: "Departments",
   content: "Content library",
   access: "Access",
+  workflows: "Campaigns",
 };
 
 export interface HciFrameProps {

@@ -1,0 +1,450 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  useAssessmentEditor,
+  useOwnAssessment,
+  useOwnAssessments,
+  useOwnFigure,
+  useParticipantActions,
+  participantAccessDenied,
+} from "../queries/participant";
+import { useUnsavedChanges } from "../queries/forms";
+import { DimensionResults } from "./EmployeeDevelopment";
+import type { Assignment } from "../model/delivery";
+import "./participant.css";
+
+const message = (error: unknown) =>
+  error instanceof Error ? error.message : "Could not complete the request. Try again.";
+
+export default function ParticipantAssessments({ token }: { token: string }) {
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState("");
+  const list = useOwnAssessments(token, page);
+  if (selected)
+    return (
+      <AssessmentDetail
+        key={selected}
+        token={token}
+        id={selected}
+        onBack={() => {
+          setSelected("");
+          void list.refetch();
+        }}
+      />
+    );
+  return (
+    <section className="hci-participant">
+      <h2>My assessments</h2>
+      <p>
+        Voluntary development assessments allocated to you. Confidential questionnaires are separate
+        from attendance and time tracking.
+      </p>
+      {list.isPending ? (
+        <p role="status">Loading assessments…</p>
+      ) : list.isError ? (
+        <div role="alert">
+          <p>{message(list.error)}</p>
+          <button onClick={() => void list.refetch()}>Retry assessments</button>
+        </div>
+      ) : (
+        <>
+          {!list.data?.length && <p>No assessments on this page.</p>}
+          {list.data?.map((row) => (
+            <article className="assessment-card" key={row.id}>
+              <h3>{row.title}</h3>
+              <p>{row.purpose}</p>
+              <p>
+                {row.status.replaceAll("_", " ")} · Due {new Date(row.closes_at).toLocaleString()}
+              </p>
+              <button onClick={() => setSelected(row.id)}>Open assessment</button>
+            </article>
+          ))}
+          <div className="assessment-actions">
+            <button disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              Previous page
+            </button>
+            <span>Page {page}</span>
+            <button disabled={(list.data?.length ?? 0) < 25} onClick={() => setPage(page + 1)}>
+              Next page
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+function AssessmentDetail({
+  token,
+  id,
+  onBack,
+}: {
+  token: string;
+  id: string;
+  onBack: () => void;
+}) {
+  const query = useOwnAssessment(token, id);
+  const [reset, setReset] = useState(0);
+  if (query.isPending) return <p role="status">Loading assessment…</p>;
+  const denied = participantAccessDenied(query.error);
+  if (!query.data || denied)
+    return (
+      <section className="hci-participant">
+        <p role="alert">{message(query.error)}</p>
+        <button onClick={() => void query.refetch()}>Retry assessment</button>
+        <button onClick={onBack}>Back to assessments</button>
+      </section>
+    );
+  return (
+    <section className="hci-participant">
+      {query.isError && (
+        <p role="alert">
+          Could not refresh the assessment. Your unsaved answers remain on this page.
+        </p>
+      )}
+      <AssessmentEditor
+        key={`${id}:${query.data.status}:${reset}`}
+        token={token}
+        initial={query.data}
+        onBack={onBack}
+        onChanged={() => void query.refetch()}
+        onReload={() => {
+          if (window.confirm("Load the server version and discard unsaved answers on this page?"))
+            void query.refetch().then((result) => {
+              if (!result.isError) setReset((old) => old + 1);
+            });
+        }}
+      />
+    </section>
+  );
+}
+function AssessmentEditor({
+  token,
+  initial,
+  onBack,
+  onChanged,
+  onReload,
+}: {
+  token: string;
+  initial: Assignment;
+  onBack: () => void;
+  onChanged: () => void;
+  onReload: () => void;
+}) {
+  const editor = useAssessmentEditor(token, initial);
+  const write = useParticipantActions(token);
+  const [consent, setConsent] = useState(false);
+  const [language, setLanguage] = useState("en");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [index, setIndex] = useState(0);
+  const [, refreshClock] = useState(0);
+  const clock = useMemo(
+    () => ({ server: Date.parse(initial.server_time), monotonic: performance.now() }),
+    [initial.id, initial.server_time],
+  );
+  useUnsavedChanges(editor.dirty);
+  useEffect(() => {
+    const timer = window.setInterval(() => refreshClock((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [initial.id]);
+  const remaining = initial.deadline
+    ? Math.max(
+        0,
+        Date.parse(initial.deadline) -
+          clock.server -
+          Math.max(0, performance.now() - clock.monotonic),
+      )
+    : null;
+  const expired = remaining === 0;
+  const items = initial.items ?? [];
+  const item = items[index];
+  const locked = busy || initial.status !== "in_progress" || expired;
+  async function perform(action: "start" | "withdraw") {
+    setBusy(true);
+    setError("");
+    try {
+      await write(initial.id, action, {
+        expected_revision: editor.revision.current,
+        ...(action === "start" ? { consent, language } : {}),
+      });
+      onChanged();
+    } catch (value) {
+      setError(message(value));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        disabled={busy}
+        onClick={() => {
+          if (!editor.dirty || window.confirm("Leave with answers that have not yet been saved?"))
+            onBack();
+        }}
+      >
+        Back to assessments
+      </button>
+      <h2>{initial.title}</h2>
+      <p>{initial.purpose}</p>
+      <p>Status: {initial.status.replaceAll("_", " ")}</p>
+      {error && <p role="alert">{error}</p>}
+      {initial.status === "assigned" ? (
+        <div className="assessment-card">
+          <h3>Before you begin</h3>
+          <label>
+            Assessment language
+            <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy}>
+              {(initial.available_languages ?? ["en"]).map((value) => (
+                <option key={value} value={value}>
+                  {value === "ar" ? "Arabic" : "English"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>{initial.consent_text}</p>
+          <p>
+            Available {new Date(initial.opens_at).toLocaleString()} –{" "}
+            {new Date(initial.closes_at).toLocaleString()}.{" "}
+            {initial.duration_minutes
+              ? `Time limit: ${initial.duration_minutes} minutes.`
+              : "No separate timed limit."}
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+            />{" "}
+            I understand the purpose and voluntarily agree to participate.
+          </label>
+          <div className="assessment-actions">
+            <button disabled={!consent || busy} onClick={() => void perform("start")}>
+              Start assessment
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("Decline this voluntary assessment?")) void perform("withdraw");
+              }}
+            >
+              Decline assessment
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {initial.status === "in_progress" && (
+        <>
+          {initial.duration_minutes !== null && remaining !== null && (
+            <p>
+              Time remaining: {Math.floor(remaining / 60000)}:
+              {String(Math.floor(remaining / 1000) % 60).padStart(2, "0")}
+            </p>
+          )}
+          {expired && (
+            <p role="alert">
+              The deadline has passed. Saved answers are retained; this is not automatically a zero
+              score.
+            </p>
+          )}
+          <details>
+            <summary>Assessment instructions</summary>
+            <p className="assessment-instructions">{initial.instructions}</p>
+          </details>
+          <p>
+            Question {index + 1} of {items.length} ·{" "}
+            {Object.values(editor.answers).filter((value) => value !== null && value !== "").length}{" "}
+            answered
+          </p>
+          {item && (
+            <fieldset className="assessment-card" disabled={locked}>
+              <legend>
+                {item.original_id} · {item.dimension || "Assessment question"}
+              </legend>
+              <p dir={initial.language === "ar" ? "rtl" : "ltr"}>{item.prompt}</p>
+              {initial.language === "ar" && item.stimulus_text && (
+                <p dir="ltr">{item.stimulus_text}</p>
+              )}
+              {item.stimulus_asset_id && (
+                <ParticipantFigure
+                  key={item.stimulus_asset_id}
+                  token={token}
+                  id={initial.id}
+                  asset={item.stimulus_asset_id}
+                />
+              )}
+              {item.kind === "scale" ? (
+                <label>
+                  Response ({item.scale_min}–{item.scale_max})
+                  <select
+                    value={editor.answers[item.original_id] ?? ""}
+                    onChange={(e) =>
+                      editor.answer(
+                        item.original_id,
+                        e.target.value ? Number(e.target.value) : null,
+                      )
+                    }
+                  >
+                    <option value="">N/A / prefer not to answer</option>
+                    {Array.from(
+                      { length: (item.scale_max ?? 10) - (item.scale_min ?? 1) + 1 },
+                      (_, i) => (item.scale_min ?? 1) + i,
+                    ).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : item.kind === "single_choice" ? (
+                <>
+                  {item.choices.map((choice) => (
+                    <label key={choice.id}>
+                      <input
+                        type="radio"
+                        name={item.original_id}
+                        value={choice.id}
+                        checked={editor.answers[item.original_id] === choice.id}
+                        onChange={() => editor.answer(item.original_id, choice.id)}
+                      />
+                      {choice.text}
+                      {choice.stimulus_asset_id && (
+                        <ParticipantFigure
+                          key={choice.stimulus_asset_id}
+                          token={token}
+                          id={initial.id}
+                          asset={choice.stimulus_asset_id}
+                        />
+                      )}
+                    </label>
+                  ))}
+                  <button type="button" onClick={() => editor.answer(item.original_id, null)}>
+                    Leave this question blank
+                  </button>
+                </>
+              ) : (
+                <label>
+                  {item.kind === "numeric_entry"
+                    ? "Numerical response (exact number or fraction)"
+                    : "Your response"}
+                  <textarea
+                    maxLength={item.kind === "numeric_entry" ? 120 : 10000}
+                    value={String(editor.answers[item.original_id] ?? "")}
+                    onChange={(e) => editor.answer(item.original_id, e.target.value)}
+                  />
+                </label>
+              )}
+            </fieldset>
+          )}
+          <div className="assessment-actions">
+            <button disabled={index === 0 || busy} onClick={() => setIndex(index - 1)}>
+              Previous question
+            </button>
+            <button
+              disabled={index >= items.length - 1 || busy}
+              onClick={() => setIndex(index + 1)}
+            >
+              Next question
+            </button>
+          </div>
+          <p role={editor.status === "error" || editor.status === "conflict" ? "alert" : "status"}>
+            {editor.status === "saving"
+              ? "Saving answers…"
+              : editor.message || "Answers save automatically after changes."}
+            {editor.dirty && " Unsaved changes remain on this page."}
+          </p>
+          {editor.status === "conflict" ? (
+            <button onClick={onReload}>Load server version</button>
+          ) : (
+            <button
+              disabled={locked || editor.status === "saving"}
+              onClick={() => void editor.persist().catch(() => undefined)}
+            >
+              Save answers now
+            </button>
+          )}
+          <div className="assessment-actions">
+            <button
+              disabled={locked || editor.status === "conflict"}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    "Submit this assessment? Submitted answers cannot be edited. Blank objective questions score zero; N/A scale responses remain unscored.",
+                  )
+                )
+                  return;
+                setBusy(true);
+                void editor
+                  .persist(true)
+                  .then(onChanged)
+                  .catch(() => undefined)
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Review and submit assessment
+            </button>
+            <button
+              disabled={busy || editor.status === "saving"}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Withdraw and remove saved answers and results for this assessment?",
+                  )
+                )
+                  void perform("withdraw");
+              }}
+            >
+              Withdraw assessment
+            </button>
+          </div>
+        </>
+      )}
+      {initial.status === "submitted" && (
+        <>
+          <p>Assessment submitted. Your answers are frozen.</p>
+          {initial.result ? (
+            <DimensionResults result={initial.result} />
+          ) : (
+            <p>Results are not shared for this campaign, or require assessor review.</p>
+          )}
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm("Withdraw and remove your answers and results?"))
+                void perform("withdraw");
+            }}
+          >
+            Withdraw submitted assessment
+          </button>
+        </>
+      )}
+      {initial.status === "withdrawn" && (
+        <p>You withdrew. Your saved answers and results have been removed.</p>
+      )}
+    </>
+  );
+}
+function ParticipantFigure({ token, id, asset }: { token: string; id: string; asset: string }) {
+  const query = useOwnFigure(token, id, asset);
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!query.data) {
+      setUrl("");
+      return;
+    }
+    const next = URL.createObjectURL(query.data);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [query.data]);
+  return query.isError ? (
+    <span role="alert">
+      Source figure unavailable.{" "}
+      <button type="button" onClick={() => void query.refetch()}>
+        Retry figure
+      </button>
+    </span>
+  ) : url ? (
+    <img src={url} alt="Original assessment visual stimulus" style={{ maxWidth: "100%" }} />
+  ) : (
+    <span role="status">Loading source figure…</span>
+  );
+}

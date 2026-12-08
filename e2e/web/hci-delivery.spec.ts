@@ -1,0 +1,364 @@
+import { test, expect } from "@playwright/test";
+import crypto from "node:crypto";
+import { asAdmin, employeeLogin, seed } from "../fixtures/api.ts";
+import { signInAs, watchPage } from "../fixtures/web.ts";
+
+async function fixtureCampaign(human = false) {
+  const admin = await asAdmin("super");
+  const tag = crypto.randomUUID().slice(0, 8);
+  const instrument = await admin.post("/hci/content/instruments", {
+    code: `S${tag.toUpperCase()}`,
+    title: `Synthetic development ${tag}`,
+    module: "M1",
+    classification: "identified",
+  });
+  let version = await admin.post(
+    `/hci/content/instruments/${instrument.id}/versions`,
+    {
+      label: "Synthetic source 1",
+      source: {
+        document_name: "Synthetic browser fixture",
+        source_version: "1",
+        sha256: "d".repeat(64),
+        scientific_references: ["Synthetic source, no scientific claim"],
+        instructions: "Choose a source response. Participation is voluntary.",
+      },
+      items: human
+        ? [
+            {
+              original_id: "WRITE01",
+              prompt: "Describe your proposed approach",
+              kind: "free_text",
+            },
+          ]
+        : [
+            {
+              original_id: "SRC01",
+              prompt: "Synthetic source statement",
+              kind: "scale",
+              scale_min: 1,
+              scale_max: 10,
+            },
+          ],
+    },
+  );
+  version = await admin.put(
+    `/hci/content/versions/${version.id}/assessor?expected_revision=${version.revision}`,
+    {
+      scoring_methodology: "Synthetic one-item dimension, no reversal",
+      answer_keys: [],
+    },
+  );
+  version = await admin.put(`/hci/versions/${version.version_id}/scoring`, {
+    expected_revision: version.revision,
+    source_reference: "Synthetic source rules",
+    dimensions: [
+      human
+        ? {
+            name: "Writing",
+            item_ids: ["WRITE01"],
+            method: "human",
+            rubric_reference: "Synthetic original 0-2 rubric",
+            mark_min: 0,
+            mark_max: 2,
+            mark_step: 1,
+          }
+        : { name: "Synthetic dimension", item_ids: ["SRC01"], method: "mean" },
+    ],
+  });
+  // Scoring responses return version_id; the source version identity is immutable.
+  const id = version.version_id;
+  version = await admin.post(`/hci/content/versions/${id}/actions/submit`, {
+    expected_revision: version.revision,
+  });
+  version = await admin.post(`/hci/content/versions/${id}/publish`, {
+    expected_revision: version.revision,
+    source_fidelity_confirmed: true,
+    rights_confirmed: true,
+    approval_reference: "Synthetic fixture approval",
+  });
+  let campaign = await admin.post("/hci/campaigns", {
+    version_id: id,
+    title: `Browser assessment ${tag}`,
+    purpose: "Synthetic human-flow fixture",
+    consent_text:
+      "This fixture is voluntary and contains no real employee assessment content.",
+    opens_at: new Date(Date.now() - 60000).toISOString(),
+    closes_at: new Date(Date.now() + 86400000).toISOString(),
+    timezone: "Europe/London",
+    retention_days: 1,
+    request_key: crypto.randomUUID(),
+  });
+  campaign = await admin.post(`/hci/campaigns/${campaign.id}/activate`, {
+    expected_revision: campaign.revision,
+  });
+  await admin.post(`/hci/campaigns/${campaign.id}/assign`, {
+    expected_revision: campaign.revision,
+    employee_ids: [seed().employees.day.id],
+  });
+  return { admin, campaign };
+}
+
+test("authorized assessor reviews written responses and preserves the original rubric scale", async ({
+  page,
+}) => {
+  const { campaign } = await fixtureCampaign(true);
+  const token = await employeeLogin("day");
+  await page.addInitScript(
+    (value) => sessionStorage.setItem("khaliduo.employee.auth", value),
+    token,
+  );
+  const watch = watchPage(page);
+  await page.goto("/employee");
+  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
+  await page
+    .getByRole("article")
+    .filter({
+      has: page.getByRole("heading", { name: campaign.title, exact: true }),
+    })
+    .getByRole("button", { name: "Open assessment", exact: true })
+    .click();
+  await page.getByRole("checkbox", { name: /voluntarily agree/ }).check();
+  await page
+    .getByRole("button", { name: "Start assessment", exact: true })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Your response", exact: true })
+    .fill("Synthetic original written response for human review.");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Answers saved." }),
+  ).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Review and submit assessment", exact: true })
+    .click();
+  await expect(
+    page.getByText("Assessment submitted. Your answers are frozen.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await signInAs(page, "super");
+  await page.goto(`/hci/employees/${seed().employees.day.id}`);
+  await page
+    .getByRole("button", {
+      name: "View assessments and development",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByText(campaign.title, { exact: true })
+    .locator("..")
+    .getByRole("button", { name: "View permitted results", exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "Review written responses with source rubric",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByText("Synthetic original written response for human review.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("spinbutton", {
+      name: "Source rubric score (0 to 2)",
+      exact: true,
+    })
+    .fill("0");
+  await page
+    .getByRole("button", { name: "Save assessor mark", exact: true })
+    .click();
+  await expect(
+    page.getByText("0 / 2 · assessor reviewed", { exact: true }),
+  ).toBeVisible();
+  await watch.assertClean();
+});
+
+test("an allocated assessment requires consent, autosaves and submits without leaking source scoring", async ({
+  page,
+}) => {
+  const { admin, campaign } = await fixtureCampaign();
+  const token = await employeeLogin("day");
+  await page.addInitScript(
+    (value) => sessionStorage.setItem("khaliduo.employee.auth", value),
+    token,
+  );
+  const watch = watchPage(page);
+  const payloads: string[] = [];
+  page.on("response", (response) => {
+    if (
+      response.url().includes("/hci/me/assignments") &&
+      response.headers()["content-type"]?.includes("json")
+    )
+      void response.text().then((value) => payloads.push(value));
+  });
+  await page.goto("/employee");
+  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
+  const card = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: campaign.title, exact: true }),
+  });
+  await card
+    .getByRole("button", { name: "Open assessment", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Start assessment", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("checkbox", { name: /voluntarily agree/ }).check();
+  await page
+    .getByRole("button", { name: "Start assessment", exact: true })
+    .click();
+  await expect(
+    page.getByText("Synthetic source statement", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Response (1–10)", exact: true })
+    .selectOption("8");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Answers saved." }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
+  await page
+    .getByRole("article")
+    .filter({
+      has: page.getByRole("heading", { name: campaign.title, exact: true }),
+    })
+    .getByRole("button", { name: "Open assessment", exact: true })
+    .click();
+  await expect(
+    page.getByRole("combobox", { name: "Response (1–10)", exact: true }),
+  ).toHaveValue("8");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Review and submit assessment", exact: true })
+    .click();
+  await expect(
+    page.getByText("Assessment submitted. Your answers are frozen.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("8 / 10 · complete", { exact: true }),
+  ).toBeVisible();
+  expect(payloads.join("\n")).not.toMatch(
+    /"reverse_ids"|"rules"|"keys"|scoring_methodology/,
+  );
+  const assigned = await admin.get(
+    `/hci/employees/${seed().employees.day.id}/assignments`,
+  );
+  expect(
+    assigned.some(
+      (row: { title: string; status: string }) =>
+        row.title === campaign.title && row.status === "submitted",
+    ),
+  ).toBe(true);
+  await watch.assertClean();
+});
+
+test("department policy filters specialization choices and opening its picker keeps inputs bounded", async ({
+  page,
+}) => {
+  const admin = await asAdmin("super");
+  const dept = await admin.post("/hci/departments", {
+    name: `Synthetic quality ${crypto.randomUUID().slice(0, 8)}`,
+  });
+  await admin.put(`/hci/departments/${dept.id}/eligibility`, {
+    expected_revision: 0,
+    technical_enabled: true,
+    specializations: ["qa"],
+    stacks: { qa: ["Playwright"] },
+    approval_reference: "Explicit synthetic mapping",
+  });
+  await signInAs(page, "super");
+  await page.goto(`/hci/employees/${seed().employees.other.id}`);
+  await page.getByRole("button", { name: /^Department / }).click();
+  await page.getByLabel("Search departments", { exact: true }).fill(dept.name);
+  const height = await page
+    .getByLabel("Specialization", { exact: true })
+    .evaluate((element) => element.getBoundingClientRect().height);
+  expect(height).toBeLessThan(80);
+  await page.getByRole("button", { name: dept.name, exact: true }).click();
+  const specialization = page.getByLabel("Specialization", { exact: true });
+  await expect(
+    specialization.getByRole("option", { name: "QA", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    specialization.getByRole("option", {
+      name: "AWS / Cloud & DevOps",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await specialization.selectOption("qa");
+  await expect(
+    page.getByLabel("Technology stack", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Technology stack", { exact: true })
+    .selectOption("Playwright");
+  await page.getByRole("button", { name: "Save details", exact: true }).click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  const profile = await admin.get(
+    `/hci/employees/${seed().employees.other.id}`,
+  );
+  expect(profile).toMatchObject({
+    specialization: "qa",
+    stack: "Playwright",
+    department_id: dept.id,
+  });
+});
+
+test("assessment autosave failure preserves input and retry saves the same local response", async ({
+  page,
+}) => {
+  const { campaign } = await fixtureCampaign();
+  const token = await employeeLogin("day");
+  await page.addInitScript(
+    (value) => sessionStorage.setItem("khaliduo.employee.auth", value),
+    token,
+  );
+  await page.goto("/employee");
+  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
+  await page
+    .getByRole("article")
+    .filter({
+      has: page.getByRole("heading", { name: campaign.title, exact: true }),
+    })
+    .getByRole("button", { name: "Open assessment", exact: true })
+    .click();
+  await page.getByRole("checkbox", { name: /voluntarily agree/ }).check();
+  await page
+    .getByRole("button", { name: "Start assessment", exact: true })
+    .click();
+  let fail = true;
+  await page.route("**/hci/me/assignments/*/answers", (route) =>
+    fail ? route.abort("failed") : route.continue(),
+  );
+  await page
+    .getByRole("combobox", { name: "Response (1–10)", exact: true })
+    .selectOption("7");
+  await expect(
+    page.getByRole("alert").filter({ hasText: /Unsaved changes remain/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Response (1–10)", exact: true }),
+  ).toHaveValue("7");
+  fail = false;
+  await page
+    .getByRole("button", { name: "Save answers now", exact: true })
+    .click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Answers saved." }),
+  ).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Withdraw assessment", exact: true })
+    .click();
+  await expect(
+    page.getByText(
+      "You withdrew. Your saved answers and results have been removed.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+});

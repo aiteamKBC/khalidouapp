@@ -23,4 +23,5 @@ class ProfileUpdate(HciInput):
     department_id: UUID | None
     specialization: Specialization | None
     seniority: Seniority | None
+    stack: str | None = Field(default=None, max_length=120)
     expected_revision: int = Field(ge=0)

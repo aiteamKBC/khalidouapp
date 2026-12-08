@@ -5,6 +5,8 @@ import { EmployeeHciProfile } from "./EmployeeHciProfile";
 import { Departments } from "./Departments";
 import { HciAccess } from "./HciAccess";
 import { DepartmentPicker } from "./DepartmentPicker";
+import { EmployeeDevelopment } from "./EmployeeDevelopment";
+import { useEligibility } from "../queries/delivery";
 import { AccessBoundary, Field, Notice, QueryRefreshNotice } from "./HostParts";
 import { HciAsyncView, HciSearchField } from "./parts";
 import {
@@ -144,6 +146,8 @@ function ProfileForm({
     name: original.department_name ?? "",
   });
   const [specialization, setSpecialization] = useState(original.specialization ?? "");
+  const eligibility = useEligibility(department.id);
+  const [stack, setStack] = useState(original.stack ?? "");
   const [seniority, setSeniority] = useState(original.seniority ?? "");
   const { context } = useHciSession();
   const actions = useHciActions();
@@ -153,12 +157,14 @@ function ProfileForm({
     department.id !== (base.department_id ?? "") ||
     specialization !== (base.specialization ?? "") ||
     seniority !== (base.seniority ?? "");
-  useUnsavedChanges(dirty);
+  const stackDirty = stack !== (base.stack ?? "");
+  useUnsavedChanges(dirty || stackDirty);
   function load(profile: EmployeeProfile) {
     setBase(profile);
     setDepartment({ id: profile.department_id ?? "", name: profile.department_name ?? "" });
     setSpecialization(profile.specialization ?? "");
     setSeniority(profile.seniority ?? "");
+    setStack(profile.stack ?? "");
   }
   const save = () =>
     void operation.run(
@@ -168,6 +174,7 @@ function ProfileForm({
           department_id: department.id || null,
           specialization: specialization || null,
           seniority: seniority || null,
+          stack: stack || null,
         }),
       load,
     );
@@ -178,14 +185,77 @@ function ProfileForm({
         status: "ready",
         data: {
           employee: employeeRow(base),
-          specialization: { value: specialization, options: specializationOptions },
+          specialization: {
+            value: specialization,
+            options: specializationOptions.filter(
+              (option) =>
+                eligibility.data?.specializations.includes(option.value) ||
+                option.value === specialization,
+            ),
+          },
           seniority: { value: seniority, options: seniorityOptions },
         },
       }}
       canEdit={canEdit}
-      onSpecializationChange={setSpecialization}
+      onSpecializationChange={(value) => {
+        setSpecialization(value);
+        setStack("");
+      }}
       onSeniorityChange={setSeniority}
       onSave={save}
+      assignmentContent={<EmployeeDevelopment employeeId={base.id} />}
+      stackField={
+        specialization ? (
+          <Field label="Technology stack">
+            <select
+              className="hci-input"
+              value={stack}
+              disabled={!canEdit || operation.busy}
+              onChange={(e) => setStack(e.target.value)}
+            >
+              <option value="">Not selected</option>
+              {[
+                ...new Set([
+                  ...(eligibility.data?.stacks[specialization] ?? []),
+                  ...(stack ? [stack] : []),
+                ]),
+              ].map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : undefined
+      }
+      eligibilityNote={
+        department.id ? (
+          <>
+            <QueryRefreshNotice query={eligibility} subject="department eligibility" />
+            {eligibility.isPending ? (
+              <p>Checking department assessment tracks…</p>
+            ) : eligibility.isError ? (
+              <p role="alert">
+                Could not check department tracks.{" "}
+                <button
+                  type="button"
+                  className="hci-button"
+                  onClick={() => void eligibility.refetch()}
+                >
+                  Retry eligibility
+                </button>
+              </p>
+            ) : !eligibility.data?.technical_enabled ? (
+              <p>
+                No technical assessment track is approved for this department. General development
+                assessments can still be allocated.
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p>Choose a department before choosing a technical specialization.</p>
+        )
+      }
       saveState={
         operation.state.status === "conflict"
           ? {
@@ -207,7 +277,11 @@ function ProfileForm({
           name={department.name}
           activeOnly
           disabled={!canEdit || operation.busy}
-          onChange={(id, name) => setDepartment({ id, name })}
+          onChange={(id, name) => {
+            setDepartment({ id, name });
+            setSpecialization("");
+            setStack("");
+          }}
         />
       }
     />

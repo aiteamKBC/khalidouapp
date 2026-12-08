@@ -1,0 +1,418 @@
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+import json
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, undefer
+
+from app.core.exceptions import ApiError
+from app.core.config import settings
+from app.core.hci_private import seal
+from app.core.hci_content_identity import question_set_fingerprint
+from app.domain.hci.blueprint import choose_form
+from app.domain.hci.scoring import validate_rules
+from app.models import Employee
+from app.models.hci_content import HciContentVersion, HciInstrument
+from app.models.hci_delivery import HciAssignment, HciCampaign, HciDepartmentPolicy
+from app.models.hci_profile import HciEmployeeProfile
+from app.schemas.hci_delivery import AssignInput, CampaignInput
+from app.services.hci_access import HciContext
+from app.services.hci_configuration import policy_for, source_rules
+from app.services.hci_content import instrument_or_404, version_or_404
+from app.services.hci_foundation import commit, paged, revision_matches
+from app.services.team_scope import apply_employee_scope
+
+
+def utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def campaign_data(row: HciCampaign) -> dict:
+    return {
+        key: (
+            str(value)
+            if isinstance(value, UUID)
+            else utc(value).isoformat()
+            if isinstance(value, datetime)
+            else value
+        )
+        for key in (
+            "id",
+            "version_id",
+            "title",
+            "purpose",
+            "consent_text",
+            "opens_at",
+            "closes_at",
+            "timezone",
+            "status",
+            "classification",
+            "duration_minutes",
+            "retention_days",
+            "disclose_results",
+            "revision",
+            "repeat_months",
+            "next_cycle_at",
+            "recurrence_error",
+            "instrument_code",
+        )
+        for value in [getattr(row, key)]
+    }
+
+
+def campaign_or_404(db: Session, context: HciContext, campaign_id: UUID, *, lock=False):
+    # Campaign configuration contains an audience purpose. Only company-scoped campaign admins read it.
+    context.require("hci.campaigns.view", company_write=True)
+    query = select(HciCampaign).where(
+        HciCampaign.id == campaign_id, HciCampaign.company_id == context.admin.company_id
+    )
+    row = db.scalar(query.with_for_update() if lock else query)
+    if row is None:
+        raise ApiError("HCI_CAMPAIGN_NOT_FOUND", "Campaign was not found.", 404)
+    return row
+
+
+def list_campaigns(db: Session, context: HciContext, page: int, page_size: int):
+    context.require("hci.campaigns.view", company_write=True)
+    rows, meta = paged(
+        db,
+        select(HciCampaign)
+        .where(HciCampaign.company_id == context.admin.company_id)
+        .order_by(HciCampaign.created_at.desc(), HciCampaign.id),
+        page,
+        page_size,
+    )
+    return [campaign_data(row[0]) for row in rows], meta
+
+
+def create_campaign(db: Session, context: HciContext, payload: CampaignInput, *, persist=True):
+    context.require("hci.campaigns.manage", company_write=True)
+    previous = db.scalar(
+        select(HciCampaign).where(
+            HciCampaign.company_id == context.admin.company_id,
+            HciCampaign.request_key == payload.request_key,
+        )
+    )
+    if previous:
+        expected = payload.model_dump(exclude={"request_key"})
+        if any(
+            (
+                utc(getattr(previous, key)) != utc(value)
+                if isinstance(value, datetime)
+                else getattr(previous, key) != value
+            )
+            for key, value in expected.items()
+        ):
+            raise ApiError(
+                "HCI_REQUEST_KEY_REUSED", "Use a new request key for a different campaign.", 409
+            )
+        return campaign_data(previous)
+    version = version_or_404(db, context, payload.version_id)
+    instrument = instrument_or_404(db, context, version.instrument_id)
+    if version.status != "published" or not instrument.is_active:
+        raise ApiError(
+            "HCI_PUBLISHED_SOURCE_REQUIRED", "Choose a published, active source version.", 409
+        )
+    row = HciCampaign(
+        **payload.model_dump(),
+        company_id=context.admin.company_id,
+        purge_after=payload.closes_at + timedelta(days=payload.retention_days),
+        classification=instrument.classification,
+        instrument_code=instrument.code,
+        created_by_admin_user_id=context.admin.id,
+    )
+    db.add(row)
+    commit(db) if persist else db.flush()
+    return campaign_data(row)
+
+
+def activate_campaign(
+    db: Session, context: HciContext, campaign_id: UUID, expected_revision: int, *, persist=True
+):
+    context.require("hci.campaigns.manage", company_write=True)
+    if not settings.hci_collection_enabled:
+        raise ApiError(
+            "HCI_COLLECTION_PAUSED",
+            "Assessment collection is not enabled in this environment. Complete the pilot readiness review first.",
+            409,
+        )
+    row = campaign_or_404(db, context, campaign_id, lock=True)
+    revision_matches(row.revision, expected_revision)
+    if row.status != "draft":
+        raise ApiError("HCI_CAMPAIGN_FROZEN", "Only a draft campaign can be activated.", 409)
+    version = version_or_404(db, context, row.version_id, items=True)
+    instrument = instrument_or_404(db, context, version.instrument_id)
+    if version.status != "published" or not instrument.is_active:
+        raise ApiError(
+            "HCI_SOURCE_UNAVAILABLE", "This source is no longer available for new assignments.", 409
+        )
+    if row.classification == "anonymous":
+        raise ApiError(
+            "HCI_ANONYMOUS_GOVERNANCE_REQUIRED",
+            "Anonymous collection is unavailable until unlinkable collection, log isolation and desktop capture exclusion are independently verified.",
+            409,
+        )
+    if instrument.code == "MWB":
+        raise ApiError(
+            "HCI_WELLBEING_GOVERNANCE_REQUIRED",
+            "Mental well-being collection requires a separately approved care, access and retention protocol.",
+            409,
+        )
+    if (
+        instrument.code == "TEC"
+        and version.source_metadata.get("bank_type") != "expanded_technical"
+    ):
+        ids = {item["original_id"] for item in version.items}
+        common = {f"TEC{i:02}" for i in range(1, 6)}
+        role_banks = [{f"TEC{i:02}" for i in range(start, start + 5)} for start in range(6, 32, 5)]
+        if (
+            not version.source_metadata.get("role_form_reference")
+            or len(ids) != 10
+            or not any(ids == common | bank for bank in role_banks)
+        ):
+            raise ApiError(
+                "HCI_ORIGINAL_TEC_FORM_REQUIRED",
+                "The original TEC form needs the five common items and exactly one reviewed five-item job-family bank, with its source form reference.",
+                409,
+            )
+    if row.classification == "restricted" and not row.governance_reference:
+        raise ApiError(
+            "HCI_GOVERNANCE_REQUIRED",
+            "Record the confidential-development governance reference.",
+            422,
+        )
+    if row.classification == "restricted" and not settings.hci_confidential_collection_enabled:
+        raise ApiError(
+            "HCI_CONFIDENTIAL_COLLECTION_PAUSED",
+            "Confidential collection requires verified capture exclusion and its separate environment configuration.",
+            409,
+        )
+    rules = source_rules(db, context.admin.company_id, version.id, version)
+    try:
+        validate_rules(version.items, rules)
+    except ValueError as error:
+        raise ApiError("HCI_INVALID_SCORING", str(error), 409) from None
+    if utc(row.closes_at) <= now():
+        raise ApiError("HCI_WINDOW_CLOSED", "Choose a future deadline.", 409)
+    row.status, row.revision = "active", row.revision + 1
+    commit(db) if persist else db.flush()
+    return campaign_data(row)
+
+
+def allocate(
+    db: Session, context: HciContext, campaign_id: UUID, payload: AssignInput, *, persist=True
+):
+    context.require("hci.campaigns.manage", company_write=True)
+    if not settings.hci_collection_enabled:
+        raise ApiError("HCI_COLLECTION_PAUSED", "Assessment collection is currently paused.", 409)
+    campaign = campaign_or_404(db, context, campaign_id, lock=True)
+    revision_matches(campaign.revision, payload.expected_revision)
+    if (
+        campaign.status != "active"
+        or utc(campaign.closes_at) <= now()
+        or campaign.classification == "anonymous"
+    ):
+        raise ApiError(
+            "HCI_CAMPAIGN_NOT_ACTIVE", "Choose an active identified-development campaign.", 409
+        )
+    version = version_or_404(db, context, campaign.version_id, items=True)
+    instrument = instrument_or_404(db, context, version.instrument_id)
+    if version.status != "published" or not instrument.is_active:
+        raise ApiError(
+            "HCI_SOURCE_UNAVAILABLE", "A retired source cannot receive new assignments.", 409
+        )
+    rules = source_rules(db, context.admin.company_id, version.id, version)
+    employees = list(
+        db.scalars(
+            apply_employee_scope(
+                select(Employee).where(
+                    Employee.id.in_(payload.employee_ids),
+                    Employee.company_id == context.admin.company_id,
+                    Employee.status == "active",
+                ),
+                db,
+                context.admin,
+                Employee.id,
+            )
+        )
+    )
+    if len(employees) != len(payload.employee_ids):
+        raise ApiError(
+            "HCI_AUDIENCE_NOT_FOUND",
+            "Every audience member must be active and within your scope.",
+            404,
+        )
+    existing = set(
+        db.scalars(
+            select(HciAssignment.employee_id).where(
+                HciAssignment.campaign_id == campaign_id,
+                HciAssignment.company_id == context.admin.company_id,
+            )
+        )
+    )
+    if (
+        db.scalar(
+            select(func.count())
+            .select_from(HciAssignment)
+            .where(HciAssignment.campaign_id == campaign_id)
+        )
+        + len(set(payload.employee_ids) - existing)
+        > 1000
+    ):
+        raise ApiError("HCI_AUDIENCE_LIMIT", "A campaign supports at most 1000 employees.", 422)
+    profiles = {
+        p.employee_id: p
+        for p in db.scalars(
+            select(HciEmployeeProfile).where(
+                HciEmployeeProfile.company_id == context.admin.company_id,
+                HciEmployeeProfile.employee_id.in_(payload.employee_ids),
+            )
+        )
+    }
+    policies = {
+        p.department_id: p
+        for p in db.scalars(
+            select(HciDepartmentPolicy).where(
+                HciDepartmentPolicy.company_id == context.admin.company_id,
+                HciDepartmentPolicy.department_id.in_(
+                    [p.department_id for p in profiles.values() if p.department_id]
+                ),
+            )
+        )
+    }
+    created = 0
+    prepared = []
+    for employee in employees:
+        if employee.id in existing:
+            continue
+        items, selected_rules = version.items, rules
+        if version.source_metadata.get("bank_type") == "expanded_technical":
+            profile = profiles.get(employee.id)
+            policy = policies.get(profile.department_id) if profile else None
+            if (
+                not policy
+                or not policy.technical_enabled
+                or profile.specialization not in policy.specializations
+                or not profile.seniority
+            ):
+                raise ApiError(
+                    "HCI_TECHNICAL_ELIGIBILITY_REQUIRED",
+                    "Confirm department eligibility, specialization and level before assigning a technical exam.",
+                    422,
+                )
+            if not profile.stack or profile.stack not in policy.stacks.get(
+                profile.specialization, []
+            ):
+                raise ApiError(
+                    "HCI_STACK_REQUIRED",
+                    "Choose an explicitly approved technology stack before assigning this technical form.",
+                    422,
+                )
+            candidates = [
+                i
+                for i in items
+                if i.get("specialization") == profile.specialization
+                and i.get("stack") == profile.stack
+            ]
+            try:
+                selected = set(choose_form(candidates, profile.seniority))
+            except (ValueError, KeyError):
+                raise ApiError(
+                    "HCI_BLUEPRINT_INFEASIBLE",
+                    "The approved technical bank cannot supply this employee's complete 60-question form.",
+                    409,
+                ) from None
+            if campaign.duration_minutes != 60:
+                raise ApiError(
+                    "HCI_TECHNICAL_DURATION",
+                    "The standard technical form lasts 60 minutes; document accommodations separately.",
+                    422,
+                )
+            items = [i for i in candidates if i["original_id"] in selected]
+            selected_rules = {
+                "dimensions": [
+                    {
+                        "name": "Technical knowledge",
+                        "item_ids": [i["original_id"] for i in items],
+                        "method": "objective",
+                    }
+                ],
+                "keys": {k: v for k, v in rules["keys"].items() if k in selected},
+            }
+        validate_rules(items, selected_rules)
+        identity = uuid4()
+        packet = {
+            "items": items,
+            "rules": selected_rules,
+            "title": instrument.title,
+            "code": instrument.code,
+            "instructions": version.source_metadata.get("instructions", ""),
+            "version_id": str(version.id),
+            "source_sha256": version.content_sha256,
+        }
+        # Public integrity values MUST NOT become an oracle for private answer keys.
+        public_packet = {key: value for key, value in packet.items() if key != "rules"}
+        fingerprint = sha256(
+            json.dumps(public_packet, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()
+        question_hash = question_set_fingerprint(items)
+        prepared.append((employee, identity, packet, fingerprint, question_hash))
+    objective_retest = (
+        instrument.code in {"ENG", "TEC", "VER", "NVR", "LOG"}
+        or version.source_metadata.get("bank_type") == "expanded_technical"
+    )
+    if objective_retest and prepared:
+        prior = set(
+            db.execute(
+                select(HciAssignment.employee_id, HciAssignment.question_sha256)
+                .where(
+                    HciAssignment.company_id == context.admin.company_id,
+                    HciAssignment.employee_id.in_([p[0].id for p in prepared]),
+                    HciAssignment.question_sha256.in_([p[4] for p in prepared]),
+                )
+                .distinct()
+            ).all()
+        )
+        if any(
+            (employee.id, question_hash) in prior for employee, _, _, _, question_hash in prepared
+        ):
+            raise ApiError(
+                "HCI_ALTERNATE_FORM_REQUIRED",
+                "Objective retests need an alternate reviewed question form and a documented purpose.",
+                409,
+            )
+    for employee, identity, packet, fingerprint, question_hash in prepared:
+        db.add(
+            HciAssignment(
+                id=identity,
+                company_id=context.admin.company_id,
+                campaign_id=campaign_id,
+                employee_id=employee.id,
+                form_sha256=fingerprint,
+                question_sha256=question_hash,
+                encrypted_form=seal(packet, context.admin.company_id, identity, "form"),
+            )
+        )
+        created += 1
+    # A repeated allocation is a no-op. Locking the campaign serializes deduplication.
+    commit(db) if persist else db.flush()
+    return {
+        "created": created,
+        "already_assigned": len(employees) - created,
+        "campaign_revision": campaign.revision,
+    }
+
+
+def close_campaign(db: Session, context: HciContext, campaign_id: UUID, expected_revision: int):
+    context.require("hci.campaigns.manage", company_write=True)
+    row = campaign_or_404(db, context, campaign_id, lock=True)
+    revision_matches(row.revision, expected_revision)
+    row.status, row.revision = "closed", row.revision + 1
+    row.repeat_months = row.next_cycle_at = None
+    commit(db)
+    return campaign_data(row)

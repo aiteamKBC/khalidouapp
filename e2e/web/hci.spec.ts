@@ -9,15 +9,16 @@ const syntheticDraft = (label: string) => ({ label, source: { document_name: "Sy
 
 test("HCI profiles reuse HR identity and reject a stale save without overwriting", async ({ page }) => {
   const owner = await asAdmin("super"); const dept = await owner.post("/hci/departments", { name: `HCI Engineering ${unique()}` });
+  await owner.put(`/hci/departments/${dept.id}/eligibility`, { expected_revision: 0, technical_enabled: true, specializations: ["backend", "qa"], approval_reference: "Synthetic department approval" });
   const before = await owner.get(`/hci/employees/${seed().employees.day.id}`);
   await signInAs(page, "super"); const watch = watchPage(page);
   await page.goto(`/hci/employees/${seed().employees.day.id}`);
   await expect(page.getByRole("heading", { name: seed().employees.day.name, exact: true })).toBeVisible();
-  await page.getByLabel("Specialization", { exact: true }).selectOption("backend");
   await page.getByLabel("Seniority", { exact: true }).selectOption("senior");
   await page.getByRole("button", { name: /^Department / }).click();
   await page.getByLabel("Search departments", { exact: true }).fill(dept.name);
   await page.getByRole("button", { name: dept.name, exact: true }).click();
+  await page.getByLabel("Specialization", { exact: true }).selectOption("backend");
   await page.getByRole("button", { name: "Save details", exact: true }).click();
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   const saved = await owner.get(`/hci/employees/${before.id}`);

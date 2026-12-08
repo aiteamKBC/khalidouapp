@@ -1,0 +1,102 @@
+import type { Classification, ContentItem } from "./contracts";
+
+export interface Campaign {
+  id: string;
+  version_id: string;
+  title: string;
+  purpose: string;
+  consent_text: string;
+  opens_at: string;
+  closes_at: string;
+  timezone: string;
+  status: string;
+  classification: Classification;
+  duration_minutes: number | null;
+  retention_days: number;
+  disclose_results: boolean;
+  revision: number;
+  repeat_months?: number | null;
+  next_cycle_at?: string | null;
+  recurrence_error?: string | null;
+  instrument_code?: string;
+}
+export interface Assignment {
+  submitted_at?: string | null;
+  id: string;
+  campaign_id: string;
+  title: string;
+  purpose: string;
+  consent_text: string;
+  opens_at: string;
+  closes_at: string;
+  deadline: string | null;
+  status: string;
+  duration_minutes: number | null;
+  revision: number;
+  form_sha256: string;
+  server_time: string;
+  classification: Classification;
+  disclose_results: boolean;
+  items?: ContentItem[];
+  instructions?: string;
+  answers?: Record<string, string | number | null>;
+  result?: DimensionResult;
+  language?: "en" | "ar" | null;
+  available_languages?: ("en" | "ar")[];
+}
+export interface DimensionResult {
+  dimensions: Record<
+    string,
+    {
+      score: number | null;
+      valid_count: number;
+      item_count: number;
+      required_count: number;
+      state: string;
+      scale_min?: number;
+      scale_max?: number;
+    }
+  >;
+  status: string;
+  scale: string;
+}
+export interface DepartmentEligibility {
+  department_id: string;
+  technical_enabled: boolean;
+  specializations: string[];
+  revision: number;
+  approval_reference: string;
+  stacks: Record<string, string[]>;
+}
+export interface DevelopmentAction {
+  id: string;
+  employee_id: string;
+  title: string;
+  owner_admin_user_id: string;
+  due_at: string;
+  state: string;
+  review_note: string;
+  revision: number;
+}
+export interface EmployeeAssignmentSummary {
+  submitted_at?: string | null;
+  id: string;
+  title: string;
+  status: string;
+  deadline: string;
+  classification: Classification;
+  revision: number;
+}
+
+export interface HumanResponses {
+  assignment_id: string;
+  revision: number;
+  dimensions: {
+    name: string;
+    rubric_reference: string;
+    mark_min: number;
+    mark_max: number;
+    mark_step: number;
+    responses: { item_id: string; prompt: string; answer: string | null }[];
+  }[];
+}

@@ -53,6 +53,7 @@ import { Route as WorkspaceHciAccessRouteImport } from './routes/_workspace.hci.
 import { Route as WorkspaceHciContentRouteImport } from './routes/_workspace.hci.content'
 import { Route as WorkspaceHciDepartmentsRouteImport } from './routes/_workspace.hci.departments'
 import { Route as WorkspaceHciEmployeesRouteImport } from './routes/_workspace.hci.employees'
+import { Route as WorkspaceHciWorkflowsRouteImport } from './routes/_workspace.hci.workflows'
 import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspace.hci.content.index'
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
 import { Route as WorkspaceHciEmployeesIndexRouteImport } from './routes/_workspace.hci.employees.index'
@@ -277,6 +278,11 @@ const WorkspaceHciEmployeesRoute = WorkspaceHciEmployeesRouteImport.update({
   path: '/employees',
   getParentRoute: () => WorkspaceHciRoute,
 } as any)
+const WorkspaceHciWorkflowsRoute = WorkspaceHciWorkflowsRouteImport.update({
+  id: '/workflows',
+  path: '/workflows',
+  getParentRoute: () => WorkspaceHciRoute,
+} as any)
 const WorkspaceHciContentIndexRoute =
   WorkspaceHciContentIndexRouteImport.update({
     id: '/',
@@ -350,6 +356,7 @@ export interface FileRoutesByFullPath {
   '/hci/content': typeof WorkspaceHciContentRouteWithChildren
   '/hci/departments': typeof WorkspaceHciDepartmentsRoute
   '/hci/employees': typeof WorkspaceHciEmployeesRouteWithChildren
+  '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/hci/': typeof WorkspaceHciIndexRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -396,6 +403,7 @@ export interface FileRoutesByTo {
   '/teams/$teamId': typeof AppTeamsTeamIdRoute
   '/hci/access': typeof WorkspaceHciAccessRoute
   '/hci/departments': typeof WorkspaceHciDepartmentsRoute
+  '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/hci': typeof WorkspaceHciIndexRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -448,6 +456,7 @@ export interface FileRoutesById {
   '/_workspace/hci/content': typeof WorkspaceHciContentRouteWithChildren
   '/_workspace/hci/departments': typeof WorkspaceHciDepartmentsRoute
   '/_workspace/hci/employees': typeof WorkspaceHciEmployeesRouteWithChildren
+  '/_workspace/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/_workspace/hci/': typeof WorkspaceHciIndexRoute
   '/_workspace/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/_workspace/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -499,6 +508,7 @@ export interface FileRouteTypes {
     | '/hci/content'
     | '/hci/departments'
     | '/hci/employees'
+    | '/hci/workflows'
     | '/hci/'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
@@ -545,6 +555,7 @@ export interface FileRouteTypes {
     | '/teams/$teamId'
     | '/hci/access'
     | '/hci/departments'
+    | '/hci/workflows'
     | '/hci'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
@@ -596,6 +607,7 @@ export interface FileRouteTypes {
     | '/_workspace/hci/content'
     | '/_workspace/hci/departments'
     | '/_workspace/hci/employees'
+    | '/_workspace/hci/workflows'
     | '/_workspace/hci/'
     | '/_workspace/hci/content/$versionId'
     | '/_workspace/hci/employees/$employeeId'
@@ -925,6 +937,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceHciEmployeesRouteImport
       parentRoute: typeof WorkspaceHciRoute
     }
+    '/_workspace/hci/workflows': {
+      id: '/_workspace/hci/workflows'
+      path: '/workflows'
+      fullPath: '/hci/workflows'
+      preLoaderRoute: typeof WorkspaceHciWorkflowsRouteImport
+      parentRoute: typeof WorkspaceHciRoute
+    }
     '/_workspace/hci/content/': {
       id: '/_workspace/hci/content/'
       path: '/'
@@ -1105,6 +1124,7 @@ interface WorkspaceHciRouteChildren {
   WorkspaceHciContentRoute: typeof WorkspaceHciContentRouteWithChildren
   WorkspaceHciDepartmentsRoute: typeof WorkspaceHciDepartmentsRoute
   WorkspaceHciEmployeesRoute: typeof WorkspaceHciEmployeesRouteWithChildren
+  WorkspaceHciWorkflowsRoute: typeof WorkspaceHciWorkflowsRoute
   WorkspaceHciIndexRoute: typeof WorkspaceHciIndexRoute
 }
 
@@ -1113,6 +1133,7 @@ const WorkspaceHciRouteChildren: WorkspaceHciRouteChildren = {
   WorkspaceHciContentRoute: WorkspaceHciContentRouteWithChildren,
   WorkspaceHciDepartmentsRoute: WorkspaceHciDepartmentsRoute,
   WorkspaceHciEmployeesRoute: WorkspaceHciEmployeesRouteWithChildren,
+  WorkspaceHciWorkflowsRoute: WorkspaceHciWorkflowsRoute,
   WorkspaceHciIndexRoute: WorkspaceHciIndexRoute,
 }
 

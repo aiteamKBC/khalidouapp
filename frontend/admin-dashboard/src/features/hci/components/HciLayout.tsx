@@ -13,7 +13,13 @@ import "./host.css";
 
 const sections: {
   id: HciSectionId;
-  to: "/hci" | "/hci/employees" | "/hci/departments" | "/hci/content" | "/hci/access";
+  to:
+    | "/hci"
+    | "/hci/employees"
+    | "/hci/departments"
+    | "/hci/content"
+    | "/hci/access"
+    | "/hci/workflows";
   capability?: HciCapability;
 }[] = [
   { id: "overview", to: "/hci" },
@@ -21,6 +27,7 @@ const sections: {
   { id: "departments", to: "/hci/departments", capability: "hci.departments.view" },
   { id: "content", to: "/hci/content", capability: "hci.content.view" },
   { id: "access", to: "/hci/access", capability: "hci.access.manage" },
+  { id: "workflows", to: "/hci/workflows", capability: "hci.campaigns.view" },
 ];
 function HciLayoutBody() {
   const { context, scope } = useHciSession();

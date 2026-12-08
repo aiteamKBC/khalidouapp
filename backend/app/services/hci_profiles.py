@@ -28,6 +28,7 @@ def _read_statement(context: HciContext):
             HciDepartment.is_active.label("department_active"),
             HciEmployeeProfile.specialization,
             HciEmployeeProfile.seniority,
+            HciEmployeeProfile.stack,
             HciEmployeeProfile.revision,
             HciEmployeeProfile.updated_at,
         )
@@ -68,6 +69,7 @@ def _row(row, *, detail: bool = False) -> dict:
             {
                 "specialization": row.specialization,
                 "seniority": row.seniority,
+                "stack": row.stack,
                 "revision": row.revision or 0,
                 "updated_at": row.updated_at.isoformat() if row.updated_at else None,
             }
@@ -157,6 +159,51 @@ def save_profile(
             raise ApiError(
                 "HCI_INVALID_DEPARTMENT", "Choose an active department in this company.", 422
             )
+    # Existing legacy selections may be retained until reviewed, but cannot confer
+    # technical exam eligibility. New selections require explicit department policy.
+    if payload.specialization and (
+        profile is None
+        or payload.specialization != profile.specialization
+        or payload.department_id != profile.department_id
+    ):
+        from app.services.hci_configuration import policy_for
+
+        policy = policy_for(db, context.admin.company_id, payload.department_id)
+        if (
+            not policy
+            or not policy.technical_enabled
+            or payload.specialization not in policy.specializations
+        ):
+            raise ApiError(
+                "HCI_SPECIALIZATION_NOT_ELIGIBLE",
+                "Choose a specialization approved for this employee's department.",
+                422,
+            )
+    stack = (
+        payload.stack
+        if "stack" in payload.model_fields_set
+        else (
+            profile.stack
+            if profile
+            and profile.department_id == payload.department_id
+            and profile.specialization == payload.specialization
+            else None
+        )
+    )
+    if stack:
+        from app.services.hci_configuration import policy_for
+
+        policy = policy_for(db, context.admin.company_id, payload.department_id)
+        if (
+            not policy
+            or not policy.technical_enabled
+            or stack not in policy.stacks.get(payload.specialization, [])
+        ):
+            raise ApiError(
+                "HCI_STACK_NOT_ELIGIBLE",
+                "Choose an approved stack for this department and specialization.",
+                422,
+            )
     if profile is None:
         profile = HciEmployeeProfile(
             company_id=context.admin.company_id, employee_id=employee_id, revision=0
@@ -168,6 +215,7 @@ def save_profile(
         payload.seniority,
     )
     profile.updated_by_admin_user_id = context.admin.id
+    profile.stack = stack
     profile.revision += 1
     record_audit_log(
         db,
@@ -177,7 +225,7 @@ def save_profile(
         entity_id=employee_id,
         details={
             "revision": profile.revision,
-            "changed_fields": ["department_id", "specialization", "seniority"],
+            "changed_fields": ["department_id", "specialization", "seniority", "stack"],
         },
     )
     commit(db)

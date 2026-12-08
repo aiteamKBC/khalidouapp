@@ -29,6 +29,9 @@ export interface EmployeeHciProfileProps {
    * a department.
    */
   departmentField?: ReactNode;
+  assignmentContent?: ReactNode;
+  eligibilityNote?: ReactNode;
+  stackField?: ReactNode;
 }
 
 function SaveStatus({ state, onSave }: { state: HciSaveState; onSave: () => void }) {
@@ -91,6 +94,9 @@ export function EmployeeHciProfile({
   saveState,
   canEdit,
   departmentField,
+  assignmentContent,
+  eligibilityNote,
+  stackField,
 }: EmployeeHciProfileProps) {
   const saving = saveState.status === "saving";
   return (
@@ -126,7 +132,11 @@ export function EmployeeHciProfile({
               <h2 id="hci-profile-details" className="hci-section-title">
                 HCI details
               </h2>
-              <p className="hci-text">Chosen by hand. Nothing is filled in automatically.</p>
+              <p className="hci-text">
+                Choose the department and approved development track. These details help select
+                suitable assessments and do not change the HR job title.
+              </p>
+              {eligibilityNote}
               <form
                 className="hci-form"
                 onSubmit={(event) => {
@@ -150,6 +160,7 @@ export function EmployeeHciProfile({
                     control={{ ...seniority, onChange: onSeniorityChange }}
                   />
                   {departmentField ? <div className="hci-form-slot">{departmentField}</div> : null}
+                  {stackField ? <div className="hci-form-slot">{stackField}</div> : null}
                 </div>
                 {canEdit ? (
                   <button type="submit" className="hci-button hci-button-primary" disabled={saving}>
@@ -165,9 +176,11 @@ export function EmployeeHciProfile({
               <h2 id="hci-profile-assignments" className="hci-section-title">
                 Assignments
               </h2>
-              <HciNote>
-                <p>Assignments will appear here in a later increment.</p>
-              </HciNote>
+              {assignmentContent ?? (
+                <HciNote>
+                  <p>No assessment history is available in this view.</p>
+                </HciNote>
+              )}
             </section>
           </>
         )}

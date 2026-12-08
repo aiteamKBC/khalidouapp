@@ -263,6 +263,7 @@ function DraftForm({
               >
                 <option value="free_text">Written response</option>
                 <option value="single_choice">Single choice</option>
+                <option value="numeric_entry">Exact numerical response</option>
                 <option value="scale">Scale</option>
               </select>
             </Field>

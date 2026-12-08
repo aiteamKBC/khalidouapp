@@ -15,6 +15,24 @@ def test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision(hc
     assert h.engine.dialect.name == "postgresql"
     gate = Barrier(2)
     employee_id = h.employees["visible"].id
+    department = data(
+        h.request(
+            "POST", "/departments", json={"name": "Approved concurrency fixture"}
+        ),
+        201,
+    )
+    data(
+        h.request(
+            "PUT",
+            f"/departments/{department['id']}/eligibility",
+            json={
+                "expected_revision": 0,
+                "technical_enabled": True,
+                "specializations": ["backend"],
+                "approval_reference": "Fixture approval",
+            },
+        )
+    )
 
     def save(level):
         gate.wait(timeout=10)
@@ -23,7 +41,7 @@ def test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision(hc
             f"/employees/{employee_id}",
             json={
                 "expected_revision": 0,
-                "department_id": None,
+                "department_id": department["id"],
                 "specialization": "backend",
                 "seniority": level,
             },

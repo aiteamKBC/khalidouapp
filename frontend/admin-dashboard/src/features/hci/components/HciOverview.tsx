@@ -12,7 +12,7 @@ import type { HciLinkSlot, HciSectionId } from "./types";
 
 type OverviewSection = Exclude<HciSectionId, "overview">;
 
-const order: OverviewSection[] = ["employees", "departments", "content", "access"];
+const order: OverviewSection[] = ["employees", "departments", "content", "workflows", "access"];
 const details: Record<OverviewSection, { icon: LucideIcon; description: string }> = {
   employees: {
     icon: UsersRound,
@@ -21,6 +21,10 @@ const details: Record<OverviewSection, { icon: LucideIcon; description: string }
   departments: { icon: Building2, description: "Keep the list of departments used in HCI." },
   content: { icon: BookOpenText, description: "Review instrument versions and their sources." },
   access: { icon: KeyRound, description: "See and manage who has HCI access." },
+  workflows: {
+    icon: BookOpenText,
+    description: "Configure reviewed assessments and allocate them to employees.",
+  },
 };
 
 export interface HciOverviewProps {
@@ -38,7 +42,10 @@ export function HciOverview({ sections }: HciOverviewProps) {
         lead="Set up the people, departments and content that assessments will rely on."
       />
       <HciNote>
-        <p>Employee assessment delivery is not yet enabled. Nothing here is sent to employees.</p>
+        <p>
+          Only explicitly activated campaigns can be allocated. Anonymous and mental well-being
+          collection require separate privacy verification.
+        </p>
       </HciNote>
       {visible.length === 0 ? (
         <p className="hci-text">

@@ -1,0 +1,274 @@
+from datetime import timedelta
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, undefer
+
+from app.core.exceptions import ApiError
+from app.core.config import settings
+from app.core.hci_private import seal, unseal
+from app.domain.hci.scoring import score_dimensions, validate_answers
+from app.models import Employee
+from app.models.hci_content import HciContentAsset
+from app.models.hci_delivery import HciAssignment, HciCampaign
+from app.schemas.hci_delivery import AnswerInput, StartInput
+from app.services.hci_delivery import now, utc
+from app.services.hci_foundation import commit, paged, revision_matches
+
+
+def own_assignment(
+    db: Session, employee: Employee, assignment_id: UUID, *, lock=False, private=False
+):
+    query = select(HciAssignment).where(
+        HciAssignment.id == assignment_id,
+        HciAssignment.employee_id == employee.id,
+        HciAssignment.company_id == employee.company_id,
+    )
+    if private:
+        query = query.options(
+            undefer(HciAssignment.encrypted_form),
+            undefer(HciAssignment.encrypted_answers),
+            undefer(HciAssignment.encrypted_result),
+        )
+    row = db.scalar(query.with_for_update() if lock else query)
+    if row is None:
+        raise ApiError("HCI_ASSIGNMENT_NOT_FOUND", "Assessment was not found.", 404)
+    campaign = db.scalar(
+        select(HciCampaign).where(
+            HciCampaign.id == row.campaign_id, HciCampaign.company_id == employee.company_id
+        )
+    )
+    if campaign is None or campaign.classification == "anonymous":
+        raise ApiError("HCI_ASSIGNMENT_NOT_FOUND", "Assessment was not found.", 404)
+    return row, campaign
+
+
+def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
+    state = row.status
+    if state in {"assigned", "in_progress"} and now() >= utc(row.deadline or campaign.closes_at):
+        state = "expired"
+    return {
+        "id": str(row.id),
+        "campaign_id": str(campaign.id),
+        "title": campaign.title,
+        "purpose": campaign.purpose,
+        "consent_text": campaign.consent_text,
+        "opens_at": utc(campaign.opens_at).isoformat(),
+        "closes_at": utc(campaign.closes_at).isoformat(),
+        "duration_minutes": campaign.duration_minutes,
+        "classification": campaign.classification,
+        "status": state,
+        "revision": row.revision,
+        "form_sha256": row.form_sha256,
+        "deadline": utc(row.deadline).isoformat() if row.deadline else None,
+        "submitted_at": utc(row.submitted_at).isoformat() if row.submitted_at else None,
+        "server_time": now().isoformat(),
+        "disclose_results": campaign.disclose_results,
+    }
+
+
+def own_list(db: Session, employee: Employee, page: int, page_size: int):
+    query = (
+        select(HciAssignment, HciCampaign)
+        .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+        .where(
+            HciAssignment.company_id == employee.company_id,
+            HciAssignment.employee_id == employee.id,
+            HciCampaign.company_id == employee.company_id,
+            HciCampaign.classification != "anonymous",
+        )
+        .order_by(HciCampaign.closes_at.desc(), HciAssignment.id)
+    )
+    rows, meta = paged(db, query, page, page_size)
+    return [assignment_data(row[0], row[1]) for row in rows], meta
+
+
+def _packet(row: HciAssignment) -> dict:
+    return unseal(row.encrypted_form, row.company_id, row.id, "form")
+
+
+def available_languages(packet: dict) -> list[str]:
+    arabic = packet["code"] != "ENG" and all(
+        item.get("prompt_ar")
+        and all(
+            choice.get("text_ar") or packet["code"] == "NVR" for choice in item.get("choices", [])
+        )
+        for item in packet["items"]
+    )
+    return ["en", "ar"] if arabic else ["en"]
+
+
+def own_detail(db: Session, employee: Employee, assignment_id: UUID):
+    row, campaign = own_assignment(db, employee, assignment_id, private=True)
+    result = assignment_data(row, campaign)
+    packet = _packet(row)
+    result["language"] = row.language
+    result["available_languages"] = available_languages(packet)
+    # Instructions/consent first. Source questions are disclosed only after consent/start.
+    retained = now() < utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+    if retained and row.consented_at and row.status in {"in_progress", "submitted"}:
+        result["items"] = []
+        for item in packet["items"]:
+            public = {key: value for key, value in item.items() if key != "prompt_ar"}
+            if row.language == "ar":
+                public["prompt"] = item["prompt_ar"]
+            public["choices"] = []
+            for choice in item.get("choices", []):
+                public_choice = {key: value for key, value in choice.items() if key != "text_ar"}
+                if row.language == "ar":
+                    public_choice["text"] = choice.get("text_ar") or choice["text"]
+                public["choices"].append(public_choice)
+            result["items"].append(public)
+        result["instructions"] = packet["instructions"]
+        result["answers"] = (
+            unseal(row.encrypted_answers, row.company_id, row.id, "answers")
+            if row.encrypted_answers
+            else {}
+        )
+        if row.status == "submitted" and campaign.disclose_results and row.encrypted_result:
+            result["result"] = unseal(row.encrypted_result, row.company_id, row.id, "result")
+    return result
+
+
+def _open(campaign: HciCampaign, row: HciAssignment):
+    if not settings.hci_collection_enabled or (
+        campaign.classification == "restricted" and not settings.hci_confidential_collection_enabled
+    ):
+        raise ApiError(
+            "HCI_COLLECTION_PAUSED",
+            "Collection is paused. Previously saved answers remain protected; withdrawal is available.",
+            409,
+        )
+    current = now()
+    if campaign.status != "active" or not utc(campaign.opens_at) <= current < utc(
+        campaign.closes_at
+    ):
+        raise ApiError("HCI_WINDOW_CLOSED", "This assessment is outside its available window.", 409)
+    if row.deadline and current >= utc(row.deadline):
+        raise ApiError(
+            "HCI_ATTEMPT_EXPIRED",
+            "The server-authoritative deadline has passed. Your saved answers are retained for review.",
+            409,
+        )
+
+
+def start(db: Session, employee: Employee, assignment_id: UUID, payload: StartInput):
+    row, campaign = own_assignment(db, employee, assignment_id, lock=True, private=True)
+    if row.status == "in_progress" and payload.consent:
+        # Lost start acknowledgement may be retried without resetting the timer.
+        _open(campaign, row)
+        if row.language != payload.language:
+            raise ApiError(
+                "HCI_LANGUAGE_FROZEN", "The language of a started form cannot change.", 409
+            )
+        return assignment_data(row, campaign)
+    revision_matches(row.revision, payload.expected_revision)
+    if not payload.consent:
+        raise ApiError(
+            "HCI_CONSENT_REQUIRED",
+            "Participation is voluntary; explicit consent is required to start.",
+            422,
+        )
+    if row.status != "assigned":
+        raise ApiError("HCI_ATTEMPT_FROZEN", "This assessment can no longer be started.", 409)
+    _open(campaign, row)
+    if payload.language not in available_languages(_packet(row)):
+        raise ApiError(
+            "HCI_LANGUAGE_UNAVAILABLE",
+            "This source does not include the requested approved language form.",
+            422,
+        )
+    current = now()
+    row.started_at = row.consented_at = current
+    row.language = payload.language
+    row.deadline = (
+        min(utc(campaign.closes_at), current + timedelta(minutes=campaign.duration_minutes))
+        if campaign.duration_minutes
+        else utc(campaign.closes_at)
+    )
+    row.status, row.revision = "in_progress", row.revision + 1
+    commit(db)
+    return assignment_data(row, campaign)
+
+
+def save_answers(
+    db: Session, employee: Employee, assignment_id: UUID, payload: AnswerInput, *, submit=False
+):
+    row, campaign = own_assignment(db, employee, assignment_id, lock=True, private=True)
+    if row.status == "submitted" and submit:
+        saved = unseal(row.encrypted_answers, row.company_id, row.id, "answers")
+        if saved == payload.answers:
+            return assignment_data(row, campaign)
+        raise ApiError("HCI_SUBMISSION_FROZEN", "A submitted assessment cannot be changed.", 409)
+    if row.status == "in_progress" and not submit and row.encrypted_answers:
+        if unseal(row.encrypted_answers, row.company_id, row.id, "answers") == payload.answers:
+            _open(campaign, row)
+            return assignment_data(row, campaign)
+    revision_matches(row.revision, payload.expected_revision)
+    if row.status != "in_progress":
+        raise ApiError("HCI_ATTEMPT_NOT_STARTED", "Start and consent before saving answers.", 409)
+    _open(campaign, row)
+    packet = _packet(row)
+    try:
+        validate_answers(packet["items"], payload.answers)
+    except ValueError as error:
+        raise ApiError("HCI_INVALID_ANSWER", str(error), 422) from None
+    row.encrypted_answers = seal(payload.answers, row.company_id, row.id, "answers")
+    if submit:
+        scored = score_dimensions(packet["items"], payload.answers, packet["rules"])
+        row.encrypted_result = seal(scored, row.company_id, row.id, "result")
+        row.status, row.submitted_at = "submitted", now()
+    row.revision += 1
+    commit(db)
+    return assignment_data(row, campaign)
+
+
+def withdraw(db: Session, employee: Employee, assignment_id: UUID, expected_revision: int):
+    row, campaign = own_assignment(db, employee, assignment_id, lock=True)
+    if row.status == "withdrawn":
+        return assignment_data(row, campaign)
+    revision_matches(row.revision, expected_revision)
+    row.encrypted_answers = row.encrypted_result = None
+    row.status, row.revision = "withdrawn", row.revision + 1
+    commit(db)
+    return assignment_data(row, campaign)
+
+
+def source_figure(db: Session, employee: Employee, assignment_id: UUID, asset_id: UUID):
+    from app.services.hci_assets import asset_path
+
+    row, campaign = own_assignment(db, employee, assignment_id, private=True)
+    if (
+        not row.consented_at
+        or row.status not in {"in_progress", "submitted"}
+        or now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+    ):
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Source figure was not found.", 404)
+    packet = _packet(row)
+    allowed = {
+        str(value)
+        for item in packet["items"]
+        for value in [
+            item.get("stimulus_asset_id"),
+            *[choice.get("stimulus_asset_id") for choice in item.get("choices", [])],
+        ]
+        if value
+    }
+    if str(asset_id) not in allowed:
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Source figure was not found.", 404)
+    asset = db.scalar(
+        select(HciContentAsset).where(
+            HciContentAsset.id == asset_id, HciContentAsset.company_id == employee.company_id
+        )
+    )
+    if asset is None:
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Source figure was not found.", 404)
+    path = asset_path(asset)
+    if not path.is_file() or path.stat().st_size != asset.byte_size:
+        raise ApiError(
+            "HCI_FIGURE_UNAVAILABLE",
+            "The source figure is unavailable. Contact the assessment owner.",
+            503,
+        )
+    db.commit()
+    return path, asset.content_type
