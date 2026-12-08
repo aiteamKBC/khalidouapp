@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowRight, CircleCheck, Clock, Layers3, UsersRound } from "lucide-react";
+import { ArrowRight, CircleCheck, Layers3, UsersRound } from "lucide-react";
 
 export interface WorkspaceLinkSlotProps {
   /** Apply to the link element so the whole card surface is the link. */
@@ -29,10 +29,10 @@ const content = {
   hci: {
     icon: Layers3,
     title: "Human Capital Intelligence",
-    description: "Employee assessments, surveys and development.",
-    action: "Explore HCI",
-    status: "In preparation",
-    statusIcon: Clock,
+    description: "Prepare employee profiles and assessment content.",
+    action: "Open HCI",
+    status: "New workspace",
+    statusIcon: CircleCheck,
     statusClass: "kh-status-preparation",
   },
 } as const;
@@ -63,7 +63,7 @@ export function WorkspaceCard({ kind, link }: WorkspaceCardProps) {
         <h2 className="kh-card-title">{title}</h2>
         <p className="kh-card-description">{description}</p>
         <span className="kh-cta">
-          {action}
+          <span className="kh-cta-label">{action}</span>
           <ArrowRight size={20} aria-hidden="true" />
         </span>
       </>

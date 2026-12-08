@@ -109,6 +109,13 @@ def main():
                 step("playwright", [npx, "playwright", "test", *[f"--project={p}" for p in projects]], ROOT / "e2e",
                      {"E2E_REUSE_STACK": "1"}, timeout=3600)
                 shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "playwright.xml")
+                if args.profile == "quick":
+                    step("hci-browser", [npx, "playwright", "test", "--project=web", "web/hci.spec.ts", "web/workspaces.spec.ts"], ROOT / "e2e",
+                         {"E2E_REUSE_STACK": "1"}, timeout=900)
+                    shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "hci-browser.xml")
+                else:
+                    # The nightly web project already executed these contracts.
+                    shutil.copyfile(report / "playwright.xml", report / "hci-browser.xml")
             if args.suite in ("all", "load"):
                 step("load", [node, str(ROOT / "e2e/lib/load.ts")], extra={"KHALIDUO_K6_REPORT": str(report / "k6.json")})
         if args.suite == "all":

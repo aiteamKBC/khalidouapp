@@ -21,21 +21,22 @@ test("default entry opens two workspaces; HCI adds no data-list or assessment re
   await expect(
     page.getByRole("link", { name: /Open HR Manager/ }),
   ).toHaveAttribute("href", "/dashboard");
-  const hci = page.getByRole("link", { name: /Explore HCI/ });
+  expect(calls.filter((path) => path.startsWith("/api/v1/hci/"))).toEqual([]);
+  const hci = page.getByRole("link", { name: /Open HCI/ });
   await hci.focus();
   await expect(hci).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/hci$/);
   await expect(
     page.getByText(
-      "This area is being prepared. No assessments are available yet.",
+      "Employee assessment delivery is not yet enabled. Nothing here is sent to employees.",
       { exact: true },
     ),
   ).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", {
-      name: "Human Capital Intelligence",
+      name: "Overview",
       exact: true,
     }),
   ).toBeVisible();
@@ -46,7 +47,8 @@ test("default entry opens two workspaces; HCI adds no data-list or assessment re
   await page.goBack();
   await expect(page).toHaveURL(/\/hci$/);
   expect(calls.length).toBeGreaterThan(0);
-  expect(calls.filter((path) => path !== "/api/v1/auth/me")).toEqual([]);
+  expect(calls.filter((path) => !["/api/v1/auth/me", "/api/v1/hci/context"].includes(path))).toEqual([]);
+  expect(calls).toContain("/api/v1/hci/context");
   await watch.assertClean();
 });
 
@@ -89,7 +91,7 @@ test("restricted admin gets an existing permitted HR profile without dashboard a
   await page.goto("/hci");
   await expect(
     page.getByRole("heading", {
-      name: "Human Capital Intelligence",
+      name: "Overview",
       exact: true,
     }),
   ).toBeVisible();
@@ -139,7 +141,7 @@ test("signed-out HCI is protected; an authenticated explicit login return is pre
   expect(new URL(page.url()).searchParams.get("redirect")).toBe("/hci");
   await expect(
     page.getByRole("heading", {
-      name: "Human Capital Intelligence",
+      name: "Overview",
       exact: true,
     }),
   ).not.toBeVisible();
@@ -167,7 +169,7 @@ test("mobile, dark theme and keyboard navigation keep the entry usable", async (
   const hr = page.getByRole("link", { name: /Open HR Manager/ });
   await hr.focus();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: /Explore HCI/ })).toBeFocused();
+  await expect(page.getByRole("link", { name: /Open HCI/ })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/hci$/);
   expect(
@@ -277,10 +279,10 @@ test("workspace interface is English and uses the unchanged approved logo", asyn
   for (const card of await cards.all()) {
     await expect(card.locator("a, button")).toHaveCount(0);
   }
-  await page.getByRole("link", { name: /Explore HCI/ }).click();
+  await page.getByRole("link", { name: /Open HCI/ }).click();
   await expect(
     page.getByRole("heading", {
-      name: "Human Capital Intelligence",
+      name: "Overview",
       exact: true,
     }),
   ).toBeVisible();
@@ -300,7 +302,7 @@ test("reduced motion keeps card content visible with a static keyboard focus sta
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Employee assessments, surveys and development.", {
+    page.getByText("Prepare employee profiles and assessment content.", {
       exact: true,
     }),
   ).toBeVisible();
@@ -329,7 +331,7 @@ test("both choices fit a laptop viewport and remain usable with doubled text", a
     page.getByRole("link", { name: /Open HR Manager/ }),
   ).toBeInViewport();
   await expect(
-    page.getByRole("link", { name: /Explore HCI/ }),
+    page.getByRole("link", { name: /Open HCI/ }),
   ).toBeInViewport();
   const description = page.getByText(
     "Manage people, time tracking and HR operations.",
@@ -355,10 +357,10 @@ test("both choices fit a laptop viewport and remain usable with doubled text", a
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.getByRole("link", { name: /Explore HCI/ }).click();
+  await page.getByRole("link", { name: /Open HCI/ }).click();
   await expect(
     page.getByRole("heading", {
-      name: "Human Capital Intelligence",
+      name: "Overview",
       exact: true,
     }),
   ).toBeVisible();

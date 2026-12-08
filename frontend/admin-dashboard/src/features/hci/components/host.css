@@ -1,0 +1,117 @@
+.hci .hci-field > span:first-child {
+  font-weight: 600;
+}
+.hci .hci-form {
+  display: grid;
+  gap: 1rem;
+}
+.hci .hci-form fieldset {
+  min-width: 0;
+  border: 1px solid var(--hci-border-quiet);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.hci .hci-form legend {
+  padding: 0 0.4rem;
+  font-weight: 600;
+}
+.hci textarea.hci-input {
+  min-height: 7rem;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.5;
+}
+.hci input[type="file"] {
+  max-width: 100%;
+  font: inherit;
+}
+.hci .hci-picker {
+  position: relative;
+  min-width: 0;
+}
+.hci .hci-picker-options {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  margin-top: 0.5rem;
+  border: 1px solid var(--hci-border);
+  border-radius: 0.75rem;
+  background: var(--hci-surface);
+}
+.hci .hci-picker-list {
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+  max-height: 18rem;
+  overflow: auto;
+}
+.hci .hci-picker-list .hci-button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+}
+.hci .hci-figure {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.hci .hci-figure img {
+  max-width: 100%;
+  height: auto;
+  width: auto;
+  object-fit: contain;
+  transform: none;
+}
+.hci .hci-choice-list {
+  list-style-position: inside;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.hci .hci-source-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hci .hci-editor-items {
+  display: grid;
+  gap: 1rem;
+  list-style: none;
+}
+.hci .hci-editor-item {
+  display: grid;
+  gap: 1rem;
+  border: 1px solid var(--hci-border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  min-width: 0;
+}
+.hci .hci-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+.hci .hci-inline-form > .hci-field {
+  flex: 1 1 12rem;
+}
+.hci .hci-editor-item summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.5rem 0;
+}
+.hci .hci-editor-item[open] > summary {
+  margin-bottom: 1rem;
+}
+.hci .hci-review-fields {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+}
+.hci .hci-check input {
+  flex-shrink: 0;
+}
+.hci .hci-row-actions > form {
+  width: 100%;
+}

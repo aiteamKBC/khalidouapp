@@ -248,6 +248,12 @@ function readAuthFromStorage(storage: Storage): PersistedAuth | null {
   }
 }
 
+/** Non-secret scope for feature operations that outlive a cross-tab account change. */
+export function currentRequestScope(): string {
+  const token = readAuth()?.auth.accessToken;
+  return token ? jwtSubjectScopeKey(token, "") : "";
+}
+
 /**
  * A stable identity for a persisted session record, used to tell a same-account
  * token rotation apart from a different account replacing the session (W6). The

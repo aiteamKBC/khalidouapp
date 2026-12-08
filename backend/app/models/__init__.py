@@ -15,6 +15,9 @@ from app.models.employee import Employee
 from app.models.employee_appearance import EmployeeAppearance
 from app.models.employee_work_profile import EmployeeWorkProfile
 from app.models.employee_invitation import EmployeeInvitation
+from app.models.hci_foundation import HciAccessPolicy, HciDepartment
+from app.models.hci_profile import HciEmployeeProfile
+from app.models.hci_content import HciAssessorMaterial, HciContentAsset, HciContentVersion, HciInstrument
 from app.models.leave_balance import LeaveBalance
 from app.models.leave_request import LeaveRequest
 from app.models.meeting_record import MeetingRecord
@@ -51,6 +54,13 @@ from app.models.tracking_settings import TrackingSettings
 from app.models.work_session import WorkSession
 
 __all__ = [
+    "HciAccessPolicy",
+    "HciDepartment",
+    "HciEmployeeProfile",
+    "HciAssessorMaterial",
+    "HciContentAsset",
+    "HciContentVersion",
+    "HciInstrument",
     "EmployeeAppearance",
     "ActivityEvent",
     "AuditLog",

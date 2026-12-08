@@ -272,6 +272,7 @@ else
   test "$migrated" -eq 1
 fi
 "$APP_ROOT/venv/bin/python" -m compileall -q app scripts
+PYTHONPATH="$APP_ROOT/backend:$APP_ROOT" "$APP_ROOT/venv/bin/python" "$APP_ROOT/scripts/operations/hci_storage.py" --prepare --owner www-data
 mkdir -p \
   /etc/systemd/system/khaliduo-api.service.d \
   /etc/systemd/system/khaliduo-dashboard.service.d

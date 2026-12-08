@@ -13,6 +13,22 @@ ROOT = Path(__file__).resolve().parents[1]
 # not a substitute for assertions. The independent oracle uses action-only
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
+    ("hci-review-matching-preview", "hci-browser.xml", "a stale question preview cannot authorize review of a newer content revision", 1),
+    ("hci-reconnect-preserves-profile", "hci-browser.xml", "transient reconnect errors preserve profile edits while authoritative denials block cached data", 1),
+    ("hci-reconnect-preserves-source", "hci-browser.xml", "transient reconnect errors preserve source edits and question paging cannot discard an open draft", 1),
+    ("hci-postgres-concurrent-profile", "postgres-http.xml", "test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision", 1),
+    ("hci-postgres-concurrent-version", "postgres-http.xml", "test_postgres_parallel_version_creation_serializes_the_instrument_sequence", 1),
+    ("hci-browser-cross-tab-identity", "hci-browser.xml", "a late broad-scope profile response cannot appear after a cross-tab switch to a team lead", 1),
+    ("hci-browser-private-figures", "hci-browser.xml", "original source figures use an authenticated lazy request and preserve their image orientation", 1),
+    ("hci-browser-profile-conflict", "hci-browser.xml", "HCI profiles reuse HR identity and reject a stale save without overwriting", 1),
+    ("hci-browser-scope", "hci-browser.xml", "HCI HR authority does not preload or unlock content and lead identity stays scoped", 1),
+    ("hci-browser-source-review", "hci-browser.xml", "content preserves original IDs and options, uploads keys separately and publishes an immutable revision", 1),
+    ("hci-browser-source-scale", "hci-browser.xml", "content editing is lazy and preserves source bounds without fabricating a default scale", 1),
+    ("hci-explicit-authority", "postgres-http.xml", "test_hci_context_is_small_and_hr_authority_does_not_grant_assessor_access", 1),
+    ("hci-profile-ownership", "postgres-http.xml", "test_hci_directory_and_detail_apply_team_company_and_capability_boundaries", 1),
+    ("hci-separated-assessor", "postgres-http.xml", "test_assessor_payload_is_encrypted_bound_to_ownership_and_absent_from_normal_reads", 1),
+    ("hci-immutable-content", "postgres-http.xml", "test_source_review_publication_and_retirement_preserve_immutable_versions", 1),
+    ("hci-bounded-library", "postgres-http.xml", "test_library_returns_only_latest_version_with_exact_filters_and_bounded_reads", 1),
     ("queued-image-owner", "desktop.xml", "a previous account sessionless screenshot is retained instead of replayed under the next account", 1),
     ("queued-event-owner", "desktop.xml", "a previous account heartbeat survives the next account and its 404 cleanup path", 1),
     ("multi-display-owner", "desktop.xml", "a multi-display batch cannot continue its network requests after an identity change", 1),

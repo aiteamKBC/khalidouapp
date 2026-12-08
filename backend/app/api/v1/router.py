@@ -14,6 +14,9 @@ from app.api.v1 import (
     employee_portal,
     employees,
     health,
+    hci_foundation,
+    hci_profiles,
+    hci_content,
     leave_requests,
     meetings,
     people,
@@ -32,6 +35,9 @@ from app.api.v1 import (
 )
 
 api_router = APIRouter()
+api_router.include_router(hci_foundation.router)
+api_router.include_router(hci_profiles.router)
+api_router.include_router(hci_content.router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)
