@@ -235,6 +235,22 @@ export async function startWebsite() {
     BROWSER: "none",
   };
   assertIsolated({ VITE_API_BASE_URL: env.VITE_API_BASE_URL });
+  if (process.env.E2E_WEB_MODE === "production") {
+    const output = path.join(RUNTIME_DIR, "web-output");
+    Object.assign(env, {
+      NODE_ENV: "production", NITRO_PRESET: "node-server",
+      KHALIDUO_OUTPUT_DIR: output,
+      KHALIDUO_BUILD_DIR: path.join(RUNTIME_DIR, "web-build"),
+      KHALIDUO_PREVIOUS_WEB_OUTPUT: path.join(RUNTIME_DIR, "no-previous-web-output"),
+      HOST: "127.0.0.1", NITRO_HOST: "127.0.0.1",
+      PORT: String(WEB_PORT), NITRO_PORT: String(WEB_PORT),
+    });
+    log("building isolated production web bundle");
+    execFileSync(process.execPath, [path.join(DASHBOARD_DIR, "node_modules", "vite", "bin", "vite.js"), "build"], { cwd: DASHBOARD_DIR, env, stdio: "inherit", windowsHide: true, timeout: 180_000 });
+    spawnLogged("website", process.execPath, [path.join(output, "server", "index.mjs")], { cwd: RUNTIME_DIR, env });
+    await waitForUrl(`${WEB_URL}/login`, 120_000, "website");
+    return;
+  }
   spawnLogged(
     "website",
     process.execPath,

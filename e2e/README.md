@@ -36,6 +36,10 @@ Quick runs include desktop smoke/edge cases, network chaos and the scoped HCI/wo
 browser contracts. Nightly integration also includes the remaining web permission/workflow
 tests and the complete employee workday. The PostgreSQL stage includes HCI migration
 preservation, access/profile/content contracts and real concurrent row-lock cases.
+The unified runner sets `E2E_WEB_MODE=production`: the fixture builds and serves an
+isolated production bundle under `e2e/.runtime`, with its API explicitly on loopback.
+This exercises shipped assets and avoids the development module graph in browser
+regressions. `node lib/up.ts` still uses development mode unless that flag is supplied.
 Each run writes `test-reports/<run>/summary.json`, per-step logs, pytest JUnit and
 k6 metrics. Playwright writes HTML/JUnit, screenshots and traces under `e2e/`;
 Electron failure traces are attached for network chaos and the workday journey.
