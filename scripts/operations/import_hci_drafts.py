@@ -81,6 +81,22 @@ class Client:
         raise RuntimeError("The bounded import inventory exceeded 100 pages.")
 
 
+def existing_source(client: Client, instrument_id: str, source_hash: str) -> bool:
+    # Version lists deliberately omit source bodies/metadata. Read explicit
+    # metadata only, with a bounded history walk; never download assessor keys.
+    for index, summary in enumerate(
+        client.pages(f"/content/instruments/{instrument_id}/versions")
+    ):
+        if index >= 100:
+            raise ValueError(
+                "This instrument exceeds the 100-version import lookup budget; review its source history manually."
+            )
+        version, _ = client.call("GET", f"/content/versions/{summary['id']}")
+        if version["source"]["sha256"] == source_hash:
+            return True
+    return False
+
+
 def run(directory: Path, base: str | None, apply: bool):
     packages = []
     for path in sorted(directory.glob("*.json")):
@@ -133,12 +149,7 @@ def run(directory: Path, base: str | None, apply: bool):
                 )
         else:
             parent, _ = client.call("POST", "/content/instruments", instrument)
-        prior = [
-            row
-            for row in client.pages(f"/content/instruments/{parent['id']}/versions")
-            if row["source"]["sha256"] == package["draft"]["source"]["sha256"]
-        ]
-        if prior:
+        if existing_source(client, parent["id"], package["draft"]["source"]["sha256"]):
             # Preserve manual edits and incomplete uploads; never silently replace an existing source.
             existing += 1
             continue
