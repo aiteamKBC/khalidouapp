@@ -80,7 +80,10 @@ test("content preserves original IDs and options, uploads keys separately and pu
   const parent = await owner.post("/hci/content/instruments", { code: `UI_${unique().toUpperCase()}`, title: `Original content ${unique()}`, module: "M1", classification: "identified" });
   const draft = await owner.post(`/hci/content/instruments/${parent.id}/versions`, syntheticDraft("Original edition"));
   await signInAs(page, "super"); const watch = watchPage(page); const requests: { method: string; path: string }[] = [];
-  page.on("request", req => requests.push({ method: req.method(), path: new URL(req.url()).pathname }));
+  page.on("request", req => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith("/api/v1/hci/")) requests.push({ method: req.method(), path });
+  });
   await page.goto(`/hci/content/${draft.id}`);
   await expect(page.getByRole("heading", { name: parent.title, exact: true })).toBeVisible();
   await expect(page.getByText("ORIG-001", { exact: true })).toBeVisible();
