@@ -10,18 +10,23 @@ import { resetPassword } from "@/api/auth";
 import { employeeLogin, saveEmployeeToken } from "@/api/employee-portal";
 import { useQueryClient } from "@tanstack/react-query";
 import WorkspaceLogin, { type LoginRole } from "@/components/auth/WorkspaceLogin";
+import { adminLoginDestination } from "@/lib/admin-navigation";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { resetToken?: string; redirect?: string } => ({
     resetToken:
       typeof search.resetToken === "string" && search.resetToken ? search.resetToken : undefined,
+    redirect:
+      typeof search.redirect === "string" ? adminLoginDestination(search.redirect) : undefined,
   }),
   component: LoginPage,
 });
 
 function LoginPage() {
   const { login, user } = useAuth();
-  const { resetToken } = Route.useSearch();
+  const { resetToken, redirect } = Route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [password, setPassword] = useState("");
@@ -29,7 +34,8 @@ function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (user) return <Navigate to="/dashboard" replace />;
+  const destination = adminLoginDestination(redirect);
+  if (user) return <Navigate to={destination} replace />;
 
   async function onResetSubmit(event: FormEvent) {
     event.preventDefault();
@@ -112,7 +118,7 @@ function LoginPage() {
       }
       await login(email, password, remember);
       toast.success("Signed in");
-      void navigate({ to: "/dashboard", replace: true });
+      void navigate({ to: destination, replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid credentials");
     } finally {

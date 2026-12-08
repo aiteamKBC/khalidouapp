@@ -1,13 +1,14 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { useAuth } from "@/lib/auth";
+import { AdminSessionGate } from "@/components/auth/AdminSessionGate";
 
 export const Route = createFileRoute("/")({
   component: IndexRedirect,
 });
 
 function IndexRedirect() {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  if (user) return <Navigate to="/dashboard" replace />;
-  return <Navigate to="/login" search={{ resetToken: undefined }} replace />;
+  return (
+    <AdminSessionGate>
+      <Navigate to="/workspace" replace />
+    </AdminSessionGate>
+  );
 }
