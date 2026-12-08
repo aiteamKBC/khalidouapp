@@ -117,7 +117,7 @@ function EmployeeLogin({
     },
     onSuccess: (result) => {
       if (!result) {
-        void navigate({ to: "/dashboard", replace: true });
+        void navigate({ to: "/workspace", replace: true });
         return;
       }
       queryClient.removeQueries({ queryKey: ["employee-portal"] });

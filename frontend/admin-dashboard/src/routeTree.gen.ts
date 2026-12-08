@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as WorkspaceRouteImport } from './routes/_workspace'
 import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation'
 import { Route as DownloadRouteImport } from './routes/download'
 import { Route as EmployeeRouteImport } from './routes/employee'
@@ -39,6 +40,8 @@ import { Route as AppShiftReschedulesRouteImport } from './routes/_app.shift-res
 import { Route as AppTeamsRouteImport } from './routes/_app.teams'
 import { Route as AppTimeAdjustmentsRouteImport } from './routes/_app.time-adjustments'
 import { Route as AppTimesheetsRouteImport } from './routes/_app.timesheets'
+import { Route as WorkspaceHciRouteImport } from './routes/_workspace.hci'
+import { Route as WorkspaceWorkspaceRouteImport } from './routes/_workspace.workspace'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
@@ -53,6 +56,10 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspaceRoute = WorkspaceRouteImport.update({
+  id: '/_workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AcceptInvitationRoute = AcceptInvitationRouteImport.update({
@@ -195,6 +202,16 @@ const AppTimesheetsRoute = AppTimesheetsRouteImport.update({
   path: '/timesheets',
   getParentRoute: () => AppRoute,
 } as any)
+const WorkspaceHciRoute = WorkspaceHciRouteImport.update({
+  id: '/hci',
+  path: '/hci',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
+const WorkspaceWorkspaceRoute = WorkspaceWorkspaceRouteImport.update({
+  id: '/workspace',
+  path: '/workspace',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/app/',
   path: '/app/',
@@ -256,6 +273,8 @@ export interface FileRoutesByFullPath {
   '/teams': typeof AppTeamsRouteWithChildren
   '/time-adjustments': typeof AppTimeAdjustmentsRoute
   '/timesheets': typeof AppTimesheetsRoute
+  '/hci': typeof WorkspaceHciRoute
+  '/workspace': typeof WorkspaceWorkspaceRoute
   '/app/': typeof AppIndexRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -293,6 +312,8 @@ export interface FileRoutesByTo {
   '/teams': typeof AppTeamsRouteWithChildren
   '/time-adjustments': typeof AppTimeAdjustmentsRoute
   '/timesheets': typeof AppTimesheetsRoute
+  '/hci': typeof WorkspaceHciRoute
+  '/workspace': typeof WorkspaceWorkspaceRoute
   '/app': typeof AppIndexRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -304,6 +325,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/_workspace': typeof WorkspaceRouteWithChildren
   '/accept-invitation': typeof AcceptInvitationRoute
   '/download': typeof DownloadRoute
   '/employee': typeof EmployeeRoute
@@ -332,6 +354,8 @@ export interface FileRoutesById {
   '/_app/teams': typeof AppTeamsRouteWithChildren
   '/_app/time-adjustments': typeof AppTimeAdjustmentsRoute
   '/_app/timesheets': typeof AppTimesheetsRoute
+  '/_workspace/hci': typeof WorkspaceHciRoute
+  '/_workspace/workspace': typeof WorkspaceWorkspaceRoute
   '/app/': typeof AppIndexRoute
   '/_app/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -371,6 +395,8 @@ export interface FileRouteTypes {
     | '/teams'
     | '/time-adjustments'
     | '/timesheets'
+    | '/hci'
+    | '/workspace'
     | '/app/'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
@@ -408,6 +434,8 @@ export interface FileRouteTypes {
     | '/teams'
     | '/time-adjustments'
     | '/timesheets'
+    | '/hci'
+    | '/workspace'
     | '/app'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
@@ -418,6 +446,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/_workspace'
     | '/accept-invitation'
     | '/download'
     | '/employee'
@@ -446,6 +475,8 @@ export interface FileRouteTypes {
     | '/_app/teams'
     | '/_app/time-adjustments'
     | '/_app/timesheets'
+    | '/_workspace/hci'
+    | '/_workspace/workspace'
     | '/app/'
     | '/_app/devices/$deviceId'
     | '/_app/employees/$employeeId'
@@ -457,6 +488,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  WorkspaceRoute: typeof WorkspaceRouteWithChildren
   AcceptInvitationRoute: typeof AcceptInvitationRoute
   DownloadRoute: typeof DownloadRoute
   EmployeeRoute: typeof EmployeeRoute
@@ -478,6 +510,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_workspace': {
+      id: '/_workspace'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof WorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accept-invitation': {
@@ -676,6 +715,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTimesheetsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_workspace/hci': {
+      id: '/_workspace/hci'
+      path: '/hci'
+      fullPath: '/hci'
+      preLoaderRoute: typeof WorkspaceHciRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
+    '/_workspace/workspace': {
+      id: '/_workspace/workspace'
+      path: '/workspace'
+      fullPath: '/workspace'
+      preLoaderRoute: typeof WorkspaceWorkspaceRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
     '/app/': {
       id: '/app/'
       path: '/app'
@@ -827,9 +880,24 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface WorkspaceRouteChildren {
+  WorkspaceHciRoute: typeof WorkspaceHciRoute
+  WorkspaceWorkspaceRoute: typeof WorkspaceWorkspaceRoute
+}
+
+const WorkspaceRouteChildren: WorkspaceRouteChildren = {
+  WorkspaceHciRoute: WorkspaceHciRoute,
+  WorkspaceWorkspaceRoute: WorkspaceWorkspaceRoute,
+}
+
+const WorkspaceRouteWithChildren = WorkspaceRoute._addFileChildren(
+  WorkspaceRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  WorkspaceRoute: WorkspaceRouteWithChildren,
   AcceptInvitationRoute: AcceptInvitationRoute,
   DownloadRoute: DownloadRoute,
   EmployeeRoute: EmployeeRoute,
