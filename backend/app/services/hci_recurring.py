@@ -44,22 +44,39 @@ def save_recurrence(
                 HciInstrument.company_id == context.admin.company_id,
             )
         )
-        permitted = {"PCO": 3, "ASP": 12, "CPR": 12, "PSY": 1, "RCL": 1, "CPC": 1}
+        permitted = {
+            "PCO": 3,
+            "ASP": 12,
+            "CPR": 12,
+            "PSY": 1,
+            "RCL": 1,
+            "CPC": 1,
+            "JS": 1,
+            "EOB": 1,
+        }
         if parent.parent_campaign_id or parent.status != "active" or permitted.get(code) != months:
             raise ApiError(
                 "HCI_RECURRENCE_NOT_APPLICABLE",
                 "Repeat only an approved PCO baseline every three months, optional ASP annually, or approved monthly confidential development.",
                 422,
             )
-        if months == 1 and utc(parent.opens_at).astimezone(ZoneInfo(parent.timezone)).day != 20:
+        opening_day = 10 if code in {"JS", "EOB"} else 20
+        if (
+            months == 1
+            and utc(parent.opens_at).astimezone(ZoneInfo(parent.timezone)).day != opening_day
+        ):
             raise ApiError(
                 "HCI_MONTHLY_OPENING_REQUIRED",
-                "The monthly confidential-development cycle opens on the 20th; configure that explicit opening first.",
+                f"This monthly source cycle opens on day {opening_day}; configure that explicit opening first.",
                 422,
             )
         # Onboarding PCO is the baseline: recurrence starts three months after it,
         # rather than assigning a second immediate global-quarter baseline.
         parent.next_cycle_at = following_cycle(utc(parent.opens_at), months, parent.timezone)
+        if parent.next_cycle_at < utc(parent.closes_at):
+            raise ApiError(
+                "HCI_CYCLE_OVERLAP", "Close the baseline before its next cycle opens.", 422
+            )
     else:
         parent.next_cycle_at = None
     parent.repeat_months = months
@@ -156,10 +173,16 @@ def _create_child(db, context, parent, opens, closes):
         retention_days=parent.retention_days,
         disclose_results=parent.disclose_results,
         governance_reference=parent.governance_reference,
+        privacy_mode=parent.privacy_mode,
+        privacy_adaptation_reference=parent.privacy_adaptation_reference,
+        administration_instructions=parent.administration_instructions,
+        care_protocol_reference=parent.care_protocol_reference,
+        care_support_contact=parent.care_support_contact,
         request_key="cycle-" + sha256(f"{parent.id}:{opens.isoformat()}".encode()).hexdigest(),
     )
     row = create_campaign(db, context, body, persist=False)
     child = campaign_or_404(db, context, UUID(row["id"]), lock=True)
+    child.privacy_notice = parent.privacy_notice
     child.parent_campaign_id = parent.id
     if child.status == "draft":
         activate_campaign(db, context, child.id, child.revision, persist=False)

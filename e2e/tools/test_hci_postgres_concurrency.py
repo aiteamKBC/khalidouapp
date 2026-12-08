@@ -2,6 +2,11 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from pathlib import Path
+import os
+import subprocess
+import sys
+from uuid import UUID
 
 from sqlalchemy import select
 
@@ -10,6 +15,103 @@ from test_hci_content import draft_body, instrument
 from app.models import AuditLog
 from test_hci_delivery import approved_synthetic_collection, source, campaign  # noqa: F401
 from app.models.hci_delivery import HciAssignment
+from sqlalchemy.orm import undefer
+from app.models.hci_delivery import HciCampaign
+from app.core.config import settings
+from test_hci_delivery import assigned
+from test_hci_privacy import ADAPTATION
+
+
+def test_postgres_privacy_migration_preserves_ciphertext_without_inventing_consent(
+    hci_api, approved_synthetic_collection, monkeypatch
+):
+    h = hci_api
+    assert h.engine.dialect.name == "postgresql"
+    monkeypatch.setattr(settings, "hci_confidential_collection_enabled", True)
+    version = source(h, code="JS", module="M4", classification="anonymous")
+    c, a, me = assigned(h, version=version, **ADAPTATION)
+    started = data(
+        me(
+            "POST",
+            f"/{a['id']}/start",
+            json={
+                "expected_revision": 1,
+                "consent": True,
+                "capture_notice_accepted": True,
+            },
+        )
+    )
+    data(
+        me(
+            "PUT",
+            f"/{a['id']}/answers",
+            json={"expected_revision": started["revision"], "answers": {"Q1": 6}},
+        )
+    )
+
+    def ciphertext():
+        with h.factory() as db:
+            row = db.scalar(
+                select(HciAssignment)
+                .where(HciAssignment.id == UUID(a["id"]))
+                .options(
+                    undefer(HciAssignment.encrypted_form),
+                    undefer(HciAssignment.encrypted_answers),
+                )
+            )
+            return row.encrypted_form, row.encrypted_answers
+
+    original = ciphertext()
+    root = Path(__file__).resolve().parents[2]
+    env = {
+        **os.environ,
+        "DATABASE_URL": h.engine.url.render_as_string(hide_password=False),
+        "APP_ENV": "testing",
+    }
+    for operation, revision in (("downgrade", "20261208_000071"), ("upgrade", "head")):
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "alembic",
+                "-c",
+                str(root / "e2e/.runtime/alembic.ini"),
+                operation,
+                revision,
+            ],
+            cwd=root / "e2e/.runtime",
+            env=env,
+            check=True,
+            timeout=30,
+        )
+    assert ciphertext() == original
+    legacy = data(me("GET", "/" + a["id"]))
+    assert (
+        "answers" not in legacy
+        and "items" not in legacy
+        and legacy["collection_enabled"] is False
+    )
+    with h.factory() as db:
+        stored = db.get(HciCampaign, UUID(c["id"]))
+        attempt = db.get(HciAssignment, UUID(a["id"]))
+        assert (
+            stored.source_classification == "anonymous"
+            and stored.classification == "restricted"
+        )
+        assert (
+            stored.privacy_notice == ""
+            and attempt.capture_notice_acknowledged_at is None
+        )
+        revision = attempt.revision
+    blocked = me(
+        "PUT",
+        f"/{a['id']}/answers",
+        json={"expected_revision": revision, "answers": {"Q1": 8}},
+    )
+    assert (
+        blocked.status_code == 409
+        and blocked.json()["error"]["code"] == "HCI_PRIVACY_REVIEW_REQUIRED"
+    )
 
 
 def test_postgres_parallel_objective_allocations_use_one_unseen_form(

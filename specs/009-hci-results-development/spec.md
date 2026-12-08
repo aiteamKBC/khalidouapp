@@ -5,7 +5,7 @@ Branch: `feat/hci-assessment-workflows`, base `e12105bc99e7db75e4de2860e2a7081f7
 
 ## Scope
 
-Scoped dimension profiles, explicit confidential authority, source-rubric human marking, development owner/due/review. No psychological ranking, single HCIS score or individual anonymous participation. Anonymous analytics unavailable pending collection/privacy evidence.
+Scoped dimension profiles, explicit confidential authority, source-rubric human marking, development owner/due/review. No psychological ranking, single HCIS score or individual anonymous participation. The owner chose confidential identity-linked collection. No anonymous analytics or anonymization claim is offered; originally anonymous instruments need recorded reviewed adaptations.
 
 ## Acceptance
 

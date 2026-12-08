@@ -91,6 +91,17 @@ def read_result(db: Session, context: HciContext, assignment_id: UUID):
         "assignment_id": str(row.id),
         "employee_id": str(row.employee_id),
         "revision": row.revision,
+        "privacy": {
+            "classification": campaign.classification,
+            "mode": campaign.privacy_mode,
+            "source_classification": campaign.source_classification,
+            "capture_acknowledged_at": (
+                utc(row.capture_notice_acknowledged_at).isoformat()
+                if row.capture_notice_acknowledged_at
+                else None
+            ),
+            "notice": campaign.privacy_notice,
+        },
         "result": unseal(row.encrypted_result, row.company_id, row.id, "result"),
     }
 
@@ -203,7 +214,7 @@ def overview(db: Session, context: HciContext):
         "permitted_assignments": {state: count for state, count in rows},
         "anonymous": {
             "status": "unavailable",
-            "reason": "Independent privacy verification is required before collection.",
+            "reason": "The organisation uses identity-linked confidential administration with continuing workplace tracking and screenshots.",
         },
         "interpretation": "Development use only. No employee rankings or combined psychological score.",
     }

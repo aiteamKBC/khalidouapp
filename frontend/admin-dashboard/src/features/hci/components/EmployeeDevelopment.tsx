@@ -106,7 +106,17 @@ function DevelopmentBody({ employeeId }: { employeeId: string }) {
       {selected && (
         <Panel title="Assessment dimensions">
           <HciAsyncView result={asLoad(result)} subject="assessment result">
-            {(value) => <DimensionResults result={value.result} />}
+            {(value) => (
+              <>
+                <DimensionResults result={value.result} />
+                {value.privacy?.capture_acknowledged_at && (
+                  <p>
+                    Identity-linked collection and continuing workplace screenshots acknowledged on{" "}
+                    {new Date(value.privacy.capture_acknowledged_at).toLocaleString()}.
+                  </p>
+                )}
+              </>
+            )}
           </HciAsyncView>
           {hasHci(context.data, "hci.assessor.manage") && (
             <HumanReview key={selected} assignmentId={selected} />

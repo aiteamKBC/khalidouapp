@@ -14,7 +14,7 @@ Target: functional human review, not a production rollout. Comparison base: `e12
 
 Employee assignment lists batch-read their own in-app notification records for the current page; the participant cards render available/due-soon notices. There is no outbound email or message dispatch. Paused confidential collection is excluded from reminder creation.
 
-Worker is not deployed/supervised in production. No external email dispatch. Anonymous and MWB activation unavailable.
+Worker is not deployed/supervised in production. No external email dispatch. Unadapted anonymous activation remains unavailable by owner policy. Explicit identity-linked adaptations and configured well-being support are supported; both collection flags remain off by default outside the synthetic fixture.
 
 Confirmed defects fixed during implementation include unfiltered specialization choices, stretched controls, an assessor-dependent public fingerprint, incomplete source binding and missing human-response review/rubric bounds. Initial test/setup failures remain in private logs; no failed or unrun check is called passed.
 

@@ -35,8 +35,8 @@ export default function ParticipantAssessments({ token }: { token: string }) {
     <section className="hci-participant">
       <h2>My assessments</h2>
       <p>
-        Voluntary development assessments allocated to you. Confidential questionnaires are separate
-        from attendance and time tracking.
+        Assigned assessments use the privacy information shown before participation. Time and
+        screenshot tracking follow workplace policy.
       </p>
       {list.isPending ? (
         <p role="status">Loading assessments…</p>
@@ -141,6 +141,7 @@ function AssessmentEditor({
   const editor = useAssessmentEditor(token, initial);
   const write = useParticipantActions(token);
   const [consent, setConsent] = useState(false);
+  const [captureAccepted, setCaptureAccepted] = useState(initial.capture_notice_accepted ?? false);
   const [language, setLanguage] = useState("en");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -174,7 +175,9 @@ function AssessmentEditor({
     try {
       await write(initial.id, action, {
         expected_revision: editor.revision.current,
-        ...(action === "start" ? { consent, language } : {}),
+        ...(action === "start"
+          ? { consent, language, capture_notice_accepted: captureAccepted }
+          : {}),
       });
       onChanged();
     } catch (value) {
@@ -197,6 +200,25 @@ function AssessmentEditor({
       <h2>{initial.title}</h2>
       <p>{initial.purpose}</p>
       <p>Status: {initial.status.replaceAll("_", " ")}</p>
+      {initial.privacy_notice && (
+        <aside className="assessment-card" aria-label="Assessment privacy">
+          <h3>Confidential and identity-linked</h3>
+          <p>{initial.privacy_notice}</p>
+          {initial.responses_retained_until && (
+            <p>
+              Assessment responses stop being available after{" "}
+              {new Date(initial.responses_retained_until).toLocaleString()}. Retention cleanup
+              removes saved responses separately from workplace screenshot retention.
+            </p>
+          )}
+        </aside>
+      )}
+      {initial.care_support_contact && (
+        <aside className="assessment-card" aria-label="Support contact">
+          <h3>Support is available</h3>
+          <p>{initial.care_support_contact}</p>
+        </aside>
+      )}
       {paused && (initial.status === "assigned" || initial.status === "in_progress") && (
         <p role="status">
           Assessment collection is paused. Previously saved answers remain protected. You can still
@@ -233,8 +255,27 @@ function AssessmentEditor({
             />{" "}
             I understand the purpose and voluntarily agree to participate.
           </label>
+          {initial.classification === "restricted" && (
+            <label>
+              <input
+                type="checkbox"
+                checked={captureAccepted}
+                onChange={(event) => setCaptureAccepted(event.target.checked)}
+              />
+              I understand that my answers are linked to my profile and may be visible in continuing
+              workplace screenshots.
+            </label>
+          )}
           <div className="assessment-actions">
-            <button disabled={!consent || busy || paused} onClick={() => void perform("start")}>
+            <button
+              disabled={
+                !consent ||
+                busy ||
+                paused ||
+                (initial.classification === "restricted" && !captureAccepted)
+              }
+              onClick={() => void perform("start")}
+            >
               Start assessment
             </button>
             <button

@@ -3,14 +3,14 @@ import crypto from "node:crypto";
 import { asAdmin, employeeLogin, seed } from "../fixtures/api.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
 
-async function fixtureCampaign(human = false) {
+async function fixtureCampaign(human = false, confidential = false) {
   const admin = await asAdmin("super");
   const tag = crypto.randomUUID().slice(0, 8);
   const instrument = await admin.post("/hci/content/instruments", {
     code: `S${tag.toUpperCase()}`,
     title: `Synthetic development ${tag}`,
-    module: "M1",
-    classification: "identified",
+    module: confidential ? "M4" : "M1",
+    classification: confidential ? "anonymous" : "identified",
   });
   let version = await admin.post(
     `/hci/content/instruments/${instrument.id}/versions`,
@@ -88,6 +88,17 @@ async function fixtureCampaign(human = false) {
     timezone: "Europe/London",
     retention_days: 1,
     request_key: crypto.randomUUID(),
+    ...(confidential
+      ? {
+          privacy_mode: "confidential_identified",
+          privacy_adaptation_reference:
+            "Synthetic owner policy: identity-linked collection",
+          administration_instructions:
+            "Use the source response scale. Your answers are linked to your profile and workplace screenshots may continue.",
+          governance_reference:
+            "Synthetic consent, access and retention review",
+        }
+      : {}),
   });
   campaign = await admin.post(`/hci/campaigns/${campaign.id}/activate`, {
     expected_revision: campaign.revision,
@@ -98,6 +109,70 @@ async function fixtureCampaign(human = false) {
   });
   return { admin, campaign };
 }
+
+test("confidential identity-linked assessment requires acknowledgement of continuing screenshots", async ({
+  page,
+}) => {
+  const { admin, campaign } = await fixtureCampaign(false, true);
+  expect(campaign.classification).toBe("restricted");
+  expect(campaign.source_classification).toBe("anonymous");
+  const token = await employeeLogin("day");
+  await page.addInitScript(
+    (value) => sessionStorage.setItem("khaliduo.employee.auth", value),
+    token,
+  );
+  const watch = watchPage(page);
+  await page.goto("/employee");
+  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
+  await page
+    .getByRole("article")
+    .filter({
+      has: page.getByRole("heading", { name: campaign.title, exact: true }),
+    })
+    .getByRole("button", { name: "Open assessment", exact: true })
+    .click();
+  await expect(
+    page.getByRole("complementary", {
+      name: "Assessment privacy",
+      exact: true,
+    }),
+  ).toContainText("screenshots may continue");
+  await page.getByRole("checkbox", { name: /voluntarily agree/ }).check();
+  await expect(
+    page.getByRole("button", { name: "Start assessment", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("checkbox", { name: /my answers are linked to my profile/ })
+    .check();
+  await page
+    .getByRole("button", { name: "Start assessment", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Response (1–10)", exact: true })
+    .selectOption("8");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Answers saved." }),
+  ).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Review and submit assessment", exact: true })
+    .click();
+  await expect(
+    page.getByText("Assessment submitted. Your answers are frozen.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  const rows = await admin.get(
+    `/hci/employees/${seed().employees.day.id}/assignments`,
+  );
+  const row = rows.find(
+    (entry: { title: string }) => entry.title === campaign.title,
+  );
+  expect(row.classification).toBe("restricted");
+  const hr = await asAdmin("hr");
+  expect(await hr.status("GET", `/hci/results/${row.id}`)).toBe(403);
+  await watch.assertClean();
+});
 
 test("authorized assessor reviews written responses and preserves the original rubric scale", async ({
   page,

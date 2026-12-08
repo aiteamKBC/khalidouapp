@@ -1,6 +1,13 @@
 import type { Classification, ContentItem } from "./contracts";
 
 export interface Campaign {
+  source_classification?: Classification;
+  privacy_mode?: "source" | "confidential_identified";
+  privacy_adaptation_reference?: string;
+  administration_instructions?: string;
+  privacy_notice?: string;
+  care_protocol_reference?: string;
+  care_support_contact?: string;
   id: string;
   version_id: string;
   title: string;
@@ -21,6 +28,10 @@ export interface Campaign {
   instrument_code?: string;
 }
 export interface Assignment {
+  responses_retained_until?: string;
+  privacy_notice?: string;
+  care_support_contact?: string;
+  capture_notice_accepted?: boolean;
   collection_enabled?: boolean;
   notification?: "available" | "due_soon" | null;
   submitted_at?: string | null;

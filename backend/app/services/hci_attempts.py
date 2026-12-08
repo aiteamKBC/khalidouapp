@@ -64,9 +64,14 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
         "submitted_at": utc(row.submitted_at).isoformat() if row.submitted_at else None,
         "server_time": now().isoformat(),
         "disclose_results": campaign.disclose_results,
+        "privacy_notice": campaign.privacy_notice,
+        "care_support_contact": campaign.care_support_contact,
+        "responses_retained_until": utc(campaign.purge_after).isoformat(),
+        "capture_notice_accepted": row.capture_notice_acknowledged_at is not None,
         "collection_enabled": settings.hci_collection_enabled
         and (
-            campaign.classification != "restricted" or settings.hci_confidential_collection_enabled
+            campaign.classification != "restricted"
+            or (settings.hci_confidential_collection_enabled and bool(campaign.privacy_notice))
         ),
     }
 
@@ -128,7 +133,13 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     result["available_languages"] = available_languages(packet)
     # Instructions/consent first. Source questions are disclosed only after consent/start.
     retained = now() < utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
-    if retained and row.consented_at and row.status in {"in_progress", "submitted"}:
+    policy_display_ready = campaign.classification != "restricted" or bool(campaign.privacy_notice)
+    if (
+        retained
+        and policy_display_ready
+        and row.consented_at
+        and row.status in {"in_progress", "submitted"}
+    ):
         result["items"] = []
         for item in packet["items"]:
             public = {key: value for key, value in item.items() if key != "prompt_ar"}
@@ -153,6 +164,12 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
 
 
 def _open(campaign: HciCampaign, row: HciAssignment):
+    if campaign.classification == "restricted" and not campaign.privacy_notice:
+        raise ApiError(
+            "HCI_PRIVACY_REVIEW_REQUIRED",
+            "This legacy campaign needs a reviewed privacy notice before collecting more answers. Withdrawal remains available.",
+            409,
+        )
     if not settings.hci_collection_enabled or (
         campaign.classification == "restricted" and not settings.hci_confidential_collection_enabled
     ):
@@ -176,6 +193,16 @@ def _open(campaign: HciCampaign, row: HciAssignment):
 
 def start(db: Session, employee: Employee, assignment_id: UUID, payload: StartInput):
     row, campaign = own_assignment(db, employee, assignment_id, lock=True, private=True)
+    if (
+        campaign.classification == "restricted"
+        and row.capture_notice_acknowledged_at is None
+        and not payload.capture_notice_accepted
+    ):
+        raise ApiError(
+            "HCI_CAPTURE_NOTICE_REQUIRED",
+            "Acknowledge identity-linked answers and continuing workplace screenshots before starting.",
+            422,
+        )
     if row.status == "in_progress" and payload.consent:
         # Lost start acknowledgement may be retried without resetting the timer.
         _open(campaign, row)
@@ -202,6 +229,8 @@ def start(db: Session, employee: Employee, assignment_id: UUID, payload: StartIn
         )
     current = now()
     row.started_at = row.consented_at = current
+    if campaign.classification == "restricted":
+        row.capture_notice_acknowledged_at = current
     row.language = payload.language
     row.deadline = (
         min(utc(campaign.closes_at), current + timedelta(minutes=campaign.duration_minutes))

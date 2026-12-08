@@ -21,7 +21,10 @@ async function page<T>(path: string, signal: AbortSignal): Promise<HciPage<T>> {
 export const campaigns = (p: number, signal: AbortSignal) =>
   page<Campaign>(withQuery("/hci/campaigns", { page: p, page_size: 25 }), signal);
 export const createCampaign = (
-  body: Omit<Campaign, "id" | "status" | "classification" | "revision"> & {
+  body: Omit<
+    Campaign,
+    "id" | "status" | "classification" | "revision" | "source_classification" | "privacy_notice"
+  > & {
     request_key: string;
     governance_reference: string;
   },
@@ -73,10 +76,18 @@ export const history = (id: string, p: number, signal: AbortSignal) =>
     signal,
   );
 export const result = (id: string, signal: AbortSignal) =>
-  apiFetch<{ assignment_id: string; employee_id: string; result: DimensionResult }>(
-    `/hci/results/${id}`,
-    { signal },
-  );
+  apiFetch<{
+    assignment_id: string;
+    employee_id: string;
+    result: DimensionResult;
+    privacy?: {
+      classification: string;
+      mode: string;
+      source_classification: string;
+      capture_acknowledged_at: string | null;
+      notice: string;
+    };
+  }>(`/hci/results/${id}`, { signal });
 export const humanResponses = (id: string, signal: AbortSignal) =>
   apiFetch<HumanResponses>(`/hci/results/${id}/human-responses`, { signal });
 export const markDimension = (

@@ -14,6 +14,42 @@ ROOT = Path(__file__).resolve().parents[1]
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
     (
+        "hci-privacy-migration-preserves-answers",
+        "postgres-http.xml",
+        "test_postgres_privacy_migration_preserves_ciphertext_without_inventing_consent",
+        1,
+    ),
+    (
+        "hci-linked-capture-consent",
+        "postgres-http.xml",
+        "test_anonymous_source_adaptation_is_explicit_and_capture_consent_is_recorded",
+        1,
+    ),
+    (
+        "hci-source-privacy-provenance",
+        "postgres-http.xml",
+        "test_original_anonymous_source_cannot_be_silently_relabelled",
+        4,
+    ),
+    (
+        "hci-wellbeing-support-before-consent",
+        "postgres-http.xml",
+        "test_wellbeing_support_is_present_before_voluntary_participation",
+        1,
+    ),
+    (
+        "hci-adapted-monthly-fresh-consent",
+        "postgres-http.xml",
+        "test_adapted_monthly_cycle_keeps_day_ten_and_requires_fresh_consent",
+        1,
+    ),
+    (
+        "hci-linked-capture-consent-browser",
+        "hci-browser.xml",
+        "confidential identity-linked assessment requires acknowledgement of continuing screenshots",
+        1,
+    ),
+    (
         "hci-parallel-alternate-form",
         "postgres-http.xml",
         "test_postgres_parallel_objective_allocations_use_one_unseen_form",

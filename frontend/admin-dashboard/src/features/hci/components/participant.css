@@ -1,7 +1,7 @@
 .hci-participant {
   font-size: 1rem;
   line-height: 1.6;
-  color: var(--ew-ink, #202338);
+  color: var(--k-ink, #202338);
   max-width: 64rem;
   margin: 1rem auto;
 }
@@ -23,14 +23,16 @@
   border-radius: 0.5rem;
   padding: 0.6rem 1rem;
   min-height: 2.75rem;
-  background: var(--ew-card, #fff);
+  background: var(--k-card, #fff);
+  color: inherit;
+  font: inherit;
 }
 .hci-participant button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.hci-participant :focus-visible {
-  outline: 3px solid #6552a8;
+.employee-workspace .hci-participant :focus-visible {
+  outline: 3px solid var(--k-plum-2, #6552a8);
   outline-offset: 3px;
 }
 .hci-participant label {
@@ -45,7 +47,9 @@
   padding: 0.6rem;
   border: 1px solid currentColor;
   border-radius: 0.5rem;
-  background: var(--ew-card, #fff);
+  background: var(--k-card, #fff);
+  color: inherit;
+  font: inherit;
   max-width: 100%;
 }
 .hci-participant textarea {
@@ -56,9 +60,9 @@
 }
 .assessment-card {
   padding: 1.25rem;
-  border: 1px solid var(--ew-line, #c9cbd5);
+  border: 1px solid var(--k-line, #c9cbd5);
   border-radius: 0.75rem;
-  background: var(--ew-card, #fff);
+  background: var(--k-card, #fff);
   margin: 1rem 0;
   min-width: 0;
 }

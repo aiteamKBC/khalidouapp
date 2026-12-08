@@ -5,11 +5,11 @@ Branch: `feat/hci-assessment-workflows`, base `e12105bc99e7db75e4de2860e2a7081f7
 
 ## Scope
 
-Prepare an honest human-test handoff. Collection is off by default. No production rollout, actual employee survey invitation or automatic source publication is included in this implementation request. Anonymous and MWB collection are not implemented/approved.
+Prepare an honest human-test handoff. Collection is off by default. No production rollout, actual employee survey invitation or automatic source publication is included in this implementation request. The owner chose identity-linked confidential responses with continuing work tracking and screenshots. Anonymous administration is not offered. Well-being activation requires its configured support contact and care protocol; clinical self-screening resources remain outside the system.
 
 ## Acceptance
 
-Owner-selected pilot cohort/purpose, source fidelity/rights approval, language/media/rubric review, confidential capture exclusion, consent/access/retention/care procedures, final design integration and observed human acceptance.
+Owner-selected pilot cohort/purpose, source fidelity/rights approval, language/media/rubric review, explicit tracked-device privacy disclosure and consent, consent/access/retention/care procedures, final design integration and observed human acceptance.
 
 ## Common boundaries
 

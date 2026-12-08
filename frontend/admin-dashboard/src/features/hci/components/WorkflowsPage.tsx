@@ -132,7 +132,16 @@ function WorkflowsBody() {
 function CampaignRecurrence({ campaign }: { campaign: Campaign }) {
   const actions = useDeliveryActions();
   const operation = useOperation();
-  const interval: Record<string, number> = { PCO: 3, ASP: 12, CPR: 12, PSY: 1, RCL: 1, CPC: 1 };
+  const interval: Record<string, number> = {
+    PCO: 3,
+    ASP: 12,
+    CPR: 12,
+    PSY: 1,
+    RCL: 1,
+    CPC: 1,
+    JS: 1,
+    EOB: 1,
+  };
   const months = interval[campaign.instrument_code ?? ""];
   if (!months) return null;
   return (
@@ -195,6 +204,13 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
   const [duration, setDuration] = useState("");
   const [retention, setRetention] = useState("");
   const [governance, setGovernance] = useState("");
+  const [sourceClass, setSourceClass] = useState("");
+  const [sourceCode, setSourceCode] = useState("");
+  const [privacyMode, setPrivacyMode] = useState<"source" | "confidential_identified">("source");
+  const [adaptation, setAdaptation] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [careProtocol, setCareProtocol] = useState("");
+  const [careContact, setCareContact] = useState("");
   const [disclose, setDisclose] = useState(true);
   const [requestKey] = useState(() => crypto.randomUUID());
   const instruments = useInstruments({ page: instrumentPage, page_size: 25, active: true });
@@ -222,6 +238,11 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
                 retention_days: Number(retention),
                 disclose_results: disclose,
                 governance_reference: governance,
+                privacy_mode: privacyMode,
+                privacy_adaptation_reference: adaptation,
+                administration_instructions: instructions,
+                care_protocol_reference: careProtocol,
+                care_support_contact: careContact,
                 request_key: requestKey,
               }),
             onClose,
@@ -237,7 +258,15 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
                   required
                   value={instrument}
                   onChange={(e) => {
+                    const selected = value.data.find((row) => row.id === e.target.value);
                     setInstrument(e.target.value);
+                    setSourceClass(selected?.classification ?? "");
+                    setSourceCode(selected?.code ?? "");
+                    setPrivacyMode(
+                      selected?.classification === "anonymous" || selected?.code === "MWB"
+                        ? "confidential_identified"
+                        : "source",
+                    );
                     setVersion("");
                     setVersionPage(1);
                   }}
@@ -316,6 +345,18 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <p>Dates use your browser timezone: {Intl.DateTimeFormat().resolvedOptions().timeZone}.</p>
+        {["JS", "EOB"].includes(sourceCode) && (
+          <p>
+            For monthly repetition, choose an opening on the 10th. Each cycle requires fresh
+            participation.
+          </p>
+        )}
+        {["PSY", "RCL", "CPC"].includes(sourceCode) && (
+          <p>
+            For monthly repetition, choose an opening on the 20th. Each cycle requires fresh
+            participation.
+          </p>
+        )}
         <div className="hci-form-fields">
           <Field label="Opens">
             <input
@@ -357,10 +398,82 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
             />
           </Field>
         </div>
+        <Field label="Collection privacy">
+          <select
+            className="hci-input"
+            value={privacyMode}
+            onChange={(event) =>
+              setPrivacyMode(event.target.value as "source" | "confidential_identified")
+            }
+          >
+            <option value="source" disabled={sourceClass === "anonymous"}>
+              Source classification
+            </option>
+            <option value="confidential_identified">Confidential, linked to the employee</option>
+          </select>
+        </Field>
+        {(sourceClass === "restricted" || privacyMode === "confidential_identified") && (
+          <p>
+            Answers are identity-linked. Work tracking and screenshots may continue, including
+            access by authorized screenshot reviewers. Employees must acknowledge this before
+            answering.
+          </p>
+        )}
+        {sourceClass === "anonymous" && (
+          <>
+            <p>
+              The original source specified anonymous administration. Record the reviewed adaptation
+              for the identity-linked company policy.
+            </p>
+            <Field label="Source privacy adaptation reference">
+              <input
+                className="hci-input"
+                required
+                maxLength={1000}
+                value={adaptation}
+                onChange={(event) => setAdaptation(event.target.value)}
+              />
+            </Field>
+          </>
+        )}
+        {(sourceClass === "restricted" || privacyMode === "confidential_identified") && (
+          <Field label="Reviewed participant instructions for identity-linked administration">
+            <textarea
+              className="hci-input"
+              required
+              maxLength={8000}
+              value={instructions}
+              onChange={(event) => setInstructions(event.target.value)}
+            />
+          </Field>
+        )}
+        {sourceCode === "MWB" && (
+          <>
+            <Field label="Well-being care protocol reference">
+              <input
+                className="hci-input"
+                required
+                maxLength={1000}
+                value={careProtocol}
+                onChange={(event) => setCareProtocol(event.target.value)}
+              />
+            </Field>
+            <Field label="Support contact shown before participation">
+              <textarea
+                className="hci-input"
+                required
+                maxLength={1000}
+                value={careContact}
+                onChange={(event) => setCareContact(event.target.value)}
+              />
+            </Field>
+          </>
+        )}
         <Field label="Confidential-development governance reference (when applicable)">
           <input
             className="hci-input"
             maxLength={1000}
+            required={sourceClass === "restricted" || privacyMode === "confidential_identified"}
             value={governance}
             onChange={(e) => setGovernance(e.target.value)}
           />
@@ -374,8 +487,9 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
           Share permitted dimension results with the employee
         </label>
         <p>
-          Anonymous and mental well-being collection remain unavailable pending their separate
-          privacy/governance review.
+          Collection follows the recorded identity-linked policy. Well-being campaigns also require
+          an approved support contact and care protocol. Clinical self-screening resources remain
+          outside HCIS assessments.
         </p>
         <Notice state={operation.state} />
         <button className="hci-button hci-button-primary" disabled={operation.busy || !version}>

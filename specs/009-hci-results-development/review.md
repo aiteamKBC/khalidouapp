@@ -12,7 +12,7 @@ Target: functional human review, not a production rollout. Comparison base: `e12
 
 ## Findings and remaining limits
 
-Anonymous collector/safe aggregates and MWB care workflow are not implemented/verified. Do not repurpose identified attempts or publish individual anonymous history.
+The owner replaced anonymous administration with identity-linked confidential collection while tracking/screenshots continue. Original source classification is preserved, an explicit adaptation/reference and reviewed administration instructions are required, and results stay behind restricted capability checks. MWB has support/care configuration gates; actual institutional care and source validation remain human responsibilities.
 
 Confirmed defects fixed during implementation include unfiltered specialization choices, stretched controls, an assessor-dependent public fingerprint, incomplete source binding and missing human-response review/rubric bounds. Initial test/setup failures remain in private logs; no failed or unrun check is called passed.
 

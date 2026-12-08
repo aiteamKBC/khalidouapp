@@ -178,6 +178,7 @@ export async function startBackend(secrets: Secrets) {
   const environment = backendEnv(secrets);
   // Approved synthetic browser collection; the production default remains off.
   environment.HCI_COLLECTION_ENABLED = "true";
+  environment.HCI_CONFIDENTIAL_COLLECTION_ENABLED = "true";
   const args = ["-m", "uvicorn", "app.main:app", "--app-dir", BACKEND_DIR, "--host", "127.0.0.1", "--port", String(API_PORT)];
   let executable = PYTHON;
   if (process.platform === "win32") {

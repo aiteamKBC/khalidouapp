@@ -46,6 +46,13 @@ class HciCampaign(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     timezone: Mapped[str] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
     classification: Mapped[str] = mapped_column(String(24))
+    source_classification: Mapped[str] = mapped_column(String(24), default="identified")
+    privacy_mode: Mapped[str] = mapped_column(String(32), default="source")
+    privacy_adaptation_reference: Mapped[str] = mapped_column(String(1000), default="")
+    privacy_notice: Mapped[str] = mapped_column(Text, default="")
+    administration_instructions: Mapped[str] = mapped_column(Text, default="")
+    care_protocol_reference: Mapped[str] = mapped_column(String(1000), default="")
+    care_support_contact: Mapped[str] = mapped_column(String(1000), default="")
     instrument_code: Mapped[str] = mapped_column(String(40))
     duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     retention_days: Mapped[int] = mapped_column(Integer)
@@ -79,6 +86,9 @@ class HciAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    capture_notice_acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     encrypted_answers: Mapped[str | None] = mapped_column(
         Text, nullable=True, deferred=True, deferred_raiseload=True

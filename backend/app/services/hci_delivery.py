@@ -12,6 +12,7 @@ from app.core.hci_private import seal
 from app.core.hci_content_identity import question_set_fingerprint
 from app.domain.hci.blueprint import choose_form
 from app.domain.hci.scoring import validate_rules
+from app.domain.hci.privacy import TRACKED_CONFIDENTIAL_NOTICE
 from app.models import Employee
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign, HciDepartmentPolicy
@@ -53,6 +54,13 @@ def campaign_data(row: HciCampaign) -> dict:
             "timezone",
             "status",
             "classification",
+            "source_classification",
+            "privacy_mode",
+            "privacy_adaptation_reference",
+            "privacy_notice",
+            "administration_instructions",
+            "care_protocol_reference",
+            "care_support_contact",
             "duration_minutes",
             "retention_days",
             "disclose_results",
@@ -119,11 +127,28 @@ def create_campaign(db: Session, context: HciContext, payload: CampaignInput, *,
         raise ApiError(
             "HCI_PUBLISHED_SOURCE_REQUIRED", "Choose a published, active source version.", 409
         )
+    if (
+        instrument.classification == "anonymous"
+        and payload.privacy_mode == "confidential_identified"
+        and (not payload.privacy_adaptation_reference or not payload.administration_instructions)
+    ):
+        raise ApiError(
+            "HCI_PRIVACY_ADAPTATION_REQUIRED",
+            "Record the reviewed privacy adaptation and its participant instructions, replacing the original anonymity promise without changing source questions or scoring.",
+            422,
+        )
+    classification = (
+        "restricted"
+        if payload.privacy_mode == "confidential_identified"
+        else instrument.classification
+    )
     row = HciCampaign(
         **payload.model_dump(),
         company_id=context.admin.company_id,
         purge_after=payload.closes_at + timedelta(days=payload.retention_days),
-        classification=instrument.classification,
+        classification=classification,
+        source_classification=instrument.classification,
+        privacy_notice=TRACKED_CONFIDENTIAL_NOTICE if classification == "restricted" else "",
         instrument_code=instrument.code,
         created_by_admin_user_id=context.admin.id,
     )
@@ -155,14 +180,22 @@ def activate_campaign(
     if row.classification == "anonymous":
         raise ApiError(
             "HCI_ANONYMOUS_GOVERNANCE_REQUIRED",
-            "Anonymous collection is unavailable until unlinkable collection, log isolation and desktop capture exclusion are independently verified.",
+            "This deployment uses identity-linked confidential administration. Record an explicit reviewed source-privacy adaptation before allocating an originally anonymous survey.",
             409,
         )
-    if instrument.code == "MWB":
+    if instrument.code == "MWB" and (
+        not row.care_protocol_reference or not row.care_support_contact
+    ):
         raise ApiError(
             "HCI_WELLBEING_GOVERNANCE_REQUIRED",
-            "Mental well-being collection requires a separately approved care, access and retention protocol.",
+            "Record the approved well-being support contact and care protocol before collection.",
             409,
+        )
+    if instrument.code == "MWB" and row.classification != "restricted":
+        raise ApiError(
+            "HCI_CONFIDENTIAL_SCOPE_REQUIRED",
+            "Well-being responses require the confidential identity-linked access boundary.",
+            422,
         )
     if (
         instrument.code == "TEC"
@@ -187,11 +220,23 @@ def activate_campaign(
             "Record the confidential-development governance reference.",
             422,
         )
+    if row.classification == "restricted" and not row.privacy_notice:
+        raise ApiError(
+            "HCI_PRIVACY_NOTICE_REQUIRED",
+            "Create a reviewed campaign with its identity-linked and screenshot disclosure.",
+            409,
+        )
     if row.classification == "restricted" and not settings.hci_confidential_collection_enabled:
         raise ApiError(
             "HCI_CONFIDENTIAL_COLLECTION_PAUSED",
-            "Confidential collection requires verified capture exclusion and its separate environment configuration.",
+            "Confidential collection requires its explicit environment configuration and reviewed identity-linked privacy information.",
             409,
+        )
+    if row.classification == "restricted" and not row.administration_instructions:
+        raise ApiError(
+            "HCI_ADMINISTRATION_INSTRUCTIONS_REQUIRED",
+            "Review the participant instructions for identity-linked administration and continuing workplace screenshots before activation.",
+            422,
         )
     rules = source_rules(db, context.admin.company_id, version.id, version)
     try:
@@ -212,6 +257,10 @@ def allocate(
     if not settings.hci_collection_enabled:
         raise ApiError("HCI_COLLECTION_PAUSED", "Assessment collection is currently paused.", 409)
     campaign = campaign_or_404(db, context, campaign_id, lock=True)
+    if campaign.classification == "restricted" and not settings.hci_confidential_collection_enabled:
+        raise ApiError(
+            "HCI_CONFIDENTIAL_COLLECTION_PAUSED", "Confidential collection is paused.", 409
+        )
     revision_matches(campaign.revision, payload.expected_revision)
     if (
         campaign.status != "active"
@@ -360,7 +409,8 @@ def allocate(
             "rules": selected_rules,
             "title": instrument.title,
             "code": instrument.code,
-            "instructions": version.source_metadata.get("instructions", ""),
+            "instructions": campaign.administration_instructions
+            or version.source_metadata.get("instructions", ""),
             "version_id": str(version.id),
             "source_sha256": version.content_sha256,
         }

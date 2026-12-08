@@ -7,12 +7,12 @@ Target: functional human review, not a production rollout. Comparison base: `e12
 | Requirement | Implementation | Evidence / coverage |
 | --- | --- | --- |
 | Handoff | Operator runbook, private source refresh/import, human checks, flags remain off by default | operator-handoff.md |
-| Privacy prerequisites | Explicit record of missing unlinkable collection/logging/capture/aggregate safeguards | anonymous-boundary.md; activation rejects anonymous/MWB |
+| Privacy prerequisites | Owner-selected identity-linked policy, recorded screenshot consent, source adaptation and care configuration | anonymous-boundary.md; test_hci_privacy.py; original anonymous collection is not offered |
 | Human acceptance | Owner reviews functions then final design, approved cohort/content/governance | NOT RUN: no live invitation, deployment or employee pilot in this batch |
 
 ## Findings and remaining limits
 
-Programme verdict INCOMPLETE. Missing anonymous implementation, MWB workflow, approved expanded source coverage, final design and human/institutional evidence remain explicit.
+Programme verdict INCOMPLETE until human acceptance and institutional/source/design prerequisites are satisfied. Anonymous collection is outside the owner-selected policy, rather than a claimed anonymous implementation. Identity-linked screenshot disclosure, explicit acknowledgement, original-source adaptation and well-being care configuration are implemented for functional review; real care/source validation remains human work.
 
 Confirmed defects fixed during implementation include unfiltered specialization choices, stretched controls, an assessor-dependent public fingerprint, incomplete source binding and missing human-response review/rubric bounds. Initial test/setup failures remain in private logs; no failed or unrun check is called passed.
 

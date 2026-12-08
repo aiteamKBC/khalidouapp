@@ -79,7 +79,23 @@ class CampaignInput(HciInput):
     retention_days: int = Field(ge=1, le=3650)
     disclose_results: StrictBool = True
     governance_reference: str = Field(default="", max_length=1000)
+    privacy_mode: Literal["source", "confidential_identified"] = "source"
+    privacy_adaptation_reference: str = Field(default="", max_length=1000)
+    administration_instructions: str = Field(default="", max_length=8000)
+    care_protocol_reference: str = Field(default="", max_length=1000)
+    care_support_contact: str = Field(default="", max_length=1000)
     request_key: str = Field(min_length=8, max_length=80)
+
+    @field_validator(
+        "governance_reference",
+        "privacy_adaptation_reference",
+        "administration_instructions",
+        "care_protocol_reference",
+        "care_support_contact",
+    )
+    @classmethod
+    def trim_policy_text(cls, value: str) -> str:
+        return value.strip()
 
     @model_validator(mode="after")
     def bounded_window(self):
@@ -121,6 +137,7 @@ class RecurrenceInput(RevisionInput):
 class StartInput(RevisionInput):
     consent: StrictBool
     language: Literal["en", "ar"] = "en"
+    capture_notice_accepted: StrictBool = False
 
 
 class AnswerInput(RevisionInput):
