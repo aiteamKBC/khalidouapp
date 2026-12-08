@@ -10,7 +10,7 @@ from app.core.hci_private import seal, unseal
 from app.domain.hci.scoring import score_dimensions, validate_answers
 from app.models import Employee
 from app.models.hci_content import HciContentAsset
-from app.models.hci_delivery import HciAssignment, HciCampaign
+from app.models.hci_delivery import HciAssignment, HciCampaign, HciNotification
 from app.schemas.hci_delivery import AnswerInput, StartInput
 from app.services.hci_delivery import now, utc
 from app.services.hci_foundation import commit, paged, revision_matches
@@ -64,6 +64,10 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
         "submitted_at": utc(row.submitted_at).isoformat() if row.submitted_at else None,
         "server_time": now().isoformat(),
         "disclose_results": campaign.disclose_results,
+        "collection_enabled": settings.hci_collection_enabled
+        and (
+            campaign.classification != "restricted" or settings.hci_confidential_collection_enabled
+        ),
     }
 
 
@@ -80,7 +84,25 @@ def own_list(db: Session, employee: Employee, page: int, page_size: int):
         .order_by(HciCampaign.closes_at.desc(), HciAssignment.id)
     )
     rows, meta = paged(db, query, page, page_size)
-    return [assignment_data(row[0], row[1]) for row in rows], meta
+    notices = {}
+    if rows:
+        for identity, kind in db.execute(
+            select(HciNotification.assignment_id, HciNotification.kind).where(
+                HciNotification.company_id == employee.company_id,
+                HciNotification.assignment_id.in_([row[0].id for row in rows]),
+            )
+        ):
+            if identity not in notices or kind == "due_soon":
+                notices[identity] = kind
+    return [
+        {
+            **assignment_data(row[0], row[1]),
+            "notification": notices.get(row[0].id)
+            if row[0].status in {"assigned", "in_progress"}
+            else None,
+        }
+        for row in rows
+    ], meta
 
 
 def _packet(row: HciAssignment) -> dict:

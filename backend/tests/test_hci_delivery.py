@@ -557,6 +557,7 @@ def test_collection_pause_stops_start_and_saving_but_preserves_withdrawal(hci_ap
     h = hci_api
     c, a, me = assigned(h)
     monkeypatch.setattr(settings, "hci_collection_enabled", False)
+    assert data(me("GET", "/" + a["id"]))["collection_enabled"] is False
     assert (
         me("POST", f"/{a['id']}/start", json={"expected_revision": 1, "consent": True}).status_code
         == 409
@@ -608,6 +609,7 @@ def test_maintenance_is_bounded_idempotent_and_purges_closed_campaign_responses(
     first = data(h.request("POST", "/maintenance?limit=1"))
     second = data(h.request("POST", "/maintenance?limit=1"))
     assert first["notifications_created"] == 1 and second["notifications_created"] == 0
+    assert data(me("GET", ""))[0]["notification"] == "available"
     started = data(me("POST", f"/{a['id']}/start", json={"expected_revision": 1, "consent": True}))
     data(
         me(

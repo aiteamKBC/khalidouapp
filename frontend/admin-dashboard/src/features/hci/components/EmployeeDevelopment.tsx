@@ -31,7 +31,7 @@ export function DimensionResults({ result }: { result: DimensionResult }) {
             · {dimension.state.replaceAll("_", " ")}
           </p>
           <p>
-            {dimension.valid_count} scored of {dimension.item_count} items ·{" "}
+            {dimension.valid_count} of {dimension.item_count} items included ·{" "}
             {dimension.required_count} required
           </p>
         </div>

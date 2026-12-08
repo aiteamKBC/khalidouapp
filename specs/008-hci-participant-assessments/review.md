@@ -12,6 +12,8 @@ Target: functional human review, not a production rollout. Comparison base: `e12
 
 ## Findings and remaining limits
 
+The focused desktop Chromium run passed four journeys, including an actual written response followed by authorized assessor marking on the original0-2 scale. Collection state is explicit in employee responses; a pause disables starting/editing/submitting while preserving withdrawal and existing local/saved answers. These observations are functional evidence, not final design acceptance.
+
 English application chrome is implemented. Final visual design and observed human usability are pending. Anonymous participation is a different missing system.
 
 Confirmed defects fixed during implementation include unfiltered specialization choices, stretched controls, an assessor-dependent public fingerprint, incomplete source binding and missing human-response review/rubric bounds. Initial test/setup failures remain in private logs; no failed or unrun check is called passed.

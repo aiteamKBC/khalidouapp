@@ -21,6 +21,8 @@ export interface Campaign {
   instrument_code?: string;
 }
 export interface Assignment {
+  collection_enabled?: boolean;
+  notification?: "available" | "due_soon" | null;
   submitted_at?: string | null;
   id: string;
   campaign_id: string;

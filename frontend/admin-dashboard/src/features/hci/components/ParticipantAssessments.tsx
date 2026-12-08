@@ -52,6 +52,15 @@ export default function ParticipantAssessments({ token }: { token: string }) {
             <article className="assessment-card" key={row.id}>
               <h3>{row.title}</h3>
               <p>{row.purpose}</p>
+              {row.collection_enabled &&
+                row.notification &&
+                (row.status === "assigned" || row.status === "in_progress") && (
+                  <p>
+                    {row.notification === "due_soon"
+                      ? "Reminder: this assessment closes within 24 hours."
+                      : "An assessment is available for your review."}
+                  </p>
+                )}
               <p>
                 {row.status.replaceAll("_", " ")} · Due {new Date(row.closes_at).toLocaleString()}
               </p>
@@ -157,7 +166,8 @@ function AssessmentEditor({
   const expired = remaining === 0;
   const items = initial.items ?? [];
   const item = items[index];
-  const locked = busy || initial.status !== "in_progress" || expired;
+  const paused = initial.collection_enabled === false;
+  const locked = busy || initial.status !== "in_progress" || expired || paused;
   async function perform(action: "start" | "withdraw") {
     setBusy(true);
     setError("");
@@ -187,6 +197,12 @@ function AssessmentEditor({
       <h2>{initial.title}</h2>
       <p>{initial.purpose}</p>
       <p>Status: {initial.status.replaceAll("_", " ")}</p>
+      {paused && (initial.status === "assigned" || initial.status === "in_progress") && (
+        <p role="status">
+          Assessment collection is paused. Previously saved answers remain protected. You can still
+          decline or withdraw.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {initial.status === "assigned" ? (
         <div className="assessment-card">
@@ -218,7 +234,7 @@ function AssessmentEditor({
             I understand the purpose and voluntarily agree to participate.
           </label>
           <div className="assessment-actions">
-            <button disabled={!consent || busy} onClick={() => void perform("start")}>
+            <button disabled={!consent || busy || paused} onClick={() => void perform("start")}>
               Start assessment
             </button>
             <button

@@ -12,6 +12,8 @@ Target: functional human review, not a production rollout. Comparison base: `e12
 
 ## Findings and remaining limits
 
+An executable pre-fix probe confirmed that archiving an approved department still permitted new technical allocation (actual HTTP200, expected422). Allocation now locks and requires an active company department. Employee locks are acquired in stable order across sibling campaigns so parallel objective allocations cannot both accept the same unseen form. The real PostgreSQL concurrency contract requires exactly one200, one409 and one persisted assignment. The focused PostgreSQL run passed107 cases after this correction; final integrated evidence remains separate.
+
 Actual expanded banks and job-family mapping require source approval; structural identity is not a semantic-uniqueness proof.
 
 Confirmed defects fixed during implementation include unfiltered specialization choices, stretched controls, an assessor-dependent public fingerprint, incomplete source binding and missing human-response review/rubric bounds. Initial test/setup failures remain in private logs; no failed or unrun check is called passed.
