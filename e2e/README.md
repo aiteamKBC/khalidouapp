@@ -32,8 +32,10 @@ From the repository root:
 
 On Linux the unit suite is `backend/.venv/bin/python scripts/test_khaliduo.py --suite unit`.
 The Electron integration/native workflows target Windows.
-Quick runs include desktop smoke/edge cases and network chaos; nightly integration
-also includes the web permission/workflow tests and the complete employee workday.
+Quick runs include desktop smoke/edge cases, network chaos and the scoped HCI/workspace
+browser contracts. Nightly integration also includes the remaining web permission/workflow
+tests and the complete employee workday. The PostgreSQL stage includes HCI migration
+preservation, access/profile/content contracts and real concurrent row-lock cases.
 Each run writes `test-reports/<run>/summary.json`, per-step logs, pytest JUnit and
 k6 metrics. Playwright writes HTML/JUnit, screenshots and traces under `e2e/`;
 Electron failure traces are attached for network chaos and the workday journey.

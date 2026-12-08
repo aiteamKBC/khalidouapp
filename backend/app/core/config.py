@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     jwt_refresh_token_expire_days: int = Field(default=7, alias="JWT_REFRESH_TOKEN_EXPIRE_DAYS")
     device_token_secret: str = Field(default=INSECURE_DEFAULT_SECRET, alias="DEVICE_TOKEN_SECRET")
     salary_encryption_key: str = Field(default="", alias="SALARY_ENCRYPTION_KEY")
+    hci_content_storage_path: Path = Field(
+        default=Path("./storage/hci-content"), alias="HCI_CONTENT_STORAGE_PATH"
+    )
     cors_origins: list[str] = Field(
         default=[
             "http://localhost:5173",

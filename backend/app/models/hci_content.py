@@ -1,0 +1,68 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.base import Base
+from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "hci_instruments"
+    __table_args__ = (UniqueConstraint("company_id", "code", name="uq_hci_instrument_code"),)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    code: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(240))
+    module: Mapped[str] = mapped_column(String(2))
+    classification: Mapped[str] = mapped_column(String(24))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class HciContentVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "hci_content_versions"
+    __table_args__ = (
+        UniqueConstraint("instrument_id", "sequence", name="uq_hci_content_sequence"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    instrument_id: Mapped[UUID] = mapped_column(ForeignKey("hci_instruments.id"), index=True)
+    sequence: Mapped[int] = mapped_column(Integer)
+    label: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    source_metadata: Mapped[dict] = mapped_column(JSON, default=dict)
+    items: Mapped[list] = mapped_column(JSON, default=list, deferred=True, deferred_raiseload=True)
+    item_count: Mapped[int] = mapped_column(Integer, default=0)
+    assessor_ready: Mapped[bool] = mapped_column(Boolean, default=False)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    reviewed_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    approval_reference: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class HciAssessorMaterial(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "hci_assessor_materials"
+    __table_args__ = (UniqueConstraint("version_id", name="uq_hci_assessor_version"),)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    version_id: Mapped[UUID] = mapped_column(ForeignKey("hci_content_versions.id"), index=True)
+    encrypted_payload: Mapped[str] = mapped_column(Text, deferred=True, deferred_raiseload=True)
+    updated_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+
+
+class HciContentAsset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "hci_content_assets"
+    __table_args__ = (
+        UniqueConstraint("company_id", "instrument_id", "sha256", name="uq_hci_asset_content"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    instrument_id: Mapped[UUID] = mapped_column(ForeignKey("hci_instruments.id"), index=True)
+    storage_key: Mapped[str] = mapped_column(String(240), unique=True)
+    original_name: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(40))
+    byte_size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))

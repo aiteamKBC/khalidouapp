@@ -18,6 +18,10 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import settings
 from app.database.session import normalize_database_url
+if __package__:
+    from .hci_storage import archive_figures
+else:
+    from hci_storage import archive_figures
 
 MARKER = "khaliduo-managed-database-backup-v1"
 
@@ -60,11 +64,13 @@ def backup(root: Path, environment_file: Path, keep_days: int) -> dict:
     config_copy = folder / "application.env"
     shutil.copyfile(environment_file, config_copy)
     config_copy.chmod(0o600)
+    figures = archive_figures(Path(settings.hci_content_storage_path), folder / "hci-figures.tar.gz")
     with final.open("rb") as handle:
         checksum = hashlib.file_digest(handle, "sha256").hexdigest()
     manifest = {"marker": MARKER, "created_at": stamp.isoformat(), "status": "complete",
                 "database_file": "database.dump", "bytes": final.stat().st_size, "sha256": checksum,
                 "archive_list_verified": True, "application_keys_backed_up_privately": True,
+                "hci_figures": figures,
                 "screenshot_binaries_included": False, "off_server_copy_created": False}
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     removed = 0
@@ -85,6 +91,7 @@ def backup(root: Path, environment_file: Path, keep_days: int) -> dict:
     return {"status": "passed", "directory": str(folder), "bytes": manifest["bytes"],
             "sha256": checksum, "retention_days": keep_days, "owned_expired_backups_removed": removed,
             "archive_list_verified": True, "application_keys_backed_up_privately": True,
+            "hci_figure_count": figures["file_count"], "hci_figures_backed_up_privately": True,
             "screenshot_binaries_included": False, "off_server_copy_created": False}
 
 

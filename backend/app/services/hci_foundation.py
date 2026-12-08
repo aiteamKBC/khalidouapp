@@ -1,0 +1,277 @@
+from unicodedata import normalize
+from hashlib import sha256
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import ApiError
+from app.models import AdminPermissionOverride, AdminUser
+from app.models.hci_foundation import HciAccessPolicy, HciDepartment
+from app.schemas.hci_foundation import AccessUpdate, DepartmentCreate, DepartmentUpdate
+from app.services.audit import record_audit_log
+from app.services.hci_access import (
+    CATALOG,
+    DEPENDENCIES,
+    GRANTABLE,
+    HciContext,
+    effective_capabilities,
+    ordinary_defaults,
+    require_owner,
+)
+from app.services.permissions import capabilities_for_role
+
+
+def paged(db: Session, statement, page: int, page_size: int):
+    total = (
+        db.scalar(
+            statement.with_only_columns(func.count(), maintain_column_froms=True).order_by(None)
+        )
+        or 0
+    )
+    rows = db.execute(statement.offset((page - 1) * page_size).limit(page_size)).all()
+    return rows, {
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "total_pages": (total + page_size - 1) // page_size,
+    }
+
+
+def commit(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(
+            "HCI_CONFLICT", "This record changed or already exists. Refresh and try again.", 409
+        ) from None
+
+
+def revision_matches(actual: int, expected: int) -> None:
+    if actual != expected:
+        raise ApiError(
+            "HCI_REVISION_CONFLICT", "Another change was saved. Refresh before trying again.", 409
+        )
+
+
+def department_data(department: HciDepartment) -> dict:
+    return {
+        "id": str(department.id),
+        "name": department.name,
+        "is_active": department.is_active,
+        "revision": department.revision,
+    }
+
+
+def _department_name_key(name: str) -> str:
+    # A fixed-size key also handles Unicode compatibility characters whose
+    # normalization expands beyond the display name's length limit.
+    return sha256(normalize("NFKC", name).casefold().encode("utf-8")).hexdigest()
+
+
+def list_departments(
+    db: Session, context: HciContext, search: str, active: bool | None, page: int, page_size: int
+):
+    context.require("hci.departments.view")
+    statement = select(HciDepartment).where(HciDepartment.company_id == context.admin.company_id)
+    if search:
+        statement = statement.where(HciDepartment.name.icontains(search, autoescape=True))
+    if active is not None:
+        statement = statement.where(HciDepartment.is_active == active)
+    rows, meta = paged(
+        db, statement.order_by(HciDepartment.name, HciDepartment.id), page, page_size
+    )
+    return [department_data(row[0]) for row in rows], meta
+
+
+def read_department(db: Session, context: HciContext, department_id: UUID) -> dict:
+    context.require("hci.departments.view")
+    department = db.scalar(
+        select(HciDepartment).where(
+            HciDepartment.id == department_id, HciDepartment.company_id == context.admin.company_id
+        )
+    )
+    if department is None:
+        raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Department was not found.", 404)
+    return department_data(department)
+
+
+def create_department(db: Session, context: HciContext, payload: DepartmentCreate) -> dict:
+    context.require("hci.departments.manage", company_write=True)
+    department = HciDepartment(
+        company_id=context.admin.company_id,
+        name=payload.name,
+        normalized_name=_department_name_key(payload.name),
+        is_active=True,
+        revision=1,
+    )
+    db.add(department)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(
+            "HCI_DUPLICATE_DEPARTMENT", "A department with this name already exists.", 409
+        ) from None
+    record_audit_log(
+        db,
+        context.admin,
+        "hci.department.created",
+        "hci_department",
+        entity_id=department.id,
+        details={"revision": 1},
+    )
+    commit(db)
+    return department_data(department)
+
+
+def update_department(
+    db: Session, context: HciContext, department_id: UUID, payload: DepartmentUpdate
+) -> dict:
+    context.require("hci.departments.manage", company_write=True)
+    department = db.scalar(
+        select(HciDepartment)
+        .where(
+            HciDepartment.id == department_id,
+            HciDepartment.company_id == context.admin.company_id,
+        )
+        .with_for_update()
+    )
+    if department is None:
+        raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Department was not found.", 404)
+    revision_matches(department.revision, payload.expected_revision)
+    department.name, department.normalized_name = payload.name, _department_name_key(payload.name)
+    department.is_active = payload.is_active
+    department.revision += 1
+    record_audit_log(
+        db,
+        context.admin,
+        "hci.department.updated",
+        "hci_department",
+        entity_id=department.id,
+        details={"revision": department.revision, "changed_fields": ["name", "is_active"]},
+    )
+    commit(db)
+    return department_data(department)
+
+
+def list_access(db: Session, context: HciContext, search: str, page: int, page_size: int):
+    require_owner(context)
+    statement = select(AdminUser).where(
+        AdminUser.company_id == context.admin.company_id, AdminUser.status == "active"
+    )
+    if search:
+        statement = statement.where(AdminUser.name.icontains(search, autoescape=True))
+    rows, meta = paged(db, statement.order_by(AdminUser.name, AdminUser.id), page, page_size)
+    ids = [row[0].id for row in rows]
+    policies = (
+        {
+            policy.admin_user_id: policy
+            for policy in db.scalars(
+                select(HciAccessPolicy).where(
+                    HciAccessPolicy.company_id == context.admin.company_id,
+                    HciAccessPolicy.admin_user_id.in_(ids),
+                )
+            ).all()
+        }
+        if ids
+        else {}
+    )
+    overrides = {admin_id: {} for admin_id in ids}
+    if ids:
+        for admin_id, key, allowed in db.execute(
+            select(
+                AdminPermissionOverride.admin_user_id,
+                AdminPermissionOverride.permission_key,
+                AdminPermissionOverride.allowed,
+            ).where(
+                AdminPermissionOverride.company_id == context.admin.company_id,
+                AdminPermissionOverride.admin_user_id.in_(ids),
+            )
+        ):
+            overrides[admin_id][key] = allowed
+    result = []
+    for row in rows:
+        admin, policy = row[0], policies.get(row[0].id)
+        base = set(capabilities_for_role(admin.role)) if admin.permission_mode == "role" else set()
+        for key, allowed in overrides[admin.id].items():
+            base.add(key) if allowed else base.discard(key)
+        result.append(
+            {
+                "id": str(admin.id),
+                "name": admin.name,
+                "role": admin.role,
+                "data_scope": admin.data_scope,
+                "is_owner": admin.is_super_admin,
+                "revision": policy.revision if policy else 0,
+                "grants": policy.grants if policy else {},
+                "defaults": sorted(ordinary_defaults(admin, base)),
+            }
+        )
+    return result, {**meta, "catalog": CATALOG}
+
+
+def update_access(db: Session, context: HciContext, admin_id: UUID, payload: AccessUpdate) -> dict:
+    require_owner(context)
+    target = db.scalar(
+        select(AdminUser)
+        .where(
+            AdminUser.id == admin_id,
+            AdminUser.company_id == context.admin.company_id,
+            AdminUser.status == "active",
+        )
+        .with_for_update()
+    )
+    if target is None:
+        raise ApiError("HCI_ADMIN_NOT_FOUND", "Administrator was not found.", 404)
+    if target.is_super_admin:
+        raise ApiError(
+            "HCI_OWNER_POLICY", "Owner access is protected and cannot be overridden.", 409
+        )
+    if set(payload.grants) - GRANTABLE:
+        raise ApiError(
+            "HCI_UNKNOWN_PERMISSION", "The policy contains an unknown HCI permission.", 422
+        )
+    effective = ordinary_defaults(target)
+    for key, allowed in payload.grants.items():
+        effective.add(key) if allowed else effective.discard(key)
+    for key, dependencies in DEPENDENCIES.items():
+        if key in effective and not dependencies <= effective:
+            raise ApiError(
+                "HCI_PERMISSION_DEPENDENCY",
+                "Editing and assessor permissions also require their view permissions.",
+                422,
+            )
+    policy = db.scalar(
+        select(HciAccessPolicy)
+        .where(
+            HciAccessPolicy.company_id == context.admin.company_id,
+            HciAccessPolicy.admin_user_id == target.id,
+        )
+        .with_for_update()
+    )
+    revision_matches(policy.revision if policy else 0, payload.expected_revision)
+    if policy is None:
+        policy = HciAccessPolicy(
+            company_id=context.admin.company_id, admin_user_id=target.id, revision=0
+        )
+        db.add(policy)
+    policy.grants = payload.grants.copy()
+    policy.revision += 1
+    record_audit_log(
+        db,
+        context.admin,
+        "hci.access.updated",
+        "hci_access_policy",
+        entity_id=target.id,
+        details={"revision": policy.revision, "changed_fields": sorted(payload.grants)},
+    )
+    commit(db)
+    return {
+        "id": str(target.id),
+        "revision": policy.revision,
+        "grants": policy.grants,
+        "capabilities": sorted(effective_capabilities(target, policy.grants)),
+    }
