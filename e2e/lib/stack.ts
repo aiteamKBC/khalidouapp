@@ -240,7 +240,7 @@ export async function startWebsite() {
     Object.assign(env, {
       NODE_ENV: "production", NITRO_PRESET: "node-server",
       KHALIDUO_OUTPUT_DIR: output,
-      KHALIDUO_BUILD_DIR: path.join(RUNTIME_DIR, "web-build"),
+      KHALIDUO_BUILD_DIR: path.join(DASHBOARD_DIR, "node_modules", ".nitro-e2e-fixture"),
       KHALIDUO_PREVIOUS_WEB_OUTPUT: "",
       HOST: "127.0.0.1", NITRO_HOST: "127.0.0.1",
       PORT: String(WEB_PORT), NITRO_PORT: String(WEB_PORT),
