@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { EmployeeDirectory } from "./EmployeeDirectory";
-import { EmployeeHciProfile } from "./EmployeeHciProfile";
+import { WorkspaceDirectory } from "./WorkspacePages";
+import { WorkspaceEmployeeProfile } from "./WorkspaceProfile";
 import { Departments } from "./Departments";
 import { HciAccess } from "./HciAccess";
 import { DepartmentPicker } from "./DepartmentPicker";
-import { EmployeeDevelopment } from "./EmployeeDevelopment";
 import { AccessBoundary, Field, Notice, QueryRefreshNotice } from "./HostParts";
 import { HciAsyncView, HciSearchField } from "./parts";
 import {
@@ -14,156 +13,18 @@ import {
   paging,
   useAccess,
   useDepartments,
-  useEmployees,
-  useProfile,
   useHciActions,
 } from "../queries/data";
 import { useHciSession } from "../queries/HciSession";
 import { useOperation, useUnsavedChanges } from "../queries/forms";
 import { useAuth } from "@/lib/auth";
-import {
-  hasHci,
-  type EmployeeProfile,
-  type EmployeeRow,
-  type HciGrantRow,
-} from "../model/contracts";
+import { hasHci, type HciGrantRow } from "../model/contracts";
 
-function employeeRow(row: EmployeeRow) {
-  return {
-    id: row.id,
-    name: row.name,
-    employeeCode: row.employee_code,
-    jobTitle: row.job_title,
-    departmentName: row.department_name,
-    status: row.status,
-  };
-}
 export function EmployeeDirectoryPage() {
-  return (
-    <AccessBoundary capability="hci.profiles.view">
-      <DirectoryBody />
-    </AccessBoundary>
-  );
-}
-function DirectoryBody() {
-  const { context } = useHciSession();
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [department, setDepartment] = useState({ id: "", name: "" });
-  const query = useEmployees({
-    search,
-    page,
-    page_size: 25,
-    department_id: department.id && department.id !== "unassigned" ? department.id : undefined,
-    unassigned: department.id === "unassigned" || undefined,
-  });
-  const result = asLoad(query);
-  const changeDepartment = (id: string, name: string) => {
-    setDepartment({ id, name });
-    setPage(1);
-  };
-  return (
-    <EmployeeDirectory
-      result={
-        result.status === "ready"
-          ? { status: "ready", data: { rows: result.data.data.map(employeeRow) } }
-          : result
-      }
-      search={{
-        value: search,
-        onChange: (value) => {
-          setSearch(value);
-          setPage(1);
-        },
-      }}
-      paging={paging(query.data?.meta, page, setPage)}
-      departmentFilter={{
-        value: department.id,
-        options: [{ value: "unassigned", label: "Without a department" }],
-        onChange: (id) => changeDepartment(id, ""),
-      }}
-      departmentFilterField={
-        hasHci(context.data, "hci.departments.view") ? (
-          <DepartmentPicker
-            value={department.id}
-            name={department.name}
-            onChange={changeDepartment}
-            allowUnassigned
-            emptyLabel="All departments"
-          />
-        ) : undefined
-      }
-      employeeLink={(row, props) => (
-        <Link to="/hci/employees/$employeeId" params={{ employeeId: row.id }} {...props} />
-      )}
-      onClearFilters={() => {
-        setSearch("");
-        setDepartment({ id: "", name: "" });
-        setPage(1);
-      }}
-    />
-  );
+  return <WorkspaceDirectory />;
 }
 export function EmployeeProfilePage({ employeeId }: { employeeId: string }) {
-  return (
-    <AccessBoundary capability="hci.profiles.view">
-      <ProfileBody key={employeeId} id={employeeId} />
-    </AccessBoundary>
-  );
-}
-function ProfileBody({ id }: { id: string }) {
-  const query = useProfile(id);
-  return (
-    <>
-      <QueryRefreshNotice query={query} subject="employee profile" />
-      <HciAsyncView result={asStableLoad(query)} subject="employee profile">
-        {(profile) => (
-          <ProfileForm
-            key={profile.id}
-            original={profile}
-            reload={async () => {
-              const latest = await query.refetch();
-              return latest.isError ? undefined : latest.data;
-            }}
-          />
-        )}
-      </HciAsyncView>
-    </>
-  );
-}
-function ProfileForm({
-  original,
-}: {
-  original: EmployeeProfile;
-  reload: () => Promise<EmployeeProfile | undefined>;
-}) {
-  const { can } = useAuth();
-  return (
-    <EmployeeHciProfile
-      backLink={(props) => <Link to="/hci/employees" {...props} />}
-      result={{
-        status: "ready",
-        data: {
-          employee: employeeRow(original),
-          specialization: original.specialization,
-          seniority: original.seniority,
-          stack: original.stack,
-        },
-      }}
-      sourceProfileLink={
-        can("people.view") ? (
-          <Link
-            className="hci-button"
-            to="/employees/$employeeId"
-            params={{ employeeId: original.id }}
-          >
-            Open HR employee profile
-          </Link>
-        ) : undefined
-      }
-      assignmentContent={<EmployeeDevelopment employeeId={original.id} />}
-    />
-  );
+  return <WorkspaceEmployeeProfile id={employeeId} />;
 }
 export function DepartmentsPage() {
   return (

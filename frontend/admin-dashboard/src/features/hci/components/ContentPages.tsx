@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ContentLibrary } from "./ContentLibrary";
+import { WorkspaceCatalog } from "./WorkspacePages";
 import { AccessBoundary, Field, Notice, Panel } from "./HostParts";
 import { HciAsyncView, HciContentStatus, HciEmpty, HciHeading, HciPager } from "./parts";
 import { asLoad, paging, useHciActions, useInstruments, useVersions } from "../queries/data";
@@ -16,102 +16,23 @@ import {
 } from "../model/contracts";
 
 export function ContentLibraryPage() {
-  return (
-    <AccessBoundary capability="hci.content.view">
-      <LibraryBody />
-    </AccessBoundary>
-  );
-}
-function LibraryBody() {
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [module, setModule] = useState("");
-  const [state, setState] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const query = useInstruments({
-    search,
-    page,
-    page_size: 25,
-    module: module || undefined,
-    state: state || undefined,
-  });
-  const result = asLoad(query);
+  const [creating, setCreating] = useState(false);
   const { context } = useHciSession();
-  const rows = result.status === "ready" ? result.data.data : [];
   return (
     <>
-      {showForm ? (
-        <Panel title="New instrument">
-          <InstrumentForm close={() => setShowForm(false)} />
-        </Panel>
-      ) : null}
-      <ContentLibrary
-        result={
-          result.status === "ready"
-            ? {
-                status: "ready",
-                data: {
-                  rows: rows.map((row) => ({
-                    id: row.id,
-                    instrumentTitle: row.title,
-                    versionLabel: row.latest_version?.label ?? null,
-                    state: row.latest_version?.status ?? "no_versions",
-                    module: row.module,
-                    classification: row.classification,
-                  })),
-                },
-              }
-            : result
-        }
-        paging={paging(query.data?.meta, page, setPage)}
-        search={{
-          value: search,
-          onChange: (value) => {
-            setSearch(value);
-            setPage(1);
-          },
-        }}
-        moduleFilter={{
-          value: module,
-          options: moduleOptions,
-          onChange: (value) => {
-            setModule(value);
-            setPage(1);
-          },
-        }}
-        stateFilter={{
-          value: state,
-          options: versionStateOptions,
-          onChange: (value) => {
-            setState(value);
-            setPage(1);
-          },
-        }}
-        openLink={(row, props) => (
-          <Link
-            to="/hci/content/instruments/$instrumentId"
-            params={{ instrumentId: row.id }}
-            {...props}
-          />
-        )}
-        createAction={
-          hasHci(context.data, "hci.content.manage", true) ? (
-            <button
-              type="button"
-              className="hci-button hci-button-primary"
-              onClick={() => setShowForm(true)}
-            >
-              New instrument
-            </button>
-          ) : undefined
-        }
-        onClearFilters={() => {
-          setSearch("");
-          setModule("");
-          setState("");
-          setPage(1);
-        }}
-      />
+      <WorkspaceCatalog />
+      {hasHci(context.data, "hci.content.manage", true) && (
+        <div className="hc-surface">
+          <button className="hci-button" onClick={() => setCreating(!creating)}>
+            {creating ? "Close new assessment" : "Create an assessment"}
+          </button>
+          {creating && (
+            <Panel title="New instrument">
+              <InstrumentForm close={() => setCreating(false)} />
+            </Panel>
+          )}
+        </div>
+      )}
     </>
   );
 }

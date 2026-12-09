@@ -32,7 +32,7 @@ export const hciSectionLabels: Record<HciSectionId, string> = {
   overview: "Overview",
   employees: "Employees",
   departments: "Departments",
-  content: "Content library",
+  content: "Assessments",
   access: "Access",
   workflows: "Campaigns",
   modules: "Assessment modules",
@@ -83,7 +83,7 @@ export function HciFrame({
     setExpanded(false);
   }, [navigationKey]);
   return (
-    <div className="hci kh-design hci-layout">
+    <div className="hci kh-design hci-layout hc-live">
       <div className="hci-mobile-bar">
         <span>Human Capital Intelligence</span>
         <button
@@ -98,8 +98,11 @@ export function HciFrame({
         </button>
       </div>
       <aside id="hci-sidebar" className="hci-sidebar" data-expanded={expanded}>
-        <p className="hci-sidebar-caption">Your workspace</p>
-        <p className="hci-sidebar-title">Human Capital</p>
+        <p className="hci-sidebar-caption">KHALIDUO WORKSPACE</p>
+        <p className="hci-sidebar-title">
+          People &<br />
+          potential.
+        </p>
         {backLink({
           className: "hci-back",
           children: (
@@ -111,16 +114,18 @@ export function HciFrame({
         })}
         <nav className="hci-nav" aria-label="HCI sections">
           <ul>
-            {order.map((id) => {
+            {(["overview", "content", "employees"] as HciSectionId[]).map((id) => {
               const link = sections[id];
               if (!link) return null;
-              const isCurrent = id === current;
+              const isCurrent =
+                id === current ||
+                (id === "content" && ["workflows", "modules", "calendar"].includes(current ?? ""));
               const Icon = icons[id];
               return (
                 <li key={id}>
                   {link({
                     className: isCurrent ? "hci-nav-link hci-nav-link-current" : "hci-nav-link",
-                    current: isCurrent,
+                    current: id === current,
                     children: (
                       <>
                         <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
@@ -133,9 +138,54 @@ export function HciFrame({
             })}
           </ul>
         </nav>
+        <details
+          className="hc-workspace-tools"
+          open={
+            (current !== null && !["overview", "content", "employees"].includes(current)) ||
+            undefined
+          }
+        >
+          <summary>
+            <Settings size={18} aria-hidden="true" /> Workspace tools
+          </summary>
+          <nav className="hci-nav" aria-label="Assessment management tools">
+            <ul>
+              {order
+                .filter((id) => !["overview", "content", "employees"].includes(id))
+                .map((id) => {
+                  const link = sections[id];
+                  const Icon = icons[id];
+                  return link ? (
+                    <li key={id}>
+                      {link({
+                        className:
+                          id === current ? "hci-nav-link hci-nav-link-current" : "hci-nav-link",
+                        current: id === current,
+                        children: (
+                          <>
+                            <Icon size={18} aria-hidden="true" />
+                            {hciSectionLabels[id]}
+                          </>
+                        ),
+                      })}
+                    </li>
+                  ) : null;
+                })}
+            </ul>
+          </nav>
+        </details>
         <div className="hci-sidebar-note">
-          <strong>Built around your people</strong>
-          <p>One employee profile across both workspaces.</p>
+          <img src="/admin/khaliduo-logo.png" alt="" className="hc-rail-watermark" />
+          <strong>
+            People first.
+            <br />
+            Progress next.
+          </strong>
+          <p>
+            Connected to HR Manager.
+            <br />
+            Built for meaningful development.
+          </p>
         </div>
       </aside>
       <main id="main-content" className="hci-main" tabIndex={-1}>

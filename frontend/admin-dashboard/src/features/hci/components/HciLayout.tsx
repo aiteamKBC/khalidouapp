@@ -5,12 +5,13 @@ import { asStableLoad, isRevalidationFailure } from "../queries/data";
 import { QueryRefreshNotice } from "./HostParts";
 import { hasHci, type HciCapability } from "../model/contracts";
 import { HciFrame } from "./HciFrame";
-import { HciOverview } from "./HciOverview";
+import { LiveOverview } from "./WorkspacePages";
 import { HciAsyncView } from "./parts";
-import type { HciLinkSlot, HciNavLinkSlot, HciSectionId } from "./types";
+import type { HciNavLinkSlot, HciSectionId } from "./types";
 import "./hci.css";
 import "./host.css";
 import "./hci-design.css";
+import "./workspace.css";
 
 const sections: {
   id: HciSectionId;
@@ -88,17 +89,5 @@ export function HciLayout() {
   );
 }
 export function HciOverviewPage() {
-  const { context } = useHciSession();
-  const links = Object.fromEntries(
-    sections
-      .filter(
-        (item) =>
-          item.id !== "overview" && item.capability && hasHci(context.data, item.capability),
-      )
-      .map((item) => [
-        item.id,
-        (props: Parameters<HciLinkSlot>[0]) => <Link to={item.to} {...props} />,
-      ]),
-  );
-  return <HciOverview sections={links} />;
+  return <LiveOverview />;
 }

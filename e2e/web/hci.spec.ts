@@ -7,6 +7,30 @@ import { API_URL } from "../lib/env.ts";
 const unique = () => crypto.randomUUID().slice(0, 8);
 const syntheticDraft = (label: string) => ({ label, source: { document_name: "Synthetic UI source", document_path: "test-only/original.docx", source_version: "fixture-1", sha256: "c".repeat(64), scientific_references: ["Synthetic reference, not a scientific claim"], instructions: "Synthetic original instructions" }, items: [{ original_id: "ORIG-001", prompt: "Synthetic original question", kind: "single_choice", choices: [{ id: "A", text: "Original first option" }, { id: "B", text: "Original second option" }] }] });
 
+test("live assessment catalog uses real source data and objective keys load only on explicit assessor action", async ({page})=>{
+  const owner=await asAdmin("super");const title=`Connected source ${unique()}`;
+  const parent=await owner.post("/hci/content/instruments",{code:`LIVE_${unique().toUpperCase()}`,title,module:"M1",classification:"identified"});
+  const draft=await owner.post(`/hci/content/instruments/${parent.id}/versions`,syntheticDraft("Connected source draft"));
+  const assessor=await owner.put(`/hci/content/versions/${draft.id}/assessor?expected_revision=1`,{scoring_methodology:"Synthetic objective fixture",answer_keys:[{item_id:"ORIG-001",answer:"A"}]});
+  await owner.put(`/hci/versions/${draft.id}/scoring`,{expected_revision:assessor.revision,source_reference:"Synthetic objective fixture",keys:{"ORIG-001":"A"},dimensions:[{name:"Objective fixture",item_ids:["ORIG-001"],method:"objective",reverse_ids:[]}]});
+  await signInAs(page,"super");const watch=watchPage(page);const keyReads:string[]=[];
+  page.on("request",request=>{if(request.url().includes("/answer-keys")&&request.method()==="GET")keyReads.push(request.url());});
+  await page.goto("/hci/content");await page.getByLabel("Search by title",{exact:true}).fill(title);
+  const card=page.getByRole("listitem").filter({has:page.getByRole("link",{name:title,exact:true})});
+  await expect(card).toContainText("1 original items");await expect(card).toContainText("Synthetic UI source");
+  expect(keyReads).toEqual([]);
+  await page.goto(`/hci/content/${draft.id}`);await expect(page.getByText("ORIG-001",{exact:true})).toBeVisible();
+  expect(keyReads).toEqual([]);await page.getByRole("button",{name:"Open answer keys",exact:true}).click();
+  await expect(page.getByRole("combobox",{name:"Correct answer",exact:true})).toHaveValue("A");
+  await page.getByRole("combobox",{name:"Correct answer",exact:true}).selectOption("B");
+  const saved=page.waitForResponse(r=>r.url().includes("/answer-keys")&&r.request().method()==="PUT"&&r.ok());
+  await page.getByRole("button",{name:"Save answer",exact:true}).click();await saved;
+  await expect(page.getByRole("combobox",{name:"Correct answer",exact:true})).toHaveValue("B");
+  const fresh=await owner.get(`/hci/content/versions/${draft.id}/assessor`);expect(fresh.answer_keys[0].answer).toBe("B");
+  const preview=await owner.get(`/hci/content/versions/${draft.id}/questions`);expect(preview[0]).not.toHaveProperty("answer");
+  await watch.assertClean();
+});
+
 test("HCI profiles reuse HR identity and reject a stale save without overwriting", async ({
   page,
 }) => {
@@ -24,17 +48,13 @@ test("HCI profiles reuse HR identity and reject a stale save without overwriting
   await expect(
     page.getByRole("heading", { name: employee.name, exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", {
-      name: "Employee details from HR",
-      exact: true,
-    }),
-  ).toBeVisible();
+  await page.getByRole("button", {name:"HR profile",exact:true}).click();
+  await expect(page.getByRole("heading", {name:"One profile. Both workspaces.",exact:true})).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save details", exact: true }),
   ).toHaveCount(0);
   await page
-    .getByRole("link", { name: "Open HR employee profile", exact: true })
+    .getByRole("link", { name: "Open shared HR profile", exact: true })
     .click();
   await page
     .getByRole("tab", { name: "Professional profile", exact: true })
@@ -86,6 +106,7 @@ test("HCI profiles reuse HR identity and reject a stale save without overwriting
   await page
     .getByRole("link", { name: "View employee assessments", exact: true })
     .click();
+  await page.getByRole("button", {name:"HR profile",exact:true}).click();
   await expect(page.locator("main")).toContainText("qa");
   await expect(page.getByLabel("Specialization", { exact: true })).toHaveCount(
     0,
@@ -114,6 +135,22 @@ test("HCI HR authority does not preload or unlock content and lead identity stay
     await expect(lead.getByRole("alert")).toBeVisible();
     await expect(lead.locator("main")).not.toContainText(seed().employees.other.name);
   } finally { await leadContext.close(); }
+});
+
+test("returning to HCI creates a fresh read lifetime without inheriting a closed profile query", async ({page})=>{
+  await signInAs(page,'super');const watch=watchPage(page);
+  await page.goto(`/hci/employees/${seed().employees.day.id}`);
+  for(let round=0;round<3;round++){
+    await expect(page.getByRole('heading',{name:seed().employees.day.name,exact:true})).toBeVisible();
+    await page.getByRole('link',{name:'Back to workspaces',exact:true}).click();
+    await page.getByRole('link',{name:/Open HCI/}).click();
+    await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
+    await page.getByRole('navigation',{name:'HCI sections',exact:true}).getByRole('link',{name:'Employees',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Employees',exact:true})).toBeVisible();
+    await page.getByRole('link',{name:`Open ${seed().employees.day.name}'s profile`,exact:true}).click();
+  }
+  await expect(page.getByRole('heading',{name:seed().employees.day.name,exact:true})).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);await watch.assertClean();
 });
 
 test("HCI departments reflect HR team changes and cannot create a duplicate hierarchy", async ({
@@ -199,7 +236,7 @@ test("content editing is lazy and preserves source bounds without fabricating a 
 
 test("failed directory reads show retry and do not replace an error with an empty roster", async ({ page }) => {
   await signInAs(page, "super"); let fail = true;
-  await page.route("**/api/v1/hci/employees?**", route => fail ? route.fulfill({ status: 403, contentType: "application/json", json: { error: { message: "Synthetic denied directory" } } }) : route.continue());
+  await page.route("**/api/v1/hci/workspace/employees?**", route => fail ? route.fulfill({ status: 403, contentType: "application/json", json: { error: { message: "Synthetic denied directory" } } }) : route.continue());
   await page.goto("/hci/employees"); await expect(page.getByRole("alert")).toContainText("Synthetic denied directory");
   await expect(page.getByText("No employees to show", { exact: true })).toHaveCount(0);
   fail = false; await page.getByRole("button", { name: "Try again", exact: true }).click();
@@ -208,7 +245,7 @@ test("failed directory reads show retry and do not replace an error with an empt
 
 test("a late broad-scope profile response cannot appear after a cross-tab switch to a team lead", async ({ page }) => {
   const ownerSession = await signInAs(page, "super"); const lead = await asAdmin("lead");
-  const profileUrl = `**/api/v1/hci/employees/${seed().employees.other.id}`;
+  const profileUrl = `**/api/v1/hci/workspace/employees/${seed().employees.other.id}`;
   let release: () => void = () => {}; const held = new Promise<void>(resolve => { release = resolve; });
   let arrived: () => void = () => {}; const ready = new Promise<void>(resolve => { arrived = resolve; });
   await page.route(profileUrl, async route => {
@@ -261,7 +298,8 @@ test("HCI screens remain readable at narrow widths and doubled text with both th
       await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
       for (const dark of [false, true]) {
         await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path}, ${width}px, ${dark ? "dark" : "light"}, 200% text`).toBe(true);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] : [...document.querySelectorAll<HTMLElement>("main *, .hci-mobile-bar *")].filter(element=>element.getBoundingClientRect().right>innerWidth+.5).map(element=>({tag:element.tagName,class:element.className,right:Math.round(element.getBoundingClientRect().right),minWidth:getComputedStyle(element).minWidth,whiteSpace:getComputedStyle(element).whiteSpace})).sort((a,b)=>b.right-a.right).slice(0,16));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path}, ${width}px, ${dark ? "dark" : "light"}, 200% text: ${JSON.stringify(overflow)}`).toBe(true);
       }
       await expect(page.locator("main")).not.toContainText(/\bNaN\b|Invalid Date/);
     }
@@ -295,7 +333,7 @@ test("owner grants explicit content access through the UI without changing exist
 test("a new library instrument has no version until the administrator explicitly creates its draft", async ({ page }) => {
   await signInAs(page, "super"); await page.goto("/hci/content");
   const code = `NEW_${unique().toUpperCase()}`; const title = `New instrument ${unique()}`;
-  await page.getByRole("button", { name: "New instrument", exact: true }).click();
+  await page.getByRole("button", { name: "Create an assessment", exact: true }).click();
   await page.getByLabel("Instrument code", { exact: true }).fill(code);
   await page.getByLabel("Instrument title", { exact: true }).fill(title);
   await page.getByRole("region", { name: "New instrument", exact: true }).getByLabel("Module", { exact: true }).selectOption("M4");

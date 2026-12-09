@@ -109,6 +109,7 @@ try:
             "-q",
             str(root / "backend/tests/test_hci_foundation.py"),
             str(root / "backend/tests/test_hci_profiles.py"),
+            str(root / "backend/tests/test_hci_workspace.py"),
             str(root / "backend/tests/test_hci_content.py"),
             str(root / "backend/tests/test_hci_delivery.py"),
             str(root / "backend/tests/test_hci_privacy.py"),
