@@ -221,6 +221,117 @@ async function fixtureCampaign(human = false, confidential = false) {
   return { admin, campaign };
 }
 
+test("department approval cannot silently include new recipients after a reconnect", async ({
+  page,
+  context,
+}) => {
+  const { admin, campaign } = await fixtureCampaign();
+  const team = await admin.post("/teams", {
+    name: `Reviewed audience ${crypto.randomUUID().slice(0, 8)}`,
+    status: "active",
+  });
+  let changed = false;
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().includes("/department-allocation")
+    )
+      writes.push(request.url());
+  });
+  // Control just the reviewed server snapshot. Actual roster scoping, exclusion
+  // validation and atomic allocation are covered by the PostgreSQL API tests.
+  await page.route(
+    `**/api/v1/hci/workspace/campaigns/${campaign.id}/department-audience?**`,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "cache-control": "no-store" },
+        json: {
+          success: true,
+          meta: {},
+          data: {
+            campaign_revision: campaign.revision,
+            roster_fingerprint: (changed ? "b" : "a").repeat(64),
+            total: changed ? 2 : 1,
+            page: 1,
+            total_pages: 1,
+            people: [
+              {
+                id: seed().employees.day.id,
+                name: seed().employees.day.name,
+                job_title: "Fixture role",
+              },
+              ...(changed
+                ? [
+                    {
+                      id: seed().employees.other.id,
+                      name: seed().employees.other.name,
+                      job_title: "New fixture recipient",
+                    },
+                  ]
+                : []),
+            ],
+          },
+        },
+      }),
+  );
+  await signInAs(page, "super");
+  await page.goto("/hci/workflows");
+  await page
+    .getByRole("region", { name: campaign.title, exact: true })
+    .getByRole("button", { name: "Allocate assessments", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Whole department", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /Department Choose an HR department/ })
+    .click();
+  const picker = page.getByRole("dialog", {
+    name: "Choose a department",
+    exact: true,
+  });
+  await picker
+    .getByLabel("Search departments", { exact: true })
+    .fill(team.name);
+  await picker.getByRole("button", { name: team.name, exact: true }).click();
+  const approval = page.getByRole("checkbox", {
+    name: /Assign this campaign to/,
+  });
+  await expect(approval).not.toBeChecked();
+  await approval.check();
+  await expect(
+    page.getByRole("button", {
+      name: "Confirm department assignment",
+      exact: true,
+    }),
+  ).toBeEnabled();
+  await page.clock.install();
+  await page.clock.fastForward(16_000);
+  changed = true;
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  const refreshed = page.waitForResponse(
+    (response) =>
+      response.url().includes("/department-audience") && response.ok(),
+  );
+  await context.setOffline(false);
+  await refreshed;
+  await expect(
+    page.getByText("New fixture recipient", { exact: false }),
+  ).toBeVisible();
+  await expect(approval).not.toBeChecked();
+  await expect(
+    page.getByRole("button", {
+      name: "Confirm department assignment",
+      exact: true,
+    }),
+  ).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
 test("confidential identity-linked assessment requires acknowledgement of continuing screenshots", async ({
   page,
 }) => {

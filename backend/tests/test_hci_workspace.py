@@ -9,14 +9,14 @@ from threading import Barrier
 from sqlalchemy import func, select
 from sqlalchemy.orm import undefer
 
-from test_hci_foundation import data, hci_api  # noqa: F401
+from test_hci_foundation import data, hci_api, create_hr_team, add_hr_member  # noqa: F401
 from app.models import Employee, AdminUser, TeamMember, Team
 from app.models.hci_content import HciContentVersion, HciAssessorMaterial
 from app.models.hci_delivery import HciAssignment, HciScoringDefinition
 from app.models.hci_demonstration import HciDemonstration
 from app.core.hci_encryption import decrypt_assessor
 from app.core.hci_private import unseal
-from test_hci_delivery import source, campaign
+from test_hci_delivery import source, campaign, assigned
 
 
 @pytest.fixture()
@@ -84,6 +84,35 @@ def test_former_employee_dates_remain_canonical_without_exposing_private_hr_fiel
     )
     assert "email" not in result and "salary" not in result
     assert data(h.request("GET", "/workspace/overview"))["summary"]["employees_total"] == 2
+
+
+def test_operational_department_groups_do_not_disclose_an_inaccessible_primary_team(
+    hci_api, monkeypatch
+):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "hci_collection_enabled", True)
+    h = hci_api
+    assigned(h)
+    other = create_hr_team(h, "Private primary membership")
+    add_hr_member(h, other["id"], h.employees["visible"].id)
+    with h.factory() as db:
+        db.get(Employee, h.employees["visible"].id).primary_team_id = UUID(other["id"])
+        db.commit()
+    data(
+        h.request(
+            "PUT",
+            f"/access/{h.admins['lead'].id}",
+            json={"expected_revision": 0, "grants": {"hci.results.view": True}},
+        )
+    )
+    owner = data(h.request("GET", "/workspace/overview"))
+    assert owner["departments"][0]["name"] == "Private primary membership"
+    lead = data(h.request("GET", "/workspace/overview", actor="lead"))
+    assert lead["summary"]["assigned"] == 1
+    assert lead["departments"] == [
+        {"id": None, "name": "No confirmed department", "assigned": 1, "completed": 0}
+    ]
 
 
 def test_shared_photo_round_trip_scope_validation_and_concurrency(hci_api):
@@ -210,6 +239,12 @@ def test_owner_demonstration_is_own_only_idempotent_and_excluded(hci_api, owner_
         assert db.scalar(select(func.count()).select_from(HciAssignment)) == 0
         assert db.scalar(select(func.count()).select_from(HciDemonstration)) == 1
     assert data(h.request("GET", "/workspace/overview"))["summary"]["completed"] == 0
+    with h.factory() as db:
+        db.get(AdminUser, h.admins["owner"].id).employee_id = h.employees["hidden"].id
+        db.commit()
+    changed = f"/workspace/employees/{h.employees['hidden'].id}/demonstration"
+    assert data(h.request("GET", changed)) == {"available": False}
+    assert h.request("POST", changed).status_code == 409
 
 
 def test_whole_department_revalidates_and_preserves_existing_assignments(hci_api, monkeypatch):

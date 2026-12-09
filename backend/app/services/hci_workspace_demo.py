@@ -36,16 +36,18 @@ def authorize(db, context, employee_id, *, lock=False):
     employee_record(db, context, employee_id)
 
 
-def record(db, context, employee_id):
-    return db.scalar(
+def record(db, context, employee_id=None):
+    statement = (
         select(HciDemonstration)
         .options(undefer(HciDemonstration.encrypted_payload))
         .where(
             HciDemonstration.company_id == context.admin.company_id,
             HciDemonstration.admin_user_id == context.admin.id,
-            HciDemonstration.employee_id == employee_id,
         )
     )
+    if employee_id is not None:
+        statement = statement.where(HciDemonstration.employee_id == employee_id)
+    return db.scalar(statement)
 
 
 def read(db, context, employee_id):
@@ -63,8 +65,14 @@ def read(db, context, employee_id):
 
 def create(db, context, employee_id):
     authorize(db, context, employee_id, lock=True)
-    existing = record(db, context, employee_id)
+    existing = record(db, context)
     if existing is not None:
+        if existing.employee_id != employee_id:
+            raise ApiError(
+                "HCI_DEMO_IDENTITY_CHANGED",
+                "This owner demonstration belongs to a previous employee link. Review the identity link before preparing another scenario.",
+                409,
+            )
         return read(db, context, employee_id)
     latest = (
         select(HciContentVersion.id)

@@ -21,11 +21,8 @@ import { hasHci, moduleOptions } from "../model/contracts";
 import { HciAsyncView, HciContentStatus, HciPager, HciPageHeader } from "./parts";
 import { AccessBoundary } from "./HostParts";
 import { DepartmentPicker } from "./DepartmentPicker";
+import { dateLabel } from "../model/dates";
 
-export const dateLabel = (value: string | null) =>
-  value
-    ? new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(value))
-    : "Not recorded";
 export function PersonInitials({ name }: { name: string }) {
   return (
     <span className="hc-person-avatar" aria-hidden="true">

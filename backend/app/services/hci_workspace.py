@@ -13,7 +13,7 @@ from app.services.hci_access import HciContext
 from app.services.hci_content import instrument_or_404
 from app.services.hci_foundation import paged, read_department
 from app.services.hci_reporting import scoped_assignments
-from app.services.team_scope import apply_employee_scope
+from app.services.team_scope import apply_employee_scope, accessible_team_ids_statement
 
 
 # These source instruments contain objectively/human-marked examination tasks.
@@ -119,7 +119,10 @@ def overview(db: Session, context: HciContext, department_id=None, instrument_id
         .order_by(HciAssignment.created_at.desc(), HciAssignment.id)
         .limit(8)
     ).all()
-    team_id = resolved_team_expression()
+    resolved_team = resolved_team_expression()
+    team_id = case(
+        (resolved_team.in_(accessible_team_ids_statement(context.admin)), resolved_team), else_=None
+    )
     grouped = statement.with_only_columns(
         team_id.label("team_id"), state.label("state"), HciAssignment.id.label("id")
     ).subquery()

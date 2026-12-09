@@ -54,94 +54,110 @@ function DepartmentBody({ id, onClose }: { id: string; onClose: () => void }) {
 }
 function DepartmentReview({ id, department }: { id: string; department: string }) {
   const [page, setPage] = useState(1);
-  const [excluded, setExcluded] = useState<string[]>([]);
-  const [confirmed, setConfirmed] = useState(false);
+  const [selection, setSelection] = useState<{
+    snapshot: string;
+    excluded: string[];
+    confirmed: boolean;
+  } | null>(null);
   const query = useDepartmentAudience(id, department, page);
   const actions = useWorkspaceActions();
   const operation = useOperation();
   return (
     <HciAsyncView result={asLoad(query)} subject="department recipients">
-      {(data) => (
-        <>
-          <p>
-            {data.total} active people in this department. Review recipients below; exclusions apply
-            across all pages.
-          </p>
-          <div className="hci-panel">
-            {data.people.map((p) => (
-              <label className="hci-check" key={p.id}>
-                <input
-                  type="checkbox"
-                  checked={!excluded.includes(p.id)}
-                  disabled={operation.busy}
-                  onChange={(e) => {
-                    setExcluded((old) =>
-                      e.target.checked ? old.filter((x) => x !== p.id) : [...old, p.id],
-                    );
-                    setConfirmed(false);
-                  }}
-                />
-                {p.name} · {p.job_title || "Role not recorded"}
-              </label>
-            ))}
-          </div>
-          <div className="hc-toolbar">
+      {(data) => {
+        // Confirmation belongs to the exact roster/campaign that was reviewed.
+        // Paging keeps it; a reconnect that discovers a changed roster cannot
+        // silently approve new people or retain exclusions for departed people.
+        const snapshot = `${data.campaign_revision}:${data.roster_fingerprint}`;
+        const reviewed =
+          selection?.snapshot === snapshot
+            ? selection
+            : { snapshot, excluded: [], confirmed: false };
+        const { excluded, confirmed } = reviewed;
+        return (
+          <>
+            <p>
+              {data.total} active people in this department. Review recipients below; exclusions
+              apply across all pages.
+            </p>
+            <div className="hci-panel">
+              {data.people.map((p) => (
+                <label className="hci-check" key={p.id}>
+                  <input
+                    type="checkbox"
+                    checked={!excluded.includes(p.id)}
+                    disabled={operation.busy}
+                    onChange={(e) => {
+                      setSelection({
+                        snapshot,
+                        confirmed: false,
+                        excluded: e.target.checked
+                          ? excluded.filter((x) => x !== p.id)
+                          : [...excluded, p.id],
+                      });
+                    }}
+                  />
+                  {p.name} · {p.job_title || "Role not recorded"}
+                </label>
+              ))}
+            </div>
+            <div className="hc-toolbar">
+              <button
+                className="hci-button"
+                disabled={page === 1 || operation.busy}
+                onClick={() => setPage(page - 1)}
+              >
+                Previous
+              </button>
+              <span>
+                Page {page} of {Math.max(1, data.total_pages)}
+              </span>
+              <button
+                className="hci-button"
+                disabled={page >= data.total_pages || operation.busy}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+            <label className="hci-check">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                disabled={operation.busy}
+                onChange={(e) => setSelection({ ...reviewed, confirmed: e.target.checked })}
+              />
+              Assign this campaign to {data.total - excluded.length} selected recipients. No other
+              employees receive it.
+            </label>
+            <Notice state={operation.state} />
             <button
-              className="hci-button"
-              disabled={page === 1 || operation.busy}
-              onClick={() => setPage(page - 1)}
+              className="hci-button hc-primary"
+              disabled={!confirmed || operation.busy || data.total <= excluded.length}
+              onClick={() =>
+                void operation.run(
+                  () =>
+                    actions.allocateDepartment(id, {
+                      department_id: department,
+                      expected_revision: data.campaign_revision,
+                      roster_fingerprint: data.roster_fingerprint,
+                      excluded_ids: excluded,
+                    }),
+                  () => {
+                    setSelection(null);
+                  },
+                )
+              }
             >
-              Previous
+              Confirm department assignment
             </button>
-            <span>
-              Page {page} of {Math.max(1, data.total_pages)}
-            </span>
-            <button
-              className="hci-button"
-              disabled={page >= data.total_pages || operation.busy}
-              onClick={() => setPage(page + 1)}
-            >
-              Next
-            </button>
-          </div>
-          <label className="hci-check">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              disabled={operation.busy}
-              onChange={(e) => setConfirmed(e.target.checked)}
-            />
-            Assign this campaign to {data.total - excluded.length} selected recipients. No other
-            employees receive it.
-          </label>
-          <Notice state={operation.state} />
-          <button
-            className="hci-button hc-primary"
-            disabled={!confirmed || operation.busy || data.total <= excluded.length}
-            onClick={() =>
-              void operation.run(
-                () =>
-                  actions.allocateDepartment(id, {
-                    department_id: department,
-                    expected_revision: data.campaign_revision,
-                    roster_fingerprint: data.roster_fingerprint,
-                    excluded_ids: excluded,
-                  }),
-                () => {
-                  setConfirmed(false);
-                  setExcluded([]);
-                },
-              )
-            }
-          >
-            Confirm department assignment
-          </button>
-          <p className="hc-quiet">
-            The server checks the current roster and every employee's eligibility before saving the
-            complete allocation.
-          </p>
-        </>
-      )}
+            <p className="hc-quiet">
+              The server checks the current roster and every employee's eligibility before saving
+              the complete allocation.
+            </p>
+          </>
+        );
+      }}
     </HciAsyncView>
   );
 }

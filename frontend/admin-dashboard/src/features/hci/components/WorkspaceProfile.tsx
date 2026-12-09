@@ -11,7 +11,8 @@ import type { WorkspaceProfile as PhotoProfile } from "../model/workspace";
 import { AccessBoundary, Notice, QueryRefreshNotice } from "./HostParts";
 import { HciAsyncView, HciHeading } from "./parts";
 import { EmployeeDevelopment } from "./EmployeeDevelopment";
-import { PersonInitials, dateLabel } from "./WorkspacePages";
+import { PersonInitials } from "./WorkspacePages";
+import { dateLabel } from "../model/dates";
 import { OwnerDemonstration } from "./OwnerDemonstration";
 
 export function WorkspaceEmployeeProfile({ id }: { id: string }) {
