@@ -1,80 +1,32 @@
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from types import SimpleNamespace
+
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
-from app.models import Employee
-from app.models.hci_foundation import HciDepartment
-from app.models.hci_profile import HciEmployeeProfile
+from app.models import Employee, Team, TeamMember
 from app.schemas.hci_profile import ProfileUpdate
-from app.services.audit import record_audit_log
 from app.services.hci_access import HciContext
-from app.services.hci_foundation import commit, paged, revision_matches
+from app.services.hci_foundation import paged, revision_matches
+from app.schemas.employee_profile import EmployeeProfileUpdate
+from app.services.employee_profiles import (
+    profile_source,
+    profile_data,
+    read_source,
+    save_profile as save_hr_profile,
+)
+from app.services.permissions import require_capability
 from app.services.team_scope import apply_employee_scope
 
 
 def _read_statement(context: HciContext):
-    # Explicit columns exclude HR finances, credentials and tracking evidence.
-    return (
-        select(
-            Employee.id,
-            Employee.name,
-            Employee.employee_code,
-            Employee.job_title,
-            Employee.status,
-            HciEmployeeProfile.department_id,
-            HciDepartment.name.label("department_name"),
-            HciDepartment.is_active.label("department_active"),
-            HciEmployeeProfile.specialization,
-            HciEmployeeProfile.seniority,
-            HciEmployeeProfile.stack,
-            HciEmployeeProfile.revision,
-            HciEmployeeProfile.updated_at,
-        )
-        .outerjoin(
-            HciEmployeeProfile,
-            and_(
-                HciEmployeeProfile.employee_id == Employee.id,
-                HciEmployeeProfile.company_id == Employee.company_id,
-            ),
-        )
-        .outerjoin(
-            HciDepartment,
-            and_(
-                HciDepartment.id == HciEmployeeProfile.department_id,
-                HciDepartment.company_id == Employee.company_id,
-            ),
-        )
-        .where(
-            Employee.company_id == context.admin.company_id,
-            Employee.status == "active",
-        )
-    )
+    return profile_source(context.admin)
 
 
 def _row(row, *, detail: bool = False) -> dict:
-    result = {
-        "id": str(row.id),
-        "name": row.name,
-        "employee_code": row.employee_code,
-        "job_title": row.job_title,
-        "status": row.status,
-        "department_id": str(row.department_id) if row.department_id else None,
-        "department_name": row.department_name,
-        "department_active": row.department_active,
-    }
-    if detail:
-        result.update(
-            {
-                "specialization": row.specialization,
-                "seniority": row.seniority,
-                "stack": row.stack,
-                "revision": row.revision or 0,
-                "updated_at": row.updated_at.isoformat() if row.updated_at else None,
-            }
-        )
-    return result
+    return profile_data(row, detail=detail)
 
 
 def list_profiles(
@@ -87,19 +39,20 @@ def list_profiles(
     page_size: int,
 ):
     context.require("hci.profiles.view")
-    statement = apply_employee_scope(_read_statement(context), db, context.admin, Employee.id)
+    source = _read_statement(context).subquery()
+    statement = apply_employee_scope(select(source), db, context.admin, source.c.id)
     if search:
         statement = statement.where(
             or_(
-                Employee.name.icontains(search, autoescape=True),
-                Employee.employee_code.icontains(search, autoescape=True),
+                source.c.name.icontains(search, autoescape=True),
+                source.c.employee_code.icontains(search, autoescape=True),
             )
         )
     if department_id is not None:
-        statement = statement.where(HciEmployeeProfile.department_id == department_id)
+        statement = statement.where(source.c.department_id == department_id)
     if unassigned:
-        statement = statement.where(HciEmployeeProfile.department_id.is_(None))
-    rows, meta = paged(db, statement.order_by(Employee.name, Employee.id), page, page_size)
+        statement = statement.where(source.c.department_id.is_(None))
+    rows, meta = paged(db, statement.order_by(source.c.name, source.c.id), page, page_size)
     return [_row(row) for row in rows], meta
 
 
@@ -130,40 +83,41 @@ def save_profile(
         context.admin,
         Employee.id,
     )
-    # Lock the existing employee too, serializing creation of the first metadata row.
-    if db.scalar(statement.with_for_update(of=Employee, key_share=True)) is None:
+    require_capability(context.admin, "people.manage")
+    employee = db.scalar(statement.with_for_update(of=Employee, key_share=True))
+    if employee is None:
         raise ApiError(
             "HCI_PROFILE_NOT_FOUND", "Employee profile was not found in your scope.", 404
         )
-    profile = db.scalar(
-        select(HciEmployeeProfile)
-        .where(
-            HciEmployeeProfile.employee_id == employee_id,
-            HciEmployeeProfile.company_id == context.admin.company_id,
-        )
-        .with_for_update()
+    current = read_source(db, context.admin, employee_id)
+    profile = SimpleNamespace(
+        **{
+            **current,
+            "department_id": UUID(current["department_id"]) if current["department_id"] else None,
+        }
     )
-    revision_matches(profile.revision if profile else 0, payload.expected_revision)
-    if payload.department_id is not None:
-        department = db.scalar(
-            select(HciDepartment)
+    revision_matches(profile.revision, payload.expected_revision)
+    primary = payload.department_id
+    if primary is not None:
+        member = db.scalar(
+            select(Team.id)
+            .join(TeamMember, TeamMember.team_id == Team.id)
             .where(
-                HciDepartment.id == payload.department_id,
-                HciDepartment.company_id == context.admin.company_id,
+                Team.id == primary,
+                Team.company_id == context.admin.company_id,
+                Team.status == "active",
+                TeamMember.employee_id == employee_id,
+                TeamMember.status == "active",
             )
-            .with_for_update()
         )
-        if department is None or (
-            not department.is_active and (profile is None or profile.department_id != department.id)
-        ):
+        if member is None:
             raise ApiError(
-                "HCI_INVALID_DEPARTMENT", "Choose an active department in this company.", 422
+                "HCI_INVALID_DEPARTMENT", "Update the employee's HR team membership first.", 422
             )
     # Existing legacy selections may be retained until reviewed, but cannot confer
     # technical exam eligibility. New selections require explicit department policy.
     if payload.specialization and (
-        profile is None
-        or payload.specialization != profile.specialization
+        payload.specialization != profile.specialization
         or payload.department_id != profile.department_id
     ):
         from app.services.hci_configuration import policy_for
@@ -187,8 +141,7 @@ def save_profile(
         if "stack" in payload.model_fields_set
         else (
             profile.stack
-            if profile
-            and profile.department_id == payload.department_id
+            if profile.department_id == payload.department_id
             and profile.specialization == payload.specialization
             else None
         )
@@ -208,8 +161,7 @@ def save_profile(
                 422,
             )
         if (
-            profile is None
-            or stack != profile.stack
+            stack != profile.stack
             or payload.department_id != profile.department_id
             or payload.specialization != profile.specialization
         ):
@@ -233,29 +185,13 @@ def save_profile(
                         "Choose an active reviewed stack from the published assessment catalog.",
                         422,
                     )
-    if profile is None:
-        profile = HciEmployeeProfile(
-            company_id=context.admin.company_id, employee_id=employee_id, revision=0
-        )
-        db.add(profile)
-    profile.department_id, profile.specialization, profile.seniority = (
-        payload.department_id,
-        payload.specialization,
-        payload.seniority,
-    )
-    profile.updated_by_admin_user_id = context.admin.id
-    profile.stack = stack
-    profile.revision += 1
-    record_audit_log(
-        db,
-        context.admin,
-        "hci.profile.updated",
-        "hci_employee_profile",
-        entity_id=employee_id,
-        details={
-            "revision": profile.revision,
-            "changed_fields": ["department_id", "specialization", "seniority", "stack"],
-        },
-    )
-    commit(db)
+    changes = {
+        "expected_revision": payload.expected_revision,
+        "specialization": payload.specialization,
+        "seniority": payload.seniority,
+        "stack": stack,
+    }
+    if primary != profile.department_id:
+        changes["primary_team_id"] = primary
+    save_hr_profile(db, context.admin, employee_id, EmployeeProfileUpdate(**changes))
     return read_profile(db, context, employee_id)

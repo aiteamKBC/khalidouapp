@@ -14,13 +14,13 @@ export interface DepartmentsProps {
   form?: { title: string; content: ReactNode };
 }
 
-/** Departments are entered by hand. Nothing here maps teams to departments. */
+/** Read-only projection of the existing HR team hierarchy. */
 export function Departments({ result, paging, createAction, rowActions, form }: DepartmentsProps) {
   return (
     <>
       <HciPageHeader
         title="Departments"
-        lead="Departments used in HCI. Each one is added by hand."
+        lead="Existing teams from HR Manager. Names and membership are maintained in HR."
         action={createAction}
       />
       {form ? (

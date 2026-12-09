@@ -1,3 +1,5 @@
+from test_hci_foundation import create_hr_team, add_hr_member
+
 """Black-box contracts, synthetic source rules and independently worked scores."""
 
 from datetime import UTC, datetime, timedelta
@@ -500,7 +502,8 @@ def test_anonymous_and_wellbeing_collection_are_not_implied_by_admin_authority(h
 
 def test_department_policy_controls_specializations_without_guessing_from_job_title(hci_api):
     h = hci_api
-    dept = data(h.request("POST", "/departments", json={"name": "Academic Quality"}), 201)
+    dept = create_hr_team(h, "Academic Quality", "owner")
+    add_hr_member(h, dept["id"], h.employees["visible"].id)
     body = {
         "department_id": dept["id"],
         "specialization": "backend",

@@ -14,6 +14,11 @@ class HciDepartment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    # Optional immutable reference to the HR source. Linked names are read from
+    # Team, never maintained as a second editable organisation hierarchy.
+    source_team_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), nullable=True, unique=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(120))
     normalized_name: Mapped[str] = mapped_column(String(240))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

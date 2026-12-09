@@ -1,15 +1,9 @@
-from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StringConstraints
+from pydantic import Field
 
 from app.schemas.hci_foundation import HciInput
-
-
-Specialization = Annotated[
-    str, StringConstraints(min_length=1, max_length=40, pattern=r"^[a-z][a-z0-9_-]*$")
-]
-Seniority = Literal["junior", "mid", "senior", "lead"]
+from app.schemas.employee_profile import Specialization, Seniority
 
 
 class ProfileUpdate(HciInput):

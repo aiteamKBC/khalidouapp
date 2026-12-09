@@ -10,7 +10,7 @@ from app.models.hci_delivery import HciDepartmentPolicy, HciScoringDefinition
 from app.models.hci_content import HciAssessorMaterial
 from app.core.hci_encryption import decrypt_assessor
 from app.core.hci_content_identity import content_fingerprint
-from app.models.hci_foundation import HciDepartment
+from app.services.hci_foundation import department_reference, read_department
 from app.schemas.hci_delivery import DepartmentPolicyInput, ScoringInput
 from app.services.hci_access import HciContext
 from app.services.hci_content import version_or_404
@@ -30,19 +30,13 @@ def policy_for(db: Session, company_id: UUID, department_id: UUID | None):
 
 def department_policy(db: Session, context: HciContext, department_id: UUID):
     context.require("hci.departments.view")
-    department = db.scalar(
-        select(HciDepartment).where(
-            HciDepartment.id == department_id, HciDepartment.company_id == context.admin.company_id
-        )
-    )
-    if department is None:
-        raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Department was not found.", 404)
+    department = read_department(db, context, department_id)
     policy = policy_for(db, context.admin.company_id, department_id)
     return {
         "department_id": str(department_id),
-        "technical_enabled": bool(department.is_active and policy and policy.technical_enabled),
-        "specializations": policy.specializations if department.is_active and policy else [],
-        "stacks": policy.stacks if department.is_active and policy else {},
+        "technical_enabled": bool(department["is_active"] and policy and policy.technical_enabled),
+        "specializations": policy.specializations if department["is_active"] and policy else [],
+        "stacks": policy.stacks if department["is_active"] and policy else {},
         "revision": policy.revision if policy else 0,
         "approval_reference": policy.approval_reference if policy else "",
     }
@@ -52,15 +46,7 @@ def save_department_policy(
     db: Session, context: HciContext, department_id: UUID, payload: DepartmentPolicyInput
 ):
     context.require("hci.departments.manage", company_write=True)
-    department = db.scalar(
-        select(HciDepartment)
-        .where(
-            HciDepartment.id == department_id, HciDepartment.company_id == context.admin.company_id
-        )
-        .with_for_update()
-    )
-    if department is None or not department.is_active:
-        raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Choose an active department.", 404)
+    department_reference(db, context.admin.company_id, department_id)
     policy = policy_for(db, context.admin.company_id, department_id)
     revision_matches(policy.revision if policy else 0, payload.expected_revision)
     from app.services.hci_governance import validate_policy_catalog

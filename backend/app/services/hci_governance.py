@@ -11,7 +11,8 @@ from app.core.exceptions import ApiError
 from app.domain.hci.catalog import default_catalog
 from app.domain.hci.blueprint import choose_form
 from app.domain.hci.content import technical_item_eligible
-from app.models.hci_foundation import HciDepartment
+from app.models import Team
+from app.services.team_scope import accessible_team_ids_statement
 from app.models.hci_governance import HciCatalogVersion, HciValidationEvidence
 from app.schemas.hci_governance import (
     CatalogDraft,
@@ -225,8 +226,10 @@ def coverage(
 ):
     context.require("hci.content.view")
     if department_id and not db.scalar(
-        select(HciDepartment.id).where(
-            HciDepartment.company_id == context.admin.company_id, HciDepartment.id == department_id
+        select(Team.id).where(
+            Team.company_id == context.admin.company_id,
+            Team.id == department_id,
+            Team.id.in_(accessible_team_ids_statement(context.admin)),
         )
     ):
         raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Choose a department in this company.", 404)

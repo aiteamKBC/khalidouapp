@@ -10,6 +10,8 @@ from app.core.hci_private import seal, unseal
 from app.domain.hci.analytics import MIN_COHORT, aggregate_groups, differencing_safe, valid_entry
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.models.hci_foundation import HciDepartment
+from app.models import Team
+from sqlalchemy import func
 from app.models.hci_governance import HciReportRelease
 from app.services.audit import record_audit_log
 from app.services.hci_access import HciContext
@@ -148,7 +150,13 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
         member_results.setdefault(group, []).append((str(row.employee_id), result))
     names = dict(
         db.execute(
-            select(HciDepartment.id, HciDepartment.name).where(
+            select(HciDepartment.id, func.coalesce(Team.name, HciDepartment.name))
+            .outerjoin(
+                Team,
+                (Team.id == HciDepartment.source_team_id)
+                & (Team.company_id == HciDepartment.company_id),
+            )
+            .where(
                 HciDepartment.company_id == context.admin.company_id,
                 HciDepartment.id.in_(
                     [row.department_snapshot_id for row in rows if row.department_snapshot_id]

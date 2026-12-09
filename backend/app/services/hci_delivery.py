@@ -17,7 +17,9 @@ from app.domain.hci.scoring import validate_rules
 from app.domain.hci.privacy import TRACKED_CONFIDENTIAL_NOTICE
 from app.models import Employee
 from app.models.hci_delivery import HciAssignment, HciCampaign, HciDepartmentPolicy
-from app.models.hci_profile import HciEmployeeProfile
+from app.services.employee_profiles import profile_source
+from app.services.hci_foundation import department_reference
+from app.models import Team
 from app.models.hci_foundation import HciDepartment
 from app.schemas.hci_delivery import AssignInput, CampaignInput
 from app.services.hci_access import HciContext
@@ -366,29 +368,43 @@ def allocate(
     ):
         raise ApiError("HCI_AUDIENCE_LIMIT", "A campaign supports at most 1000 employees.", 422)
     profiles = {
-        p.employee_id: p
-        for p in db.scalars(
-            select(HciEmployeeProfile).where(
-                HciEmployeeProfile.company_id == context.admin.company_id,
-                HciEmployeeProfile.employee_id.in_(payload.employee_ids),
-            )
+        p.id: p
+        for p in db.execute(
+            profile_source(context.admin).where(Employee.id.in_(payload.employee_ids))
         )
     }
+    # HR-team metadata writers and allocation take the same ordered team lock.
+    # Do not lock reference rows first: policy updates lock their HR team first.
+    team_ids = sorted({p.department_id for p in profiles.values() if p.department_id}, key=str)
+    if team_ids:
+        list(
+            db.scalars(
+                select(Team.id)
+                .where(
+                    Team.id.in_(team_ids),
+                    Team.company_id == context.admin.company_id,
+                    Team.status == "active",
+                )
+                .order_by(Team.id)
+                .with_for_update(key_share=True)
+            )
+        )
     policies = {
         p.department_id: p
         for p in db.scalars(
             select(HciDepartmentPolicy)
             .join(HciDepartment, HciDepartment.id == HciDepartmentPolicy.department_id)
+            .join(Team, Team.id == HciDepartment.source_team_id)
             .where(
                 HciDepartmentPolicy.company_id == context.admin.company_id,
                 HciDepartment.company_id == context.admin.company_id,
-                HciDepartment.is_active.is_(True),
+                Team.status == "active",
+                Team.company_id == context.admin.company_id,
                 HciDepartmentPolicy.department_id.in_(
                     [p.department_id for p in profiles.values() if p.department_id]
                 ),
             )
             .order_by(HciDepartment.id)
-            .with_for_update(of=HciDepartment)
         )
     }
     created = 0
@@ -590,6 +606,15 @@ def allocate(
                 "Objective retests need an alternate reviewed question form and a documented purpose.",
                 409,
             )
+    for team_id in sorted(
+        {
+            profiles[e.id].department_id
+            for e, *_ in prepared
+            if e.id in profiles and profiles[e.id].department_id
+        },
+        key=str,
+    ):
+        department_reference(db, context.admin.company_id, team_id)
     for employee, identity, packet, fingerprint, question_hash in prepared:
         db.add(
             HciAssignment(

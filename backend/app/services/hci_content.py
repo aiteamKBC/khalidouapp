@@ -14,7 +14,7 @@ from app.models.hci_content import (
     HciContentVersion,
     HciInstrument,
 )
-from app.models.hci_foundation import HciDepartment
+from app.models import Team
 from app.schemas.hci_content import (
     AssessorDefinition,
     InstrumentCreate,
@@ -296,9 +296,9 @@ def read_editor(db: Session, context: HciContext, version_id: UUID) -> dict:
     departments = (
         list(
             db.execute(
-                select(HciDepartment.id, HciDepartment.name).where(
-                    HciDepartment.company_id == context.admin.company_id,
-                    HciDepartment.id.in_(references),
+                select(Team.id, Team.name).where(
+                    Team.company_id == context.admin.company_id,
+                    Team.id.in_(references),
                 )
             ).all()
         )
@@ -317,9 +317,9 @@ def _validate_department_references(db, context, payload):
     if references:
         found = set(
             db.scalars(
-                select(HciDepartment.id).where(
-                    HciDepartment.company_id == context.admin.company_id,
-                    HciDepartment.id.in_(references),
+                select(Team.id).where(
+                    Team.company_id == context.admin.company_id,
+                    Team.id.in_(references),
                 )
             )
         )
