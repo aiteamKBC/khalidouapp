@@ -45,11 +45,14 @@ test("mobile HCI navigation is a keyboard disclosure and focuses the destination
   await watch.assertClean();
 });
 
-test("department popup preserves profile geometry and Escape focus while reset keeps server values", async ({
+test("HR membership popup preserves profile geometry and Escape focus while reset keeps server values", async ({
   page,
 }) => {
   await signInAs(page, "super");
-  await page.goto(`/hci/employees/${seed().employees.other.id}`);
+  await page.goto(`/employees/${seed().employees.other.id}`);
+  await page
+    .getByRole("tab", { name: "Professional profile", exact: true })
+    .click();
   const seniority = page.getByLabel("Seniority", { exact: true });
   await expect(seniority).toBeVisible();
   const original = await seniority.inputValue();
@@ -59,16 +62,16 @@ test("department popup preserves profile geometry and Escape focus while reset k
       return { y: rect.top + scrollY, height: rect.height };
     });
   const before = await position();
-  const trigger = page.getByRole("button", { name: /^Department / });
+  const trigger = page.getByLabel("Primary HR team", { exact: true });
   await trigger.focus();
   await trigger.press("Enter");
   const popup = page.getByRole("dialog", {
-    name: "Choose a department",
+    name: "Choose a primary HR team",
     exact: true,
   });
   await expect(popup).toBeVisible();
   await expect(
-    page.getByLabel("Search departments", { exact: true }),
+    page.getByLabel("Search memberships", { exact: true }),
   ).toBeFocused();
   const after = await position();
   expect(Math.abs(after.y - before.y)).toBeLessThan(1);
@@ -90,9 +93,9 @@ test("department popup preserves profile geometry and Escape focus while reset k
   const writes: string[] = [];
   page.on("request", (request) => {
     if (
-      request.method() === "PUT" &&
+      request.method() === "PATCH" &&
       new URL(request.url()).pathname.endsWith(
-        `/hci/employees/${seed().employees.other.id}`,
+        `/employees/${seed().employees.other.id}/professional-profile`,
       )
     )
       writes.push(request.url());

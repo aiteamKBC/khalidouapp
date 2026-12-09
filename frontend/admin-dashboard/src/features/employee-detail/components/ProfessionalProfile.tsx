@@ -4,6 +4,7 @@ import { Button } from "@/components/admin/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useProfessionalProfile, useProfessionalTeams } from "../queries/professional-profile";
 import type { ProfessionalProfile as Profile } from "../model/professional-profile";
 
@@ -76,9 +77,12 @@ function ProfileForm({
   const lastSource = useRef(original);
   useEffect(() => {
     if (
-      lastSource.current === original || dirty || state.mutation.isPending ||
+      lastSource.current === original ||
+      dirty ||
+      state.mutation.isPending ||
       original.revision < base.revision
-    ) return;
+    )
+      return;
     lastSource.current = original;
     setBase(original);
     setTeam({ id: original.department_id ?? "", name: original.department_name ?? "" });
@@ -137,105 +141,117 @@ function ProfileForm({
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="professional-team">Primary HR team</Label>
-              <Button
-                id="professional-team"
-                className="h-auto min-h-11 max-w-full whitespace-normal text-left"
-                aria-expanded={open}
-                aria-controls="professional-team-choices"
-                type="button"
-                variant="outline"
-                disabled={locked || !base.can_choose_primary_team}
-                onClick={() => setOpen(!open)}
-              >
-                {team.name || "Choose an existing membership"}
-              </Button>
-              {open && (
-                <div
-                  className="space-y-2 rounded-md border p-3"
-                  id="professional-team-choices"
-                  role="group"
-                  aria-label="Existing team memberships"
-                >
-                  <Label htmlFor="professional-team-search">Search memberships</Label>
-                  <Input
-                    id="professional-team-search"
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setPage(1);
-                    }}
-                  />
-                  {teams.isPending ? (
-                    <p role="status">Loading memberships…</p>
-                  ) : teams.isError ? (
-                    <div role="alert">
-                      <p>
-                        {teams.error instanceof Error
-                          ? teams.error.message
-                          : "Memberships unavailable."}
-                      </p>
-                      <Button type="button" onClick={() => void teams.refetch()}>
-                        Retry memberships
-                      </Button>
-                    </div>
-                  ) : (
-                    <>
-                      {teams.data?.data.map((row) => (
-                        <Button
-                          className="mr-2 h-auto min-h-11 max-w-full whitespace-normal text-left"
-                          type="button"
-                          variant="outline"
-                          key={row.id}
-                          onClick={() => {
-                            setTeam(row);
-                            setOpen(false);
-                          }}
-                        >
-                          {row.name}
-                        </Button>
-                      ))}
-                      {teams.data?.data.length === 0 && (
-                        <p>
-                          No matching active memberships. Add the employee to a team in HR Teams
-                          first.
-                        </p>
-                      )}
-                      <div className="flex gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={page === 1}
-                          onClick={() => setPage(page - 1)}
-                        >
-                          Previous memberships
-                        </Button>
-                        <span>Page {page}</span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={page >= Number(teams.data?.meta.total_pages ?? 0)}
-                          onClick={() => setPage(page + 1)}
-                        >
-                          Next memberships
-                        </Button>
-                      </div>
-                    </>
-                  )}
+              <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
                   <Button
+                    id="professional-team"
+                    className="h-auto min-h-11 max-w-full whitespace-normal text-left"
+                    aria-expanded={open}
+                    aria-controls="professional-team-choices"
                     type="button"
                     variant="outline"
-                    onClick={() => {
-                      setTeam({ id: "", name: "" });
-                      setOpen(false);
+                    disabled={locked || !base.can_choose_primary_team}
+                  >
+                    {team.name || "Choose an existing membership"}
+                  </Button>
+                </PopoverTrigger>
+                {open && (
+                  <PopoverContent
+                    className="w-[min(24rem,calc(100vw-2rem))] max-h-[min(30rem,calc(100dvh-2rem))] space-y-2 overflow-y-auto p-3"
+                    align="start"
+                    collisionPadding={16}
+                    id="professional-team-choices"
+                    role="dialog"
+                    aria-label="Choose a primary HR team"
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && event.target instanceof HTMLInputElement)
+                        event.preventDefault();
                     }}
                   >
-                    Use automatic primary team
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                    Close memberships
-                  </Button>
-                </div>
-              )}
+                    <Label htmlFor="professional-team-search">Search memberships</Label>
+                    <Input
+                      id="professional-team-search"
+                      autoFocus
+                      maxLength={120}
+                      disabled={locked}
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setPage(1);
+                      }}
+                    />
+                    {teams.isPending ? (
+                      <p role="status">Loading memberships…</p>
+                    ) : teams.isError ? (
+                      <div role="alert">
+                        <p>
+                          {teams.error instanceof Error
+                            ? teams.error.message
+                            : "Memberships unavailable."}
+                        </p>
+                        <Button type="button" onClick={() => void teams.refetch()}>
+                          Retry memberships
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        {teams.data?.data.map((row) => (
+                          <Button
+                            className="mr-2 h-auto min-h-11 max-w-full whitespace-normal text-left"
+                            type="button"
+                            variant="outline"
+                            key={row.id}
+                            onClick={() => {
+                              setTeam(row);
+                              setOpen(false);
+                            }}
+                          >
+                            {row.name}
+                          </Button>
+                        ))}
+                        {teams.data?.data.length === 0 && (
+                          <p>
+                            No matching active memberships. Add the employee to a team in HR Teams
+                            first.
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={page === 1}
+                            onClick={() => setPage(page - 1)}
+                          >
+                            Previous memberships
+                          </Button>
+                          <span>Page {page}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={page >= Number(teams.data?.meta.total_pages ?? 0)}
+                            onClick={() => setPage(page + 1)}
+                          >
+                            Next memberships
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setTeam({ id: "", name: "" });
+                        setOpen(false);
+                      }}
+                    >
+                      Use automatic primary team
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                      Close memberships
+                    </Button>
+                  </PopoverContent>
+                )}
+              </Popover>
             </div>
             <div className="space-y-2">
               <Label htmlFor="professional-seniority">Seniority</Label>
@@ -313,6 +329,7 @@ function ProfileForm({
               </Button>
             </div>
           )}
+          {dirty && <p role="status">You have unsaved changes.</p>}
           {!dirty && saved && <p role="status">Professional profile saved.</p>}
         </form>
         <Link
