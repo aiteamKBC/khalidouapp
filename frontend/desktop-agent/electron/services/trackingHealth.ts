@@ -1,3 +1,4 @@
+import type { StorageHealth } from "./storageBudget.js";
 // Read-only presentation and notification policy. This never starts, stops,
 // credits, or uploads tracking data.
 export const TRACKING_INTERRUPTION_GRACE_MS = 30_000;
@@ -16,6 +17,7 @@ export type TrackingSyncSnapshot = {
 };
 
 export type TrackingHealth = {
+  storage?: StorageHealth;
   tracking: {
     state: "recording" | "starting" | "paused" | "away" | "interrupted";
     tone: HealthTone;
@@ -37,6 +39,7 @@ export type TrackingHealth = {
 };
 
 export type TrackingHealthInput = {
+  storage?: StorageHealth;
   identityKey: string;
   enrolled: boolean;
   trackingExpected: boolean;
@@ -87,6 +90,8 @@ export class TrackingHealthMonitor {
       tracking = { state: "paused", tone: "muted", label: "Recording paused", detail: "Resume the timer when you are ready to work." };
     } else if (away || !input.trackingExpected) {
       tracking = { state: "away", tone: "muted", label: away ? "Away from work" : "Waiting for activity", detail: "Idle, lock, sleep and break rules still apply to your time." };
+    } else if (expected && !input.sync.databaseReady) {
+      tracking = { state: "interrupted", tone: "error", label: "Work saving needs attention", detail: "Local work records could not be saved reliably. Free disk space or check disk access; pending records are retained for retry." };
     } else if (interruptionConfirmed) {
       tracking = { state: "interrupted", tone: "error", label: "Recording needs attention", detail: "The timer is not recording work as expected. Check Khaliduo before continuing." };
     } else if (interrupted || !input.enrolled) {
@@ -126,7 +131,7 @@ export class TrackingHealthMonitor {
     }
 
     const alerts: TrackingHealth["alerts"] = [];
-    if (input.enrolled && tracking.state === "interrupted") {
+    if (input.enrolled && tracking.state === "interrupted" && input.sync.databaseReady) {
       alerts.push({ key: "tracking_interrupted", title: "Work recording needs attention", body: tracking.detail });
     }
     if (input.enrolled && sync.state === "unavailable") {
@@ -135,12 +140,15 @@ export class TrackingHealthMonitor {
     if (input.enrolled && sync.state === "delayed") {
       alerts.push({ key: "sync_delayed", title: "Khaliduo sync is delayed", body: sync.detail });
     }
+    if (input.enrolled && input.storage && input.storage.state !== "ok") {
+      alerts.push({ key: `storage_${input.storage.state}`, title: input.storage.label, body: input.storage.detail });
+    }
     const activeKeys = new Set(alerts.map((alert) => alert.key));
     for (const key of this.notified) {
       if (!activeKeys.has(key)) this.notified.delete(key);
     }
     return {
-      tracking, sync, alerts,
+      tracking, sync, alerts, storage: input.storage,
       pendingEvents: input.sync.pendingEvents,
       pendingScreenshots: input.sync.pendingScreenshots,
       pendingSessions: input.sync.pendingSessions,

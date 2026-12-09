@@ -1,3 +1,4 @@
+import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import SelectMenu from "../tracker-ui/SelectMenu";
 import MotionPage from "@/components/motion/MotionPage";
 import AnimatedText from "@/components/motion/AnimatedText";
@@ -413,7 +414,7 @@ export default function EmployeeWorkspace({
             panels={{
               screenshots: (
                 <Suspense fallback={<SectionLoading />}>
-                  <ScreenshotsPanel token={token} />
+                  <ScreenshotsPanel key={jwtSubjectScopeKey(token)} token={token} summary={summaryQuery.data} />
                 </Suspense>
               ),
               deductions: (
@@ -974,7 +975,7 @@ export default function EmployeeWorkspace({
                   aria-labelledby="tab-screenshots"
                   className="k-enter mt-3"
                 >
-                  <ScreenshotsPanel token={token} />
+                  <ScreenshotsPanel key={jwtSubjectScopeKey(token)} token={token} summary={summaryQuery.data} />
                 </div>
               ) : null}
             </Suspense>

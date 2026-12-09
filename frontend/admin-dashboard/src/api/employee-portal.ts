@@ -1,5 +1,5 @@
 import type { BreakAnchor } from "@/lib/break-rules";
-import { apiFetch, withQuery } from "./client";
+import { apiFetch, apiFetchWithMeta, withQuery } from "./client";
 import { mapWorkdayTimeline, type BackendWorkdayTimeline } from "./workday";
 import { normalizeAiAcronym } from "@/lib/text";
 import type { WorkdayTimeline } from "@/types";
@@ -441,4 +441,25 @@ export async function employeeScreenshots(
     thumbnailUrl: row.thumbnail_url,
     fullUrl: row.temporary_url,
   }));
+}
+
+
+export async function employeeScreenshotPage(
+  token: string,
+  filters: { day?: string; month?: string; page: number },
+  signal?: AbortSignal,
+) {
+  const { data, meta } = await apiFetchWithMeta<Array<{
+    id: string; captured_at: string; tracked_seconds: number;
+    thumbnail_url: string; temporary_url: string;
+  }>>(withQuery("/employee-portal/screenshots", { ...filters, page_size: 24 }), { signal }, token);
+  return {
+    items: data.map((row): PortalScreenshot => ({
+      id: row.id, captured_at: row.captured_at, tracked_seconds: row.tracked_seconds,
+      thumbnailUrl: row.thumbnail_url, fullUrl: row.temporary_url,
+    })),
+    total: Number(meta.total ?? data.length),
+    pages: Number(meta.total_pages ?? 1),
+    timezone: String(meta.timezone ?? "UTC"),
+  };
 }

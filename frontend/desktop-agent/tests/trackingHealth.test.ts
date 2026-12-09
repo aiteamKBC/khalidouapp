@@ -43,6 +43,25 @@ function input(overrides: Partial<TrackingHealthInput> = {}): TrackingHealthInpu
   };
 }
 
+test("failed persistence never presents current work as safely recording", () => {
+  const value = input();
+  value.sync.databaseReady = false;
+  const health = new TrackingHealthMonitor().sample(value, NOW, 0);
+  assert.equal(health.tracking.state, "interrupted");
+  assert.equal(health.sync.state, "unavailable");
+});
+
+test("image storage pressure warns without changing running work or sync evidence", () => {
+  const value = input({ storage: {
+    state: "paused", label: "Screenshots paused", detail: "Free disk space",
+    freeBytes: 100, outboxBytes: 500,
+  } });
+  const health = new TrackingHealthMonitor().sample(value, NOW, 0);
+  assert.equal(health.tracking.state, "recording");
+  assert.equal(health.sync.state, "synced");
+  assert.equal(health.alerts[0].key, "storage_paused");
+});
+
 test("online connectivity does not label a nonempty outbox as synced", () => {
   const value = input();
   value.sync.pendingEvents = 3;

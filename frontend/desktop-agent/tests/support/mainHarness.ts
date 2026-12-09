@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import ts from "typescript";
 import initSqlJs from "sql.js";
+import { screenshotStorageHealth } from "../../electron/services/storageBudget.ts";
 
 const require = createRequire(import.meta.url);
 const desktop = path.resolve(
@@ -79,6 +80,10 @@ export function context(overrides: Record<string, unknown> = {}) {
     trackingElapsedMs: () => clock,
     trackingNowDate: () => new Clock(),
     trackingClockSynchronized: () => true,
+    screenshotStorageHealth,
+    screenshotBatchBytes: 0,
+    storageSnapshot: { freeBytes: 2 * 1024 ** 3, outboxBytes: 0, databaseBytes: 0, checked: true },
+    refreshStorageBudget: async () => {},
     runtimeStatus: {
       enrolled: true,
       deviceId: "device",
@@ -225,6 +230,7 @@ export function context(overrides: Record<string, unknown> = {}) {
     setTimer: c.setTimeout,
     clearTimer: c.clearTimeout,
   });
+  functions(c, "currentStorageHealth");
   if (!overrides.stageCapturedScreenshot) {
     c.stageCapturedScreenshot = (directory: string, metadata: Record<string, unknown>, _image: Buffer, owner: unknown) => {
       const filePath = path.join(directory, `${metadata.screenshotId}.jpg`);
