@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from test_hci_foundation import data, hci_api  # noqa: F401
+from test_hci_foundation import data, hci_api, create_hr_team, add_hr_member  # noqa: F401
 from test_hci_content import draft_body, instrument
 from app.models import AuditLog
 from test_hci_delivery import approved_synthetic_collection, source, campaign  # noqa: F401
@@ -520,12 +520,8 @@ def test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision(hc
     assert h.engine.dialect.name == "postgresql"
     gate = Barrier(2)
     employee_id = h.employees["visible"].id
-    department = data(
-        h.request(
-            "POST", "/departments", json={"name": "Approved concurrency fixture"}
-        ),
-        201,
-    )
+    department = create_hr_team(h, "Approved concurrency fixture")
+    add_hr_member(h, department["id"], employee_id)
     data(
         h.request(
             "PUT",
@@ -566,7 +562,7 @@ def test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision(hc
         writes = db.scalars(
             select(AuditLog).where(
                 AuditLog.company_id == h.company_id,
-                AuditLog.action == "hci.profile.updated",
+                AuditLog.action == "employee.professional_profile.updated",
             )
         ).all()
         assert len(writes) == 1
@@ -608,22 +604,17 @@ def test_postgres_department_archive_and_new_assignment_have_serializable_outcom
 ):
     h = hci_api
     assert h.engine.dialect.name == "postgresql"
-    department = data(
-        h.request("POST", "/departments", json={"name": "Concurrent department"}), 201
-    )
+    department = create_hr_team(h, "Concurrent department")
+    add_hr_member(h, department["id"], h.employees["visible"].id)
     gate = Barrier(2)
     employee_id = h.employees["visible"].id
 
     def archive():
         gate.wait(timeout=10)
-        return h.request(
-            "PATCH",
-            f"/departments/{department['id']}",
-            json={
-                "expected_revision": 1,
-                "name": department["name"],
-                "is_active": False,
-            },
+        return h.client.patch(
+            f"/api/v1/teams/{department['id']}",
+            headers=h.headers["owner"],
+            json={"status": "archived"},
         ).status_code
 
     def assign():
@@ -645,7 +636,16 @@ def test_postgres_department_archive_and_new_assignment_have_serializable_outcom
         status = assigned.result(timeout=20)
     assert status in {200, 422}
     final = data(h.request("GET", f"/employees/{employee_id}"))
-    assert final["department_id"] == (department["id"] if status == 200 else None)
+    # Once HR archives that team, it never remains an active HCI department.
+    # The other real active membership resolves automatically in either ordering.
+    assert final["department_name"] == "Fixture team"
+    assert final["revision"] == (1 if status == 200 else 0)
+    from app.models import Employee
+
+    with h.factory() as db:
+        assert db.get(Employee, employee_id).primary_team_id == (
+            UUID(department["id"]) if status == 200 else None
+        )
     assert (
         data(h.request("GET", f"/departments/{department['id']}"))["is_active"] is False
     )
