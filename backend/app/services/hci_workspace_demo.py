@@ -23,7 +23,7 @@ def authorize(db, context, employee_id, *, lock=False):
     context.require("hci.results.restricted")
     context.require("hci.wellbeing.view")
     actor = db.scalar(
-        select(AdminUser).where(AdminUser.id == context.admin.id).with_for_update()
+        select(AdminUser).where(AdminUser.id == context.admin.id).with_for_update(key_share=True)
         if lock
         else select(AdminUser).where(AdminUser.id == context.admin.id)
     )

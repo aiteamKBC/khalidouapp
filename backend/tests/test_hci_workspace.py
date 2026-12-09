@@ -395,3 +395,55 @@ def test_postgres_parallel_hci_key_changes_keep_both_encrypted_definitions_consi
             next(row["answer"] for row in package["answer_keys"] if row["item_id"] == "TEC01")
             == structured
         )
+
+
+def test_postgres_photo_and_owner_demo_do_not_deadlock_employee_audit_foreign_keys(
+    hci_api, owner_link, monkeypatch
+):
+    h = hci_api
+    if h.engine.dialect.name != "postgresql":
+        pytest.skip(
+            "Requires PostgreSQL FK/row-lock compatibility; exercised by postgres-contract stage."
+        )
+    from app.services import hci_workspace_profiles as photos, hci_workspace_demo as demo
+
+    objective_draft(h)
+    before = data(h.request("GET", f"/workspace/employees/{owner_link}"))
+    original_audit = photos.record_audit_log
+    original_authorize = demo.authorize
+    barrier = Barrier(2)
+
+    def paused_audit(*args, **kwargs):
+        # The image writer now holds its employee lock.
+        barrier.wait(timeout=10)
+        return original_audit(*args, **kwargs)
+
+    def paused_authorize(*args, **kwargs):
+        result = original_authorize(*args, **kwargs)
+        if kwargs.get("lock"):
+            # The scenario writer now holds its admin lock. Each upcoming
+            # INSERT checks a foreign key to the other's locked row.
+            barrier.wait(timeout=10)
+        return result
+
+    monkeypatch.setattr(photos, "record_audit_log", paused_audit)
+    monkeypatch.setattr(demo, "authorize", paused_authorize)
+    raw = BytesIO()
+    Image.new("RGB", (32, 32), "purple").save(raw, "PNG")
+    body = {
+        "photo_url": "data:image/png;base64," + base64.b64encode(raw.getvalue()).decode(),
+        "expected_revision": before["photo_revision"],
+    }
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        photo_future = pool.submit(
+            h.request, "PUT", f"/workspace/employees/{owner_link}/photo", json=body
+        )
+        demo_future = pool.submit(
+            h.request, "POST", f"/workspace/employees/{owner_link}/demonstration"
+        )
+        photo = data(photo_future.result(timeout=30))
+        scenario = data(demo_future.result(timeout=30))
+    assert photo["photo_url"].startswith("data:image/jpeg;base64,")
+    assert scenario["synthetic"] is True
+    with h.factory() as db:
+        assert db.scalar(select(func.count()).select_from(HciAssignment)) == 0

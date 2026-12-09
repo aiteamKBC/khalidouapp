@@ -31,7 +31,11 @@ def employee_record(db, context, employee_id, *, lock=False):
         context.admin,
         Employee.id,
     )
-    employee = db.scalar(statement.with_for_update(of=Employee) if lock else statement)
+    # No identity/key field changes. NO KEY UPDATE still serializes photo CAS,
+    # while allowing employee FK checks from tracking and demonstration inserts.
+    employee = db.scalar(
+        statement.with_for_update(of=Employee, key_share=True) if lock else statement
+    )
     if employee is None:
         raise ApiError(
             "HCI_PROFILE_NOT_FOUND", "Employee profile was not found in your scope.", 404
