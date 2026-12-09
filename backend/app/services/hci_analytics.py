@@ -8,14 +8,13 @@ from sqlalchemy.orm import Session, undefer
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.domain.hci.analytics import MIN_COHORT, aggregate, differencing_safe, valid_entry
-from app.models import Company
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.models.hci_foundation import HciDepartment
 from app.models.hci_governance import HciReportRelease
 from app.services.audit import record_audit_log
 from app.services.hci_access import HciContext
 from app.services.hci_delivery import campaign_or_404, now, utc
-from app.services.hci_foundation import commit, paged
+from app.services.hci_foundation import commit, paged, lock_company_metadata
 
 
 def _scope(context, statement):
@@ -71,7 +70,7 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
     context.require("hci.analytics.view", company_write=True)
     context.require("hci.campaigns.manage", company_write=True)
     # All releases use the same lock: compare cohorts and insert atomically.
-    db.scalar(select(Company).where(Company.id == context.admin.company_id).with_for_update())
+    lock_company_metadata(db, context.admin.company_id)
     campaign = campaign_or_404(db, context, campaign_id, lock=True)
     if campaign.classification == "restricted":
         context.require("hci.results.restricted")

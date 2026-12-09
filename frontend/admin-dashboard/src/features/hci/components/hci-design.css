@@ -343,3 +343,8 @@
 .hci :is(audio, input[type="file"]) {
   max-width: 100%;
 }
+.hci-settings-fields {
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+}

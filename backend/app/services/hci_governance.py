@@ -11,7 +11,6 @@ from app.core.exceptions import ApiError
 from app.domain.hci.catalog import default_catalog
 from app.domain.hci.blueprint import choose_form
 from app.domain.hci.content import technical_item_eligible
-from app.models import Company
 from app.models.hci_foundation import HciDepartment
 from app.models.hci_governance import HciCatalogVersion, HciValidationEvidence
 from app.schemas.hci_governance import (
@@ -24,7 +23,7 @@ from app.schemas.hci_governance import (
 from app.services.audit import record_audit_log
 from app.services.hci_access import HciContext
 from app.services.hci_content import version_or_404
-from app.services.hci_foundation import commit, paged, revision_matches
+from app.services.hci_foundation import commit, paged, revision_matches, lock_company_metadata
 
 
 def _audit(db, context, action, row):
@@ -165,7 +164,7 @@ def create_catalog(db, context, payload: CatalogDraft):
     context.require("hci.settings.manage", company_write=True)
     # One stable pre-existing company lock protects the version sequence and
     # concurrent first publication without inventing a singleton row on reads.
-    db.scalar(select(Company).where(Company.id == context.admin.company_id).with_for_update())
+    lock_company_metadata(db, context.admin.company_id)
     sequence = (
         db.scalar(
             select(func.max(HciCatalogVersion.sequence)).where(
@@ -205,7 +204,7 @@ def update_catalog(db, context, identity, payload: CatalogUpdate):
 
 def publish_catalog(db, context, identity, payload: CatalogPublish):
     context.require("hci.settings.manage", company_write=True)
-    db.scalar(select(Company).where(Company.id == context.admin.company_id).with_for_update())
+    lock_company_metadata(db, context.admin.company_id)
     row = catalog_or_404(db, context, identity, lock=True)
     revision_matches(row.revision, payload.expected_revision)
     if row.status != "draft":

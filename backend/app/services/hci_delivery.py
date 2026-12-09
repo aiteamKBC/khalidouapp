@@ -320,7 +320,7 @@ def allocate(
                 Employee.id,
             )
             .order_by(Employee.id)
-            .with_for_update(of=Employee)
+            .with_for_update(of=Employee, key_share=True)
         )
     )
     if len(employees) != len(payload.employee_ids):

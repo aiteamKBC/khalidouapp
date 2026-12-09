@@ -11,7 +11,7 @@ from app.domain.hci.planning import TEMPLATES, validate_template
 from app.models.hci_delivery import HciCampaign
 from app.models.hci_delivery import HciAssignment
 from app.models.hci_content import HciContentVersion, HciInstrument
-from app.models import Company, Employee
+from app.models import Employee
 from app.models.hci_governance import HciAssessmentPlan
 from app.schemas.hci_delivery import AssignInput
 from app.schemas.hci_planning import PlanInput, PlanLaunch, PlanCopy, PlanRepeat
@@ -24,7 +24,7 @@ from app.services.hci_delivery import (
     create_campaign,
     now,
 )
-from app.services.hci_foundation import commit, paged, revision_matches
+from app.services.hci_foundation import commit, paged, revision_matches, lock_company_metadata
 from app.services.hci_governance import active_catalog
 
 
@@ -123,7 +123,7 @@ def create_plan(db: Session, context: HciContext, payload: PlanInput):
     context.require("hci.campaigns.manage", company_write=True)
     # Serialise an initial duplicate request as well as later retries. A unique
     # constraint alone would turn the concurrent retry into an unhandled error.
-    db.scalar(select(Company).where(Company.id == context.admin.company_id).with_for_update())
+    lock_company_metadata(db, context.admin.company_id)
     previous = db.scalar(
         select(HciAssessmentPlan).where(
             HciAssessmentPlan.company_id == context.admin.company_id,
@@ -225,7 +225,7 @@ def launch_plan(db: Session, context: HciContext, identity: UUID, payload: PlanL
                 Employee.status == "active",
             )
             .order_by(Employee.id)
-            .with_for_update()
+            .with_for_update(of=Employee, key_share=True)
         )
     )
     if len(employees) != len(payload.employee_ids):

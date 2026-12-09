@@ -14,6 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
     (
+        "hci-metadata-does-not-block-tracking-fks",
+        "postgres-http.xml",
+        "test_postgres_hci_mutex_does_not_block_new_tracking_foreign_keys",
+        2,
+    ),
+    (
         "hci-original-english-five-domains",
         "backend.xml",
         "test_english_compilation_preserves_numbered_ids_tasks_stimuli_and_five_domain_rules",

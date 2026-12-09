@@ -142,7 +142,7 @@ function ConfigurationEditor({
           );
         }}
       >
-        <fieldset disabled={!canEdit || operation.busy}>
+        <fieldset className="hci-settings-fields" disabled={!canEdit || operation.busy}>
           <Field label="Version label">
             <input
               className="hci-input"

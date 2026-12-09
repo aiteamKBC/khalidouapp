@@ -131,7 +131,7 @@ def save_profile(
         Employee.id,
     )
     # Lock the existing employee too, serializing creation of the first metadata row.
-    if db.scalar(statement.with_for_update()) is None:
+    if db.scalar(statement.with_for_update(of=Employee, key_share=True)) is None:
         raise ApiError(
             "HCI_PROFILE_NOT_FOUND", "Employee profile was not found in your scope.", 404
         )

@@ -122,7 +122,21 @@ test("a configuration can be reviewed, versioned and frozen without creating emp
   await page
     .getByRole("textbox", { name: "Version label", exact: true })
     .fill(label);
+  const labelControl = page.getByRole("textbox", {
+    name: "Version label",
+    exact: true,
+  });
+  const widthBefore = await labelControl.evaluate(
+    (element) => element.getBoundingClientRect().width,
+  );
   await page.getByText("Specializations and stacks", { exact: true }).click();
+  expect(
+    Math.abs(
+      (await labelControl.evaluate(
+        (element) => element.getBoundingClientRect().width,
+      )) - widthBefore,
+    ),
+  ).toBeLessThan(1);
   await page.getByText("Add a specialization", { exact: true }).click();
   await page
     .getByRole("textbox", { name: "New specialization ID", exact: true })

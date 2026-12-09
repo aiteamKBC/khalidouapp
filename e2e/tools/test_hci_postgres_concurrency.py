@@ -1,25 +1,117 @@
 """Real row-lock contracts, invoked only by the guarded disposable PG harness."""
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
+from datetime import UTC, datetime
+import pytest
 from pathlib import Path
 import os
 import subprocess
 import sys
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from test_hci_foundation import data, hci_api  # noqa: F401
+from test_hci_foundation import data, hci_api  # noqa: F401, F811 - pytest fixture registration
 from test_hci_content import draft_body, instrument
 from app.models import AuditLog
-from test_hci_delivery import approved_synthetic_collection, source, campaign  # noqa: F401
+from test_hci_delivery import approved_synthetic_collection, source, campaign  # noqa: F401, F811 - pytest fixture registration
 from app.models.hci_delivery import HciAssignment
 from sqlalchemy.orm import undefer
 from app.models.hci_delivery import HciCampaign
 from app.core.config import settings
 from test_hci_delivery import assigned
 from test_hci_privacy import ADAPTATION
+
+
+@pytest.mark.parametrize("operation", ["catalog", "profile"])
+def test_postgres_hci_mutex_does_not_block_new_tracking_foreign_keys(
+    hci_api, monkeypatch, operation
+):
+    from app.models import Device, WorkSession
+    from app.domain.hci.catalog import default_catalog
+    from app.services import hci_governance, hci_profiles
+
+    h = hci_api
+    assert h.engine.dialect.name == "postgresql"
+    employee_id = h.employees["visible"].id
+    with h.factory() as db:
+        device = Device(
+            company_id=h.company_id,
+            employee_id=employee_id,
+            device_name="Concurrent tracking fixture",
+            installation_id=str(uuid4()),
+            operating_system="Synthetic",
+            agent_version="test",
+        )
+        db.add(device)
+        db.commit()
+        device_id = device.id
+    entered, release = Event(), Event()
+    service = hci_governance if operation == "catalog" else hci_profiles
+    original_commit = service.commit
+
+    def pause_before_commit(db):
+        entered.set()
+        if not release.wait(timeout=15):
+            raise RuntimeError("The isolated concurrency fixture was not released")
+        return original_commit(db)
+
+    monkeypatch.setattr(service, "commit", pause_before_commit)
+
+    def configure():
+        return (
+            h.request(
+                "POST",
+                "/configuration/versions",
+                json={
+                    "label": "Concurrent FK fixture",
+                    "configuration": default_catalog(),
+                },
+            )
+            if operation == "catalog"
+            else h.request(
+                "PUT",
+                f"/employees/{employee_id}",
+                json={
+                    "expected_revision": 0,
+                    "department_id": None,
+                    "specialization": None,
+                    "seniority": "senior",
+                },
+            )
+        )
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(configure)
+        try:
+            assert entered.wait(timeout=10), (
+                "HCI request never reached its write boundary"
+            )
+            with h.factory() as db:
+                # This is a real tracking fact and real FK enforcement, not an
+                # assertion of the lock helper's implementation or SQL spelling.
+                db.connection().exec_driver_sql("SET LOCAL lock_timeout = '750ms'")
+                current = datetime.now(UTC)
+                row = WorkSession(
+                    company_id=h.company_id,
+                    employee_id=employee_id,
+                    device_id=device_id,
+                    started_at=current,
+                    ended_at=current,
+                    status="ended",
+                )
+                db.add(row)
+                db.flush()
+                db.commit()
+            assert not pending.done(), (
+                "The HCI mutex must still be held during the tracking insert"
+            )
+        finally:
+            release.set()
+        assert pending.result(timeout=10).status_code == (
+            201 if operation == "catalog" else 200
+        )
 
 
 def test_postgres_catalog_sequences_are_serialized_without_seed_writes(hci_api):
