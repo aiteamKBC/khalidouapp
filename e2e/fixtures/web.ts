@@ -51,6 +51,8 @@ export function watchPage(page: Page) {
     errors,
     async assertClean() {
       await expect(page.locator("body")).not.toContainText(/\bNaN\b|Invalid Date|undefined undefined/);
+      await expect(page.getByRole("heading", { name: "This page didn't load", exact: true }),
+        "a caught route failure is not a clean page").toHaveCount(0);
       expect(errors, "uncaught page errors").toEqual([]);
     },
   };

@@ -86,8 +86,10 @@ test("opening another employee handoff hides the previous workspace until identi
   const person=await request("GET","/employee-auth/me",{token:next});
   await page.addInitScript(value=>sessionStorage.setItem("khaliduo.employee.auth",value),original);
   let release=()=>{};
+  let exchanges=0;
   const gate=new Promise<void>(resolve=>{release=resolve});
   await page.route("**/employee-auth/device-handoff",async route=>{
+    exchanges++;
     await gate;
     await route.fulfill({json:{success:true,data:{access_token:next,employee:person}}});
   });
@@ -98,4 +100,57 @@ test("opening another employee handoff hides the previous workspace until identi
   }finally{release();}
   await expect(page.getByRole("heading",{name:/Good (morning|afternoon|evening),/})).toContainText(person.name.split(" ")[0]);
   await expect(page).not.toHaveURL(/handoff=/);
+  expect(exchanges,"one desktop link must perform one identity exchange").toBe(1);
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`attendance remains usable after desktop handoff with ${reducedMotion} motion`, async ({page}) => {
+    await page.emulateMedia({reducedMotion});
+    const original=await employeeLogin("late"),next=await employeeLogin("day");
+    const person=await request("GET","/employee-auth/me",{token:next});
+    await page.addInitScript(value=>sessionStorage.setItem("khaliduo.employee.auth",value),original);
+    let exchanges=0;
+    await page.route("**/employee-auth/device-handoff",async route=>{
+      exchanges++;
+      await route.fulfill({json:{success:true,data:{access_token:next,employee:person}}});
+    });
+    await page.route("**/employee-portal/summary",async route=>{
+      const response=await route.fetch(),body=await response.json();
+      Object.assign(body.data.today,{tracked_active_seconds:5400,active_seconds:5700,manual_approved_seconds:300,paid_rest_seconds:900,paid_break_seconds:900,points:1.5,screenshot_count:13});
+      await route.fulfill({response,json:body});
+    });
+    const watch=watchPage(page);
+    await page.goto("/employee?handoff=isolated-attendance-handoff");
+    await expect(page.getByRole("heading",{name:"Everything else, at a glance",exact:true})).toBeVisible();
+    await page.getByRole("tab",{name:"Attendance",exact:true}).click();
+    const panel=page.getByRole("tabpanel",{name:"Attendance",exact:true});
+    await expect(panel.getByRole("heading",{name:"Day details",exact:true})).toBeVisible();
+    const today=panel.getByRole("article").filter({has:page.getByText("Today",{exact:true})});
+    // 90 minutes tracked + 5 approved + 15 paid rest = 110 counted minutes.
+    await expect(today).toContainText("1h 50m");
+    const visibleNumbers=today.locator('.motion-number > span[aria-hidden="true"]:not(.motion-number-reserve)');
+    await expect(visibleNumbers).toHaveText(["1h 50m","1.5","13"]);
+    await expect(visibleNumbers.first()).toBeVisible();
+    await today.getByRole("button",{name:"Breakdown",exact:true}).click();
+    await expect(page.getByRole("dialog",{name:"Today",exact:true})).toBeVisible();
+    await expect(page.getByRole("dialog",{name:"Today",exact:true})).toContainText("1h 50m");
+    expect(exchanges).toBe(1);
+    await watch.assertClean();
+  });
+}
+
+test("a failed employee handoff shows sign-in without restoring the previous identity",async({page})=>{
+  const original=await employeeLogin("late");
+  await page.addInitScript(value=>sessionStorage.setItem("khaliduo.employee.auth",value),original);
+  let exchanges=0;
+  await page.route("**/employee-auth/device-handoff",async route=>{
+    exchanges++;
+    await route.fulfill({status:401,json:{success:false,error:{code:"INVALID_EMPLOYEE_HANDOFF",message:"The dashboard link is invalid or expired."}}});
+  });
+  await page.goto("/employee?handoff=expired-isolated-handoff");
+  await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("The dashboard link is invalid or expired.");
+  await expect(page.getByRole("tablist",{name:"Dashboard sections",exact:true})).toHaveCount(0);
+  expect(await page.evaluate(()=>sessionStorage.getItem("khaliduo.employee.auth"))).toBeNull();
+  expect(exchanges).toBe(1);
 });
