@@ -131,6 +131,67 @@ def test_invalid_distributions_never_publish(hci_api):
     )
 
 
+def test_deactivated_stack_cannot_be_newly_selected_but_existing_metadata_is_preserved(hci_api):
+    h = hci_api
+    department = data(
+        h.request("POST", "/departments", json={"name": "Explicit catalog policy"}), 201
+    )
+    data(
+        h.request(
+            "PUT",
+            f"/departments/{department['id']}/eligibility",
+            json={
+                "expected_revision": 0,
+                "technical_enabled": True,
+                "specializations": ["backend"],
+                "stacks": {"backend": ["Django"]},
+                "approval_reference": "Synthetic existing stack policy",
+            },
+        )
+    )
+    body = {
+        "expected_revision": 0,
+        "department_id": department["id"],
+        "specialization": "backend",
+        "seniority": "senior",
+        "stack": "Django",
+    }
+    original = data(h.request("PUT", f"/employees/{h.employees['visible'].id}", json=body))
+    config = default_catalog()
+    track = next(row for row in config["specializations"] if row["id"] == "backend")
+    next(row for row in track["stacks"] if row["id"] == "Django")["active"] = False
+    version = data(
+        h.request(
+            "POST",
+            "/configuration/versions",
+            json={"label": "Synthetic deactivation review", "configuration": config},
+        ),
+        201,
+    )
+    data(
+        h.request(
+            "POST",
+            f"/configuration/versions/{version['id']}/publish",
+            json={
+                "expected_revision": version["revision"],
+                "approval_reference": "Synthetic operator stack deactivation",
+            },
+        )
+    )
+    refused = h.request("PUT", f"/employees/{h.employees['hidden'].id}", json=body)
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "HCI_STACK_NOT_ACTIVE"
+    preserved = data(
+        h.request(
+            "PUT",
+            f"/employees/{h.employees['visible'].id}",
+            json={**body, "expected_revision": original["revision"], "seniority": "lead"},
+        )
+    )
+    assert preserved["stack"] == "Django"
+    assert preserved["seniority"] == "lead"
+
+
 def test_validation_records_and_review_cas_do_not_certify_source(hci_api):
     h = hci_api
     version = source(h)

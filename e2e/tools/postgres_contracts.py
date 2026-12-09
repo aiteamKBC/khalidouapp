@@ -120,6 +120,7 @@ try:
             str(root / "backend/tests/test_hci_media.py"),
             str(root / "backend/tests/test_hci_development.py"),
             str(root / "backend/tests/test_hci_item_eligibility.py"),
+            str(root / "backend/tests/test_hci_technical_bank.py"),
             str(root / "e2e/tools/test_hci_postgres_concurrency.py"),
             "--tb=short",
             "--junitxml="

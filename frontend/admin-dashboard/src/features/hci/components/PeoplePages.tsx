@@ -149,6 +149,11 @@ function ProfileForm({
   const [specialization, setSpecialization] = useState(original.specialization ?? "");
   const eligibility = useEligibility(department.id);
   const catalog = useCatalogOptions();
+  const activeStacks =
+    catalog.data?.configuration.specializations
+      .find((row) => row.id === specialization)
+      ?.stacks.filter((row) => row.active)
+      .map((row) => row.id) ?? [];
   const tracks =
     catalog.data?.configuration.specializations.map((row) => ({
       value: row.id,
@@ -163,7 +168,8 @@ function ProfileForm({
   const { context } = useHciSession();
   const actions = useHciActions();
   const operation = useOperation();
-  const canEdit = hasHci(context.data, "hci.profiles.manage");
+  const canEdit =
+    hasHci(context.data, "hci.profiles.manage") && !catalog.isPending && !catalog.isError;
   const dirty =
     department.id !== (base.department_id ?? "") ||
     specialization !== (base.specialization ?? "") ||
@@ -233,7 +239,9 @@ function ProfileForm({
               <option value="">Not selected</option>
               {[
                 ...new Set([
-                  ...(eligibility.data?.stacks[specialization] ?? []),
+                  ...(eligibility.data?.stacks[specialization] ?? []).filter(
+                    (value) => !catalog.data?.id || activeStacks.includes(value),
+                  ),
                   ...(stack ? [stack] : []),
                 ]),
               ].map((value) => (
@@ -246,7 +254,14 @@ function ProfileForm({
         ) : undefined
       }
       eligibilityNote={
-        department.id ? (
+        catalog.isError ? (
+          <p role="alert">
+            Could not check the active assessment catalog.{" "}
+            <button type="button" className="hci-button" onClick={() => void catalog.refetch()}>
+              Retry assessment catalog
+            </button>
+          </p>
+        ) : department.id ? (
           <>
             <QueryRefreshNotice query={eligibility} subject="department eligibility" />
             {eligibility.isPending ? (

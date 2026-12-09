@@ -99,8 +99,17 @@ test("all five source modules and new navigation remain readable on mobile", asy
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     ),
   ).toBe(true);
-  await page.getByRole("button", { name: /M3.*Career.*Professional Development/ }).click();
-  await expect(page.getByText("Role clarity, career pathway clarity and perceived internal career opportunities.", { exact: true }).last()).toBeVisible();
+  await page
+    .getByRole("button", { name: /M3.*Career.*Professional Development/ })
+    .click();
+  await expect(
+    page
+      .getByText(
+        "Role clarity, career pathway clarity and perceived internal career opportunities.",
+        { exact: true },
+      )
+      .last(),
+  ).toBeVisible();
   await watch.assertClean();
 });
 
@@ -235,14 +244,12 @@ test("a packaged assessment completes review and shares only agreed development 
   await page
     .getByRole("combobox", { name: "Show assessments", exact: true })
     .selectOption("available");
-  const card = page
-    .getByRole("article")
-    .filter({
-      has: page.getByRole("heading", {
-        name: `${title} orientation`,
-        exact: true,
-      }),
-    });
+  const card = page.getByRole("article").filter({
+    has: page.getByRole("heading", {
+      name: `${title} orientation`,
+      exact: true,
+    }),
+  });
   await expect(
     card.getByText("Package session 1: Short orientation session", {
       exact: true,

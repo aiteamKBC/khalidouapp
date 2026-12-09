@@ -47,6 +47,51 @@ def test_postgres_catalog_sequences_are_serialized_without_seed_writes(hci_api):
     assert all(row["status"] == "draft" for row in rows)
 
 
+def test_postgres_duplicate_package_creation_returns_one_idempotent_result(hci_api):
+    from app.models.hci_governance import HciAssessmentPlan
+
+    h = hci_api
+    assert h.engine.dialect.name == "postgresql"
+    unused, body = campaign(h, source(h))
+    payload = {
+        "title": "Concurrent idempotency fixture",
+        "kind": "quarterly_pco",
+        "sessions": [{"title": "Orientation", "assessments": [body]}],
+        "request_key": "concurrent-package-create",
+    }
+    gate = Barrier(2)
+
+    def create():
+        gate.wait(timeout=10)
+        return data(h.request("POST", "/assessment-plans", json=payload), 201)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = [pool.submit(create) for unused in range(2)]
+        results = [item.result(timeout=20) for item in pending]
+    assert results[0] == results[1]
+    with h.factory() as db:
+        plans = list(
+            db.scalars(
+                select(HciAssessmentPlan).where(
+                    HciAssessmentPlan.company_id == h.company_id
+                )
+            )
+        )
+        assert len(plans) == 1
+        assert (
+            len(
+                list(
+                    db.scalars(
+                        select(HciCampaign).where(
+                            HciCampaign.assessment_plan_id == plans[0].id
+                        )
+                    )
+                )
+            )
+            == 1
+        )
+
+
 def test_postgres_package_launch_is_atomic_under_parallel_requests(
     hci_api, approved_synthetic_collection
 ):

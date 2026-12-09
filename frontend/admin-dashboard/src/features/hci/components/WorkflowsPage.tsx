@@ -367,13 +367,14 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
         {["JS", "PEOU", "PU", "TI", "OJ", "SS", "HRE"].includes(sourceCode) && (
           <p>
             For monthly organisational feedback, use the reviewed opening day in HCI Settings.
-            Calendar & packages can apply those scheduling defaults. Each cycle requires fresh participation.
+            Calendar & packages can apply those scheduling defaults. Each cycle requires fresh
+            participation.
           </p>
         )}
         {["PSY", "RCL", "CPC", "MWB"].includes(sourceCode) && (
           <p>
-            For monthly development, use the reviewed opening day in HCI Settings.
-            Calendar & packages can apply those scheduling defaults. Each cycle requires fresh participation.
+            For monthly development, use the reviewed opening day in HCI Settings. Calendar &
+            packages can apply those scheduling defaults. Each cycle requires fresh participation.
           </p>
         )}
         <div className="hci-form-fields">

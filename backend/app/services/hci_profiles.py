@@ -207,6 +207,32 @@ def save_profile(
                 "Choose an approved stack for this department and specialization.",
                 422,
             )
+        if (
+            profile is None
+            or stack != profile.stack
+            or payload.department_id != profile.department_id
+            or payload.specialization != profile.specialization
+        ):
+            from app.services.hci_governance import active_catalog
+
+            catalog = active_catalog(db, context.admin.company_id)
+            if catalog["id"]:
+                track = next(
+                    (
+                        row
+                        for row in catalog["configuration"]["specializations"]
+                        if row["id"] == payload.specialization and row["active"]
+                    ),
+                    None,
+                )
+                if not track or stack not in {
+                    row["id"] for row in track["stacks"] if row["active"]
+                }:
+                    raise ApiError(
+                        "HCI_STACK_NOT_ACTIVE",
+                        "Choose an active reviewed stack from the published assessment catalog.",
+                        422,
+                    )
     if profile is None:
         profile = HciEmployeeProfile(
             company_id=context.admin.company_id, employee_id=employee_id, revision=0

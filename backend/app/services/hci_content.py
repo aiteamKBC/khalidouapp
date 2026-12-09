@@ -446,6 +446,21 @@ def transition(
             )
         _preparation(db, context, version)
     if action in {"approve", "publish"}:
+        if version.source_metadata.get("bank_type") == "expanded_technical":
+            from app.domain.hci.blueprint import has_complete_bank_form
+            from app.services.hci_governance import active_catalog
+
+            blueprints = active_catalog(db, context.admin.company_id)["configuration"]["blueprints"]
+            try:
+                complete = has_complete_bank_form(version.items, blueprints)
+            except ValueError as error:
+                raise ApiError("HCI_TECHNICAL_COVERAGE_REVIEW", str(error), 422) from None
+            if not complete:
+                raise ApiError(
+                    "HCI_TECHNICAL_BANK_INCOMPLETE",
+                    "This bank cannot supply any complete60-question form under an active reviewed blueprint. Check category, difficulty, duplicate questions and audience restrictions before approval/publication.",
+                    422,
+                )
         if (
             approval is None
             or not approval.rights_confirmed

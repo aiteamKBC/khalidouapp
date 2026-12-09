@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, undefer
 
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
-from app.domain.hci.analytics import MIN_COHORT, aggregate, differencing_safe
+from app.domain.hci.analytics import MIN_COHORT, aggregate, differencing_safe, valid_entry
 from app.models import Company
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.models.hci_foundation import HciDepartment
@@ -119,7 +119,7 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
             "Split the collection prospectively into bounded reviewed cohorts.",
             409,
         )
-    groups, cohorts = {}, {}
+    groups, cohorts, member_results = {}, {}, {}
     for row in rows:
         group = str(row.department_snapshot_id) if row.department_snapshot_id else "unassigned"
         result = (
@@ -138,6 +138,7 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
             )
         groups.setdefault(group, []).append(result)
         cohorts.setdefault(group, []).append(str(row.employee_id))
+        member_results.setdefault(group, []).append((str(row.employee_id), result))
     names = dict(
         db.execute(
             select(HciDepartment.id, HciDepartment.name).where(
@@ -148,7 +149,31 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
             )
         ).all()
     )
-    visible_cohorts = [set(values) for values in cohorts.values() if len(values) >= MIN_COHORT]
+    # A stable invited audience can still have a one-person change in the valid
+    # respondents for a particular dimension. Protect the actual released slice,
+    # not merely assignment membership; deduplicate equal sets to bound work.
+    slices = set()
+    statistics = {group: aggregate(values) for group, values in groups.items()}
+    for group, members in cohorts.items():
+        if len(members) < MIN_COHORT:
+            continue
+        slices.add(frozenset(members))
+        for name, stats in statistics[group]["dimensions"].items():
+            if not stats["suppressed"]:
+                slices.add(
+                    frozenset(
+                        identity
+                        for identity, result in member_results[group]
+                        if valid_entry(result.get("dimensions", {}).get(name, {}))
+                    )
+                )
+    if len(slices) > 256:
+        raise ApiError(
+            "HCI_REPORT_SLICE_LIMIT",
+            "Review the prospectively defined reporting cohorts before releasing more than256 distinct respondent slices.",
+            409,
+        )
+    visible_cohorts = [set(values) for values in slices]
     # Only the same instrument can disclose a related score. No unbounded
     # comparison history is read; exceeding the limit requires archive review.
     previous = list(
@@ -210,7 +235,7 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
                 **(
                     {"reason": "Fewer than seven cohort members."}
                     if suppressed
-                    else {"cohort_n": len(values), **aggregate(values)}
+                    else {"cohort_n": len(values), **statistics[group]}
                 ),
             }
         )

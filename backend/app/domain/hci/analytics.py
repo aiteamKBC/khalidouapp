@@ -7,6 +7,14 @@ MIN_COHORT = 7
 VALID_STATES = {"complete", "assessor_reviewed"}
 
 
+def valid_entry(entry: dict) -> bool:
+    return (
+        entry.get("state") in VALID_STATES
+        and type(entry.get("score")) in (int, float)
+        and isfinite(entry["score"])
+    )
+
+
 def descriptive(values: list[float]) -> dict:
     if len(values) < MIN_COHORT:
         return {"suppressed": True, "reason": "Fewer than seven valid results."}
@@ -24,13 +32,7 @@ def aggregate(rows: list[dict]) -> dict:
     results = {}
     for name in dimensions:
         entries = [row.get("dimensions", {}).get(name, {}) for row in rows]
-        values = [
-            entry["score"]
-            for entry in entries
-            if entry.get("state") in VALID_STATES
-            and type(entry.get("score")) in (int, float)
-            and isfinite(entry["score"])
-        ]
+        values = [entry["score"] for entry in entries if valid_entry(entry)]
         stats = descriptive(values)
         if not stats["suppressed"]:
             stats["missing_or_unscored_n"] = len(rows) - len(values)

@@ -69,3 +69,14 @@ before10:00. Times are execution targets, not fabricated completion evidence.
 
 Update this ledger from executed work. A test pass does not complete an approval,
 and a document's existence does not demonstrate implemented behavior.
+
+## Implementation candidate and separate review
+
+The essential implementation was committed as `e26214d` before a separate review
+phase. Source reconciliation, operational instructions and review findings are
+in [source reconciliation](source-reconciliation-20261209.md),
+[operations](operations-20261209.md) and [separate review](review-20261209.md).
+The private closeout binds the final QA status to the actual final-source gate,
+CI results and running synthetic preview; these are execution facts, not inferred
+from this planning ledger. No production deployment or employee invitations are
+inferred from this overnight QA task.

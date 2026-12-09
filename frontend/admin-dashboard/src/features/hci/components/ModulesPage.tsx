@@ -21,7 +21,8 @@ const modules = [
   {
     id: "M3",
     title: "Career & Professional Development",
-    description: "Role clarity, career pathway clarity and perceived internal career opportunities.",
+    description:
+      "Role clarity, career pathway clarity and perceived internal career opportunities.",
     codes: "RCL · CPC",
   },
   {

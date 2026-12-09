@@ -14,6 +14,36 @@ ROOT = Path(__file__).resolve().parents[1]
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
     (
+        "hci-technical-publication-coverage",
+        "postgres-http.xml",
+        "test_incomplete_technical_bank_cannot_be_approved_or_published",
+        1,
+    ),
+    (
+        "hci-technical-complete-adjusted-alternate-form",
+        "postgres-http.xml",
+        "test_expanded_form_preserves_quotas_adjustment_keys_and_alternate_retest",
+        1,
+    ),
+    (
+        "hci-actual-valid-respondent-differencing",
+        "postgres-http.xml",
+        "test_equal_invited_audience_cannot_hide_a_one_person_valid_dimension_difference",
+        1,
+    ),
+    (
+        "hci-package-create-idempotency-race",
+        "postgres-http.xml",
+        "test_postgres_duplicate_package_creation_returns_one_idempotent_result",
+        1,
+    ),
+    (
+        "hci-catalog-stack-deactivation",
+        "postgres-http.xml",
+        "test_deactivated_stack_cannot_be_newly_selected_but_existing_metadata_is_preserved",
+        1,
+    ),
+    (
         "hci-governance-company-config",
         "postgres-http.xml",
         "test_catalog_is_read_only_until_explicit_version_and_company_scoped",

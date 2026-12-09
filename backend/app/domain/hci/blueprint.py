@@ -1,7 +1,7 @@
 """Joint category/difficulty feasibility using a bounded integral max-flow."""
 
 from collections import deque
-from app.domain.hci.content import item_identity
+from app.domain.hci.content import item_identity, technical_item_eligible
 
 CATEGORIES = {"fundamentals": 15, "role": 20, "stack": 15, "scenarios": 10}
 LEVELS = {
@@ -10,6 +10,53 @@ LEVELS = {
     "senior": {"easy": 4, "medium": 24, "hard": 32},
     "lead": {"easy": 3, "medium": 17, "hard": 40},
 }
+
+
+def has_complete_bank_form(items: list[dict], blueprints: list[dict]) -> bool:
+    """At least one real audience slice must supply a complete reviewed form.
+
+    A mixed bank may remain incomplete for other tracks/levels; allocation still
+    checks the exact selected employee, department and frozen blueprint.
+    """
+    groups, checked = {}, set()
+    for item in items:
+        if item.get("is_active", True):
+            groups.setdefault((item.get("specialization"), item.get("stack")), []).append(item)
+    for (track, stack), members in groups.items():
+        if len(members) < 60:
+            continue
+        departments = {None} | {
+            identity for item in members for identity in item.get("department_ids", [])
+        }
+        for department in departments:
+            for level in LEVELS:
+                candidates = [
+                    item
+                    for item in members
+                    if technical_item_eligible(item, track, stack, level, department)
+                ]
+                if len(candidates) < 60:
+                    continue
+                for blueprint in blueprints:
+                    if blueprint.get("active"):
+                        signature = (
+                            frozenset(item["original_id"] for item in candidates),
+                            level,
+                            blueprint["id"],
+                        )
+                        if signature in checked:
+                            continue
+                        if len(checked) >= 512:
+                            raise ValueError(
+                                "Publication coverage exceeded512 distinct form checks. Split the bank into narrower reviewed audience scopes and preview their coverage."
+                            )
+                        checked.add(signature)
+                        try:
+                            choose_form(candidates, level, blueprint)
+                            return True
+                        except ValueError:
+                            pass
+    return False
 
 
 def choose_form(items: list[dict], level: str, blueprint: dict | None = None) -> list[str]:

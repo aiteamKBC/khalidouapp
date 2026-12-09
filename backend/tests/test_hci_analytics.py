@@ -130,3 +130,64 @@ def test_release_is_fixed_closed_bounded_private_and_company_scoped(hci_api):
             )
         ).one()
         assert payload is cohorts is None
+
+
+def test_equal_invited_audience_cannot_hide_a_one_person_valid_dimension_difference(hci_api):
+    h = hci_api
+    _campaign, assignment, _me = assigned(h)
+    with h.factory() as db:
+        first = db.get(HciCampaign, UUID(_campaign["id"]))
+        first.status = "closed"
+        fields = {
+            column.name: getattr(first, column.name)
+            for column in HciCampaign.__table__.columns
+            if column.name not in {"id", "created_at", "updated_at", "request_key"}
+        }
+        second = HciCampaign(**fields, request_key="same-cohort-different-valid-dimension")
+        db.add(second)
+        db.flush()
+        second_id = second.id
+        original = db.get(HciAssignment, UUID(assignment["id"]))
+        for index in range(14):
+            if index == 0:
+                employee = h.employees["visible"]
+            else:
+                employee = Employee(
+                    company_id=h.company_id,
+                    name=f"Valid cohort fixture {index}",
+                    email=f"valid-{uuid4()}@example.invalid",
+                    employee_code=str(uuid4()),
+                    status="active",
+                )
+                db.add(employee)
+                db.flush()
+            for campaign, valid in ((first, index < 7), (second, 1 <= index <= 7)):
+                row = (
+                    original
+                    if index == 0 and campaign is first
+                    else HciAssignment(
+                        id=uuid4(),
+                        company_id=h.company_id,
+                        campaign_id=campaign.id,
+                        employee_id=employee.id,
+                        form_sha256="0" * 64,
+                        question_sha256="0" * 64,
+                        encrypted_form="unused",
+                    )
+                )
+                row.status = "submitted" if valid else "assigned"
+                if valid:
+                    row.encrypted_result = seal(
+                        {"dimensions": {"Orientation": {"state": "complete", "score": index + 1}}},
+                        h.company_id,
+                        row.id,
+                        "result",
+                    )
+                db.add(row)
+        db.commit()
+    first_report = data(h.request("POST", f"/campaigns/{first.id}/report"), 201)
+    assert first_report["groups"][0]["dimensions"]["Orientation"]["valid_n"] == 7
+    assert first_report["groups"][0]["dimensions"]["Orientation"]["missing_or_unscored_n"] == 7
+    refused = h.request("POST", f"/campaigns/{second_id}/report")
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "HCI_REPORT_DIFFERENCING_RISK"

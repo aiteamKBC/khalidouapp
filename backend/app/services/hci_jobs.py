@@ -30,7 +30,9 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
     def batch(statement):
         return list(
             db.scalars(
-                statement.order_by(HciAssignment.id).limit(limit).with_for_update(of=HciAssignment)
+                statement.order_by(HciAssignment.id)
+                .limit(limit)
+                .with_for_update(of=HciAssignment, skip_locked=True)
             )
         )
 

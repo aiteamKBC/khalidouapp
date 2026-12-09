@@ -11,7 +11,7 @@ from app.domain.hci.planning import TEMPLATES, validate_template
 from app.models.hci_delivery import HciCampaign
 from app.models.hci_delivery import HciAssignment
 from app.models.hci_content import HciContentVersion, HciInstrument
-from app.models import Employee
+from app.models import Company, Employee
 from app.models.hci_governance import HciAssessmentPlan
 from app.schemas.hci_delivery import AssignInput
 from app.schemas.hci_planning import PlanInput, PlanLaunch, PlanCopy, PlanRepeat
@@ -121,6 +121,9 @@ def read_plan(db, context, identity):
 
 def create_plan(db: Session, context: HciContext, payload: PlanInput):
     context.require("hci.campaigns.manage", company_write=True)
+    # Serialise an initial duplicate request as well as later retries. A unique
+    # constraint alone would turn the concurrent retry into an unhandled error.
+    db.scalar(select(Company).where(Company.id == context.admin.company_id).with_for_update())
     previous = db.scalar(
         select(HciAssessmentPlan).where(
             HciAssessmentPlan.company_id == context.admin.company_id,
