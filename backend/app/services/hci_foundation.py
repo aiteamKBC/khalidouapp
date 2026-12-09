@@ -1,5 +1,3 @@
-from unicodedata import normalize
-from hashlib import sha256
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -7,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
-from app.models import AdminPermissionOverride, AdminUser, Company
+from app.models import AdminPermissionOverride, AdminUser, Company, Team
 from app.models.hci_foundation import HciAccessPolicy, HciDepartment
 from app.schemas.hci_foundation import AccessUpdate, DepartmentCreate, DepartmentUpdate
 from app.services.audit import record_audit_log
@@ -20,6 +18,7 @@ from app.services.hci_access import (
     ordinary_defaults,
     require_owner,
 )
+from app.services.team_scope import accessible_team_ids_statement
 from app.services.permissions import capabilities_for_role
 
 
@@ -63,105 +62,106 @@ def revision_matches(actual: int, expected: int) -> None:
         )
 
 
-def department_data(department: HciDepartment) -> dict:
+def department_data(team) -> dict:
     return {
-        "id": str(department.id),
-        "name": department.name,
-        "is_active": department.is_active,
-        "revision": department.revision,
+        "id": str(team.id),
+        "name": team.name,
+        "is_active": team.status == "active",
+        "revision": 0,
     }
-
-
-def _department_name_key(name: str) -> str:
-    # A fixed-size key also handles Unicode compatibility characters whose
-    # normalization expands beyond the display name's length limit.
-    return sha256(normalize("NFKC", name).casefold().encode("utf-8")).hexdigest()
 
 
 def list_departments(
     db: Session, context: HciContext, search: str, active: bool | None, page: int, page_size: int
 ):
     context.require("hci.departments.view")
-    statement = select(HciDepartment).where(HciDepartment.company_id == context.admin.company_id)
+    statement = select(Team).where(Team.id.in_(accessible_team_ids_statement(context.admin)))
     if search:
-        statement = statement.where(HciDepartment.name.icontains(search, autoescape=True))
+        statement = statement.where(Team.name.icontains(search, autoescape=True))
     if active is not None:
-        statement = statement.where(HciDepartment.is_active == active)
-    rows, meta = paged(
-        db, statement.order_by(HciDepartment.name, HciDepartment.id), page, page_size
-    )
+        statement = statement.where(Team.status == "active" if active else Team.status != "active")
+    rows, meta = paged(db, statement.order_by(Team.name, Team.id), page, page_size)
     return [department_data(row[0]) for row in rows], meta
 
 
 def read_department(db: Session, context: HciContext, department_id: UUID) -> dict:
     context.require("hci.departments.view")
-    department = db.scalar(
-        select(HciDepartment).where(
-            HciDepartment.id == department_id, HciDepartment.company_id == context.admin.company_id
+    team = db.scalar(
+        select(Team).where(
+            Team.id == department_id, Team.id.in_(accessible_team_ids_statement(context.admin))
         )
     )
-    if department is None:
-        raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Department was not found.", 404)
-    return department_data(department)
+    if team is None:
+        raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "HR team was not found in your scope.", 404)
+    return department_data(team)
 
 
 def create_department(db: Session, context: HciContext, payload: DepartmentCreate) -> dict:
     context.require("hci.departments.manage", company_write=True)
-    department = HciDepartment(
-        company_id=context.admin.company_id,
-        name=payload.name,
-        normalized_name=_department_name_key(payload.name),
-        is_active=True,
-        revision=1,
+    raise ApiError(
+        "HCI_DEPARTMENT_MANAGED_IN_HR",
+        "Departments use existing HR teams. Manage teams in HR Manager.",
+        409,
     )
-    db.add(department)
-    try:
-        db.flush()
-    except IntegrityError:
-        db.rollback()
-        raise ApiError(
-            "HCI_DUPLICATE_DEPARTMENT", "A department with this name already exists.", 409
-        ) from None
-    record_audit_log(
-        db,
-        context.admin,
-        "hci.department.created",
-        "hci_department",
-        entity_id=department.id,
-        details={"revision": 1},
-    )
-    commit(db)
-    return department_data(department)
 
 
 def update_department(
     db: Session, context: HciContext, department_id: UUID, payload: DepartmentUpdate
 ) -> dict:
     context.require("hci.departments.manage", company_write=True)
-    department = db.scalar(
-        select(HciDepartment)
-        .where(
-            HciDepartment.id == department_id,
-            HciDepartment.company_id == context.admin.company_id,
+    read_department(db, context, department_id)
+    raise ApiError(
+        "HCI_DEPARTMENT_MANAGED_IN_HR",
+        "Departments use existing HR teams. Manage teams in HR Manager.",
+        409,
+    )
+
+
+def department_reference(db: Session, company_id: UUID, team_id: UUID):
+    """Retained assessment FK, created only by explicit policy/allocation writes.
+
+    Its ID is the canonical HR team ID. It is not a second editable hierarchy;
+    names/status are always read from Team. Legacy unlinked rows remain intact.
+    """
+    team = db.scalar(
+        select(Team)
+        .where(Team.id == team_id, Team.company_id == company_id, Team.status == "active")
+        .with_for_update(key_share=True)
+    )
+    if team is None:
+        raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Choose an active HR team in this company.", 404)
+    # Conflict-safe creation without aborting or committing the caller's transaction.
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+    insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
+    db.execute(
+        insert(HciDepartment)
+        .values(
+            id=team.id,
+            company_id=company_id,
+            source_team_id=team.id,
+            name=team.name[:120],
+            normalized_name="hr:" + str(team.id),
+            is_active=True,
+            revision=1,
         )
-        .with_for_update()
+        .on_conflict_do_nothing(index_elements=["id"])
     )
-    if department is None:
-        raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Department was not found.", 404)
-    revision_matches(department.revision, payload.expected_revision)
-    department.name, department.normalized_name = payload.name, _department_name_key(payload.name)
-    department.is_active = payload.is_active
-    department.revision += 1
-    record_audit_log(
-        db,
-        context.admin,
-        "hci.department.updated",
-        "hci_department",
-        entity_id=department.id,
-        details={"revision": department.revision, "changed_fields": ["name", "is_active"]},
+    reference = db.scalar(
+        select(HciDepartment).where(
+            HciDepartment.id == team.id,
+            HciDepartment.company_id == company_id,
+            HciDepartment.source_team_id == team.id,
+        )
     )
-    commit(db)
-    return department_data(department)
+    if reference is None:
+        raise ApiError(
+            "HCI_DEPARTMENT_REFERENCE_CONFLICT",
+            "The HR team reference needs administrative review.",
+            409,
+        )
+    return reference
 
 
 def list_access(db: Session, context: HciContext, search: str, page: int, page_size: int):

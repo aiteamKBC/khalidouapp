@@ -208,7 +208,7 @@ CONTRACTS = [
     (
         "hci-department-specializations",
         "hci-browser.xml",
-        "department policy filters specialization choices and opening its picker keeps inputs bounded",
+        "HR membership picker stays bounded and HCI uses the saved employee profile",
         1,
     ),
     (
@@ -293,6 +293,30 @@ CONTRACTS = [
         "hci-browser-private-figures",
         "hci-browser.xml",
         "original source figures use an authenticated lazy request and preserve their image orientation",
+        1,
+    ),
+    (
+        "shared-hr-profile-cas",
+        "postgres-http.xml",
+        "test_postgres_shared_hr_profile_serializes_stale_writers_without_shadow_rows",
+        1,
+    ),
+    (
+        "shared-hr-profile-migration",
+        "postgres-http.xml",
+        "test_postgres_shared_profile_migration_preserves_explicit_values_and_hr_membership",
+        1,
+    ),
+    (
+        "shared-hr-live-source",
+        "postgres-http.xml",
+        "test_hr_membership_and_title_changes_are_read_live_without_sync",
+        1,
+    ),
+    (
+        "shared-hr-team-privacy",
+        "postgres-http.xml",
+        "test_partial_team_scope_does_not_invent_primary_or_disclose_hidden_team",
         1,
     ),
     (

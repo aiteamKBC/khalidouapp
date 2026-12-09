@@ -1,3 +1,5 @@
+from test_hci_foundation import create_hr_team, add_hr_member
+
 """Synthetic blueprint fixtures, never project question-bank content."""
 
 from datetime import UTC, datetime, timedelta
@@ -124,10 +126,9 @@ def test_expanded_form_preserves_quotas_adjustment_keys_and_alternate_retest(
     version = data(
         h.request("POST", f"/content/versions/{version['id']}/publish", json=approval(version))
     )
-    dept = data(
-        h.request("POST", "/departments", json={"name": "Explicit synthetic AI policy"}), 201
-    )
+    dept = create_hr_team(h, "Explicit synthetic AI policy", "owner")
     employee = str(h.employees["visible"].id)
+    add_hr_member(h, dept["id"], h.employees["visible"].id)
     profile = {
         "expected_revision": 0,
         "department_id": dept["id"],

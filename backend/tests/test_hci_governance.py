@@ -1,3 +1,5 @@
+from test_hci_foundation import create_hr_team, add_hr_member
+
 """Owner-configured catalog versions and reviewer evidence, never invented validity."""
 
 from copy import deepcopy
@@ -133,9 +135,7 @@ def test_invalid_distributions_never_publish(hci_api):
 
 def test_deactivated_stack_cannot_be_newly_selected_but_existing_metadata_is_preserved(hci_api):
     h = hci_api
-    department = data(
-        h.request("POST", "/departments", json={"name": "Explicit catalog policy"}), 201
-    )
+    department = create_hr_team(h, "Explicit catalog policy", "owner")
     data(
         h.request(
             "PUT",
@@ -149,6 +149,7 @@ def test_deactivated_stack_cannot_be_newly_selected_but_existing_metadata_is_pre
             },
         )
     )
+    add_hr_member(h, department["id"], h.employees["visible"].id)
     body = {
         "expected_revision": 0,
         "department_id": department["id"],
@@ -178,6 +179,7 @@ def test_deactivated_stack_cannot_be_newly_selected_but_existing_metadata_is_pre
             },
         )
     )
+    add_hr_member(h, department["id"], h.employees["hidden"].id)
     refused = h.request("PUT", f"/employees/{h.employees['hidden'].id}", json=body)
     assert refused.status_code == 422
     assert refused.json()["error"]["code"] == "HCI_STACK_NOT_ACTIVE"

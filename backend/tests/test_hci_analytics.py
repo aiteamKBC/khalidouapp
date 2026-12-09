@@ -62,10 +62,7 @@ def test_organization_release_is_weighted_and_only_uses_fully_released_cells(
     h = hci_api
     campaign, assignment, _me = assigned(h)
     campaign_id = UUID(campaign["id"])
-    departments = [
-        data(h.request("POST", "/departments", json={"name": f"Report group {i}"}), 201)["id"]
-        for i in range(2)
-    ]
+    departments = [legacy_department(h, f"Report group {i}") for i in range(2)]
     with h.factory() as db:
         db.get(HciCampaign, campaign_id).status = "closed"
         original = db.get(HciAssignment, UUID(assignment["id"]))
@@ -174,6 +171,9 @@ def test_release_is_fixed_closed_bounded_private_and_company_scoped(hci_api):
                 id=identity,
                 company_id=template.company_id,
                 campaign_id=campaign_id,
+                department_snapshot_id=db.get(
+                    HciAssignment, UUID(assignment["id"])
+                ).department_snapshot_id,
                 employee_id=employee.id,
                 form_sha256="0" * 64,
                 question_sha256="0" * 64,
@@ -267,6 +267,7 @@ def test_equal_invited_audience_cannot_hide_a_one_person_valid_dimension_differe
                         id=uuid4(),
                         company_id=h.company_id,
                         campaign_id=campaign.id,
+                        department_snapshot_id=original.department_snapshot_id,
                         employee_id=employee.id,
                         form_sha256="0" * 64,
                         question_sha256="0" * 64,
@@ -289,3 +290,15 @@ def test_equal_invited_audience_cannot_hide_a_one_person_valid_dimension_differe
     refused = h.request("POST", f"/campaigns/{second_id}/report")
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "HCI_REPORT_DIFFERENCING_RISK"
+
+
+def legacy_department(h, name):
+    from app.models.hci_foundation import HciDepartment
+
+    with h.factory() as db:
+        row = HciDepartment(
+            company_id=h.company_id, name=name, normalized_name=name, is_active=True
+        )
+        db.add(row)
+        db.commit()
+        return str(row.id)

@@ -1,7 +1,8 @@
+from test_hci_foundation import create_hr_team, add_hr_member
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 from uuid import UUID
-from app.models.hci_foundation import HciDepartment
+from app.models import Team
 
 from test_hci_foundation import data, hci_api  # noqa: F401
 from test_hci_delivery import approved_synthetic_collection  # noqa: F401
@@ -111,7 +112,7 @@ def test_expanded_technical_form_checks_approved_stack_and_freezes_exact_bluepri
             },
         )
     )
-    department = data(h.request("POST", "/departments", json={"name": "Approved AI fixture"}), 201)
+    department = create_hr_team(h, "Approved AI fixture", "owner")
     data(
         h.request(
             "PUT",
@@ -125,6 +126,7 @@ def test_expanded_technical_form_checks_approved_stack_and_freezes_exact_bluepri
             },
         )
     )
+    add_hr_member(h, department["id"], h.employees["visible"].id)
     profile = {
         "department_id": department["id"],
         "specialization": "backend",
@@ -162,7 +164,7 @@ def test_expanded_technical_form_checks_approved_stack_and_freezes_exact_bluepri
         )
     )
     with h.factory() as db:
-        db.get(HciDepartment, UUID(department["id"])).is_active = False
+        db.get(Team, UUID(department["id"])).status = "archived"
         db.commit()
     blocked = h.request("POST", f"/campaigns/{campaign['id']}/assign", json=allocation)
     assert (
@@ -170,7 +172,7 @@ def test_expanded_technical_form_checks_approved_stack_and_freezes_exact_bluepri
         and blocked.json()["error"]["code"] == "HCI_TECHNICAL_ELIGIBILITY_REQUIRED"
     )
     with h.factory() as db:
-        db.get(HciDepartment, UUID(department["id"])).is_active = True
+        db.get(Team, UUID(department["id"])).status = "active"
         db.commit()
     assert (
         data(h.request("POST", f"/campaigns/{campaign['id']}/assign", json=allocation))["created"]

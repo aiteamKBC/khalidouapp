@@ -157,6 +157,24 @@ def data(response, status=200):
     return response.json()["data"]
 
 
+def create_hr_team(h, name, actor="owner"):
+    response = h.client.post(
+        "/api/v1/teams", headers=h.headers[actor], json={"name": name.strip(), "status": "active"}
+    )
+    team = data(response)
+    return data(h.request("GET", f"/departments/{team['id']}", actor))
+
+
+def add_hr_member(h, team_id, employee_id):
+    data(
+        h.client.post(
+            f"/api/v1/teams/{team_id}/members",
+            headers=h.headers["owner"],
+            json={"employee_id": str(employee_id)},
+        )
+    )
+
+
 def test_hci_context_is_small_and_hr_authority_does_not_grant_assessor_access(hci_api):
     h = hci_api
     assert h.client.get("/api/v1/hci/context").status_code == 401
@@ -203,24 +221,34 @@ def test_hci_cache_boundary_changes_when_authority_or_owned_teams_change(hci_api
     assert h.request("GET", "/departments", "empty").status_code == 403
 
 
-def test_department_lifecycle_is_company_scoped_unique_and_revision_checked(hci_api):
+def test_departments_are_scoped_read_only_projections_of_hr_teams(hci_api):
     h = hci_api
-    department = data(h.request("POST", "/departments", json={"name": "  Research  "}), 201)
-    assert department["name"] == "Research" and department["revision"] == 1
-    assert h.request("POST", "/departments", json={"name": "research"}).status_code == 409
-    foreign = data(h.request("POST", "/departments", "foreign", json={"name": "Research"}), 201)
-    update = {"name": "Research and development", "is_active": False, "expected_revision": 1}
+    department = create_hr_team(h, "Research")
+    foreign = create_hr_team(h, "Foreign research", "foreign")
+    assert department["name"] == "Research"
+    update = {"name": "Not a separate department", "is_active": False, "expected_revision": 1}
+    assert (
+        h.request("POST", "/departments", json={"name": "No duplicate hierarchy"}).status_code
+        == 409
+    )
     assert h.request("PATCH", f"/departments/{foreign['id']}", json=update).status_code == 404
     assert (
         h.request("PATCH", f"/departments/{department['id']}", "lead", json=update).status_code
         == 403
     )
-    updated = data(h.request("PATCH", f"/departments/{department['id']}", json=update))
-    assert updated["revision"] == 2 and updated["is_active"] is False
     assert h.request("PATCH", f"/departments/{department['id']}", json=update).status_code == 409
-    assert data(h.request("GET", "/departments?active=true")) == []
-    own = data(h.request("GET", "/departments"))
-    assert [row["id"] for row in own] == [department["id"]]
+    data(
+        h.client.patch(
+            f"/api/v1/teams/{department['id']}",
+            headers=h.headers["owner"],
+            json={"name": "Research renamed", "status": "archived"},
+        )
+    )
+    assert data(h.request("GET", f"/departments/{department['id']}"))["name"] == "Research renamed"
+    assert department["id"] not in {
+        row["id"] for row in data(h.request("GET", "/departments?active=true"))
+    }
+    assert foreign["id"] not in {row["id"] for row in data(h.request("GET", "/departments"))}
     assert h.request("GET", "/departments?page_size=101").status_code == 422
 
 

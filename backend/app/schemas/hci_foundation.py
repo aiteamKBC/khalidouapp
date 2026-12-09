@@ -17,7 +17,7 @@ class DepartmentCreate(HciInput):
 class DepartmentUpdate(HciInput):
     name: Name
     is_active: bool
-    expected_revision: int = Field(ge=1)
+    expected_revision: int = Field(ge=0)
 
 
 class AccessUpdate(HciInput):

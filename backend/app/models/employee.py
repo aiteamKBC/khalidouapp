@@ -21,6 +21,19 @@ class Employee(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)
     employee_code: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     job_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Canonical professional metadata, shared by HR and assessment consumers.
+    primary_team_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    professional_specialization: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    professional_seniority: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    professional_stack: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    professional_revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    professional_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Khaliduo's workspace is operated in Egypt by default.  Employees can
     # still choose another IANA timezone from their profile when needed.
     timezone: Mapped[str] = mapped_column(String(80), nullable=False, default="Africa/Cairo")

@@ -83,6 +83,7 @@ import { permissions } from "@/lib/permissions";
 import { retryTransientRequest } from "@/api/client";
 import { employeePeriodTotals } from "@/lib/employee-period-summary";
 import { EmployeeMetricCard } from "@/features/employee-detail/components/EmployeeMetricCard";
+import { ProfessionalProfile } from "@/features/employee-detail/components/ProfessionalProfile";
 
 export const Route = createFileRoute("/_app/employees/$employeeId")({
   component: EmployeeDetailPage,
@@ -300,6 +301,7 @@ function EmployeeDetailPage() {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="mb-4 flex-wrap">
           <TabsTrigger value="profile">Overview</TabsTrigger>
+          <TabsTrigger value="professional">Professional profile</TabsTrigger>
           <TabsTrigger value="workday">Workday</TabsTrigger>
           <TabsTrigger value="schedule">Schedule & breaks</TabsTrigger>
           <TabsTrigger value="attendance">Attendance ledger</TabsTrigger>
@@ -314,6 +316,9 @@ function EmployeeDetailPage() {
           <TabsTrigger value="history">Change history</TabsTrigger>
         </TabsList>
 
+        <TabsContent value="professional">
+          {activeTab === "professional" && <ProfessionalProfile key={employeeId} employeeId={employeeId} />}
+        </TabsContent>
         <TabsContent value="profile">
           <div className="space-y-5">
             {ts.isError && (

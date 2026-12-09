@@ -45,11 +45,14 @@ test("mobile HCI navigation is a keyboard disclosure and focuses the destination
   await watch.assertClean();
 });
 
-test("department popup preserves profile geometry and Escape focus while reset keeps server values", async ({
+test("HR membership popup preserves profile geometry and Escape focus while reset keeps server values", async ({
   page,
 }) => {
   await signInAs(page, "super");
-  await page.goto(`/hci/employees/${seed().employees.other.id}`);
+  await page.goto(`/employees/${seed().employees.other.id}`);
+  await page
+    .getByRole("tab", { name: "Professional profile", exact: true })
+    .click();
   const seniority = page.getByLabel("Seniority", { exact: true });
   await expect(seniority).toBeVisible();
   const original = await seniority.inputValue();
@@ -59,16 +62,16 @@ test("department popup preserves profile geometry and Escape focus while reset k
       return { y: rect.top + scrollY, height: rect.height };
     });
   const before = await position();
-  const trigger = page.getByRole("button", { name: /^Department / });
+  const trigger = page.getByLabel("Primary HR team", { exact: true });
   await trigger.focus();
   await trigger.press("Enter");
   const popup = page.getByRole("dialog", {
-    name: "Choose a department",
+    name: "Choose a primary HR team",
     exact: true,
   });
   await expect(popup).toBeVisible();
   await expect(
-    page.getByLabel("Search departments", { exact: true }),
+    page.getByLabel("Search memberships", { exact: true }),
   ).toBeFocused();
   const after = await position();
   expect(Math.abs(after.y - before.y)).toBeLessThan(1);
@@ -90,9 +93,9 @@ test("department popup preserves profile geometry and Escape focus while reset k
   const writes: string[] = [];
   page.on("request", (request) => {
     if (
-      request.method() === "PUT" &&
+      request.method() === "PATCH" &&
       new URL(request.url()).pathname.endsWith(
-        `/hci/employees/${seed().employees.other.id}`,
+        `/employees/${seed().employees.other.id}/professional-profile`,
       )
     )
       writes.push(request.url());
@@ -265,8 +268,12 @@ test("confidential identity-linked assessment requires acknowledgement of contin
   await page
     .getByRole("button", { name: "Review and submit assessment", exact: true })
     .click();
-  await expect(page.getByRole("heading", { name: "Review your answers", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Submit assessment", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Review your answers", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Submit assessment", exact: true })
+    .click();
   await expect(
     page.getByText("Assessment submitted. Your answers are frozen.", {
       exact: true,
@@ -317,8 +324,12 @@ test("authorized assessor reviews written responses and preserves the original r
   await page
     .getByRole("button", { name: "Review and submit assessment", exact: true })
     .click();
-  await expect(page.getByRole("heading", { name: "Review your answers", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Submit assessment", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Review your answers", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Submit assessment", exact: true })
+    .click();
   await expect(
     page.getByText("Assessment submitted. Your answers are frozen.", {
       exact: true,
@@ -421,8 +432,12 @@ test("an allocated assessment requires consent, autosaves and submits without le
   await page
     .getByRole("button", { name: "Review and submit assessment", exact: true })
     .click();
-  await expect(page.getByRole("heading", { name: "Review your answers", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Submit assessment", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Review your answers", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Submit assessment", exact: true })
+    .click();
   await expect(
     page.getByText("Assessment submitted. Your answers are frozen.", {
       exact: true,
@@ -446,13 +461,16 @@ test("an allocated assessment requires consent, autosaves and submits without le
   await watch.assertClean();
 });
 
-test("department policy filters specialization choices and opening its picker keeps inputs bounded", async ({
+test("HR membership picker stays bounded and HCI uses the saved employee profile", async ({
   page,
 }) => {
   const admin = await asAdmin("super");
-  const dept = await admin.post("/hci/departments", {
+  const dept = await admin.post("/teams", {
     name: `Synthetic quality ${crypto.randomUUID().slice(0, 8)}`,
+    status: "active",
   });
+  const employeeId = seed().employees.other.id;
+  await admin.post(`/teams/${dept.id}/members`, { employee_id: employeeId });
   await admin.put(`/hci/departments/${dept.id}/eligibility`, {
     expected_revision: 0,
     technical_enabled: true,
@@ -461,41 +479,59 @@ test("department policy filters specialization choices and opening its picker ke
     approval_reference: "Explicit synthetic mapping",
   });
   await signInAs(page, "super");
-  await page.goto(`/hci/employees/${seed().employees.other.id}`);
-  await page.getByRole("button", { name: /^Department / }).click();
-  await page.getByLabel("Search departments", { exact: true }).fill(dept.name);
-  const height = await page
-    .getByLabel("Specialization", { exact: true })
-    .evaluate((element) => element.getBoundingClientRect().height);
-  expect(height).toBeLessThan(80);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/professional-profile/teams?"))
+      reads.push(request.url());
+  });
+  await page.goto(`/employees/${employeeId}`);
+  expect(reads).toEqual([]);
+  await page
+    .getByRole("tab", { name: "Professional profile", exact: true })
+    .click();
+  expect(reads).toEqual([]);
+  await page.getByLabel("Primary HR team", { exact: true }).click();
+  await page.getByLabel("Search memberships", { exact: true }).fill(dept.name);
   await page.getByRole("button", { name: dept.name, exact: true }).click();
   const specialization = page.getByLabel("Specialization", { exact: true });
-  await expect(
-    specialization.getByRole("option", { name: "Software Testing and Quality Assurance", exact: true }),
-  ).toHaveCount(1);
-  await expect(
-    specialization.getByRole("option", {
-      name: "AWS / Cloud & DevOps",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await specialization.selectOption("qa");
-  await expect(
-    page.getByLabel("Technology stack", { exact: true }),
-  ).toBeVisible();
+  expect(
+    await specialization.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    ),
+  ).toBeLessThan(80);
+  await specialization.fill("qa");
+  await page.getByLabel("Technology stack", { exact: true }).fill("Playwright");
   await page
-    .getByLabel("Technology stack", { exact: true })
-    .selectOption("Playwright");
-  await page.getByRole("button", { name: "Save details", exact: true }).click();
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
-  const profile = await admin.get(
-    `/hci/employees/${seed().employees.other.id}`,
-  );
+    .getByRole("button", { name: "Save professional profile", exact: true })
+    .click();
+  await expect(
+    page.getByText("Professional profile saved.", { exact: true }),
+  ).toBeVisible();
+  const profile = await admin.get(`/hci/employees/${employeeId}`);
   expect(profile).toMatchObject({
     specialization: "qa",
     stack: "Playwright",
     department_id: dept.id,
   });
+  expect(reads.length).toBeLessThanOrEqual(4);
+  expect(
+    reads.every((url) => new URL(url).searchParams.get("page_size") === "25"),
+  ).toBe(true);
+  await page
+    .getByRole("link", { name: "View employee assessments", exact: true })
+    .click();
+  await expect(page.locator("main")).toContainText(dept.name);
+  await expect(page.getByLabel("Specialization", { exact: true })).toHaveCount(
+    0,
+  );
+  expect(
+    await admin.status("PUT", `/hci/employees/${employeeId}`, {
+      expected_revision: profile.revision,
+      department_id: dept.id,
+      specialization: "backend",
+      seniority: "senior",
+    }),
+  ).toBe(422);
 });
 
 test("assessment autosave failure preserves input and retry saves the same local response", async ({

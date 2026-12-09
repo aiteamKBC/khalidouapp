@@ -7,31 +7,89 @@ import { API_URL } from "../lib/env.ts";
 const unique = () => crypto.randomUUID().slice(0, 8);
 const syntheticDraft = (label: string) => ({ label, source: { document_name: "Synthetic UI source", document_path: "test-only/original.docx", source_version: "fixture-1", sha256: "c".repeat(64), scientific_references: ["Synthetic reference, not a scientific claim"], instructions: "Synthetic original instructions" }, items: [{ original_id: "ORIG-001", prompt: "Synthetic original question", kind: "single_choice", choices: [{ id: "A", text: "Original first option" }, { id: "B", text: "Original second option" }] }] });
 
-test("HCI profiles reuse HR identity and reject a stale save without overwriting", async ({ page }) => {
-  const owner = await asAdmin("super"); const dept = await owner.post("/hci/departments", { name: `HCI Engineering ${unique()}` });
-  await owner.put(`/hci/departments/${dept.id}/eligibility`, { expected_revision: 0, technical_enabled: true, specializations: ["backend", "qa"], approval_reference: "Synthetic department approval" });
-  const before = await owner.get(`/hci/employees/${seed().employees.day.id}`);
-  await signInAs(page, "super"); const watch = watchPage(page);
-  await page.goto(`/hci/employees/${seed().employees.day.id}`);
-  await expect(page.getByRole("heading", { name: seed().employees.day.name, exact: true })).toBeVisible();
+test("HCI profiles reuse HR identity and reject a stale save without overwriting", async ({
+  page,
+}) => {
+  const owner = await asAdmin("super");
+  const employee = seed().employees.day;
+  const team = await owner.post("/teams", {
+    name: `HR Engineering ${unique()}`,
+    status: "active",
+  });
+  await owner.post(`/teams/${team.id}/members`, { employee_id: employee.id });
+  const before = await owner.get(`/hci/employees/${employee.id}`);
+  await signInAs(page, "super");
+  const watch = watchPage(page);
+  await page.goto(`/hci/employees/${employee.id}`);
+  await expect(
+    page.getByRole("heading", { name: employee.name, exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "Employee details from HR",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save details", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("link", { name: "Open HR employee profile", exact: true })
+    .click();
+  await page
+    .getByRole("tab", { name: "Professional profile", exact: true })
+    .click();
   await page.getByLabel("Seniority", { exact: true }).selectOption("senior");
-  await page.getByRole("button", { name: /^Department / }).click();
-  await page.getByLabel("Search departments", { exact: true }).fill(dept.name);
-  await page.getByRole("button", { name: dept.name, exact: true }).click();
-  await page.getByLabel("Specialization", { exact: true }).selectOption("backend");
-  await page.getByRole("button", { name: "Save details", exact: true }).click();
-  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.getByLabel("Primary HR team", { exact: true }).click();
+  await page.getByLabel("Search memberships", { exact: true }).fill(team.name);
+  await page.getByRole("button", { name: team.name, exact: true }).click();
+  await page.getByLabel("Specialization", { exact: true }).fill("backend");
+  await page
+    .getByRole("button", { name: "Save professional profile", exact: true })
+    .click();
+  await expect(
+    page.getByText("Professional profile saved.", { exact: true }),
+  ).toBeVisible();
   const saved = await owner.get(`/hci/employees/${before.id}`);
-  expect(saved).toMatchObject({ id: before.id, name: before.name, employee_code: before.employee_code, job_title: before.job_title, specialization: "backend", seniority: "senior", department_id: dept.id, revision: before.revision + 1 });
-  await owner.put(`/hci/employees/${before.id}`, { expected_revision: saved.revision, department_id: dept.id, specialization: "qa", seniority: "lead" });
+  expect(saved).toMatchObject({
+    id: before.id,
+    name: before.name,
+    employee_code: before.employee_code,
+    job_title: before.job_title,
+    specialization: "backend",
+    seniority: "senior",
+    department_id: team.id,
+    revision: before.revision + 1,
+  });
+  await owner.patch(`/employees/${before.id}/professional-profile`, {
+    expected_revision: saved.revision,
+    specialization: "qa",
+    seniority: "lead",
+  });
   await page.getByLabel("Seniority", { exact: true }).selectOption("mid");
-  await expect(page.getByText("Saved.", { exact: true })).not.toBeVisible();
-  await page.getByRole("button", { name: "Save details", exact: true }).click();
-  await expect(page.getByText("Not saved: this profile changed elsewhere", { exact: true })).toBeVisible();
-  expect((await owner.get(`/hci/employees/${before.id}`)).seniority).toBe("lead");
-  await page.getByRole("button", { name: "Load latest version", exact: true }).click();
-  await expect(page.getByLabel("Specialization", { exact: true })).toHaveValue("qa");
-  await expect(page.getByLabel("Seniority", { exact: true })).toHaveValue("lead");
+  await page
+    .getByRole("button", { name: "Save professional profile", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText("This profile changed");
+  expect((await owner.get(`/hci/employees/${before.id}`)).seniority).toBe(
+    "lead",
+  );
+  await page
+    .getByRole("button", { name: "Load latest version", exact: true })
+    .click();
+  await expect(page.getByLabel("Specialization", { exact: true })).toHaveValue(
+    "qa",
+  );
+  await expect(page.getByLabel("Seniority", { exact: true })).toHaveValue(
+    "lead",
+  );
+  await page
+    .getByRole("link", { name: "View employee assessments", exact: true })
+    .click();
+  await expect(page.locator("main")).toContainText("qa");
+  await expect(page.getByLabel("Specialization", { exact: true })).toHaveCount(
+    0,
+  );
   await watch.assertClean();
 });
 
@@ -58,21 +116,34 @@ test("HCI HR authority does not preload or unlock content and lead identity stay
   } finally { await leadContext.close(); }
 });
 
-test("departments create, archive and restore through actual revision checked requests", async ({ page }) => {
-  await signInAs(page, "super"); await page.goto("/hci/departments");
+test("HCI departments reflect HR team changes and cannot create a duplicate hierarchy", async ({
+  page,
+}) => {
+  const owner = await asAdmin("super");
   const name = `Department ${unique()}`;
-  await page.getByRole("button", { name: "New department", exact: true }).click();
-  await page.getByLabel("Department name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Save department", exact: true }).click();
-  const row = page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
+  const team = await owner.post("/teams", { name, status: "active" });
+  await signInAs(page, "super");
+  await page.goto("/hci/departments");
+  await page.getByLabel("Search departments", { exact: true }).fill(name);
+  const row = page
+    .getByRole("listitem")
+    .filter({ has: page.getByText(name, { exact: true }) });
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
-  await row.getByRole("button", { name: /^Edit/ }).click();
-  await page.getByRole("checkbox", { name: /Active \(archived departments/ }).uncheck();
-  await page.getByRole("button", { name: "Save department", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "New department", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await owner.status("POST", "/hci/departments", {
+      name: "Duplicate hierarchy",
+    }),
+  ).toBe(409);
+  await owner.patch(`/teams/${team.id}`, { status: "archived" });
+  await page.reload();
+  await page.getByLabel("Search departments", { exact: true }).fill(name);
   await expect(row.getByText("Archived", { exact: true })).toBeVisible();
-  await row.getByRole("button", { name: /^Edit/ }).click();
-  await page.getByRole("checkbox", { name: /Active \(archived departments/ }).check();
-  await page.getByRole("button", { name: "Save department", exact: true }).click();
+  await owner.patch(`/teams/${team.id}`, { status: "active" });
+  await page.reload();
+  await page.getByLabel("Search departments", { exact: true }).fill(name);
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
 });
 
@@ -261,34 +332,79 @@ test("profile-only viewers can filter unassigned employees without loading denie
   }
 });
 
-test("transient reconnect errors preserve profile edits while authoritative denials block cached data", async ({ page, context }) => {
-  await signInAs(page, "super"); let mode = "normal";
-  const employeePath = `/api/v1/hci/employees/${seed().employees.day.id}`;
-  await page.route("**/api/v1/hci/**", route => {
-    const denied = mode === "denied" && new URL(route.request().url()).pathname === employeePath;
-    if (route.request().method() === "GET" && (mode === "transient" || denied)) return route.fulfill({ status: denied ? 403 : 503, contentType: "application/json", json: { error: { message: denied ? "Synthetic authoritative denial" : "Synthetic reconnect outage" } } });
+test("transient reconnect errors preserve profile edits while authoritative denials block cached data", async ({
+  page,
+  context,
+}) => {
+  await signInAs(page, "super");
+  let mode = "normal";
+  const employeePath = `/api/v1/employees/${seed().employees.day.id}/professional-profile`;
+  await page.route(`**${employeePath}`, (route) => {
+    const denied = mode === "denied";
+    if (route.request().method() === "GET" && mode !== "normal")
+      return route.fulfill({
+        status: denied ? 403 : 503,
+        contentType: "application/json",
+        json: {
+          error: {
+            message: denied
+              ? "Synthetic authoritative denial"
+              : "Synthetic reconnect outage",
+          },
+        },
+      });
     return route.continue();
   });
-  await page.goto(`/hci/employees/${seed().employees.day.id}`);
-  const field = page.getByLabel("Specialization", { exact: true }); await expect(field).toBeVisible();
-  const changed = await field.inputValue() === "backend" ? "qa" : "backend"; await field.selectOption(changed);
-  await page.clock.install(); await page.clock.fastForward(16_000); mode = "transient";
-  await context.setOffline(true); await page.waitForFunction(() => !navigator.onLine);
-  await context.setOffline(false); await page.waitForFunction(() => navigator.onLine);
-  for (let attempt = 0; attempt < 5; attempt++) { await page.clock.fastForward(4_000); await page.clock.runFor(1_000); }
-  await expect(page.getByRole("alert", { name: "employee profile refresh unavailable", exact: true })).toBeVisible();
+  await page.goto(`/employees/${seed().employees.day.id}`);
+  await page
+    .getByRole("tab", { name: "Professional profile", exact: true })
+    .click();
+  const field = page.getByLabel("Specialization", { exact: true });
+  await expect(field).toBeVisible();
+  const changed = (await field.inputValue()) === "backend" ? "qa" : "backend";
+  await field.fill(changed);
+  await page.clock.install();
+  await page.clock.fastForward(16_000);
+  mode = "transient";
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await context.setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await page.clock.fastForward(4_000);
+    await page.clock.runFor(1_000);
+  }
+  await expect(
+    page.getByRole("alert", {
+      name: "professional profile refresh unavailable",
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(field).toHaveValue(changed);
   mode = "normal";
-  await page.getByRole("button", { name: "Retry employee profile refresh", exact: true }).click();
-  await expect(page.getByRole("alert", { name: "employee profile refresh unavailable", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Retry HCI access refresh", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Retry professional profile refresh",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("alert", {
+      name: "professional profile refresh unavailable",
+      exact: true,
+    }),
+  ).toHaveCount(0);
   await expect(field).toHaveValue(changed);
-  mode = "denied"; await page.clock.fastForward(16_000);
-  await context.setOffline(true); await page.waitForFunction(() => !navigator.onLine);
-  await context.setOffline(false); await page.waitForFunction(() => navigator.onLine);
-  await expect(page.getByRole("alert")).toContainText("Synthetic authoritative denial");
+  mode = "denied";
+  await page.clock.fastForward(16_000);
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await context.setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
+  await expect(page.getByRole("alert")).toContainText(
+    "Synthetic authoritative denial",
+  );
   await expect(field).toHaveCount(0);
-  await expect(page.locator("main")).not.toContainText(seed().employees.day.name);
 });
 
 test("transient reconnect errors preserve source edits and question paging cannot discard an open draft", async ({ page, context }) => {

@@ -38,9 +38,9 @@ CATALOG = [
     {"key": key, "label": label}
     for key, label in (
         ("hci.profiles.view", "View employee profiles"),
-        ("hci.profiles.manage", "Edit development profiles"),
+        ("hci.profiles.manage", "Update classification (requires HR authority)"),
         ("hci.departments.view", "View departments"),
-        ("hci.departments.manage", "Manage departments"),
+        ("hci.departments.manage", "Review team assessment eligibility"),
         ("hci.content.view", "View assessment content"),
         ("hci.content.manage", "Edit draft content"),
         ("hci.content.publish", "Review and publish content"),

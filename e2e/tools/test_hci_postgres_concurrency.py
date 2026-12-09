@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from test_hci_foundation import data, hci_api  # noqa: F401
+from test_hci_foundation import data, hci_api, create_hr_team, add_hr_member  # noqa: F401
 from test_hci_content import draft_body, instrument
 from app.models import AuditLog
 from test_hci_delivery import approved_synthetic_collection, source, campaign  # noqa: F401
@@ -27,13 +27,143 @@ from test_hci_delivery import assigned
 from test_hci_privacy import ADAPTATION
 
 
+def test_postgres_shared_hr_profile_serializes_stale_writers_without_shadow_rows(
+    hci_api,
+):
+    from app.models import Employee
+    from app.models.hci_profile import HciEmployeeProfile
+    from sqlalchemy import func
+
+    h = hci_api
+    gate = Barrier(2)
+    employee_id = h.employees["visible"].id
+
+    def save(level):
+        gate.wait(timeout=10)
+        return h.client.patch(
+            f"/api/v1/employees/{employee_id}/professional-profile",
+            headers=h.headers["owner"],
+            json={"expected_revision": 0, "seniority": level},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writes = [pool.submit(save, level) for level in ("senior", "lead")]
+        responses = [write.result(timeout=20) for write in writes]
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    accepted = next(
+        response.json()["data"] for response in responses if response.status_code == 200
+    )
+    profile = data(h.request("GET", f"/employees/{employee_id}"))
+    assert profile["seniority"] == accepted["seniority"] and profile["revision"] == 1
+    with h.factory() as db:
+        assert db.get(Employee, employee_id).professional_revision == 1
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(HciEmployeeProfile)
+                .where(
+                    HciEmployeeProfile.company_id == h.company_id,
+                )
+            )
+            == 0
+        )
+
+
+def test_postgres_shared_profile_migration_preserves_explicit_values_and_hr_membership(
+    hci_api,
+):
+    from sqlalchemy import text
+    from app.models import Employee
+    from app.models.hci_profile import HciEmployeeProfile
+    from app.models.hci_foundation import HciDepartment
+
+    h = hci_api
+    employee_id = h.employees["visible"].id
+    before = data(h.request("GET", f"/employees/{employee_id}"))
+    with h.factory() as db:
+        legacy = HciDepartment(
+            company_id=h.company_id,
+            name="Legacy independent department",
+            normalized_name="legacy-migration",
+        )
+        db.add(legacy)
+        db.flush()
+        db.add(
+            HciEmployeeProfile(
+                company_id=h.company_id,
+                employee_id=employee_id,
+                department_id=legacy.id,
+                updated_by_admin_user_id=h.admins["owner"].id,
+            )
+        )
+        db.commit()
+        legacy_id = legacy.id
+    root = Path(__file__).resolve().parents[2]
+    env = {
+        **os.environ,
+        "DATABASE_URL": h.engine.url.render_as_string(hide_password=False),
+        "APP_ENV": "testing",
+    }
+
+    def migrate(operation, revision):
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "alembic",
+                "-c",
+                str(root / "e2e/.runtime/alembic.ini"),
+                operation,
+                revision,
+            ],
+            cwd=root / "e2e/.runtime",
+            env=env,
+            check=True,
+            timeout=30,
+        )
+
+    migrate("downgrade", "20261209_000073")
+    try:
+        # Populate the previous schema as a real pre-upgrade installation would.
+        with h.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE hci_employee_profiles SET specialization='legacy-track', seniority='lead', stack='Preserved stack', revision=7 WHERE employee_id=:employee"
+                ),
+                {"employee": employee_id},
+            )
+    finally:
+        migrate("upgrade", "head")
+    current = data(h.request("GET", f"/employees/{employee_id}"))
+    assert (
+        current["specialization"] == "legacy-track" and current["seniority"] == "lead"
+    )
+    assert current["stack"] == "Preserved stack" and current["revision"] == 7
+    assert current["department_id"] == before["department_id"]  # actual HR membership
+    assert (
+        current["job_title"] == before["job_title"]
+        and current["employee_code"] == before["employee_code"]
+    )
+    with h.factory() as db:
+        assert db.get(Employee, employee_id).primary_team_id is None
+        assert db.get(HciDepartment, legacy_id).source_team_id is None
+        assert (
+            db.scalar(
+                select(HciEmployeeProfile).where(
+                    HciEmployeeProfile.employee_id == employee_id
+                )
+            ).department_id
+            == legacy_id
+        )
+
+
 @pytest.mark.parametrize("operation", ["catalog", "profile"])
 def test_postgres_hci_mutex_does_not_block_new_tracking_foreign_keys(
     hci_api, monkeypatch, operation
 ):
     from app.models import Device, WorkSession
     from app.domain.hci.catalog import default_catalog
-    from app.services import hci_governance, hci_profiles
+    from app.services import hci_governance, employee_profiles
 
     h = hci_api
     assert h.engine.dialect.name == "postgresql"
@@ -51,7 +181,7 @@ def test_postgres_hci_mutex_does_not_block_new_tracking_foreign_keys(
         db.commit()
         device_id = device.id
     entered, release = Event(), Event()
-    service = hci_governance if operation == "catalog" else hci_profiles
+    service = hci_governance if operation == "catalog" else employee_profiles
     original_commit = service.commit
 
     def pause_before_commit(db):
@@ -390,12 +520,8 @@ def test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision(hc
     assert h.engine.dialect.name == "postgresql"
     gate = Barrier(2)
     employee_id = h.employees["visible"].id
-    department = data(
-        h.request(
-            "POST", "/departments", json={"name": "Approved concurrency fixture"}
-        ),
-        201,
-    )
+    department = create_hr_team(h, "Approved concurrency fixture")
+    add_hr_member(h, department["id"], employee_id)
     data(
         h.request(
             "PUT",
@@ -436,7 +562,7 @@ def test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision(hc
         writes = db.scalars(
             select(AuditLog).where(
                 AuditLog.company_id == h.company_id,
-                AuditLog.action == "hci.profile.updated",
+                AuditLog.action == "employee.professional_profile.updated",
             )
         ).all()
         assert len(writes) == 1
@@ -478,22 +604,17 @@ def test_postgres_department_archive_and_new_assignment_have_serializable_outcom
 ):
     h = hci_api
     assert h.engine.dialect.name == "postgresql"
-    department = data(
-        h.request("POST", "/departments", json={"name": "Concurrent department"}), 201
-    )
+    department = create_hr_team(h, "Concurrent department")
+    add_hr_member(h, department["id"], h.employees["visible"].id)
     gate = Barrier(2)
     employee_id = h.employees["visible"].id
 
     def archive():
         gate.wait(timeout=10)
-        return h.request(
-            "PATCH",
-            f"/departments/{department['id']}",
-            json={
-                "expected_revision": 1,
-                "name": department["name"],
-                "is_active": False,
-            },
+        return h.client.patch(
+            f"/api/v1/teams/{department['id']}",
+            headers=h.headers["owner"],
+            json={"status": "archived"},
         ).status_code
 
     def assign():
@@ -515,7 +636,16 @@ def test_postgres_department_archive_and_new_assignment_have_serializable_outcom
         status = assigned.result(timeout=20)
     assert status in {200, 422}
     final = data(h.request("GET", f"/employees/{employee_id}"))
-    assert final["department_id"] == (department["id"] if status == 200 else None)
+    # Once HR archives that team, it never remains an active HCI department.
+    # The other real active membership resolves automatically in either ordering.
+    assert final["department_name"] == "Fixture team"
+    assert final["revision"] == (1 if status == 200 else 0)
+    from app.models import Employee
+
+    with h.factory() as db:
+        assert db.get(Employee, employee_id).primary_team_id == (
+            UUID(department["id"]) if status == 200 else None
+        )
     assert (
         data(h.request("GET", f"/departments/{department['id']}"))["is_active"] is False
     )
