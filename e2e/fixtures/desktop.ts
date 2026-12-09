@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
 import { DEAD_PORT, DESKTOP_API_URL, DESKTOP_DIR, PROXY_PORT, SEED_FILE, WEB_URL, assertIsolated, readJson } from "../lib/env.ts";
+import { installAcknowledgedNativeSeams } from "./nativeSeamAcknowledgement.ts";
 
 const ELECTRON_EXE = path.join(DESKTOP_DIR, "node_modules", "electron", "dist", "electron.exe");
 const MAIN_JS = path.join(DESKTOP_DIR, "dist-electron-khaliduo", "main.js");
@@ -71,6 +72,10 @@ export function desktopLaunchOptions(profile: DesktopProfile, extraEnv: Record<s
 export async function launchDesktop(profile: DesktopProfile, extraEnv: Record<string, string> = {}) {
   const options = desktopLaunchOptions(profile, extraEnv);
   const app = await _electron.launch(options);
+  await app.evaluate(async ({ app: electronApp }) => {
+    await electronApp.whenReady();
+    return true;
+  });
   expect(await app.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
     "Electron timezone must match the explicit test fixture").toBe(options.env.TZ);
   // Install the native seams before the app's first idle poll (250 ms).
@@ -159,9 +164,9 @@ export async function launchDesktop(profile: DesktopProfile, extraEnv: Record<st
 }
 
 async function installSeams(app: ElectronApplication, background: boolean) {
-  await app.evaluate(({ powerMonitor, dialog, shell, BrowserWindow, app: electronApp }, suppressFocus) => {
+  await installAcknowledgedNativeSeams(() => app.evaluate(({ powerMonitor, dialog, shell, BrowserWindow, app: electronApp }, suppressFocus) => {
     const g = globalThis as any;
-    if (g.__e2eSeams) return;
+    if (g.__e2eSeamContract) return null;
     g.__e2eSeams = true;
     if (suppressFocus) {
       // Keep local test windows behind the developer's real app. The dedicated
@@ -206,7 +211,25 @@ async function installSeams(app: ElectronApplication, background: boolean) {
     shell.openExternal = (async (url: string) => {
       g.__e2eOpenedUrls.push(url);
     }) as any;
-  }, background);
+    g.__e2eSeamContract = {
+      background: suppressFocus,
+      idle: powerMonitor.getSystemIdleTime,
+      dialogAsync: dialog.showMessageBox,
+      dialogSync: dialog.showMessageBoxSync,
+      openExternal: shell.openExternal,
+    };
+    return null;
+  }, background), () => app.evaluate(({ powerMonitor, dialog, shell }, suppressFocus) => {
+    const g = globalThis as any;
+    const contract = g.__e2eSeamContract;
+    return Boolean(contract && contract.background === suppressFocus &&
+      contract.idle === powerMonitor.getSystemIdleTime &&
+      contract.dialogAsync === dialog.showMessageBox &&
+      contract.dialogSync === dialog.showMessageBoxSync &&
+      contract.openExternal === shell.openExternal &&
+      Array.isArray(g.__e2eDialogAnswers) && Array.isArray(g.__e2eDialogLog) &&
+      Array.isArray(g.__e2eOpenedUrls));
+  }, background));
 }
 
 export function killTree(app: ElectronApplication) {
