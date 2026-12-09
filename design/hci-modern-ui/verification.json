@@ -1,185 +1,685 @@
 {
-  "source": "ab654812b980210473b6d717a65fa32d33a501c7",
-  "sourceFingerprint": "c767d1378f4aed77eb087d872a3f1cf8bfb16e948b0395779bd1a0761723a08f",
-  "harness": "client-side export; original assets use initials fallback locally",
-  "checks": [
+  "source": "dd72d902cd305b72951f5245f4adac07a1534886",
+  "sourceFingerprint": "3cda7d6543c139e3ec89fc7e60983b2f8c9bade3eede0eeabe75a60992caf00d",
+  "target": "Unpublished design prototype; exported client harness at 127.0.0.1:5192",
+  "verdict": "READY_FOR_REVIEW — scoped design prototype; human design acceptance outstanding",
+  "productionIntegration": false,
+  "summary": {
+    "groupedBrowserChecks": 26,
+    "layoutCases": 37,
+    "narrowEndToEnd": "320px / 200% text: individual assignment created"
+  },
+  "adminWorkflow": {
+    "source": "dd72d902cd305b72951f5245f4adac07a1534886",
+    "sourceFingerprint": "3cda7d6543c139e3ec89fc7e60983b2f8c9bade3eede0eeabe75a60992caf00d",
+    "checks": [
+      {
+        "name": "Clean startup has zero assignments; example results require explicit action"
+      },
+      {
+        "name": "Individual assignment validates dates, creates one named recipient and preserves custom instructions"
+      },
+      {
+        "name": "Department creates exactly its two eligible people; duplicates, former staff and unrelated technical recipients are excluded"
+      },
+      {
+        "name": "New shared employee starts Pilot and Active with no automatic assessment; Pilot changes do not change employment"
+      },
+      {
+        "name": "HR snapshot keeps the selected shared ID and unknown tracker state, without borrowing another employee time"
+      },
+      {
+        "name": "One in-memory photo survives navigation and is shared by HCI directory, profile and selected HR summary"
+      },
+      {
+        "name": "SVG, spoofed, truncated and oversized photos are rejected without losing the previous image"
+      },
+      {
+        "name": "Removing a photo revokes its owned object URL"
+      },
+      {
+        "name": "Reset during delayed photo decode invalidates the pending request and revokes the URL"
+      },
+      {
+        "name": "Removing a photo during delayed replacement wins over the stale decode"
+      },
+      {
+        "name": "Reset remains available after only a Pilot or photo change and clears both"
+      },
+      {
+        "name": "Optional example loading preserves the manual employee-assessment pair and its instructions: one manual plus 31 examples"
+      },
+      {
+        "name": "Inspected journeys produce no script errors, mutating requests or photo/employee browser-storage records"
+      }
+    ],
+    "errors": [],
+    "mutations": [],
+    "layouts": [],
+    "finalSourceFingerprint": "3cda7d6543c139e3ec89fc7e60983b2f8c9bade3eede0eeabe75a60992caf00d",
+    "verdict": "PASSED scoped admin workflow preview checks"
+  },
+  "originalRegression": {
+    "source": "dd72d902cd305b72951f5245f4adac07a1534886",
+    "sourceFingerprint": "3cda7d6543c139e3ec89fc7e60983b2f8c9bade3eede0eeabe75a60992caf00d",
+    "harness": "client-side export; examples explicitly loaded; original assets use initials fallback locally",
+    "checks": [
+      {
+        "name": "Shared department filter changes the overview to AI Team: 8 of 13"
+      },
+      {
+        "name": "Department and assessment scope survives Completed and Employees drill-downs"
+      },
+      {
+        "name": "Eligible assignment updates the same in-memory dashboard: 32 to 33 assignments"
+      },
+      {
+        "name": "Assignment drawer Escape restores focus"
+      },
+      {
+        "name": "Question/category draft editing validates empty text and saves a new version"
+      },
+      {
+        "name": "After draft edit, original employee result remains 86%; surveys retain no-pass/fail semantics"
+      },
+      {
+        "name": "Dark theme renders employee results"
+      },
+      {
+        "name": "HR snapshot and HR Manager workspace switch work"
+      },
+      {
+        "name": "All five core routes have no page overflow at 1440, 1280, 390 and 320px"
+      },
+      {
+        "name": "Mobile menu keyboard Escape restores focus"
+      },
+      {
+        "name": "390/320px employee cards expose full actions; result and preview work; 200% text reflows"
+      },
+      {
+        "name": "Overview, directory detail and assessments reflow at 200% text"
+      },
+      {
+        "name": "No JavaScript page errors or mutating HTTP requests during the inspected journeys"
+      }
+    ],
+    "errors": [],
+    "mutations": [],
+    "layouts": [
+      {
+        "width": 1440,
+        "route": "/",
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "route": "/assessments",
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "route": "/employees",
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "route": "/employees/e01",
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "route": "/hr",
+        "overflow": false
+      },
+      {
+        "width": 1280,
+        "route": "/",
+        "overflow": false
+      },
+      {
+        "width": 1280,
+        "route": "/assessments",
+        "overflow": false
+      },
+      {
+        "width": 1280,
+        "route": "/employees",
+        "overflow": false
+      },
+      {
+        "width": 1280,
+        "route": "/employees/e01",
+        "overflow": false
+      },
+      {
+        "width": 1280,
+        "route": "/hr",
+        "overflow": false
+      },
+      {
+        "width": 390,
+        "route": "/",
+        "overflow": false
+      },
+      {
+        "width": 390,
+        "route": "/assessments",
+        "overflow": false
+      },
+      {
+        "width": 390,
+        "route": "/employees",
+        "overflow": false
+      },
+      {
+        "width": 390,
+        "route": "/employees/e01",
+        "overflow": false
+      },
+      {
+        "width": 390,
+        "route": "/hr",
+        "overflow": false
+      },
+      {
+        "width": 320,
+        "route": "/",
+        "overflow": false
+      },
+      {
+        "width": 320,
+        "route": "/assessments",
+        "overflow": false
+      },
+      {
+        "width": 320,
+        "route": "/employees",
+        "overflow": false
+      },
+      {
+        "width": 320,
+        "route": "/employees/e01",
+        "overflow": false
+      },
+      {
+        "width": 320,
+        "route": "/hr",
+        "overflow": false
+      },
+      {
+        "width": 390,
+        "textScale": 2,
+        "route": "/employees/e01",
+        "overflow": false,
+        "stackedCards": 5
+      },
+      {
+        "width": 320,
+        "textScale": 2,
+        "route": "/employees/e01",
+        "overflow": false,
+        "stackedCards": 5
+      },
+      {
+        "width": 1440,
+        "textScale": 2,
+        "route": "/",
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "textScale": 2,
+        "route": "/employees/e01",
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "textScale": 2,
+        "route": "/assessments",
+        "overflow": false
+      }
+    ],
+    "verdict": "PASSED scoped client preview checks including corrected drill-down scope"
+  },
+  "newDialogLayouts": {
+    "source": "dd72d902cd305b72951f5245f4adac07a1534886",
+    "cases": [
+      {
+        "title": "Add employee",
+        "width": 1440,
+        "textScale": 1,
+        "words": [
+          {
+            "word": "Add",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 489,
+                "y": 185.75,
+                "width": 38.421875,
+                "height": 28
+              }
+            ]
+          },
+          {
+            "word": "employee",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 531.09375,
+                "y": 185.75,
+                "width": 95.015625,
+                "height": 28
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Assign assessment",
+        "width": 1440,
+        "textScale": 1,
+        "words": [
+          {
+            "word": "Assign",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 921,
+                "y": 17,
+                "width": 68.796875,
+                "height": 28
+              }
+            ]
+          },
+          {
+            "word": "assessment",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 993.984375,
+                "y": 17,
+                "width": 123.5,
+                "height": 28
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Add employee",
+        "width": 1440,
+        "textScale": 2,
+        "words": [
+          {
+            "word": "Add",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 257,
+                "y": 51,
+                "width": 76.84375,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "word": "employee",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 341.1875,
+                "y": 51,
+                "width": 190.015625,
+                "height": 58
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Assign assessment",
+        "width": 1440,
+        "textScale": 2,
+        "words": [
+          {
+            "word": "Assign",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 401,
+                "y": 34,
+                "width": 137.578125,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "word": "assessment",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 546.96875,
+                "y": 34,
+                "width": 246.984375,
+                "height": 58
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Add employee",
+        "width": 390,
+        "textScale": 1,
+        "words": [
+          {
+            "word": "Add",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 28.5,
+                "y": 114.5,
+                "width": 38.421875,
+                "height": 28
+              }
+            ]
+          },
+          {
+            "word": "employee",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 70.59375,
+                "y": 114.5,
+                "width": 95.015625,
+                "height": 28
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Assign assessment",
+        "width": 390,
+        "textScale": 1,
+        "words": [
+          {
+            "word": "Assign",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 20.5,
+                "y": 61,
+                "width": 68.796875,
+                "height": 28
+              }
+            ]
+          },
+          {
+            "word": "assessment",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 93.484375,
+                "y": 61,
+                "width": 123.5,
+                "height": 28
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Add employee",
+        "width": 390,
+        "textScale": 2,
+        "words": [
+          {
+            "word": "Add",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 36.5,
+                "y": 105.59375,
+                "width": 76.84375,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "word": "employee",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 120.6875,
+                "y": 105.59375,
+                "width": 190.015625,
+                "height": 58
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Assign assessment",
+        "width": 390,
+        "textScale": 2,
+        "words": [
+          {
+            "word": "Assign",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 20.5,
+                "y": 88.59375,
+                "width": 137.578125,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "word": "assessment",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 20.5,
+                "y": 151.59375,
+                "width": 246.96875,
+                "height": 58
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Add employee",
+        "width": 320,
+        "textScale": 1,
+        "words": [
+          {
+            "word": "Add",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 25,
+                "y": 70,
+                "width": 38.421875,
+                "height": 28
+              }
+            ]
+          },
+          {
+            "word": "employee",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 67.09375,
+                "y": 70,
+                "width": 95.015625,
+                "height": 28
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Assign assessment",
+        "width": 320,
+        "textScale": 1,
+        "words": [
+          {
+            "word": "Assign",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 17,
+                "y": 61,
+                "width": 68.796875,
+                "height": 28
+              }
+            ]
+          },
+          {
+            "word": "assessment",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 89.984375,
+                "y": 61,
+                "width": 123.5,
+                "height": 28
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Add employee",
+        "width": 320,
+        "textScale": 2,
+        "words": [
+          {
+            "word": "Add",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 33,
+                "y": 95.796875,
+                "width": 76.84375,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "word": "employee",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 33,
+                "y": 158.796875,
+                "width": 190.015625,
+                "height": 58
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      },
+      {
+        "title": "Assign assessment",
+        "width": 320,
+        "textScale": 2,
+        "words": [
+          {
+            "word": "Assign",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 17,
+                "y": 78.796875,
+                "width": 137.578125,
+                "height": 58
+              }
+            ]
+          },
+          {
+            "word": "assessment",
+            "lines": 1,
+            "rects": [
+              {
+                "x": 17,
+                "y": 141.796875,
+                "width": 246.96875,
+                "height": 58
+              }
+            ]
+          }
+        ],
+        "overlap": false,
+        "overflow": false
+      }
+    ],
+    "narrowInteraction": {
+      "width": 320,
+      "textScale": 2,
+      "recipient": "Leila Hartmann",
+      "assignments": 1,
+      "result": "PASSED"
+    },
+    "verdict": "PASSED new-dialog layout and readable heading checks"
+  },
+  "independentlyExecuted": [
     {
-      "name": "Shared department filter changes the overview to AI Team: 8 of 13"
+      "check": "Strict client type check",
+      "command": "node frontend/admin-dashboard/node_modules/typescript/bin/tsc --project design/hci-modern-ui/prototype/tsconfig.preview.json",
+      "exitCode": 0,
+      "limit": "Excludes Vitest files; includes routes, domain helpers and local harness"
     },
     {
-      "name": "Department and assessment scope survives Completed and Employees drill-downs"
+      "check": "Client build",
+      "command": "node frontend/admin-dashboard/node_modules/vite/bin/vite.js build --config design/hci-modern-ui/prototype/vite.config.mjs",
+      "exitCode": 0,
+      "warning": "Single entry 632.73KB minified / 188.62KB gzip; Vite chunk-size advisory"
     },
     {
-      "name": "Eligible assignment updates the same in-memory dashboard: 32 to 33 assignments"
+      "check": "Whitespace",
+      "command": "git diff --check",
+      "exitCode": 0
     },
     {
-      "name": "Assignment drawer Escape restores focus"
-    },
-    {
-      "name": "Question/category draft editing validates empty text and saves a new version"
-    },
-    {
-      "name": "After draft edit, original employee result remains 86%; surveys retain no-pass/fail semantics"
-    },
-    {
-      "name": "Dark theme renders employee results"
-    },
-    {
-      "name": "HR snapshot and HR Manager workspace switch work"
-    },
-    {
-      "name": "All five core routes have no page overflow at 1440, 1280, 390 and 320px"
-    },
-    {
-      "name": "Mobile menu keyboard Escape restores focus"
-    },
-    {
-      "name": "390/320px employee cards expose full actions; result and preview work; 200% text reflows"
-    },
-    {
-      "name": "Overview, directory detail and assessments reflow at 200% text"
-    },
-    {
-      "name": "No JavaScript page errors or mutating HTTP requests during the inspected journeys"
+      "check": "Scope",
+      "command": "git diff --name-only -- backend frontend .github AGENTS.md",
+      "exitCode": 0,
+      "result": "No product/backend/desktop/instruction changes"
     }
   ],
-  "errors": [],
-  "mutations": [],
-  "layouts": [
-    {
-      "width": 1440,
-      "route": "/",
-      "overflow": false
-    },
-    {
-      "width": 1440,
-      "route": "/assessments",
-      "overflow": false
-    },
-    {
-      "width": 1440,
-      "route": "/employees",
-      "overflow": false
-    },
-    {
-      "width": 1440,
-      "route": "/employees/e01",
-      "overflow": false
-    },
-    {
-      "width": 1440,
-      "route": "/hr",
-      "overflow": false
-    },
-    {
-      "width": 1280,
-      "route": "/",
-      "overflow": false
-    },
-    {
-      "width": 1280,
-      "route": "/assessments",
-      "overflow": false
-    },
-    {
-      "width": 1280,
-      "route": "/employees",
-      "overflow": false
-    },
-    {
-      "width": 1280,
-      "route": "/employees/e01",
-      "overflow": false
-    },
-    {
-      "width": 1280,
-      "route": "/hr",
-      "overflow": false
-    },
-    {
-      "width": 390,
-      "route": "/",
-      "overflow": false
-    },
-    {
-      "width": 390,
-      "route": "/assessments",
-      "overflow": false
-    },
-    {
-      "width": 390,
-      "route": "/employees",
-      "overflow": false
-    },
-    {
-      "width": 390,
-      "route": "/employees/e01",
-      "overflow": false
-    },
-    {
-      "width": 390,
-      "route": "/hr",
-      "overflow": false
-    },
-    {
-      "width": 320,
-      "route": "/",
-      "overflow": false
-    },
-    {
-      "width": 320,
-      "route": "/assessments",
-      "overflow": false
-    },
-    {
-      "width": 320,
-      "route": "/employees",
-      "overflow": false
-    },
-    {
-      "width": 320,
-      "route": "/employees/e01",
-      "overflow": false
-    },
-    {
-      "width": 320,
-      "route": "/hr",
-      "overflow": false
-    },
-    {
-      "width": 390,
-      "textScale": 2,
-      "route": "/employees/e01",
-      "overflow": false,
-      "stackedCards": 5
-    },
-    {
-      "width": 320,
-      "textScale": 2,
-      "route": "/employees/e01",
-      "overflow": false,
-      "stackedCards": 5
-    },
-    {
-      "width": 1440,
-      "textScale": 2,
-      "route": "/",
-      "overflow": false
-    },
-    {
-      "width": 1440,
-      "textScale": 2,
-      "route": "/employees/e01",
-      "overflow": false
-    },
-    {
-      "width": 1440,
-      "textScale": 2,
-      "route": "/assessments",
-      "overflow": false
-    }
-  ],
-  "verdict": "PASSED scoped client preview checks including corrected drill-down scope",
-  "sourceBinding": "Pinned builder export, normalized line endings and serializer-added terminal blank lines; explicit client review harness. Browser execution covers this exact local fingerprint.",
-  "build": "Final client build passed; the single approximately 599KB minified entry raises the documented chunk-size advisory. Backend and SSR are outside this review."
+  "notIndependentlyExecuted": [
+    "Upstream Vitest 21/21 report (Vitest not installed in the reused local dependencies)",
+    "Builder SSR build",
+    "Real browser zoom or native screen-reader audit",
+    "Production authentication, persistence, employee delivery or live tracker sync"
+  ]
 }

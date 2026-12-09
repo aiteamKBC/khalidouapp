@@ -125,15 +125,15 @@ function AssessmentDetail() {
         title={assessment.name}
         eyebrow={
           <div className="flex flex-wrap gap-1.5">
-            <Pill tone="neutral">
+            <Pill tone="neutral" className="max-w-full whitespace-normal">
               {assessment.moduleId} {moduleName}
             </Pill>
             {assessment.type === "exam" ? (
-              <Pill tone="info" icon={FileCheck2}>
+              <Pill tone="info" icon={FileCheck2} className="max-w-full whitespace-normal">
                 Exam
               </Pill>
             ) : (
-              <Pill tone="rose" icon={MessagesSquare}>
+              <Pill tone="rose" icon={MessagesSquare} className="max-w-full whitespace-normal">
                 Survey
               </Pill>
             )}
@@ -182,14 +182,14 @@ function AssessmentDetail() {
           <TabPanel idPrefix="assessment" value="overview">
             <div className="flex flex-wrap items-start gap-6">
               <section
-                className="surface min-w-0 flex-[1.5_1_28rem] p-5 sm:p-6"
+                className="surface min-w-0 flex-[1.5_1_28rem] p-[min(1.25rem,5vw)] sm:p-6"
                 aria-labelledby="purpose-title"
               >
                 <h2 id="purpose-title" className="text-[1.3125rem] font-bold">
                   Purpose
                 </h2>
                 <p className="mt-2 max-w-[60ch]">{assessment.purpose}</p>
-                <dl className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-6 gap-y-4 border-t border-border/70 pt-5">
+                <dl className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-x-6 gap-y-4 border-t border-border/70 pt-5">
                   <Field label="Duration" value={`${assessment.durationMinutes} minutes`} />
                   <Field
                     label="Questions"
@@ -230,7 +230,7 @@ function AssessmentDetail() {
               </section>
 
               <section
-                className="surface min-w-0 flex-[1_1_20rem] p-5 sm:p-6"
+                className="surface min-w-0 flex-[1_1_20rem] p-[min(1.25rem,5vw)] sm:p-6"
                 aria-labelledby="version-title"
               >
                 <h2 id="version-title" className="text-[1.3125rem] font-bold">
@@ -329,7 +329,7 @@ function AssessmentDetail() {
                       Version {viewing?.version} {viewing?.state === "in_use" ? "in use" : "draft"}
                     </p>
                   )}
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex min-w-0 max-w-full flex-wrap gap-2">
                     {used && draft ? (
                       <Button
                         variant="ghost"
@@ -346,6 +346,7 @@ function AssessmentDetail() {
                     ) : null}
                     <Button
                       variant="outline"
+                      className="h-auto min-h-11 max-w-full whitespace-normal py-2"
                       onClick={() => go({ tab: "questions", edit: "open" })}
                     >
                       <PencilLine aria-hidden="true" />
@@ -367,7 +368,7 @@ function AssessmentDetail() {
                   return (
                     <section
                       key={section.id}
-                      className="surface p-5 sm:p-6"
+                      className="surface p-[min(1.25rem,5vw)] sm:p-6"
                       aria-labelledby={`sec-${section.id}`}
                     >
                       <h2 id={`sec-${section.id}`} className="text-lg font-bold">
@@ -415,7 +416,10 @@ function AssessmentDetail() {
         {tab === "audience" ? (
           <TabPanel idPrefix="assessment" value="audience">
             <div className="space-y-6">
-              <section className="surface p-5 sm:p-6" aria-labelledby="criteria-title">
+              <section
+                className="surface p-[min(1.25rem,5vw)] sm:p-6"
+                aria-labelledby="criteria-title"
+              >
                 <h2 id="criteria-title" className="text-[1.3125rem] font-bold">
                   Who this is for
                 </h2>
@@ -425,12 +429,12 @@ function AssessmentDetail() {
                     : "General audience: every department receives this assessment."}{" "}
                   Matching uses recorded HR fields and is never inferred from a job title.
                 </p>
-                <dl className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-6 gap-y-4 border-t border-border/70 pt-4">
+                <dl className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-x-6 gap-y-4 border-t border-border/70 pt-4">
                   <div className="col-span-full">
                     <dt className="text-sm text-muted-foreground">Departments</dt>
                     <dd className="mt-1.5 flex flex-wrap gap-1.5">
                       {assessment.audience.departmentIds.map((id) => (
-                        <Pill key={id} tone="info">
+                        <Pill key={id} tone="info" className="max-w-full whitespace-normal">
                           {deptName(id)}
                         </Pill>
                       ))}
@@ -451,6 +455,7 @@ function AssessmentDetail() {
                     aside={
                       <Button
                         variant="outline"
+                        className="h-auto min-h-11 max-w-full whitespace-normal py-2"
                         disabled={!used}
                         title={used ? undefined : "This draft has no version in use to assign"}
                         onClick={() => openAssign({ assessmentId })}

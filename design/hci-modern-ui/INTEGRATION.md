@@ -2,6 +2,21 @@
 
 This is an implementation map, not a claim that the new interface is integrated. The Lovable prototype has fictional data and no API writes. Existing routes and capabilities must remain reachable when the product navigation is simplified.
 
+## Manual assignment / shared profile owner revision
+
+The owner added Individual and Department assignment modes, a separate pilot marker, canonical employee creation and one shared photo. See [ADMIN-WORKFLOW.md](ADMIN-WORKFLOW.md). Employee delivery is explicitly deferred.
+
+- Existing production identity already has `Employee.avatar_url` (`backend/app/models/employee.py`); standard HR serialization exposes it in `api/v1/admin_utils.py`. Employee self-profile update uses `/employee-auth/me`, validates through `validate_avatar`, and stores the same field. These are inspected code paths, not a claim that HCI currently supports an authorized admin photo upload.
+- Port HCI image reads to the canonical scoped HR field; do not add an HCI photo column or send browser blob URLs to the server. Any admin photo write needs actual HR rights, validated image handling and the existing canonical update contract. The preview's memory-only image selector does not implement persistent storage or server-side authorization.
+- The inspected self-profile schema bounds avatar text at 2,000,000 characters, and its existing validator currently checks the data-URL prefix. The preview's decoded-image checks/2MB file limit are not an assertion that the current server has the same binary-image validation or transport budget. Review/align those boundaries before real photo persistence rather than posting a preview blob URL or oversized base64 value.
+- New employee creation belongs to the canonical HR service and must not grant HCI/assessor access, enroll a device, create a portal password or allocate an assessment by default. Preview Add employee is one shared in-memory record, not an actual account.
+- Pilot participation is an assessment-cohort concept, separate from Employee employment status, attendance, payroll and professional seniority.
+- Individual customization is assignment purpose/instructions and dates against a chosen reviewed version. Editing instrument questions still creates a separate draft/version; source formulas, IDs and old attempts remain stable.
+- Department assignment captures the confirmed eligible employee IDs at creation. Later memberships do not silently extend it. Reuse scoped current memberships, reviewed technical eligibility, atomic allocation and duplicate/idempotency guarantees.
+- Whole-department selection must cover the complete authorized membership, not just the current directory page. Use a bounded scoped preview/aggregate and explicit recipient snapshot; revalidate membership/eligibility at confirmation and show exclusions/changes. The small local prototype roster is not evidence that real paginated selection is complete.
+- Tracker state must be read for the same employee/date/device scope. Missing evidence is unknown, not inactive/zero work. The UI may show enrollment readiness but cannot assert a real device is recording/synced without actual device evidence.
+- The synthetic admin preview now starts unassigned. Optional loading of illustrative results is a deliberate demo action and must never translate into deleting or seeding production records.
+
 ## Product navigation
 
 | New user-facing area | Existing implementation to reuse | Boundary |

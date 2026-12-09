@@ -147,11 +147,37 @@ export function eligibility(state: HcState, assessmentId: string): Eligibility[]
       reason = employee.specialization
         ? `Recorded specialization is ${employee.specialization}`
         : "Specialization not recorded";
-    else if (aud.stack && employee.stack !== aud.stack) reason = "Stack does not match";
-    else if (aud.level && employee.level !== aud.level) reason = "Level does not match";
+    else if (aud.stack && employee.stack !== aud.stack)
+      reason = employee.stack ? "Stack does not match" : "Stack not recorded";
+    else if (aud.level && employee.level !== aud.level)
+      reason = employee.level ? "Level does not match" : "Level not recorded";
     else if (assigned.has(employee.id)) reason = "Already assigned";
     return { employee, eligible: reason === null, reason };
   });
+}
+
+export interface DepartmentRoster {
+  /** Current eligible employees of the one chosen department: exactly who would receive it. */
+  recipients: Employee[];
+  /** Everyone else in that department, each with the reason they are left out. */
+  excluded: { employee: Employee; reason: string }[];
+}
+
+/** Department assignment never reaches outside the chosen department. */
+export function departmentRoster(
+  state: HcState,
+  assessmentId: string,
+  departmentId: string,
+): DepartmentRoster {
+  const rows = eligibility(state, assessmentId).filter(
+    (r) => r.employee.departmentId === departmentId,
+  );
+  return {
+    recipients: rows.filter((r) => r.eligible).map((r) => r.employee),
+    excluded: rows
+      .filter((r) => !r.eligible)
+      .map((r) => ({ employee: r.employee, reason: r.reason ?? "Not eligible" })),
+  };
 }
 
 /** The date of the most recent thing that happened to an assignment. */

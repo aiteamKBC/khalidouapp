@@ -67,6 +67,8 @@ function emp(
     stack: null,
     level: null,
     tracker: null,
+    pilot: false,
+    previewCreated: false,
     ...extra,
   };
 }
@@ -442,10 +444,13 @@ function asg(
     scorePercent: result.score ?? null,
     dimensionResults: result.dims ? dims(assessmentId, result.dims) : null,
     previewCreated: false,
+    mode: null,
+    instructions: null,
   };
 }
 
-function buildAssignments(): Assignment[] {
+/** Optional demonstration records. Loaded only by the explicit action in Settings. */
+export function buildExampleAssignments(): Assignment[] {
   seq = 0;
   return [
     // a1 Technical skills profile (exam, AI Team)
@@ -495,6 +500,8 @@ export function createInitialState(): HcState {
     departments: DEPARTMENTS,
     employees: EMPLOYEES,
     assessments: structuredClone(ASSESSMENTS),
-    assignments: buildAssignments(),
+    // The preview starts with the roster and the library, and nothing assigned.
+    assignments: [],
+    examplesLoaded: false,
   };
 }

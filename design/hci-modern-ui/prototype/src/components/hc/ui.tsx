@@ -31,12 +31,14 @@ export function PersonAvatar({
   size?: number;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  // Remember which URL failed, so a newly chosen photo is tried again.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = failedUrl !== null && failedUrl === employee.photoUrl;
   const ref = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const img = ref.current;
-    if (img && img.complete && img.naturalWidth === 0) setFailed(true);
-  }, []);
+    if (img && img.complete && img.naturalWidth === 0) setFailedUrl(employee.photoUrl);
+  }, [employee.photoUrl]);
   const rem = `${size / 16}rem`;
   return (
     <span
@@ -57,7 +59,7 @@ export function PersonAvatar({
           height={size}
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(employee.photoUrl)}
           className="absolute inset-0 size-full object-cover"
         />
       ) : null}
@@ -213,13 +215,15 @@ export function FilterSelect({
       <SelectTrigger
         aria-label={label}
         className={cn(
-          "h-11 w-auto min-w-0 max-w-full gap-2 rounded-xl border-input bg-card px-3 text-[0.9375rem] shadow-none",
+          "h-auto min-h-11 w-auto min-w-0 max-w-full gap-[min(0.5rem,2vw)] whitespace-normal rounded-xl border-input bg-card px-[min(0.75rem,3vw)] py-2 text-[0.9375rem] shadow-none [&>span]:line-clamp-none [&>svg]:shrink-0",
           known !== "all" && "border-primary bg-secondary font-semibold",
           className,
         )}
       >
         <span className="min-w-0 text-left">
           <span className="mr-1.5 font-normal text-muted-foreground">{label}</span>
+          {/* lets the value move to its own line instead of splitting a word */}
+          <wbr />
           <SelectValue />
         </span>
       </SelectTrigger>
@@ -297,7 +301,11 @@ export function PageHeader({
         </h1>
         {description ? <p className="mt-1.5 text-muted-foreground">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>a]:h-auto [&>a]:min-h-11 [&>a]:max-w-full [&>a]:whitespace-normal [&>a]:py-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:py-2">
+          {actions}
+        </div>
+      ) : null}
     </header>
   );
 }
@@ -323,7 +331,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+    <div className="flex flex-col items-center gap-3 px-[min(1.5rem,5vw)] py-12 text-center [&>*]:max-w-full [&_:is(button,a)]:h-auto [&_:is(button,a)]:min-h-11 [&_:is(button,a)]:max-w-full [&_:is(button,a)]:whitespace-normal [&_:is(button,a)]:py-2">
       <span className="flex size-12 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
         <Icon aria-hidden="true" className="size-6" />
       </span>

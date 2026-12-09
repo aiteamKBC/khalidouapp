@@ -113,7 +113,7 @@ function AssessmentsPage() {
 
       <section aria-label="Assessment list" className="surface">
         <div
-          className="flex flex-wrap items-center gap-2 p-4 sm:p-5"
+          className="flex flex-wrap items-center gap-2 p-[min(1rem,4vw)] sm:p-5"
           role="group"
           aria-label="Search and filters"
         >

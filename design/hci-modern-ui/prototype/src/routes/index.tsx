@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { BrandWatermark } from "@/components/hc/brand";
 import { useHc } from "@/components/hc/store";
 import {
   EmployeeIdentity,
@@ -131,7 +132,8 @@ function Overview() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="relative isolate space-y-6">
+      <BrandWatermark className="-top-10 right-0 size-72 sm:size-96" />
       <PageHeader
         title="Assessment overview"
         description={`Where every assigned exam and survey stands on ${formatDate(state.today)}, the fixed date of this sample.`}
@@ -159,7 +161,11 @@ function Overview() {
           allLabel="All assessments"
         />
         {filtered ? (
-          <Button variant="ghost" onClick={clear}>
+          <Button
+            variant="ghost"
+            className="h-auto min-h-11 max-w-full whitespace-normal py-2"
+            onClick={clear}
+          >
             <FilterX aria-hidden="true" />
             Clear filters
           </Button>
@@ -170,14 +176,27 @@ function Overview() {
         <div className="surface">
           <EmptyState
             icon={ClipboardCheck}
-            title="No assignments match these filters"
-            body="There is nothing to count for this combination, so no figures are shown. Clear the filters or assign this assessment to see activity here."
+            title={filtered ? "No assignments match these filters" : "No assessments assigned yet"}
+            body={
+              filtered
+                ? "There is nothing to count for this combination, so no figures are shown. Clear the filters or assign this assessment to see activity here."
+                : "The roster and the assessment library are ready, and nothing is assigned automatically. Assign an assessment to one employee or to a department to see completion, items needing attention and recent activity here."
+            }
             action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button variant="outline" onClick={clear}>
-                  Clear filters
-                </Button>
-                <Button onClick={() => openAssign(assessmentId ? { assessmentId } : {})}>
+              <div className="flex min-w-0 flex-wrap justify-center gap-2">
+                {filtered ? (
+                  <Button
+                    variant="outline"
+                    className="h-auto min-h-11 max-w-full whitespace-normal py-2"
+                    onClick={clear}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null}
+                <Button
+                  className="h-auto min-h-11 max-w-full whitespace-normal py-2"
+                  onClick={() => openAssign(assessmentId ? { assessmentId } : {})}
+                >
                   Assign assessment
                 </Button>
               </div>
@@ -187,7 +206,7 @@ function Overview() {
       ) : (
         <>
           <section aria-label="Summary">
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-px overflow-hidden rounded-2xl border border-border/70 bg-border/70 shadow-card">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-px overflow-hidden rounded-2xl border border-border/70 bg-border/70 shadow-card">
               <Metric
                 label="Employees assigned"
                 value={summary.employeesAssigned}
@@ -317,7 +336,7 @@ function Overview() {
                         aria-pressed={active}
                         onClick={() => setFilter("dept", active ? undefined : department.id)}
                         className={cn(
-                          "-mx-2 grid min-h-11 w-[calc(100%+1rem)] cursor-pointer grid-cols-[minmax(0,10rem)_minmax(2rem,1fr)_auto] items-center gap-3 rounded-xl px-2 text-left transition-colors duration-150 hover:bg-panel-track/60",
+                          "-mx-2 grid min-h-11 w-[calc(100%+1rem)] cursor-pointer grid-cols-[minmax(0,10rem)_minmax(0.5rem,1fr)_auto] items-center gap-2 rounded-xl px-2 text-left sm:gap-3 transition-colors duration-150 hover:bg-panel-track/60",
                           active && "bg-panel-track/60",
                         )}
                       >
@@ -346,7 +365,7 @@ function Overview() {
 
             <section
               aria-labelledby="attention-title"
-              className="surface flex min-w-0 flex-[1_1_20rem] flex-col p-5 sm:p-6"
+              className="surface flex min-w-0 flex-[1_1_20rem] flex-col p-[min(1.25rem,5vw)] sm:p-6"
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 id="attention-title" className="text-[1.3125rem] font-bold leading-snug">
@@ -381,11 +400,19 @@ function Overview() {
                             </span>
                           </span>
                           {late > 0 ? (
-                            <Pill tone="danger" icon={AlertCircle}>
+                            <Pill
+                              tone="danger"
+                              icon={AlertCircle}
+                              className="max-w-full whitespace-normal"
+                            >
                               {plural(late, "day")} late
                             </Pill>
                           ) : (
-                            <Pill tone="warning" icon={CalendarClock}>
+                            <Pill
+                              tone="warning"
+                              icon={CalendarClock}
+                              className="max-w-full whitespace-normal"
+                            >
                               {late === 0 ? "Due today" : `Due in ${plural(-late, "day")}`}
                             </Pill>
                           )}

@@ -1,6 +1,6 @@
 # Modern Human Capital interaction design
 
-Status: **READY_FOR_REVIEW — design prototype only.** Generated in Lovable, saved locally, and checked in an actual browser. Not integrated or deployed to the product.
+Status: **Ready for owner UI review — admin workflow and shared profile.** Scoped verification passed 26 grouped browser checks, 37 layout cases and an actual assignment at 320px with 200% text. Not integrated or deployed to the product.
 
 The owner requested three primary areas: assessment administration, employees with individual assessment dashboards, and an overall dashboard. The previous HCI navigation exposed implementation concepts and repeated destinations as cards; that is the usability problem this proposal addresses.
 
@@ -27,7 +27,7 @@ Self-critique: a grid of identical rounded cards would repeat the rejected infor
 
 The two reviewed upstream design skills were installed in the owner's local Codex skills folder. No scripts from them need to run in the application.
 
-Final builder source: `ab654812b980210473b6d717a65fa32d33a501c7`. Scoped verification passed 13 checks across 25 viewport/text-size cases. See the report for the exact scope, asset fallback and build limits; this is not human design acceptance or production release approval.
+The current builder source is pinned in [SOURCE.json](SOURCE.json). See [REVIEW.md](REVIEW.md) for the final verification scope, source identity, asset fallback and build limits. Passing preview checks does not establish human design acceptance or production release approval.
 
 ## Open the design
 
@@ -37,6 +37,14 @@ Final builder source: `ab654812b980210473b6d717a65fa32d33a501c7`. Scoped verific
 
 The original logo is copied unchanged from the product. The nine fictional portraits are hosted behind Lovable's asset access; the portable local preview demonstrates the intended initials fallback when they are unavailable. No real employee image is substituted. The Lovable editor's preview shows its generated portraits.
 
-Try Overview → department filter → completion metric; Assessments → Questions → Edit draft; Assign → eligible employee → dates → review/create; Employees → profile → Results / HR snapshot; workspace switch → HR Manager. Toggle the moon icon to compare themes. Preview records clear on reload; this is not persistence against the live application.
+## Try the admin workflow
 
-See [BUILDER-PROMPT.md](BUILDER-PROMPT.md) for the exact request, [INTEGRATION.md](INTEGRATION.md) for the product integration map, and [REVIEW.md](REVIEW.md) for source-bound observations and limits.
+1. Open **Assign assessment**. Choose **Individual** for one employee, with optional instructions and dates, or **Department** to review the complete eligible roster and exclusions before confirming.
+2. Open **Employees → Add employee**. The new shared profile starts as a **Pilot participant**, with no assessments or tracker evidence. Pilot participation does not alter employment status or payroll.
+3. Open a profile and use **Change photo** or **Remove photo**. The same image appears in both workspaces. JPEG, PNG and WebP up to 2MB are decoded locally; chosen images stay in tab memory.
+4. Open **HR snapshot → HR Manager** to inspect that person's summary. Missing tracker evidence stays **Not verified**. The actual tracker remains in the existing desktop app; this preview does not enroll or record a device.
+5. For fictional completed results only, choose **Settings → Load example results**. Then try the scoped overview metrics, **Results**, and **Assessments → Questions → Edit draft**. Existing results keep their original version. **Reset to clean preview** removes only local preview changes.
+
+The default preview has a roster and assessment library with zero assignments. Nothing is allocated automatically, including to someone who joins a department after a department allocation. Preview records and chosen photos clear on reload. Employee delivery, notifications, real data integration and persistent photo uploads are later work.
+
+See [BUILDER-PROMPT.md](BUILDER-PROMPT.md) for the original request, [ADMIN-WORKFLOW.md](ADMIN-WORKFLOW.md) for this owner revision, [INTEGRATION.md](INTEGRATION.md) for the product integration map, and [REVIEW.md](REVIEW.md) for source-bound observations and limits.

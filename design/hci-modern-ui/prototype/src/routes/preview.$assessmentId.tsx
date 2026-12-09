@@ -147,7 +147,7 @@ function ParticipantPreview() {
               >
                 <section
                   key={section.id}
-                  className="surface page-enter p-5 sm:p-6"
+                  className="surface page-enter p-[min(1.25rem,5vw)] sm:p-6"
                   aria-labelledby="section-title"
                 >
                   <p className="text-sm text-muted-foreground tnum">

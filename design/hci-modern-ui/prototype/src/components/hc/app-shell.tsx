@@ -24,6 +24,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
+import { AddEmployeeDialog } from "./add-employee-dialog";
 import { AssignDrawer } from "./assign-drawer";
 import { BrandLogo } from "./brand";
 import { useHc } from "./store";
@@ -224,13 +225,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           id="main"
           key={pathname}
           tabIndex={-1}
-          className="page-enter mx-auto w-full max-w-[76rem] px-4 py-6 outline-hidden sm:px-6 lg:px-8 lg:py-8"
+          className="page-enter mx-auto w-full max-w-[76rem] px-[min(1rem,4vw)] py-6 outline-hidden sm:px-6 lg:px-8 lg:py-8"
         >
           {children}
         </main>
       </div>
 
       <AssignDrawer />
+      <AddEmployeeDialog />
     </div>
   );
 }

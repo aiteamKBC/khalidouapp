@@ -34,6 +34,10 @@ export interface Employee {
   stack: string | null;
   level: string | null;
   tracker: TrackerSnapshot | null;
+  /** Admin's test-cohort flag. Independent of employment status, pay, seniority and attendance. */
+  pilot: boolean;
+  /** True for people added in this browser session. */
+  previewCreated: boolean;
 }
 
 export type ModuleId = "M1" | "M2" | "M3" | "M4" | "M5";
@@ -110,7 +114,13 @@ export interface Assignment {
   dimensionResults: DimensionResult[] | null;
   /** True for records created in this browser session. */
   previewCreated: boolean;
+  /** How the admin created it; null for optional example records. */
+  mode: AssignmentMode | null;
+  /** Instructions for this one assignment only. Never part of the questionnaire or its scoring. */
+  instructions: string | null;
 }
+
+export type AssignmentMode = "individual" | "department";
 
 export interface HcState {
   today: string;
@@ -118,4 +128,6 @@ export interface HcState {
   employees: Employee[];
   assessments: Assessment[];
   assignments: Assignment[];
+  /** True only after the admin explicitly loads the optional example results. */
+  examplesLoaded: boolean;
 }

@@ -1,5 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertCircle, CheckCircle2, CircleDot, FilterX, MinusCircle, SearchX } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  CircleDot,
+  FilterX,
+  MinusCircle,
+  SearchX,
+  UserPlus,
+} from "lucide-react";
 
 import { EMPLOYMENT_LABEL } from "@/components/hc/employment";
 import { useHc } from "@/components/hc/store";
@@ -24,7 +32,7 @@ import { employeeProgress } from "@/lib/hc/selectors";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/employees/")({
-  validateSearch: stringSearch(["q", "dept", "status", "assessment", "assigned"] as const),
+  validateSearch: stringSearch(["q", "dept", "status", "assessment", "assigned", "pilot"] as const),
   head: () =>
     pageHead(
       "Employees",
@@ -34,7 +42,7 @@ export const Route = createFileRoute("/employees/")({
 });
 
 function EmployeesPage() {
-  const { state } = useHc();
+  const { state, openAddEmployee } = useHc();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const set = (key: keyof typeof search, value: string | undefined) =>
@@ -53,6 +61,7 @@ function EmployeesPage() {
         return false;
       if (search.dept && e.departmentId !== search.dept) return false;
       if (search.status && e.employmentStatus !== search.status) return false;
+      if (search.pilot === "yes" && !e.pilot) return false;
       return true;
     })
     .map((e) => ({ e, p: employeeProgress(state, e.id, assessment?.id) }))
@@ -69,12 +78,18 @@ function EmployeesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Employees"
-        description="Open a person to see their own assessment dashboard. Names and photos are fictional sample records."
+        description="Open a person to see their own assessment dashboard. The same profiles and photos are used by HR Manager. Names and photos are fictional sample records."
+        actions={
+          <Button onClick={openAddEmployee}>
+            <UserPlus aria-hidden="true" />
+            Add employee
+          </Button>
+        }
       />
 
       <section aria-label="Employee directory" className="surface">
         <div
-          className="flex flex-wrap items-center gap-2 p-4 sm:p-5"
+          className="flex flex-wrap items-center gap-2 p-[min(1rem,4vw)] sm:p-5"
           role="group"
           aria-label="Search and filters"
         >
@@ -115,6 +130,13 @@ function EmployeesPage() {
               { value: "none", label: "None assigned" },
             ]}
             allLabel="Any"
+          />
+          <FilterSelect
+            label="Cohort"
+            value={search.pilot}
+            onChange={(v) => set("pilot", v)}
+            options={[{ value: "yes", label: "Pilot participants" }]}
+            allLabel="Everyone"
           />
           {filtered ? (
             <Button variant="ghost" onClick={clear}>
@@ -166,7 +188,7 @@ function EmployeesPage() {
                   <th scope="col" className={cn(th, "hidden lg:table-cell")}>
                     Next due
                   </th>
-                  <th scope="col" className={th}>
+                  <th scope="col" className={cn(th, "hidden sm:table-cell")}>
                     Status
                   </th>
                 </tr>
@@ -176,17 +198,63 @@ function EmployeesPage() {
                   const next = p.nextDue
                     ? state.assessments.find((a) => a.id === p.nextDue?.assessmentId)
                     : null;
+                  // Shown under the name on phones and in its own column from tablet up.
+                  const status =
+                    p.assigned === 0 ? (
+                      <Pill
+                        tone="neutral"
+                        icon={MinusCircle}
+                        className="max-w-full whitespace-normal sm:whitespace-nowrap"
+                      >
+                        No assessments
+                      </Pill>
+                    ) : p.overdue > 0 ? (
+                      <Pill
+                        tone="danger"
+                        icon={AlertCircle}
+                        className="max-w-full whitespace-normal sm:whitespace-nowrap"
+                      >
+                        {p.overdue} overdue
+                      </Pill>
+                    ) : p.completed === p.assigned ? (
+                      <Pill
+                        tone="success"
+                        icon={CheckCircle2}
+                        className="max-w-full whitespace-normal sm:whitespace-nowrap"
+                      >
+                        All completed
+                      </Pill>
+                    ) : (
+                      <Pill
+                        tone="info"
+                        icon={CircleDot}
+                        className="max-w-full whitespace-normal sm:whitespace-nowrap"
+                      >
+                        {p.assigned - p.completed} open
+                      </Pill>
+                    );
                   return (
-                    <tr key={e.id} className={tr}>
-                      <th scope="row" className={cn(td, "max-w-64 text-left font-normal")}>
+                    <tr key={e.id} className={tr} data-employee={e.id}>
+                      <th
+                        scope="row"
+                        className={cn(
+                          td,
+                          "text-left font-normal max-sm:w-full max-sm:max-w-0 sm:max-w-64",
+                        )}
+                      >
                         <EmployeeIdentity
                           employee={e}
-                          secondary={
+                          secondary={[
+                            e.jobTitle,
                             e.employmentStatus === "active"
-                              ? e.jobTitle
-                              : `${e.jobTitle} · ${EMPLOYMENT_LABEL[e.employmentStatus]}`
-                          }
+                              ? null
+                              : EMPLOYMENT_LABEL[e.employmentStatus],
+                            e.pilot ? "Pilot participant" : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         />
+                        <div className="mt-1 sm:hidden">{status}</div>
                       </th>
                       <td className={cn(td, "hidden text-muted-foreground md:table-cell")}>
                         {deptName(e.departmentId)}
@@ -220,25 +288,7 @@ function EmployeesPage() {
                           <span className="text-muted-foreground">—</span>
                         )}
                       </td>
-                      <td className={td}>
-                        {p.assigned === 0 ? (
-                          <Pill tone="neutral" icon={MinusCircle}>
-                            No assessments
-                          </Pill>
-                        ) : p.overdue > 0 ? (
-                          <Pill tone="danger" icon={AlertCircle}>
-                            {p.overdue} overdue
-                          </Pill>
-                        ) : p.completed === p.assigned ? (
-                          <Pill tone="success" icon={CheckCircle2}>
-                            All completed
-                          </Pill>
-                        ) : (
-                          <Pill tone="info" icon={CircleDot}>
-                            {p.assigned - p.completed} open
-                          </Pill>
-                        )}
-                      </td>
+                      <td className={cn(td, "hidden sm:table-cell")}>{status}</td>
                     </tr>
                   );
                 })}

@@ -5,6 +5,7 @@ const expect = baseExpect.configure({timeout:12000});
 const browser = await chromium.launch({headless:true});
 const context = await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 const page = await context.newPage();
+page.setDefaultTimeout(10000);
 const sourceRoot='design/hci-modern-ui/prototype';
 const sourceHash=createHash('sha256');
 async function fingerprint(path) {
@@ -12,12 +13,24 @@ async function fingerprint(path) {
   if(info.isDirectory()) { for(const name of (await fs.readdir(`${sourceRoot}/${path}`)).sort()) await fingerprint(`${path}/${name}`); }
   else { sourceHash.update(path+'\n');sourceHash.update((await fs.readFile(`${sourceRoot}/${path}`,'utf8')).replaceAll('\r\n','\n')); }
 }
-for(const path of ['src','index.html','local-preview.tsx','vite.config.mjs']) await fingerprint(path);
-const evidence = {source:'ab654812b980210473b6d717a65fa32d33a501c7',sourceFingerprint:sourceHash.digest('hex'),harness:'client-side export; original assets use initials fallback locally',checks:[],errors:[],mutations:[],layouts:[]};
+for(const path of ['src','index.html','local-preview.tsx','vite.config.mjs','tsconfig.preview.json']) await fingerprint(path);
+const source=JSON.parse(await fs.readFile('design/hci-modern-ui/SOURCE.json','utf8')).source_commit;
+const evidence = {source,sourceFingerprint:sourceHash.digest('hex'),harness:'client-side export; examples explicitly loaded; original assets use initials fallback locally',checks:[],errors:[],mutations:[],layouts:[]};
 page.on('pageerror',error=>evidence.errors.push(error.message));
 page.on('request',request=>{if(!['GET','HEAD'].includes(request.method()))evidence.mutations.push({method:request.method(),url:request.url()});});
 const add=(name,extra={})=>{evidence.checks.push({name,...extra});console.log('PASS '+name);};
-const open=async(route)=>{await page.goto('http://127.0.0.1:5192'+route,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:/^(Dark|Light) theme$/}).waitFor();await page.evaluate(()=>document.fonts.ready);};
+const open=async(route)=>{
+  await page.goto('http://127.0.0.1:5192'+route,{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:/^(Dark|Light) theme$/}).waitFor();
+  const mobile=page.getByRole('button',{name:'Open menu',exact:true});
+  if(await mobile.isVisible()) {
+    await mobile.click();
+    await page.getByRole('dialog',{name:'Menu',exact:true}).getByRole('link',{name:'Settings',exact:true}).click();
+  } else await page.getByRole('navigation',{name:'Secondary'}).getByRole('link',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'Load example results',exact:true}).click();
+  await page.goBack();
+  await page.evaluate(()=>document.fonts.ready);
+};
 try {
   await open('/');
   await expect(page.getByRole('heading',{name:'Assessment overview',exact:true})).toBeVisible();
@@ -44,10 +57,8 @@ try {
   await page.getByRole('button',{name:'Assign Career interests survey',exact:true}).click();
   const drawer=page.getByRole('dialog',{name:'Assign assessment',exact:true});
   await expect(drawer).toBeVisible();
-  const boxes=drawer.getByRole('checkbox').filter({visible:true});
-  const enabled=await boxes.evaluateAll(nodes=>nodes.map((node,index)=>({index,disabled:node.disabled,name:node.getAttribute('aria-label'),text:node.closest('label')?.textContent})).filter(node=>!node.disabled));
-  if(!enabled.length)throw Error('Expected eligible employee choices');
-  await boxes.nth(enabled[0].index).check();
+  await drawer.getByRole('combobox',{name:'Employee',exact:true}).click();
+  await page.locator('[role="option"]:not([data-disabled])').first().click();
   await drawer.getByRole('textbox',{name:'Start date',exact:true}).fill('2026-12-10');
   await drawer.getByRole('textbox',{name:'Due date',exact:true}).fill('2026-12-24');
   await expect(drawer.getByRole('region',{name:'Review',exact:true})).toContainText('24 Dec');
