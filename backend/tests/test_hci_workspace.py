@@ -19,6 +19,21 @@ from app.core.hci_private import unseal
 from test_hci_delivery import source, campaign
 
 
+@pytest.fixture()
+def owner_link(hci_api):
+    h = hci_api
+    identity = h.employees["visible"].id
+    with h.factory() as db:
+        db.get(AdminUser, h.admins["owner"].id).employee_id = identity
+        db.commit()
+    try:
+        yield str(identity)
+    finally:
+        with h.factory() as db:
+            db.get(AdminUser, h.admins["owner"].id).employee_id = None
+            db.commit()
+
+
 def test_workspace_uses_canonical_hr_and_scopes_pages(hci_api):
     h = hci_api
     with h.factory() as db:
@@ -172,13 +187,10 @@ def test_restricted_keys_are_bounded_and_update_scoring_atomically(hci_api):
         )
 
 
-def test_owner_demonstration_is_own_only_idempotent_and_excluded(hci_api):
+def test_owner_demonstration_is_own_only_idempotent_and_excluded(hci_api, owner_link):
     h = hci_api
     version = objective_draft(h)
-    identity = str(h.employees["visible"].id)
-    with h.factory() as db:
-        db.get(AdminUser, h.admins["owner"].id).employee_id = UUID(identity)
-        db.commit()
+    identity = owner_link
     path = f"/workspace/employees/{identity}/demonstration"
     assert data(h.request("GET", path)) == {"available": False}
     demo = data(h.request("POST", path))
@@ -273,6 +285,7 @@ def test_department_failure_after_first_chunk_rolls_back_the_whole_allocation(hc
             )
             db.add(employee)
             db.flush()
+            h.employees[f"batch_{index}"] = employee
             db.add(
                 TeamMember(team_id=team.id, employee_id=employee.id, status="active", role="member")
             )

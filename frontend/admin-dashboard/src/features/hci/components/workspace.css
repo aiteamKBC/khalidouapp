@@ -206,12 +206,17 @@
   outline-offset: 2px;
 }
 .hc-filter {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
   display: flex;
   gap: 0.6rem;
   align-items: center;
   font-size: 0.8rem;
 }
 .hc-filter select {
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--hc-line);
   background: var(--hc-card);
   padding: 0.7rem;
@@ -435,6 +440,9 @@
 .hc-live .hci-table {
   font-size: 0.85rem;
   width: 100%;
+}
+.hc-live .hci-table-scroll {
+  position: relative;
 }
 .hc-live .hci-table th {
   background: transparent;
