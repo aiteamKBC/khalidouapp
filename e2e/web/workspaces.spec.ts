@@ -25,11 +25,23 @@ test("default entry opens two workspaces; HCI adds no data-list or assessment re
   const hci = page.getByRole("link", { name: /Open HCI/ });
   await hci.focus();
   await expect(hci).toBeFocused();
-  const contextResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/hci/context" && response.ok());
+  const contextResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/v1/hci/context" &&
+      response.ok(),
+  );
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/hci$/);
-  expect((await (await contextResponse).json()).data.collection_enabled).toBe(true);
-  await expect(page.getByRole("link", { name: "Campaigns", exact: true }).first()).toBeVisible();
+  expect((await (await contextResponse).json()).data.collection_enabled).toBe(
+    true,
+  );
+  await expect(
+    page.getByRole("link", { name: "Assign assessments", exact: true }),
+  ).toBeVisible();
+  await page.getByText("Workspace tools", { exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Campaigns", exact: true }).first(),
+  ).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", {
@@ -44,8 +56,20 @@ test("default entry opens two workspaces; HCI adds no data-list or assessment re
   await page.goBack();
   await expect(page).toHaveURL(/\/hci$/);
   expect(calls.length).toBeGreaterThan(0);
-  expect(calls.filter((path) => !["/api/v1/auth/me", "/api/v1/hci/context"].includes(path))).toEqual([]);
+  // The landing selector still fetches no HCI data. Opening HCI permits only
+  // its bounded operational summary, never a directory, question bank or keys.
+  expect(
+    calls.filter(
+      (path) =>
+        ![
+          "/api/v1/auth/me",
+          "/api/v1/hci/context",
+          "/api/v1/hci/workspace/overview",
+        ].includes(path),
+    ),
+  ).toEqual([]);
   expect(calls).toContain("/api/v1/hci/context");
+  expect(calls).toContain("/api/v1/hci/workspace/overview");
   await watch.assertClean();
 });
 
@@ -299,9 +323,12 @@ test("reduced motion keeps card content visible with a static keyboard focus sta
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Connect employee profiles, reviewed assessments and development plans.", {
-      exact: true,
-    }),
+    page.getByText(
+      "Connect employee profiles, reviewed assessments and development plans.",
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await hr.focus();
   await hr.hover();
@@ -327,9 +354,7 @@ test("both choices fit a laptop viewport and remain usable with doubled text", a
   await expect(
     page.getByRole("link", { name: /Open HR Manager/ }),
   ).toBeInViewport();
-  await expect(
-    page.getByRole("link", { name: /Open HCI/ }),
-  ).toBeInViewport();
+  await expect(page.getByRole("link", { name: /Open HCI/ })).toBeInViewport();
   const description = page.getByText(
     "Manage people, time tracking and HR operations.",
     { exact: true },

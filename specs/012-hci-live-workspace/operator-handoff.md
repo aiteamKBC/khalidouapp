@@ -61,7 +61,11 @@ HR, tracker facts, assignments and responses are not rewritten. Deploy using the
 normal API/dashboard script after the exact-source all-suite report passes,
 with `-SkipDesktop`; no OpenLiteSpeed reload or desktop installer belongs to this
 release. Keep the normal pre-deploy database/key backup and staged web recovery
-artifacts. App rollback can retain the additive demo table and its private data.
+artifacts. A dashboard-only rollback can retain the new API/schema and encrypted
+demo data. A full backend rollback must also coordinate the Alembic revision:
+preserve/export demo data first, stop the API, and reverse only migration 75 using
+the current migration code before restoring the older backend. Do not restore a
+whole database backup over newer tracking facts.
 
 The deployed tracker-storage merge `b8cae05` was integrated before final HCI
 verification. Its screenshot gallery/storage/capture changes remain intact.

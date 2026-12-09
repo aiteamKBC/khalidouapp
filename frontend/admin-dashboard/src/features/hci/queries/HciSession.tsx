@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentAuthGeneration, currentRequestScope, retryTransientRequest } from "@/api/client";
 import { useAuth } from "@/lib/auth";
@@ -16,6 +23,9 @@ export function retryHci(count: number, error: Error) {
   return error.name !== "AbortError" && retryTransientRequest(count, error);
 }
 function useSessionValue() {
+  // A later HCI mount must never adopt query functions from an already closed
+  // provider, even when the account and its permissions stayed the same.
+  const [lifetime] = useState(() => crypto.randomUUID());
   const { user, accessToken } = useAuth();
   const generation = currentAuthGeneration();
   const subjectScope = jwtSubjectScopeKey(accessToken ?? "", "");
@@ -33,7 +43,7 @@ function useSessionValue() {
     retry: retryHci,
     refetchInterval: false,
   });
-  const scope = `${identityScope}:${context.data?.scope_key ?? "pending"}`;
+  const scope = `${identityScope}:${context.data?.scope_key ?? "pending"}:${lifetime}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const assertCurrent = () => {
@@ -41,7 +51,9 @@ function useSessionValue() {
     if (currentScope.current !== scope) throw new DOMException("HCI access changed.", "AbortError");
   };
   const client = useQueryClient();
-  useEffect(() => {
+  // Reopen before query observers' passive effects, including StrictMode's
+  // cleanup/setup replay when cached context enables reads on the first render.
+  useLayoutEffect(() => {
     currentScope.current = scope;
     return () => {
       if (currentScope.current === scope) currentScope.current = "closed";

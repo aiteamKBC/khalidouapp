@@ -448,12 +448,7 @@ test("authorized assessor reviews written responses and preserves the original r
   ).toBeVisible();
   await signInAs(page, "super");
   await page.goto(`/hci/employees/${seed().employees.day.id}`);
-  await page
-    .getByRole("button", {
-      name: "View assessments and development",
-      exact: true,
-    })
-    .click();
+  await expect(page.getByText(campaign.title, { exact: true })).toBeVisible();
   await page
     .getByText(campaign.title, { exact: true })
     .locator("..")

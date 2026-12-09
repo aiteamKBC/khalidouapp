@@ -137,6 +137,21 @@ test("HCI HR authority does not preload or unlock content and lead identity stay
   } finally { await leadContext.close(); }
 });
 
+test("returning to HCI creates a fresh read lifetime without inheriting a closed profile query", async ({page})=>{
+  await signInAs(page,'super');const watch=watchPage(page);
+  await page.goto(`/hci/employees/${seed().employees.day.id}`);
+  for(let round=0;round<3;round++){
+    await expect(page.getByRole('heading',{name:seed().employees.day.name,exact:true})).toBeVisible();
+    await page.getByRole('link',{name:'Back to workspaces',exact:true}).click();
+    await page.getByRole('link',{name:/Open HCI/}).click();
+    await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
+    await page.getByRole('navigation',{name:'HCI sections',exact:true}).getByRole('link',{name:'Employees',exact:true}).click();
+    await page.getByRole('link',{name:seed().employees.day.name,exact:true}).click();
+  }
+  await expect(page.getByRole('heading',{name:seed().employees.day.name,exact:true})).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);await watch.assertClean();
+});
+
 test("HCI departments reflect HR team changes and cannot create a duplicate hierarchy", async ({
   page,
 }) => {

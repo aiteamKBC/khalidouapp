@@ -282,6 +282,9 @@
   margin-bottom: 1.2rem;
 }
 .hc-section-heading a {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -390,10 +393,11 @@
   margin-top: 0.3rem;
 }
 .hc-completion {
-  min-width: 8rem;
+  min-width: min(8rem, 100%);
   max-width: 16rem;
 }
 .hc-completion > div {
+  flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
   gap: 0.8rem;
@@ -542,6 +546,7 @@
   padding: 0.9rem 0;
 }
 .hc-activity li > div {
+  min-width: 0;
   flex: 1;
 }
 .hc-activity a {
@@ -618,6 +623,12 @@
   outline-offset: 3px;
 }
 @media (max-width: 760px) {
+  .hc-activity li {
+    display: block;
+  }
+  .hc-activity .hc-person-avatar {
+    display: none;
+  }
   .hc-metrics {
     grid-template-columns: 1fr;
   }
