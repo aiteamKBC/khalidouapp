@@ -1,5 +1,8 @@
 """Real row-lock contracts, invoked only by the guarded disposable PG harness."""
 
+# Imported pytest fixtures are intentionally named again by test parameters.
+# ruff: noqa: F811
+
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from datetime import UTC, datetime
@@ -12,10 +15,10 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from test_hci_foundation import data, hci_api  # noqa: F401, F811 - pytest fixture registration
+from test_hci_foundation import data, hci_api  # noqa: F401
 from test_hci_content import draft_body, instrument
 from app.models import AuditLog
-from test_hci_delivery import approved_synthetic_collection, source, campaign  # noqa: F401, F811 - pytest fixture registration
+from test_hci_delivery import approved_synthetic_collection, source, campaign  # noqa: F401
 from app.models.hci_delivery import HciAssignment
 from sqlalchemy.orm import undefer
 from app.models.hci_delivery import HciCampaign
