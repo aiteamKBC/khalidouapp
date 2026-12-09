@@ -357,7 +357,18 @@ def test_employee_end_to_end_consent_save_resume_submit_and_private_storage(hci_
                 undefer(HciAssignment.encrypted_answers), undefer(HciAssignment.encrypted_result)
             )
         )
-        assert "Q1" not in row.encrypted_answers and "Orientation" not in row.encrypted_result
+        # A two-character ID can occur randomly inside base64 ciphertext.
+        # Check the actual storage/security contract instead of random substrings.
+        import json
+        from app.core.hci_private import unseal
+
+        assert json.dumps(answers, separators=(",", ":")) not in row.encrypted_answers
+        assert unseal(row.encrypted_answers, row.company_id, row.id, "answers") == answers
+        assert unseal(row.encrypted_result, row.company_id, row.id, "result") == result["result"]
+        with pytest.raises(RuntimeError):
+            unseal(row.encrypted_answers, h.other_company_id, row.id, "answers")
+        with pytest.raises(RuntimeError):
+            unseal(row.encrypted_answers, row.company_id, row.id, "result")
     assert me("GET", "/" + a["id"]).headers["cache-control"] == "no-store"
 
 

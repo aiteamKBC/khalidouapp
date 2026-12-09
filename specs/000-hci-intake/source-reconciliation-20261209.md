@@ -21,6 +21,25 @@ all 32 hashes match the earlier snapshot. The existing private compilation of
 source provenance. A fresh snapshot is separate from the original; it does not
 overwrite assigned content or manufacture a new approval.
 
+The detailed English-source reconciliation subsequently found two **unnumbered**
+productive tasks in addition to its 15 numbered items. The refreshed private
+compilation keeps all 240 original numbered IDs and adds two explicit internal
+`source-task:` application aliases, with their verbatim source task text and
+anchor recorded. Thus there are 242 digital response items, comprising 240
+numbered questions and two existing unnumbered source tasks. This is unrelated
+to the missing package of 242 additional technical draft questions.
+
+English now retains the assessor source's five separate domains: language use,
+reading, listening, writing and speaking. The first three use their own five
+numbered items and objective accuracy; writing/speaking each use the original
+five-criterion 0–2 rubric total of 0–10, entered by an authorised assessor. There
+is no inferred CEFR level or new combined English/HCIS score. The reading passage
+stays with its consented questions instead of pre-start instructions. The
+listening script remains restricted; the original source has no attached digital
+recording, so those items explicitly require approved source audio before digital
+publication. The original twice-read/natural-pace administration and any digital
+adaptation require actual reviewer confirmation, not a generated voice recording.
+
 The additional 77 documents include role, career and inclusion resources. They
 are not automatically assessment instruments or an approved replacement for the
 original 20. Four AI candidate competency documents contain 40 questions each
@@ -76,6 +95,10 @@ that gap. Actual publication/allocation enforces valid reviewed source coverage.
    coverage/provenance report. Import through
    `scripts/operations/import_hci_drafts.py`, dry-run first. Draft import does not
    publish, approve, or overwrite an existing matching-source version.
+   If a compiler mapping changes without a change to the Word bytes, an existing
+   matching draft is still preserved. Create a new reviewed draft/clone explicitly
+   and apply the corrected mapping there; never overwrite a manually reviewed
+   version merely because a refreshed compiler exists.
 5. Review changed questions, figures, audio, translations, IDs, references,
    scoring, rights and validation evidence. Publish only with the actual
    authorised review reference. Existing assignments retain their frozen form.

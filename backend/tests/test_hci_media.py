@@ -1,4 +1,5 @@
 from io import BytesIO
+from base64 import b64decode
 from uuid import UUID
 import wave
 
@@ -138,7 +139,17 @@ def test_speaking_response_is_encrypted_scoped_idempotent_and_erased(hci_api):
         stored = db.scalar(
             select(HciResponseAsset).options(undefer(HciResponseAsset.encrypted_payload))
         )
-        assert "RIFF" not in stored.encrypted_payload
+        assert stored.encrypted_payload.startswith("hci:assessor:v1:")
+        assert (
+            b64decode(
+                unseal(stored.encrypted_payload, stored.company_id, stored.id, "response_asset")[
+                    "data"
+                ]
+            )
+            == wav()
+        )
+        with pytest.raises(RuntimeError):
+            unseal(stored.encrypted_payload, h.other_company_id, stored.id, "response_asset")
     data(me("POST", f"/{identity}/withdraw", json={"expected_revision": submitted["revision"]}))
     assert me("GET", f"/{identity}/attachments/{upload['id']}").status_code == 404
     with h.factory() as db:

@@ -74,7 +74,10 @@ def save_recurrence(
             )
         from app.services.hci_governance import active_catalog
 
-        schedule = active_catalog(db, context.admin.company_id)["configuration"]["scheduling"]
+        schedule = (
+            parent.scheduling_snapshot
+            or active_catalog(db, context.admin.company_id)["configuration"]["scheduling"]
+        )
         opening_day = (
             schedule["monthly_organisation_day"]
             if code in {"JS", "PEOU", "PU", "TI", "OJ", "SS", "HRE"}

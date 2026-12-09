@@ -110,7 +110,9 @@ def source_scoring(path, root, code, paragraphs, items, dimensions):
                     }
                     for row in rows[1:]
                 )
-        if {key["item_id"] for key in keys} != {item["original_id"] for item in items}:
+        if {key["item_id"] for key in keys} != {
+            item["original_id"] for item in items if item["kind"] == "single_choice"
+        }:
             raise ValueError(
                 "Original objective items and restricted keys do not reconcile."
             )
@@ -123,6 +125,60 @@ def source_scoring(path, root, code, paragraphs, items, dimensions):
                 "reverse_ids": [],
             }
         ]
+        if code == "ENG":
+            # The source reports five domains. Productive tasks are unnumbered:
+            # these application aliases are explicitly not original question IDs.
+            expected = {f"ENG{number:02}" for number in range(1, 16)}
+            if {key["item_id"] for key in keys} != expected or not {
+                "source-task:ENG:writing",
+                "source-task:ENG:speaking",
+            } <= {item["original_id"] for item in items}:
+                raise ValueError(
+                    "The English source domains/tasks require manual reconciliation."
+                )
+            if not all(
+                fragment in methodology
+                for fragment in (
+                    "each 10 × correct/5",
+                    "five-criterion rubric (0–2 per criterion, total 0–10)",
+                )
+            ):
+                raise ValueError(
+                    "The English source scoring text changed; reconcile its actual domain/rubric rules before compilation."
+                )
+            rules = [
+                {
+                    "name": name,
+                    "item_ids": [
+                        f"ENG{number:02}" for number in range(start, start + 5)
+                    ],
+                    "method": "objective",
+                    "reverse_ids": [],
+                }
+                for name, start in (
+                    ("Language use", 1),
+                    ("Reading", 6),
+                    ("Listening", 11),
+                )
+            ]
+            rules.extend(
+                {
+                    "name": name,
+                    "item_ids": [key],
+                    "method": "human",
+                    "rubric_reference": assessor_path.name
+                    + " — five-criterion "
+                    + name.lower()
+                    + " rubric",
+                    "mark_min": 0,
+                    "mark_max": 10,
+                    "mark_step": 1,
+                }
+                for name, key in (
+                    ("Writing", "source-task:ENG:writing"),
+                    ("Speaking", "source-task:ENG:speaking"),
+                )
+            )
     return {
         "scoring": {
             "source_reference": path.name,
@@ -274,12 +330,62 @@ def compile_document(path: Path, root: Path):
         issues.append(
             "Source passages, listening administration, role forms and assessor keys need human review before publication."
         )
-    ids = [item["original_id"] for item in items]
+    source_tasks = []
+    english_intro = None
+    if code == "ENG":
+        # Keep English stimuli inside the consented attempt, and the listening
+        # script in restricted storage. Fail on changed/ambiguous source layout.
+        passages = [line for line in participant if line.startswith("Passage R:")]
+        writing = [line for line in participant if line.startswith("Writing task (")]
+        speaking = [line for line in participant if line.startswith("Speaking task (")]
+        if (
+            len(passages) != 1
+            or len(writing) != 1
+            or len(speaking) != 1
+            or "Language use" not in participant
+        ):
+            raise ValueError(
+                "The English stimulus/task layout requires manual reconciliation."
+            )
+        english_intro = participant[: participant.index("Language use")]
+        for item in items:
+            number = int(item["original_id"][3:])
+            if 6 <= number <= 10:
+                item.update(stimulus_text=passages[0], stimulus_language="en")
+            if 11 <= number <= 15:
+                item.update(
+                    audio_required=True,
+                    stimulus_language="en",
+                    source_note="Original listening section. Approved source audio is required for self-administered digital delivery; the assessor script remains restricted.",
+                )
+        for name, prompt, format_ in (
+            ("writing", writing[0], "text"),
+            ("speaking", speaking[0], "speaking_audio"),
+        ):
+            key = "source-task:ENG:" + name
+            anchor = name.title() + " task (unnumbered in the original document)"
+            items.append(
+                {
+                    "original_id": key,
+                    "prompt": prompt,
+                    "kind": "free_text",
+                    "response_format": format_,
+                    "stimulus_language": "en",
+                    "source_note": "Unnumbered source task. This is an internal application key, not an original numbered question ID. Source anchor: "
+                    + anchor,
+                }
+            )
+            source_tasks.append({"application_id": key, "source_anchor": anchor})
+        issues.append(
+            "The 15 numbered English items and two unnumbered productive tasks remain distinct. Review the five domains/rubrics and provide approved digital listening audio; no assessor script is distributed to participants."
+        )
+    all_ids = [item["original_id"] for item in items]
+    ids = [identity for identity in all_ids if pattern.fullmatch(identity)]
     if media:
         issues.append(
             "Original media exists and must be mapped before review publication."
         )
-    if len(ids) != len(set(ids)):
+    if len(all_ids) != len(set(all_ids)):
         raise ValueError("Duplicate original item IDs in source.")
     stop = next(
         (
@@ -301,6 +407,8 @@ def compile_document(path: Path, root: Path):
         public_intro.append(paragraph)
     if not tables:
         public_intro = context
+    if english_intro is not None:
+        public_intro = english_intro
     reference_start = next(
         (i for i, p in enumerate(paragraphs) if p == "References"), None
     )
@@ -330,6 +438,7 @@ def compile_document(path: Path, root: Path):
         "private_review": {
             "dimensions": dimensions,
             "original_ids": ids,
+            "source_task_aliases": source_tasks,
             "issues": issues,
             "status": "not_approved",
             "original_media_count": len(media),

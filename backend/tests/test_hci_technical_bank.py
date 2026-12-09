@@ -207,9 +207,12 @@ def test_expanded_form_preserves_quotas_adjustment_keys_and_alternate_retest(
     assert Counter(item["difficulty"] for item in selected) == {"easy": 4, "medium": 24, "hard": 32}
     with h.factory() as db:
         stored_start = db.get(HciAssignment, UUID(first["id"])).started_at
-        assert datetime.fromisoformat(started["deadline"]) - stored_start.replace(
-            tzinfo=UTC
-        ) == timedelta(minutes=75)
+        stored_start = (
+            stored_start.astimezone(UTC)
+            if stored_start.tzinfo
+            else stored_start.replace(tzinfo=UTC)
+        )
+        assert datetime.fromisoformat(started["deadline"]) - stored_start == timedelta(minutes=75)
     assert "PRIVATE-REVIEWER-SENTINEL" not in str(detail)
     assert all(
         "difficulty" not in item and "reviewer_reference" not in item for item in detail["items"]

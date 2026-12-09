@@ -268,7 +268,13 @@ function DraftForm({
         )}
         {item ? (
           <div className="hci-editor-item" key={index}>
-            <Field label="Original question ID">
+            <Field
+              label={
+                item.original_id.startsWith("source-task:")
+                  ? "Source task application ID"
+                  : "Original question ID"
+              }
+            >
               <input
                 className="hci-input"
                 required

@@ -185,6 +185,28 @@ def test_adapted_monthly_cycle_keeps_day_ten_and_requires_fresh_consent(hci_api,
         opens_at=datetime(year, 1, 10, 9, tzinfo=UTC).isoformat(),
         closes_at=datetime(year, 1, 17, 9, tzinfo=UTC).isoformat(),
     )
+    from app.domain.hci.catalog import default_catalog
+
+    configuration = default_catalog()
+    configuration["scheduling"]["monthly_organisation_day"] = 15
+    catalog = data(
+        h.request(
+            "POST",
+            "/configuration/versions",
+            json={"label": "Synthetic new-cycle scheduling", "configuration": configuration},
+        ),
+        201,
+    )
+    data(
+        h.request(
+            "POST",
+            f"/configuration/versions/{catalog['id']}/publish",
+            json={
+                "expected_revision": catalog["revision"],
+                "approval_reference": "Synthetic settings change; existing cycles stay frozen",
+            },
+        )
+    )
     recurring = data(
         h.request(
             "PUT",

@@ -10,6 +10,8 @@ Target: human review of the integrated feature, not approval of the complete pro
 
 The authorized original snapshot contains 32 DOCX documents: master, five guides, 20 instruments and six assessor documents. The compiler prepares the 20 instruments/240 original IDs into private question packages and a separate `restricted-assessor` directory. Original bytes/names/folders remain in the immutable snapshot. The newer role/career/inclusion addenda are separate source material and do not automatically replace the original baseline or approve clinical screening.
 
+The corrected English mapping additionally represents its two existing unnumbered writing/speaking tasks using documented internal `source-task:` aliases. These are not new original question IDs or invented technical questions. The 240 numbered IDs remain intact; total digital response items are 242. English reports the five separate source domains. Approved digital listening audio remains a publication prerequisite; the assessor script is never participant content. See [source reconciliation](../000-hci-intake/source-reconciliation-20261209.md).
+
 Run with the existing backend environment, keeping output outside Git:
 
 ```text

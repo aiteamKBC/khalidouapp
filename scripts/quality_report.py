@@ -14,6 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
     (
+        "hci-original-english-five-domains",
+        "backend.xml",
+        "test_english_compilation_preserves_numbered_ids_tasks_stimuli_and_five_domain_rules",
+        1,
+    ),
+    (
         "hci-technical-publication-coverage",
         "postgres-http.xml",
         "test_incomplete_technical_bank_cannot_be_approved_or_published",
