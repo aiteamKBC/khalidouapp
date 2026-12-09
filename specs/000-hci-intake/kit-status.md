@@ -55,6 +55,9 @@ all-suite report and CI head. Failed preliminary runs remain retained privately.
 The operator's ignored `.local-dev/hci-kit-audit` contains this follow-up evidence;
 the earlier `.local-dev/hci-completion` records remain historical.
 
+The [separate follow-up code review](review-all-kits-20261209.md) records the
+post-candidate phase, fixes and actual verification boundaries.
+
 ## Live programme prerequisites, not software checkboxes
 
 Software QA does not complete actual pilot participation, human acceptance,

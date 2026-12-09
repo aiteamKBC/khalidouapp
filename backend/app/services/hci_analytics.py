@@ -46,13 +46,21 @@ def release_data(row):
 def list_releases(db: Session, context: HciContext, page: int, page_size: int):
     rows, meta = paged(
         db,
-        _scope(context, select(HciReportRelease)).order_by(
-            HciReportRelease.created_at.desc(), HciReportRelease.id
-        ),
+        _scope(context, select(HciReportRelease))
+        .add_columns(HciCampaign.title, HciCampaign.opens_at, HciCampaign.closes_at)
+        .order_by(HciReportRelease.created_at.desc(), HciReportRelease.id),
         page,
         page_size,
     )
-    return [release_data(row[0]) for row in rows], meta
+    return [
+        {
+            **release_data(row[0]),
+            "title": row[1],
+            "opens_at": utc(row[2]).isoformat(),
+            "closes_at": utc(row[3]).isoformat(),
+        }
+        for row in rows
+    ], meta
 
 
 def read_release(db: Session, context: HciContext, identity: UUID):

@@ -50,8 +50,14 @@ function ReportsBody() {
               {value.data.map((row) => (
                 <li key={row.id}>
                   <button className="hci-button" onClick={() => setId(row.id)}>
-                    {row.instrument_code} · {assessmentDate(row.released_at)}
+                    {row.title ? `${row.title} · ` : ""}
+                    {row.instrument_code}
                   </button>
+                  <p className="hci-helper">
+                    {row.opens_at && row.closes_at
+                      ? `${assessmentDate(row.opens_at)}–${assessmentDate(row.closes_at)}`
+                      : `Released ${assessmentDate(row.released_at)}`}
+                  </p>
                   {id && row.id !== id && (
                     <button className="hci-button" onClick={() => setCompareId(row.id)}>
                       Compare with selected report

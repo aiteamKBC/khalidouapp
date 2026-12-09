@@ -410,14 +410,14 @@ function HumanReviewBody({ assignmentId }: { assignmentId: string }) {
                   <strong>
                     {response.item_id}: {response.prompt}
                   </strong>
-                  <p style={{ whiteSpace: "pre-wrap" }}>
+                  <div style={{ whiteSpace: "pre-wrap" }}>
                     {typeof response.answer === "string" &&
                     response.answer.startsWith("attachment:") ? (
                       <AssessorFile id={assignmentId} asset={response.answer.slice(11)} />
                     ) : (
                       response.answer || "No response submitted"
                     )}
-                  </p>
+                  </div>
                 </div>
               ))}
               <Field label={`Source rubric score (${dimension.mark_min} to ${dimension.mark_max})`}>

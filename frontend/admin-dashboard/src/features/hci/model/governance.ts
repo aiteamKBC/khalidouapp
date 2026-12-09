@@ -84,6 +84,9 @@ export interface ReportSummary {
   version_id: string;
   classification: string;
   released_at: string;
+  title?: string;
+  opens_at?: string;
+  closes_at?: string;
 }
 export interface DescriptiveResult {
   suppressed: boolean;

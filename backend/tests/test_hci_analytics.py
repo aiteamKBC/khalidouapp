@@ -115,6 +115,10 @@ def test_organization_release_is_weighted_and_only_uses_fully_released_cells(
         db.commit()
     report = data(h.request("POST", f"/campaigns/{campaign_id}/report"), 201)
     assert len(report["groups"]) == 2
+    summary = next(row for row in data(h.request("GET", "/reports")) if row["id"] == report["id"])
+    assert summary["title"] == campaign["title"]
+    assert summary["opens_at"] == report["opens_at"]
+    assert summary["closes_at"] == report["closes_at"]
     if expected_mean is None:
         assert report.get("organization") is None
     else:
