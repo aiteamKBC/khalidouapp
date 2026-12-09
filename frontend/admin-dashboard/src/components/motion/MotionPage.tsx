@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ComponentProps } from "react";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
-import { gsap, ScrollTrigger } from "./runtime";
+import { gsap, ScrollTrigger, registerMotionPlugins } from "./runtime";
 import { useReducedMotion } from "./useReducedMotion";
 import "./motion.css";
 
@@ -15,6 +15,7 @@ export default function MotionPage({
 
   useEffect(() => {
     if (reduced || !root.current) return;
+    registerMotionPlugins();
     const scope = root.current;
     const wrapper = scrollContainer ? scope.querySelector<HTMLElement>(scrollContainer) : null;
     const lenis = new Lenis({
