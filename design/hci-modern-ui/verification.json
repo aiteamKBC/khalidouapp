@@ -1,0 +1,185 @@
+{
+  "source": "ab654812b980210473b6d717a65fa32d33a501c7",
+  "sourceFingerprint": "c767d1378f4aed77eb087d872a3f1cf8bfb16e948b0395779bd1a0761723a08f",
+  "harness": "client-side export; original assets use initials fallback locally",
+  "checks": [
+    {
+      "name": "Shared department filter changes the overview to AI Team: 8 of 13"
+    },
+    {
+      "name": "Department and assessment scope survives Completed and Employees drill-downs"
+    },
+    {
+      "name": "Eligible assignment updates the same in-memory dashboard: 32 to 33 assignments"
+    },
+    {
+      "name": "Assignment drawer Escape restores focus"
+    },
+    {
+      "name": "Question/category draft editing validates empty text and saves a new version"
+    },
+    {
+      "name": "After draft edit, original employee result remains 86%; surveys retain no-pass/fail semantics"
+    },
+    {
+      "name": "Dark theme renders employee results"
+    },
+    {
+      "name": "HR snapshot and HR Manager workspace switch work"
+    },
+    {
+      "name": "All five core routes have no page overflow at 1440, 1280, 390 and 320px"
+    },
+    {
+      "name": "Mobile menu keyboard Escape restores focus"
+    },
+    {
+      "name": "390/320px employee cards expose full actions; result and preview work; 200% text reflows"
+    },
+    {
+      "name": "Overview, directory detail and assessments reflow at 200% text"
+    },
+    {
+      "name": "No JavaScript page errors or mutating HTTP requests during the inspected journeys"
+    }
+  ],
+  "errors": [],
+  "mutations": [],
+  "layouts": [
+    {
+      "width": 1440,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/assessments",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/employees",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/employees/e01",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "route": "/hr",
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "route": "/assessments",
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "route": "/employees",
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "route": "/employees/e01",
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "route": "/hr",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/assessments",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/employees",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/employees/e01",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "/hr",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "/assessments",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "/employees",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "/employees/e01",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "/hr",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "textScale": 2,
+      "route": "/employees/e01",
+      "overflow": false,
+      "stackedCards": 5
+    },
+    {
+      "width": 320,
+      "textScale": 2,
+      "route": "/employees/e01",
+      "overflow": false,
+      "stackedCards": 5
+    },
+    {
+      "width": 1440,
+      "textScale": 2,
+      "route": "/",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "textScale": 2,
+      "route": "/employees/e01",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "textScale": 2,
+      "route": "/assessments",
+      "overflow": false
+    }
+  ],
+  "verdict": "PASSED scoped client preview checks including corrected drill-down scope",
+  "sourceBinding": "Pinned builder export, normalized line endings and serializer-added terminal blank lines; explicit client review harness. Browser execution covers this exact local fingerprint.",
+  "build": "Final client build passed; the single approximately 599KB minified entry raises the documented chunk-size advisory. Backend and SSR are outside this review."
+}
