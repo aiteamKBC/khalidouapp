@@ -4,6 +4,8 @@ from io import BytesIO
 from uuid import UUID
 from PIL import Image
 import pytest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from sqlalchemy import func, select
 from sqlalchemy.orm import undefer
 
@@ -48,6 +50,25 @@ def test_empty_workspace_is_truthful_and_catalog_bounded(hci_api):
     assert data(h.request("GET", "/workspace/catalog")) == []
     assert h.request("GET", "/workspace/catalog?page_size=101").status_code == 422
     assert h.request("GET", "/workspace/overview", actor="empty").status_code == 403
+
+
+def test_former_employee_dates_remain_canonical_without_exposing_private_hr_fields(hci_api):
+    h = hci_api
+    identity = h.employees["visible"].id
+    with h.factory() as db:
+        employee = db.get(Employee, identity)
+        employee.status = "archived"
+        employee.start_date = date(2025, 2, 3)
+        employee.last_working_day = date(2026, 11, 30)
+        db.commit()
+    result = data(h.request("GET", f"/workspace/employees/{identity}"))
+    assert (
+        result["status"] == "archived"
+        and result["start_date"] == "2025-02-03"
+        and result["end_date"] == "2026-11-30"
+    )
+    assert "email" not in result and "salary" not in result
+    assert data(h.request("GET", "/workspace/overview"))["summary"]["employees_total"] == 2
 
 
 def test_shared_photo_round_trip_scope_validation_and_concurrency(hci_api):
@@ -284,3 +305,80 @@ def test_department_failure_after_first_chunk_rolls_back_the_whole_allocation(hc
     assert calls == [100, 1]
     with h.factory() as db:
         assert db.scalar(select(func.count()).select_from(HciAssignment)) == 0
+
+
+def test_postgres_parallel_hci_photo_updates_accept_one_hash(hci_api):
+    h = hci_api
+    if h.engine.dialect.name != "postgresql":
+        pytest.skip("Requires real PostgreSQL row locks; exercised by postgres-contract stage.")
+    identity = str(h.employees["visible"].id)
+    before = data(h.request("GET", f"/workspace/employees/{identity}"))
+    barrier = Barrier(2)
+
+    def update(color):
+        raw = BytesIO()
+        Image.new("RGB", (32, 32), color).save(raw, "PNG")
+        barrier.wait(timeout=10)
+        return h.request(
+            "PUT",
+            f"/workspace/employees/{identity}/photo",
+            json={
+                "photo_url": "data:image/png;base64," + base64.b64encode(raw.getvalue()).decode(),
+                "expected_revision": before["photo_revision"],
+            },
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(update, ["purple", "cyan"]))
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    accepted = next(data(response) for response in responses if response.status_code == 200)
+    assert (
+        data(h.request("GET", f"/workspace/employees/{identity}"))["photo_url"]
+        == accepted["photo_url"]
+    )
+
+
+def test_postgres_parallel_hci_key_changes_keep_both_encrypted_definitions_consistent(hci_api):
+    h = hci_api
+    if h.engine.dialect.name != "postgresql":
+        pytest.skip("Requires real PostgreSQL row locks; exercised by postgres-contract stage.")
+    version = objective_draft(h)
+    path = f"/workspace/versions/{version['id']}/answer-keys"
+    before = data(h.request("GET", path))
+    barrier = Barrier(2)
+
+    def update(answer):
+        barrier.wait(timeout=10)
+        return h.request(
+            "PUT",
+            path,
+            json={
+                "expected_revision": before["revision"],
+                "item_id": "TEC01",
+                "answer": answer,
+                "rationale": "Concurrent synthetic review",
+            },
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(update, ["A", "B"]))
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    with h.factory() as db:
+        material = db.scalar(
+            select(HciAssessorMaterial)
+            .options(undefer(HciAssessorMaterial.encrypted_payload))
+            .where(HciAssessorMaterial.version_id == UUID(version["id"]))
+        )
+        rules = db.scalar(
+            select(HciScoringDefinition)
+            .options(undefer(HciScoringDefinition.encrypted_rules))
+            .where(HciScoringDefinition.version_id == UUID(version["id"]))
+        )
+        structured = unseal(rules.encrypted_rules, h.company_id, UUID(version["id"]), "scoring")[
+            "keys"
+        ]["TEC01"]
+        package = decrypt_assessor(material.encrypted_payload, h.company_id, UUID(version["id"]))
+        assert (
+            next(row["answer"] for row in package["answer_keys"] if row["item_id"] == "TEC01")
+            == structured
+        )

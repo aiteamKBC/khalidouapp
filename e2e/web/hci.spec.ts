@@ -282,7 +282,8 @@ test("HCI screens remain readable at narrow widths and doubled text with both th
       await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
       for (const dark of [false, true]) {
         await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path}, ${width}px, ${dark ? "dark" : "light"}, 200% text`).toBe(true);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] : [...document.querySelectorAll<HTMLElement>("main *, .hci-mobile-bar *")].filter(element=>element.getBoundingClientRect().right>innerWidth+.5).map(element=>({tag:element.tagName,class:element.className,right:Math.round(element.getBoundingClientRect().right),minWidth:getComputedStyle(element).minWidth,whiteSpace:getComputedStyle(element).whiteSpace})).sort((a,b)=>b.right-a.right).slice(0,16));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path}, ${width}px, ${dark ? "dark" : "light"}, 200% text: ${JSON.stringify(overflow)}`).toBe(true);
       }
       await expect(page.locator("main")).not.toContainText(/\bNaN\b|Invalid Date/);
     }

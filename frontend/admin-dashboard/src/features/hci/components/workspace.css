@@ -166,7 +166,8 @@
   margin-right: auto;
 }
 .hc-toolbar .hci-field {
-  min-width: 12rem;
+  min-width: min(12rem, 100%);
+  max-width: 100%;
 }
 .hc-eyebrow {
   display: flex;
@@ -219,7 +220,7 @@
 }
 .hc-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 1rem;
   margin-bottom: 1.5rem;
 }
@@ -268,6 +269,7 @@
   line-height: 1.45;
 }
 .hc-section-heading {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -423,7 +425,8 @@
   background: var(--hc-lilac);
   color: var(--hc-plum);
   font-weight: 650;
-  white-space: nowrap;
+  white-space: normal;
+  max-width: 100%;
 }
 .hc-success {
   background: #e3f3eb;
@@ -456,7 +459,7 @@
   list-style: none;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 1.2rem;
 }
 .hc-assessment {
@@ -602,13 +605,9 @@
   border-color: var(--hc-rose);
   color: var(--hc-rose);
 }
-@media (max-width: 1200px) {
-  .hc-assessment-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .hc-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.hc-live .hc-text-action:focus-within {
+  outline: 2px solid var(--hc-rose);
+  outline-offset: 3px;
 }
 @media (max-width: 760px) {
   .hc-metrics {

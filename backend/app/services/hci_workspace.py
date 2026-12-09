@@ -78,9 +78,7 @@ def overview(db: Session, context: HciContext, department_id=None, instrument_id
     statement = assignment_source(db, context, department_id, instrument_id)
     summary = summary_for(db, statement, current)
     roster = apply_employee_scope(
-        select(func.count(Employee.id)).where(
-            Employee.company_id == context.admin.company_id, Employee.status == "active"
-        ),
+        select(func.count(Employee.id)).where(Employee.company_id == context.admin.company_id),
         db,
         context.admin,
         Employee.id,
