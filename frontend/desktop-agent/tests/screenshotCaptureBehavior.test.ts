@@ -62,13 +62,17 @@ function screenshotContext(overrides: Record<string, unknown> = {}) {
 
 test("Pause during foreground detection cancels the capture before acquiring the screen", async () => {
   let release!: (value: unknown) => void;
+  let detectionStarted!: () => void;
+  const detectionReached = new Promise<void>((resolve) => { detectionStarted = resolve; });
   const { c, counts } = screenshotContext({
     readForegroundActivity: () =>
       new Promise((resolve) => {
         release = resolve;
+        detectionStarted();
       }),
   });
   const pending = c.captureAndUploadScreenshot();
+  await detectionReached;
   // Employee pauses while foreground detection is in flight.
   (c as Record<string, unknown>).unpaidPauseActive = true;
   c.runtimeStatus.trackingPaused = true;
@@ -114,6 +118,8 @@ test("Pause during screen acquisition discards the pixels instead of uploading",
 
 test("a pause→resume cycle during acquisition still cancels via the generation token", async () => {
   let release!: (value: unknown) => void;
+  let detectionStarted!: () => void;
+  const detectionReached = new Promise<void>((resolve) => { detectionStarted = resolve; });
   const image = {
     isEmpty: () => false,
     getSize: () => ({ width: 20, height: 20 }),
@@ -123,9 +129,11 @@ test("a pause→resume cycle during acquisition still cancels via the generation
     readForegroundActivity: () =>
       new Promise((resolve) => {
         release = resolve;
+        detectionStarted();
       }),
   });
   const pending = c.captureAndUploadScreenshot();
+  await detectionReached;
   // Pause then resume entirely within the await: block reason reads eligible
   // again, but the generation bump records that eligibility was lost.
   (c as Record<string, unknown>).screenshotCaptureGeneration = 1;
