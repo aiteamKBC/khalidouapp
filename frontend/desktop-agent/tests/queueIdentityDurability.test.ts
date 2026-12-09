@@ -135,6 +135,50 @@ async function rig(displays = 1) {
   };
 }
 
+test("low disk pauses only new screenshots and leaves recorded time and existing rows intact", async () => {
+  const { c } = await rig(2);
+  let acquisitions = 0;
+  c.desktopCapturer.getSources = async () => { acquisitions++; return []; };
+  c.storageSnapshot.freeBytes = 100 * 1024 ** 2;
+  const activeSeconds = c.runtimeStatus.activeSeconds;
+  await c.captureAndUploadScreenshot();
+  assert.equal(acquisitions, 0);
+  assert.equal(c.runtimeStatus.activeSeconds, activeSeconds);
+  assert.equal(c.runtimeStatus.trackingStatus, "active");
+});
+
+test("disk pressure arriving during capture rejects the whole display batch before staging", async () => {
+  const { c } = await rig(2);
+  let probes = 0, uploads = 0;
+  c.refreshStorageBudget = async () => {
+    if (++probes === 2) c.storageSnapshot.outboxBytes = 512 * 1024 ** 2;
+  };
+  c.initiateScreenshot = async () => { uploads++; };
+  await c.captureAndUploadScreenshot();
+  assert.equal(uploads, 0);
+  assert.equal(vm.runInContext("rows('select * from pending_screenshots').length", c), 0);
+});
+
+test("the displayed storage warning includes the next whole batch, not just already queued bytes", async () => {
+  const { c } = await rig(2);
+  let probes = 0;
+  c.refreshStorageBudget = async () => {
+    if (++probes === 2) c.storageSnapshot.outboxBytes = 512 * 1024 ** 2 - 100;
+  };
+  await c.captureAndUploadScreenshot();
+  assert.equal(c.currentStorageHealth().state, "paused");
+  c.storageSnapshot.outboxBytes = 0;
+  assert.equal(c.currentStorageHealth().state, "ok");
+});
+
+test("a changed owner during the final disk check cannot stage or upload another identity's image", async () => {
+  const { c, change } = await rig(2);
+  let probes = 0;
+  c.refreshStorageBudget = async () => { if (++probes === 2) change("B"); };
+  await c.captureAndUploadScreenshot();
+  assert.equal(vm.runInContext("rows('select * from pending_screenshots').length", c), 0);
+});
+
 test("a previous account sessionless screenshot is retained instead of replayed under the next account", async () => {
   const { c, change } = await rig();
   c.currentSessionId = null;

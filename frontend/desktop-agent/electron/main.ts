@@ -1,3 +1,5 @@
+import { readStorageSnapshot, freeDiskBytes } from "./services/storageMonitor.js";
+import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } from "./services/storageBudget.js";
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
@@ -241,6 +243,7 @@ const {
   powerMonitor,
   powerSaveBlocker,
   screen,
+  session,
   Tray,
 } = electronMain;
 const { autoUpdater } = electronUpdater;
@@ -264,6 +267,23 @@ if (!app.isPackaged) {
     process.env.KHALIDUO_E2E_USER_DATA_DIR ||
     path.join(app.getPath("appData"), `${app.getName()}-dev`);
   app.setPath("userData", devUserData);
+}
+
+// Bound Chromium's disposable HTTP cache without moving userData/DPAPI keys.
+app.commandLine.appendSwitch("disk-cache-size", String(64 * 1024 * 1024));
+log.transports.file.maxSize = 5 * 1024 * 1024;
+let storageSnapshot: StorageSnapshot = { freeBytes: null, outboxBytes: 0, databaseBytes: 0, checked: false };
+let storageCheck: Promise<void> | null = null;
+let screenshotBatchBytes = 0;
+function currentStorageHealth() {
+  return screenshotStorageHealth(storageSnapshot, screenshotBatchBytes);
+}
+function refreshStorageBudget(): Promise<void> {
+  if (storageCheck) return storageCheck;
+  storageCheck = readStorageSnapshot(app.getPath("userData"), getPendingScreenshotDirectory())
+    .then((value) => { storageSnapshot = value; })
+    .finally(() => { storageCheck = null; });
+  return storageCheck;
 }
 
 type AgentRuntimeStatus = {
@@ -4779,7 +4799,10 @@ async function refreshTrackingConfig() {
 }
 
 async function captureAndUploadScreenshot() {
-  const blockReason = screenshotCaptureBlockReason();
+  await refreshStorageBudget();
+  const storage = currentStorageHealth();
+  const blockReason = screenshotCaptureBlockReason() ??
+    (storage.state === "paused" ? "storage_budget_exhausted" : storage.state === "unavailable" ? "storage_check_unavailable" : null);
   if (blockReason) {
     log.info("Screenshot skipped", { reason: blockReason });
     if (runtimeStatus.enrolled) {
@@ -4941,13 +4964,22 @@ async function captureAndUploadScreenshot() {
       trackingStatus: runtimeStatus.trackingStatus,
     };
 
-    stageCapturedScreenshot(
-      getPendingScreenshotDirectory(),
-      metadata,
-      jpeg,
-      captureContext.owner,
-    );
     staged.push({ metadata, jpeg });
+  }
+  // Check the whole multi-display batch before writing any payload. Reserve
+  // manifest overhead too. A failed disk write still preserves recovery evidence.
+  await refreshStorageBudget();
+  if (!captureRemainsAllowed()) return;
+  const incomingBytes = staged.reduce((bytes, item) => bytes + item.jpeg.length + 8192, 0);
+  screenshotBatchBytes = incomingBytes;
+  const admission = currentStorageHealth();
+  if (admission.state === "paused" || admission.state === "unavailable") {
+    log.warn("Screenshot batch skipped to preserve work-record storage", { reason: admission.label });
+    notifyRendererStatus();
+    return;
+  }
+  for (const { metadata, jpeg } of staged) {
+    stageCapturedScreenshot(getPendingScreenshotDirectory(), metadata, jpeg, captureContext.owner);
   }
   // Persist the entire display batch before starting any network operation.
   // The immediate outbox wakeup must not race the foreground uploader for the
@@ -6380,6 +6412,7 @@ function currentTrackingHealth() {
     connectionStatus: runtimeStatus.connectionStatus,
     lastSuccessfulSyncAt: runtimeStatus.lastSuccessfulSyncAt,
     sync: trackingSyncSnapshot(runtimeStatus.deviceId, localTrackingSessionId),
+    storage: currentStorageHealth(),
   }, trackingNowMs(), trackingElapsedMs());
 }
 
@@ -7184,7 +7217,7 @@ function configureAutoUpdater() {
 
   reconcileUpdateInstallAttempt();
   autoUpdater.logger = log;
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.autoRunAppAfterInstall = true;
   autoUpdater.allowPrerelease = false;
@@ -7197,12 +7230,25 @@ function configureAutoUpdater() {
     setUpdateStatus("checking", { percent: null });
   });
   autoUpdater.on("update-available", (info) => {
-    lastUpdateProgressAt = trackingNowMs();
     setUpdateStatus("available", { version: info.version, percent: 0 });
-    notifyUpdateDownloading(info.version);
-    log.info(
-      `Khaliduo update ${info.version} is downloading silently in the background`,
-    );
+    void (async () => {
+      try {
+        const installerBytes = Math.max(0, ...info.files.map((file) => file.size ?? 0));
+        // Download cache, installer temp and installation may be on different disks.
+        for (const directory of [app.getPath("userData"), app.getPath("temp"), path.dirname(app.getPath("exe"))]) {
+          if (!updateDownloadFits(await freeDiskBytes(directory), installerBytes)) {
+            throw new Error("Free at least 1 GB of disk space before downloading the update.");
+          }
+        }
+        lastUpdateProgressAt = trackingNowMs();
+        notifyUpdateDownloading(info.version);
+        await autoUpdater.downloadUpdate();
+      } catch (error) {
+        setUpdateStatus("error", { percent: null });
+        scheduleUpdateRetry("update download needs disk space or connectivity");
+        log.warn("Update download deferred; tracking continues", safeErrorForLog(error));
+      }
+    })();
   });
   autoUpdater.on("download-progress", (progress) => {
     lastUpdateProgressAt = trackingNowMs();
@@ -7593,6 +7639,14 @@ app.whenReady().then(async () => {
     const launchedForCrashRecovery = isCrashRecoveryLaunch(process.argv);
     startCrashRecoveryWatchdog(recoveryAttempt);
     await initializeLocalDatabase();
+    await refreshStorageBudget();
+    // clearCache does not clear cookies, localStorage, identity or the outbox.
+    const clearDisposableCache = () => session.defaultSession.clearCache().catch(
+      (error) => log.warn("Disposable cache cleanup failed", safeErrorForLog(error)),
+    );
+    void clearDisposableCache();
+    setInterval(() => void clearDisposableCache(), 6 * 60 * 60 * 1000).unref();
+    setInterval(() => void refreshStorageBudget().then(() => notifyRendererStatus()), 60_000).unref();
     setPendingSyncListener(() => requestImmediateQueueSync());
     setTransportRecoveryListener(() => requestImmediateQueueSync(true));
     hydrateIdentityStatus();

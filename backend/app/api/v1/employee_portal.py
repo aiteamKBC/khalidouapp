@@ -62,7 +62,8 @@ from app.services.task_workflow import (
     validate_employee_stage_change,
     stop_task_tracking,
 )
-from app.services.screenshots import build_thumbnail, serialize_screenshot
+from app.services.screenshots import build_thumbnail
+from app.services.employee_screenshot_history import employee_screenshot_page
 from app.storage.local import LocalScreenshotStorage
 from app.services.activity_timeline import local_today
 from app.services.attendance import (
@@ -770,31 +771,17 @@ def screenshots(
     current_employee: Annotated[Employee, Depends(get_current_employee)],
     db: Annotated[Session, Depends(get_db)],
     day: date | None = None,
+    month: str | None = Query(default=None, min_length=7, max_length=7),
+    page: int = Query(default=1, ge=1, le=10000),
     page_size: int = Query(default=50, ge=1, le=100),
 ):
-    target_day = day or local_today(current_employee.timezone)
-    start_at, end_at = employee_day_bounds(target_day, current_employee.timezone)
-    rows = db.scalars(
-        select(Screenshot)
-        .where(
-            Screenshot.company_id == current_employee.company_id,
-            Screenshot.employee_id == current_employee.id,
-            Screenshot.captured_at >= start_at,
-            Screenshot.captured_at <= end_at,
-            Screenshot.deleted_at.is_(None),
+    try:
+        data, meta = employee_screenshot_page(
+            db, current_employee, day=day, month=month, page=page, page_size=page_size,
         )
-        .order_by(Screenshot.captured_at.desc())
-        .limit(page_size)
-    ).all()
-    data = []
-    for screenshot in rows:
-        item = serialize_screenshot(screenshot)
-        item["temporary_url"] = f"/api/v1/employee-portal/screenshots/{screenshot.id}/file"
-        item["thumbnail_url"] = (
-            f"/api/v1/employee-portal/screenshots/{screenshot.id}/thumbnail"
-        )
-        data.append(item)
-    return success_response(data=data)
+    except (ValueError, OverflowError):
+        raise ApiError("INVALID_SCREENSHOT_RANGE", "Choose a valid day or calendar month (YYYY-MM), not both.", 422)
+    return success_response(data=data, meta=meta)
 
 
 def _employee_screenshot_or_404(

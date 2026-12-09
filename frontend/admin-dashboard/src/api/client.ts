@@ -575,12 +575,13 @@ export async function apiFetch<T>(
 export async function apiFetchWithMeta<T>(
   path: string,
   init: RequestInit = {},
+  tokenOverride?: string,
 ): Promise<{ data: T; meta: Record<string, unknown> }> {
   const authLocation = readAuth();
-  const token = authLocation?.auth.accessToken;
+  const token = tokenOverride ?? authLocation?.auth.accessToken;
   const execute = async () => {
     let { res, body } = await request<T>(path, init, token);
-    if (res.status === 401 && authLocation && shouldRefresh(path)) {
+    if (res.status === 401 && authLocation && shouldRefresh(path, tokenOverride)) {
       const tokens = await refreshAuthTokens(authLocation);
       ({ res, body } = await request<T>(path, init, tokens.access_token));
     }
