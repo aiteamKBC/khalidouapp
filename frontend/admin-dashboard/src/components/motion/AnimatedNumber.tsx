@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { gsap, ScrollTrigger } from "./runtime";
+import { gsap, ScrollTrigger, registerMotionPlugins } from "./runtime";
 import { useReducedMotion } from "./useReducedMotion";
 
 const numberFormat = (value: number) => Math.round(value).toLocaleString();
@@ -26,6 +26,7 @@ export default function AnimatedNumber({
       if (started.current) progress.current.value = value;
       return;
     }
+    registerMotionPlugins();
     let tween: gsap.core.Tween | undefined;
     const scale = 10 ** Math.min(3, String(value).split(".")[1]?.length ?? 0);
     const animate = () => {

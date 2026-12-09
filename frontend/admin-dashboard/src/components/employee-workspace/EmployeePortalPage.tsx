@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
 import EmployeeWorkspace from "@/components/employee-workspace/EmployeeWorkspace";
@@ -17,6 +17,8 @@ import {
 export default function EmployeePortalPage({
   initialMode = "dashboard",
 }: { initialMode?: "dashboard" | "tracker" } = {}) {
+  const queryClient = useQueryClient();
+  const handoffExchange = useRef<ReturnType<typeof exchangeEmployeeHandoff> | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [restoringSession, setRestoringSession] = useState(true);
   const [handoffLoading, setHandoffLoading] = useState(false);
@@ -32,9 +34,16 @@ export default function EmployeePortalPage({
     const handoffToken = new URLSearchParams(window.location.search).get("handoff");
     if (!handoffToken) return;
 
+    let active = true;
     setHandoffLoading(true);
-    void exchangeEmployeeHandoff(handoffToken)
+    // Session restoration must not exchange the same link again. Reuse the
+    // pending request during StrictMode effect replay, scoped to this mount.
+    handoffExchange.current ??= exchangeEmployeeHandoff(handoffToken);
+    void handoffExchange.current
       .then((result) => {
+        if (!active) return;
+        queryClient.removeQueries({ queryKey: ["employee-portal"] });
+        queryClient.removeQueries({ queryKey: ["protected-image", "employee"] });
         saveEmployeeToken(result.access_token);
         setToken(result.access_token);
         const target = new URL(window.location.href);
@@ -42,13 +51,23 @@ export default function EmployeePortalPage({
         window.history.replaceState({}, "", `${target.pathname}${target.search}`);
       })
       .catch((error: unknown) => {
+        if (!active) return;
+        clearEmployeeToken();
+        queryClient.removeQueries({ queryKey: ["employee-portal"] });
+        queryClient.removeQueries({ queryKey: ["protected-image", "employee"] });
+        setToken(null);
         setHandoffError(error instanceof Error ? error.message : "The dashboard link expired.");
         const target = new URL(window.location.href);
         target.searchParams.delete("handoff");
         window.history.replaceState({}, "", `${target.pathname}${target.search}`);
       })
-      .finally(() => setHandoffLoading(false));
-  }, [token]);
+      .finally(() => {
+        if (active) setHandoffLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [queryClient]);
 
   if (restoringSession) {
     return (
