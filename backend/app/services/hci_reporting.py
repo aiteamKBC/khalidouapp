@@ -32,6 +32,8 @@ def scoped_assignments(db: Session, context: HciContext, employee_id: UUID | Non
     )
     if "hci.results.restricted" not in context.capabilities:
         query = query.where(HciCampaign.classification == "identified")
+    if "hci.wellbeing.view" not in context.capabilities:
+        query = query.where(HciCampaign.instrument_code != "MWB")
     if employee_id:
         query = query.where(HciAssignment.employee_id == employee_id)
     return apply_employee_scope(query, db, context.admin, Employee.id)
@@ -233,6 +235,14 @@ def action_data(row):
             "id",
             "employee_id",
             "title",
+            "learning_need",
+            "shared_with_employee",
+            "agreed_action",
+            "responsible_owner",
+            "progress_percent",
+            "outcome_evidence",
+            "follow_up_assignment_id",
+            "reviewed_at",
             "owner_admin_user_id",
             "due_at",
             "state",
@@ -260,9 +270,50 @@ def list_actions(db: Session, context: HciContext, employee_id: UUID, page: int,
     return [action_data(row[0]) for row in rows], meta
 
 
+def own_actions(db, employee, page, page_size):
+    rows, meta = paged(
+        db,
+        select(HciDevelopmentAction)
+        .where(
+            HciDevelopmentAction.company_id == employee.company_id,
+            HciDevelopmentAction.employee_id == employee.id,
+            HciDevelopmentAction.shared_with_employee.is_(True),
+        )
+        .order_by(HciDevelopmentAction.due_at, HciDevelopmentAction.id),
+        page,
+        page_size,
+    )
+    public = {
+        "id",
+        "title",
+        "learning_need",
+        "agreed_action",
+        "responsible_owner",
+        "due_at",
+        "state",
+        "progress_percent",
+        "follow_up_assignment_id",
+    }
+    return [
+        {key: value for key, value in action_data(row[0]).items() if key in public} for row in rows
+    ], meta
+
+
 def create_action(db: Session, context: HciContext, payload: ActionInput):
     context.require("hci.actions.manage")
     read_profile(db, context, payload.employee_id)
+    if payload.follow_up_assignment_id:
+        assignment = db.scalar(
+            scoped_assignments(db, context, payload.employee_id)
+            .with_only_columns(HciAssignment.id)
+            .where(HciAssignment.id == payload.follow_up_assignment_id)
+        )
+        if not assignment:
+            raise ApiError(
+                "HCI_FOLLOW_UP_NOT_FOUND",
+                "Choose a permitted assessment belonging to this employee.",
+                404,
+            )
     row = HciDevelopmentAction(
         **payload.model_dump(),
         company_id=context.admin.company_id,
@@ -288,5 +339,10 @@ def review_action(db: Session, context: HciContext, action_id: UUID, payload: Ac
     read_profile(db, context, row.employee_id)
     revision_matches(row.revision, payload.expected_revision)
     row.state, row.review_note, row.revision = payload.state, payload.review_note, row.revision + 1
+    if payload.progress_percent is not None:
+        row.progress_percent = payload.progress_percent
+    if payload.outcome_evidence is not None:
+        row.outcome_evidence = payload.outcome_evidence
+    row.reviewed_at = now()
     commit(db)
     return action_data(row)

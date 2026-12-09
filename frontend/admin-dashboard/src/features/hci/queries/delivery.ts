@@ -30,6 +30,14 @@ export const useHumanResponses = (id: string) =>
     (signal) => api.humanResponses(id, signal),
     Boolean(id),
   );
+export const useAssessorResponseFile = (id: string, asset: string) =>
+  useHciRead(
+    ["assessor-response-file", id, asset],
+    "hci.assessor.manage",
+    (signal) => api.assessorResponseFile(id, asset, signal),
+    Boolean(id && asset),
+    true,
+  );
 export const useActions = (id: string, page: number) =>
   useHciRead(["actions", id, page], "hci.profiles.view", (signal) => api.actions(id, page, signal));
 export function useDeliveryActions() {
@@ -50,8 +58,7 @@ export function useDeliveryActions() {
     close: (id: string, revision: number) => execute(() => api.close(id, revision)),
     recurrence: (id: string, revision: number, months: number | null) =>
       execute(() => api.recurrence(id, revision, months)),
-    assign: (id: string, revision: number, people: string[]) =>
-      execute(() => api.assign(id, revision, people)),
+    assign: (...args: Parameters<typeof api.assign>) => execute(() => api.assign(...args)),
     saveEligibility: (body: Parameters<typeof api.saveEligibility>[0]) =>
       execute(() => api.saveEligibility(body)),
     saveScoring: (id: string, revision: number, body: object) =>
@@ -65,7 +72,7 @@ export function useDeliveryActions() {
     ) => execute(() => api.markDimension(id, revision, dimension, score, reference)),
     createAction: (body: Parameters<typeof api.createAction>[0]) =>
       execute(() => api.createAction(body)),
-    reviewAction: (id: string, revision: number, state: string, note: string) =>
-      execute(() => api.reviewAction(id, revision, state, note)),
+    reviewAction: (...args: Parameters<typeof api.reviewAction>) =>
+      execute(() => api.reviewAction(...args)),
   };
 }

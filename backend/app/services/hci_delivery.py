@@ -1,26 +1,27 @@
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
+from secrets import SystemRandom
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, undefer
+from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
 from app.core.config import settings
 from app.core.hci_private import seal
 from app.core.hci_content_identity import question_set_fingerprint
 from app.domain.hci.blueprint import choose_form
+from app.domain.hci.content import technical_item_eligible, source_item_audience_eligible
 from app.domain.hci.scoring import validate_rules
 from app.domain.hci.privacy import TRACKED_CONFIDENTIAL_NOTICE
 from app.models import Employee
-from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign, HciDepartmentPolicy
 from app.models.hci_profile import HciEmployeeProfile
 from app.models.hci_foundation import HciDepartment
 from app.schemas.hci_delivery import AssignInput, CampaignInput
 from app.services.hci_access import HciContext
-from app.services.hci_configuration import policy_for, source_rules
+from app.services.hci_configuration import source_rules
 from app.services.hci_content import instrument_or_404, version_or_404
 from app.services.hci_foundation import commit, paged, revision_matches
 from app.services.team_scope import apply_employee_scope
@@ -62,6 +63,9 @@ def campaign_data(row: HciCampaign) -> dict:
             "care_protocol_reference",
             "care_support_contact",
             "duration_minutes",
+            "technical_blueprint_id",
+            "technical_snapshot",
+            "scheduling_snapshot",
             "retention_days",
             "disclose_results",
             "revision",
@@ -69,6 +73,9 @@ def campaign_data(row: HciCampaign) -> dict:
             "next_cycle_at",
             "recurrence_error",
             "instrument_code",
+            "assessment_plan_id",
+            "session_title",
+            "session_order",
         )
         for value in [getattr(row, key)]
     }
@@ -152,6 +159,17 @@ def create_campaign(db: Session, context: HciContext, payload: CampaignInput, *,
         instrument_code=instrument.code,
         created_by_admin_user_id=context.admin.id,
     )
+    from app.services.hci_governance import active_catalog
+
+    row.scheduling_snapshot = active_catalog(db, context.admin.company_id)["configuration"][
+        "scheduling"
+    ]
+    if version.source_metadata.get("bank_type") == "expanded_technical":
+        from app.services.hci_governance import blueprint_snapshot
+
+        row.technical_snapshot = blueprint_snapshot(
+            db, context.admin.company_id, payload.technical_blueprint_id
+        )
     db.add(row)
     commit(db) if persist else db.flush()
     return campaign_data(row)
@@ -168,11 +186,17 @@ def activate_campaign(
             409,
         )
     row = campaign_or_404(db, context, campaign_id, lock=True)
+    if persist and row.assessment_plan_id:
+        raise ApiError(
+            "HCI_PACKAGE_MANAGED",
+            "Launch this assessment through its complete package in Calendar & packages.",
+            409,
+        )
     revision_matches(row.revision, expected_revision)
     if row.status != "draft":
         raise ApiError("HCI_CAMPAIGN_FROZEN", "Only a draft campaign can be activated.", 409)
-    version = version_or_404(db, context, row.version_id, items=True)
-    instrument = instrument_or_404(db, context, version.instrument_id)
+    version = version_or_404(db, context, row.version_id, items=True, lock=True)
+    instrument = instrument_or_404(db, context, version.instrument_id, lock=True)
     if version.status != "published" or not instrument.is_active:
         raise ApiError(
             "HCI_SOURCE_UNAVAILABLE", "This source is no longer available for new assignments.", 409
@@ -257,6 +281,12 @@ def allocate(
     if not settings.hci_collection_enabled:
         raise ApiError("HCI_COLLECTION_PAUSED", "Assessment collection is currently paused.", 409)
     campaign = campaign_or_404(db, context, campaign_id, lock=True)
+    if persist and campaign.assessment_plan_id:
+        raise ApiError(
+            "HCI_PACKAGE_MANAGED",
+            "Allocate through the complete package, keeping its source sessions and audience together.",
+            409,
+        )
     if campaign.classification == "restricted" and not settings.hci_confidential_collection_enabled:
         raise ApiError(
             "HCI_CONFIDENTIAL_COLLECTION_PAUSED", "Confidential collection is paused.", 409
@@ -270,8 +300,8 @@ def allocate(
         raise ApiError(
             "HCI_CAMPAIGN_NOT_ACTIVE", "Choose an active identified-development campaign.", 409
         )
-    version = version_or_404(db, context, campaign.version_id, items=True)
-    instrument = instrument_or_404(db, context, version.instrument_id)
+    version = version_or_404(db, context, campaign.version_id, items=True, lock=True)
+    instrument = instrument_or_404(db, context, version.instrument_id, lock=True)
     if version.status != "published" or not instrument.is_active:
         raise ApiError(
             "HCI_SOURCE_UNAVAILABLE", "A retired source cannot receive new assignments.", 409
@@ -307,6 +337,24 @@ def allocate(
             )
         )
     )
+    if campaign.parent_campaign_id:
+        # Employee locks above serialize parallel scheduled cycles. Keep an
+        # already covered construct/window rather than duplicate its invitation.
+        existing.update(
+            db.scalars(
+                select(HciAssignment.employee_id)
+                .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+                .where(
+                    HciAssignment.company_id == context.admin.company_id,
+                    HciCampaign.company_id == context.admin.company_id,
+                    HciAssignment.employee_id.in_(payload.employee_ids),
+                    HciCampaign.instrument_code == campaign.instrument_code,
+                    HciCampaign.opens_at < campaign.closes_at,
+                    HciCampaign.closes_at > campaign.opens_at,
+                    HciAssignment.status.not_in(["expired", "purged"]),
+                )
+            )
+        )
     if (
         db.scalar(
             select(func.count())
@@ -345,10 +393,54 @@ def allocate(
     }
     created = 0
     prepared = []
+    adjustments = {row.employee_id: row for row in payload.timing_adjustments}
+    objective_retest = (
+        instrument.code in {"ENG", "TEC", "VER", "NVR", "LOG"}
+        or version.source_metadata.get("bank_type") == "expanded_technical"
+    )
+    prior_rows = (
+        db.execute(
+            select(HciAssignment.employee_id, HciAssignment.question_sha256)
+            .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+            .where(
+                HciAssignment.company_id == context.admin.company_id,
+                HciCampaign.company_id == context.admin.company_id,
+                HciAssignment.employee_id.in_(payload.employee_ids),
+            )
+            .distinct()
+            .limit(10001)
+        ).all()
+        if objective_retest
+        else []
+    )
+    if len(prior_rows) > 10000:
+        raise ApiError(
+            "HCI_RETEST_HISTORY_REVIEW",
+            "Review archived assessment history before allocating another objective form.",
+            409,
+        )
+    prior = set(prior_rows)
+    from app.services.hci_governance import active_catalog
+
+    catalog = active_catalog(db, context.admin.company_id)
+    active_tracks = {
+        row["id"]: row for row in catalog["configuration"]["specializations"] if row["active"]
+    }
     for employee in employees:
         if employee.id in existing:
             continue
         items, selected_rules = version.items, rules
+        adjustment = adjustments.get(employee.id)
+        if adjustment and adjustment.extra_minutes and campaign.duration_minutes is None:
+            raise ApiError(
+                "HCI_UNTIMED_ADJUSTMENT", "A timing adjustment requires a timed assessment.", 422
+            )
+        if (
+            adjustment
+            and campaign.duration_minutes
+            and campaign.duration_minutes + adjustment.extra_minutes > 1440
+        ):
+            raise ApiError("HCI_TIMING_LIMIT", "An adjusted assessment cannot exceed24 hours.", 422)
         if version.source_metadata.get("bank_type") == "expanded_technical":
             profile = profiles.get(employee.id)
             policy = policies.get(profile.department_id) if profile else None
@@ -356,6 +448,7 @@ def allocate(
                 not policy
                 or not policy.technical_enabled
                 or profile.specialization not in policy.specializations
+                or profile.specialization not in active_tracks
                 or not profile.seniority
             ):
                 raise ApiError(
@@ -363,8 +456,18 @@ def allocate(
                     "Confirm department eligibility, specialization and level before assigning a technical exam.",
                     422,
                 )
-            if not profile.stack or profile.stack not in policy.stacks.get(
-                profile.specialization, []
+            if (
+                not profile.stack
+                or profile.stack not in policy.stacks.get(profile.specialization, [])
+                or (
+                    catalog["id"]
+                    and profile.stack
+                    not in {
+                        row["id"]
+                        for row in active_tracks[profile.specialization]["stacks"]
+                        if row["active"]
+                    }
+                )
             ):
                 raise ApiError(
                     "HCI_STACK_REQUIRED",
@@ -374,11 +477,36 @@ def allocate(
             candidates = [
                 i
                 for i in items
-                if i.get("specialization") == profile.specialization
-                and i.get("stack") == profile.stack
+                if technical_item_eligible(
+                    i,
+                    profile.specialization,
+                    profile.stack,
+                    profile.seniority,
+                    str(profile.department_id),
+                )
             ]
+            # Selection is random; the pure feasibility function is deterministic.
             try:
-                selected = set(choose_form(candidates, profile.seniority))
+                for _ in range(32):
+                    SystemRandom().shuffle(candidates)
+                    selected = set(
+                        choose_form(
+                            candidates,
+                            profile.seniority,
+                            campaign.technical_snapshot.get("blueprint"),
+                        )
+                    )
+                    selected_items = [
+                        item for item in candidates if item["original_id"] in selected
+                    ]
+                    if (employee.id, question_set_fingerprint(selected_items)) not in prior:
+                        break
+                else:
+                    raise ApiError(
+                        "HCI_ALTERNATE_FORM_REQUIRED",
+                        "No unused feasible form was found within the bounded selection budget. Review bank coverage or provide another approved form.",
+                        409,
+                    )
             except (ValueError, KeyError):
                 raise ApiError(
                     "HCI_BLUEPRINT_INFEASIBLE",
@@ -402,6 +530,38 @@ def allocate(
                 ],
                 "keys": {k: v for k, v in rules["keys"].items() if k in selected},
             }
+            # Topic/category diagnostics remain separate source dimensions,
+            # never a new employee ranking or a psychological composite.
+            for field, prefix in (
+                ("category", "Category"),
+                ("topic", "Topic"),
+                ("competency", "Competency"),
+            ):
+                for value in sorted({item.get(field) for item in items if item.get(field)}):
+                    selected_rules["dimensions"].append(
+                        {
+                            "name": f"{prefix}: {value}",
+                            "item_ids": [
+                                item["original_id"] for item in items if item.get(field) == value
+                            ],
+                            "method": "objective",
+                        }
+                    )
+        if version.source_metadata.get("bank_type") != "expanded_technical":
+            profile = profiles.get(employee.id)
+            if not all(
+                source_item_audience_eligible(
+                    item,
+                    profile.seniority if profile else None,
+                    str(profile.department_id) if profile and profile.department_id else None,
+                )
+                for item in items
+            ):
+                raise ApiError(
+                    "HCI_FORM_AUDIENCE_NOT_ELIGIBLE",
+                    "This employee does not meet the complete source form's reviewed audience restrictions. Do not omit scientific scale items to make the form fit.",
+                    422,
+                )
         validate_rules(items, selected_rules)
         identity = uuid4()
         packet = {
@@ -421,22 +581,7 @@ def allocate(
         ).hexdigest()
         question_hash = question_set_fingerprint(items)
         prepared.append((employee, identity, packet, fingerprint, question_hash))
-    objective_retest = (
-        instrument.code in {"ENG", "TEC", "VER", "NVR", "LOG"}
-        or version.source_metadata.get("bank_type") == "expanded_technical"
-    )
     if objective_retest and prepared:
-        prior = set(
-            db.execute(
-                select(HciAssignment.employee_id, HciAssignment.question_sha256)
-                .where(
-                    HciAssignment.company_id == context.admin.company_id,
-                    HciAssignment.employee_id.in_([p[0].id for p in prepared]),
-                    HciAssignment.question_sha256.in_([p[4] for p in prepared]),
-                )
-                .distinct()
-            ).all()
-        )
         if any(
             (employee.id, question_hash) in prior for employee, _, _, _, question_hash in prepared
         ):
@@ -452,9 +597,21 @@ def allocate(
                 company_id=context.admin.company_id,
                 campaign_id=campaign_id,
                 employee_id=employee.id,
+                next_notification_at=campaign.opens_at,
+                department_snapshot_id=profiles[employee.id].department_id
+                if employee.id in profiles
+                else None,
                 form_sha256=fingerprint,
                 question_sha256=question_hash,
                 encrypted_form=seal(packet, context.admin.company_id, identity, "form"),
+                duration_minutes=(
+                    campaign.duration_minutes + adjustments[employee.id].extra_minutes
+                    if employee.id in adjustments and campaign.duration_minutes is not None
+                    else campaign.duration_minutes
+                ),
+                adjustment_reference=(
+                    adjustments[employee.id].review_reference if employee.id in adjustments else ""
+                ),
             )
         )
         created += 1

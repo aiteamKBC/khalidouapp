@@ -8,10 +8,21 @@ import type { Assignment } from "../model/delivery";
 export const participantAccessDenied = (error: unknown) =>
   error instanceof ApiClientError && [401, 403, 404].includes(error.status);
 
-export function useOwnAssessments(token: string, page: number) {
+export function useOwnAssessments(token: string, page: number, view = "all", enabled = true) {
   return useQuery({
-    queryKey: ["hci-me", jwtSubjectScopeKey(token), "list", page],
-    queryFn: ({ signal }) => api.ownList(token, page, signal),
+    queryKey: ["hci-me", jwtSubjectScopeKey(token), "list", page, view],
+    queryFn: ({ signal }) => api.ownList(token, page, signal, view),
+    enabled,
+    retry: false,
+    staleTime: 15000,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+export function useOwnDevelopment(token: string, page: number) {
+  return useQuery({
+    queryKey: ["hci-me", jwtSubjectScopeKey(token), "development-actions", page],
+    queryFn: ({ signal }) => api.ownDevelopment(token, page, signal),
     retry: false,
     staleTime: 15000,
     gcTime: 0,
@@ -47,6 +58,20 @@ export function useParticipantActions(token: string) {
     await client.invalidateQueries({ queryKey: ["hci-me", scope] });
     return value;
   };
+}
+export function useResponseUpload(token: string) {
+  return (id: string, item: string, file: File) => api.uploadResponse(token, id, item, file);
+}
+export function useOwnResponseFile(token: string, id: string, asset: string) {
+  return useQuery({
+    queryKey: ["hci-me", jwtSubjectScopeKey(token), "response-file", id, asset],
+    queryFn: ({ signal }) => api.ownResponseFile(token, id, asset, signal),
+    enabled: Boolean(asset),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
 }
 
 export function useAssessmentEditor(token: string, initial: Assignment) {

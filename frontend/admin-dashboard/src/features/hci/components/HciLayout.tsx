@@ -20,7 +20,11 @@ const sections: {
     | "/hci/departments"
     | "/hci/content"
     | "/hci/access"
-    | "/hci/workflows";
+    | "/hci/workflows"
+    | "/hci/modules"
+    | "/hci/calendar"
+    | "/hci/reports"
+    | "/hci/settings";
   capability?: HciCapability;
 }[] = [
   { id: "overview", to: "/hci" },
@@ -29,6 +33,10 @@ const sections: {
   { id: "content", to: "/hci/content", capability: "hci.content.view" },
   { id: "access", to: "/hci/access", capability: "hci.access.manage" },
   { id: "workflows", to: "/hci/workflows", capability: "hci.campaigns.view" },
+  { id: "modules", to: "/hci/modules", capability: "hci.content.view" },
+  { id: "calendar", to: "/hci/calendar", capability: "hci.campaigns.view" },
+  { id: "reports", to: "/hci/reports", capability: "hci.analytics.view" },
+  { id: "settings", to: "/hci/settings", capability: "hci.settings.view" },
 ];
 function HciLayoutBody() {
   const { context, scope } = useHciSession();

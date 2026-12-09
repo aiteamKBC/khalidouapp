@@ -7,6 +7,7 @@ import { HciAccess } from "./HciAccess";
 import { DepartmentPicker } from "./DepartmentPicker";
 import { EmployeeDevelopment } from "./EmployeeDevelopment";
 import { useEligibility } from "../queries/delivery";
+import { useCatalogOptions } from "../queries/governance";
 import { AccessBoundary, Field, Notice, QueryRefreshNotice } from "./HostParts";
 import { HciAsyncView, HciSearchField } from "./parts";
 import {
@@ -147,6 +148,16 @@ function ProfileForm({
   });
   const [specialization, setSpecialization] = useState(original.specialization ?? "");
   const eligibility = useEligibility(department.id);
+  const catalog = useCatalogOptions();
+  const tracks =
+    catalog.data?.configuration.specializations.map((row) => ({
+      value: row.id,
+      label: row.label,
+    })) ?? specializationOptions;
+  const options =
+    tracks.some((row) => row.value === specialization) || !specialization
+      ? tracks
+      : [...tracks, { value: specialization, label: `${specialization} (previous selection)` }];
   const [stack, setStack] = useState(original.stack ?? "");
   const [seniority, setSeniority] = useState(original.seniority ?? "");
   const { context } = useHciSession();
@@ -187,7 +198,7 @@ function ProfileForm({
           employee: employeeRow(base),
           specialization: {
             value: specialization,
-            options: specializationOptions.filter(
+            options: options.filter(
               (option) =>
                 eligibility.data?.specializations.includes(option.value) ||
                 option.value === specialization,

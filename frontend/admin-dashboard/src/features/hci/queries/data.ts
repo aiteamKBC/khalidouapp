@@ -198,6 +198,8 @@ export function useHciActions() {
       execute(() => api.changeVersionState(...args), content),
     publishVersion: (...args: Parameters<typeof api.publishVersion>) =>
       execute(() => api.publishVersion(...args), content),
+    approveVersion: (...args: Parameters<typeof api.approveVersion>) =>
+      execute(() => api.approveVersion(...args), content),
     cloneVersion: (...args: Parameters<typeof api.cloneVersion>) =>
       execute(() => api.cloneVersion(...args), content),
     uploadAssessor: (...args: Parameters<typeof api.uploadAssessor>) =>

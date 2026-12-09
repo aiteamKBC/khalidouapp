@@ -110,7 +110,7 @@ def main():
                      {"E2E_REUSE_STACK": "1"}, timeout=3600)
                 shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "playwright.xml")
                 if args.profile == "quick":
-                    step("hci-browser", [npx, "playwright", "test", "--project=web", "web/hci.spec.ts", "web/workspaces.spec.ts", "web/hci-delivery.spec.ts"], ROOT / "e2e",
+                    step("hci-browser", [npx, "playwright", "test", "--project=web", "web/hci.spec.ts", "web/workspaces.spec.ts", "web/hci-delivery.spec.ts", "web/hci-governance.spec.ts"], ROOT / "e2e",
                          {"E2E_REUSE_STACK": "1"}, timeout=900)
                     shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "hci-browser.xml")
                 else:

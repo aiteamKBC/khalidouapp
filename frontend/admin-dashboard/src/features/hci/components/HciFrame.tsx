@@ -9,15 +9,23 @@ import {
   Menu,
   UsersRound,
   X,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Settings,
+  Layers,
 } from "lucide-react";
 import type { HciLinkSlot, HciNavLinkSlot, HciSectionId } from "./types";
 
 const order: HciSectionId[] = [
   "overview",
   "employees",
+  "modules",
   "departments",
   "content",
   "workflows",
+  "calendar",
+  "reports",
+  "settings",
   "access",
 ];
 export const hciSectionLabels: Record<HciSectionId, string> = {
@@ -27,6 +35,10 @@ export const hciSectionLabels: Record<HciSectionId, string> = {
   content: "Content library",
   access: "Access",
   workflows: "Campaigns",
+  modules: "Assessment modules",
+  calendar: "Calendar & packages",
+  reports: "Reports",
+  settings: "Settings",
 };
 
 export interface HciFrameProps {
@@ -52,6 +64,10 @@ const icons = {
   content: BookOpenText,
   workflows: ClipboardList,
   access: KeyRound,
+  modules: Layers,
+  calendar: CalendarDays,
+  reports: ChartNoAxesCombined,
+  settings: Settings,
 };
 
 export function HciFrame({

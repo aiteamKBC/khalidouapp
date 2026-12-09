@@ -169,10 +169,13 @@ def save_profile(
         from app.services.hci_configuration import policy_for
 
         policy = policy_for(db, context.admin.company_id, payload.department_id)
+        from app.services.hci_governance import active_track
+
         if (
             not policy
             or not policy.technical_enabled
             or payload.specialization not in policy.specializations
+            or not active_track(db, context.admin.company_id, payload.specialization)
         ):
             raise ApiError(
                 "HCI_SPECIALIZATION_NOT_ELIGIBLE",

@@ -111,6 +111,8 @@ def create_app() -> FastAPI:
         response.headers.setdefault("Server-Timing", f"app;dur={duration_ms:.1f}")
         if request.url.path.startswith(("/api/v1/auth", "/api/v1/employee-auth")):
             response.headers["Cache-Control"] = "no-store"
+        elif request.url.path.startswith("/api/v1/hci/"):
+            response.headers.setdefault("Cache-Control", "no-store")
         if duration_ms >= 750:
             logger.warning(
                 "Slow API request method=%s path=%s status=%s duration_ms=%.1f",
@@ -137,9 +139,7 @@ def create_app() -> FastAPI:
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Access-Control-Allow-Credentials"] = "true"
             existing_vary = response.headers.get("Vary")
-            response.headers["Vary"] = (
-                f"{existing_vary}, Origin" if existing_vary else "Origin"
-            )
+            response.headers["Vary"] = f"{existing_vary}, Origin" if existing_vary else "Origin"
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
@@ -151,6 +151,8 @@ def create_app() -> FastAPI:
             details={} if production else {"type": exc.__class__.__name__},
         )
         _apply_cors_headers(request, response)
+        if request.url.path.startswith("/api/v1/hci/"):
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(ApiError)

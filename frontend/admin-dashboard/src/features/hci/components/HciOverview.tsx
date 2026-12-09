@@ -12,8 +12,34 @@ import type { HciLinkSlot, HciSectionId } from "./types";
 
 type OverviewSection = Exclude<HciSectionId, "overview">;
 
-const order: OverviewSection[] = ["employees", "departments", "content", "workflows", "access"];
+const order: OverviewSection[] = [
+  "employees",
+  "modules",
+  "calendar",
+  "reports",
+  "content",
+  "workflows",
+  "departments",
+  "settings",
+  "access",
+];
 const details: Record<OverviewSection, { icon: LucideIcon; description: string }> = {
+  modules: {
+    icon: BookOpenText,
+    description: "Explore the five source modules and their instruments.",
+  },
+  calendar: {
+    icon: BookOpenText,
+    description: "Plan short sessions and combined assessment packages.",
+  },
+  reports: {
+    icon: BookOpenText,
+    description: "Read reviewed descriptive reports with protected small groups.",
+  },
+  settings: {
+    icon: KeyRound,
+    description: "Version tracks, technology stacks, exam blueprints and schedule defaults.",
+  },
   employees: {
     icon: UsersRound,
     description: "Find an existing employee and set their specialization and seniority.",

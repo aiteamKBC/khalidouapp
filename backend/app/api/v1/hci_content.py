@@ -31,7 +31,8 @@ def list_instruments(
     search: str = Query("", max_length=120),
     module: Module | None = None,
     active: bool | None = None,
-    state: Literal["no_versions", "draft", "in_review", "published", "retired"] | None = None,
+    state: Literal["no_versions", "draft", "in_review", "approved", "published", "retired"]
+    | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
 ):
@@ -128,6 +129,21 @@ def publish(version_id: UUID, payload: PublishInput, db: Database, context: Cont
             context,
             version_id,
             "publish",
+            payload.expected_revision,
+            payload.review_note,
+            payload,
+        )
+    )
+
+
+@router.post("/versions/{version_id}/approve")
+def approve(version_id: UUID, payload: PublishInput, db: Database, context: Context):
+    return success_response(
+        service.transition(
+            db,
+            context,
+            version_id,
+            "approve",
             payload.expected_revision,
             payload.review_note,
             payload,

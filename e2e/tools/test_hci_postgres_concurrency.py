@@ -22,6 +22,93 @@ from test_hci_delivery import assigned
 from test_hci_privacy import ADAPTATION
 
 
+def test_postgres_catalog_sequences_are_serialized_without_seed_writes(hci_api):
+    from app.domain.hci.catalog import default_catalog
+
+    h = hci_api
+    assert h.engine.dialect.name == "postgresql"
+    gate = Barrier(2)
+
+    def create(index):
+        gate.wait(timeout=10)
+        return h.request(
+            "POST",
+            "/configuration/versions",
+            json={
+                "label": f"Concurrent fixture {index}",
+                "configuration": default_catalog(),
+            },
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = [pool.submit(create, index) for index in range(2)]
+        rows = [data(future.result(timeout=20), 201) for future in pending]
+    assert sorted(row["sequence"] for row in rows) == [1, 2]
+    assert all(row["status"] == "draft" for row in rows)
+
+
+def test_postgres_package_launch_is_atomic_under_parallel_requests(
+    hci_api, approved_synthetic_collection
+):
+    h = hci_api
+    assert h.engine.dialect.name == "postgresql"
+    version = source(h)
+    unused, body = campaign(h, version)
+    plan = data(
+        h.request(
+            "POST",
+            "/assessment-plans",
+            json={
+                "title": "Concurrent package fixture",
+                "kind": "quarterly_pco",
+                "sessions": [{"title": "Orientation", "assessments": [body]}],
+                "request_key": "concurrent-plan-launch",
+            },
+        ),
+        201,
+    )
+    gate = Barrier(2)
+
+    def launch():
+        gate.wait(timeout=10)
+        return h.request(
+            "POST",
+            f"/assessment-plans/{plan['id']}/launch",
+            json={
+                "expected_revision": 1,
+                "employee_ids": [str(h.employees["visible"].id)],
+            },
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = [pool.submit(launch) for _ in range(2)]
+        outcomes = [future.result(timeout=20) for future in pending]
+    assert sorted(outcomes) == [200, 409]
+    assert (
+        data(h.request("GET", f"/assessment-plans/{plan['id']}"))["status"] == "active"
+    )
+    rows = data(h.request("GET", f"/employees/{h.employees['visible'].id}/assignments"))
+    assert len(rows) == 1
+
+
+def test_postgres_reminder_claims_are_deduplicated_under_parallel_workers(
+    hci_api, approved_synthetic_collection
+):
+    h = hci_api
+    assert h.engine.dialect.name == "postgresql"
+    assigned(h)
+    gate = Barrier(2)
+
+    def maintain():
+        gate.wait(timeout=10)
+        return data(h.request("POST", "/maintenance?limit=1"))["notifications_created"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = [pool.submit(maintain) for _ in range(2)]
+        outcomes = [future.result(timeout=20) for future in pending]
+    assert sum(outcomes) == 1
+
+
 def test_postgres_privacy_migration_preserves_ciphertext_without_inventing_consent(
     hci_api, approved_synthetic_collection, monkeypatch
 ):

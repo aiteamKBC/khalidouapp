@@ -125,3 +125,10 @@ from app.models.hci_delivery import (
     HciNotification,
     HciDevelopmentAction,
 )
+from app.models.hci_governance import (
+    HciCatalogVersion,
+    HciValidationEvidence,
+    HciReportRelease,
+    HciAssessmentPlan,
+)
+from app.models.hci_response_asset import HciResponseAsset

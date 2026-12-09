@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ContentVersionDetail } from "./ContentVersionDetail";
 import { DraftEditor } from "./DraftEditor";
-import { SourceFigure } from "./Figure";
+import { SourceFigure, SourceAudio } from "./Figure";
 import { AccessBoundary, Field, Notice, QueryRefreshNotice } from "./HostParts";
 import { asStableLoad, paging, useHciActions, useQuestions, useVersion } from "../queries/data";
 import { useOperation } from "../queries/forms";
@@ -16,6 +16,7 @@ import {
 } from "../model/contracts";
 import { HciAsyncView } from "./parts";
 import { SourceScoringSetup } from "./SourceScoringSetup";
+import { ValidationPanel, CoveragePanel } from "./ValidationPanel";
 
 export function ContentVersionPage({ versionId }: { versionId: string }) {
   return (
@@ -57,6 +58,10 @@ function VersionBody({ id }: { id: string }) {
         }}
       />
       <SourceScoringSetup version={loadedVersion.data} />
+      <ValidationPanel versionId={id} />
+      {loadedVersion.data.source.bank_type === "expanded_technical" && (
+        <CoveragePanel versionId={id} />
+      )}
     </>
   );
 }
@@ -176,9 +181,13 @@ function VersionView({
           return item ? <QuestionDetails item={item} /> : null;
         }}
         sourceReview={{
-          acknowledged: sourceReview === version.revision || Boolean(version.approval_reference),
+          acknowledged:
+            sourceReview === version.revision ||
+            (version.status === "published" && Boolean(version.approval_reference)),
           onChange:
-            canPublish && version.status === "in_review" && matchingPreview
+            canPublish &&
+            (version.status === "in_review" || version.status === "approved") &&
+            matchingPreview
               ? (value) => setSourceReview(value ? version.revision : null)
               : undefined,
         }}
@@ -198,7 +207,7 @@ function VersionView({
                 Submit for review
               </button>
             ) : null}
-            {canPublish && version.status === "in_review" ? (
+            {canPublish && (version.status === "in_review" || version.status === "approved") ? (
               <>
                 <button
                   type="button"
@@ -267,6 +276,31 @@ function VersionView({
                   >
                     Publish content version
                   </button>
+                  {version.status === "in_review" && (
+                    <button
+                      type="button"
+                      className="hci-button"
+                      disabled={
+                        locked ||
+                        sourceReview !== version.revision ||
+                        rightsReview !== version.revision ||
+                        !reference.trim()
+                      }
+                      onClick={() =>
+                        void operation.run(() =>
+                          actions.approveVersion(version.id, {
+                            expected_revision: version.revision,
+                            source_fidelity_confirmed: sourceReview === version.revision,
+                            rights_confirmed: rightsReview === version.revision,
+                            approval_reference: reference,
+                            review_note: note,
+                          }),
+                        )
+                      }
+                    >
+                      Approve without publishing
+                    </button>
+                  )}
                 </form>
               </>
             ) : null}
@@ -393,6 +427,18 @@ function QuestionDetails({ item }: { item: ContentItem }) {
           Dimension: <bdi>{item.dimension}</bdi>
         </p>
       ) : null}
+      {item.stimulus_text && (
+        <p
+          className="hci-source-text"
+          lang={item.stimulus_language ?? "en"}
+          dir={item.stimulus_language === "ar" ? "rtl" : "ltr"}
+        >
+          {item.stimulus_text}
+        </p>
+      )}
+      {item.audio_asset_id && <SourceAudio id={item.audio_asset_id} label={item.original_id} />}
+      {item.topic && <p>Source topic: {item.topic}</p>}
+      {item.competency && <p>Source competency: {item.competency}</p>}
       {item.stimulus_asset_id ? (
         <SourceFigure
           key={item.stimulus_asset_id}

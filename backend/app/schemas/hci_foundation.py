@@ -21,5 +21,5 @@ class DepartmentUpdate(HciInput):
 
 
 class AccessUpdate(HciInput):
-    grants: dict[str, StrictBool] = Field(max_length=16)
+    grants: dict[str, StrictBool] = Field(max_length=32)
     expected_revision: int = Field(ge=0)

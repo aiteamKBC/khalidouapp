@@ -13,8 +13,12 @@ export type HciCapability =
   | "hci.results.view"
   | "hci.results.restricted"
   | "hci.actions.manage"
+  | "hci.settings.view"
+  | "hci.settings.manage"
+  | "hci.analytics.view"
+  | "hci.wellbeing.view"
   | "hci.access.manage";
-export type VersionState = "draft" | "in_review" | "published" | "retired";
+export type VersionState = "draft" | "in_review" | "approved" | "published" | "retired";
 export type ModuleCode = "M1" | "M2" | "M3" | "M4" | "M5";
 export type Classification = "identified" | "restricted" | "anonymous";
 export interface HciContextData {
@@ -111,6 +115,24 @@ export interface ContentChoice {
   stimulus_asset_id: string | null;
 }
 export interface ContentItem {
+  audio_asset_id?: string | null;
+  audio_required?: boolean;
+  audio_transcript?: string;
+  transcript_accessible?: boolean;
+  stimulus_language?: "en" | "ar";
+  response_format?: "text" | "speaking_audio" | "work_sample";
+  category?: string | null;
+  difficulty?: string | null;
+  specialization?: string | null;
+  stack?: string | null;
+  topic?: string;
+  competency?: string;
+  item_version?: string;
+  validation_status?: string;
+  reviewer_reference?: string;
+  is_active?: boolean;
+  seniority_levels?: string[];
+  department_ids?: string[];
   prompt_ar?: string;
   stimulus_text?: string;
   original_id: string;
@@ -152,6 +174,7 @@ export interface DraftDefinition {
   items: ContentItem[];
 }
 export interface DraftEditorData extends ContentVersion {
+  departments?: { id: string; name: string }[];
   items: ContentItem[];
 }
 export interface SourceAsset {
@@ -204,6 +227,7 @@ export const versionStateOptions = [
   { value: "no_versions", label: "No versions yet" },
   { value: "draft", label: "Draft" },
   { value: "in_review", label: "In review" },
+  { value: "approved", label: "Approved" },
   { value: "published", label: "Published" },
   { value: "retired", label: "Retired" },
 ];

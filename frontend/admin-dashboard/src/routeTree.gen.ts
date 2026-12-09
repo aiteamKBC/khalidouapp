@@ -50,9 +50,13 @@ import { Route as AppSettingsTrackingRouteImport } from './routes/_app.settings.
 import { Route as AppTeamsTeamIdRouteImport } from './routes/_app.teams.$teamId'
 import { Route as WorkspaceHciIndexRouteImport } from './routes/_workspace.hci.index'
 import { Route as WorkspaceHciAccessRouteImport } from './routes/_workspace.hci.access'
+import { Route as WorkspaceHciCalendarRouteImport } from './routes/_workspace.hci.calendar'
 import { Route as WorkspaceHciContentRouteImport } from './routes/_workspace.hci.content'
 import { Route as WorkspaceHciDepartmentsRouteImport } from './routes/_workspace.hci.departments'
 import { Route as WorkspaceHciEmployeesRouteImport } from './routes/_workspace.hci.employees'
+import { Route as WorkspaceHciModulesRouteImport } from './routes/_workspace.hci.modules'
+import { Route as WorkspaceHciReportsRouteImport } from './routes/_workspace.hci.reports'
+import { Route as WorkspaceHciSettingsRouteImport } from './routes/_workspace.hci.settings'
 import { Route as WorkspaceHciWorkflowsRouteImport } from './routes/_workspace.hci.workflows'
 import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspace.hci.content.index'
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
@@ -263,6 +267,11 @@ const WorkspaceHciAccessRoute = WorkspaceHciAccessRouteImport.update({
   path: '/access',
   getParentRoute: () => WorkspaceHciRoute,
 } as any)
+const WorkspaceHciCalendarRoute = WorkspaceHciCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => WorkspaceHciRoute,
+} as any)
 const WorkspaceHciContentRoute = WorkspaceHciContentRouteImport.update({
   id: '/content',
   path: '/content',
@@ -276,6 +285,21 @@ const WorkspaceHciDepartmentsRoute = WorkspaceHciDepartmentsRouteImport.update({
 const WorkspaceHciEmployeesRoute = WorkspaceHciEmployeesRouteImport.update({
   id: '/employees',
   path: '/employees',
+  getParentRoute: () => WorkspaceHciRoute,
+} as any)
+const WorkspaceHciModulesRoute = WorkspaceHciModulesRouteImport.update({
+  id: '/modules',
+  path: '/modules',
+  getParentRoute: () => WorkspaceHciRoute,
+} as any)
+const WorkspaceHciReportsRoute = WorkspaceHciReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => WorkspaceHciRoute,
+} as any)
+const WorkspaceHciSettingsRoute = WorkspaceHciSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => WorkspaceHciRoute,
 } as any)
 const WorkspaceHciWorkflowsRoute = WorkspaceHciWorkflowsRouteImport.update({
@@ -353,9 +377,13 @@ export interface FileRoutesByFullPath {
   '/settings/tracking': typeof AppSettingsTrackingRoute
   '/teams/$teamId': typeof AppTeamsTeamIdRoute
   '/hci/access': typeof WorkspaceHciAccessRoute
+  '/hci/calendar': typeof WorkspaceHciCalendarRoute
   '/hci/content': typeof WorkspaceHciContentRouteWithChildren
   '/hci/departments': typeof WorkspaceHciDepartmentsRoute
   '/hci/employees': typeof WorkspaceHciEmployeesRouteWithChildren
+  '/hci/modules': typeof WorkspaceHciModulesRoute
+  '/hci/reports': typeof WorkspaceHciReportsRoute
+  '/hci/settings': typeof WorkspaceHciSettingsRoute
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/hci/': typeof WorkspaceHciIndexRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
@@ -402,7 +430,11 @@ export interface FileRoutesByTo {
   '/settings/tracking': typeof AppSettingsTrackingRoute
   '/teams/$teamId': typeof AppTeamsTeamIdRoute
   '/hci/access': typeof WorkspaceHciAccessRoute
+  '/hci/calendar': typeof WorkspaceHciCalendarRoute
   '/hci/departments': typeof WorkspaceHciDepartmentsRoute
+  '/hci/modules': typeof WorkspaceHciModulesRoute
+  '/hci/reports': typeof WorkspaceHciReportsRoute
+  '/hci/settings': typeof WorkspaceHciSettingsRoute
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/hci': typeof WorkspaceHciIndexRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
@@ -453,9 +485,13 @@ export interface FileRoutesById {
   '/_app/settings/tracking': typeof AppSettingsTrackingRoute
   '/_app/teams/$teamId': typeof AppTeamsTeamIdRoute
   '/_workspace/hci/access': typeof WorkspaceHciAccessRoute
+  '/_workspace/hci/calendar': typeof WorkspaceHciCalendarRoute
   '/_workspace/hci/content': typeof WorkspaceHciContentRouteWithChildren
   '/_workspace/hci/departments': typeof WorkspaceHciDepartmentsRoute
   '/_workspace/hci/employees': typeof WorkspaceHciEmployeesRouteWithChildren
+  '/_workspace/hci/modules': typeof WorkspaceHciModulesRoute
+  '/_workspace/hci/reports': typeof WorkspaceHciReportsRoute
+  '/_workspace/hci/settings': typeof WorkspaceHciSettingsRoute
   '/_workspace/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/_workspace/hci/': typeof WorkspaceHciIndexRoute
   '/_workspace/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
@@ -505,9 +541,13 @@ export interface FileRouteTypes {
     | '/settings/tracking'
     | '/teams/$teamId'
     | '/hci/access'
+    | '/hci/calendar'
     | '/hci/content'
     | '/hci/departments'
     | '/hci/employees'
+    | '/hci/modules'
+    | '/hci/reports'
+    | '/hci/settings'
     | '/hci/workflows'
     | '/hci/'
     | '/hci/content/$versionId'
@@ -554,7 +594,11 @@ export interface FileRouteTypes {
     | '/settings/tracking'
     | '/teams/$teamId'
     | '/hci/access'
+    | '/hci/calendar'
     | '/hci/departments'
+    | '/hci/modules'
+    | '/hci/reports'
+    | '/hci/settings'
     | '/hci/workflows'
     | '/hci'
     | '/hci/content/$versionId'
@@ -604,9 +648,13 @@ export interface FileRouteTypes {
     | '/_app/settings/tracking'
     | '/_app/teams/$teamId'
     | '/_workspace/hci/access'
+    | '/_workspace/hci/calendar'
     | '/_workspace/hci/content'
     | '/_workspace/hci/departments'
     | '/_workspace/hci/employees'
+    | '/_workspace/hci/modules'
+    | '/_workspace/hci/reports'
+    | '/_workspace/hci/settings'
     | '/_workspace/hci/workflows'
     | '/_workspace/hci/'
     | '/_workspace/hci/content/$versionId'
@@ -916,6 +964,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceHciAccessRouteImport
       parentRoute: typeof WorkspaceHciRoute
     }
+    '/_workspace/hci/calendar': {
+      id: '/_workspace/hci/calendar'
+      path: '/calendar'
+      fullPath: '/hci/calendar'
+      preLoaderRoute: typeof WorkspaceHciCalendarRouteImport
+      parentRoute: typeof WorkspaceHciRoute
+    }
     '/_workspace/hci/content': {
       id: '/_workspace/hci/content'
       path: '/content'
@@ -935,6 +990,27 @@ declare module '@tanstack/react-router' {
       path: '/employees'
       fullPath: '/hci/employees'
       preLoaderRoute: typeof WorkspaceHciEmployeesRouteImport
+      parentRoute: typeof WorkspaceHciRoute
+    }
+    '/_workspace/hci/modules': {
+      id: '/_workspace/hci/modules'
+      path: '/modules'
+      fullPath: '/hci/modules'
+      preLoaderRoute: typeof WorkspaceHciModulesRouteImport
+      parentRoute: typeof WorkspaceHciRoute
+    }
+    '/_workspace/hci/reports': {
+      id: '/_workspace/hci/reports'
+      path: '/reports'
+      fullPath: '/hci/reports'
+      preLoaderRoute: typeof WorkspaceHciReportsRouteImport
+      parentRoute: typeof WorkspaceHciRoute
+    }
+    '/_workspace/hci/settings': {
+      id: '/_workspace/hci/settings'
+      path: '/settings'
+      fullPath: '/hci/settings'
+      preLoaderRoute: typeof WorkspaceHciSettingsRouteImport
       parentRoute: typeof WorkspaceHciRoute
     }
     '/_workspace/hci/workflows': {
@@ -1121,18 +1197,26 @@ const WorkspaceHciEmployeesRouteWithChildren =
 
 interface WorkspaceHciRouteChildren {
   WorkspaceHciAccessRoute: typeof WorkspaceHciAccessRoute
+  WorkspaceHciCalendarRoute: typeof WorkspaceHciCalendarRoute
   WorkspaceHciContentRoute: typeof WorkspaceHciContentRouteWithChildren
   WorkspaceHciDepartmentsRoute: typeof WorkspaceHciDepartmentsRoute
   WorkspaceHciEmployeesRoute: typeof WorkspaceHciEmployeesRouteWithChildren
+  WorkspaceHciModulesRoute: typeof WorkspaceHciModulesRoute
+  WorkspaceHciReportsRoute: typeof WorkspaceHciReportsRoute
+  WorkspaceHciSettingsRoute: typeof WorkspaceHciSettingsRoute
   WorkspaceHciWorkflowsRoute: typeof WorkspaceHciWorkflowsRoute
   WorkspaceHciIndexRoute: typeof WorkspaceHciIndexRoute
 }
 
 const WorkspaceHciRouteChildren: WorkspaceHciRouteChildren = {
   WorkspaceHciAccessRoute: WorkspaceHciAccessRoute,
+  WorkspaceHciCalendarRoute: WorkspaceHciCalendarRoute,
   WorkspaceHciContentRoute: WorkspaceHciContentRouteWithChildren,
   WorkspaceHciDepartmentsRoute: WorkspaceHciDepartmentsRoute,
   WorkspaceHciEmployeesRoute: WorkspaceHciEmployeesRouteWithChildren,
+  WorkspaceHciModulesRoute: WorkspaceHciModulesRoute,
+  WorkspaceHciReportsRoute: WorkspaceHciReportsRoute,
+  WorkspaceHciSettingsRoute: WorkspaceHciSettingsRoute,
   WorkspaceHciWorkflowsRoute: WorkspaceHciWorkflowsRoute,
   WorkspaceHciIndexRoute: WorkspaceHciIndexRoute,
 }

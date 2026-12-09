@@ -1,6 +1,11 @@
 import type { Classification, ContentItem } from "./contracts";
 
 export interface Campaign {
+  technical_blueprint_id?: string;
+  technical_snapshot?: Record<string, unknown>;
+  assessment_plan_id?: string | null;
+  session_title?: string;
+  session_order?: number;
   source_classification?: Classification;
   privacy_mode?: "source" | "confidential_identified";
   privacy_adaptation_reference?: string;
@@ -28,12 +33,16 @@ export interface Campaign {
   instrument_code?: string;
 }
 export interface Assignment {
+  assessment_plan_id?: string | null;
+  session_title?: string;
+  session_order?: number;
   responses_retained_until?: string;
   privacy_notice?: string;
   care_support_contact?: string;
   capture_notice_accepted?: boolean;
   collection_enabled?: boolean;
-  notification?: "available" | "due_soon" | null;
+  notification?: "available" | "due_soon" | `due_${number}_days` | null;
+  notification_days_remaining?: number | null;
   submitted_at?: string | null;
   id: string;
   campaign_id: string;
@@ -82,6 +91,14 @@ export interface DepartmentEligibility {
   stacks: Record<string, string[]>;
 }
 export interface DevelopmentAction {
+  shared_with_employee?: boolean;
+  learning_need?: string;
+  agreed_action?: string;
+  responsible_owner?: string;
+  progress_percent?: number;
+  outcome_evidence?: string;
+  follow_up_assignment_id?: string | null;
+  reviewed_at?: string | null;
   id: string;
   employee_id: string;
   title: string;

@@ -37,6 +37,11 @@ class HciCampaign(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("company_id", "request_key", name="uq_hci_campaign_request"),
     )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    assessment_plan_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_assessment_plans.id"), nullable=True, index=True
+    )
+    session_title: Mapped[str] = mapped_column(String(240), default="")
+    session_order: Mapped[int] = mapped_column(Integer, default=0)
     version_id: Mapped[UUID] = mapped_column(ForeignKey("hci_content_versions.id"), index=True)
     title: Mapped[str] = mapped_column(String(240))
     purpose: Mapped[str] = mapped_column(String(2000))
@@ -54,6 +59,9 @@ class HciCampaign(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     care_protocol_reference: Mapped[str] = mapped_column(String(1000), default="")
     care_support_contact: Mapped[str] = mapped_column(String(1000), default="")
     instrument_code: Mapped[str] = mapped_column(String(40))
+    technical_blueprint_id: Mapped[str] = mapped_column(String(40), default="default")
+    technical_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    scheduling_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
     duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     retention_days: Mapped[int] = mapped_column(Integer)
     purge_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
@@ -78,8 +86,16 @@ class HciAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
     campaign_id: Mapped[UUID] = mapped_column(ForeignKey("hci_campaigns.id"), index=True)
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+    department_snapshot_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_departments.id"), nullable=True
+    )
+    next_notification_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(20), default="assigned", index=True)
     language: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    adjustment_reference: Mapped[str] = mapped_column(String(1000), default="")
     form_sha256: Mapped[str] = mapped_column(String(64))
     question_sha256: Mapped[str] = mapped_column(String(64), index=True)
     encrypted_form: Mapped[str] = mapped_column(Text, deferred=True, deferred_raiseload=True)
@@ -112,8 +128,18 @@ class HciDevelopmentAction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
     title: Mapped[str] = mapped_column(String(240))
+    learning_need: Mapped[str] = mapped_column(String(2000), default="")
+    shared_with_employee: Mapped[bool] = mapped_column(Boolean, default=False)
+    agreed_action: Mapped[str] = mapped_column(String(2000), default="")
+    responsible_owner: Mapped[str] = mapped_column(String(240), default="")
+    progress_percent: Mapped[int] = mapped_column(Integer, default=0)
+    outcome_evidence: Mapped[str] = mapped_column(String(4000), default="")
+    follow_up_assignment_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_assignments.id"), nullable=True
+    )
     owner_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     state: Mapped[str] = mapped_column(String(20), default="open")
     review_note: Mapped[str] = mapped_column(String(4000), default="")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revision: Mapped[int] = mapped_column(Integer, default=1)

@@ -5,12 +5,14 @@ import { HciAsyncView } from "./parts";
 import { asStableLoad } from "../queries/data";
 import { useDeliveryActions, useEligibility } from "../queries/delivery";
 import { useOperation, useUnsavedChanges } from "../queries/forms";
-import { specializationOptions } from "../model/contracts";
+import { useCatalogOptions } from "../queries/governance";
+import type { TrackDefinition } from "../model/governance";
 import type { DepartmentEligibility } from "../model/delivery";
 
 export function EligibilitySetup() {
   const [department, setDepartment] = useState({ id: "", name: "" });
   const query = useEligibility(department.id);
+  const catalog = useCatalogOptions("hci.departments.view");
   return (
     <Panel title="Department assessment tracks">
       <p>
@@ -25,13 +27,30 @@ export function EligibilitySetup() {
       />
       {department.id && (
         <HciAsyncView result={asStableLoad(query)} subject="department eligibility">
-          {(value) => <PolicyForm key={department.id} original={value} />}
+          {(value) => (
+            <HciAsyncView result={asStableLoad(catalog)} subject="specialization catalog">
+              {(options) => (
+                <PolicyForm
+                  key={department.id}
+                  original={value}
+                  tracks={options.configuration.specializations}
+                />
+              )}
+            </HciAsyncView>
+          )}
         </HciAsyncView>
       )}
     </Panel>
   );
 }
-function PolicyForm({ original }: { original: DepartmentEligibility }) {
+function PolicyForm({
+  original,
+  tracks,
+}: {
+  original: DepartmentEligibility;
+  tracks: TrackDefinition[];
+}) {
+  const specializationOptions = tracks.map((row) => ({ value: row.id, label: row.label }));
   const [base, setBase] = useState(original);
   const [selected, setSelected] = useState(original.specializations);
   const [reference, setReference] = useState(original.approval_reference);

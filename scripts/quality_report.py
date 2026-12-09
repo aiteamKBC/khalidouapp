@@ -14,6 +14,78 @@ ROOT = Path(__file__).resolve().parents[1]
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
     (
+        "hci-governance-company-config",
+        "postgres-http.xml",
+        "test_catalog_is_read_only_until_explicit_version_and_company_scoped",
+        1,
+    ),
+    (
+        "hci-source-evidence-cas",
+        "postgres-http.xml",
+        "test_validation_records_and_review_cas_do_not_certify_source",
+        1,
+    ),
+    (
+        "hci-report-disclosure-retention",
+        "postgres-http.xml",
+        "test_release_is_fixed_closed_bounded_private_and_company_scoped",
+        1,
+    ),
+    (
+        "hci-package-atomicity",
+        "postgres-http.xml",
+        "test_plan_idempotent_company_scope_and_atomic_launch",
+        1,
+    ),
+    (
+        "hci-source-audio-retention",
+        "postgres-http.xml",
+        "test_speaking_response_is_encrypted_scoped_idempotent_and_erased",
+        1,
+    ),
+    (
+        "hci-shared-development-scope",
+        "postgres-http.xml",
+        "test_only_explicitly_shared_plan_is_visible_to_its_employee",
+        1,
+    ),
+    (
+        "hci-config-concurrency",
+        "postgres-http.xml",
+        "test_postgres_catalog_sequences_are_serialized_without_seed_writes",
+        1,
+    ),
+    (
+        "hci-package-concurrency",
+        "postgres-http.xml",
+        "test_postgres_package_launch_is_atomic_under_parallel_requests",
+        1,
+    ),
+    (
+        "hci-reminder-concurrency",
+        "postgres-http.xml",
+        "test_postgres_reminder_claims_are_deduplicated_under_parallel_workers",
+        1,
+    ),
+    (
+        "hci-new-browser-modules",
+        "hci-browser.xml",
+        "all five source modules and new navigation remain readable on mobile",
+        1,
+    ),
+    (
+        "hci-new-browser-settings",
+        "hci-browser.xml",
+        "a configuration can be reviewed, versioned and frozen without creating employee roles",
+        1,
+    ),
+    (
+        "hci-new-browser-package-plan",
+        "hci-browser.xml",
+        "a packaged assessment completes review and shares only agreed development content",
+        1,
+    ),
+    (
         "hci-privacy-migration-preserves-answers",
         "postgres-http.xml",
         "test_postgres_privacy_migration_preserves_ciphertext_without_inventing_consent",

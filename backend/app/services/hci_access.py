@@ -28,6 +28,10 @@ GRANTABLE = frozenset(
         "hci.results.view",
         "hci.results.restricted",
         "hci.actions.manage",
+        "hci.settings.view",
+        "hci.settings.manage",
+        "hci.analytics.view",
+        "hci.wellbeing.view",
     }
 )
 CATALOG = [
@@ -47,6 +51,10 @@ CATALOG = [
         ("hci.results.view", "View permitted development results"),
         ("hci.results.restricted", "View explicitly authorized confidential results"),
         ("hci.actions.manage", "Manage agreed development actions"),
+        ("hci.settings.view", "View assessment settings"),
+        ("hci.settings.manage", "Version and approve assessment settings"),
+        ("hci.analytics.view", "View permitted aggregate reports"),
+        ("hci.wellbeing.view", "View explicitly authorised mental well-being results"),
     )
 ]
 DEPENDENCIES = {
@@ -60,6 +68,9 @@ DEPENDENCIES = {
     "hci.results.view": {"hci.profiles.view"},
     "hci.results.restricted": {"hci.results.view"},
     "hci.actions.manage": {"hci.profiles.view"},
+    "hci.settings.manage": {"hci.settings.view"},
+    "hci.analytics.view": {"hci.results.view"},
+    "hci.wellbeing.view": {"hci.results.restricted"},
 }
 
 

@@ -14,6 +14,7 @@ from app.models.hci_content import (
     HciContentVersion,
     HciInstrument,
 )
+from app.models.hci_foundation import HciDepartment
 from app.schemas.hci_content import (
     AssessorDefinition,
     InstrumentCreate,
@@ -229,6 +230,7 @@ def create_version(
     db: Session, context: HciContext, instrument_id: UUID, payload: VersionDraft
 ) -> dict:
     context.require("hci.content.manage", company_write=True)
+    _validate_department_references(db, context, payload)
     instrument = instrument_or_404(db, context, instrument_id, lock=True)
     if not instrument.is_active:
         raise ApiError(
@@ -288,7 +290,45 @@ def read_questions(db: Session, context: HciContext, version_id: UUID, page: int
 def read_editor(db: Session, context: HciContext, version_id: UUID) -> dict:
     context.require("hci.content.manage", company_write=True)
     version = version_or_404(db, context, version_id, items=True)
-    return {**version_data(version), "items": version.items}
+    references = {
+        UUID(identity) for item in version.items for identity in item.get("department_ids", [])
+    }
+    departments = (
+        list(
+            db.execute(
+                select(HciDepartment.id, HciDepartment.name).where(
+                    HciDepartment.company_id == context.admin.company_id,
+                    HciDepartment.id.in_(references),
+                )
+            ).all()
+        )
+        if references
+        else []
+    )
+    return {
+        **version_data(version),
+        "items": version.items,
+        "departments": [{"id": str(identity), "name": name} for identity, name in departments],
+    }
+
+
+def _validate_department_references(db, context, payload):
+    references = {identity for item in payload.items for identity in item.department_ids}
+    if references:
+        found = set(
+            db.scalars(
+                select(HciDepartment.id).where(
+                    HciDepartment.company_id == context.admin.company_id,
+                    HciDepartment.id.in_(references),
+                )
+            )
+        )
+        if found != references:
+            raise ApiError(
+                "HCI_QUESTION_DEPARTMENT_NOT_FOUND",
+                "Question restrictions must reference departments in this company.",
+                422,
+            )
 
 
 def edit_version(
@@ -303,6 +343,7 @@ def edit_version(
             "Only a draft can be edited. Create a new version for published content.",
             409,
         )
+    _validate_department_references(db, context, payload)
     version.label, version.source_metadata = payload.label, payload.source.model_dump(mode="json")
     version.items = [item.model_dump(mode="json") for item in payload.items]
     version.item_count, version.assessor_ready = len(payload.items), False
@@ -318,6 +359,9 @@ def _preparation(db: Session, context: HciContext, version: HciContentVersion) -
     references = {
         item["stimulus_asset_id"] for item in version.items if item.get("stimulus_asset_id")
     }
+    references.update(
+        item["audio_asset_id"] for item in version.items if item.get("audio_asset_id")
+    )
     references.update(
         choice["stimulus_asset_id"]
         for item in version.items
@@ -341,6 +385,17 @@ def _preparation(db: Session, context: HciContext, version: HciContentVersion) -
         if asset_path(asset).is_file() and asset_path(asset).stat().st_size == asset.byte_size
     }
     problems = preparation_problems(version.source_metadata, version.items, available)
+    types = {str(asset.id): asset.content_type for asset in assets}
+    for item in version.items:
+        if item.get("audio_asset_id") and types.get(item["audio_asset_id"]) != "audio/wav":
+            problems.append("An audio stimulus must reference verified PCM WAV source audio.")
+        figure_ids = [item.get("stimulus_asset_id")] + [
+            choice.get("stimulus_asset_id") for choice in item.get("choices", [])
+        ]
+        if any(
+            identity and not types.get(identity, "").startswith("image/") for identity in figure_ids
+        ):
+            problems.append("A source figure must reference verified image content.")
     if not version.assessor_ready:
         problems.append("A restricted scoring package must be reviewed for this draft.")
     if problems:
@@ -365,29 +420,32 @@ def transition(
         "hci.content.manage" if action == "submit" else "hci.content.publish", company_write=True
     )
     version = version_or_404(
-        db, context, version_id, lock=True, items=action in {"submit", "publish"}
+        db, context, version_id, lock=True, items=action in {"submit", "approve", "publish"}
     )
     revision_matches(version.revision, expected_revision)
     expected = {
         "submit": "draft",
         "return": "in_review",
         "publish": "in_review",
+        "approve": "in_review",
         "retire": "published",
     }
-    if version.status != expected[action]:
+    if version.status != expected[action] and not (
+        action in {"return", "publish"} and version.status == "approved"
+    ):
         raise ApiError(
             "HCI_INVALID_TRANSITION",
             "This action is not available for the current version state.",
             409,
         )
-    if action in {"submit", "publish"}:
+    if action in {"submit", "approve", "publish"}:
         instrument = instrument_or_404(db, context, version.instrument_id, lock=True)
         if not instrument.is_active:
             raise ApiError(
                 "HCI_INSTRUMENT_ARCHIVED", "Restore this instrument before reviewing content.", 409
             )
         _preparation(db, context, version)
-    if action == "publish":
+    if action in {"approve", "publish"}:
         if (
             approval is None
             or not approval.rights_confirmed
@@ -400,15 +458,21 @@ def transition(
             )
         version.approval_reference = approval.approval_reference
         version.reviewed_by_admin_user_id = context.admin.id
-        version.published_at = datetime.now(UTC)
+        if action == "publish":
+            version.published_at = datetime.now(UTC)
         version.content_sha256 = content_fingerprint(version.source_metadata, version.items)
     version.status = {
         "submit": "in_review",
         "return": "draft",
         "publish": "published",
+        "approve": "approved",
         "retire": "retired",
     }[action]
     version.review_note = review_note or None
+    if action == "return":
+        version.approval_reference = None
+        version.reviewed_by_admin_user_id = None
+        version.content_sha256 = None
     version.revision += 1
     _audit(db, context, action, version.id, version.revision)
     commit(db)

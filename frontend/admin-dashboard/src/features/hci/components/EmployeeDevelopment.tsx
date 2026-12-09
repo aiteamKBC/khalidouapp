@@ -12,7 +12,8 @@ import {
 import { useHciSession } from "../queries/HciSession";
 import { useOperation } from "../queries/forms";
 import { hasHci } from "../model/contracts";
-import type { DimensionResult } from "../model/delivery";
+import type { DimensionResult, DevelopmentAction } from "../model/delivery";
+import { AssessorFile } from "./ResponseMedia";
 
 export function DimensionResults({ result }: { result: DimensionResult }) {
   return (
@@ -56,6 +57,11 @@ function DevelopmentBody({ employeeId }: { employeeId: string }) {
   const [selected, setSelected] = useState("");
   const [title, setTitle] = useState("");
   const [due, setDue] = useState("");
+  const [learningNeed, setLearningNeed] = useState("");
+  const [agreedAction, setAgreedAction] = useState("");
+  const [owner, setOwner] = useState("");
+  const [followUp, setFollowUp] = useState("");
+  const [shared, setShared] = useState(false);
   const history = useHistory(employeeId, page);
   const actions = useActions(employeeId, actionPage);
   const result = useResult(selected);
@@ -138,22 +144,13 @@ function DevelopmentBody({ employeeId }: { employeeId: string }) {
                     {action.state} · Due {new Date(action.due_at).toLocaleDateString()}
                   </p>
                   {action.review_note && <p>{action.review_note}</p>}
-                  {canActions && action.state !== "completed" && (
-                    <button
-                      className="hci-button"
-                      disabled={operation.busy}
-                      onClick={() => {
-                        const note = window.prompt(
-                          "Record the review agreed with the employee. Do not include confidential assessment answers.",
-                        );
-                        if (note !== null)
-                          void operation.run(() =>
-                            writes.reviewAction(action.id, action.revision, "completed", note),
-                          );
-                      }}
-                    >
-                      Review and complete
-                    </button>
+                  {action.learning_need && <p>Learning need: {action.learning_need}</p>}
+                  {action.agreed_action && <p>Agreed action: {action.agreed_action}</p>}
+                  {action.responsible_owner && <p>Responsible owner: {action.responsible_owner}</p>}
+                  <p>Progress: {action.progress_percent ?? 0}%</p>
+                  {action.outcome_evidence && <p>Outcome evidence: {action.outcome_evidence}</p>}
+                  {canActions && (
+                    <DevelopmentReview key={`${action.id}:${action.revision}`} action={action} />
                   )}
                 </div>
               ))}
@@ -187,10 +184,20 @@ function DevelopmentBody({ employeeId }: { employeeId: string }) {
                     employee_id: employeeId,
                     title,
                     due_at: new Date(due).toISOString(),
+                    learning_need: learningNeed,
+                    agreed_action: agreedAction,
+                    responsible_owner: owner,
+                    follow_up_assignment_id: followUp || null,
+                    shared_with_employee: shared,
                   }),
                 () => {
                   setTitle("");
                   setDue("");
+                  setLearningNeed("");
+                  setAgreedAction("");
+                  setOwner("");
+                  setFollowUp("");
+                  setShared(false);
                 },
               );
             }}
@@ -213,6 +220,58 @@ function DevelopmentBody({ employeeId }: { employeeId: string }) {
                 onChange={(e) => setDue(e.target.value)}
               />
             </Field>
+            <Field label="Learning need">
+              <textarea
+                className="hci-input"
+                maxLength={2000}
+                required
+                value={learningNeed}
+                onChange={(event) => setLearningNeed(event.target.value)}
+              />
+            </Field>
+            <Field label="Agreed development activity">
+              <textarea
+                className="hci-input"
+                maxLength={2000}
+                required
+                value={agreedAction}
+                onChange={(event) => setAgreedAction(event.target.value)}
+              />
+            </Field>
+            <Field label="Responsible owner">
+              <input
+                className="hci-input"
+                maxLength={240}
+                required
+                value={owner}
+                onChange={(event) => setOwner(event.target.value)}
+              />
+            </Field>
+            {canResults && (
+              <Field label="Follow-up assessment (optional)">
+                <select
+                  className="hci-input"
+                  value={followUp}
+                  onChange={(event) => setFollowUp(event.target.value)}
+                >
+                  <option value="">No linked assessment</option>
+                  {history.data?.data.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.title} · {row.status}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <label className="hci-check">
+              <input
+                type="checkbox"
+                checked={shared}
+                onChange={(event) => setShared(event.target.checked)}
+              />
+              This plan is agreed with the employee and may be shared in their development page.
+              Private review notes and outcome references remain restricted.
+            </label>
             <button className="hci-button" disabled={operation.busy}>
               Add development action
             </button>
@@ -221,6 +280,86 @@ function DevelopmentBody({ employeeId }: { employeeId: string }) {
         <Notice state={operation.state} />
       </Panel>
     </div>
+  );
+}
+
+function DevelopmentReview({ action }: { action: DevelopmentAction }) {
+  const [state, setState] = useState(action.state);
+  const [progress, setProgress] = useState(action.progress_percent ?? 0);
+  const [note, setNote] = useState(action.review_note);
+  const [evidence, setEvidence] = useState(action.outcome_evidence ?? "");
+  const writes = useDeliveryActions();
+  const operation = useOperation();
+  return (
+    <details>
+      <summary>Update progress and outcome</summary>
+      <form
+        className="hci-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void operation.run(() =>
+            writes.reviewAction(action.id, action.revision, state, note, {
+              progress_percent: progress,
+              outcome_evidence: evidence,
+            }),
+          );
+        }}
+      >
+        <Field label="Development action state">
+          <select
+            className="hci-input"
+            value={state}
+            onChange={(event) => {
+              setState(event.target.value);
+              if (event.target.value === "completed") setProgress(100);
+            }}
+          >
+            {["open", "in_progress", "completed", "cancelled"].map((value) => (
+              <option key={value} value={value}>
+                {value.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Progress percent">
+          <input
+            className="hci-input"
+            type="number"
+            min={0}
+            max={100}
+            required
+            value={progress}
+            onChange={(event) => setProgress(Number(event.target.value))}
+          />
+        </Field>
+        <Field label="Review agreed with the employee">
+          <textarea
+            className="hci-input"
+            maxLength={4000}
+            required
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </Field>
+        <Field label="Outcome evidence or private evidence reference">
+          <textarea
+            className="hci-input"
+            maxLength={4000}
+            required={state === "completed"}
+            value={evidence}
+            onChange={(event) => setEvidence(event.target.value)}
+          />
+        </Field>
+        <p className="hci-helper">
+          Record observable progress and agreed follow-up. Do not copy confidential assessment
+          answers into the plan.
+        </p>
+        <button className="hci-button" disabled={operation.busy}>
+          Save development review
+        </button>
+        <Notice state={operation.state} />
+      </form>
+    </details>
   );
 }
 
@@ -271,7 +410,12 @@ function HumanReviewBody({ assignmentId }: { assignmentId: string }) {
                     {response.item_id}: {response.prompt}
                   </strong>
                   <p style={{ whiteSpace: "pre-wrap" }}>
-                    {response.answer || "No response submitted"}
+                    {typeof response.answer === "string" &&
+                    response.answer.startsWith("attachment:") ? (
+                      <AssessorFile id={assignmentId} asset={response.answer.slice(11)} />
+                    ) : (
+                      response.answer || "No response submitted"
+                    )}
                   </p>
                 </div>
               ))}

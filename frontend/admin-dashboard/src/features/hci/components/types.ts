@@ -19,7 +19,16 @@ export type HciNavLinkSlot = (props: HciNavLinkSlotProps) => ReactNode;
 export type HciRowLinkSlot<Row> = (row: Row, props: HciLinkSlotProps) => ReactNode;
 
 export type HciSectionId =
-  "overview" | "employees" | "departments" | "content" | "access" | "workflows";
+  | "overview"
+  | "employees"
+  | "departments"
+  | "content"
+  | "access"
+  | "workflows"
+  | "modules"
+  | "calendar"
+  | "reports"
+  | "settings";
 
 /**
  * One request's state. `loading` and `error` carry no data on purpose: a component can never
@@ -89,7 +98,8 @@ export interface HciDepartmentRow {
 }
 
 /** `no_versions` is an instrument with no version created yet. Never report it as `draft`. */
-export type HciContentState = "no_versions" | "draft" | "in_review" | "published" | "retired";
+export type HciContentState =
+  "no_versions" | "draft" | "in_review" | "approved" | "published" | "retired";
 
 /** One instrument version, or an instrument with no version yet. Holds no questions, answer keys or assessor material. */
 export interface HciContentRow {

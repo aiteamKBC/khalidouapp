@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { AccessBoundary, Field, Notice, Panel } from "./HostParts";
 import { HciAsyncView, HciHeading } from "./parts";
 import { asLoad, useEmployees, useInstruments, useVersions } from "../queries/data";
@@ -8,6 +9,7 @@ import { useOperation, useUnsavedChanges } from "../queries/forms";
 import { hasHci } from "../model/contracts";
 import type { Campaign } from "../model/delivery";
 import { EligibilitySetup } from "./EligibilitySetup";
+import { useCatalogOptions } from "../queries/governance";
 
 const button = "hci-button";
 function PageButtons({
@@ -75,7 +77,15 @@ function WorkflowsBody() {
                   {campaign.status} · {campaign.classification} · Closes{" "}
                   {new Date(campaign.closes_at).toLocaleString()}
                 </p>
-                {canManage && (
+                {campaign.assessment_plan_id && (
+                  <p>
+                    Managed as a package.{" "}
+                    <Link className="hci-link" to="/hci/calendar">
+                      Open Calendar & packages
+                    </Link>
+                  </p>
+                )}
+                {canManage && !campaign.assessment_plan_id && (
                   <div className="hci-toolbar">
                     {campaign.status === "draft" && (
                       <button
@@ -140,7 +150,13 @@ function CampaignRecurrence({ campaign }: { campaign: Campaign }) {
     RCL: 1,
     CPC: 1,
     JS: 1,
-    EOB: 1,
+    PEOU: 1,
+    PU: 1,
+    TI: 1,
+    OJ: 1,
+    SS: 1,
+    HRE: 1,
+    MWB: 1,
   };
   const months = interval[campaign.instrument_code ?? ""];
   if (!months) return null;
@@ -202,6 +218,8 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
   const [opens, setOpens] = useState("");
   const [closes, setCloses] = useState("");
   const [duration, setDuration] = useState("");
+  const [blueprint, setBlueprint] = useState("default");
+  const catalog = useCatalogOptions();
   const [retention, setRetention] = useState("");
   const [governance, setGovernance] = useState("");
   const [sourceClass, setSourceClass] = useState("");
@@ -235,6 +253,7 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
                 closes_at: new Date(closes).toISOString(),
                 timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 duration_minutes: duration ? Number(duration) : null,
+                technical_blueprint_id: blueprint,
                 retention_days: Number(retention),
                 disclose_results: disclose,
                 governance_reference: governance,
@@ -345,16 +364,16 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <p>Dates use your browser timezone: {Intl.DateTimeFormat().resolvedOptions().timeZone}.</p>
-        {["JS", "EOB"].includes(sourceCode) && (
+        {["JS", "PEOU", "PU", "TI", "OJ", "SS", "HRE"].includes(sourceCode) && (
           <p>
-            For monthly repetition, choose an opening on the 10th. Each cycle requires fresh
-            participation.
+            For monthly organisational feedback, use the reviewed opening day in HCI Settings.
+            Calendar & packages can apply those scheduling defaults. Each cycle requires fresh participation.
           </p>
         )}
-        {["PSY", "RCL", "CPC"].includes(sourceCode) && (
+        {["PSY", "RCL", "CPC", "MWB"].includes(sourceCode) && (
           <p>
-            For monthly repetition, choose an opening on the 20th. Each cycle requires fresh
-            participation.
+            For monthly development, use the reviewed opening day in HCI Settings.
+            Calendar & packages can apply those scheduling defaults. Each cycle requires fresh participation.
           </p>
         )}
         <div className="hci-form-fields">
@@ -491,6 +510,21 @@ function CampaignForm({ onClose }: { onClose: () => void }) {
           an approved support contact and care protocol. Clinical self-screening resources remain
           outside HCIS assessments.
         </p>
+        {sourceCode === "TEC" && (
+          <Field label="Reviewed technical blueprint">
+            <select
+              className="hci-input"
+              value={blueprint}
+              onChange={(event) => setBlueprint(event.target.value)}
+            >
+              {catalog.data?.configuration.blueprints.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Notice state={operation.state} />
         <button className="hci-button hci-button-primary" disabled={operation.busy || !version}>
           Save draft campaign
@@ -518,6 +552,8 @@ function Audience({ campaign, onClose }: { campaign: Campaign; onClose: () => vo
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [extra, setExtra] = useState(0);
+  const [adjustmentReference, setAdjustmentReference] = useState("");
   const people = useEmployees({ page, page_size: 25, search });
   const actions = useDeliveryActions();
   const operation = useOperation();
@@ -561,13 +597,59 @@ function Audience({ campaign, onClose }: { campaign: Campaign; onClose: () => vo
           </>
         )}
       </HciAsyncView>
+      {campaign.duration_minutes !== null && (
+        <details>
+          <summary>Document an approved timing adjustment for this selected cohort</summary>
+          <Field label="Additional minutes for newly assigned people">
+            <input
+              className="hci-input"
+              type="number"
+              min={0}
+              max={180}
+              value={extra}
+              onChange={(event) => setExtra(Number(event.target.value))}
+            />
+          </Field>
+          <Field label="Timing adjustment review reference">
+            <input
+              className="hci-input"
+              maxLength={1000}
+              value={adjustmentReference}
+              onChange={(event) => setAdjustmentReference(event.target.value)}
+            />
+          </Field>
+          <p className="hci-helper">
+            Applies only to new assignments in this allocation. For different individual
+            adjustments, allocate the reviewed people separately. Existing assignments stay
+            unchanged.
+          </p>
+        </details>
+      )}
       <Notice state={operation.state} />
       <button
         className="hci-button hci-button-primary"
-        disabled={!selected.length || operation.busy}
+        disabled={
+          !selected.length ||
+          operation.busy ||
+          extra < 0 ||
+          extra > 180 ||
+          (extra > 0 && !adjustmentReference.trim())
+        }
         onClick={() =>
           void operation.run(
-            () => actions.assign(campaign.id, campaign.revision, selected),
+            () =>
+              actions.assign(
+                campaign.id,
+                campaign.revision,
+                selected,
+                extra > 0
+                  ? selected.map((employee_id) => ({
+                      employee_id,
+                      extra_minutes: extra,
+                      review_reference: adjustmentReference,
+                    }))
+                  : [],
+              ),
             () => setSelected([]),
           )
         }

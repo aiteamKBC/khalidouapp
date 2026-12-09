@@ -54,6 +54,7 @@ const contentStates: Record<HciContentState, { label: string; tone: HciTone; ico
     no_versions: { label: "No versions yet", tone: "neutral", icon: CircleSlash },
     draft: { label: "Draft", tone: "neutral" },
     in_review: { label: "In review", tone: "attention" },
+    approved: { label: "Approved", tone: "positive" },
     published: { label: "Published", tone: "positive" },
     retired: { label: "Retired", tone: "muted", icon: Archive },
   };

@@ -63,6 +63,9 @@ def save_department_policy(
         raise ApiError("HCI_DEPARTMENT_NOT_FOUND", "Choose an active department.", 404)
     policy = policy_for(db, context.admin.company_id, department_id)
     revision_matches(policy.revision if policy else 0, payload.expected_revision)
+    from app.services.hci_governance import validate_policy_catalog
+
+    validate_policy_catalog(db, context.admin.company_id, payload.specializations, payload.stacks)
     if policy is None:
         policy = HciDepartmentPolicy(
             company_id=context.admin.company_id, department_id=department_id, revision=0

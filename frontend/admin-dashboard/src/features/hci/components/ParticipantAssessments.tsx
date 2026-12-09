@@ -13,6 +13,8 @@ import type { Assignment } from "../model/delivery";
 import { assessmentDate } from "../model/presentation";
 import { ClipboardList } from "lucide-react";
 import "./participant.css";
+import { ParticipantAudio, ResponseUpload } from "./ResponseMedia";
+import { OwnDevelopment } from "./OwnDevelopment";
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Could not complete the request. Try again.";
@@ -20,7 +22,9 @@ const message = (error: unknown) =>
 export default function ParticipantAssessments({ token }: { token: string }) {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState("");
-  const list = useOwnAssessments(token, page);
+  const [view, setView] = useState("all");
+  const [tab, setTab] = useState("assessments");
+  const list = useOwnAssessments(token, page, view, tab === "assessments" && !selected);
   if (selected)
     return (
       <AssessmentDetail
@@ -33,9 +37,33 @@ export default function ParticipantAssessments({ token }: { token: string }) {
         }}
       />
     );
+  if (tab === "development")
+    return (
+      <section className="hci-participant kh-design">
+        <h2>My development plan</h2>
+        <button onClick={() => setTab("assessments")}>Back to my assessments</button>
+        <OwnDevelopment token={token} onAssessment={setSelected} />
+      </section>
+    );
   return (
     <section className="hci-participant kh-design">
       <h2>My assessments</h2>
+      <button onClick={() => setTab("development")}>View my agreed development plan</button>
+      <label>
+        Show assessments
+        <select
+          value={view}
+          onChange={(event) => {
+            setView(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="all">All assessments</option>
+          <option value="available">Available now</option>
+          <option value="upcoming">Upcoming</option>
+          <option value="completed">Completed or closed</option>
+        </select>
+      </label>
       <p>
         Assigned assessments use the privacy information shown before participation. Time and
         screenshot tracking follow workplace policy.
@@ -60,12 +88,17 @@ export default function ParticipantAssessments({ token }: { token: string }) {
                 <span className="assessment-status">{row.status.replaceAll("_", " ")}</span>
               </div>
               <p>{row.purpose}</p>
+              {row.assessment_plan_id && (
+                <p>
+                  Package session {(row.session_order ?? 0) + 1}: {row.session_title}
+                </p>
+              )}
               {row.collection_enabled &&
                 row.notification &&
                 (row.status === "assigned" || row.status === "in_progress") && (
                   <p>
-                    {row.notification === "due_soon"
-                      ? "Reminder: this assessment closes within 24 hours."
+                    {row.notification_days_remaining
+                      ? `Reminder: this assessment closes within ${row.notification_days_remaining} day(s).`
                       : "An assessment is available for your review."}
                   </p>
                 )}
@@ -161,6 +194,7 @@ function AssessmentEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [index, setIndex] = useState(0);
+  const [reviewing, setReviewing] = useState(false);
   const [, refreshClock] = useState(0);
   const clock = useMemo(
     () => ({ server: Date.parse(initial.server_time), monotonic: performance.now() }),
@@ -342,7 +376,44 @@ function AssessmentEditor({
             max={Math.max(items.length, 1)}
             aria-label="Question position"
           />
-          {item && (
+          {reviewing && (
+            <section className="assessment-card" aria-label="Review answers before submission">
+              <h3>Review your answers</h3>
+              <p>
+                Check unanswered questions before submitting. Blank objective questions count as
+                incorrect; N/A scale responses remain unscored. No answer keys are shown.
+              </p>
+              <ol>
+                {items.map((question, position) => {
+                  const answer = editor.answers[question.original_id];
+                  const blank = answer === null || answer === undefined || answer === "";
+                  const display =
+                    typeof answer === "string" && answer.startsWith("attachment:")
+                      ? "Private response file attached"
+                      : question.kind === "single_choice"
+                        ? question.choices.find((choice) => choice.id === answer)?.text
+                        : answer;
+                  return (
+                    <li key={question.original_id}>
+                      <strong>{question.original_id}</strong>:{" "}
+                      {blank ? "Not answered / N/A" : String(display)}{" "}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setIndex(position);
+                          setReviewing(false);
+                        }}
+                      >
+                        Edit question {position + 1}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          )}
+          {!reviewing && item && (
             <fieldset className="assessment-card" disabled={locked}>
               <legend>
                 {item.original_id} · {item.dimension || "Assessment question"}
@@ -353,8 +424,22 @@ function AssessmentEditor({
               >
                 {item.prompt}
               </p>
-              {initial.language === "ar" && item.stimulus_text && (
-                <p dir="ltr">{item.stimulus_text}</p>
+              {item.stimulus_text && (
+                <p
+                  lang={item.stimulus_language ?? "en"}
+                  dir={item.stimulus_language === "ar" ? "rtl" : "ltr"}
+                >
+                  {item.stimulus_text}
+                </p>
+              )}
+              {item.audio_asset_id && (
+                <ParticipantAudio
+                  key={item.audio_asset_id}
+                  token={token}
+                  id={initial.id}
+                  asset={item.audio_asset_id}
+                  transcript={item.audio_transcript}
+                />
               )}
               {item.stimulus_asset_id && (
                 <ParticipantFigure
@@ -413,6 +498,18 @@ function AssessmentEditor({
                     Leave this question blank
                   </button>
                 </>
+              ) : item.kind === "free_text" &&
+                item.response_format &&
+                item.response_format !== "text" ? (
+                <ResponseUpload
+                  key={item.original_id}
+                  token={token}
+                  id={initial.id}
+                  item={item.original_id}
+                  format={item.response_format}
+                  value={String(editor.answers[item.original_id] ?? "")}
+                  onChange={(value) => editor.answer(item.original_id, value)}
+                />
               ) : (
                 <label>
                   {item.kind === "numeric_entry"
@@ -428,12 +525,21 @@ function AssessmentEditor({
             </fieldset>
           )}
           <div className="assessment-actions">
-            <button disabled={index === 0 || busy} onClick={() => setIndex(index - 1)}>
+            <button
+              disabled={index === 0 || busy}
+              onClick={() => {
+                setReviewing(false);
+                setIndex(index - 1);
+              }}
+            >
               Previous question
             </button>
             <button
               disabled={index >= items.length - 1 || busy}
-              onClick={() => setIndex(index + 1)}
+              onClick={() => {
+                setReviewing(false);
+                setIndex(index + 1);
+              }}
             >
               Next question
             </button>
@@ -459,6 +565,10 @@ function AssessmentEditor({
               className="assessment-primary"
               disabled={locked || editor.status === "conflict"}
               onClick={() => {
+                if (!reviewing) {
+                  setReviewing(true);
+                  return;
+                }
                 if (
                   !window.confirm(
                     "Submit this assessment? Submitted answers cannot be edited. Blank objective questions score zero; N/A scale responses remain unscored.",
@@ -473,7 +583,7 @@ function AssessmentEditor({
                   .finally(() => setBusy(false));
               }}
             >
-              Review and submit assessment
+              {reviewing ? "Submit assessment" : "Review and submit assessment"}
             </button>
             <button
               disabled={busy || editor.status === "saving"}

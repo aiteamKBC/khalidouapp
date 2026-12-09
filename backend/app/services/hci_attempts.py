@@ -1,7 +1,7 @@
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, undefer
 
 from app.core.exceptions import ApiError
@@ -47,15 +47,24 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
     state = row.status
     if state in {"assigned", "in_progress"} and now() >= utc(row.deadline or campaign.closes_at):
         state = "expired"
+    elif state in {"assigned", "in_progress"} and campaign.status == "closed":
+        state = "closed"
     return {
         "id": str(row.id),
         "campaign_id": str(campaign.id),
+        "assessment_plan_id": str(campaign.assessment_plan_id)
+        if campaign.assessment_plan_id
+        else None,
+        "session_title": campaign.session_title,
+        "session_order": campaign.session_order,
         "title": campaign.title,
         "purpose": campaign.purpose,
         "consent_text": campaign.consent_text,
         "opens_at": utc(campaign.opens_at).isoformat(),
         "closes_at": utc(campaign.closes_at).isoformat(),
-        "duration_minutes": campaign.duration_minutes,
+        "duration_minutes": row.duration_minutes
+        if row.duration_minutes is not None
+        else campaign.duration_minutes,
         "classification": campaign.classification,
         "status": state,
         "revision": row.revision,
@@ -76,7 +85,7 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
     }
 
 
-def own_list(db: Session, employee: Employee, page: int, page_size: int):
+def own_list(db: Session, employee: Employee, page: int, page_size: int, view: str = "all"):
     query = (
         select(HciAssignment, HciCampaign)
         .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
@@ -86,10 +95,50 @@ def own_list(db: Session, employee: Employee, page: int, page_size: int):
             HciCampaign.company_id == employee.company_id,
             HciCampaign.classification != "anonymous",
         )
-        .order_by(HciCampaign.closes_at.desc(), HciAssignment.id)
+        .order_by(
+            HciCampaign.opens_at.desc(),
+            HciCampaign.assessment_plan_id,
+            HciCampaign.session_order,
+            HciAssignment.created_at.desc(),
+            HciAssignment.id,
+        )
     )
+    current = now()
+    if view == "available":
+        query = query.where(
+            HciCampaign.status == "active",
+            HciAssignment.status.in_(["assigned", "in_progress"]),
+            HciCampaign.opens_at <= current,
+            HciCampaign.closes_at > current,
+            or_(HciAssignment.deadline.is_(None), HciAssignment.deadline > current),
+        )
+    elif view == "upcoming":
+        query = query.where(
+            HciCampaign.status == "active",
+            HciAssignment.status == "assigned",
+            HciCampaign.opens_at > current,
+        )
+    elif view == "completed":
+        query = query.where(
+            or_(
+                HciAssignment.status.in_(["submitted", "withdrawn", "expired", "purged"]),
+                HciCampaign.status == "closed",
+                HciCampaign.closes_at <= current,
+                HciAssignment.deadline <= current,
+            )
+        )
     rows, meta = paged(db, query, page, page_size)
     notices = {}
+
+    def priority(kind):
+        return (
+            1
+            if kind == "due_soon"
+            else int(kind.split("_")[1])
+            if kind.startswith("due_") and kind.split("_")[1].isdigit()
+            else 1000
+        )
+
     if rows:
         for identity, kind in db.execute(
             select(HciNotification.assignment_id, HciNotification.kind).where(
@@ -97,13 +146,16 @@ def own_list(db: Session, employee: Employee, page: int, page_size: int):
                 HciNotification.assignment_id.in_([row[0].id for row in rows]),
             )
         ):
-            if identity not in notices or kind == "due_soon":
+            if identity not in notices or priority(kind) < priority(notices[identity]):
                 notices[identity] = kind
     return [
         {
             **assignment_data(row[0], row[1]),
             "notification": notices.get(row[0].id)
             if row[0].status in {"assigned", "in_progress"}
+            else None,
+            "notification_days_remaining": priority(notices.get(row[0].id, "available"))
+            if notices.get(row[0].id, "").startswith("due_")
             else None,
         }
         for row in rows
@@ -131,6 +183,7 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     packet = _packet(row)
     result["language"] = row.language
     result["available_languages"] = available_languages(packet)
+    result["instructions"] = packet["instructions"]
     # Instructions/consent first. Source questions are disclosed only after consent/start.
     retained = now() < utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
     policy_display_ready = campaign.classification != "restricted" or bool(campaign.privacy_notice)
@@ -142,7 +195,25 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     ):
         result["items"] = []
         for item in packet["items"]:
-            public = {key: value for key, value in item.items() if key != "prompt_ar"}
+            allowed = {
+                "original_id",
+                "prompt",
+                "kind",
+                "numeric_format",
+                "dimension",
+                "scale_min",
+                "scale_max",
+                "stimulus_asset_id",
+                "media_required",
+                "audio_asset_id",
+                "audio_required",
+                "stimulus_text",
+                "stimulus_language",
+                "response_format",
+            }
+            public = {key: value for key, value in item.items() if key in allowed}
+            if item.get("transcript_accessible") and row.adjustment_reference:
+                public["audio_transcript"] = item.get("audio_transcript", "")
             if row.language == "ar":
                 public["prompt"] = item["prompt_ar"]
             public["choices"] = []
@@ -232,11 +303,15 @@ def start(db: Session, employee: Employee, assignment_id: UUID, payload: StartIn
     if campaign.classification == "restricted":
         row.capture_notice_acknowledged_at = current
     row.language = payload.language
+    duration = (
+        row.duration_minutes if row.duration_minutes is not None else campaign.duration_minutes
+    )
     row.deadline = (
-        min(utc(campaign.closes_at), current + timedelta(minutes=campaign.duration_minutes))
-        if campaign.duration_minutes
+        min(utc(campaign.closes_at), current + timedelta(minutes=duration))
+        if duration
         else utc(campaign.closes_at)
     )
+    row.next_notification_at = current
     row.status, row.revision = "in_progress", row.revision + 1
     commit(db)
     return assignment_data(row, campaign)
@@ -265,10 +340,14 @@ def save_answers(
     except ValueError as error:
         raise ApiError("HCI_INVALID_ANSWER", str(error), 422) from None
     row.encrypted_answers = seal(payload.answers, row.company_id, row.id, "answers")
+    from app.services.hci_response_assets import validate_references
+
+    validate_references(db, row, packet["items"], payload.answers)
     if submit:
         scored = score_dimensions(packet["items"], payload.answers, packet["rules"])
         row.encrypted_result = seal(scored, row.company_id, row.id, "result")
         row.status, row.submitted_at = "submitted", now()
+        row.next_notification_at = None
     row.revision += 1
     commit(db)
     return assignment_data(row, campaign)
@@ -280,6 +359,10 @@ def withdraw(db: Session, employee: Employee, assignment_id: UUID, expected_revi
         return assignment_data(row, campaign)
     revision_matches(row.revision, expected_revision)
     row.encrypted_answers = row.encrypted_result = None
+    row.next_notification_at = None
+    from app.services.hci_response_assets import erase
+
+    erase(db, row.id, row.company_id)
     row.status, row.revision = "withdrawn", row.revision + 1
     commit(db)
     return assignment_data(row, campaign)
@@ -301,6 +384,7 @@ def source_figure(db: Session, employee: Employee, assignment_id: UUID, asset_id
         for item in packet["items"]
         for value in [
             item.get("stimulus_asset_id"),
+            item.get("audio_asset_id"),
             *[choice.get("stimulus_asset_id") for choice in item.get("choices", [])],
         ]
         if value

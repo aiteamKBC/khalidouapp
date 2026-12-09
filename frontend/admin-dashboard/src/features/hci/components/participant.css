@@ -199,6 +199,13 @@
   accent-color: var(--hci-accent);
   margin-bottom: 1rem;
 }
+.hci-participant :is(audio, input[type="file"], progress) {
+  max-width: 100%;
+}
+.hci-participant [aria-label="Review answers before submission"] li {
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 47.99rem) {
   .hci-participant .assessment-card {
     padding: 1.25rem;

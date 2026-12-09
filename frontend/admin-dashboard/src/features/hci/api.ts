@@ -147,6 +147,8 @@ export const publishVersion = (
     review_note: string;
   },
 ) => apiFetch<ContentVersion>(`/hci/content/versions/${id}/publish`, json("POST", body));
+export const approveVersion = (id: string, body: Parameters<typeof publishVersion>[1]) =>
+  apiFetch<ContentVersion>(`/hci/content/versions/${id}/approve`, json("POST", body));
 export const cloneVersion = (id: string, label: string) =>
   apiFetch<ContentVersion>(withQuery(`/hci/content/versions/${id}/clone`, { label }), {
     method: "POST",

@@ -1,13 +1,14 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse
 
 from app.api.deps import get_current_employee
 from app.api.hci_deps import Context, Database
 from app.api.hci_io import read_package
+from app.api.hci_cache import no_store
 from app.core.responses import success_response
 from app.models import Employee
 from app.schemas.hci_delivery import (
@@ -25,11 +26,6 @@ from app.schemas.hci_delivery import (
 )
 from app.services import hci_attempts, hci_configuration, hci_delivery, hci_jobs, hci_reporting
 from app.services import hci_recurring
-
-
-def no_store(response: Response):
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Pragma"] = "no-cache"
 
 
 router = APIRouter(prefix="/hci", tags=["hci-delivery"], dependencies=[Depends(no_store)])
@@ -173,8 +169,20 @@ def own_assignments(
     person: Person,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
+    view: Literal["all", "available", "upcoming", "completed"] = "all",
 ):
-    data, meta = hci_attempts.own_list(db, person, page, page_size)
+    data, meta = hci_attempts.own_list(db, person, page, page_size, view)
+    return success_response(data, meta)
+
+
+@router.get("/me/development-actions")
+def own_development_actions(
+    db: Database,
+    person: Person,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+):
+    data, meta = hci_reporting.own_actions(db, person, page, page_size)
     return success_response(data, meta)
 
 

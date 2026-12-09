@@ -73,6 +73,11 @@ class ContentItem(HciInput):
     scale_max: int | None = Field(default=None, ge=-1000, le=1000)
     stimulus_asset_id: UUID | None = None
     media_required: StrictBool = False
+    audio_asset_id: UUID | None = None
+    audio_required: StrictBool = False
+    audio_transcript: str = Field(default="", max_length=20000)
+    transcript_accessible: StrictBool = False
+    stimulus_language: Literal["en", "ar"] = "en"
     source_note: str = Field(default="", max_length=2000)
     prompt_ar: str = Field(default="", max_length=8000)
     stimulus_text: str = Field(default="", max_length=8000)
@@ -80,9 +85,32 @@ class ContentItem(HciInput):
     difficulty: Literal["easy", "medium", "hard"] | None = None
     specialization: str | None = Field(default=None, max_length=40)
     stack: str | None = Field(default=None, max_length=120)
+    topic: str = Field(default="", max_length=240)
+    competency: str = Field(default="", max_length=240)
+    item_version: str = Field(default="", max_length=80)
+    validation_status: Literal["draft", "expert_reviewed", "pilot", "validated"] = "draft"
+    reviewer_reference: str = Field(default="", max_length=1000)
+    is_active: StrictBool = True
+    seniority_levels: list[Literal["junior", "mid", "senior", "lead"]] = Field(
+        default_factory=lambda: ["junior", "mid", "senior", "lead"], min_length=1, max_length=4
+    )
+    department_ids: list[UUID] = Field(default_factory=list, max_length=10)
+    response_format: Literal["text", "speaking_audio", "work_sample"] = "text"
 
     @model_validator(mode="after")
     def consistent_shape(self):
+        if len(self.seniority_levels) != len(set(self.seniority_levels)) or len(
+            self.department_ids
+        ) != len(set(self.department_ids)):
+            raise ValueError("Question seniority and department restrictions must be unique.")
+        if self.validation_status != "draft" and not self.reviewer_reference.strip():
+            raise ValueError(
+                "A claimed validation stage needs its actual reviewer evidence reference."
+            )
+        if self.response_format != "text" and self.kind != "free_text":
+            raise ValueError(
+                "Speaking and work samples require an explicit human-marked response item."
+            )
         if not self.prompt.strip() and not self.stimulus_asset_id and not self.media_required:
             raise ValueError("Preserve the original item text or its source figure.")
         if len({choice.id for choice in self.choices}) != len(self.choices):
@@ -107,6 +135,8 @@ class VersionDraft(HciInput):
 
     @model_validator(mode="after")
     def original_ids_are_unique(self):
+        if len({identity for item in self.items for identity in item.department_ids}) > 100:
+            raise ValueError("A content version supports up to100 referenced departments.")
         if self.source.bank_type == "expanded_technical" and any(
             item.kind != "single_choice"
             or not all((item.category, item.difficulty, item.specialization, item.stack))
@@ -118,6 +148,7 @@ class VersionDraft(HciInput):
         if len({item.original_id for item in self.items}) != len(self.items):
             raise ValueError("Original item IDs must be unique in this version.")
         assets = {item.stimulus_asset_id for item in self.items if item.stimulus_asset_id}
+        assets.update(item.audio_asset_id for item in self.items if item.audio_asset_id)
         assets.update(
             choice.stimulus_asset_id
             for item in self.items

@@ -12,8 +12,19 @@ LEVELS = {
 }
 
 
-def choose_form(items: list[dict], level: str) -> list[str]:
-    if level not in LEVELS or len(items) > 10000:
+def choose_form(items: list[dict], level: str, blueprint: dict | None = None) -> list[str]:
+    categories = blueprint["categories"] if blueprint else CATEGORIES
+    levels = blueprint["levels"] if blueprint else LEVELS
+    if (
+        set(categories) != set(CATEGORIES)
+        or sum(categories.values()) != 60
+        or any(type(n) is not int or not 0 <= n <= 60 for n in categories.values())
+        or level not in levels
+        or set(levels[level]) != {"easy", "medium", "hard"}
+        or sum(levels[level].values()) != 60
+        or any(type(n) is not int or not 0 <= n <= 60 for n in levels[level].values())
+        or len(items) > 10000
+    ):
         raise ValueError("Choose an approved level and a bounded source bank.")
     ids = [item["original_id"] for item in items]
     if len(ids) != len(set(ids)):
@@ -26,7 +37,7 @@ def choose_form(items: list[dict], level: str) -> list[str]:
         if text in seen_text:
             continue
         seen_text.add(text)
-        if item["category"] not in CATEGORIES or item["difficulty"] not in LEVELS[level]:
+        if item["category"] not in categories or item["difficulty"] not in levels[level]:
             raise ValueError("Source category or difficulty is not approved.")
         groups.setdefault((item["category"], item["difficulty"]), []).append(item["original_id"])
     capacity = {}
@@ -37,11 +48,11 @@ def choose_form(items: list[dict], level: str) -> list[str]:
         adjacency.setdefault(a, []).append(b)
         adjacency.setdefault(b, []).append(a)
 
-    for category, amount in CATEGORIES.items():
+    for category, amount in categories.items():
         edge("source", category, amount)
-        for difficulty in LEVELS[level]:
+        for difficulty in levels[level]:
             edge(category, difficulty, len(groups.get((category, difficulty), [])))
-    for difficulty, amount in LEVELS[level].items():
+    for difficulty, amount in levels[level].items():
         edge(difficulty, "sink", amount)
     flow = 0
     while True:

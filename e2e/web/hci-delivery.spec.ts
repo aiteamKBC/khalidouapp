@@ -265,6 +265,8 @@ test("confidential identity-linked assessment requires acknowledgement of contin
   await page
     .getByRole("button", { name: "Review and submit assessment", exact: true })
     .click();
+  await expect(page.getByRole("heading", { name: "Review your answers", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Submit assessment", exact: true }).click();
   await expect(
     page.getByText("Assessment submitted. Your answers are frozen.", {
       exact: true,
@@ -315,6 +317,8 @@ test("authorized assessor reviews written responses and preserves the original r
   await page
     .getByRole("button", { name: "Review and submit assessment", exact: true })
     .click();
+  await expect(page.getByRole("heading", { name: "Review your answers", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Submit assessment", exact: true }).click();
   await expect(
     page.getByText("Assessment submitted. Your answers are frozen.", {
       exact: true,
@@ -417,6 +421,8 @@ test("an allocated assessment requires consent, autosaves and submits without le
   await page
     .getByRole("button", { name: "Review and submit assessment", exact: true })
     .click();
+  await expect(page.getByRole("heading", { name: "Review your answers", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Submit assessment", exact: true }).click();
   await expect(
     page.getByText("Assessment submitted. Your answers are frozen.", {
       exact: true,
@@ -465,7 +471,7 @@ test("department policy filters specialization choices and opening its picker ke
   await page.getByRole("button", { name: dept.name, exact: true }).click();
   const specialization = page.getByLabel("Specialization", { exact: true });
   await expect(
-    specialization.getByRole("option", { name: "QA", exact: true }),
+    specialization.getByRole("option", { name: "Software Testing and Quality Assurance", exact: true }),
   ).toHaveCount(1);
   await expect(
     specialization.getByRole("option", {

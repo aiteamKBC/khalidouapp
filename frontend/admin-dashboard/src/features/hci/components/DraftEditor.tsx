@@ -1,10 +1,19 @@
 import { useState } from "react";
 import { Field, Notice, QueryRefreshNotice } from "./HostParts";
 import { HciAsyncView } from "./parts";
-import { SourceFigure } from "./Figure";
+import { SourceFigure, SourceAudio } from "./Figure";
 import { asStableLoad, useDraft, useHciActions } from "../queries/data";
 import { useOperation, useUnsavedChanges } from "../queries/forms";
-import type { ContentItem, DraftDefinition, DraftEditorData } from "../model/contracts";
+import {
+  hasHci,
+  seniorityOptions,
+  type ContentItem,
+  type DraftDefinition,
+  type DraftEditorData,
+} from "../model/contracts";
+import { useCatalogOptions } from "../queries/governance";
+import { useHciSession } from "../queries/HciSession";
+import { DepartmentPicker } from "./DepartmentPicker";
 
 export function DraftEditor({
   id,
@@ -69,6 +78,15 @@ function DraftForm({
   const [baseRevision] = useState(original.revision);
   const [index, setIndex] = useState(0);
   const [uploadCount, setUploadCount] = useState(0);
+  const { context } = useHciSession();
+  const [questionDepartment, setQuestionDepartment] = useState({ id: "", name: "" });
+  const [departmentNames, setDepartmentNames] = useState<Record<string, string>>(() =>
+    Object.fromEntries((original.departments ?? []).map((row) => [row.id, row.name])),
+  );
+  const catalog = useCatalogOptions(
+    "hci.content.view",
+    draft.source.bank_type === "expanded_technical",
+  );
   const actions = useHciActions();
   const operation = useOperation();
   useUnsavedChanges(dirty);
@@ -116,6 +134,28 @@ function DraftForm({
       </p>
       <fieldset disabled={busy}>
         <legend>Source record</legend>
+        <Field label="Source bank type">
+          <select
+            className="hci-input"
+            value={draft.source.bank_type ?? "original"}
+            onChange={(event) =>
+              update({
+                ...draft,
+                source: {
+                  ...draft.source,
+                  bank_type: event.target.value as "original" | "expanded_technical",
+                },
+              })
+            }
+          >
+            <option value="original">Original scientific instrument / role form</option>
+            <option value="expanded_technical">Additional expanded software technical bank</option>
+          </select>
+        </Field>
+        <p className="hci-helper">
+          Keep the original TEC source separate from expanded technical questions. Selecting a bank
+          type does not validate, publish or automatically assign it.
+        </p>
         <Field label="Version label">
           <input
             className="hci-input"
@@ -258,7 +298,14 @@ function DraftForm({
                     )
                   )
                     return;
-                  itemChange({ ...item, kind, choices: [], scale_min: null, scale_max: null });
+                  itemChange({
+                    ...item,
+                    kind,
+                    choices: [],
+                    scale_min: null,
+                    scale_max: null,
+                    response_format: "text",
+                  });
                 }}
               >
                 <option value="free_text">Written response</option>
@@ -275,6 +322,318 @@ function DraftForm({
                 onChange={(e) => itemChange({ ...item, dimension: e.target.value || null })}
               />
             </Field>
+            <details className="hci-panel">
+              <summary>Source language, stimulus and response media</summary>
+              <Field label="Approved original Arabic question wording (optional)">
+                <textarea
+                  className="hci-input"
+                  lang="ar"
+                  dir="rtl"
+                  maxLength={8000}
+                  value={item.prompt_ar ?? ""}
+                  onChange={(event) => itemChange({ ...item, prompt_ar: event.target.value })}
+                />
+              </Field>
+              <Field label="Original reading / English stimulus">
+                <textarea
+                  className="hci-input"
+                  dir="ltr"
+                  maxLength={8000}
+                  value={item.stimulus_text ?? ""}
+                  onChange={(event) => itemChange({ ...item, stimulus_text: event.target.value })}
+                />
+              </Field>
+              <Field label="Stimulus language">
+                <select
+                  className="hci-input"
+                  value={item.stimulus_language ?? "en"}
+                  onChange={(event) =>
+                    itemChange({ ...item, stimulus_language: event.target.value as "en" | "ar" })
+                  }
+                >
+                  <option value="en">English (LTR)</option>
+                  <option value="ar">Arabic (RTL)</option>
+                </select>
+              </Field>
+              {item.kind === "free_text" && (
+                <Field label="Human-marked response entry">
+                  <select
+                    className="hci-input"
+                    value={item.response_format ?? "text"}
+                    onChange={(event) =>
+                      itemChange({
+                        ...item,
+                        response_format: event.target.value as ContentItem["response_format"],
+                      })
+                    }
+                  >
+                    <option value="text">Written response</option>
+                    <option value="speaking_audio">Speaking audio upload (WAV)</option>
+                    <option value="work_sample">Work sample upload (UTF-8 text)</option>
+                  </select>
+                </Field>
+              )}
+              <label className="hci-check">
+                <input
+                  type="checkbox"
+                  checked={item.audio_required ?? false}
+                  onChange={(event) =>
+                    itemChange({ ...item, audio_required: event.target.checked })
+                  }
+                />
+                This source question requires listening audio
+              </label>
+              <AssetField
+                instrumentId={instrumentId}
+                value={item.audio_asset_id ?? null}
+                media="audio"
+                label="listening question"
+                onBusy={(delta) => setUploadCount((count) => count + delta)}
+                onChange={(value) => itemChange({ ...item, audio_asset_id: value })}
+              />
+              <Field label="Original listening transcript (kept out of the normal exam payload)">
+                <textarea
+                  className="hci-input"
+                  maxLength={20000}
+                  value={item.audio_transcript ?? ""}
+                  onChange={(event) =>
+                    itemChange({ ...item, audio_transcript: event.target.value })
+                  }
+                />
+              </Field>
+              <label className="hci-check">
+                <input
+                  type="checkbox"
+                  checked={item.transcript_accessible ?? false}
+                  onChange={(event) =>
+                    itemChange({ ...item, transcript_accessible: event.target.checked })
+                  }
+                />
+                Permit the transcript only for assignments with a documented accessibility
+                adjustment
+              </label>
+            </details>
+            <details className="hci-panel">
+              <summary>Question-bank metadata and review provenance</summary>
+              <label className="hci-check">
+                <input
+                  type="checkbox"
+                  checked={item.is_active ?? true}
+                  onChange={(event) => itemChange({ ...item, is_active: event.target.checked })}
+                />
+                Active in new forms from this source version
+              </label>
+              <p className="hci-helper">
+                Approval and publication follow the immutable source version above. Retiring an
+                expanded-bank item affects new forms only; assigned forms remain unchanged. Original
+                scientific forms must remain complete.
+              </p>
+              <fieldset>
+                <legend>Reviewed seniority eligibility</legend>
+                {seniorityOptions.map((option) => (
+                  <label className="hci-check" key={option.value}>
+                    <input
+                      type="checkbox"
+                      checked={(
+                        item.seniority_levels ?? ["junior", "mid", "senior", "lead"]
+                      ).includes(option.value)}
+                      onChange={(event) => {
+                        const current = item.seniority_levels ?? [
+                          "junior",
+                          "mid",
+                          "senior",
+                          "lead",
+                        ];
+                        itemChange({
+                          ...item,
+                          seniority_levels: event.target.checked
+                            ? [...current, option.value]
+                            : current.filter((value) => value !== option.value),
+                        });
+                      }}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </fieldset>
+              <p className="hci-helper">
+                Department restrictions: an empty list inherits the explicitly configured department
+                policy. These restrictions never grant technical eligibility by themselves.
+              </p>
+              <ul>
+                {(item.department_ids ?? []).map((id) => (
+                  <li key={id}>
+                    {departmentNames[id] ?? "Previously selected department"}
+                    <button
+                      className="hci-button"
+                      type="button"
+                      onClick={() =>
+                        itemChange({
+                          ...item,
+                          department_ids: item.department_ids?.filter((value) => value !== id),
+                        })
+                      }
+                    >
+                      Remove department restriction
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {hasHci(context.data, "hci.departments.view") && (
+                <>
+                  <DepartmentPicker
+                    value={questionDepartment.id}
+                    name={questionDepartment.name}
+                    activeOnly
+                    onChange={(id, name) => setQuestionDepartment({ id, name })}
+                  />
+                  <button
+                    className="hci-button"
+                    type="button"
+                    disabled={
+                      !questionDepartment.id ||
+                      (item.department_ids?.length ?? 0) >= 10 ||
+                      item.department_ids?.includes(questionDepartment.id)
+                    }
+                    onClick={() => {
+                      itemChange({
+                        ...item,
+                        department_ids: [...(item.department_ids ?? []), questionDepartment.id],
+                      });
+                      setDepartmentNames((old) => ({
+                        ...old,
+                        [questionDepartment.id]: questionDepartment.name,
+                      }));
+                    }}
+                  >
+                    Restrict question to this department
+                  </button>
+                </>
+              )}
+              <Field label="Original question version">
+                <input
+                  className="hci-input"
+                  maxLength={80}
+                  value={item.item_version ?? ""}
+                  onChange={(event) => itemChange({ ...item, item_version: event.target.value })}
+                />
+              </Field>
+              <Field label="Source topic">
+                <input
+                  className="hci-input"
+                  maxLength={240}
+                  value={item.topic ?? ""}
+                  onChange={(event) => itemChange({ ...item, topic: event.target.value })}
+                />
+              </Field>
+              <Field label="Source competency">
+                <input
+                  className="hci-input"
+                  maxLength={240}
+                  value={item.competency ?? ""}
+                  onChange={(event) => itemChange({ ...item, competency: event.target.value })}
+                />
+              </Field>
+              <Field label="Actual item validation stage">
+                <select
+                  className="hci-input"
+                  value={item.validation_status ?? "draft"}
+                  onChange={(event) =>
+                    itemChange({ ...item, validation_status: event.target.value })
+                  }
+                >
+                  {["draft", "expert_reviewed", "pilot", "validated"].map((value) => (
+                    <option key={value} value={value}>
+                      {value.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Actual reviewer / validation evidence reference">
+                <input
+                  className="hci-input"
+                  required={Boolean(item.validation_status && item.validation_status !== "draft")}
+                  maxLength={1000}
+                  value={item.reviewer_reference ?? ""}
+                  onChange={(event) =>
+                    itemChange({ ...item, reviewer_reference: event.target.value })
+                  }
+                />
+              </Field>
+              {draft.source.bank_type === "expanded_technical" && (
+                <>
+                  <Field label="Technical category">
+                    <select
+                      className="hci-input"
+                      required
+                      value={item.category ?? ""}
+                      onChange={(event) => itemChange({ ...item, category: event.target.value })}
+                    >
+                      <option value="">Choose a source category</option>
+                      {["fundamentals", "role", "stack", "scenarios"].map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Intended question difficulty">
+                    <select
+                      className="hci-input"
+                      required
+                      value={item.difficulty ?? ""}
+                      onChange={(event) => itemChange({ ...item, difficulty: event.target.value })}
+                    >
+                      <option value="">Choose a source difficulty</option>
+                      {["easy", "medium", "hard"].map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Configured technical specialization">
+                    <select
+                      className="hci-input"
+                      required
+                      value={item.specialization ?? ""}
+                      onChange={(event) =>
+                        itemChange({ ...item, specialization: event.target.value, stack: null })
+                      }
+                    >
+                      <option value="">Choose a specialization</option>
+                      {catalog.data?.configuration.specializations.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Configured technology stack">
+                    <select
+                      className="hci-input"
+                      required
+                      value={item.stack ?? ""}
+                      onChange={(event) => itemChange({ ...item, stack: event.target.value })}
+                    >
+                      <option value="">Choose a stack</option>
+                      {catalog.data?.configuration.specializations
+                        .find((row) => row.id === item.specialization)
+                        ?.stacks.filter((row) => row.active)
+                        .map((row) => (
+                          <option key={row.id} value={row.id}>
+                            {row.label}
+                          </option>
+                        ))}
+                    </select>
+                  </Field>
+                  <p className="hci-helper">
+                    Intended difficulty is an author/reviewer label, not empirical calibration.
+                    Record actual pilot and item-analysis evidence separately.
+                  </p>
+                </>
+              )}
+            </details>
             {item.kind === "scale" ? (
               <div className="hci-form-fields">
                 <Field label="Original lower bound">
@@ -342,6 +701,25 @@ function DraftForm({
                             ...item,
                             choices: item.choices.map((row, position) =>
                               position === choiceIndex ? { ...row, text: e.target.value } : row,
+                            ),
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label={`Choice ${choiceIndex + 1} approved Arabic wording`}>
+                      <textarea
+                        className="hci-input"
+                        lang="ar"
+                        dir="rtl"
+                        maxLength={2000}
+                        value={choice.text_ar ?? ""}
+                        onChange={(event) =>
+                          itemChange({
+                            ...item,
+                            choices: item.choices.map((row, position) =>
+                              position === choiceIndex
+                                ? { ...row, text_ar: event.target.value }
+                                : row,
                             ),
                           })
                         }
@@ -472,22 +850,24 @@ function AssetField({
   label,
   onChange,
   onBusy,
+  media = "figure",
 }: {
   instrumentId: string;
   value: string | null;
   label: string;
   onChange: (value: string | null) => void;
   onBusy: (delta: number) => void;
+  media?: "figure" | "audio";
 }) {
   const actions = useHciActions();
   const operation = useOperation();
   return (
     <div className="hci-field">
       <label>
-        Upload original {label} figure (PNG / JPEG, up to 8 MB)
+        Upload original {label} {media} ({media === "audio" ? "PCM WAV" : "PNG / JPEG"}, up to 8 MB)
         <input
           type="file"
-          accept="image/png,image/jpeg"
+          accept={media === "audio" ? ".wav,audio/wav" : "image/png,image/jpeg"}
           disabled={operation.busy}
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -496,7 +876,7 @@ function AssetField({
             void operation.run(
               async () => {
                 if (file.size > 8 * 1024 * 1024)
-                  throw new Error("Choose an image no larger than 8 MB.");
+                  throw new Error("Choose source media no larger than 8 MB.");
                 onBusy(1);
                 try {
                   return await actions.uploadAsset(instrumentId, file);
@@ -514,7 +894,11 @@ function AssetField({
           <p>
             Attached source asset: <bdi>{value}</bdi>
           </p>
-          <SourceFigure key={value} id={value} label={`Original ${label} figure`} />
+          {media === "audio" ? (
+            <SourceAudio key={value} id={value} label={`Original ${label} audio`} />
+          ) : (
+            <SourceFigure key={value} id={value} label={`Original ${label} figure`} />
+          )}
           <button
             className="hci-button"
             type="button"

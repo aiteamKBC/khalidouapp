@@ -1,20 +1,13 @@
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.schemas.hci_foundation import HciInput
 
 
-Specialization = Literal[
-    "backend",
-    "frontend",
-    "cloud_devops",
-    "ai_engineering",
-    "qa",
-    "ui_ux",
-    "flutter",
-    "react_native",
+Specialization = Annotated[
+    str, StringConstraints(min_length=1, max_length=40, pattern=r"^[a-z][a-z0-9_-]*$")
 ]
 Seniority = Literal["junior", "mid", "senior", "lead"]
 

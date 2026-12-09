@@ -23,16 +23,16 @@ SPECIALIZATIONS = frozenset(
 
 class DepartmentPolicyInput(HciInput):
     technical_enabled: StrictBool = False
-    specializations: list[str] = Field(default_factory=list, max_length=8)
-    stacks: dict[str, list[str]] = Field(default_factory=dict, max_length=8)
+    specializations: list[str] = Field(default_factory=list, max_length=50)
+    stacks: dict[str, list[str]] = Field(default_factory=dict, max_length=50)
     approval_reference: str = Field(min_length=1, max_length=1000)
     expected_revision: int = Field(ge=0)
 
     @model_validator(mode="after")
     def approved_options(self):
-        if not set(self.specializations) <= SPECIALIZATIONS or len(self.specializations) != len(
-            set(self.specializations)
-        ):
+        if any(not value or len(value) > 40 for value in self.specializations) or len(
+            self.specializations
+        ) != len(set(self.specializations)):
             raise ValueError("Select unique approved specializations.")
         if bool(self.specializations) != self.technical_enabled:
             raise ValueError(
@@ -76,6 +76,7 @@ class CampaignInput(HciInput):
     closes_at: datetime
     timezone: str = Field(default="Europe/London", max_length=80)
     duration_minutes: int | None = Field(default=None, ge=1, le=1440)
+    technical_blueprint_id: str = Field(default="default", min_length=1, max_length=40)
     retention_days: int = Field(ge=1, le=3650)
     disclose_results: StrictBool = True
     governance_reference: str = Field(default="", max_length=1000)
@@ -114,9 +115,23 @@ class CampaignInput(HciInput):
         return self
 
 
+class TimingAdjustment(HciInput):
+    employee_id: UUID
+    extra_minutes: int = Field(ge=0, le=180, strict=True)
+    review_reference: str = Field(min_length=1, max_length=1000)
+
+
 class AssignInput(HciInput):
     employee_ids: list[UUID] = Field(min_length=1, max_length=100)
     expected_revision: int = Field(ge=1)
+    timing_adjustments: list[TimingAdjustment] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def valid_adjustments(self):
+        ids = [row.employee_id for row in self.timing_adjustments]
+        if len(ids) != len(set(ids)) or not set(ids) <= set(self.employee_ids):
+            raise ValueError("Record at most one timing adjustment for each selected employee.")
+        return self
 
     @field_validator("employee_ids")
     @classmethod
@@ -149,6 +164,11 @@ class ActionInput(HciInput):
     employee_id: UUID
     title: str = Field(min_length=1, max_length=240)
     due_at: datetime
+    learning_need: str = Field(default="", max_length=2000)
+    shared_with_employee: StrictBool = False
+    agreed_action: str = Field(default="", max_length=2000)
+    responsible_owner: str = Field(default="", max_length=240)
+    follow_up_assignment_id: UUID | None = None
 
     @field_validator("due_at")
     @classmethod
@@ -161,6 +181,8 @@ class ActionInput(HciInput):
 class ActionReview(RevisionInput):
     state: Literal["open", "in_progress", "completed", "cancelled"]
     review_note: str = Field(max_length=4000)
+    progress_percent: int | None = Field(default=None, ge=0, le=100, strict=True)
+    outcome_evidence: str | None = Field(default=None, max_length=4000)
 
 
 class HumanMark(RevisionInput):

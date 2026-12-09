@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import ApiError
+from app.core.hci_media import wav_metadata
 from app.models.hci_content import HciContentAsset
 from app.services.hci_access import HciContext
 from app.services.hci_content import instrument_or_404
@@ -46,6 +47,22 @@ def create_asset(
     if not content or len(content) > MAX_ASSET_BYTES:
         raise ApiError("HCI_ASSET_SIZE", "Source figures must be between 1 byte and 8 MB.", 413)
     try:
+        if content[:4] == b"RIFF":
+            wav_metadata(content)
+            content_type = "audio/wav"
+        else:
+            content_type = _image_type(content)
+    except (ValueError, OSError):
+        raise ApiError(
+            "HCI_INVALID_FIGURE",
+            "Upload a verified PNG/JPEG figure or PCM WAV source audio, up to8 MB.",
+            422,
+        ) from None
+    return _persist_asset(db, context, instrument_id, filename, content, content_type)
+
+
+def _image_type(content: bytes) -> str:
+    try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             image = Image.open(io.BytesIO(content))
@@ -53,6 +70,7 @@ def create_asset(
                 raise ValueError("Unsupported source figure")
             content_type = "image/png" if image.format == "PNG" else "image/jpeg"
             image.verify()
+            return content_type
     except (
         ValueError,
         OSError,
@@ -65,6 +83,9 @@ def create_asset(
             "Upload an original PNG or JPEG figure up to 20 million pixels.",
             422,
         ) from None
+
+
+def _persist_asset(db, context, instrument_id, filename, content, content_type):
     digest = hashlib.sha256(content).hexdigest()
     existing = db.scalar(
         select(HciContentAsset).where(

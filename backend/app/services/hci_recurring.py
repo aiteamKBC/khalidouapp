@@ -1,6 +1,6 @@
 """Explicit opt-in recurrence of an approved identified cohort, outside ingestion."""
 
-from datetime import UTC, timedelta
+from datetime import UTC
 from zoneinfo import ZoneInfo
 from hashlib import sha256
 from uuid import UUID
@@ -29,7 +29,13 @@ from app.services.hci_foundation import commit, revision_matches
 
 
 def save_recurrence(
-    db: Session, context: HciContext, campaign_id: UUID, revision: int, months: int | None
+    db: Session,
+    context: HciContext,
+    campaign_id: UUID,
+    revision: int,
+    months: int | None,
+    *,
+    persist=True,
 ):
     context.require("hci.campaigns.manage", company_write=True)
     parent = campaign_or_404(db, context, campaign_id, lock=True)
@@ -52,7 +58,13 @@ def save_recurrence(
             "RCL": 1,
             "CPC": 1,
             "JS": 1,
-            "EOB": 1,
+            "PEOU": 1,
+            "PU": 1,
+            "TI": 1,
+            "OJ": 1,
+            "SS": 1,
+            "HRE": 1,
+            "MWB": 1,
         }
         if parent.parent_campaign_id or parent.status != "active" or permitted.get(code) != months:
             raise ApiError(
@@ -60,7 +72,14 @@ def save_recurrence(
                 "Repeat only an approved PCO baseline every three months, optional ASP annually, or approved monthly confidential development.",
                 422,
             )
-        opening_day = 10 if code in {"JS", "EOB"} else 20
+        from app.services.hci_governance import active_catalog
+
+        schedule = active_catalog(db, context.admin.company_id)["configuration"]["scheduling"]
+        opening_day = (
+            schedule["monthly_organisation_day"]
+            if code in {"JS", "PEOU", "PU", "TI", "OJ", "SS", "HRE"}
+            else schedule["monthly_development_day"]
+        )
         if (
             months == 1
             and utc(parent.opens_at).astimezone(ZoneInfo(parent.timezone)).day != opening_day
@@ -82,7 +101,7 @@ def save_recurrence(
     parent.repeat_months = months
     parent.recurrence_error = None
     parent.revision += 1
-    commit(db)
+    commit(db) if persist else db.flush()
     return campaign_data(parent)
 
 
@@ -110,7 +129,9 @@ def create_due(db: Session, context: HciContext, limit: int = 1):
     created = missed = errors = 0
     for parent in parents:
         opens = utc(parent.next_cycle_at)
-        closes = (opens.astimezone(ZoneInfo(parent.timezone)) + timedelta(days=7)).astimezone(UTC)
+        zone = ZoneInfo(parent.timezone)
+        window = utc(parent.closes_at).astimezone(zone) - utc(parent.opens_at).astimezone(zone)
+        closes = (opens.astimezone(zone) + window).astimezone(UTC)
         try:
             with db.begin_nested():
                 if closes > current:
@@ -170,6 +191,7 @@ def _create_child(db, context, parent, opens, closes):
         closes_at=closes,
         timezone=parent.timezone,
         duration_minutes=parent.duration_minutes,
+        technical_blueprint_id=parent.technical_blueprint_id,
         retention_days=parent.retention_days,
         disclose_results=parent.disclose_results,
         governance_reference=parent.governance_reference,
@@ -183,7 +205,13 @@ def _create_child(db, context, parent, opens, closes):
     row = create_campaign(db, context, body, persist=False)
     child = campaign_or_404(db, context, UUID(row["id"]), lock=True)
     child.privacy_notice = parent.privacy_notice
+    child.scheduling_snapshot = parent.scheduling_snapshot
     child.parent_campaign_id = parent.id
+    child.assessment_plan_id, child.session_title, child.session_order = (
+        parent.assessment_plan_id,
+        parent.session_title,
+        parent.session_order,
+    )
     if child.status == "draft":
         activate_campaign(db, context, child.id, child.revision, persist=False)
     for offset in range(0, len(audience), 100):

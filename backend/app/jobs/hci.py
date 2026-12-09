@@ -39,10 +39,21 @@ def main():
     parser.add_argument("--company", type=UUID, required=True)
     parser.add_argument("--admin", type=UUID, required=True)
     parser.add_argument("--once", action="store_true")
+    parser.add_argument(
+        "--interval-seconds", type=int, default=30, help="Idle polling interval,15–300 seconds"
+    )
+    parser.add_argument(
+        "--drain-delay-seconds", type=int, default=2, help="Bounded backlog delay,1–30 seconds"
+    )
     args = parser.parse_args()
+    if not 15 <= args.interval_seconds <= 300 or not 1 <= args.drain_delay_seconds <= 30:
+        parser.error("Use an idle interval15–300 seconds and a drain delay1–30 seconds.")
     while True:
+        more_work = False
         try:
-            print(json.dumps(run(args.company, args.admin)), flush=True)
+            result = run(args.company, args.admin)
+            more_work = bool(result.get("more_work_likely"))
+            print(json.dumps(result), flush=True)
         except (ApiError, ValueError):
             print(
                 json.dumps(
@@ -70,7 +81,7 @@ def main():
                 raise SystemExit(1) from None
         if args.once:
             break
-        sleep(60)
+        sleep(args.drain_delay_seconds if more_work else args.interval_seconds)
 
 
 if __name__ == "__main__":
