@@ -30,6 +30,7 @@ def test_hci_profiles_reuse_employee_identity_and_reads_never_create_metadata(hc
         "department_active",
         "specialization",
         "seniority",
+        "stack",
         "revision",
         "updated_at",
     }
@@ -62,6 +63,18 @@ def test_hci_profile_updates_are_explicit_revision_checked_and_do_not_change_hr(
     h = hci_api
     employee_id = h.employees["visible"].id
     department = data(h.request("POST", "/departments", json={"name": "AI research"}), 201)
+    data(
+        h.request(
+            "PUT",
+            f"/departments/{department['id']}/eligibility",
+            json={
+                "expected_revision": 0,
+                "technical_enabled": True,
+                "specializations": ["backend"],
+                "approval_reference": "Fixture eligibility approval",
+            },
+        )
+    )
     body = {
         "department_id": department["id"],
         "specialization": "backend",
@@ -142,6 +155,21 @@ def test_profile_department_assignment_cannot_cross_company_or_adopt_archived_de
 
 def test_explicit_profile_editor_still_cannot_write_another_team_or_company(hci_api):
     h = hci_api
+    department = data(
+        h.request("POST", "/departments", json={"name": "Approved AI department"}), 201
+    )
+    data(
+        h.request(
+            "PUT",
+            f"/departments/{department['id']}/eligibility",
+            json={
+                "expected_revision": 0,
+                "technical_enabled": True,
+                "specializations": ["qa"],
+                "approval_reference": "Fixture eligibility approval",
+            },
+        )
+    )
     data(
         h.request(
             "PUT",
@@ -150,7 +178,7 @@ def test_explicit_profile_editor_still_cannot_write_another_team_or_company(hci_
         )
     )
     body = {
-        "department_id": None,
+        "department_id": department["id"],
         "specialization": "qa",
         "seniority": "junior",
         "expected_revision": 0,

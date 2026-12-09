@@ -20,5 +20,6 @@ class HciEmployeeProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     specialization: Mapped[str | None] = mapped_column(String(40), nullable=True)
     seniority: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    stack: Mapped[str | None] = mapped_column(String(120), nullable=True)
     updated_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
     revision: Mapped[int] = mapped_column(Integer, default=1)

@@ -119,8 +119,11 @@ export const useInstruments = (
     api.getInstruments(input, signal),
   );
 export const useVersions = (id: string, input: ListInput) =>
-  useHciRead(["versions", id, input], "hci.content.view", (signal) =>
-    api.getVersions(id, input, signal),
+  useHciRead(
+    ["versions", id, input],
+    "hci.content.view",
+    (signal) => api.getVersions(id, input, signal),
+    Boolean(id),
   );
 export const useVersion = (id: string) =>
   useHciRead(["version", id], "hci.content.view", (signal) => api.getVersion(id, signal));
@@ -195,6 +198,8 @@ export function useHciActions() {
       execute(() => api.changeVersionState(...args), content),
     publishVersion: (...args: Parameters<typeof api.publishVersion>) =>
       execute(() => api.publishVersion(...args), content),
+    approveVersion: (...args: Parameters<typeof api.approveVersion>) =>
+      execute(() => api.approveVersion(...args), content),
     cloneVersion: (...args: Parameters<typeof api.cloneVersion>) =>
       execute(() => api.cloneVersion(...args), content),
     uploadAssessor: (...args: Parameters<typeof api.uploadAssessor>) =>

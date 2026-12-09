@@ -17,6 +17,9 @@ from app.api.v1 import (
     hci_foundation,
     hci_profiles,
     hci_content,
+    hci_delivery,
+    hci_governance,
+    hci_media,
     leave_requests,
     meetings,
     people,
@@ -38,6 +41,9 @@ api_router = APIRouter()
 api_router.include_router(hci_foundation.router)
 api_router.include_router(hci_profiles.router)
 api_router.include_router(hci_content.router)
+api_router.include_router(hci_delivery.router)
+api_router.include_router(hci_governance.router)
+api_router.include_router(hci_media.router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)

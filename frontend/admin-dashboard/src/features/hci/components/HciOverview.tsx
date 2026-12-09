@@ -12,8 +12,34 @@ import type { HciLinkSlot, HciSectionId } from "./types";
 
 type OverviewSection = Exclude<HciSectionId, "overview">;
 
-const order: OverviewSection[] = ["employees", "departments", "content", "access"];
+const order: OverviewSection[] = [
+  "employees",
+  "modules",
+  "calendar",
+  "reports",
+  "content",
+  "workflows",
+  "departments",
+  "settings",
+  "access",
+];
 const details: Record<OverviewSection, { icon: LucideIcon; description: string }> = {
+  modules: {
+    icon: BookOpenText,
+    description: "Explore the five source modules and their instruments.",
+  },
+  calendar: {
+    icon: BookOpenText,
+    description: "Plan short sessions and combined assessment packages.",
+  },
+  reports: {
+    icon: BookOpenText,
+    description: "Read reviewed descriptive reports with protected small groups.",
+  },
+  settings: {
+    icon: KeyRound,
+    description: "Version tracks, technology stacks, exam blueprints and schedule defaults.",
+  },
   employees: {
     icon: UsersRound,
     description: "Find an existing employee and set their specialization and seniority.",
@@ -21,6 +47,10 @@ const details: Record<OverviewSection, { icon: LucideIcon; description: string }
   departments: { icon: Building2, description: "Keep the list of departments used in HCI." },
   content: { icon: BookOpenText, description: "Review instrument versions and their sources." },
   access: { icon: KeyRound, description: "See and manage who has HCI access." },
+  workflows: {
+    icon: BookOpenText,
+    description: "Configure reviewed assessments and allocate them to employees.",
+  },
 };
 
 export interface HciOverviewProps {
@@ -35,10 +65,14 @@ export function HciOverview({ sections }: HciOverviewProps) {
     <>
       <HciPageHeader
         title="Overview"
-        lead="Set up the people, departments and content that assessments will rely on."
+        lead="People first. Progress next. Choose the next useful step for your team."
       />
       <HciNote>
-        <p>Employee assessment delivery is not yet enabled. Nothing here is sent to employees.</p>
+        <p>
+          Start with a confirmed employee profile, review the source content, then allocate an
+          activated campaign. Confidential responses are linked to the employee, with continuing
+          workplace screenshots disclosed before participation.
+        </p>
       </HciNote>
       {visible.length === 0 ? (
         <p className="hci-text">

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ContentLibrary } from "./ContentLibrary";
 import { AccessBoundary, Field, Notice, Panel } from "./HostParts";
-import { HciAsyncView, HciContentStatus, HciEmpty, HciPager } from "./parts";
+import { HciAsyncView, HciContentStatus, HciEmpty, HciHeading, HciPager } from "./parts";
 import { asLoad, paging, useHciActions, useInstruments, useVersions } from "../queries/data";
 import { useOperation, useUnsavedChanges } from "../queries/forms";
 import { useHciSession } from "../queries/HciSession";
@@ -226,9 +226,9 @@ function InstrumentBody({ id }: { id: string }) {
         {(result) => (
           <>
             <header className="hci-identity">
-              <h1 className="hci-title">
+              <HciHeading>
                 <bdi>{result.meta.instrument.title}</bdi>
-              </h1>
+              </HciHeading>
               <p>
                 <bdi>{result.meta.instrument.code}</bdi> · {result.meta.instrument.module} ·{" "}
                 {result.meta.instrument.classification} ·{" "}

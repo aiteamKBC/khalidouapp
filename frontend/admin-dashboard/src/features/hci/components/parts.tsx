@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   Archive,
   CircleSlash,
@@ -54,6 +54,7 @@ const contentStates: Record<HciContentState, { label: string; tone: HciTone; ico
     no_versions: { label: "No versions yet", tone: "neutral", icon: CircleSlash },
     draft: { label: "Draft", tone: "neutral" },
     in_review: { label: "In review", tone: "attention" },
+    approved: { label: "Approved", tone: "positive" },
     published: { label: "Published", tone: "positive" },
     retired: { label: "Retired", tone: "muted", icon: Archive },
   };
@@ -90,11 +91,24 @@ export function HciPageHeader({
   return (
     <div className="hci-page-header">
       <div className="hci-page-heading">
-        <h1 className="hci-title">{title}</h1>
+        <HciHeading>{title}</HciHeading>
         {lead ? <p className="hci-lead">{lead}</p> : null}
       </div>
       {action ? <div className="hci-page-action">{action}</div> : null}
     </div>
+  );
+}
+
+/** Focus the rendered destination, after lazy routing/data has actually mounted it. */
+export function HciHeading({ children }: { children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <h1 className="hci-title" tabIndex={-1} ref={heading}>
+      {children}
+    </h1>
   );
 }
 

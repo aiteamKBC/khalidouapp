@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { asLoad, paging, useDepartment, useDepartments } from "../queries/data";
 import { HciAsyncView, HciPager } from "./parts";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export function DepartmentPicker({
   value,
@@ -37,89 +38,93 @@ export function DepartmentPicker({
     setOpen(false);
   }
   return (
-    <div
-      className="hci-field hci-picker"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") setOpen(false);
-        if (event.key === "Enter" && event.target instanceof HTMLInputElement)
-          event.preventDefault();
-      }}
-    >
-      <span id={`${id}-label`}>Department</span>
-      <button
-        type="button"
-        className="hci-button"
-        disabled={disabled}
-        aria-labelledby={`${id}-label ${id}-value`}
-        aria-expanded={open}
-        aria-controls={`${id}-options`}
-        onClick={() => setOpen(!open)}
+    <Popover open={open} onOpenChange={setOpen}>
+      <div
+        className="hci-field hci-picker"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+          if (event.key === "Enter" && event.target instanceof HTMLInputElement)
+            event.preventDefault();
+        }}
       >
-        <bdi id={`${id}-value`}>{chosen}</bdi>
-      </button>
-      {open ? (
-        <div
-          id={`${id}-options`}
-          className="hci-picker-options"
-          role="region"
-          aria-label="Choose a department"
-        >
-          <label className="hci-field">
-            Search departments
-            <input
-              autoFocus
-              className="hci-input"
-              type="search"
-              value={search}
-              maxLength={120}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
-          <button type="button" className="hci-button" onClick={() => choose("", "")}>
-            {emptyLabel}
+        <span id={`${id}-label`}>Department</span>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="hci-button"
+            disabled={disabled}
+            aria-labelledby={`${id}-label ${id}-value`}
+            aria-expanded={open}
+            aria-controls={`${id}-options`}
+          >
+            <bdi id={`${id}-value`}>{chosen}</bdi>
           </button>
-          {allowUnassigned ? (
-            <button
-              type="button"
-              className="hci-button"
-              onClick={() => choose("unassigned", "Without a department")}
-            >
-              Without a department
+        </PopoverTrigger>
+        {open ? (
+          <PopoverContent
+            id={`${id}-options`}
+            className="hci kh-design hci-picker-overlay hci-picker-options"
+            align="start"
+            role="dialog"
+            aria-label="Choose a department"
+          >
+            <label className="hci-field">
+              Search departments
+              <input
+                autoFocus
+                className="hci-input"
+                type="search"
+                value={search}
+                maxLength={120}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+            <button type="button" className="hci-button" onClick={() => choose("", "")}>
+              {emptyLabel}
             </button>
-          ) : null}
-          <HciAsyncView result={asLoad(query)} subject="departments">
-            {(result) => (
-              <ul className="hci-picker-list">
-                {result.data.map((row) => (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className="hci-button"
-                      aria-pressed={row.id === value}
-                      onClick={() => choose(row.id, row.name)}
-                    >
-                      <bdi>{row.name}</bdi>
-                      {!row.is_active ? " (archived)" : ""}
-                    </button>
-                  </li>
-                ))}
-                {result.data.length === 0 ? <li>No matching departments.</li> : null}
-              </ul>
-            )}
-          </HciAsyncView>
-          <HciPager
-            label="Department choices"
-            disabled={query.isPending || query.isError}
-            paging={paging(query.data?.meta, page, setPage)}
-          />
-          <button type="button" className="hci-button" onClick={() => setOpen(false)}>
-            Close choices
-          </button>
-        </div>
-      ) : null}
-    </div>
+            {allowUnassigned ? (
+              <button
+                type="button"
+                className="hci-button"
+                onClick={() => choose("unassigned", "Without a department")}
+              >
+                Without a department
+              </button>
+            ) : null}
+            <HciAsyncView result={asLoad(query)} subject="departments">
+              {(result) => (
+                <ul className="hci-picker-list">
+                  {result.data.map((row) => (
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        className="hci-button"
+                        aria-pressed={row.id === value}
+                        onClick={() => choose(row.id, row.name)}
+                      >
+                        <bdi>{row.name}</bdi>
+                        {!row.is_active ? " (archived)" : ""}
+                      </button>
+                    </li>
+                  ))}
+                  {result.data.length === 0 ? <li>No matching departments.</li> : null}
+                </ul>
+              )}
+            </HciAsyncView>
+            <HciPager
+              label="Department choices"
+              disabled={query.isPending || query.isError}
+              paging={paging(query.data?.meta, page, setPage)}
+            />
+            <button type="button" className="hci-button" onClick={() => setOpen(false)}>
+              Close choices
+            </button>
+          </PopoverContent>
+        ) : null}
+      </div>
+    </Popover>
   );
 }

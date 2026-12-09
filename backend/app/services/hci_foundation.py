@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
-from app.models import AdminPermissionOverride, AdminUser
+from app.models import AdminPermissionOverride, AdminUser, Company
 from app.models.hci_foundation import HciAccessPolicy, HciDepartment
 from app.schemas.hci_foundation import AccessUpdate, DepartmentCreate, DepartmentUpdate
 from app.services.audit import record_audit_log
@@ -21,6 +21,13 @@ from app.services.hci_access import (
     require_owner,
 )
 from app.services.permissions import capabilities_for_role
+
+
+def lock_company_metadata(db: Session, company_id: UUID) -> None:
+    # PostgreSQL NO KEY UPDATE serializes HCIS metadata writers with each other,
+    # while allowing the KEY SHARE locks required by new tracking facts' FKs.
+    # No company primary key is changed by these use cases.
+    db.scalar(select(Company.id).where(Company.id == company_id).with_for_update(key_share=True))
 
 
 def paged(db: Session, statement, page: int, page_size: int):

@@ -176,6 +176,9 @@ export async function waitForUrl(url: string, timeoutMs: number, name: string) {
 export async function startBackend(secrets: Secrets) {
   log(`starting backend on ${API_URL}`);
   const environment = backendEnv(secrets);
+  // Approved synthetic browser collection; the production default remains off.
+  environment.HCI_COLLECTION_ENABLED = "true";
+  environment.HCI_CONFIDENTIAL_COLLECTION_ENABLED = "true";
   const args = ["-m", "uvicorn", "app.main:app", "--app-dir", BACKEND_DIR, "--host", "127.0.0.1", "--port", String(API_PORT)];
   let executable = PYTHON;
   if (process.platform === "win32") {
@@ -233,6 +236,22 @@ export async function startWebsite() {
     BROWSER: "none",
   };
   assertIsolated({ VITE_API_BASE_URL: env.VITE_API_BASE_URL });
+  if (process.env.E2E_WEB_MODE === "production") {
+    const output = path.join(RUNTIME_DIR, "web-output");
+    Object.assign(env, {
+      NODE_ENV: "production", NITRO_PRESET: "node-server",
+      KHALIDUO_OUTPUT_DIR: output,
+      KHALIDUO_BUILD_DIR: path.join(DASHBOARD_DIR, "node_modules", ".nitro-e2e-fixture"),
+      KHALIDUO_PREVIOUS_WEB_OUTPUT: "",
+      HOST: "127.0.0.1", NITRO_HOST: "127.0.0.1",
+      PORT: String(WEB_PORT), NITRO_PORT: String(WEB_PORT),
+    });
+    log("building isolated production web bundle");
+    execFileSync(process.execPath, [path.join(DASHBOARD_DIR, "node_modules", "vite", "bin", "vite.js"), "build"], { cwd: DASHBOARD_DIR, env, stdio: "inherit", windowsHide: true, timeout: 180_000 });
+    spawnLogged("website", process.execPath, [path.join(output, "server", "index.mjs")], { cwd: RUNTIME_DIR, env });
+    await waitForUrl(`${WEB_URL}/login`, 120_000, "website");
+    return;
+  }
   spawnLogged(
     "website",
     process.execPath,

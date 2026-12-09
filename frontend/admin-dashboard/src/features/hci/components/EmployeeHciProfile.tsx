@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowLeft, CircleCheck, TriangleAlert } from "lucide-react";
 import { EmployeeField } from "./EmployeeDirectory";
-import { HciAsyncView, HciNote, HciSelectField, HciStatus } from "./parts";
+import { HciAsyncView, HciHeading, HciNote, HciSelectField, HciStatus } from "./parts";
 import type { HciAsync, HciEmployeeRow, HciLinkSlot, HciOption, HciSaveState } from "./types";
 
 export interface HciEmployeeProfileData {
@@ -29,6 +29,12 @@ export interface EmployeeHciProfileProps {
    * a department.
    */
   departmentField?: ReactNode;
+  assignmentContent?: ReactNode;
+  eligibilityNote?: ReactNode;
+  stackField?: ReactNode;
+  dirty?: boolean;
+  onReset?: () => void;
+  specializationDisabled?: boolean;
 }
 
 function SaveStatus({ state, onSave }: { state: HciSaveState; onSave: () => void }) {
@@ -91,6 +97,12 @@ export function EmployeeHciProfile({
   saveState,
   canEdit,
   departmentField,
+  assignmentContent,
+  eligibilityNote,
+  stackField,
+  dirty = false,
+  onReset,
+  specializationDisabled = false,
 }: EmployeeHciProfileProps) {
   const saving = saveState.status === "saving";
   return (
@@ -111,9 +123,19 @@ export function EmployeeHciProfile({
           <>
             <header className="hci-identity">
               <div className="hci-row-main">
-                <h1 className="hci-title">
-                  <bdi>{employee.name}</bdi>
-                </h1>
+                <div className="hci-person">
+                  <span className="hci-avatar" aria-hidden="true">
+                    {employee.name
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((part) => part[0])
+                      .join("")}
+                  </span>
+                  <HciHeading>
+                    <bdi>{employee.name}</bdi>
+                  </HciHeading>
+                </div>
                 <HciStatus tone={employee.statusTone ?? "neutral"}>{employee.status}</HciStatus>
               </div>
               <dl className="hci-fields">
@@ -122,52 +144,114 @@ export function EmployeeHciProfile({
                 <EmployeeField label="Department" value={employee.departmentName} />
               </dl>
             </header>
-            <section className="hci-panel" aria-labelledby="hci-profile-details">
-              <h2 id="hci-profile-details" className="hci-section-title">
-                HCI details
-              </h2>
-              <p className="hci-text">Chosen by hand. Nothing is filled in automatically.</p>
-              <form
-                className="hci-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (canEdit && !saving) onSave();
-                }}
-              >
-                <div className="hci-form-fields">
-                  <HciSelectField
-                    id="hci-profile-specialization"
-                    label="Specialization"
-                    emptyLabel="Not selected"
-                    disabled={!canEdit || saving}
-                    control={{ ...specialization, onChange: onSpecializationChange }}
-                  />
-                  <HciSelectField
-                    id="hci-profile-seniority"
-                    label="Seniority"
-                    emptyLabel="Not selected"
-                    disabled={!canEdit || saving}
-                    control={{ ...seniority, onChange: onSeniorityChange }}
-                  />
-                  {departmentField ? <div className="hci-form-slot">{departmentField}</div> : null}
-                </div>
-                {canEdit ? (
-                  <button type="submit" className="hci-button hci-button-primary" disabled={saving}>
-                    {saving ? "Saving…" : "Save details"}
-                  </button>
-                ) : (
-                  <p className="hci-text">You can view these details but not change them.</p>
-                )}
-                <SaveStatus state={saveState} onSave={onSave} />
-              </form>
-            </section>
+            <div className="hci-profile-grid">
+              <section className="hci-panel" aria-labelledby="hci-profile-details">
+                <h2 id="hci-profile-details" className="hci-section-title">
+                  Assessment setup
+                </h2>
+                <p className="hci-text">
+                  Choose the department and approved development track. These details help select
+                  suitable assessments and do not change the HR job title.
+                </p>
+                {eligibilityNote}
+                <form
+                  className="hci-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (canEdit && !saving) onSave();
+                  }}
+                >
+                  <div className="hci-form-fields">
+                    {departmentField ? (
+                      <div className="hci-form-slot">{departmentField}</div>
+                    ) : null}
+                    <HciSelectField
+                      id="hci-profile-seniority"
+                      label="Seniority"
+                      emptyLabel="Not selected"
+                      disabled={!canEdit || saving}
+                      control={{ ...seniority, onChange: onSeniorityChange }}
+                    />
+                    <HciSelectField
+                      id="hci-profile-specialization"
+                      label="Specialization"
+                      emptyLabel={
+                        specializationDisabled ? "Confirm a department first" : "Not selected"
+                      }
+                      disabled={!canEdit || saving || specializationDisabled}
+                      control={{ ...specialization, onChange: onSpecializationChange }}
+                    />
+                    {stackField ? <div className="hci-form-slot">{stackField}</div> : null}
+                  </div>
+                  <div className="hci-form-footer">
+                    <p className="hci-helper" role="status">
+                      {dirty
+                        ? "You have unsaved changes."
+                        : "Department, track and level are confirmed by a reviewer."}
+                    </p>
+                    <div className="hci-row-actions">
+                      {canEdit && onReset && (
+                        <button
+                          type="button"
+                          className="hci-button"
+                          disabled={!dirty || saving}
+                          onClick={onReset}
+                        >
+                          Reset changes
+                        </button>
+                      )}
+                      {canEdit ? (
+                        <button
+                          type="submit"
+                          className="hci-button hci-button-primary"
+                          disabled={saving}
+                        >
+                          {saving ? "Saving…" : "Save details"}
+                        </button>
+                      ) : (
+                        <p className="hci-text">You can view these details but not change them.</p>
+                      )}
+                    </div>
+                  </div>
+                  {!(dirty && saveState.status === "saved") && (
+                    <SaveStatus state={saveState} onSave={onSave} />
+                  )}
+                </form>
+              </section>
+              <aside className="hci-panel hci-profile-guidance">
+                <h2 className="hci-section-title">A useful starting point</h2>
+                <p className="hci-text">
+                  The right work context helps you choose relevant development activities.
+                </p>
+                <ul className="hci-guidance-list">
+                  <li>
+                    <CircleCheck size={20} aria-hidden="true" />
+                    Keep the existing employee identity.
+                  </li>
+                  <li>
+                    <CircleCheck size={20} aria-hidden="true" />
+                    Confirm the department.
+                  </li>
+                  <li>
+                    <CircleCheck size={20} aria-hidden="true" />
+                    Choose an approved assessment track.
+                  </li>
+                </ul>
+                <p className="hci-helper">
+                  The HR job title stays connected. No specialization, seniority or score is
+                  inferred from it.
+                </p>
+              </aside>
+            </div>
             <section aria-labelledby="hci-profile-assignments">
               <h2 id="hci-profile-assignments" className="hci-section-title">
                 Assignments
               </h2>
-              <HciNote>
-                <p>Assignments will appear here in a later increment.</p>
-              </HciNote>
+              {assignmentContent ?? (
+                <HciNote>
+                  <p>No assessment history is available in this view.</p>
+                </HciNote>
+              )}
             </section>
           </>
         )}

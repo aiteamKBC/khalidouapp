@@ -10,10 +10,21 @@ import { HciAsyncView } from "./parts";
 import type { HciLinkSlot, HciNavLinkSlot, HciSectionId } from "./types";
 import "./hci.css";
 import "./host.css";
+import "./hci-design.css";
 
 const sections: {
   id: HciSectionId;
-  to: "/hci" | "/hci/employees" | "/hci/departments" | "/hci/content" | "/hci/access";
+  to:
+    | "/hci"
+    | "/hci/employees"
+    | "/hci/departments"
+    | "/hci/content"
+    | "/hci/access"
+    | "/hci/workflows"
+    | "/hci/modules"
+    | "/hci/calendar"
+    | "/hci/reports"
+    | "/hci/settings";
   capability?: HciCapability;
 }[] = [
   { id: "overview", to: "/hci" },
@@ -21,6 +32,11 @@ const sections: {
   { id: "departments", to: "/hci/departments", capability: "hci.departments.view" },
   { id: "content", to: "/hci/content", capability: "hci.content.view" },
   { id: "access", to: "/hci/access", capability: "hci.access.manage" },
+  { id: "workflows", to: "/hci/workflows", capability: "hci.campaigns.view" },
+  { id: "modules", to: "/hci/modules", capability: "hci.content.view" },
+  { id: "calendar", to: "/hci/calendar", capability: "hci.campaigns.view" },
+  { id: "reports", to: "/hci/reports", capability: "hci.analytics.view" },
+  { id: "settings", to: "/hci/settings", capability: "hci.settings.view" },
 ];
 function HciLayoutBody() {
   const { context, scope } = useHciSession();
@@ -45,6 +61,7 @@ function HciLayoutBody() {
   return (
     <HciFrame
       current={current}
+      navigationKey={path}
       sections={links}
       backLink={(props) => <Link to="/workspace" {...props} />}
       banner={

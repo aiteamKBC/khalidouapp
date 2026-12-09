@@ -36,7 +36,7 @@ def main():
     initial_source = fingerprint()
     result = {"profile": args.profile, "suite": args.suite, "seed": args.seed, "status": "running", "steps": [], "source_fingerprint": initial_source}
     env = dict(os.environ, KHALIDUO_TEST_PROFILE=args.profile, FC_SEED=str(args.seed), PYTHONUTF8="1",
-               KHALIDUO_TEST_PYTHON=sys.executable)
+               KHALIDUO_TEST_PYTHON=sys.executable, E2E_WEB_MODE="production")
     node = shutil.which("node")
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
     npx = shutil.which("npx.cmd" if WINDOWS else "npx")
@@ -110,7 +110,7 @@ def main():
                      {"E2E_REUSE_STACK": "1"}, timeout=3600)
                 shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "playwright.xml")
                 if args.profile == "quick":
-                    step("hci-browser", [npx, "playwright", "test", "--project=web", "web/hci.spec.ts", "web/workspaces.spec.ts"], ROOT / "e2e",
+                    step("hci-browser", [npx, "playwright", "test", "--project=web", "web/hci.spec.ts", "web/workspaces.spec.ts", "web/hci-delivery.spec.ts", "web/hci-governance.spec.ts"], ROOT / "e2e",
                          {"E2E_REUSE_STACK": "1"}, timeout=900)
                     shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "hci-browser.xml")
                 else:

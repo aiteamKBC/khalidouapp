@@ -1,0 +1,221 @@
+@import "../../admin-workspaces/design-tokens.css";
+
+.hci-participant {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--hci-text);
+  max-width: 64rem;
+  margin: 1rem auto;
+}
+.hci-participant h2 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin: 1rem 0;
+}
+.hci-participant h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.hci-participant p {
+  margin: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+.hci-participant button {
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.6rem 1rem;
+  min-height: 2.75rem;
+  background: var(--hci-surface);
+  color: inherit;
+  font: inherit;
+}
+.hci-participant button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.employee-workspace .hci-participant :focus-visible {
+  outline: 3px solid var(--hci-focus);
+  outline-offset: 3px;
+}
+.hci-participant label {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+.hci-participant select,
+.hci-participant textarea {
+  padding: 0.6rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background: var(--hci-surface);
+  color: inherit;
+  font: inherit;
+  max-width: 100%;
+}
+.hci-participant textarea {
+  width: 100%;
+  min-height: 10rem;
+  min-width: 0;
+  flex: 1 1 100%;
+}
+.assessment-card {
+  padding: 1.25rem;
+  border: 1px solid var(--hci-border-quiet);
+  border-radius: 0.75rem;
+  background: var(--hci-surface);
+  margin: 1rem 0;
+  min-width: 0;
+}
+.assessment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.assessment-instructions {
+  white-space: pre-wrap;
+}
+
+.employee-workspace.dark .hci-participant {
+  --hci-text: var(--k-ink);
+  --hci-surface: var(--k-card);
+  --hci-text-muted: var(--k-ink);
+  --hci-border-quiet: var(--k-line);
+  --hci-accent: var(--k-plum-2);
+  --hci-on-accent: var(--k-card);
+  --hci-accent-soft: var(--k-card);
+  --hci-focus: var(--k-plum-2);
+}
+.hci-participant .assessment-card {
+  padding: 1.5rem;
+  box-shadow: var(--kds-shadow-card);
+}
+.hci-participant .hci-panel {
+  margin: 1rem 0;
+  padding: 1.5rem;
+  border: 1px solid var(--hci-border-quiet);
+  border-radius: 0.75rem;
+  background: var(--hci-surface);
+}
+.assessment-card-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.assessment-card-heading h3 {
+  flex: 1;
+  min-width: min(100%, 12rem);
+}
+.assessment-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.5rem;
+  background: var(--hci-accent-soft);
+  color: var(--hci-accent);
+}
+.hci-participant .assessment-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--hci-border-quiet);
+  border-radius: 999px;
+  background: var(--hci-accent-soft);
+  font-size: 0.875rem;
+  text-transform: capitalize;
+}
+.assessment-metadata {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1rem 0 1.5rem;
+}
+.assessment-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: 1.25rem;
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--hci-border-quiet);
+}
+.assessment-card-footer > span {
+  font-size: 0.875rem;
+  color: var(--hci-text-muted);
+}
+.hci-participant button {
+  border-color: var(--hci-border);
+  font-weight: 600;
+  transition: background-color var(--kds-motion-fast);
+}
+.hci-participant button:hover:enabled {
+  background: var(--hci-accent-soft);
+}
+.hci-participant button.assessment-primary {
+  background: var(--hci-accent);
+  color: var(--hci-on-accent);
+  border-color: var(--hci-accent);
+}
+.hci-participant button.assessment-primary:hover:enabled {
+  filter: brightness(0.95);
+}
+.hci-participant label:has(input[type="checkbox"]),
+.hci-participant label:has(input[type="radio"]) {
+  min-height: 3rem;
+  padding: 0.75rem;
+  border: 1px solid var(--hci-border-quiet);
+  border-radius: 0.5rem;
+  align-items: flex-start;
+}
+.hci-participant label > input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+  accent-color: var(--hci-accent);
+}
+.hci-participant label:has(input:checked) {
+  border-color: var(--hci-accent);
+  background: var(--hci-accent-soft);
+}
+.hci-participant p[lang="ar"] {
+  font-family: Tajawal, Tahoma, Arial, sans-serif;
+  line-height: 1.8;
+}
+.hci-participant :is(h2, h3) {
+  font-family: inherit;
+}
+.assessment-progress {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--hci-accent);
+  margin-bottom: 1rem;
+}
+.hci-participant :is(audio, input[type="file"], progress) {
+  max-width: 100%;
+}
+.hci-participant [aria-label="Review answers before submission"] li {
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 47.99rem) {
+  .hci-participant .assessment-card {
+    padding: 1.25rem;
+  }
+  .assessment-card-footer > button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hci-participant button {
+    transition: none;
+  }
+}

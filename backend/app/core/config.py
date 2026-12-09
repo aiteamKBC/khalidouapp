@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     hci_content_storage_path: Path = Field(
         default=Path("./storage/hci-content"), alias="HCI_CONTENT_STORAGE_PATH"
     )
+    hci_collection_enabled: bool = Field(default=False, alias="HCI_COLLECTION_ENABLED")
+    hci_confidential_collection_enabled: bool = Field(
+        default=False, alias="HCI_CONFIDENTIAL_COLLECTION_ENABLED"
+    )
     cors_origins: list[str] = Field(
         default=[
             "http://localhost:5173",
@@ -171,10 +175,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def reject_insecure_production_secrets(self) -> "Settings":
         if self.app_env.lower() == "production":
-            if (
-                self.jwt_secret_key == INSECURE_DEFAULT_SECRET
-                or len(self.jwt_secret_key) < 32
-            ):
+            if self.jwt_secret_key == INSECURE_DEFAULT_SECRET or len(self.jwt_secret_key) < 32:
                 raise ValueError(
                     "JWT_SECRET_KEY must be a secret of at least 32 characters in production."
                 )
@@ -192,9 +193,7 @@ class Settings(BaseSettings):
             if not self.database_url:
                 raise ValueError("DATABASE_URL must be configured in production.")
             if not self.cors_origins or "*" in self.cors_origins:
-                raise ValueError(
-                    "CORS_ORIGINS must contain explicit HTTPS origins in production."
-                )
+                raise ValueError("CORS_ORIGINS must contain explicit HTTPS origins in production.")
             for origin in self.cors_origins:
                 parsed_origin = urlsplit(origin)
                 if (

@@ -17,7 +17,12 @@ from app.models.employee_work_profile import EmployeeWorkProfile
 from app.models.employee_invitation import EmployeeInvitation
 from app.models.hci_foundation import HciAccessPolicy, HciDepartment
 from app.models.hci_profile import HciEmployeeProfile
-from app.models.hci_content import HciAssessorMaterial, HciContentAsset, HciContentVersion, HciInstrument
+from app.models.hci_content import (
+    HciAssessorMaterial,
+    HciContentAsset,
+    HciContentVersion,
+    HciInstrument,
+)
 from app.models.leave_balance import LeaveBalance
 from app.models.leave_request import LeaveRequest
 from app.models.meeting_record import MeetingRecord
@@ -112,3 +117,18 @@ __all__ = [
     "WorkSession",
     "WorkScheduleOverride",
 ]
+from app.models.hci_delivery import (
+    HciAssignment,
+    HciCampaign,
+    HciDepartmentPolicy,
+    HciScoringDefinition,
+    HciNotification,
+    HciDevelopmentAction,
+)
+from app.models.hci_governance import (
+    HciCatalogVersion,
+    HciValidationEvidence,
+    HciReportRelease,
+    HciAssessmentPlan,
+)
+from app.models.hci_response_asset import HciResponseAsset

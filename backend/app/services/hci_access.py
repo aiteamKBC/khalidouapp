@@ -23,6 +23,15 @@ GRANTABLE = frozenset(
         "hci.content.publish",
         "hci.assessor.view",
         "hci.assessor.manage",
+        "hci.campaigns.view",
+        "hci.campaigns.manage",
+        "hci.results.view",
+        "hci.results.restricted",
+        "hci.actions.manage",
+        "hci.settings.view",
+        "hci.settings.manage",
+        "hci.analytics.view",
+        "hci.wellbeing.view",
     }
 )
 CATALOG = [
@@ -37,6 +46,15 @@ CATALOG = [
         ("hci.content.publish", "Review and publish content"),
         ("hci.assessor.view", "View restricted assessor material"),
         ("hci.assessor.manage", "Edit restricted assessor material"),
+        ("hci.campaigns.view", "View assessment campaigns"),
+        ("hci.campaigns.manage", "Configure and allocate assessments"),
+        ("hci.results.view", "View permitted development results"),
+        ("hci.results.restricted", "View explicitly authorized confidential results"),
+        ("hci.actions.manage", "Manage agreed development actions"),
+        ("hci.settings.view", "View assessment settings"),
+        ("hci.settings.manage", "Version and approve assessment settings"),
+        ("hci.analytics.view", "View permitted aggregate reports"),
+        ("hci.wellbeing.view", "View explicitly authorised mental well-being results"),
     )
 ]
 DEPENDENCIES = {
@@ -46,6 +64,13 @@ DEPENDENCIES = {
     "hci.content.publish": {"hci.content.view"},
     "hci.assessor.view": {"hci.content.view"},
     "hci.assessor.manage": {"hci.assessor.view", "hci.content.manage"},
+    "hci.campaigns.manage": {"hci.campaigns.view", "hci.content.view", "hci.profiles.view"},
+    "hci.results.view": {"hci.profiles.view"},
+    "hci.results.restricted": {"hci.results.view"},
+    "hci.actions.manage": {"hci.profiles.view"},
+    "hci.settings.manage": {"hci.settings.view"},
+    "hci.analytics.view": {"hci.results.view"},
+    "hci.wellbeing.view": {"hci.results.restricted"},
 }
 
 

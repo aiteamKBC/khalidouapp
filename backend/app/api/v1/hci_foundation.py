@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query
 
 from app.api.hci_deps import Context, Database
 from app.core.responses import success_response
+from app.core.config import settings
 from app.schemas.hci_foundation import AccessUpdate, DepartmentCreate, DepartmentUpdate
 from app.services import hci_foundation as service
 from app.services.hci_access import client_scope_key
@@ -19,7 +20,7 @@ def read_context(db: Database, context: Context):
             "capabilities": sorted(context.capabilities),
             "data_scope": context.admin.data_scope,
             "company_id": str(context.admin.company_id),
-            "collection_enabled": False,
+            "collection_enabled": settings.hci_collection_enabled,
             "scope_key": client_scope_key(db, context),
         }
     )

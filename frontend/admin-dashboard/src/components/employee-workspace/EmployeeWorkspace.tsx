@@ -48,6 +48,9 @@ import {
 import type { SummaryKey, TaskStatus } from "./model";
 
 const DayDetails = lazy(() => import("./DayDetails"));
+const ParticipantAssessments = lazy(
+  () => import("@/features/hci/components/ParticipantAssessments"),
+);
 const DayRibbon = lazy(() => import("@/features/employee-workspace/components/DayRibbon"));
 const ActivityCard = lazy(() => import("./ActivityCard"));
 const EmployeeTracker = lazy(() => import("./EmployeeTracker"));
@@ -592,6 +595,11 @@ export default function EmployeeWorkspace({
             </div>
 
             <Suspense fallback={<SectionLoading />}>
+              {tab === "assessments" && (
+                <div role="tabpanel" id="panel-assessments" aria-labelledby="tab-assessments">
+                  <ParticipantAssessments key={me.data.id} token={token} />
+                </div>
+              )}
               {tab === "deductions" && (
                 <div role="tabpanel" id="panel-deductions" aria-labelledby="tab-deductions">
                   <DeductionReport token={token} />

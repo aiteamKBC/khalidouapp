@@ -15,6 +15,7 @@ const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "deductions", label: "Deductions", icon: "ri-file-list-3-line" },
   { key: "screenshots", label: "Screenshots", icon: "ri-image-line" },
   { key: "requests", label: "Requests", icon: "ri-inbox-archive-line" },
+  { key: "assessments", label: "My assessments", icon: "ri-survey-line" },
 ];
 
 export default function Tabs({ value, onChange, counts }: Props) {

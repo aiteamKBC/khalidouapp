@@ -25,14 +25,11 @@ test("default entry opens two workspaces; HCI adds no data-list or assessment re
   const hci = page.getByRole("link", { name: /Open HCI/ });
   await hci.focus();
   await expect(hci).toBeFocused();
+  const contextResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/hci/context" && response.ok());
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/hci$/);
-  await expect(
-    page.getByText(
-      "Employee assessment delivery is not yet enabled. Nothing here is sent to employees.",
-      { exact: true },
-    ),
-  ).toBeVisible();
+  expect((await (await contextResponse).json()).data.collection_enabled).toBe(true);
+  await expect(page.getByRole("link", { name: "Campaigns", exact: true }).first()).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", {
@@ -302,7 +299,7 @@ test("reduced motion keeps card content visible with a static keyboard focus sta
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("Prepare employee profiles and assessment content.", {
+    page.getByText("Connect employee profiles, reviewed assessments and development plans.", {
       exact: true,
     }),
   ).toBeVisible();
