@@ -1,0 +1,169 @@
+{
+  "url": "https://khaliduo-people-studio.lovable.app/",
+  "projectId": "987c5d2a-6387-41be-b4a1-3631d5c26e33",
+  "deploymentId": "a2015cc4-c80c-53ba-a9f3-7f0a2b0749ba",
+  "builderSource": "dd72d902cd305b72951f5245f4adac07a1534886",
+  "publishedStateObserved": true,
+  "functionalGroups": [
+    {
+      "name": "Clean startup has zero assignments; example results require explicit action"
+    },
+    {
+      "name": "Individual assignment validates dates, creates one named recipient and preserves custom instructions"
+    },
+    {
+      "name": "Department creates exactly its two eligible people; duplicates, former staff and unrelated technical recipients are excluded"
+    },
+    {
+      "name": "New shared employee starts Pilot and Active with no automatic assessment; Pilot changes do not change employment"
+    },
+    {
+      "name": "HR snapshot keeps the selected shared ID and unknown tracker state, without borrowing another employee time"
+    },
+    {
+      "name": "One in-memory photo survives navigation and is shared by HCI directory, profile and selected HR summary"
+    },
+    {
+      "name": "SVG, spoofed, truncated and oversized photos are rejected without losing the previous image"
+    },
+    {
+      "name": "Removing a photo revokes its owned object URL"
+    },
+    {
+      "name": "Reset during delayed photo decode invalidates the pending request and revokes the URL"
+    },
+    {
+      "name": "Removing a photo during delayed replacement wins over the stale decode"
+    },
+    {
+      "name": "Reset remains available after only a Pilot or photo change and clears both"
+    },
+    {
+      "name": "Optional example loading preserves the manual employee-assessment pair and its instructions: one manual plus 31 examples"
+    }
+  ],
+  "javascriptErrors": [],
+  "rawVerifier": {
+    "exitCode": 1,
+    "failure": "Error: Page errors or mutating network requests observed",
+    "reason": "Absolute zero-write assertion encountered hosting-platform usage analytics",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      },
+      {
+        "method": "POST",
+        "url": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents"
+      }
+    ]
+  },
+  "separateTelemetryAudit": {
+    "status": "PASSED inspected synthetic markers and public-logo fixture",
+    "requestsInspected": 9,
+    "endpoint": "https://khaliduo-people-studio.lovable.app/__l5e/trackevents",
+    "contentTypes": [
+      "application/json"
+    ],
+    "maximumBodyBytes": 3335,
+    "syntheticMarkerPresent": false,
+    "imageDataUrlOrBlobPresent": false,
+    "requestBodiesSaved": false
+  },
+  "originalVps": {
+    "status": "NOT_DEPLOYED",
+    "reason": "Global pre-existing OpenLiteSpeed configuration failures",
+    "vhostRestoredByteForByte": true,
+    "previewContextPresent": false,
+    "previewSymlinkPresent": false,
+    "applicationCommit": "0aab401ba1b1358cb738a89e5f07c23f0d7e9b8a",
+    "dashboardStatus": 200,
+    "database": "reachable",
+    "schema": "ready"
+  },
+  "limit": "Published fictional prototype; this is not the connected production HR/HCI app. All raw failure limits remain explicit."
+}

@@ -1,6 +1,6 @@
 # Admin workflow and shared employee profile review
 
-Verdict: **READY_FOR_REQUESTED_RELEASE — static preview only**. The owner requested a hosted review link. The built static preview passed the checks below; the real HR/HCI app, database and desktop are outside this publication. Human design acceptance and product integration remain outstanding.
+Verdict: **READY_FOR_REVIEW — published Lovable prototype**. The public admin/photo workflow was exercised. The requested VPS path failed its global configuration gate and was rolled back, so it is not ready/published there. See [PUBLICATION.md](PUBLICATION.md) for both targets. Human design acceptance and product integration remain outstanding.
 
 ## Source and target
 

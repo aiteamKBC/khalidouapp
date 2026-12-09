@@ -1,6 +1,6 @@
 # Modern Human Capital interaction design
 
-Status: **Ready for owner UI review — admin workflow and shared profile.** Scoped verification passed 26 grouped browser checks, 37 layout cases and an actual assignment at 320px with 200% text. Not integrated or deployed to the product.
+Status: **Published on Lovable for owner UI review.** The client build passed 26 grouped browser checks and 37 layout cases; 12 functional admin/photo groups were also exercised on the public site. This is a fictional prototype, not the integrated HR/HCI product. See [PUBLICATION.md](PUBLICATION.md) for the actual hosting result and the rolled-back VPS attempt.
 
 The owner requested three primary areas: assessment administration, employees with individual assessment dashboards, and an overall dashboard. The previous HCI navigation exposed implementation concepts and repeated destinations as cards; that is the usability problem this proposal addresses.
 
@@ -31,7 +31,8 @@ The current builder source is pinned in [SOURCE.json](SOURCE.json). See [REVIEW.
 
 ## Open the design
 
-- [Lovable editor and preview](https://lovable.dev/projects/987c5d2a-6387-41be-b4a1-3631d5c26e33) — use the existing authorized Lovable account. The project is unpublished.
+- [Public review site](https://khaliduo-people-studio.lovable.app/) — published preview with fictional data. Changes and chosen photos remain temporary. Lovable sends platform usage analytics; this is separate from application persistence.
+- [Lovable editor and preview](https://lovable.dev/projects/987c5d2a-6387-41be-b4a1-3631d5c26e33) — use the existing authorized Lovable account to edit the project.
 - Local running preview: http://127.0.0.1:5192 . To start it again on Windows, run `./design/hci-modern-ui/preview.ps1` from this checkout. It reuses the existing admin-dashboard dependencies and starts no backend or database.
 - `prototype/` preserves the selected builder source and a small client-rendering harness. The builder's original TanStack Start source remains under `prototype/src`; the local harness omits its server-owned HTML shell.
 
