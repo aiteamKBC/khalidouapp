@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, undefer
 
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
-from app.domain.hci.analytics import MIN_COHORT, aggregate, differencing_safe, valid_entry
+from app.domain.hci.analytics import MIN_COHORT, aggregate_groups, differencing_safe, valid_entry
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.models.hci_foundation import HciDepartment
 from app.models.hci_governance import HciReportRelease
@@ -152,7 +152,7 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
     # respondents for a particular dimension. Protect the actual released slice,
     # not merely assignment membership; deduplicate equal sets to bound work.
     slices = set()
-    statistics = {group: aggregate(values) for group, values in groups.items()}
+    statistics, organization = aggregate_groups(groups)
     for group, members in cohorts.items():
         if len(members) < MIN_COHORT:
             continue
@@ -166,6 +166,17 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
                         if valid_entry(result.get("dimensions", {}).get(name, {}))
                     )
                 )
+    if organization is not None:
+        members = [member for group in member_results.values() for member in group]
+        slices.add(frozenset(identity for identity, _ in members))
+        for name in organization["dimensions"]:
+            slices.add(
+                frozenset(
+                    identity
+                    for identity, result in members
+                    if valid_entry(result.get("dimensions", {}).get(name, {}))
+                )
+            )
     if len(slices) > 256:
         raise ApiError(
             "HCI_REPORT_SLICE_LIMIT",
@@ -238,8 +249,14 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
                 ),
             }
         )
-    # Deliberately omit company totals: subtraction must not reconstruct a
-    # suppressed department. Release values never change with later filtering.
+    if organization is not None:
+        payload["organization"] = {
+            "department": "Organization — assessed cohorts",
+            "department_id": "organization",
+            "suppressed": False,
+            **organization,
+        }
+    # Unsafe totals are omitted, not displayed as zero. All values remain frozen.
     identity = uuid4()
     release = HciReportRelease(
         id=identity,

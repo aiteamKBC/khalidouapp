@@ -43,6 +43,99 @@ def test_complementary_differencing_and_disjoint_cohorts():
     assert differencing_safe([set(map(str, range(7)))], [group])
 
 
+@pytest.mark.parametrize(
+    "sizes,valid_counts,expected_mean",
+    [
+        ([7, 14], [7, 14], 7),
+        ([7, 14], [7, 7], 5.5),
+        ([7, 6], [7, 6], None),
+        ([7, 14], [7, 8], None),
+        ([6, 6], [6, 6], None),
+    ],
+)
+def test_organization_release_is_weighted_and_only_uses_fully_released_cells(
+    hci_api, sizes, valid_counts, expected_mean
+):
+    from app.core.hci_private import unseal
+    from app.models.hci_governance import HciReportRelease
+
+    h = hci_api
+    campaign, assignment, _me = assigned(h)
+    campaign_id = UUID(campaign["id"])
+    departments = [
+        data(h.request("POST", "/departments", json={"name": f"Report group {i}"}), 201)["id"]
+        for i in range(2)
+    ]
+    with h.factory() as db:
+        db.get(HciCampaign, campaign_id).status = "closed"
+        original = db.get(HciAssignment, UUID(assignment["id"]))
+        for group, size in enumerate(sizes):
+            for index in range(size):
+                if group == index == 0:
+                    row = original
+                else:
+                    employee = Employee(
+                        company_id=h.company_id,
+                        name="Synthetic organizational report",
+                        email=f"org-{uuid4()}@example.invalid",
+                        employee_code=str(uuid4()),
+                        status="active",
+                    )
+                    db.add(employee)
+                    db.flush()
+                    row = HciAssignment(
+                        id=uuid4(),
+                        company_id=h.company_id,
+                        campaign_id=campaign_id,
+                        employee_id=employee.id,
+                        form_sha256="0" * 64,
+                        question_sha256="0" * 64,
+                        encrypted_form="unused",
+                    )
+                    db.add(row)
+                row.department_snapshot_id = UUID(departments[group])
+                row.status = "submitted"
+                row.encrypted_result = seal(
+                    {
+                        "dimensions": {
+                            "Orientation": {
+                                "state": "complete"
+                                if index < valid_counts[group]
+                                else "insufficient_answers",
+                                "score": (1 if group == 0 else 10)
+                                if index < valid_counts[group]
+                                else None,
+                            }
+                        }
+                    },
+                    h.company_id,
+                    row.id,
+                    "result",
+                )
+        db.commit()
+    report = data(h.request("POST", f"/campaigns/{campaign_id}/report"), 201)
+    assert len(report["groups"]) == 2
+    if expected_mean is None:
+        assert report.get("organization") is None
+    else:
+        summary = report["organization"]
+        score = summary["dimensions"]["Orientation"]
+        # 7 people at1 plus14 at10 yield7, not the unweighted department mean5.5.
+        assert score["mean"] == expected_mean
+        assert score["valid_n"] == sum(valid_counts)
+        assert summary["cohort_n"] == sum(sizes)
+        with h.factory() as db:
+            report_id = UUID(report["id"])
+            sealed = db.scalar(
+                select(HciReportRelease.encrypted_cohorts).where(HciReportRelease.id == report_id)
+            )
+            retained = unseal(sealed, h.company_id, report_id, "report_cohorts")["groups"]
+            assert any(len(group) == sum(sizes) for group in retained)
+    assert "employee_id" not in str(report) and "encrypted_cohorts" not in report
+    assert data(h.request("POST", f"/campaigns/{campaign_id}/report"), 201) == report
+    assert h.request("GET", f"/reports/{report['id']}", actor="foreign").status_code == 404
+
+
 @pytest.fixture(autouse=True)
 def collection(monkeypatch):
     from app.core.config import settings
@@ -102,6 +195,7 @@ def test_release_is_fixed_closed_bounded_private_and_company_scoped(hci_api):
     report = data(h.request("POST", f"/campaigns/{campaign_id}/report"), 201)
     assert report["groups"][0]["dimensions"]["Orientation"]["mean"] == 4.5
     assert "company_total" not in report
+    assert report.get("organization") is None
     assert "encrypted_cohorts" not in report
     assert "employee_id" not in str(report)
     assert h.request("GET", f"/reports/{report['id']}", actor="foreign").status_code == 404

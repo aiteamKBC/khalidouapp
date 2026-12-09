@@ -5,7 +5,7 @@ import { asLoad, paging } from "../queries/data";
 import { useHciSession } from "../queries/HciSession";
 import { useOperation } from "../queries/forms";
 import { hasHci } from "../model/contracts";
-import type { ReportRelease } from "../model/governance";
+import type { ReportRelease, ReportCohort } from "../model/governance";
 import { assessmentDate } from "../model/presentation";
 import { AccessBoundary, Field, Notice, Panel } from "./HostParts";
 import { HciAsyncView, HciHeading, HciPager } from "./parts";
@@ -162,52 +162,62 @@ function ReportView({ report }: { report: ReportRelease }) {
       </p>
       <p>{report.interpretation}</p>
       <p className="hci-helper">{report.comparison_rule}</p>
+      <p className="hci-helper">
+        Organization summaries cover the assessed cohorts only and appear when every department and
+        dimension can be safely released. Missing totals are not zero.
+      </p>
+      {report.organization && <ReportCohortView group={report.organization} />}
       {!report.groups.length && <p>No assigned cohort was available for this release.</p>}
       {report.groups.map((group) => (
-        <section key={group.department_id} className="hci-panel">
-          <h3>{group.department}</h3>
-          {group.suppressed ? (
-            <p>{group.reason}</p>
-          ) : (
-            <>
-              <p>{group.cohort_n} assigned cohort members</p>
-              <div className="hci-table-scroll">
-                <table className="hci-table">
-                  <caption>Separate source dimensions</caption>
-                  <thead>
-                    <tr>
-                      <th>Dimension</th>
-                      <th>Valid results</th>
-                      <th>Mean</th>
-                      <th>Median</th>
-                      <th>Standard deviation</th>
-                      <th>Missing or unscored</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(group.dimensions ?? {}).map(([name, value]) => (
-                      <tr key={name}>
-                        <th scope="row">{name}</th>
-                        {value.suppressed ? (
-                          <td colSpan={5}>{value.reason}</td>
-                        ) : (
-                          <>
-                            <td>{value.valid_n}</td>
-                            <td>{value.mean}</td>
-                            <td>{value.median}</td>
-                            <td>{value.standard_deviation}</td>
-                            <td>{value.missing_or_unscored_n}</td>
-                          </>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </section>
+        <ReportCohortView key={group.department_id} group={group} />
       ))}
     </Panel>
+  );
+}
+function ReportCohortView({ group }: { group: ReportCohort }) {
+  return (
+    <section className="hci-panel" aria-label={group.department}>
+      <h3>{group.department}</h3>
+      {group.suppressed ? (
+        <p>{group.reason}</p>
+      ) : (
+        <>
+          <p>{group.cohort_n} assigned cohort members</p>
+          <div className="hci-table-scroll">
+            <table className="hci-table">
+              <caption>Separate source dimensions</caption>
+              <thead>
+                <tr>
+                  <th>Dimension</th>
+                  <th>Valid results</th>
+                  <th>Mean</th>
+                  <th>Median</th>
+                  <th>Standard deviation</th>
+                  <th>Missing or unscored</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(group.dimensions ?? {}).map(([name, value]) => (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    {value.suppressed ? (
+                      <td colSpan={5}>{value.reason}</td>
+                    ) : (
+                      <>
+                        <td>{value.valid_n}</td>
+                        <td>{value.mean}</td>
+                        <td>{value.median}</td>
+                        <td>{value.standard_deviation}</td>
+                        <td>{value.missing_or_unscored_n}</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

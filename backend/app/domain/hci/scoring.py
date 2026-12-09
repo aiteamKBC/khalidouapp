@@ -74,7 +74,9 @@ def score_dimensions(items: list[dict], answers: dict, rules: dict) -> dict:
         required = len(ids) if method == "objective" else ceil(0.75 * len(ids))
         if method == "objective":
             # On a deliberately submitted, valid objective form, blank is wrong.
-            score = rounded(sum(values) / len(ids))
+            # Preserve 10 * correct / assigned in the stored result. The source's
+            # one-decimal rating-report convention does not change exam accuracy.
+            score = sum(values) / len(ids)
             state = "complete"
         elif method == "human":
             score, state = (

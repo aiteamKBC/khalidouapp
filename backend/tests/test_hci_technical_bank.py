@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from collections import Counter
 from uuid import UUID
+import pytest
 from app.models.hci_delivery import HciAssignment
 
 from test_hci_foundation import data, hci_api  # noqa: F401
@@ -110,8 +111,9 @@ def test_incomplete_technical_bank_cannot_be_approved_or_published(hci_api):
     assert data(h.request("GET", f"/content/versions/{version['id']}"))["status"] == "in_review"
 
 
+@pytest.mark.parametrize("correct_count", [60, 31])
 def test_expanded_form_preserves_quotas_adjustment_keys_and_alternate_retest(
-    hci_api, approved_synthetic_collection
+    hci_api, approved_synthetic_collection, correct_count
 ):
     h = hci_api
     items = bank_items()
@@ -223,13 +225,20 @@ def test_expanded_form_preserves_quotas_adjustment_keys_and_alternate_retest(
             f"/{first['id']}/submit",
             json={
                 "expected_revision": started["revision"],
-                "answers": {identity: "A" for identity in chosen},
+                "answers": {
+                    identity: "A" if index < correct_count else "B"
+                    for index, identity in enumerate(sorted(chosen))
+                },
             },
         )
     )
     result = data(me("GET", f"/{first['id']}"))["result"]
-    assert result["dimensions"]["Technical knowledge"]["score"] == 10
-    assert result["dimensions"]["Topic: Fixture topic"]["score"] == 10
+    assert result["dimensions"]["Technical knowledge"]["score"] == pytest.approx(
+        correct_count / 6, abs=1e-14
+    )
+    assert result["dimensions"]["Topic: Fixture topic"]["score"] == pytest.approx(
+        correct_count / 6, abs=1e-14
+    )
     repeat, unused = campaign(
         h,
         version,

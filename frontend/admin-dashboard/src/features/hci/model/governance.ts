@@ -94,6 +94,14 @@ export interface DescriptiveResult {
   standard_deviation?: number;
   missing_or_unscored_n?: number;
 }
+export interface ReportCohort {
+  department: string;
+  department_id: string;
+  suppressed: boolean;
+  reason?: string;
+  cohort_n?: number;
+  dimensions?: Record<string, DescriptiveResult>;
+}
 export interface ReportRelease extends ReportSummary {
   title: string;
   opens_at: string;
@@ -102,14 +110,8 @@ export interface ReportRelease extends ReportSummary {
   minimum_cohort: number;
   interpretation: string;
   comparison_rule: string;
-  groups: {
-    department: string;
-    department_id: string;
-    suppressed: boolean;
-    reason?: string;
-    cohort_n?: number;
-    dimensions?: Record<string, DescriptiveResult>;
-  }[];
+  groups: ReportCohort[];
+  organization?: ReportCohort;
 }
 export interface Coverage {
   feasible: boolean;

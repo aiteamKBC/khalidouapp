@@ -1,4 +1,8 @@
-# Remaining HCIS work — execution ledger
+# Historical remaining-work execution ledger
+
+This earlier checkpoint is retained as history. The [current kit status](kit-status.md)
+and [complete master requirements map](requirements-map.md) supersede its pending
+software/verification descriptions. Live scientific/pilot prerequisites remain real.
 
 Status: **IN PROGRESS; the whole seven-phase programme is not complete.**
 Branch: `feat/hci-assessment-workflows`, base `e12105bc99e7db75e4de2860e2a7081f766c8f18`.

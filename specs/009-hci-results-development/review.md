@@ -1,3 +1,8 @@
+> Historical checkpoint: this report describes its earlier source freeze.
+> Current implementation coverage and executed follow-up evidence are in
+> [kit status](../000-hci-intake/kit-status.md). Earlier failures and unrun
+> observations below are preserved, not retrospectively relabelled.
+
 # Kit Review: Results and development
 
 Verdict: **INCOMPLETE** at this source freeze; final exact-source execution is recorded separately.

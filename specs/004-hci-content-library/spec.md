@@ -1,6 +1,8 @@
 # Kit 004: Source-controlled assessment content library
 
-Date: 2026-12-08, Africa/Cairo. Status: IMPLEMENTATION AUTHORIZED / IN PROGRESS.
+Date: 2026-12-08, Africa/Cairo. Historical increment: implemented, released and verified.
+Current integrated coverage and execution: [kit status](../000-hci-intake/kit-status.md).
+The scope below describes this increment, which later kits extend.
 Batch branch: `feat/hci-foundation-profiles-bank`, based on main `a8d2988949825b4b0580a7ac24c2f9d5435afcb0`.
 
 The owner explicitly requested completing the next three kits together, with full verification. Kit numbers split roadmap phases: 002/003 implement the foundation/profile phase; 004 implements the content/version part of the next phase. This does not mean all five scientific modules or employee delivery are implemented.

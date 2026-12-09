@@ -14,6 +14,7 @@ import { useOperation } from "../queries/forms";
 import { hasHci } from "../model/contracts";
 import type { DimensionResult, DevelopmentAction } from "../model/delivery";
 import { AssessorFile } from "./ResponseMedia";
+import { assessmentScore } from "../model/presentation";
 
 export function DimensionResults({ result }: { result: DimensionResult }) {
   return (
@@ -28,7 +29,7 @@ export function DimensionResults({ result }: { result: DimensionResult }) {
           <p>
             {dimension.score === null
               ? "No score available"
-              : `${dimension.score} / ${dimension.scale_max ?? 10}`}{" "}
+              : `${assessmentScore(dimension.score)} / ${dimension.scale_max ?? 10}`}{" "}
             · {dimension.state.replaceAll("_", " ")}
           </p>
           <p>

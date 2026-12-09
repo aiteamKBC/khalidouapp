@@ -44,6 +44,27 @@ def aggregate(rows: list[dict]) -> dict:
     return {"dimensions": results}
 
 
+def aggregate_groups(groups: dict[str, list[dict]]) -> tuple[dict, dict | None]:
+    statistics = {group: aggregate(rows) for group, rows in groups.items()}
+    # A total must not reconstruct a protected department/dimension by subtraction.
+    # Legacy/one-cohort reports keep their existing shape rather than duplicating it.
+    if len(groups) < 2 or any(len(rows) < MIN_COHORT for rows in groups.values()):
+        return statistics, None
+    dimensions = {name for stats in statistics.values() for name in stats["dimensions"]}
+    if not dimensions or any(
+        set(stats["dimensions"]) != dimensions
+        or any(value["suppressed"] for value in stats["dimensions"].values())
+        for stats in statistics.values()
+    ):
+        return statistics, None
+    # Pool respondent-level eligible results; never average department averages.
+    rows = [row for members in groups.values() for row in members]
+    total = aggregate(rows)
+    if any(value["suppressed"] for value in total["dimensions"].values()):
+        return statistics, None
+    return statistics, {"cohort_n": len(rows), **total}
+
+
 def differencing_safe(current: list[set[str]], previous: list[set[str]]) -> bool:
     """No overlapping released slices may isolate one to six people."""
     for left in current:

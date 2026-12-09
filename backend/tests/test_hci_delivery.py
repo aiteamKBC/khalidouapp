@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 from hashlib import sha256
+from fractions import Fraction
 import json
 
 import pytest
@@ -257,6 +258,29 @@ def test_objective_valid_zero_is_distinct_from_nonparticipation():
         score_dimensions(items, {"O1": "B", "O2": None}, rules)["dimensions"]["accuracy"]["score"]
         == 5
     )
+
+
+@pytest.mark.parametrize("correct_count", [0, 1, 31, 59, 60])
+def test_objective_sixty_item_score_preserves_the_source_ratio(correct_count):
+    items = [{"original_id": f"O{i}", "kind": "single_choice"} for i in range(60)]
+    rules = {
+        "dimensions": [
+            {
+                "name": "accuracy",
+                "item_ids": [item["original_id"] for item in items],
+                "method": "objective",
+            }
+        ],
+        "keys": {item["original_id"]: "A" for item in items},
+    }
+    answers = {
+        item["original_id"]: "A" if i < correct_count else "B" for i, item in enumerate(items)
+    }
+    dimension = score_dimensions(items, answers, rules)["dimensions"]["accuracy"]
+    # The master contract is 10 * correct / 60, not a one-decimal stored score.
+    assert dimension["score"] == pytest.approx(float(Fraction(correct_count, 6)), abs=1e-14)
+    assert dimension["valid_count"] == dimension["answered_count"] == 60
+    assert dimension["state"] == "complete"
 
 
 def test_joint_blueprint_rejects_individually_sufficient_but_infeasible_margins():

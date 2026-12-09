@@ -43,7 +43,7 @@ logs restricted. Observe a successful one-shot, next-due timestamps, notificatio
 deduplication, source-retirement pause and retention before enabling repeat work.
 No worker is installed in production merely by this implementation.
 
-The worker handles at most 100 maintenance records per batch and uses skip-locked
+The worker handles at most 100 records per maintenance operation and uses skip-locked
 claims. It drains a backlog with a bounded delay; it does not join tracker
 ingestion, send external messages or keep an HTTP request open. In-app notices
 contain availability/deadline facts, never sensitive assessment results.
@@ -70,8 +70,12 @@ Only an explicitly reviewed accommodation can expose an approved transcript.
 
 Reports freeze a closed campaign after human marking. They show separate source
 dimensions, valid counts, descriptive statistics and missingness, with cells
-below seven and complementary small missing cells suppressed. Arbitrary live
-filters and company totals are omitted; related retained cohort releases are
+below seven and complementary small missing cells suppressed. Organization
+summaries pool individual eligible results only when every constituent cohort
+and dimension is safely released; otherwise the total is omitted. Their actual
+respondent slices join the same disclosure checks and encrypted retention.
+Earlier frozen reports are not retroactively changed. Arbitrary live
+filters are omitted; related retained cohort releases are
 checked for small differences. This is a bounded disclosure control, not a claim
 of differential privacy or anonymity. Previously downloaded reports cannot be
 retracted by the application.
