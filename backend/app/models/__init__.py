@@ -132,3 +132,4 @@ from app.models.hci_governance import (
     HciAssessmentPlan,
 )
 from app.models.hci_response_asset import HciResponseAsset
+from app.models.hci_demonstration import HciDemonstration

@@ -41,8 +41,14 @@ export function DimensionResults({ result }: { result: DimensionResult }) {
     </div>
   );
 }
-export function EmployeeDevelopment({ employeeId }: { employeeId: string }) {
-  const [open, setOpen] = useState(false);
+export function EmployeeDevelopment({
+  employeeId,
+  initialOpen = false,
+}: {
+  employeeId: string;
+  initialOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initialOpen);
   return open ? (
     <DevelopmentBody employeeId={employeeId} />
   ) : (

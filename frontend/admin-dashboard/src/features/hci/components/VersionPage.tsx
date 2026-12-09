@@ -16,6 +16,7 @@ import {
 } from "../model/contracts";
 import { HciAsyncView } from "./parts";
 import { SourceScoringSetup } from "./SourceScoringSetup";
+import { AnswerKeyEditor } from "./AnswerKeyEditor";
 import { ValidationPanel, CoveragePanel } from "./ValidationPanel";
 
 export function ContentVersionPage({ versionId }: { versionId: string }) {
@@ -58,6 +59,7 @@ function VersionBody({ id }: { id: string }) {
         }}
       />
       <SourceScoringSetup version={loadedVersion.data} />
+      <AnswerKeyEditor versionId={id} />
       <ValidationPanel versionId={id} />
       {loadedVersion.data.source.bank_type === "expanded_technical" && (
         <CoveragePanel versionId={id} />

@@ -10,6 +10,7 @@ import { hasHci } from "../model/contracts";
 import type { Campaign } from "../model/delivery";
 import { EligibilitySetup } from "./EligibilitySetup";
 import { useCatalogOptions } from "../queries/governance";
+import { AssignmentAudience } from "./DepartmentAllocation";
 
 const button = "hci-button";
 function PageButtons({
@@ -133,7 +134,12 @@ function WorkflowsBody() {
         )}
       </HciAsyncView>
       {selected && (
-        <Audience key={selected.id} campaign={selected} onClose={() => setSelected(null)} />
+        <AssignmentAudience
+          key={selected.id}
+          id={selected.id}
+          onClose={() => setSelected(null)}
+          individual={<Audience campaign={selected} onClose={() => setSelected(null)} />}
+        />
       )}
     </div>
   );
