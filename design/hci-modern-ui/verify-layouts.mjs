@@ -1,6 +1,8 @@
 import {chromium,expect as baseExpect} from '../../e2e/node_modules/@playwright/test/index.mjs';
 import fs from 'node:fs/promises';
 const expect=baseExpect.configure({timeout:8000});
+const previewUrl=process.env.HCI_PREVIEW_URL||'http://127.0.0.1:5192/';
+const routeUrl=route=>previewUrl.endsWith('#/')?previewUrl.slice(0,-1)+route:new URL(route,previewUrl).href;
 const browser=await chromium.launch({headless:true});
 const page=await browser.newPage({reducedMotion:'reduce'});
 page.setDefaultTimeout(10000);
@@ -30,13 +32,15 @@ async function inspect(dialog,title,width,scale){
 try{
   for(const width of [1440,390,320])for(const scale of [1,2]){
     await page.setViewportSize({width,height:900});
-    await page.goto('http://127.0.0.1:5192/employees',{waitUntil:'domcontentloaded'});
+    await page.goto(routeUrl('/employees'),{waitUntil:'domcontentloaded'});
+    if(previewUrl.endsWith('#/')) await page.reload({waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:'Add employee',exact:true}).waitFor();
     await page.evaluate(s=>document.documentElement.style.fontSize=`${16*s}px`,scale);
     await page.getByRole('button',{name:'Add employee',exact:true}).click();
     await inspect(page.getByRole('dialog',{name:'Add employee',exact:true}),'Add employee',width,scale);
     await page.keyboard.press('Escape');
-    await page.goto('http://127.0.0.1:5192/',{waitUntil:'domcontentloaded'});
+    await page.goto(routeUrl('/'),{waitUntil:'domcontentloaded'});
+    if(previewUrl.endsWith('#/')) await page.reload({waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:'Assign assessment',exact:true}).first().waitFor();
     await page.evaluate(s=>document.documentElement.style.fontSize=`${16*s}px`,scale);
     await page.getByRole('button',{name:'Assign assessment',exact:true}).first().click();

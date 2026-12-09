@@ -2,6 +2,8 @@ import { chromium, expect as baseExpect } from '../../e2e/node_modules/@playwrig
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 const expect = baseExpect.configure({timeout:12000});
+const previewUrl=process.env.HCI_PREVIEW_URL||'http://127.0.0.1:5192/';
+const routeUrl=route=>previewUrl.endsWith('#/')?previewUrl.slice(0,-1)+route:new URL(route,previewUrl).href;
 const browser = await chromium.launch({headless:true});
 const context = await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 const page = await context.newPage();
@@ -20,7 +22,10 @@ page.on('pageerror',error=>evidence.errors.push(error.message));
 page.on('request',request=>{if(!['GET','HEAD'].includes(request.method()))evidence.mutations.push({method:request.method(),url:request.url()});});
 const add=(name,extra={})=>{evidence.checks.push({name,...extra});console.log('PASS '+name);};
 const open=async(route)=>{
-  await page.goto('http://127.0.0.1:5192'+route,{waitUntil:'domcontentloaded'});
+  await page.goto(routeUrl(route),{waitUntil:'domcontentloaded'});
+  // A different fragment navigates without a document load. These independent
+  // regression cases require the same fresh state as a full-path reload.
+  if(previewUrl.endsWith('#/')) await page.reload({waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:/^(Dark|Light) theme$/}).waitFor();
   const mobile=page.getByRole('button',{name:'Open menu',exact:true});
   if(await mobile.isVisible()) {

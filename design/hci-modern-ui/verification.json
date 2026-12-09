@@ -1,8 +1,8 @@
 {
   "source": "dd72d902cd305b72951f5245f4adac07a1534886",
-  "sourceFingerprint": "3cda7d6543c139e3ec89fc7e60983b2f8c9bade3eede0eeabe75a60992caf00d",
-  "target": "Unpublished design prototype; exported client harness at 127.0.0.1:5192",
-  "verdict": "READY_FOR_REVIEW — scoped design prototype; human design acceptance outstanding",
+  "sourceFingerprint": "71ba7f4574fe95986ac031e284494f661c68063c365fe33652de6a2989b393b5",
+  "target": "Hosted-layout static build at http://127.0.0.1:5193/hci-preview/#/ before server publication",
+  "verdict": "READY_FOR_REQUESTED_RELEASE — static preview only; human design acceptance outstanding",
   "productionIntegration": false,
   "summary": {
     "groupedBrowserChecks": 26,
@@ -11,7 +11,7 @@
   },
   "adminWorkflow": {
     "source": "dd72d902cd305b72951f5245f4adac07a1534886",
-    "sourceFingerprint": "3cda7d6543c139e3ec89fc7e60983b2f8c9bade3eede0eeabe75a60992caf00d",
+    "sourceFingerprint": "71ba7f4574fe95986ac031e284494f661c68063c365fe33652de6a2989b393b5",
     "checks": [
       {
         "name": "Clean startup has zero assignments; example results require explicit action"
@@ -56,12 +56,12 @@
     "errors": [],
     "mutations": [],
     "layouts": [],
-    "finalSourceFingerprint": "3cda7d6543c139e3ec89fc7e60983b2f8c9bade3eede0eeabe75a60992caf00d",
+    "finalSourceFingerprint": "71ba7f4574fe95986ac031e284494f661c68063c365fe33652de6a2989b393b5",
     "verdict": "PASSED scoped admin workflow preview checks"
   },
   "originalRegression": {
     "source": "dd72d902cd305b72951f5245f4adac07a1534886",
-    "sourceFingerprint": "3cda7d6543c139e3ec89fc7e60983b2f8c9bade3eede0eeabe75a60992caf00d",
+    "sourceFingerprint": "71ba7f4574fe95986ac031e284494f661c68063c365fe33652de6a2989b393b5",
     "harness": "client-side export; examples explicitly loaded; original assets use initials fallback locally",
     "checks": [
       {
@@ -660,9 +660,9 @@
     },
     {
       "check": "Client build",
-      "command": "node frontend/admin-dashboard/node_modules/vite/bin/vite.js build --config design/hci-modern-ui/prototype/vite.config.mjs",
+      "command": "node frontend/admin-dashboard/node_modules/vite/bin/vite.js build --config design/hci-modern-ui/prototype/vite.config.mjs --base /hci-preview/",
       "exitCode": 0,
-      "warning": "Single entry 632.73KB minified / 188.62KB gzip; Vite chunk-size advisory"
+      "warning": "Single entry 633.26KB minified / 188.74KB gzip; Vite chunk-size advisory"
     },
     {
       "check": "Whitespace",
@@ -674,6 +674,12 @@
       "command": "git diff --name-only -- backend frontend .github AGENTS.md",
       "exitCode": 0,
       "result": "No product/backend/desktop/instruction changes"
+    },
+    {
+      "check": "Publication recovery",
+      "command": "python3 /tmp/test_publish_preview.py",
+      "exitCode": 0,
+      "result": "3 Linux tests passed using temporary files and mocked HTTP/services"
     }
   ],
   "notIndependentlyExecuted": [

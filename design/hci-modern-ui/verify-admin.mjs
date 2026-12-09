@@ -2,6 +2,7 @@ import { chromium, expect as baseExpect } from '../../e2e/node_modules/@playwrig
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 const expect=baseExpect.configure({timeout:10000});
+const previewUrl=process.env.HCI_PREVIEW_URL||'http://127.0.0.1:5192/';
 const root='design/hci-modern-ui/prototype';
 async function fingerprint(){
   const hash=createHash('sha256');
@@ -56,7 +57,7 @@ const photo=()=>page.locator('[data-testid="photo-control"] img[src^="blob:"]');
 const fixture='frontend/admin-dashboard/public/admin/khaliduo-logo.png';
 const picker=()=>page.locator('input[type="file"]');
 try{
-  await page.goto('http://127.0.0.1:5192/',{waitUntil:'domcontentloaded'});
+  await page.goto(previewUrl,{waitUntil:'domcontentloaded'});
   await expect(page.getByText('No assessments assigned yet',{exact:true})).toBeVisible();
   await settings();
   await expect(page.getByTestId('sample-counts')).toContainText('Assignments you created0');
