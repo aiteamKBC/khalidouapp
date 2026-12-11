@@ -66,3 +66,28 @@ def test_deployment_requires_executed_business_scenarios_even_when_stages_are_gr
     document.write(report.parent / "backend.xml")
     with pytest.raises(ValueError, match="Business contract"):
         module.validate(report)
+
+
+def test_deferred_admin_hci_is_explicit_and_never_counted_as_passed(gate):
+    module, _, report, _ = gate
+    coverage = module.business_contracts(report.parent)
+    deferred = [entry for entry in coverage if entry.get("status") == "deferred"]
+    assert len(deferred) == 13
+    assert {entry[0] for entry in module.DEFERRED_HCI_ADMIN_CONTRACTS} == {entry["id"] for entry in deferred}
+    assert all("passed_variants" not in entry and entry["reason"] for entry in deferred)
+    assert any(entry["id"] == "hr-only-admin-entry" and entry["passed_variants"] >= 6 for entry in coverage)
+
+
+@pytest.mark.parametrize("problem", ["skipped", "failure", "error", "missing"])
+def test_hr_only_entry_contract_still_requires_all_executed_routes(gate, problem):
+    import xml.etree.ElementTree as ET
+    module, _, report, _ = gate
+    document = ET.parse(report.parent / "hci-browser.xml")
+    case = next(case for case in document.getroot().iter("testcase") if case.get("name", "").startswith("HR-only admin entry redirects"))
+    if problem == "missing":
+        document.getroot().remove(case)
+    else:
+        ET.SubElement(case, problem)
+    document.write(report.parent / "hci-browser.xml")
+    with pytest.raises(ValueError, match="Business contract hr-only-admin-entry"):
+        module.validate(report)

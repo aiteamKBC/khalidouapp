@@ -16,8 +16,51 @@ test("retained records from an earlier identity do not imply the current work st
   state.sync.retainedRecords = 3;
   const health = monitor.sample(state, NOW, 1000);
   assert.equal(health.tracking.state, "recording");
-  assert.equal(health.sync.state, "pending");
-  assert.equal(health.sync.label, "Earlier records retained");
+  assert.equal(health.sync.state, "synced");
+  assert.equal(health.sync.label, "Current work up to date");
+  assert.equal(health.recovery?.retainedRecords, 3);
+  assert.match(health.recovery!.detail, /stay on this device for review/);
+});
+
+test("earlier records cannot hide delayed uploads for the current sign-in", () => {
+  const state = input();
+  state.sync.retainedRecords = 83;
+  state.sync.pendingEvents = 2;
+  state.sync.oldestPendingAt = iso(-SYNC_DELAY_WARNING_MS);
+  const health = new TrackingHealthMonitor().sample(state, NOW, 0);
+  assert.equal(health.sync.state, "delayed");
+  assert.equal(health.sync.label, "Sync is delayed");
+  assert.equal(health.alerts.some((alert) => alert.key === "sync_delayed"), true);
+  assert.equal(health.recovery?.retainedRecords, 83);
+});
+
+test("earlier records cannot replace the current upload count with a recovery message", () => {
+  const state = input();
+  state.sync.retainedRecords = 83;
+  state.sync.pendingScreenshots = 1;
+  state.sync.oldestPendingAt = iso(-1_000);
+  const health = new TrackingHealthMonitor().sample(state, NOW, 0);
+  assert.equal(health.sync.label, "Activity waiting to sync");
+  assert.equal(health.pendingScreenshots, 1);
+});
+
+test("earlier records never hide missing or stale server confirmation", () => {
+  for (const lastSuccessfulSyncAt of [null, iso(-SYNC_DELAY_WARNING_MS)]) {
+    const state = input({ lastSuccessfulSyncAt });
+    state.sync.retainedRecords = 83;
+    const health = new TrackingHealthMonitor().sample(state, NOW, 0);
+    assert.equal(health.sync.state, lastSuccessfulSyncAt === null ? "checking" : "delayed");
+  }
+});
+
+test("an intentional pause never labels retained records as an empty queue", () => {
+  const state = input({ trackingExpected: false, trackingPaused: true,
+    trackingStatus: "paused", lastSuccessfulSyncAt: iso(-SYNC_DELAY_WARNING_MS) });
+  state.sync.retainedRecords = 83;
+  const health = new TrackingHealthMonitor().sample(state, NOW, 0);
+  assert.equal(health.sync.state, "checking");
+  assert.equal(health.sync.label, "No current uploads waiting");
+  assert.equal(health.recovery?.retainedRecords, 83);
 });
 
 function input(overrides: Partial<TrackingHealthInput> = {}): TrackingHealthInput {

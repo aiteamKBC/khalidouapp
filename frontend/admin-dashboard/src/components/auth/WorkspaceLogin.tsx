@@ -94,9 +94,9 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
       <HeroRays />
       <div className="login-layout">
         <header className="login-topbar">
-          <a href={role === "admin" ? "/workspace" : "/employee"}>
+          <a href={role === "admin" ? "/" : "/employee"}>
             <ArrowLeft aria-hidden="true" />
-            {role === "admin" ? "Back to workspaces" : "Back to dashboard"}
+            Back to dashboard
           </a>
           <button
             type="button"

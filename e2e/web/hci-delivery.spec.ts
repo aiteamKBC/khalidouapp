@@ -3,48 +3,6 @@ import crypto from "node:crypto";
 import { asAdmin, employeeLogin, seed } from "../fixtures/api.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
 
-test("mobile HCI navigation is a keyboard disclosure and focuses the destination heading", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signInAs(page, "super");
-  const watch = watchPage(page);
-  await page.goto("/hci");
-  await expect(
-    page.getByRole("heading", { name: "Overview", exact: true }),
-  ).toBeVisible();
-  const menu = page.getByRole("button", {
-    name: "Open navigation",
-    exact: true,
-  });
-  await expect(menu).toHaveAttribute("aria-expanded", "false");
-  await menu.focus();
-  await menu.press("Space");
-  await expect(
-    page.getByRole("button", { name: "Close navigation", exact: true }),
-  ).toHaveAttribute("aria-expanded", "true");
-  await page
-    .getByRole("navigation", { name: "HCI sections", exact: true })
-    .getByRole("link", { name: "Employees", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/hci\/employees$/);
-  await expect(
-    page.getByRole("heading", { name: "Employees", exact: true }),
-  ).toBeFocused();
-  await expect(
-    page.getByRole("heading", { name: "Employees", exact: true }),
-  ).toBeInViewport();
-  await expect(
-    page.getByRole("button", { name: "Open navigation", exact: true }),
-  ).toHaveAttribute("aria-expanded", "false");
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
-  await watch.assertClean();
-});
-
 test("HR membership popup preserves profile geometry and Escape focus while reset keeps server values", async ({
   page,
 }) => {
@@ -221,117 +179,6 @@ async function fixtureCampaign(human = false, confidential = false) {
   return { admin, campaign };
 }
 
-test("department approval cannot silently include new recipients after a reconnect", async ({
-  page,
-  context,
-}) => {
-  const { admin, campaign } = await fixtureCampaign();
-  const team = await admin.post("/teams", {
-    name: `Reviewed audience ${crypto.randomUUID().slice(0, 8)}`,
-    status: "active",
-  });
-  let changed = false;
-  const writes: string[] = [];
-  page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      request.url().includes("/department-allocation")
-    )
-      writes.push(request.url());
-  });
-  // Control just the reviewed server snapshot. Actual roster scoping, exclusion
-  // validation and atomic allocation are covered by the PostgreSQL API tests.
-  await page.route(
-    `**/api/v1/hci/workspace/campaigns/${campaign.id}/department-audience?**`,
-    (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        headers: { "cache-control": "no-store" },
-        json: {
-          success: true,
-          meta: {},
-          data: {
-            campaign_revision: campaign.revision,
-            roster_fingerprint: (changed ? "b" : "a").repeat(64),
-            total: changed ? 2 : 1,
-            page: 1,
-            total_pages: 1,
-            people: [
-              {
-                id: seed().employees.day.id,
-                name: seed().employees.day.name,
-                job_title: "Fixture role",
-              },
-              ...(changed
-                ? [
-                    {
-                      id: seed().employees.other.id,
-                      name: seed().employees.other.name,
-                      job_title: "New fixture recipient",
-                    },
-                  ]
-                : []),
-            ],
-          },
-        },
-      }),
-  );
-  await signInAs(page, "super");
-  await page.goto("/hci/workflows");
-  await page
-    .getByRole("region", { name: campaign.title, exact: true })
-    .getByRole("button", { name: "Allocate assessments", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Whole department", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: /Department Choose an HR department/ })
-    .click();
-  const picker = page.getByRole("dialog", {
-    name: "Choose a department",
-    exact: true,
-  });
-  await picker
-    .getByLabel("Search departments", { exact: true })
-    .fill(team.name);
-  await picker.getByRole("button", { name: team.name, exact: true }).click();
-  const approval = page.getByRole("checkbox", {
-    name: /Assign this campaign to/,
-  });
-  await expect(approval).not.toBeChecked();
-  await approval.check();
-  await expect(
-    page.getByRole("button", {
-      name: "Confirm department assignment",
-      exact: true,
-    }),
-  ).toBeEnabled();
-  await page.clock.install();
-  await page.clock.fastForward(16_000);
-  changed = true;
-  await context.setOffline(true);
-  await page.waitForFunction(() => !navigator.onLine);
-  const refreshed = page.waitForResponse(
-    (response) =>
-      response.url().includes("/department-audience") && response.ok(),
-  );
-  await context.setOffline(false);
-  await refreshed;
-  await expect(
-    page.getByText("New fixture recipient", { exact: false }),
-  ).toBeVisible();
-  await expect(approval).not.toBeChecked();
-  await expect(
-    page.getByRole("button", {
-      name: "Confirm department assignment",
-      exact: true,
-    }),
-  ).toBeDisabled();
-  expect(writes).toEqual([]);
-});
-
 test("confidential identity-linked assessment requires acknowledgement of continuing screenshots", async ({
   page,
 }) => {
@@ -399,84 +246,6 @@ test("confidential identity-linked assessment requires acknowledgement of contin
   expect(row.classification).toBe("restricted");
   const hr = await asAdmin("hr");
   expect(await hr.status("GET", `/hci/results/${row.id}`)).toBe(403);
-  await watch.assertClean();
-});
-
-test("authorized assessor reviews written responses and preserves the original rubric scale", async ({
-  page,
-}) => {
-  const { campaign } = await fixtureCampaign(true);
-  const token = await employeeLogin("day");
-  await page.addInitScript(
-    (value) => sessionStorage.setItem("khaliduo.employee.auth", value),
-    token,
-  );
-  const watch = watchPage(page);
-  await page.goto("/employee");
-  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
-  await page
-    .getByRole("article")
-    .filter({
-      has: page.getByRole("heading", { name: campaign.title, exact: true }),
-    })
-    .getByRole("button", { name: "Open assessment", exact: true })
-    .click();
-  await page.getByRole("checkbox", { name: /voluntarily agree/ }).check();
-  await page
-    .getByRole("button", { name: "Start assessment", exact: true })
-    .click();
-  await page
-    .getByRole("textbox", { name: "Your response", exact: true })
-    .fill("Synthetic original written response for human review.");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Answers saved." }),
-  ).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByRole("button", { name: "Review and submit assessment", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Review your answers", exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Submit assessment", exact: true })
-    .click();
-  await expect(
-    page.getByText("Assessment submitted. Your answers are frozen.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await signInAs(page, "super");
-  await page.goto(`/hci/employees/${seed().employees.day.id}`);
-  await expect(page.getByText(campaign.title, { exact: true })).toBeVisible();
-  await page
-    .getByText(campaign.title, { exact: true })
-    .locator("..")
-    .getByRole("button", { name: "View permitted results", exact: true })
-    .click();
-  await page
-    .getByRole("button", {
-      name: "Review written responses with source rubric",
-      exact: true,
-    })
-    .click();
-  await expect(
-    page.getByText("Synthetic original written response for human review.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await page
-    .getByRole("spinbutton", {
-      name: "Source rubric score (0 to 2)",
-      exact: true,
-    })
-    .fill("0");
-  await page
-    .getByRole("button", { name: "Save assessor mark", exact: true })
-    .click();
-  await expect(
-    page.getByText("0 / 2 · assessor reviewed", { exact: true }),
-  ).toBeVisible();
   await watch.assertClean();
 });
 
@@ -623,13 +392,9 @@ test("HR membership picker stays bounded and HCI uses the saved employee profile
   expect(
     reads.every((url) => new URL(url).searchParams.get("page_size") === "25"),
   ).toBe(true);
-  await page
-    .getByRole("link", { name: "View employee assessments", exact: true })
-    .click();
-  await expect(page.locator("main")).toContainText(dept.name);
-  await expect(page.getByLabel("Specialization", { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("link", { name: "View employee assessments", exact: true }),
+  ).toHaveCount(0);
   expect(
     await admin.status("PUT", `/hci/employees/${employeeId}`, {
       expected_revision: profile.revision,

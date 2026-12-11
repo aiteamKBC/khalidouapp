@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useBlocker } from "@tanstack/react-router";
+import { useBlocker } from "@tanstack/react-router";
 import { Button } from "@/components/admin/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
 import { Input } from "@/components/ui/input";
@@ -332,13 +332,6 @@ function ProfileForm({
           {dirty && <p role="status">You have unsaved changes.</p>}
           {!dirty && saved && <p role="status">Professional profile saved.</p>}
         </form>
-        <Link
-          to="/hci/employees/$employeeId"
-          params={{ employeeId: base.id }}
-          className="text-sm underline"
-        >
-          View employee assessments
-        </Link>
       </CardContent>
     </Card>
   );

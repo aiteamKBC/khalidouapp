@@ -13,6 +13,36 @@ ROOT = Path(__file__).resolve().parents[1]
 # not a substitute for assertions. The independent oracle uses action-only
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
+    ("retention-postgres-migration", "postgres-http.xml", "test_postgres_retention_migration_normalizes_90_days_and_enforces_30", 1),
+    ("retention-server-boundary", "backend.xml", "test_retention_keeps_exact_thirty_day_boundary", 1),
+    ("retention-server-no-recreation", "backend.xml", "test_expired_capture_cannot_be_reuploaded_or_completed", 4),
+    ("retention-local-work-preservation", "desktop.xml", "global image expiry removes old previous-account", 1),
+    ("retention-main-clock-safety", "desktop.xml", "main-process maintenance performs real expiry", 1),
+    (
+        "hr-admin-permitted-form-entry",
+        "hci-browser.xml",
+        "signed-out HR entry chooses the permitted home after form sign-in",
+        1,
+    ),
+    ("hr-only-admin-entry", "hci-browser.xml", "HR-only admin entry redirects", 6),
+    (
+        "hr-admin-session-recovery",
+        "hci-browser.xml",
+        "HR session recovery retains credentials",
+        3,
+    ),
+    (
+        "hr-admin-restricted-entry",
+        "hci-browser.xml",
+        "restricted admin opens its HR profile",
+        1,
+    ),
+    (
+        "hr-admin-retired-bookmarks",
+        "hci-browser.xml",
+        "retired HCI bookmarks still require sign-in",
+        1,
+    ),
     (
         "hci-safe-weighted-organization-release",
         "postgres-http.xml",
@@ -122,24 +152,6 @@ CONTRACTS = [
         1,
     ),
     (
-        "hci-new-browser-modules",
-        "hci-browser.xml",
-        "all five source modules and new navigation remain readable on mobile",
-        1,
-    ),
-    (
-        "hci-new-browser-settings",
-        "hci-browser.xml",
-        "a configuration can be reviewed, versioned and frozen without creating employee roles",
-        1,
-    ),
-    (
-        "hci-new-browser-package-plan",
-        "hci-browser.xml",
-        "a packaged assessment completes review and shares only agreed development content",
-        1,
-    ),
-    (
         "hci-privacy-migration-preserves-answers",
         "postgres-http.xml",
         "test_postgres_privacy_migration_preserves_ciphertext_without_inventing_consent",
@@ -179,12 +191,6 @@ CONTRACTS = [
         "hci-parallel-alternate-form",
         "postgres-http.xml",
         "test_postgres_parallel_objective_allocations_use_one_unseen_form",
-        1,
-    ),
-    (
-        "hci-human-rubric-browser",
-        "hci-browser.xml",
-        "authorized assessor reviews written responses and preserves the original rubric scale",
         1,
     ),
     (
@@ -254,24 +260,6 @@ CONTRACTS = [
         1,
     ),
     (
-        "hci-review-matching-preview",
-        "hci-browser.xml",
-        "a stale question preview cannot authorize review of a newer content revision",
-        1,
-    ),
-    (
-        "hci-reconnect-preserves-profile",
-        "hci-browser.xml",
-        "transient reconnect errors preserve profile edits while authoritative denials block cached data",
-        1,
-    ),
-    (
-        "hci-reconnect-preserves-source",
-        "hci-browser.xml",
-        "transient reconnect errors preserve source edits and question paging cannot discard an open draft",
-        1,
-    ),
-    (
         "hci-postgres-concurrent-profile",
         "postgres-http.xml",
         "test_postgres_parallel_profile_saves_accept_exactly_one_expected_revision",
@@ -281,18 +269,6 @@ CONTRACTS = [
         "hci-postgres-concurrent-version",
         "postgres-http.xml",
         "test_postgres_parallel_version_creation_serializes_the_instrument_sequence",
-        1,
-    ),
-    (
-        "hci-browser-cross-tab-identity",
-        "hci-browser.xml",
-        "a late broad-scope profile response cannot appear after a cross-tab switch to a team lead",
-        1,
-    ),
-    (
-        "hci-browser-private-figures",
-        "hci-browser.xml",
-        "original source figures use an authenticated lazy request and preserve their image orientation",
         1,
     ),
     (
@@ -317,30 +293,6 @@ CONTRACTS = [
         "shared-hr-team-privacy",
         "postgres-http.xml",
         "test_partial_team_scope_does_not_invent_primary_or_disclose_hidden_team",
-        1,
-    ),
-    (
-        "hci-browser-profile-conflict",
-        "hci-browser.xml",
-        "HCI profiles reuse HR identity and reject a stale save without overwriting",
-        1,
-    ),
-    (
-        "hci-browser-scope",
-        "hci-browser.xml",
-        "HCI HR authority does not preload or unlock content and lead identity stays scoped",
-        1,
-    ),
-    (
-        "hci-browser-source-review",
-        "hci-browser.xml",
-        "content preserves original IDs and options, uploads keys separately and publishes an immutable revision",
-        1,
-    ),
-    (
-        "hci-browser-source-scale",
-        "hci-browser.xml",
-        "content editing is lazy and preserves source bounds without fabricating a default scale",
         1,
     ),
     (
@@ -1049,6 +1001,91 @@ CONTRACTS = [
 ]
 
 
+# The owner deferred the admin HCI workspace. Its archived browser scenarios
+# are explicitly unverified, never counted as passed. Backend, employee delivery
+# and all HR/tracker contracts remain mandatory.
+DEFERRED_HCI_ADMIN_CONTRACTS = [
+    (
+        "hci-new-browser-modules",
+        "hci-browser.xml",
+        "all five source modules and new navigation remain readable on mobile",
+        1,
+    ),
+    (
+        "hci-new-browser-settings",
+        "hci-browser.xml",
+        "a configuration can be reviewed, versioned and frozen without creating employee roles",
+        1,
+    ),
+    (
+        "hci-new-browser-package-plan",
+        "hci-browser.xml",
+        "a packaged assessment completes review and shares only agreed development content",
+        1,
+    ),
+    (
+        "hci-human-rubric-browser",
+        "hci-browser.xml",
+        "authorized assessor reviews written responses and preserves the original rubric scale",
+        1,
+    ),
+    (
+        "hci-review-matching-preview",
+        "hci-browser.xml",
+        "a stale question preview cannot authorize review of a newer content revision",
+        1,
+    ),
+    (
+        "hci-reconnect-preserves-profile",
+        "hci-browser.xml",
+        "transient reconnect errors preserve profile edits while authoritative denials block cached data",
+        1,
+    ),
+    (
+        "hci-reconnect-preserves-source",
+        "hci-browser.xml",
+        "transient reconnect errors preserve source edits and question paging cannot discard an open draft",
+        1,
+    ),
+    (
+        "hci-browser-cross-tab-identity",
+        "hci-browser.xml",
+        "a late broad-scope profile response cannot appear after a cross-tab switch to a team lead",
+        1,
+    ),
+    (
+        "hci-browser-private-figures",
+        "hci-browser.xml",
+        "original source figures use an authenticated lazy request and preserve their image orientation",
+        1,
+    ),
+    (
+        "hci-browser-profile-conflict",
+        "hci-browser.xml",
+        "HCI profiles reuse HR identity and reject a stale save without overwriting",
+        1,
+    ),
+    (
+        "hci-browser-scope",
+        "hci-browser.xml",
+        "HCI HR authority does not preload or unlock content and lead identity stays scoped",
+        1,
+    ),
+    (
+        "hci-browser-source-review",
+        "hci-browser.xml",
+        "content preserves original IDs and options, uploads keys separately and publishes an immutable revision",
+        1,
+    ),
+    (
+        "hci-browser-source-scale",
+        "hci-browser.xml",
+        "content editing is lazy and preserves source bounds without fabricating a default scale",
+        1,
+    ),
+]
+
+
 def business_contracts(folder):
     documents = {}
     coverage = []
@@ -1080,6 +1117,14 @@ def business_contracts(folder):
                 "required_variants": minimum,
             }
         )
+    coverage.extend(
+        {
+            "id": contract,
+            "status": "deferred",
+            "reason": "Admin HCI workspace postponed; see docs/hr-only-admin.md",
+        }
+        for contract, _, _, _ in DEFERRED_HCI_ADMIN_CONTRACTS
+    )
     return coverage
 
 

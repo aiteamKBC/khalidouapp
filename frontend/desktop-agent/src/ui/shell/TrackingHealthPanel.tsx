@@ -55,6 +55,12 @@ export function TrackingHealthPanel({ health, syncing, error, onSync }: {
         <i className={syncing ? "ri-loader-4-line app-health-spin" : "ri-refresh-line"} aria-hidden="true" />
         {syncing ? "Syncing…" : "Sync now"}
       </button>
+      {health.recovery ? (
+        <details className="app-health-recovery" aria-label="Earlier device records">
+          <summary>{health.recovery.retainedRecords} earlier device records need review</summary>
+          <p>{health.recovery.detail}</p>
+        </details>
+      ) : null}
       {health.storage && health.storage.state !== "ok" ? <p className="app-health-error" role="status">
         <strong>{health.storage.label}</strong> ? {health.storage.detail}
         {health.storage.freeBytes !== null ? ` Available: ${(health.storage.freeBytes / (1024 * 1024)).toFixed(0)} MB.` : ""}

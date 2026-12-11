@@ -4,8 +4,10 @@
 
 - Captures remain durable before HTTP and are removed locally after server
   acknowledgement. Transient, authentication and uncertain delivery failures
-  retain the original owner, manifest and image for retry. Existing terminal
-  rejection policy is unchanged.
+  retain the original owner, manifest and image for retry within the fixed
+  30-day retention period. Release 2.0.20 expires older images on both server
+  and device, including previous-account and unverified images. See
+  [the retention release](retention-sync-2.0.20.md) for deletion boundaries.
 - Previously the employee gallery returned only the newest 50 captures. It now
   supports bounded 24-image pages for a day or calendar month, employee-local
   timestamps, preview and an optional day timeline. Month selection is a calendar
@@ -45,7 +47,8 @@
   repair access promptly; do not delete `offline.sqlite`, outbox manifests or keys.
 - The 512 MiB outbox limit bounds new image growth, not all Windows disk usage.
   It deliberately skips future captures during long outages, with a warning,
-  instead of deleting old pending captures. Restore connectivity to drain it.
+  while the separate 30-day privacy policy expires old images. Restore
+  connectivity to drain recent captures.
 - Older installed versions need the signed desktop update before these local
   protections apply. A downloadable release is not device installation evidence.
 - A failed update preflight defers download and retries; tracking is not stopped
@@ -53,7 +56,8 @@
 - New captures arriving during page navigation can shift offset pages. Sorting
   is deterministic for a fixed set; returning to page one refreshes live history.
 - Rollback: use the existing deployment recovery artifacts and the preceding
-  signed installer. No data migration needs reversal. Never erase queues to
+  signed installer. The retention migration normalizes policy to 30 days;
+  reverting code cannot restore deleted image bytes. Never erase work queues to
   resolve a warning. Keep previous installer/release metadata until rollout is
   verified from actual device evidence.
 

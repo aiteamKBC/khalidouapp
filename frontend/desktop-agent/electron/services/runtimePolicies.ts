@@ -44,7 +44,7 @@ export function isPermanentScreenshotSyncFailure(options: {
   if (options.responseStatus === 403) return options.apiErrorCode === "SCREENSHOT_CAPTURE_DISABLED";
   return (
     options.responseStatus !== undefined &&
-    [400, 403, 404, 413, 422].includes(options.responseStatus)
+    [400, 403, 404, 410, 413, 422].includes(options.responseStatus)
   );
 }
 

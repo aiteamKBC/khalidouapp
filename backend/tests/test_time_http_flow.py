@@ -465,12 +465,16 @@ def test_legacy_sync_ownership_only_proves_the_authenticated_employee_device_and
     assert client.post('/api/v1/agent/sync/ownership',json={'session_ids':ids}).status_code==401
 
 
-def test_sync_storage_health_is_metadata_and_never_work_credit(time_http):
+@pytest.mark.parametrize("with_cleanup", [False, True])
+def test_sync_storage_health_is_metadata_and_never_work_credit(time_http, with_cleanup):
     client, data = time_http
     start = datetime.now(UTC)-timedelta(minutes=2)
     started = _post(client, 'agent/sessions/start', data['device_headers'], {'started_at': start.isoformat()})
     sid = started['session']['id']
     health = {'database_ready': True, 'pending_events': 10000, 'pending_screenshots': 20000, 'pending_sessions': 30000, 'retained_records': 40000}
+    if with_cleanup:
+        health['screenshot_cleanup'] = {'retention_days':30,'checked_at':start.isoformat().replace('+00:00', 'Z'),'removed_screenshots':83,
+            'removed_bytes':12000000,'removed_queue_rows':83,'failures':0,'unknown_age':0,'complete':True}
     _post(client, f'agent/sessions/{sid}/heartbeat', data['device_headers'], {
         'event_id':str(uuid4()),'timestamp':(start+timedelta(seconds=60)).isoformat(),'status':'active',
         'active_seconds':60,'idle_seconds':0,'agent_version':'2.0.12','sync_health':health,

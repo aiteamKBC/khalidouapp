@@ -14,7 +14,9 @@ from app.core.exceptions import ApiError
 from app.core.responses import error_response
 from app.database.session import get_sessionmaker
 from app.services.agent_ingestion import AgentIngestionAdmission, agent_ingestion_kind
-from app.services.screenshot_retention import cleanup_expired_screenshots
+from app.services.screenshot_retention import cleanup_expired_screenshots, cleanup_orphan_screenshot_files
+from app.storage.local import LocalScreenshotStorage
+from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,7 @@ async def retention_worker() -> None:
         try:
             with get_sessionmaker()() as db:
                 await asyncio.to_thread(cleanup_expired_screenshots, db)
+            await asyncio.to_thread(cleanup_orphan_screenshot_files, LocalScreenshotStorage(), now=datetime.now(UTC))
         except Exception:
             # The next scheduled pass retries; API startup and requests remain available.
             logger.exception("Screenshot retention cleanup failed; it will retry later")

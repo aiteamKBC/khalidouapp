@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import Boolean, ForeignKey, Integer, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -9,7 +9,12 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 class TrackingSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "tracking_settings"
-    __table_args__ = (UniqueConstraint("company_id", name="uq_tracking_settings_company"),)
+    __table_args__ = (
+        UniqueConstraint("company_id", name="uq_tracking_settings_company"),
+        CheckConstraint(
+            "screenshot_retention_days = 30", name="ck_tracking_screenshot_retention_30_days"
+        ),
+    )
 
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
     screenshot_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

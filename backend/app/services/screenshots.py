@@ -1,6 +1,7 @@
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path, PurePosixPath
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 import warnings
@@ -11,6 +12,7 @@ from PIL import Image, UnidentifiedImageError
 
 from app.core.config import settings
 from app.core.exceptions import ApiError
+from app.domain.screenshot_retention import screenshot_is_expired
 from app.models import (
     Device,
     Employee,
@@ -211,6 +213,8 @@ def initiate_screenshot(
     owner = payload.capture_owner
     if owner is not None and (owner.company_id, owner.employee_id, owner.device_id) != (device.company_id, device.employee_id, device.id):
         raise ApiError("SCREENSHOT_OWNER_MISMATCH", "The capture belongs to a different signed-in identity.", 409)
+    if screenshot_is_expired(payload.captured_at, datetime.now(UTC)):
+        raise ApiError("SCREENSHOT_EXPIRED", "This image is outside the 30-day retention period.", 410)
     # A capture can be retried before its first response arrives. Serialize
     # initiation on the same owner lock as heartbeat/start, before looking up
     # the screenshot id, so concurrent retries acknowledge one durable row and
@@ -402,6 +406,8 @@ def upload_screenshot_content(
     content_type: str | None,
 ) -> dict[str, Any]:
     screenshot = get_owned_screenshot(db, device, screenshot_id)
+    if screenshot.deleted_at is not None or screenshot_is_expired(screenshot.captured_at, datetime.now(UTC)):
+        raise ApiError("SCREENSHOT_EXPIRED", "This image is outside the 30-day retention period.", 410)
     if screenshot.status not in {"initiated", "uploaded", "completed"}:
         raise ApiError("INVALID_SCREENSHOT_STATUS", "Screenshot is not ready for upload.", 400)
     if (
@@ -445,6 +451,8 @@ def complete_screenshot(
     payload: ScreenshotCompleteRequest,
 ) -> dict[str, Any]:
     screenshot = get_owned_screenshot(db, device, screenshot_id)
+    if screenshot.deleted_at is not None or screenshot_is_expired(screenshot.captured_at, datetime.now(UTC)):
+        raise ApiError("SCREENSHOT_EXPIRED", "This image is outside the 30-day retention period.", 410)
     if payload.checksum.lower() != screenshot.checksum.lower():
         raise ApiError("CHECKSUM_MISMATCH", "Screenshot checksum does not match metadata.", 400)
     if payload.file_size != screenshot.file_size:

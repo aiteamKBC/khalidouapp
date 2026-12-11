@@ -32,6 +32,18 @@ class TrackingStateSnapshot(BaseModel):
     system_sleeping: StrictBool
 
 
+class ScreenshotCleanupEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    retention_days: Literal[30]
+    checked_at: datetime
+    removed_screenshots: int = Field(ge=0, le=2_147_483_647)
+    removed_bytes: int = Field(ge=0, le=9_007_199_254_740_991)
+    removed_queue_rows: int = Field(ge=0, le=2_147_483_647)
+    failures: int = Field(ge=0, le=2_147_483_647)
+    unknown_age: int = Field(ge=0, le=2_147_483_647)
+    complete: StrictBool
+
+
 class SyncStorageEvidence(BaseModel):
     model_config = ConfigDict(extra="forbid")
     database_ready: StrictBool
@@ -39,6 +51,7 @@ class SyncStorageEvidence(BaseModel):
     pending_screenshots: int = Field(ge=0, le=2_147_483_647)
     pending_sessions: int = Field(ge=0, le=2_147_483_647)
     retained_records: int = Field(ge=0, le=2_147_483_647)
+    screenshot_cleanup: ScreenshotCleanupEvidence | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class HeartbeatRequest(BaseModel):

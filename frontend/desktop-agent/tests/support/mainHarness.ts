@@ -82,6 +82,8 @@ export function context(overrides: Record<string, unknown> = {}) {
     trackingClockSynchronized: () => true,
     screenshotStorageHealth,
     screenshotBatchBytes: 0,
+    screenshotCleanupReport: null,
+    maintainScreenshotRetention: async () => {},
     storageSnapshot: { freeBytes: 2 * 1024 ** 3, outboxBytes: 0, databaseBytes: 0, checked: true },
     refreshStorageBudget: async () => {},
     runtimeStatus: {

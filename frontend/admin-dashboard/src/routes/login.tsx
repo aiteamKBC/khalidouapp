@@ -10,7 +10,8 @@ import { resetPassword } from "@/api/auth";
 import { employeeLogin, saveEmployeeToken } from "@/api/employee-portal";
 import { useQueryClient } from "@tanstack/react-query";
 import WorkspaceLogin, { type LoginRole } from "@/components/auth/WorkspaceLogin";
-import { adminLoginDestination } from "@/lib/admin-navigation";
+import { adminLoginDestination, adminLoginReturn } from "@/lib/admin-navigation";
+import { permissions } from "@/lib/permissions";
 
 export const Route = createFileRoute("/login")({
   validateSearch: (
@@ -18,14 +19,13 @@ export const Route = createFileRoute("/login")({
   ): { resetToken?: string; redirect?: string } => ({
     resetToken:
       typeof search.resetToken === "string" && search.resetToken ? search.resetToken : undefined,
-    redirect:
-      typeof search.redirect === "string" ? adminLoginDestination(search.redirect) : undefined,
+    redirect: adminLoginReturn(search.redirect),
   }),
   component: LoginPage,
 });
 
 function LoginPage() {
-  const { login, user } = useAuth();
+  const { login, user, can } = useAuth();
   const { resetToken, redirect } = Route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -34,7 +34,7 @@ function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const destination = adminLoginDestination(redirect);
+  const destination = adminLoginDestination(redirect, can(permissions.dashboardView));
   if (user) return <Navigate to={destination} replace />;
 
   async function onResetSubmit(event: FormEvent) {
@@ -116,9 +116,15 @@ function LoginPage() {
         void navigate({ to: "/app", replace: true });
         return;
       }
-      await login(email, password, remember);
+      const signedIn = await login(email, password, remember);
       toast.success("Signed in");
-      void navigate({ to: destination, replace: true });
+      void navigate({
+        to: adminLoginDestination(
+          redirect,
+          signedIn.permissions.includes(permissions.dashboardView),
+        ),
+        replace: true,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid credentials");
     } finally {

@@ -99,7 +99,7 @@ class Settings(BaseSettings):
     # signal, never counter trust.
     force_latest_agent_update: bool = Field(default=True, alias="FORCE_LATEST_AGENT_UPDATE")
     default_screenshot_retention_days: int = Field(
-        default=30, alias="DEFAULT_SCREENSHOT_RETENTION_DAYS"
+        default=30, ge=30, le=30, alias="DEFAULT_SCREENSHOT_RETENTION_DAYS"
     )
     screenshot_thumbnail_width: int = Field(default=480, alias="SCREENSHOT_THUMBNAIL_WIDTH")
     screenshot_storage_warning_percent: int = Field(

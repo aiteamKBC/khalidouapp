@@ -565,6 +565,83 @@ test("legacy ownership scanning reaches owned work beyond an unprovable first pa
   assert.equal(c.getDuePendingEvents(25, { force: true })[0].id, "legacy-30");
 });
 
+test("an unverified 83-image archive backs off after a full scan without delaying current uploads", async () => {
+  const { c } = await rig();
+  for (let i = 0; i < 83; i++) {
+    const id = randomUUID();
+    c.enqueuePendingScreenshot({ screenshotId: id, owner: null,
+      metadata: { screenshotId: id, sessionId: null }, filePath: "retained.jpg" });
+  }
+  moduleSource(c, "electron/services/legacySyncOwnership.ts");
+  let lookups = 0;
+  c.resolveSyncOwnership = async () => { lookups++; return { session_ids: [], screenshot_ids: [] }; };
+  const context = c.captureSyncContext();
+  for (let pass = 0; pass < 4; pass++) await c.reconcileLegacySyncOwnership(context, () => true);
+  assert.equal(lookups, 3, "three bounded pages cover the archive; an unchanged archive must not spin forever");
+  let delivered = 0;
+  c.enqueuePendingEvent({ id: "current-work", method: "POST", endpoint: "/agent/sessions/A/events",
+    payload: {}, idempotencyKey: "current-work" });
+  c.sendQueuedRequest = async () => { delivered++; return {}; };
+  await c.syncPendingQueuesOnce(false);
+  assert.equal(delivered, 1);
+  assert.equal(lookups, 3);
+  assert.equal(c.trackingSyncSnapshot("device-A", null).retainedRecords, 83);
+  await c.syncPendingQueuesOnce(true);
+  assert.equal(lookups, 4, "an explicit sync can recheck without waiting for the cooldown");
+});
+
+test("ownership rechecks resume after five minutes and a changed sign-in bypasses the old cooldown", async () => {
+  const { c, change } = await rig();
+  const id = randomUUID();
+  c.enqueuePendingScreenshot({ screenshotId: id, owner: null,
+    metadata: { screenshotId: id, sessionId: null }, filePath: "retained.jpg" });
+  moduleSource(c, "electron/services/legacySyncOwnership.ts");
+  let lookups = 0;
+  c.resolveSyncOwnership = async () => { lookups++; return { session_ids: [], screenshot_ids: [] }; };
+  await c.reconcileLegacySyncOwnership(c.captureSyncContext(), () => true);
+  c.setClock(c.now() + 299_999);
+  await c.reconcileLegacySyncOwnership(c.captureSyncContext(), () => true);
+  assert.equal(lookups, 1);
+  c.setClock(c.now() + 1);
+  await c.reconcileLegacySyncOwnership(c.captureSyncContext(), () => true);
+  assert.equal(lookups, 2);
+  change("B");
+  await c.reconcileLegacySyncOwnership(c.captureSyncContext(), () => true);
+  assert.equal(lookups, 3);
+  assert.equal(c.getDuePendingScreenshots(10, { force: true }).length, 0);
+  assert.equal(c.trackingSyncSnapshot("device-B", null).retainedRecords, 1);
+});
+
+test("ownership progress restarts a shrinking scan before its offset can strand later owned images", async () => {
+  const { c } = await rig();
+  const identifiers = Array.from({ length: 61 }, () => randomUUID());
+  for (const id of identifiers) c.enqueuePendingScreenshot({ screenshotId: id, owner: null,
+    metadata: { screenshotId: id, sessionId: null }, filePath: "retained.jpg" });
+  const proved = new Set([identifiers[0], identifiers[30]]);
+  moduleSource(c, "electron/services/legacySyncOwnership.ts");
+  c.resolveSyncOwnership = async (_sessions: string[], shots: string[]) => ({
+    session_ids: [], screenshot_ids: shots.filter((id) => proved.has(id)),
+  });
+  for (let pass = 0; pass < 4; pass++) await c.reconcileLegacySyncOwnership(c.captureSyncContext(), () => true);
+  assert.equal(c.getDuePendingScreenshots(10, { force: true }).length, 2);
+  assert.equal(c.trackingSyncSnapshot("device-A", null).retainedRecords, 59);
+});
+
+test("a matching server reference cannot claim a contradictory local device or keep its scan spinning", async () => {
+  const { c } = await rig();
+  const id = randomUUID();
+  c.createLocalTrackingSession({ sessionId: id, deviceId: "another-device",
+    startedAt: new Date(c.now()).toISOString(), status: "active" });
+  evaluate(c, "database.run('update local_sessions set owner_key = null'); persist();");
+  moduleSource(c, "electron/services/legacySyncOwnership.ts");
+  let lookups = 0;
+  c.resolveSyncOwnership = async () => { lookups++; return { session_ids: [id], screenshot_ids: [] }; };
+  for (let pass = 0; pass < 2; pass++) await c.reconcileLegacySyncOwnership(c.captureSyncContext(), () => true);
+  assert.equal(lookups, 1, "only an actual binding counts as recovery progress");
+  assert.equal(c.trackingSyncSnapshot("device-A", null).retainedRecords, 1);
+  assert.equal(vm.runInContext("rows('select owner_key from local_sessions')[0].owner_key", c), null);
+});
+
 test("a delayed foreground segment remains bound to its original account", async () => {
   const { c, change } = await rig();
   functions(c, "uploadForegroundActivitySegment");
