@@ -2,9 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Navigate, useRouterState } from "@tanstack/react-router";
 import { Loader2, WifiOff } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { adminLoginDestination } from "@/lib/admin-navigation";
+import { adminLoginReturn } from "@/lib/admin-navigation";
 
-/** Shared recovery boundary for the HR shell and the workspace entry pages. */
+/** Preserve admin sign-in and transient session recovery for HR pages. */
 export function AdminSessionGate({ children }: { children: ReactNode }) {
   const { user, loading, restoreStatus, retryRestore } = useAuth();
   const href = useRouterState({
@@ -47,12 +47,12 @@ export function AdminSessionGate({ children }: { children: ReactNode }) {
     );
   }
   if (!user) {
-    return <AdminLoginRedirect destination={adminLoginDestination(href)} />;
+    return <AdminLoginRedirect destination={adminLoginReturn(href)} />;
   }
   return children;
 }
 
-function AdminLoginRedirect({ destination }: { destination: string }) {
+function AdminLoginRedirect({ destination }: { destination: string | undefined }) {
   // Navigation changes router.location before the old layout unmounts. Capture
   // the requested page once so that intermediate /login state cannot replace it.
   const [redirect] = useState(destination);

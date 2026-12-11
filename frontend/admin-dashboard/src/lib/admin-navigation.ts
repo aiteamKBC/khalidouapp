@@ -1,7 +1,5 @@
 /** Keep admin login returns within existing admin routes, never external or employee URLs. */
 const adminRoots = new Set([
-  "workspace",
-  "hci",
   "dashboard",
   "attendance",
   "monitoring",
@@ -29,21 +27,28 @@ const adminRoots = new Set([
   "live-activity",
 ]);
 
-export function adminLoginDestination(value: unknown): string {
+export function adminLoginDestination(value: unknown, canViewDashboard = true): string {
+  const home = canViewDashboard ? "/dashboard" : "/profile";
   if (
     typeof value !== "string" ||
     !value.startsWith("/") ||
     value.startsWith("//") ||
     /[\s\\]/.test(value)
   ) {
-    return "/workspace";
+    return home;
   }
   try {
     const url = new URL(value, "https://admin.invalid");
     const root = url.pathname.split("/")[1];
-    if (url.origin !== "https://admin.invalid" || !adminRoots.has(root)) return "/workspace";
+    if (url.origin !== "https://admin.invalid" || !adminRoots.has(root)) return home;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
-    return "/workspace";
+    return home;
   }
+}
+
+/** Only explicit, active HR pages become login return parameters. */
+export function adminLoginReturn(value: unknown): string | undefined {
+  const destination = adminLoginDestination(value);
+  return destination === value ? destination : undefined;
 }
