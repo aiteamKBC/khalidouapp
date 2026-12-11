@@ -782,18 +782,18 @@ export function bindVerifiedLegacyQueue(
   proof: { session_ids: string[]; screenshot_ids: string[] },
   owner: SyncOwner,
 ) {
-  if (!database) return;
+  if (!database) return 0;
   const key = syncOwnerKey(owner);
-  if (!key) return;
+  if (!key) return 0;
   const sessions = new Set(proof.session_ids),
     screenshots = new Set(proof.screenshot_ids);
-  let changed = false;
+  let bound = 0;
   const bind = (table: string, idField: string, id: string) => {
     database!.run(
       `update ${table} set owner_key = ? where ${idField} = ? and owner_key is null`,
       [key, id],
     );
-    changed ||= database!.getRowsModified() > 0;
+    bound += database!.getRowsModified();
   };
   for (const row of batch.sessions) {
     if (
@@ -825,7 +825,8 @@ export function bindVerifiedLegacyQueue(
       /* Keep unreadable evidence without assigning it to a current user. */
     }
   }
-  if (changed || !persistenceHealthy) persist();
+  if (bound > 0 || !persistenceHealthy) persist();
+  return bound;
 }
 
 export function getDuePendingScreenshots(

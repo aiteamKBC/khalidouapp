@@ -5190,7 +5190,7 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
     runtimeStatus.enrolled &&
     syncContextIsCurrent(context);
   restoreScreenshotOutbox(getPendingScreenshotDirectory());
-  await reconcileLegacySyncOwnership(context, stillCurrent);
+  await reconcileLegacySyncOwnership(context, stillCurrent, { force: forcePendingQueues });
   if (!stillCurrent()) return;
   await syncClosedLocalSessions();
   if (!stillCurrent()) return;

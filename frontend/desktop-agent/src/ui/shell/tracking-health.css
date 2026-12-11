@@ -68,6 +68,10 @@
 
 .app-health-sync:hover:not(:disabled) { background: var(--k-hover); border-color: var(--k-muted); }
 .app-health-error { grid-column: 1 / -1; margin: 0; color: var(--k-rose); font-size: 11px; }
+.app-health-recovery { grid-column: 1 / -1; color: var(--k-amber); font-size: 11px; }
+.app-health-recovery summary { cursor: pointer; width: fit-content; }
+.app-health-recovery summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
+.app-health-recovery p { margin: 6px 0 0; max-width: 80ch; color: var(--k-ink-2); line-height: 1.5; }
 .app-health-spin { animation: app-health-spin 1s linear infinite; }
 @keyframes app-health-spin { to { transform: rotate(360deg); } }
 

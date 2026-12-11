@@ -30,6 +30,10 @@ export type TrackingHealth = {
     label: string;
     detail: string;
   };
+  recovery?: {
+    retainedRecords: number;
+    detail: string;
+  };
   pendingEvents: number;
   pendingScreenshots: number;
   pendingSessions: number;
@@ -101,6 +105,11 @@ export class TrackingHealthMonitor {
     }
 
     const pending = input.sync.pendingEvents + input.sync.pendingScreenshots + input.sync.pendingSessions;
+    const retainedRecords = input.sync.retainedRecords ?? 0;
+    const recovery = retainedRecords > 0 ? {
+      retainedRecords,
+      detail: "These records are from an earlier sign-in or have not been matched to an account. They stay on this device for review. Your current work syncs separately.",
+    } : undefined;
     const contactAge = timestampAge(input.lastSuccessfulSyncAt, nowMs);
     const pendingAge = timestampAge(input.sync.oldestPendingAt, nowMs);
     const unconfirmed = input.enrolled && (input.connectionStatus === "offline" || contactAge === null);
@@ -113,8 +122,6 @@ export class TrackingHealthMonitor {
     let sync: TrackingHealth["sync"];
     if (!input.sync.databaseReady) {
       sync = { state: "unavailable", tone: "error", label: "Local storage unavailable", detail: "Saved activity could not be checked. Open Khaliduo and contact support if this continues." };
-    } else if ((input.sync.retainedRecords ?? 0) > 0 && input.connectionStatus === "online") {
-      sync = { state: "pending", tone: "warning", label: "Earlier records retained", detail: "Some earlier records await their original sign-in or ownership verification. Your current work continues." };
     } else if (delayed) {
       sync = { state: "delayed", tone: "warning", label: "Sync is delayed", detail: pending > 0 ? "Saved activity is still waiting to upload. Automatic retries continue." : "There is no recent server confirmation. Check your connection or try syncing now." };
     } else if (pending > 0) {
@@ -125,9 +132,9 @@ export class TrackingHealthMonitor {
     } else if (contactAge === null) {
       sync = { state: "checking", tone: "muted", label: "Waiting for sync", detail: "Waiting for the first successful server connection." };
     } else if (contactAge >= SYNC_DELAY_WARNING_MS) {
-      sync = { state: "checking", tone: "muted", label: "No pending uploads", detail: "No saved activity is waiting. The last server contact is shown below." };
+      sync = { state: "checking", tone: "muted", label: recovery ? "No current uploads waiting" : "No pending uploads", detail: "No saved activity for this sign-in is waiting. The last server contact is shown below." };
     } else {
-      sync = { state: "synced", tone: "ok", label: "Up to date", detail: "No saved activity is waiting to upload." };
+      sync = { state: "synced", tone: "ok", label: recovery ? "Current work up to date" : "Up to date", detail: "No saved activity for this sign-in is waiting to upload." };
     }
 
     const alerts: TrackingHealth["alerts"] = [];
@@ -148,7 +155,7 @@ export class TrackingHealthMonitor {
       if (!activeKeys.has(key)) this.notified.delete(key);
     }
     return {
-      tracking, sync, alerts, storage: input.storage,
+      tracking, sync, recovery, alerts, storage: input.storage,
       pendingEvents: input.sync.pendingEvents,
       pendingScreenshots: input.sync.pendingScreenshots,
       pendingSessions: input.sync.pendingSessions,
