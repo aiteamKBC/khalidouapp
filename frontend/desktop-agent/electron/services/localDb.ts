@@ -850,6 +850,22 @@ export function getDuePendingScreenshots(
   );
 }
 
+/** Image-only privacy maintenance; intentionally independent of the active owner. */
+export function screenshotRetentionRows(afterRowId: number, limit: number) {
+  return rows<{ rowId: number; screenshotId: string; metadataJson: string; filePath: string }>(
+    `select rowid as rowId, screenshot_id as screenshotId, metadata_json as metadataJson, file_path as filePath
+     from pending_screenshots where rowid > ? order by rowid limit ?`, [afterRowId, Math.min(500, limit)],
+  );
+}
+
+export function retireExpiredScreenshotRows(ids: string[]): number {
+  if (!database || !ids.length) return 0;
+  database.run(`delete from pending_screenshots where screenshot_id in (${ids.map(() => "?").join(",")})`, ids);
+  const count = database.getRowsModified();
+  if (count || !persistenceHealthy) persist();
+  return count;
+}
+
 export function markPendingScreenshotUploaded(screenshotId: string) {
   // Move the row to a terminal 'uploaded' state instead of deleting it here, so
   // the owned JPEG is removed BEFORE its queue row disappears. Deleting the row

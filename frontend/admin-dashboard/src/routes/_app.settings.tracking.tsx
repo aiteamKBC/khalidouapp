@@ -103,7 +103,7 @@ function TrackingSettingsPage() {
     form.offlineThresholdMinutes < 1 ||
     form.screenshotsPerInterval < 1 ||
     form.screenshotsPerInterval > 2 ||
-    form.screenshotRetentionDays < 1;
+    form.screenshotRetentionDays !== 30;
 
   return (
     <div className="studio-page-narrow">
@@ -187,12 +187,13 @@ function TrackingSettingsPage() {
           </ToggleRow>
           <FieldRow label="Retention (days)">
             <Input
-              disabled={!canEdit}
+              disabled
               type="number"
-              min={1}
+              min={30}
+              max={30}
               className="w-32"
               value={form.screenshotRetentionDays}
-              onChange={(e) => update("screenshotRetentionDays", Number(e.target.value))}
+              readOnly
             />
           </FieldRow>
         </CardContent>

@@ -133,3 +133,7 @@ test("server and authentication failures remain retryable", () => {
     false,
   );
 });
+
+test("the server's expired-image response is terminal and cannot recreate an expired capture", () => {
+  assert.equal(isPermanentScreenshotSyncFailure({ responseStatus: 410, apiErrorCode: "SCREENSHOT_EXPIRED" }), true);
+});

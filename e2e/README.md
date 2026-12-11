@@ -39,6 +39,9 @@ preservation, access/profile/content contracts and real concurrent row-lock case
 Admin HCI UI scenarios are deferred under `e2e/deferred-hci/`; their release
 contracts explicitly report `deferred`, never passed. HR entry/recovery and employee
 delivery remain required. See [HR-only administration](../docs/hr-only-admin.md).
+The 2.0.20 retention contracts require the actual PostgreSQL 90-to-30 migration,
+server cutoff/re-upload rejection and desktop filesystem/SQLite preservation
+and clock-safety tests. See [retention behavior](../docs/retention-sync-2.0.20.md).
 The unified runner sets `E2E_WEB_MODE=production`: the fixture builds and serves an
 isolated production bundle under `e2e/.runtime`, with its API explicitly on loopback.
 This exercises shipped assets and avoids the development module graph in browser

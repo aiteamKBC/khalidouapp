@@ -125,7 +125,7 @@ class TrackingSettingsUpdate(BaseModel):
     idle_threshold_minutes: int | None = Field(default=None, ge=1, le=120)
     capture_during_idle: bool | None = None
     offline_threshold_minutes: int | None = Field(default=None, ge=1, le=60)
-    screenshot_retention_days: int | None = Field(default=None, ge=1, le=3650)
+    screenshot_retention_days: int | None = Field(default=None, ge=30, le=30)
 
 
 class TeamCreate(BaseModel):

@@ -3,6 +3,7 @@ import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } fro
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
+import { createScreenshotRetention, type ScreenshotCleanupEvidence } from "./services/screenshotRetention.js";
 import { syncStorageEvidence } from "./services/syncStorageEvidence.js";
 import { createObservedIdleCounter } from "./services/observedIdle.js";
 import { recoverSessionCounterFloor } from "./services/counterContinuity.js";
@@ -106,6 +107,8 @@ import {
   getServerSessionIdForLocalSession,
   hasPendingEventsForSession,
   initializeLocalDatabase,
+  screenshotRetentionRows,
+  retireExpiredScreenshotRows,
   setPendingSyncListener,
   listTerminalPendingScreenshots,
   markLocalTrackingSessionSynced,
@@ -275,6 +278,30 @@ log.transports.file.maxSize = 5 * 1024 * 1024;
 let storageSnapshot: StorageSnapshot = { freeBytes: null, outboxBytes: 0, databaseBytes: 0, checked: false };
 let storageCheck: Promise<void> | null = null;
 let screenshotBatchBytes = 0;
+let screenshotCleanupReport: ScreenshotCleanupEvidence | null = null;
+let screenshotRetention: ReturnType<typeof createScreenshotRetention> | null = null;
+let screenshotRetentionCheck: Promise<void> | null = null;
+let lastScreenshotRetentionAt = -Infinity;
+function maintainScreenshotRetention(): Promise<void> {
+  if (screenshotRetentionCheck) return screenshotRetentionCheck;
+  // File mtimes cannot be trusted while the OS clock is far from server UTC.
+  if (!trackingClockSynchronized() || Math.abs(Date.now() - trackingNowMs()) > 5 * 60_000 ||
+      trackingElapsedMs() - lastScreenshotRetentionAt < 60_000) return Promise.resolve();
+  lastScreenshotRetentionAt = trackingElapsedMs();
+  screenshotRetention ??= createScreenshotRetention({
+    directories: [...new Set([getPendingScreenshotDirectory(),
+      path.join(app.getPath("appData"), "khaliduo-desktop-agent", "pending-screenshots")])],
+    readRows: screenshotRetentionRows,
+    retireRows: retireExpiredScreenshotRows,
+    isInFlight: (id) => [...inFlightScreenshotUploads].some((key) => key.endsWith(`:${id}`)),
+  });
+  screenshotRetentionCheck = screenshotRetention.run(trackingNowMs(), true)
+    .then((report) => { if (report) screenshotCleanupReport = report; })
+    .then(() => refreshStorageBudget())
+    .catch((error) => log.warn("Screenshot privacy cleanup will retry", safeErrorForLog(error)))
+    .finally(() => { screenshotRetentionCheck = null; });
+  return screenshotRetentionCheck;
+}
 function currentStorageHealth() {
   return screenshotStorageHealth(storageSnapshot, screenshotBatchBytes);
 }
@@ -4356,7 +4383,7 @@ async function heartbeatTickOnce(options: { refreshMetadata?: boolean } = {}) {
     manualPauseActive: unpaidPauseActive, screenLocked, systemSleeping,
   });
   const integrityObservation = inputIntegrityObservation();
-  const syncHealth = syncStorageEvidence(trackingSyncSnapshot(runtimeStatus.deviceId, localTrackingSessionId));
+  const syncHealth = syncStorageEvidence(trackingSyncSnapshot(runtimeStatus.deviceId, localTrackingSessionId), screenshotCleanupReport);
   const observation = idleObservationSnapshot();
   const payload = {
     event_id: eventId,
@@ -5181,6 +5208,7 @@ async function syncRetainedHeartbeatHistory(context: Parameters<typeof replayHea
 }
 
 async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
+  void maintainScreenshotRetention();
   const generation = enrollmentGeneration;
   const context = captureSyncContext();
   if (!context) return;
@@ -7647,6 +7675,8 @@ app.whenReady().then(async () => {
     void clearDisposableCache();
     setInterval(() => void clearDisposableCache(), 6 * 60 * 60 * 1000).unref();
     setInterval(() => void refreshStorageBudget().then(() => notifyRendererStatus()), 60_000).unref();
+    setInterval(() => void maintainScreenshotRetention(), 60_000).unref();
+    void maintainScreenshotRetention();
     setPendingSyncListener(() => requestImmediateQueueSync());
     setTransportRecoveryListener(() => requestImmediateQueueSync(true));
     hydrateIdentityStatus();

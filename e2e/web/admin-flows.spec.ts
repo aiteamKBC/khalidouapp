@@ -121,13 +121,16 @@ test("attendance correction adds payable minutes and can be removed", async () =
 test("tracking settings change is audited; HR cannot change company settings", async ({ page }) => {
   const superAdmin = await asAdmin("super");
   const before = await superAdmin.get("/settings/tracking");
-  await superAdmin.patch("/settings/tracking", { screenshot_retention_days: 45 });
+  const nextInterval = before.screenshot_interval_minutes === 10 ? 11 : 10;
+  expect(await superAdmin.status("PATCH", "/settings/tracking", { screenshot_retention_days: 45 })).toBe(422);
+  await superAdmin.patch("/settings/tracking", { screenshot_interval_minutes: nextInterval });
   try {
-    expect((await superAdmin.get("/settings/tracking")).screenshot_retention_days).toBe(45);
+    expect((await superAdmin.get("/settings/tracking")).screenshot_interval_minutes).toBe(nextInterval);
+    expect((await superAdmin.get("/settings/tracking")).screenshot_retention_days).toBe(30);
     const audit = JSON.stringify(await superAdmin.get("/audit-log?page_size=20").catch(() => superAdmin.get("/audit")));
     expect(audit).toMatch(/setting/i);
   } finally {
-    await superAdmin.patch("/settings/tracking", { screenshot_retention_days: before.screenshot_retention_days });
+    await superAdmin.patch("/settings/tracking", { screenshot_interval_minutes: before.screenshot_interval_minutes });
   }
   const watch = watchPage(page);
   await signInAs(page, "super");

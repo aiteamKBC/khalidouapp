@@ -13,6 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # not a substitute for assertions. The independent oracle uses action-only
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
+    ("retention-postgres-migration", "postgres-http.xml", "test_postgres_retention_migration_normalizes_90_days_and_enforces_30", 1),
+    ("retention-server-boundary", "backend.xml", "test_retention_keeps_exact_thirty_day_boundary", 1),
+    ("retention-server-no-recreation", "backend.xml", "test_expired_capture_cannot_be_reuploaded_or_completed", 4),
+    ("retention-local-work-preservation", "desktop.xml", "global image expiry removes old previous-account", 1),
+    ("retention-main-clock-safety", "desktop.xml", "main-process maintenance performs real expiry", 1),
     (
         "hr-admin-permitted-form-entry",
         "hci-browser.xml",

@@ -22,7 +22,15 @@ from app.services.screenshots import initiate_screenshot, record_screenshot_skip
 
 
 @pytest.fixture()
-def screenshot_context():
+def screenshot_context(monkeypatch):
+    # Capture-policy fixtures have an explicit server clock, independent of the
+    # host date. Expiry is exercised separately against this same fixed clock.
+    import app.services.screenshots as service
+    class ServerDate(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 7, 22, 12, tzinfo=UTC)
+    monkeypatch.setattr(service, "datetime", ServerDate)
     engine = create_engine(
         "sqlite+pysqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -183,3 +191,42 @@ def test_skip_events_are_idempotent_and_auditable(screenshot_context):
         )
         == 1
     )
+
+
+def test_expired_capture_is_rejected_before_it_can_be_recreated(screenshot_context):
+    from datetime import timedelta
+    db, device = screenshot_context
+    payload = _payload(datetime(2026, 7, 22, 12, tzinfo=UTC) - timedelta(days=31))
+    with pytest.raises(ApiError) as failure:
+        initiate_screenshot(db, device, payload)
+    assert failure.value.status_code == 410
+    assert failure.value.code == "SCREENSHOT_EXPIRED"
+    assert db.get(Screenshot, payload.screenshot_id) is None
+
+
+@pytest.mark.parametrize("operation", ["upload", "complete"])
+@pytest.mark.parametrize("expired_by", ["capture_age", "deleted_row"])
+def test_expired_capture_cannot_be_reuploaded_or_completed(screenshot_context, operation, expired_by):
+    from datetime import timedelta
+    from app.schemas.screenshot import ScreenshotCompleteRequest
+    from app.services.screenshots import complete_screenshot, upload_screenshot_content
+
+    db, device = screenshot_context
+    payload = _payload(datetime(2026, 7, 21, 12, tzinfo=UTC))
+    initiate_screenshot(db, device, payload)
+    row = db.get(Screenshot, payload.screenshot_id)
+    if expired_by == "capture_age":
+        row.captured_at -= timedelta(days=31)
+    else:
+        row.deleted_at = datetime(2026, 7, 22, 11, tzinfo=UTC)
+    db.commit()
+    with pytest.raises(ApiError) as failure:
+        if operation == "upload":
+            upload_screenshot_content(db, device=device, screenshot_id=row.id,
+                content=b"must-not-be-written", content_type="image/jpeg")
+        else:
+            complete_screenshot(db, device=device, screenshot_id=row.id,
+                payload=ScreenshotCompleteRequest(checksum=payload.checksum, file_size=payload.file_size))
+    assert failure.value.status_code == 410
+    assert failure.value.code == "SCREENSHOT_EXPIRED"
+    assert row.status == "initiated"

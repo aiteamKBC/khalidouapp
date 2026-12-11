@@ -22,7 +22,9 @@ rechecks wait five minutes. Current owner-bound uploads continue on their normal
 schedule. An explicit Sync now or a changed sign-in rechecks immediately. A scan
 that made progress restarts without cooldown so shrinking page offsets cannot
 strand another recoverable record. Transport failures get a 30-second retry delay.
-The device retains every unverified row and file throughout these retries.
+The device retains unverified work records throughout these retries. Release
+2.0.20 separately expires image bytes and their screenshot queue rows after
+30 days, regardless of owner; this never reassigns records or deletes work time.
 
 ## Read-only Windows support probe
 
@@ -51,6 +53,7 @@ Obtain evidence from the affected device before choosing a repair. Keep existing
 company/employee/device proof checks; a current login alone cannot claim old
 records. Read server references using the configured live environment. Do not
 erase a queue to clear a warning, relabel another owner's work, or invent missing
-tracking evidence. Unverifiable records remain retained for a deliberate recovery
-decision. No installer publication or repair of real retained records is implied
+tracking evidence. Unverifiable work records remain retained for a deliberate
+recovery decision; image records follow the fixed 30-day privacy policy.
+No installer publication or repair of real retained records is implied
 by a status change or a passing diagnostic test.
