@@ -547,6 +547,12 @@ function SurveySettings({ settings }: { settings: SurveySettingsView }) {
                 </button>
               </p>
             ) : null}
+            {surveys.isSuccess && options.size === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No published staff-survey questionnaires yet. Publish one in the test bank (kind
+                "Staff survey", taken on the employee's own device), then choose it here.
+              </p>
+            ) : null}
             {[...options].map(([id, label]) => (
               <label key={id} className="flex items-center gap-2 text-sm">
                 <Checkbox

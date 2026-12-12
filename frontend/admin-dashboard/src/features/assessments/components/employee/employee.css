@@ -52,13 +52,15 @@
   cursor: pointer;
   white-space: nowrap;
 }
+/* Same solid tokens as the workspace's own primary buttons, so white text
+   keeps its contrast in every skin (plum turns pale in the dark skins). */
 .ea-button {
   border: 0;
-  background: var(--k-plum);
+  background: var(--k-solid);
   color: #fff;
 }
 .ea-button:hover:not(:disabled) {
-  background: var(--k-plum-2);
+  background: var(--k-solid-2);
 }
 .ea-button-ghost {
   border: 1px solid var(--k-line);
@@ -213,7 +215,7 @@
   font-variant-numeric: tabular-nums;
 }
 .ea-step[data-state="passed"] .ea-step-mark {
-  background: var(--k-plum-2);
+  background: var(--k-solid);
   color: #fff;
 }
 .ea-step[data-state="available"] .ea-step-mark {
@@ -274,7 +276,7 @@
   color: var(--k-faint);
 }
 .ea-pips li[data-passed] {
-  background: var(--k-plum-2);
+  background: var(--k-solid);
   color: #fff;
 }
 .ea-pips li[data-next] {

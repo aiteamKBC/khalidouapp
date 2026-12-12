@@ -26,12 +26,17 @@ export function EmployeeResults({ token }: { token: string }) {
     <>
       {progress.length > 0 && (
         <Card title="Level progress" labelledBy="ea-progress-title">
-          <ul className="grid grid-cols-1 gap-px bg-ew-line sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
             {progress.map((row) => {
               const top = Math.max(6, row.next_level ?? 0, ...row.passed_levels);
               const passed = new Set(row.passed_levels);
               return (
-                <li key={row.subject_id ?? row.subject} className="bg-ew-card px-3.5 py-3">
+                <li
+                  key={row.subject_id ?? row.subject}
+                  // Hairlines on the cells themselves, so a short last row
+                  // leaves no filled gap beside it.
+                  className="border-b border-ew-line px-3.5 py-3 sm:border-r"
+                >
                   <p className="text-[12.5px] font-semibold text-ew-ink">{row.subject}</p>
                   <ol className="ea-pips" aria-label={`${row.subject}: levels passed`}>
                     {Array.from({ length: top }, (_, index) => index + 1).map((level) => (

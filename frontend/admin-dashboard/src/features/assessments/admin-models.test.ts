@@ -477,3 +477,11 @@ test("profile tab: HR always, leader only for his own team's members", () => {
   assert.equal(profileTabVisible({ ...HR, enabled: false }, []), false);
   assert.equal(profileTabVisible(undefined, ["team-a"]), false);
 });
+
+test("sectionForPath maps nested and trailing-slash URLs to their section", async () => {
+  const { sectionForPath } = await import("./model/admin-access.ts");
+  assert.equal(sectionForPath("/assessments")?.key, "overview");
+  assert.equal(sectionForPath("/assessments/devices/")?.key, "devices");
+  assert.equal(sectionForPath("/assessments/bank/abc")?.key, "bank");
+  assert.equal(sectionForPath("/assessmentsx"), undefined);
+});

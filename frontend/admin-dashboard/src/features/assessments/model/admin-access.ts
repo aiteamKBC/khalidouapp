@@ -126,6 +126,14 @@ export const visibleSections = (access: AssessmentAccess | undefined) =>
 export const canSeeMarking = (access: AssessmentAccess | undefined) =>
   has(access, "assessments.marking") || Boolean(access?.enabled && access.is_leader);
 
+/** The section a URL belongs to (longest matching path), or undefined. */
+export function sectionForPath(pathname: string): AdminSection | undefined {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return [...ADMIN_SECTIONS]
+    .sort((a, b) => b.path.length - a.path.length)
+    .find((section) => path === section.path || path.startsWith(`${section.path}/`));
+}
+
 export const sectionFor = (key: AdminSectionKey) =>
   ADMIN_SECTIONS.find((section) => section.key === key)!;
 

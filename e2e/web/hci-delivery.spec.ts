@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import crypto from "node:crypto";
 import { asAdmin, employeeLogin, seed } from "../fixtures/api.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
@@ -71,6 +71,29 @@ test("HR membership popup preserves profile geometry and Escape focus while rese
   ).not.toBeVisible();
   expect(writes).toEqual([]);
 });
+
+// Spec 013: with ASSESSMENTS_ENABLED the portal's "My assessments" tab is the
+// new screen; allocated HCI campaigns are listed under "Open now".
+async function openAllocated(page: Page, title: string) {
+  await page.goto("/employee?view=assessments");
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: title })
+    .getByRole("button", { name: /^(Open|Continue)/ })
+    .click();
+}
+
+const response = (page: Page) =>
+  page.getByRole("radiogroup", { name: "Synthetic source statement" });
+
+async function submitAllocated(page: Page) {
+  await page.getByRole("button", { name: "Check and submit", exact: true }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await page.getByRole("button", { name: "Yes, submit", exact: true }).click();
+  await expect(
+    page.getByText("Your answers are submitted and can no longer be changed.", { exact: true }),
+  ).toBeVisible();
+}
 
 async function fixtureCampaign(human = false, confidential = false) {
   const admin = await asAdmin("super");
@@ -191,52 +214,15 @@ test("confidential identity-linked assessment requires acknowledgement of contin
     token,
   );
   const watch = watchPage(page);
-  await page.goto("/employee");
-  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
-  await page
-    .getByRole("article")
-    .filter({
-      has: page.getByRole("heading", { name: campaign.title, exact: true }),
-    })
-    .getByRole("button", { name: "Open assessment", exact: true })
-    .click();
-  await expect(
-    page.getByRole("complementary", {
-      name: "Assessment privacy",
-      exact: true,
-    }),
-  ).toContainText("screenshots may continue");
-  await page.getByRole("checkbox", { name: /voluntarily agree/ }).check();
-  await expect(
-    page.getByRole("button", { name: "Start assessment", exact: true }),
-  ).toBeDisabled();
-  await page
-    .getByRole("checkbox", { name: /my answers are linked to my profile/ })
-    .check();
-  await page
-    .getByRole("button", { name: "Start assessment", exact: true })
-    .click();
-  await page
-    .getByRole("combobox", { name: "Response (1–10)", exact: true })
-    .selectOption("8");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Answers saved." }),
-  ).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByRole("button", { name: "Review and submit assessment", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Review your answers", exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Submit assessment", exact: true })
-    .click();
-  await expect(
-    page.getByText("Assessment submitted. Your answers are frozen.", {
-      exact: true,
-    }),
-  ).toBeVisible();
+  await openAllocated(page, campaign.title);
+  await expect(page.getByText(/screenshots continue while you answer/)).toBeVisible();
+  await page.getByRole("checkbox", { name: /agree to take part/ }).check();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /my answers are linked to my profile/ }).check();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await response(page).getByRole("radio", { name: "8", exact: true }).check();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await submitAllocated(page);
   const rows = await admin.get(
     `/hci/employees/${seed().employees.day.id}/assignments`,
   );
@@ -267,60 +253,17 @@ test("an allocated assessment requires consent, autosaves and submits without le
     )
       void response.text().then((value) => payloads.push(value));
   });
-  await page.goto("/employee");
-  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
-  const card = page.getByRole("article").filter({
-    has: page.getByRole("heading", { name: campaign.title, exact: true }),
-  });
-  await card
-    .getByRole("button", { name: "Open assessment", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Start assessment", exact: true }),
-  ).toBeDisabled();
-  await page.getByRole("checkbox", { name: /voluntarily agree/ }).check();
-  await page
-    .getByRole("button", { name: "Start assessment", exact: true })
-    .click();
-  await expect(
-    page.getByText("Synthetic source statement", { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("combobox", { name: "Response (1–10)", exact: true })
-    .selectOption("8");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Answers saved." }),
-  ).toBeVisible();
+  await openAllocated(page, campaign.title);
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /agree to take part/ }).check();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByText("Synthetic source statement", { exact: true })).toBeVisible();
+  await response(page).getByRole("radio", { name: "8", exact: true }).check();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
   await page.reload();
-  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
-  await page
-    .getByRole("article")
-    .filter({
-      has: page.getByRole("heading", { name: campaign.title, exact: true }),
-    })
-    .getByRole("button", { name: "Open assessment", exact: true })
-    .click();
-  await expect(
-    page.getByRole("combobox", { name: "Response (1–10)", exact: true }),
-  ).toHaveValue("8");
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByRole("button", { name: "Review and submit assessment", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Review your answers", exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Submit assessment", exact: true })
-    .click();
-  await expect(
-    page.getByText("Assessment submitted. Your answers are frozen.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("8 / 10 · complete", { exact: true }),
-  ).toBeVisible();
+  await openAllocated(page, campaign.title);
+  await expect(response(page).getByRole("radio", { name: "8", exact: true })).toBeChecked();
+  await submitAllocated(page);
   expect(payloads.join("\n")).not.toMatch(
     /"reverse_ids"|"rules"|"keys"|scoring_methodology/,
   );
@@ -414,47 +357,20 @@ test("assessment autosave failure preserves input and retry saves the same local
     (value) => sessionStorage.setItem("khaliduo.employee.auth", value),
     token,
   );
-  await page.goto("/employee");
-  await page.getByRole("tab", { name: "My assessments", exact: true }).click();
-  await page
-    .getByRole("article")
-    .filter({
-      has: page.getByRole("heading", { name: campaign.title, exact: true }),
-    })
-    .getByRole("button", { name: "Open assessment", exact: true })
-    .click();
-  await page.getByRole("checkbox", { name: /voluntarily agree/ }).check();
-  await page
-    .getByRole("button", { name: "Start assessment", exact: true })
-    .click();
+  await openAllocated(page, campaign.title);
+  await page.getByRole("checkbox", { name: /agree to take part/ }).check();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   let fail = true;
   await page.route("**/hci/me/assignments/*/answers", (route) =>
     fail ? route.abort("failed") : route.continue(),
   );
-  await page
-    .getByRole("combobox", { name: "Response (1–10)", exact: true })
-    .selectOption("7");
-  await expect(
-    page.getByRole("alert").filter({ hasText: /Unsaved changes remain/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("combobox", { name: "Response (1–10)", exact: true }),
-  ).toHaveValue("7");
+  await response(page).getByRole("radio", { name: "7", exact: true }).check();
+  await expect(page.getByRole("alert").filter({ hasText: /Not saved yet/ })).toBeVisible();
+  await expect(response(page).getByRole("radio", { name: "7", exact: true })).toBeChecked();
   fail = false;
-  await page
-    .getByRole("button", { name: "Save answers now", exact: true })
-    .click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Answers saved." }),
-  ).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByRole("button", { name: "Withdraw assessment", exact: true })
-    .click();
-  await expect(
-    page.getByText(
-      "You withdrew. Your saved answers and results have been removed.",
-      { exact: true },
-    ),
-  ).toBeVisible();
+  await page.getByRole("alert").getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await page.getByRole("button", { name: "Withdraw from this assessment", exact: true }).click();
+  await page.getByRole("button", { name: "Yes, withdraw", exact: true }).click();
+  await expect(page.getByText(/You withdrew\. Your saved answers were removed\./)).toBeVisible();
 });

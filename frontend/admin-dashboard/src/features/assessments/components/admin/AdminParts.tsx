@@ -206,7 +206,11 @@ export function CodePlate({
   const state = countdown(expiresAt, now, ttlMs);
   return (
     <div className="asm-code" data-expired={state.expired}>
-      <div className="asm-code-digits" aria-label={`Code ${spokenCode(code)}`}>
+      <div
+        className="asm-code-digits"
+        aria-label={`Code ${spokenCode(code)}`}
+        data-testid="one-time-code"
+      >
         {codeGroups(code).map((group, index) => (
           <span key={index} aria-hidden="true">
             {group}

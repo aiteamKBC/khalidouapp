@@ -187,7 +187,8 @@ function Player({
           setBusy={setBusy}
           onChanged={onChanged}
           onReload={onReload}
-          onWithdraw={() => void act("withdraw")}
+          // Saves raise the revision, so withdraw with the editor's latest one.
+          onWithdraw={(revision) => void act("withdraw", { expected_revision: revision })}
         />
       )}
       {initial.status === "submitted" && (
@@ -386,7 +387,7 @@ function Answering({
   setBusy: (value: boolean) => void;
   onChanged: () => void;
   onReload: () => void;
-  onWithdraw: () => void;
+  onWithdraw: (revision: number) => void;
 }) {
   const editor = useAssessmentEditor(token, initial);
   useUnsavedChanges(editor.dirty);
@@ -474,7 +475,9 @@ function Answering({
         </p>
       }
     >
-      {initial.deadline && remaining !== null && (
+      {/* Only a timed paper shows a countdown; an untimed one just closes on
+          its date (shown in the header), and answering still locks then. */}
+      {Boolean(initial.duration_minutes) && initial.deadline && remaining !== null && (
         <OpenTimer remaining={remaining} deadline={initial.deadline} />
       )}
       <progress
@@ -600,7 +603,12 @@ function Answering({
         {withdrawing ? (
           <>
             <span className="text-ew-ink-2">Withdraw and remove your saved answers?</span>
-            <button type="button" className="ea-button-danger" disabled={busy} onClick={onWithdraw}>
+            <button
+              type="button"
+              className="ea-button-danger"
+              disabled={busy}
+              onClick={() => onWithdraw(editor.revision.current)}
+            >
               Yes, withdraw
             </button>
             <button type="button" className="ea-button-ghost" onClick={() => setWithdrawing(false)}>
