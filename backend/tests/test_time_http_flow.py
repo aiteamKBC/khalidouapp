@@ -130,7 +130,7 @@ def test_agent_summary_reads_overlapping_periods_once_without_mixing_dates(time_
     from app.api.v1 import agent
     from datetime import date
     client, data = time_http
-    monkeypatch.setattr(agent, "local_today", lambda _zone: date(2026, 5, 1))
+    monkeypatch.setattr(agent, "local_today", lambda _zone, _now=None: date(2026, 5, 1))
     calls = []
     original = agent.timesheet_rows
 
@@ -500,7 +500,7 @@ def test_device_summary_metadata_commit_cannot_overwrite_the_employee_day(time_h
         with data["factory"]() as db:
             db.delete(db.get(DailyAttendance, before["id"]))
             db.commit()
-    monkeypatch.setattr(agent, "local_today", lambda _zone: start.date())
+    monkeypatch.setattr(agent, "local_today", lambda _zone, _now=None: start.date())
     response = client.get("/api/v1/agent/summary", headers=data["device_headers"])
     assert response.status_code == 200, response.text
     assert response.json()["data"]["today_timeline"]["worked_seconds"] == 1800
@@ -640,7 +640,7 @@ def test_pause_summary_does_not_double_count_work_proven_between_heartbeats(time
     client,data=time_http
     start=datetime.now(UTC).replace(microsecond=0)-timedelta(minutes=5)
     day=start.astimezone(ZoneInfo("Africa/Cairo")).date()
-    monkeypatch.setattr(agent,"local_today",lambda _zone:day)
+    monkeypatch.setattr(agent,"local_today",lambda _zone, _now=None:day)
     started=_post(client,"agent/sessions/start",data["device_headers"],{"started_at":start.isoformat()})
     sid=started["session"]["id"]
     assert started["session"]["active_seconds"]==0
@@ -675,7 +675,7 @@ def test_corrected_summary_pairs_projected_work_with_own_device_raw_counters(tim
     from app.api.v1 import agent
     client, data = time_http
     day = datetime(2026, 11, 28, tzinfo=UTC).date()
-    monkeypatch.setattr(agent, "local_today", lambda _zone: day)
+    monkeypatch.setattr(agent, "local_today", lambda _zone, _now=None: day)
     with data["factory"]() as db:
         device = db.get(Device, data["device_id"])
         admin = db.scalar(select(AdminUser).where(AdminUser.company_id==device.company_id))

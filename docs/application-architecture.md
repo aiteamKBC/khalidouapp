@@ -186,6 +186,12 @@ During server `Retry-After`, observed checkpoints enter the existing durable
 owned outbox instead of bypassing the shared backpressure timer. This bounds
 network concurrency without changing accrual, input classification or approval.
 
+Direct state/foreground delivery reserves its owner-bound message before the
+durable enqueue. The queue excludes that whole causal chain before applying
+its batch limit, allowing unrelated sessions to advance. Every direct sender
+honors the shared retry deadline and retires evidence only for its captured
+identity after acknowledgement.
+
 Server admission keeps the existing total ingestion limit and reserves most of
 it for time checkpoints/events. Binary screenshot uploads, including multipart
 body reception, can occupy at most one quarter (minimum one) of those same slots.
@@ -194,6 +200,47 @@ A full server accepts at most one capacity-sized group of waiters for 250 ms;
 continued overload retains the existing 429/Retry-After contract. Neither media
 nor waiting requests can enlarge the database/thread budget. Health and read
 routes do not wait for an ingestion permit.
+
+The expensive agent summary and task-list GETs (including their legacy today
+summary and recent-task aliases) have a separate bounded budget
+of `max(1, API_THREAD_POOL_SIZE - AGENT_INGESTION_CONCURRENCY)` per worker, with
+at most that many waiters for 250 ms. Overflow returns `AGENT_READ_BUSY` and
+`Retry-After: 2` before dependencies execute. These display reads cannot occupy
+all synchronous workers ahead of recording facts. Cheap config/project reads,
+health and administrative routes keep their existing behavior. A busy display
+refresh retains its previous successful value; it never substitutes zero or
+starts the recording outbox's cooldown.
+
+Exact busy display GETs have at most two scoped desktop retries with Retry-After
+and jitter. The original owner and credential must remain current on both sides
+of the wait. Mutations, auth errors and generic/ingestion 429s retain their prior
+behavior. Refresh coalescing/in-flight guards remain active during the wait.
+Production partitions the nominal24 database connections/thread tokens over four
+workers (pool5+1, thread6, ingestion4, expensive reads2 per worker), using the four
+host CPU cores without changing the canonical time-calculation contract.
+
+Timeline reads project only consumed heartbeat JSON fields; PostgreSQL expands
+the JSON record once and preserves its JSON value types. Full diagnostic frames
+remain in the ledger. Version comparisons are memoized only within a single
+timeline build, with the trust floor in the key. Overtime reads are batched over
+owned day sessions. Summary reads may reuse an exact company/employee/device/
+date/timezone/observation result within the same use case; current or supplied
+correction evidence always forces canonical recalculation. No shared attendance
+cache or asynchronous pay projection is introduced by these optimizations.
+
+Task reads may retain only numeric idle totals for closed historical days in a
+bounded per-engine/company/employee/task-scope cache. Every lookup verifies the
+current scoped ledger and policy revision, including overlapping other-task/
+device sessions and audited administrative mutations; publication checks it
+again after canonical calculation. Eligibility bounds the complete fingerprint
+window to at most 366 consecutive employee-local calendar days, including gaps
+between requested days. Wider sparse history retains the canonical monthly
+batches without a broad revision-window read. Open/current days and dirty
+Sessions always use the canonical path. Database failures cannot serve an
+unverified entry.
+The cache relies on the existing immutable event/audit contract: arbitrary
+unaudited in-place ledger rewrites require explicit invalidation, not a TTL
+claim of correctness. Attendance/pay results are never stored in this cache.
 
 Timesheets honor approved absence exclusions even without changed arrival or
 departure, including zero-work corrections. Batched overnight reconstruction

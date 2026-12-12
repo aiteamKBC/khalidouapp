@@ -431,7 +431,21 @@ def sync_session_time_buckets(
         row["normal"] += normal_seconds
         row["extra"] += max(0, interval_seconds - normal_seconds)
 
-    for day_session in _sessions_for_workday(db, session):
+    day_sessions = _sessions_for_workday(db, session)
+    # Task switches create several sessions in the same day. Re-reading the
+    # same employee policy and one overtime row per session on every heartbeat
+    # made checkpoint cost grow with that history. Keep the canonical timeline
+    # and review decisions, but fetch the owned rows in one bounded day read.
+    records_by_session = {
+        record.work_session_id: record
+        for record in db.scalars(select(OvertimeRecord).where(
+            OvertimeRecord.company_id == session.company_id,
+            OvertimeRecord.employee_id == session.employee_id,
+            OvertimeRecord.work_session_id.in_([item.id for item in day_sessions]),
+        )).all()
+    } if day_sessions else {}
+    overtime_enabled: bool | None = None
+    for day_session in day_sessions:
         classified = buckets.get(day_session.id, {"normal": 0, "extra": 0})
 
         # The disjoint activity timeline is the authoritative classification.
@@ -445,9 +459,7 @@ def sync_session_time_buckets(
         day_session.normal_seconds = classified["normal"]
         day_session.extra_seconds = classified["extra"]
         db.add(day_session)
-        record = db.scalar(
-            select(OvertimeRecord).where(OvertimeRecord.work_session_id == day_session.id)
-        )
+        record = records_by_session.get(day_session.id)
         if day_session.extra_seconds <= 0:
             if record is not None:
                 record.recorded_extra_seconds = 0
@@ -456,7 +468,9 @@ def sync_session_time_buckets(
                     record.status = "recorded_not_counted"
                 db.add(record)
             continue
-        enabled = employee_overtime_enabled(db, day_session.employee_id)
+        if overtime_enabled is None:
+            overtime_enabled = employee_overtime_enabled(db, session.employee_id)
+        enabled = overtime_enabled
         status = "pending" if enabled else "recorded_not_counted"
         if record is None:
             record = OvertimeRecord(

@@ -566,7 +566,7 @@ export function enqueuePendingEvent(options: {
 
 export function getDuePendingEvents(
   limit = 25,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; blockedEventIds?: ReadonlySet<string> } = {},
 ): PendingEvent[] {
   // Fetch the whole ordered chain (no backoff filter in SQL) and let the
   // ordering policy decide what is deliverable, so a backed-off predecessor
@@ -586,6 +586,9 @@ export function getDuePendingEvents(
     now: trackingNowMs(),
     force: options.force === true,
     limit,
+    isBlocked: options.blockedEventIds
+      ? (event) => options.blockedEventIds!.has(event.id)
+      : undefined,
   }).map(({ id, method, endpoint, payloadJson, attempts }) => ({
     id,
     method,
