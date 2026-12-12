@@ -46,8 +46,15 @@ import { Route as WorkspaceWorkspaceRouteImport } from './routes/_workspace.work
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAssessmentsIndexRouteImport } from './routes/_app.assessments.index'
 import { Route as AppAssessmentsDevicesRouteImport } from './routes/_app.assessments.devices'
+import { Route as AppAssessmentsImportRouteImport } from './routes/_app.assessments.import'
+import { Route as AppAssessmentsInsightsRouteImport } from './routes/_app.assessments.insights'
+import { Route as AppAssessmentsMarkingRouteImport } from './routes/_app.assessments.marking'
+import { Route as AppAssessmentsPlansRouteImport } from './routes/_app.assessments.plans'
 import { Route as AppAssessmentsRequestsRouteImport } from './routes/_app.assessments.requests'
+import { Route as AppAssessmentsResultsRouteImport } from './routes/_app.assessments.results'
+import { Route as AppAssessmentsScheduleRouteImport } from './routes/_app.assessments.schedule'
 import { Route as AppAssessmentsSessionsRouteImport } from './routes/_app.assessments.sessions'
+import { Route as AppAssessmentsSettingsRouteImport } from './routes/_app.assessments.settings'
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/_app.projects.$projectId'
@@ -254,14 +261,49 @@ const AppAssessmentsDevicesRoute = AppAssessmentsDevicesRouteImport.update({
   path: '/devices',
   getParentRoute: () => AppAssessmentsRoute,
 } as any)
+const AppAssessmentsImportRoute = AppAssessmentsImportRouteImport.update({
+  id: '/import',
+  path: '/import',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsInsightsRoute = AppAssessmentsInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsMarkingRoute = AppAssessmentsMarkingRouteImport.update({
+  id: '/marking',
+  path: '/marking',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsPlansRoute = AppAssessmentsPlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
 const AppAssessmentsRequestsRoute = AppAssessmentsRequestsRouteImport.update({
   id: '/requests',
   path: '/requests',
   getParentRoute: () => AppAssessmentsRoute,
 } as any)
+const AppAssessmentsResultsRoute = AppAssessmentsResultsRouteImport.update({
+  id: '/results',
+  path: '/results',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsScheduleRoute = AppAssessmentsScheduleRouteImport.update({
+  id: '/schedule',
+  path: '/schedule',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
 const AppAssessmentsSessionsRoute = AppAssessmentsSessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsSettingsRoute = AppAssessmentsSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AppAssessmentsRoute,
 } as any)
 const AppDevicesDeviceIdRoute = AppDevicesDeviceIdRouteImport.update({
@@ -416,8 +458,15 @@ export interface FileRoutesByFullPath {
   '/workspace': typeof WorkspaceWorkspaceRoute
   '/app/': typeof AppIndexRoute
   '/assessments/devices': typeof AppAssessmentsDevicesRoute
+  '/assessments/import': typeof AppAssessmentsImportRoute
+  '/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/assessments/marking': typeof AppAssessmentsMarkingRoute
+  '/assessments/plans': typeof AppAssessmentsPlansRoute
   '/assessments/requests': typeof AppAssessmentsRequestsRoute
+  '/assessments/results': typeof AppAssessmentsResultsRoute
+  '/assessments/schedule': typeof AppAssessmentsScheduleRoute
   '/assessments/sessions': typeof AppAssessmentsSessionsRoute
+  '/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
@@ -475,8 +524,15 @@ export interface FileRoutesByTo {
   '/workspace': typeof WorkspaceWorkspaceRoute
   '/app': typeof AppIndexRoute
   '/assessments/devices': typeof AppAssessmentsDevicesRoute
+  '/assessments/import': typeof AppAssessmentsImportRoute
+  '/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/assessments/marking': typeof AppAssessmentsMarkingRoute
+  '/assessments/plans': typeof AppAssessmentsPlansRoute
   '/assessments/requests': typeof AppAssessmentsRequestsRoute
+  '/assessments/results': typeof AppAssessmentsResultsRoute
+  '/assessments/schedule': typeof AppAssessmentsScheduleRoute
   '/assessments/sessions': typeof AppAssessmentsSessionsRoute
+  '/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
@@ -537,8 +593,15 @@ export interface FileRoutesById {
   '/_workspace/workspace': typeof WorkspaceWorkspaceRoute
   '/app/': typeof AppIndexRoute
   '/_app/assessments/devices': typeof AppAssessmentsDevicesRoute
+  '/_app/assessments/import': typeof AppAssessmentsImportRoute
+  '/_app/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/_app/assessments/marking': typeof AppAssessmentsMarkingRoute
+  '/_app/assessments/plans': typeof AppAssessmentsPlansRoute
   '/_app/assessments/requests': typeof AppAssessmentsRequestsRoute
+  '/_app/assessments/results': typeof AppAssessmentsResultsRoute
+  '/_app/assessments/schedule': typeof AppAssessmentsScheduleRoute
   '/_app/assessments/sessions': typeof AppAssessmentsSessionsRoute
+  '/_app/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/_app/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/_app/projects/$projectId': typeof AppProjectsProjectIdRoute
@@ -600,8 +663,15 @@ export interface FileRouteTypes {
     | '/workspace'
     | '/app/'
     | '/assessments/devices'
+    | '/assessments/import'
+    | '/assessments/insights'
+    | '/assessments/marking'
+    | '/assessments/plans'
     | '/assessments/requests'
+    | '/assessments/results'
+    | '/assessments/schedule'
     | '/assessments/sessions'
+    | '/assessments/settings'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
     | '/projects/$projectId'
@@ -659,8 +729,15 @@ export interface FileRouteTypes {
     | '/workspace'
     | '/app'
     | '/assessments/devices'
+    | '/assessments/import'
+    | '/assessments/insights'
+    | '/assessments/marking'
+    | '/assessments/plans'
     | '/assessments/requests'
+    | '/assessments/results'
+    | '/assessments/schedule'
     | '/assessments/sessions'
+    | '/assessments/settings'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
     | '/projects/$projectId'
@@ -720,8 +797,15 @@ export interface FileRouteTypes {
     | '/_workspace/workspace'
     | '/app/'
     | '/_app/assessments/devices'
+    | '/_app/assessments/import'
+    | '/_app/assessments/insights'
+    | '/_app/assessments/marking'
+    | '/_app/assessments/plans'
     | '/_app/assessments/requests'
+    | '/_app/assessments/results'
+    | '/_app/assessments/schedule'
     | '/_app/assessments/sessions'
+    | '/_app/assessments/settings'
     | '/_app/devices/$deviceId'
     | '/_app/employees/$employeeId'
     | '/_app/projects/$projectId'
@@ -1019,6 +1103,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAssessmentsDevicesRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
+    '/_app/assessments/import': {
+      id: '/_app/assessments/import'
+      path: '/import'
+      fullPath: '/assessments/import'
+      preLoaderRoute: typeof AppAssessmentsImportRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/insights': {
+      id: '/_app/assessments/insights'
+      path: '/insights'
+      fullPath: '/assessments/insights'
+      preLoaderRoute: typeof AppAssessmentsInsightsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/marking': {
+      id: '/_app/assessments/marking'
+      path: '/marking'
+      fullPath: '/assessments/marking'
+      preLoaderRoute: typeof AppAssessmentsMarkingRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/plans': {
+      id: '/_app/assessments/plans'
+      path: '/plans'
+      fullPath: '/assessments/plans'
+      preLoaderRoute: typeof AppAssessmentsPlansRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_app/assessments/requests': {
       id: '/_app/assessments/requests'
       path: '/requests'
@@ -1026,11 +1138,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAssessmentsRequestsRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
+    '/_app/assessments/results': {
+      id: '/_app/assessments/results'
+      path: '/results'
+      fullPath: '/assessments/results'
+      preLoaderRoute: typeof AppAssessmentsResultsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/schedule': {
+      id: '/_app/assessments/schedule'
+      path: '/schedule'
+      fullPath: '/assessments/schedule'
+      preLoaderRoute: typeof AppAssessmentsScheduleRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_app/assessments/sessions': {
       id: '/_app/assessments/sessions'
       path: '/sessions'
       fullPath: '/assessments/sessions'
       preLoaderRoute: typeof AppAssessmentsSessionsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/settings': {
+      id: '/_app/assessments/settings'
+      path: '/settings'
+      fullPath: '/assessments/settings'
+      preLoaderRoute: typeof AppAssessmentsSettingsRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
     '/_app/devices/$deviceId': {
@@ -1192,8 +1325,15 @@ declare module '@tanstack/react-router' {
 
 interface AppAssessmentsRouteChildren {
   AppAssessmentsDevicesRoute: typeof AppAssessmentsDevicesRoute
+  AppAssessmentsImportRoute: typeof AppAssessmentsImportRoute
+  AppAssessmentsInsightsRoute: typeof AppAssessmentsInsightsRoute
+  AppAssessmentsMarkingRoute: typeof AppAssessmentsMarkingRoute
+  AppAssessmentsPlansRoute: typeof AppAssessmentsPlansRoute
   AppAssessmentsRequestsRoute: typeof AppAssessmentsRequestsRoute
+  AppAssessmentsResultsRoute: typeof AppAssessmentsResultsRoute
+  AppAssessmentsScheduleRoute: typeof AppAssessmentsScheduleRoute
   AppAssessmentsSessionsRoute: typeof AppAssessmentsSessionsRoute
+  AppAssessmentsSettingsRoute: typeof AppAssessmentsSettingsRoute
   AppAssessmentsIndexRoute: typeof AppAssessmentsIndexRoute
   AppAssessmentsBankInstrumentIdRoute: typeof AppAssessmentsBankInstrumentIdRoute
   AppAssessmentsBankIndexRoute: typeof AppAssessmentsBankIndexRoute
@@ -1201,8 +1341,15 @@ interface AppAssessmentsRouteChildren {
 
 const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
   AppAssessmentsDevicesRoute: AppAssessmentsDevicesRoute,
+  AppAssessmentsImportRoute: AppAssessmentsImportRoute,
+  AppAssessmentsInsightsRoute: AppAssessmentsInsightsRoute,
+  AppAssessmentsMarkingRoute: AppAssessmentsMarkingRoute,
+  AppAssessmentsPlansRoute: AppAssessmentsPlansRoute,
   AppAssessmentsRequestsRoute: AppAssessmentsRequestsRoute,
+  AppAssessmentsResultsRoute: AppAssessmentsResultsRoute,
+  AppAssessmentsScheduleRoute: AppAssessmentsScheduleRoute,
   AppAssessmentsSessionsRoute: AppAssessmentsSessionsRoute,
+  AppAssessmentsSettingsRoute: AppAssessmentsSettingsRoute,
   AppAssessmentsIndexRoute: AppAssessmentsIndexRoute,
   AppAssessmentsBankInstrumentIdRoute: AppAssessmentsBankInstrumentIdRoute,
   AppAssessmentsBankIndexRoute: AppAssessmentsBankIndexRoute,

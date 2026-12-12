@@ -133,3 +133,15 @@ export const dimensionLabel = (key: string) => {
 /** Share as a whole percent, or null when there is no base. */
 export const percent = (part: number, whole: number) =>
   whole > 0 ? Math.round((part / whole) * 100) : null;
+
+// ---- human marking --------------------------------------------------------------
+
+/** Null when the typed mark is a number within [min, max] with at most one decimal. */
+export function markProblem(value: string, min: number, max: number): string | null {
+  if (value.trim() === "") return "Enter a mark.";
+  const mark = Number(value);
+  if (!Number.isFinite(mark)) return "Use a number.";
+  if (mark < min || mark > max) return `Use a mark from ${min} to ${max}.`;
+  if (Math.round(mark * 10) !== mark * 10) return "Use at most one decimal place.";
+  return null;
+}

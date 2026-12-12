@@ -1,0 +1,499 @@
+import { useState } from "react";
+import { BellRing, Send } from "lucide-react";
+import { toast } from "sonner";
+import { Card } from "@/components/admin/card";
+import { Button } from "@/components/admin/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/admin/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/admin/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/admin/select";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import type { SurveyWindowSummary } from "../../model/contracts";
+import type { AssessmentSchedule, SurveySettingsState } from "../../model/admin-types";
+import { KIND_TEXT } from "../../model/admin-labels";
+import { percent } from "../../model/admin-results";
+import {
+  NOTICE_MAX,
+  PHASE_TEXT,
+  SUGGESTED_NOTICE,
+  isoDateOffset,
+  noticeProblems,
+  participationText,
+} from "../../model/admin-survey";
+import { errorMessage } from "../../queries/admin-common";
+import { usePublishedTests } from "../../queries/admin-bank";
+import { useSchedule, useScheduleActions } from "../../queries/admin-survey";
+import { AssessmentsPage, Badge, Empty, Field, QueryState } from "./AdminParts";
+import { formatDay } from "./admin-ui";
+
+const PHASE_TONE = { scheduled: "pending", open: "in_progress", closed: "inactive" } as const;
+
+function Counts({ done, total, noun }: { done: number; total: number; noun: string }) {
+  const share = percent(done, total);
+  return (
+    <div className="min-w-32 text-sm">
+      <span className="font-mono-numeric">
+        {done} of {total}
+      </span>{" "}
+      <span className="text-muted-foreground">{noun}</span>
+      {share !== null ? (
+        <span className="asm-bar" aria-hidden="true">
+          <span style={{ width: `${share}%` }} />
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function SchedulePage() {
+  const schedule = useSchedule();
+  return (
+    <AssessmentsPage
+      title="Open assessment schedule"
+      description="Staff survey windows open on the 10th for 7 days; check-ins on the 20th. Only counts are shown here, never who answered."
+    >
+      <QueryState query={schedule} subject="the schedule">
+        {(data) => (
+          <div className="grid gap-5">
+            <SurveyWindows windows={data.windows} />
+            <div className="grid gap-5 xl:grid-cols-2">
+              <Checkins data={data} />
+              <Rollouts data={data} />
+            </div>
+            <SurveySettings key={JSON.stringify(data.survey)} settings={data.survey} />
+          </div>
+        )}
+      </QueryState>
+    </AssessmentsPage>
+  );
+}
+
+function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
+  const actions = useScheduleActions();
+  const [reminding, setReminding] = useState<SurveyWindowSummary | null>(null);
+  return (
+    <Card className="p-0">
+      <div className="border-b border-border px-5 py-3">
+        <h2 className="text-sm font-semibold">Staff survey windows</h2>
+        <p className="text-xs text-muted-foreground">
+          Responses are stored without names. Participation is a separate yes/no flag, used only to
+          stop reminders.
+        </p>
+      </div>
+      {windows.length === 0 ? (
+        <div className="p-4">
+          <Empty title="No survey windows yet">
+            Switch the survey on below; the next window opens on the 10th.
+          </Empty>
+        </div>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Period</TableHead>
+              <TableHead>Dates</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Took part</TableHead>
+              <TableHead>Responses</TableHead>
+              <TableHead className="text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {windows.map((window) => (
+              <TableRow key={window.id}>
+                <TableCell className="font-medium">{window.period}</TableCell>
+                <TableCell className="whitespace-nowrap text-sm">
+                  {formatDay(window.opens_at)} to {formatDay(window.closes_at)}
+                </TableCell>
+                <TableCell>
+                  <Badge status={PHASE_TONE[window.status]} label={PHASE_TEXT[window.status]} />
+                </TableCell>
+                <TableCell>
+                  <Counts
+                    done={window.participation_count}
+                    total={window.eligible_count}
+                    noun="employees"
+                  />
+                </TableCell>
+                <TableCell className="font-mono-numeric text-sm">{window.response_count}</TableCell>
+                <TableCell className="text-right">
+                  {window.status === "open" ? (
+                    <Button size="sm" variant="outline" onClick={() => setReminding(window)}>
+                      <BellRing className="h-4 w-4" /> Send reminder
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {reminding ? (
+        <Dialog open onOpenChange={(open) => (!open ? setReminding(null) : undefined)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Remind everyone who hasn't taken part?</DialogTitle>
+              <DialogDescription>
+                {participationText(reminding.participation_count, reminding.eligible_count)}. The
+                system sends the reminder itself; you won't see who receives it.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setReminding(null)}>
+                Cancel
+              </Button>
+              <Button
+                loading={actions.remind.isPending}
+                onClick={() =>
+                  actions.remind.mutate(reminding.id, {
+                    onSuccess: () => {
+                      toast.success("Reminder sent.");
+                      setReminding(null);
+                    },
+                    onError: (error) =>
+                      toast.error(errorMessage(error, "Couldn't send the reminder.")),
+                  })
+                }
+              >
+                Send reminder
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </Card>
+  );
+}
+
+function Checkins({ data }: { data: AssessmentSchedule }) {
+  return (
+    <Card className="p-0">
+      <div className="border-b border-border px-5 py-3">
+        <h2 className="text-sm font-semibold">Monthly check-ins</h2>
+        <p className="text-xs text-muted-foreground">Open on the 20th.</p>
+      </div>
+      {data.checkins.length === 0 ? (
+        <p className="p-5 text-sm text-muted-foreground">No check-ins scheduled yet.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Period</TableHead>
+              <TableHead>Dates</TableHead>
+              <TableHead>Submitted</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.checkins.map((checkin) => (
+              <TableRow key={checkin.campaign_id}>
+                <TableCell className="font-medium">{checkin.period}</TableCell>
+                <TableCell className="whitespace-nowrap text-sm">
+                  {formatDay(checkin.opens_at)} to {formatDay(checkin.closes_at)}
+                </TableCell>
+                <TableCell>
+                  <Counts
+                    done={checkin.submitted_count}
+                    total={checkin.assigned_count}
+                    noun="submitted"
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+function Rollouts({ data }: { data: AssessmentSchedule }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card className="p-0">
+      <div className="flex items-center justify-between border-b border-border px-5 py-3">
+        <div>
+          <h2 className="text-sm font-semibold">Questionnaires and conduct papers</h2>
+          <p className="text-xs text-muted-foreground">Taken on the employee's own device.</p>
+        </div>
+        <Button size="sm" onClick={() => setOpen(true)}>
+          <Send className="h-4 w-4" /> Roll out
+        </Button>
+      </div>
+      {data.rollouts.length === 0 ? (
+        <p className="p-5 text-sm text-muted-foreground">Nothing rolled out yet.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Paper</TableHead>
+              <TableHead>Closes</TableHead>
+              <TableHead>Submitted</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.rollouts.map((rollout) => (
+              <TableRow key={rollout.campaign_id}>
+                <TableCell>
+                  <div className="font-medium">{rollout.title}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {rollout.instrument.code}, {KIND_TEXT[rollout.instrument.kind].toLowerCase()}
+                  </div>
+                </TableCell>
+                <TableCell className="text-sm">{formatDay(rollout.closes_on)}</TableCell>
+                <TableCell>
+                  <Counts
+                    done={rollout.submitted_count}
+                    total={rollout.assigned_count}
+                    noun="submitted"
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {open ? <RolloutDialog close={() => setOpen(false)} /> : null}
+    </Card>
+  );
+}
+
+function RolloutDialog({ close }: { close: () => void }) {
+  const [kind, setKind] = useState<"questionnaire" | "conduct">("questionnaire");
+  const papers = usePublishedTests(kind);
+  const actions = useScheduleActions();
+  const [instrumentId, setInstrumentId] = useState("");
+  const [title, setTitle] = useState("");
+  const [closesOn, setClosesOn] = useState(() => isoDateOffset(14, Date.now()));
+  const paper = papers.data?.data.find((row) => row.instrument_id === instrumentId);
+  const submit = () =>
+    actions.rollout.mutate(
+      {
+        instrument_id: instrumentId,
+        title: title.trim() || paper?.title || "",
+        closes_on: closesOn,
+      },
+      {
+        onSuccess: () => {
+          toast.success("Rolled out. Employees see it in My assessments.");
+          close();
+        },
+      },
+    );
+  return (
+    <Dialog open onOpenChange={(value) => (!value ? close() : undefined)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Roll out a paper</DialogTitle>
+          <DialogDescription>
+            {kind === "conduct"
+              ? "Each employee gets the conduct paper mapped to their team in Access & mapping."
+              : "Every current employee gets this questionnaire."}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <Field label="Type">
+            <Select
+              value={kind}
+              onValueChange={(value) => {
+                setKind(value as typeof kind);
+                setInstrumentId("");
+              }}
+            >
+              <SelectTrigger aria-label="Type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="questionnaire">Questionnaire</SelectItem>
+                <SelectItem value="conduct">Conduct paper</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Published paper">
+            {papers.isPending ? (
+              <p className="text-sm text-muted-foreground">Loading papers…</p>
+            ) : papers.isError ? (
+              <p className="text-sm text-destructive">
+                Couldn't load papers.{" "}
+                <button type="button" className="underline" onClick={() => void papers.refetch()}>
+                  Try again
+                </button>
+              </p>
+            ) : papers.data.data.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No published papers of this type.</p>
+            ) : (
+              <Select value={instrumentId} onValueChange={setInstrumentId}>
+                <SelectTrigger aria-label="Published paper">
+                  <SelectValue placeholder="Choose a paper" />
+                </SelectTrigger>
+                <SelectContent>
+                  {papers.data.data.map((row) => (
+                    <SelectItem key={row.instrument_id} value={row.instrument_id}>
+                      {row.title} ({row.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+          <Field label="Title employees see" htmlFor="rollout-title">
+            <Input
+              id="rollout-title"
+              placeholder={paper?.title ?? ""}
+              value={title}
+              maxLength={240}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </Field>
+          <Field label="Closes on" htmlFor="rollout-closes">
+            <Input
+              id="rollout-closes"
+              type="date"
+              value={closesOn}
+              onChange={(event) => setClosesOn(event.target.value)}
+            />
+          </Field>
+        </div>
+        {actions.rollout.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {errorMessage(actions.rollout.error, "Couldn't roll out the paper.")}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!instrumentId || !closesOn}
+            loading={actions.rollout.isPending}
+            onClick={submit}
+          >
+            Roll out
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SurveySettings({ settings }: { settings: SurveySettingsState }) {
+  const actions = useScheduleActions();
+  const surveys = usePublishedTests("staff_survey");
+  const [enabled, setEnabled] = useState(settings.enabled);
+  const [notice, setNotice] = useState(settings.notice_text);
+  const [instrumentIds, setInstrumentIds] = useState(settings.instrument_ids);
+  const problems = noticeProblems(notice);
+  const options = new Map(
+    settings.instruments.map((instrument) => [
+      instrument.id,
+      `${instrument.title} (${instrument.code})`,
+    ]),
+  );
+  surveys.data?.data.forEach((row) => options.set(row.instrument_id, `${row.title} (${row.code})`));
+  const save = () =>
+    actions.settings.mutate(
+      { enabled, notice_text: notice.trim(), instrument_ids: instrumentIds },
+      {
+        onSuccess: () => toast.success("Survey settings saved."),
+        onError: (error) => toast.error(errorMessage(error, "Couldn't save the survey settings.")),
+      },
+    );
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">Staff survey settings</h2>
+          <p className="text-xs text-muted-foreground">
+            Changes apply from the next window; an open window keeps its questions.
+          </p>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Survey on" />
+          {enabled ? "Survey on" : "Survey off"}
+        </label>
+      </div>
+      <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <Field label={`Questionnaires in the survey (${instrumentIds.length} of up to 10)`}>
+          <div className="grid max-h-60 gap-1 overflow-auto rounded-md border border-border p-2">
+            {surveys.isPending ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+            {surveys.isError ? (
+              <p className="text-sm text-destructive">
+                Couldn't load survey papers.{" "}
+                <button type="button" className="underline" onClick={() => void surveys.refetch()}>
+                  Try again
+                </button>
+              </p>
+            ) : null}
+            {[...options].map(([id, label]) => (
+              <label key={id} className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={instrumentIds.includes(id)}
+                  disabled={!instrumentIds.includes(id) && instrumentIds.length >= 10}
+                  onCheckedChange={(checked) =>
+                    setInstrumentIds((current) =>
+                      checked ? [...current, id] : current.filter((entry) => entry !== id),
+                    )
+                  }
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </Field>
+        <Field
+          label="Notice shown before the survey"
+          htmlFor="survey-notice"
+          hint="Say plainly that no name or ID is stored with the answers. Don't promise answers can never be recognised: in a small team or in written comments they sometimes can be."
+        >
+          <Textarea
+            id="survey-notice"
+            rows={7}
+            maxLength={NOTICE_MAX}
+            value={notice}
+            onChange={(event) => setNotice(event.target.value)}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <ul className="grid gap-0.5 text-xs text-destructive" aria-live="polite">
+              {problems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+            <Button size="sm" variant="ghost" onClick={() => setNotice(SUGGESTED_NOTICE)}>
+              Use suggested wording
+            </Button>
+          </div>
+        </Field>
+      </div>
+      <div className="mt-4 flex justify-end">
+        <Button
+          disabled={problems.length > 0 || instrumentIds.length === 0}
+          loading={actions.settings.isPending}
+          onClick={save}
+        >
+          Save survey settings
+        </Button>
+      </div>
+    </Card>
+  );
+}

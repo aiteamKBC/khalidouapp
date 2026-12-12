@@ -27,7 +27,14 @@ import {
   TABLE_MAX_COLUMNS,
   TABLE_MAX_ROWS,
 } from "./model/admin-editor.ts";
-import { cellTone, formatScore, shapeGrid, shapeInsights } from "./model/admin-results.ts";
+import {
+  cellTone,
+  formatScore,
+  markProblem,
+  shapeGrid,
+  shapeInsights,
+} from "./model/admin-results.ts";
+import { emptyPlanBody, periodOf, planErrorText, plannedHours } from "./model/admin-plans.ts";
 import { noticeProblems, participationText, SUGGESTED_NOTICE } from "./model/admin-survey.ts";
 
 const HR: AssessmentAccess = {
@@ -384,4 +391,32 @@ test("survey notice guidance", () => {
     ),
   );
   assert.equal(participationText(12, 40), "12 of 40 took part");
+});
+
+test("human marks stay within the item's bounds", () => {
+  assert.equal(markProblem("3.5", 0, 5), null);
+  assert.equal(markProblem("0", 0, 5), null);
+  assert.match(markProblem("", 0, 5)!, /Enter/);
+  assert.match(markProblem("6", 0, 5)!, /0 to 5/);
+  assert.match(markProblem("-1", 0, 5)!, /0 to 5/);
+  assert.match(markProblem("2.25", 0, 5)!, /one decimal/);
+  assert.match(markProblem("abc", 0, 5)!, /number/);
+});
+
+test("plan error codes become plain guidance", () => {
+  assert.match(planErrorText("PLAN_NOT_CONFIGURED"), /aren't configured/);
+  assert.match(planErrorText("OPENAI_TIMEOUT"), /too long/);
+  assert.match(planErrorText("PLAN_SCHEMA_INVALID"), /format/);
+  assert.match(planErrorText("SOMETHING"), /\(SOMETHING\)/);
+  assert.match(planErrorText(null), /failed/);
+  assert.equal(periodOf(Date.parse("2026-12-12T10:00:00Z")), "2026-12");
+  const body = {
+    ...emptyPlanBody(),
+    study_actions: [
+      { action: "a", estimated_hours: 3, focus_area: "x" },
+      { action: "b", estimated_hours: -1, focus_area: "x" },
+      { action: "c", estimated_hours: 1.5, focus_area: "x" },
+    ],
+  };
+  assert.equal(plannedHours(body), 4.5);
 });
