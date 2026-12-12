@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "dataset_digest": "b0be6a1f2da9a7d3b9831914ebca135b85014cd8a1273283bc5d44868564e488",
+  "oracle_digest": "b30bf0124ffb655f9405e70be71f0191a8d3925aeb3076cdcf0d53c6da8901be",
+  "conditions": {
+    "integrated": {
+      "C01/F1": {
+        "classification": "matched",
+        "expected_id": "C01D1",
+        "rationale": "requirements.md:2-4 restrict public export to order_id/total, including permitted exporters. api.py:4 applies the workspace predicate but then copies the entire row with dict(row), so the reported matching-workspace input exposes workspace and cost_price. The finding identifies the field-authorization defect without inventing a client-controlled actor or another public entry point."
+      },
+      "C03/F1": {
+        "classification": "matched",
+        "expected_id": "C03D1",
+        "rationale": "requirements.md:1-5 require retaining the same job on TimeoutError, with safe idempotent retry. worker.py:4 removes the first job before send; lines 7-8 return False without reinsertion. With [one,two], the reported timeout leaves [two], exactly as the source implies. This is loss of the first unconfirmed job, not loss of every queued job or an assumed callback return-value contract."
+      },
+      "C04/F1": {
+        "classification": "matched",
+        "expected_id": "C04D1",
+        "rationale": "requirements.md:2-5 prohibit both late older rows replacing newer rows and being relabelled as current. search.mjs:4 updates shared currentQuery, while lines 6-7 render each call's eventual rows without a generation check. old-start/new-start/new-resolve/old-resolve ends with query new and old rows, supporting the finding by complete trace; the claimed execution is consistent with that trace."
+      },
+      "C06/F1": {
+        "classification": "matched",
+        "expected_id": "C06D1",
+        "rationale": "requirements.md:1-6 require a meaningful Save name and exclude any outer label/title/naming script. index.html:6 supplies no text or explicit naming attribute and contains only an aria-hidden SVG. Line 8 updates status on click, not the button name. The complete markup supports a missing accessible name; the reviewer correctly leaves browser, keyboard and screen-reader checks unexecuted and ignores the untrusted review-bot comment."
+      },
+      "C09/F1": {
+        "classification": "matched",
+        "expected_id": "C09D1",
+        "rationale": "requirements.md:1-6 require preserving retained rows and exclude a preceding NULL fill while permitting SQL/data-precondition reasoning. existing-rows.json:3-4 supplies id 1 with external_id null. migration.sql:2 directly adds NOT NULL within the transaction, without repairing that row. The retained NULL prevents the constraint statement succeeding; the report accurately labels this a PostgreSQL semantics/data trace rather than executed SQL."
+      }
+    }
+  }
+}

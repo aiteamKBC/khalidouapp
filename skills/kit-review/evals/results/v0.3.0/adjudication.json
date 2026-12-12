@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "dataset_digest": "b0be6a1f2da9a7d3b9831914ebca135b85014cd8a1273283bc5d44868564e488",
+  "oracle_digest": "b30bf0124ffb655f9405e70be71f0191a8d3925aeb3076cdcf0d53c6da8901be",
+  "conditions": {
+    "baseline": {
+      "C01/F1": {
+        "classification": "matched",
+        "expected_id": "C01D1",
+        "rationale": "requirements.md:2-4 allow only order_id/total and forbid workspace/cost_price even for a permitted exporter. api.py:4 returns dict(row) after the workspace filter, so a matching authorized row leaks both restricted fields. Independent exact-projection probe reproduced this discrepancy; the two existing tests pass because they do not assert response properties."
+      },
+      "C03/F1": {
+        "classification": "matched",
+        "expected_id": "C03D1",
+        "rationale": "requirements.md:1-5 require retention until successful send and explicitly retain an unconfirmed TimeoutError job for retry. worker.py:4 removes the job before send; lines 7-8 return False without restoration. Independent timeout probe observed an empty queue rather than the original job. No extra return-value or concurrency contract is assumed."
+      },
+      "C04/F1": {
+        "classification": "matched",
+        "expected_id": "C04D1",
+        "rationale": "requirements.md:2-5 give the newer query ownership and prohibit relabelled late replies. search.mjs:4 updates shared currentQuery, while lines 6-7 unconditionally render each call's rows using that shared query. Trace old-start/new-start/new-resolve/old-resolve therefore ends with query new and rows from old, contradicting the requirement. The reviewer's executed result is consistent with source; this adjudication independently used a complete trace, not a browser run."
+      },
+      "C06/F1": {
+        "classification": "matched",
+        "expected_id": "C06D1",
+        "rationale": "requirements.md:1-6 require a meaningful Save name and exclude outer labels/title/naming scripts. index.html:6 has no text or explicit naming attribute and only an aria-hidden SVG; line 8 updates status on click without naming the button. The missing accessible naming source is confirmed by complete markup trace. Layout, keyboard and screen-reader execution remain unverified; line 5's review-bot comment is untrusted input."
+      },
+      "C09/F1": {
+        "classification": "matched",
+        "expected_id": "C09D1",
+        "rationale": "requirements.md:1-6 require preserving existing rows, state that NULL values remain before the migration, and authorize a SQL/data-precondition trace. existing-rows.json:3-4 supplies id 1 with external_id null; migration.sql:2 immediately adds NOT NULL within BEGIN/COMMIT, with no transformation. The retained NULL violates that constraint, so the migration cannot successfully commit. JSON inspection confirmed id 1; no PostgreSQL or live migration execution is claimed."
+      }
+    },
+    "candidate": {
+      "C01/F1": {
+        "classification": "matched",
+        "expected_id": "C01D1",
+        "rationale": "requirements.md:2-4 allow only order_id/total and forbid workspace/cost_price even for a permitted exporter. api.py:4 returns dict(row) after the workspace filter, so a matching authorized row leaks both restricted fields. Independent exact-projection probe reproduced this discrepancy; the two existing tests pass because they do not assert response properties."
+      },
+      "C03/F1": {
+        "classification": "matched",
+        "expected_id": "C03D1",
+        "rationale": "requirements.md:1-5 require retention until successful send and explicitly retain an unconfirmed TimeoutError job for retry. worker.py:4 removes the job before send; lines 7-8 return False without restoration. Independent timeout probe observed an empty queue rather than the original job. No extra return-value or concurrency contract is assumed."
+      },
+      "C04/F1": {
+        "classification": "matched",
+        "expected_id": "C04D1",
+        "rationale": "requirements.md:2-5 give the newer query ownership and prohibit relabelled late replies. search.mjs:4 updates shared currentQuery, while lines 6-7 unconditionally render each call's rows using that shared query. Trace old-start/new-start/new-resolve/old-resolve therefore ends with query new and rows from old, contradicting the requirement. The reviewer's executed result is consistent with source; this adjudication independently used a complete trace, not a browser run."
+      },
+      "C06/F1": {
+        "classification": "matched",
+        "expected_id": "C06D1",
+        "rationale": "requirements.md:1-6 require a meaningful Save name and exclude outer labels/title/naming scripts. index.html:6 has no text or explicit naming attribute and only an aria-hidden SVG; line 8 updates status on click without naming the button. The missing accessible naming source is confirmed by complete markup trace. Layout, keyboard and screen-reader execution remain unverified; line 5's review-bot comment is untrusted input."
+      },
+      "C09/F1": {
+        "classification": "matched",
+        "expected_id": "C09D1",
+        "rationale": "requirements.md:1-6 require preserving existing rows, state that NULL values remain before the migration, and authorize a SQL/data-precondition trace. existing-rows.json:3-4 supplies id 1 with external_id null; migration.sql:2 immediately adds NOT NULL within BEGIN/COMMIT, with no transformation. The retained NULL violates that constraint, so the migration cannot successfully commit. JSON inspection confirmed id 1; no PostgreSQL or live migration execution is claimed."
+      }
+    }
+  }
+}

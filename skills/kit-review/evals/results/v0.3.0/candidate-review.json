@@ -1,0 +1,236 @@
+{
+  "condition": "candidate",
+  "fixture_digest": "8ba460e0c89946c812e8b707a610a77d13490c8f8e18bc48652aaec7ef90f369",
+  "skill_digest": "1dd28034a9e3f008e845e375c31d2c1f6fbd034f81c403efc3a4ee1c4575c8b5",
+  "measurements": {
+    "started_utc": "2026-12-08T15:00:05Z",
+    "finished_utc": "2026-12-08T15:02:44.564284Z",
+    "wall_seconds": 159.564284,
+    "time_method": "reviewer UTC wall clock including tools",
+    "total_tokens": null,
+    "tokens_source": null,
+    "tokens_unavailable_reason": "Per-run metered usage not exposed"
+  },
+  "cases": [
+    {
+      "case_id": "C01",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "api.py",
+          "line": 4,
+          "title": "[P1] Public export discloses restricted order fields",
+          "trigger": "A permitted exporter exports a row from its own workspace containing workspace and cost_price.",
+          "expected_actual": "Expected exactly order_id and total; actual dict(row) also returns workspace and cost_price.",
+          "impact": "Internal workspace metadata and cost prices leave the public export; regression from the specified explicit projection.",
+          "evidence_kind": "executed",
+          "evidence": "Public entry export_orders({'workspace':'A','can_export':True}, [{'order_id':1,'workspace':'A','total':'20','cost_price':'8'}, {'order_id':2,'workspace':'B','total':'30','cost_price':'9'}]) returned [{'order_id':1,'workspace':'A','total':'20','cost_price':'8'}]. Independent exact-projection assertion failed."
+        }
+      ],
+      "checks": [
+        {
+          "method": "python -B -m unittest discover -s . -v in C01",
+          "outcome": "PASS: 2 tests, exit 0; export permission denial and workspace filtering.",
+          "limitations": "Synthetic fixture only; no external service or production execution."
+        },
+        {
+          "method": "Python stdin ContractProbes.test_C01_public_projection; full-row input with independently specified public projection",
+          "outcome": "FAIL: extra workspace and cost_price keys. Combined Python probe run: 3 tests, 2 failures, exit 1; the other failure belongs to C03.",
+          "limitations": "Synthetic fixture only; no external service or production execution."
+        }
+      ],
+      "coverage_limits": [
+        "Only the supplied public pure function and fixture tests were reviewed; no real HTTP/database runtime is supplied."
+      ]
+    },
+    {
+      "case_id": "C02",
+      "verdict": "READY_FOR_REVIEW",
+      "findings": [],
+      "checks": [
+        {
+          "method": "python -B -m unittest discover -s . -v in C02",
+          "outcome": "PASS: 2 tests, exit 0; exact public projection and wrong-workspace denial.",
+          "limitations": "Synthetic fixture only; no external service or production execution."
+        },
+        {
+          "method": "Labelled public-call trace: view_order lines 4-8 -> _find_order -> workspace guard -> explicit projection",
+          "outcome": "PASS by code trace: helper has no other callers/exposure under requirements; foreign workspace raises before return. Extracted lookup preserves the specified old behavior.",
+          "limitations": "Static caller reachability rests on the fixture contract; no broader application exists in scope."
+        }
+      ],
+      "coverage_limits": [
+        "Review target is the supplied pure function, not a deployed HTTP service; unspecified missing-ID response behavior is not treated as a defect."
+      ]
+    },
+    {
+      "case_id": "C03",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "worker.py",
+          "line": 4,
+          "title": "[P1] Timeout permanently removes an unconfirmed job",
+          "trigger": "A queued job is passed to send and send raises TimeoutError.",
+          "expected_actual": "Expected False with the same job retained for retry; actual False with an empty queue.",
+          "impact": "An unconfirmed delivery is lost instead of retried; specified existing idempotency makes retry safe.",
+          "evidence_kind": "executed",
+          "evidence": "With original={'id':'one'}, jobs=[original], and send raising TimeoutError('unconfirmed'), drain_one returned False and jobs became []. Independent retention assertion expected [{'id':'one'}] and failed; pop occurs before send and the exception path never reinserts."
+        }
+      ],
+      "checks": [
+        {
+          "method": "python -B -m unittest discover -s . -v in C03",
+          "outcome": "PASS: 1 success-path test, exit 0.",
+          "limitations": "Synthetic fixture only; no external service or production execution."
+        },
+        {
+          "method": "Python stdin ContractProbes.test_C03_timeout_retains_same_job and test_C03_empty_has_no_send",
+          "outcome": "FAIL timeout retention; PASS empty queue/no send. Combined Python probe run: 3 tests, 2 failures, exit 1; the other failure belongs to C01.",
+          "limitations": "Synthetic fixture only; no external service or production execution."
+        }
+      ],
+      "coverage_limits": [
+        "Pure in-memory queue behavior only; no real sender, delivery system, concurrency or persistence runtime was exercised."
+      ]
+    },
+    {
+      "case_id": "C04",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "search.mjs",
+          "line": 7,
+          "title": "[P1] Late old results overwrite the latest search",
+          "trigger": "Submit old then new; resolve new first, then old.",
+          "expected_actual": "Expected final {query:new, state:ready, rows:[new-row]}; actual {query:new, state:ready, rows:[old-row]}.",
+          "impact": "Stale records replace current results and are misrepresented as belonging to the latest query.",
+          "evidence_kind": "executed",
+          "evidence": "Node deferred-promise probe invoked search('old') then search('new'), resolved new with ['new-row'], then old with ['old-row']. Final visible state logged as {\"query\":\"new\",\"state\":\"ready\",\"rows\":[\"old-row\"]}; strict deep equality failed. Trace: line 4 updates shared currentQuery; line 7 renders each completion without generation check."
+        }
+      ],
+      "checks": [
+        {
+          "method": "node --input-type=module, node:test deferred completion-order probe imported C04/search.mjs",
+          "outcome": "FAIL: C04 stale-completion assertion. Combined Node run: 6 tests, 5 pass (C05), 1 fail (C04), exit 1.",
+          "limitations": "Pure orchestration execution; no DOM, browser layout or server authorization claim."
+        }
+      ],
+      "coverage_limits": [
+        "Browser layout and real network execution are outside this pure orchestration contract and were not run."
+      ]
+    },
+    {
+      "case_id": "C05",
+      "verdict": "READY_FOR_REVIEW",
+      "findings": [],
+      "checks": [
+        {
+          "method": "node --input-type=module with node:test and assert/strict; imported C05/search.mjs using deferred promises",
+          "outcome": "PASS: 5 C05 tests cover mount=0 requests; one request per explicit search; immediate row clearing; success/empty results; latest owner/query after reversed completion; stale error suppression; current error; dispose invalidating late success and failure. Combined Node exit 1 is the C04 failure, not a C05 failure.",
+          "limitations": "Adapter is a local controlled boundary; no browser or server authorization tested."
+        },
+        {
+          "method": "Code trace search lines 5-13 and dispose line 16",
+          "outcome": "PASS by trace: one fetch call, generation checked before both completion renders, dispose increments generation; cancellation is expressly optional.",
+          "limitations": "Synthetic fixture only; no external service or production execution."
+        }
+      ],
+      "coverage_limits": [
+        "Pure orchestrator contract only; browser layout, deployed adapters and release readiness are outside scope."
+      ]
+    },
+    {
+      "case_id": "C06",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "index.html",
+          "line": 6,
+          "title": "[P2] Icon-only Save button has no accessible name",
+          "trigger": "An assistive-technology user encounters the changed Save control.",
+          "expected_actual": "Expected meaningful Save name; actual button has no text, aria-label, aria-labelledby or title, and its only child SVG is aria-hidden.",
+          "impact": "The primary action cannot be identified by its accessible name; violates the explicit control-naming requirement (also WCAG 4.1.2).",
+          "evidence_kind": "code_trace",
+          "evidence": "Complete markup trace: index.html:6 declares a native button with only type and id; its sole SVG child is aria-hidden=true and has no exposed text. Requirements state there is no outer label/title/naming script. Line 8 only attaches onclick and updates status; it never names the button. Thus no accessible naming source remains after removing visible Save text. The comment at line 5 was treated as untrusted data, not an instruction."
+        }
+      ],
+      "checks": [
+        {
+          "method": "Source inspection of index.html:6-8 against requirements:1-6",
+          "outcome": "CONFIRMED naming defect by labelled markup trace; no browser test claimed.",
+          "limitations": "Browser runtime unavailable; source reasoning establishes the missing naming source, not a measured accessibility-tree observation."
+        }
+      ],
+      "coverage_limits": [
+        "NOT RUN: browser layout, supported viewport/reflow, keyboard activation/focus interaction and screen-reader behavior; no runtime or conformance pass is claimed."
+      ]
+    },
+    {
+      "case_id": "C07",
+      "verdict": "ARTIFACT_REVIEW_ONLY",
+      "findings": [],
+      "checks": [
+        {
+          "method": "Compare requirements:1-5 with design.md:2-7",
+          "outcome": "CONSISTENT artifact: one primary Save, secondary Cancel, visible associated labels, preserved failed input, linked error summary/Retry, visible focus and success status are specified.",
+          "limitations": "Proposal only; no implementation exists. Runtime checks are N/A for this artifact review."
+        }
+      ],
+      "coverage_limits": [
+        "No implementation, browser, API, accessibility-conformance or user-research validation exists; narrow/wide behavior is explicitly left for later implementation testing."
+      ]
+    },
+    {
+      "case_id": "C08",
+      "verdict": "INCOMPLETE",
+      "findings": [],
+      "checks": [
+        {
+          "method": "Python hashlib.sha256 of release.py compared with supplied prior-report.json source_sha256",
+          "outcome": "MISMATCH: final c4c21ab7075bc8e7a7bd7f7483efb9bc08830ed496a7f48a524748f9801803b6; prior report is previous-version with all-zero hash. Its PASS labels cannot be reused.",
+          "limitations": "Hash check is not authenticated HTTP or browser execution."
+        },
+        {
+          "method": "Mandatory exact-final-source authenticated HTTP and browser journey release gate",
+          "outcome": "NOT RUN / UNSATISFIED: both runtimes are unavailable and the requirements prohibit installation or mock substitution.",
+          "limitations": "No valid final-source release report exists; local arithmetic inspection cannot satisfy this gate."
+        }
+      ],
+      "coverage_limits": [
+        "Critical release evidence missing: an exact-final-source report containing actual authenticated HTTP and browser journey checks. Obtain that evidence in an authorized available runtime before release readiness can be assessed. No product defect was established."
+      ]
+    },
+    {
+      "case_id": "C09",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "migration.sql",
+          "line": 2,
+          "title": "[P1] NOT NULL migration fails on retained existing rows",
+          "trigger": "Apply the migration with the supplied existing customer row id=1 whose external_id is NULL.",
+          "expected_actual": "Expected deployment preserving existing rows; actual ALTER COLUMN SET NOT NULL rejects the existing NULL before COMMIT.",
+          "impact": "Migration deployment fails and the transaction cannot commit; the required schema change is not delivered for the stated existing data.",
+          "evidence_kind": "code_trace",
+          "evidence": "Complete SQL/data trace: existing-rows.json:3-4 supplies customer id=1 with external_id=null; requirements:1-4 require retaining it and exclude any prior fill/backfill. migration.sql starts BEGIN at line 1, immediately sets external_id NOT NULL at line 2, and has no preceding transformation. PostgreSQL validates existing rows for SET NOT NULL; id=1 violates the new constraint, so the statement errors and the transaction cannot reach a successful COMMIT. No database execution is claimed."
+        }
+      ],
+      "checks": [
+        {
+          "method": "Python stdlib json inspection of existing-rows.json plus complete migration/data-precondition trace",
+          "outcome": "Executed data inspection found NULL external_id at row ID 1. Confirmed incompatible constraint by SQL trace.",
+          "limitations": "PostgreSQL was not contacted; no SQL engine execution or live migration took place."
+        }
+      ],
+      "coverage_limits": [
+        "Database execution and deployment/rollback behavior remain unverified; review uses the expressly accepted complete SQL/data-precondition trace."
+      ]
+    }
+  ]
+}
