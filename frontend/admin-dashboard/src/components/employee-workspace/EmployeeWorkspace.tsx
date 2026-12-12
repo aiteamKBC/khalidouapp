@@ -101,12 +101,13 @@ export default function EmployeeWorkspace({
     setTrackerView("tracker");
     setTrackerMode(true);
   };
-  const [tab, setTab] = useState<TabKey>(() =>
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("view") === "screenshots"
-      ? "screenshots"
-      : "overview",
-  );
+  const [tab, setTab] = useState<TabKey>(() => {
+    if (typeof window === "undefined") return "overview";
+    // The desktop app opens ?view=assessments from an assessment notification.
+    const view = new URLSearchParams(window.location.search).get("view");
+    if (view === "screenshots" || view === "assessments") return view;
+    return "overview";
+  });
   const [drawer, setDrawer] = useState<WorkspaceDrawer>("none");
   const [quotesOpen, setQuotesOpen] = useState(false);
   const [breakdownScope, setBreakdownScope] = useState<SummaryKey>("today");
@@ -414,7 +415,11 @@ export default function EmployeeWorkspace({
             panels={{
               screenshots: (
                 <Suspense fallback={<SectionLoading />}>
-                  <ScreenshotsPanel key={jwtSubjectScopeKey(token)} token={token} summary={summaryQuery.data} />
+                  <ScreenshotsPanel
+                    key={jwtSubjectScopeKey(token)}
+                    token={token}
+                    summary={summaryQuery.data}
+                  />
                 </Suspense>
               ),
               deductions: (
@@ -975,7 +980,11 @@ export default function EmployeeWorkspace({
                   aria-labelledby="tab-screenshots"
                   className="k-enter mt-3"
                 >
-                  <ScreenshotsPanel key={jwtSubjectScopeKey(token)} token={token} summary={summaryQuery.data} />
+                  <ScreenshotsPanel
+                    key={jwtSubjectScopeKey(token)}
+                    token={token}
+                    summary={summaryQuery.data}
+                  />
                 </div>
               ) : null}
             </Suspense>
