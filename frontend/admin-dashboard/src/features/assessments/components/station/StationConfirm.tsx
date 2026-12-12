@@ -113,9 +113,9 @@ export function StationConfirm({
 
       {startBy && (
         <p className="xs-notice xs-start-by" role="note">
-          Press Start before {startBy}. After that, or if you sign out, this code closes and HR
-          gives you a new one. This screen signs out by itself after {idleMinutes} minutes without a
-          tap.
+          Press Start before {startBy}. After that this code closes and HR gives you a new one. This
+          screen signs out by itself after {idleMinutes} minutes without a tap; sign in again before{" "}
+          {startBy} to come back here.
         </p>
       )}
 

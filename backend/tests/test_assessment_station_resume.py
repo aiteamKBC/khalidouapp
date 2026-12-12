@@ -164,7 +164,7 @@ def my_results_empty(h):
     return data(h.api("GET", "/employee-portal/assessments/results", "visible"))["results"] == []
 
 
-def test_signing_out_before_start_voids_on_the_next_portal_read(exam):
+def test_signing_out_before_start_keeps_the_code_usable_until_the_limit(exam):
     h = exam
     one = paper(h, "PY-1", level=1)
     request, code = approved_code(h, "visible", one)
@@ -172,32 +172,14 @@ def test_signing_out_before_start_voids_on_the_next_portal_read(exam):
     token = sign_in(h, credential)
     intro = redeem(h, credential, token, code)
     assert station(h, credential, "POST", "/sign-out", token).status_code == 204
-    assert attempt_row(h, intro["attempt_id"]).status == "assigned"
 
-    rows = data(h.api("GET", "/employee-portal/assessments/exam-requests", "visible"))
-    assert [row["status"] for row in rows] == ["approved"]
-    row = attempt_row(h, intro["attempt_id"])
-    assert row.status == "voided" and row.reset_at is not None
-    [audit] = void_audits(h, intro["attempt_id"])
-    assert audit.details["reason"] == "station_session_ended"
-    # A second read changes nothing more.
+    # Portal reads do not void it, and nothing is audited.
+    data(h.api("GET", "/employee-portal/assessments/exam-requests", "visible"))
     data(h.api("GET", "/employee-portal/assessments/catalogue", "visible"))
-    assert len(void_audits(h, intro["attempt_id"])) == 1
-    assert data(reveal(h, current_request(h, request["id"])))["code"]
+    assert attempt_row(h, intro["attempt_id"]).status == "assigned"
+    assert void_audits(h, intro["attempt_id"]) == []
 
-    # Signing in again finds nothing to resume.
-    token = sign_in(h, credential)
-    assert error(station(h, credential, "GET", "/attempt", token)) == (404, "EXAM_NO_ATTEMPT")
-
-
-def test_another_employee_on_the_device_voids_at_sign_in_of_the_owner(exam):
-    h = exam
-    one = paper(h, "PY-1", level=1)
-    _, code = approved_code(h, "visible", one)
-    _, credential = paired_device(h)
-    token = sign_in(h, credential)
-    intro = redeem(h, credential, token, code)
-    sign_in(h, credential, "hidden")  # replaces the first session on this device
+    # Signing in again resumes the ready attempt.
     body = data(
         station(
             h,
@@ -207,8 +189,29 @@ def test_another_employee_on_the_device_voids_at_sign_in_of_the_owner(exam):
             json={"email": h.employees["visible"].email, "password": PASSWORD},
         )
     )
-    assert body["attempt_id"] is None
-    assert attempt_row(h, intro["attempt_id"]).status == "voided"
+    assert body["attempt_id"] == intro["attempt_id"]
+    assert current_request(h, request["id"])["status"] == "approved"
+
+
+def test_another_employee_on_the_device_does_not_void_the_owners_attempt(exam):
+    h = exam
+    one = paper(h, "PY-1", level=1)
+    _, code = approved_code(h, "visible", one)
+    _, credential = paired_device(h)
+    token = sign_in(h, credential)
+    intro = redeem(h, credential, token, code)
+    sign_in(h, credential, "hidden")  # replaces the first session on this device
+    assert attempt_row(h, intro["attempt_id"]).status == "assigned"
+    body = data(
+        station(
+            h,
+            credential,
+            "POST",
+            "/sign-in",
+            json={"email": h.employees["visible"].email, "password": PASSWORD},
+        )
+    )
+    assert body["attempt_id"] == intro["attempt_id"]
 
 
 def test_maintenance_voids_stale_ready_attempts_and_leaves_live_ones(exam, monkeypatch):

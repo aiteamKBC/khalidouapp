@@ -628,32 +628,26 @@ def void_unstarted_attempts(
 ) -> int:
     """Void exam attempts that were opened with a code but never started.
 
-    Due when the attempt is still ``assigned`` and either 15 minutes have passed
-    since the code was redeemed (the attempt row is created at redeem) or no
-    open, unexpired station session is bound to it any more. The row is kept
+    Due when the attempt is still ``assigned`` 15 minutes after the code was
+    redeemed (the attempt row is created at redeem). Signing out, an idle
+    sign-out or another person using the device does not void it: the employee
+    can sign in again on any registered device and continue until then. The row is kept
     (``status = voided``, ``reset_at`` set, no score), a system audit entry is
     written, and the approved request is free again so HR can reveal a new code.
     Returns how many were voided. Bounded by ``limit``; skips locked rows.
     """
     from datetime import timedelta
 
-    from sqlalchemy import exists
-
     from app.models.audit_log import AuditLog
 
     current = current or now()
-    live_session = exists().where(
-        AssessmentExamStationSession.attempt_id == HciAssignment.id,
-        AssessmentExamStationSession.ended_at.is_(None),
-        AssessmentExamStationSession.expires_at > current,
-    )
     cutoff = current - timedelta(minutes=UNSTARTED_ATTEMPT_LIMIT_MINUTES)
     query = select(HciAssignment).where(
         HciAssignment.track == "exam",
         HciAssignment.status == "assigned",
         HciAssignment.reset_at.is_(None),
         HciAssignment.exam_request_id.is_not(None),
-        or_(HciAssignment.created_at <= cutoff, ~live_session),
+        HciAssignment.created_at <= cutoff,
     )
     if company_id is not None:
         query = query.where(HciAssignment.company_id == company_id)
@@ -669,7 +663,6 @@ def void_unstarted_attempts(
     done = 0
     for attempt in list(db.scalars(query)):
         request = request_or_404(db, attempt.company_id, attempt.exam_request_id, lock=True)
-        timed_out = utc(attempt.created_at) <= cutoff
         attempt.status = VOIDED_STATUS
         attempt.reset_at = current
         attempt.revision += 1
@@ -686,7 +679,7 @@ def void_unstarted_attempts(
                 details={
                     "request_id": str(request.id),
                     "attempt_number": attempt.attempt_number,
-                    "reason": "not_started_in_time" if timed_out else "station_session_ended",
+                    "reason": "not_started_in_time",
                 },
             )
         )
