@@ -974,7 +974,9 @@ function EmployeeDetailPage() {
         {showAssessments && (
           <TabsContent value="assessments">
             {activeTab === "assessments" && (
-              <Suspense fallback={<p className="text-sm text-muted-foreground">Loading assessments…</p>}>
+              <Suspense
+                fallback={<p className="text-sm text-muted-foreground">Loading assessments…</p>}
+              >
                 <EmployeeAssessmentsTab key={employeeId} employeeId={employeeId} />
               </Suspense>
             )}
