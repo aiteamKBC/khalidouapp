@@ -90,6 +90,10 @@ try {
     let axios: any;
     const c: any = await databaseContext({
       initSqlJs: async () => sharedSql, Date, Intl,
+      // A standalone load process must stay alive while every client awaits a
+      // transport retry. The unit harness unrefs timers to avoid test leaks;
+      // Electron itself has a live event loop, so use referenced host timers.
+      setTimeout, clearTimeout,
       trackingNowMs: Date.now, trackingElapsedMs: () => performance.now(), trackingNowDate: () => new Date(),
       getDeviceToken: () => user.token, loadIdentity: () => owner, getApiBaseUrl: () => fixture.api,
       getDeviceInfo: () => ({ mac_address: null }),

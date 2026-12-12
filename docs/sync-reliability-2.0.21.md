@@ -57,15 +57,16 @@ independent last-scheduled-capture counter floor. All67 clients obtained a
 successful summary, configuration, tasks and projects refresh. Both pending and
 ignored queues emptied; recovery after generation stopped took about1.1 seconds.
 
-Capture-to-persistence p95 was3645.641ms and p99 was7472.497ms. Generator timer-lag
-p95 was15.732ms. Three raw socket resets were recovered by the real transport
+The locked-dependency release rerun used Axios1.21.1 from npm ci.
+Capture-to-persistence p95 was3641.550ms and p99 was8122.851ms. Generator timer-lag
+p95 was17.239ms. Two raw socket resets were recovered by the real transport
 interceptor; raw failures are not suppressed or confused with missing facts.
 The synthetic company/database was reused after earlier API calls, so historical
 attendance read models could be warm. API process caches were cold at restart,
 and its launcher was held independently for the successful measurement.
 
 Prior failures remain in ignored test evidence: an incomplete helper wiring,
-an invalid recovery driver, a local API process exit, and trials where display
+an invalid recovery driver, an unreferenced retry-timer harness exit, a local API process exit, and trials where display
 refresh coverage failed despite complete recording delivery. They are not passes.
 These results establish this measured fixture, not a maximum fleet size or a
 full-day soak. The standard all-suite report must separately match final source.
@@ -77,6 +78,12 @@ publisher/trust chain and per-user update behavior. Publish backend before the
 desktop feed. The existing procedure creates a private database/config backup,
 stages dashboard output, checks service/schema health and records a private audit.
 Startup retains the existing30-day screenshot cleanup policy.
+
+The installer builder checks the production dependency closure and declared entry
+points inside the actual app.asar before copying publication artifacts. A drifted
+node_modules junction produced an incomplete signed package; the new guard rejected
+its16 missing dependencies/entries. Release dependencies must come from the lockfile
+in a real local directory. The signed rebuild must pass the same archive check.
 
 Before publication, retain the prior service configuration and installer/feed.
 For rollback, restore the prior source/runtime and capacity drop-in, daemon-reload,
