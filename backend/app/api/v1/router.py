@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     activity,
     agent,
+    agent_assessment_notifications,
     agent_capture_pause,
     assessments_access,
     assessments_content,
@@ -61,6 +62,7 @@ api_router.include_router(assessments_exam.router)
 api_router.include_router(exam_station.router)
 api_router.include_router(assessments_open.router)
 api_router.include_router(agent_capture_pause.router)
+api_router.include_router(agent_assessment_notifications.router)
 api_router.include_router(assessments_content.router)
 api_router.include_router(assessments_plans.router)
 api_router.include_router(downloads.router)

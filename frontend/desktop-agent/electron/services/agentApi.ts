@@ -1107,6 +1107,15 @@ export async function getCapturePause() {
   return response.data.data;
 }
 
+// Spec 013 assessment notices for this device's employee (see assessmentNotifications.ts).
+export async function getAssessmentNotifications(cursor: string | null) {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/assessment-notifications`,
+    { headers: getAuthHeaders(), params: cursor ? { cursor } : undefined, timeout: 10_000 },
+  );
+  return response.data.data;
+}
+
 export async function uploadScreenshot(
   screenshotId: string,
   content: Buffer,
