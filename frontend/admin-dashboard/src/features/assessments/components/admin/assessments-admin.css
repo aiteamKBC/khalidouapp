@@ -1,0 +1,298 @@
+/* Spec 013 admin screens. Uses the admin tokens from components/admin/admin.css only. */
+
+.admin-ui .asm-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -4px 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--admin-line);
+}
+.admin-ui .asm-nav a {
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  text-decoration: none;
+}
+.admin-ui .asm-nav a:hover {
+  background: var(--admin-hover);
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-nav a[data-status="active"] {
+  background: var(--admin-plum);
+  color: #fff;
+}
+.dark .admin-ui .asm-nav a[data-status="active"],
+.admin-ui.dark .asm-nav a[data-status="active"] {
+  color: var(--admin-bg);
+}
+.admin-ui .asm-nav a:focus-visible,
+.admin-ui .asm-link:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+
+/* ---- work queue (overview) ---- */
+.admin-ui .asm-queue {
+  display: grid;
+  gap: 0;
+}
+.admin-ui .asm-queue-row {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--admin-line-2);
+  color: inherit;
+  text-decoration: none;
+}
+.admin-ui .asm-queue-row:first-child {
+  border-top: 0;
+}
+.admin-ui a.asm-queue-row:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .asm-queue-count {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.admin-ui .asm-queue-count[data-zero="true"] {
+  color: var(--admin-faint);
+}
+.admin-ui .asm-queue-row h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-queue-row p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+
+/* ---- one-time code plate (code reveal, device pairing) ---- */
+.admin-ui .asm-code {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  padding: 8px 0 4px;
+}
+.admin-ui .asm-code-digits {
+  display: flex;
+  gap: 14px;
+  font-size: clamp(40px, 9vw, 64px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+.admin-ui .asm-code-digits span {
+  padding: 14px 18px 12px;
+  border-radius: 12px;
+  background: var(--admin-soft);
+  border: 1px solid var(--admin-line);
+}
+.admin-ui .asm-code[data-expired="true"] .asm-code-digits {
+  color: var(--admin-faint);
+  text-decoration: line-through;
+  text-decoration-thickness: 3px;
+}
+.admin-ui .asm-timer {
+  width: min(100%, 360px);
+  display: grid;
+  gap: 6px;
+}
+.admin-ui .asm-timer-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--admin-line-2);
+  overflow: hidden;
+}
+.admin-ui .asm-timer-fill {
+  height: 100%;
+  background: var(--admin-plum-2);
+  transition: width 1s linear;
+}
+.admin-ui .asm-timer[data-urgent="true"] .asm-timer-fill {
+  background: var(--admin-rose);
+}
+.admin-ui .asm-timer-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-ui .asm-timer-fill {
+    transition: none;
+  }
+}
+
+/* ---- results grid ---- */
+.admin-ui .asm-grid th[data-group] {
+  text-align: center;
+  border-bottom: 2px solid var(--admin-line);
+}
+.admin-ui .asm-cell {
+  display: inline-flex;
+  min-width: 3.2rem;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-cell[data-tone="passed"] {
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+}
+.admin-ui .asm-cell[data-tone="not_yet"] {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+.admin-ui .asm-cell[data-tone="pending"] {
+  background: var(--admin-soft);
+  color: var(--admin-plum-2);
+}
+.admin-ui .asm-cell[data-tone="none"] {
+  color: var(--admin-faint);
+  font-weight: 400;
+}
+
+/* ---- editor ---- */
+.admin-ui .asm-editor {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .admin-ui .asm-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.admin-ui .asm-item-list {
+  display: grid;
+  gap: 2px;
+  max-height: 70vh;
+  overflow: auto;
+}
+.admin-ui .asm-item-list button {
+  display: grid;
+  grid-template-columns: 2.6rem 1fr;
+  gap: 6px;
+  text-align: left;
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 12.5px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-item-list button:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .asm-item-list button[aria-current="true"] {
+  background: var(--admin-soft);
+  color: var(--admin-plum);
+  font-weight: 600;
+}
+.admin-ui .asm-item-list button[data-problem="true"] b {
+  color: var(--admin-rose);
+}
+.admin-ui .asm-table-editor input {
+  min-width: 7rem;
+}
+.admin-ui .asm-rtl {
+  direction: rtl;
+  text-align: right;
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+
+/* ---- preview (as the employee sees it) ---- */
+.admin-ui .asm-preview {
+  max-width: 46rem;
+  display: grid;
+  gap: 18px;
+}
+.admin-ui .asm-preview-item {
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--admin-line);
+  background: var(--admin-card);
+}
+.admin-ui .asm-preview-item h4 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--admin-ink);
+  white-space: pre-wrap;
+}
+.admin-ui .asm-preview-choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  margin-top: 6px;
+}
+.admin-ui .asm-preview-choice b {
+  color: var(--admin-plum-2);
+}
+.admin-ui .asm-passage {
+  padding: 12px 14px;
+  border-left: 3px solid var(--admin-plum-2);
+  background: var(--admin-soft);
+  border-radius: 0 8px 8px 0;
+  white-space: pre-wrap;
+  font-size: 13.5px;
+}
+.admin-ui .asm-rtl.asm-passage {
+  border-left: 0;
+  border-right: 3px solid var(--admin-plum-2);
+  border-radius: 8px 0 0 8px;
+}
+.admin-ui .asm-scale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.admin-ui .asm-scale span[data-point] {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-small-group {
+  color: var(--admin-amber);
+  font-size: 11.5px;
+}
+.admin-ui .asm-bar {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--admin-line-2);
+  margin-top: 4px;
+  overflow: hidden;
+}
+.admin-ui .asm-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--admin-plum-2);
+}

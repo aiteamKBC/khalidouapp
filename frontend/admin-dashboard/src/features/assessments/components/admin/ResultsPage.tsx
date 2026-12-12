@@ -1,0 +1,441 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Card } from "@/components/admin/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/admin/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/admin/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/admin/select";
+import type { AttemptResult, ResultsGrid } from "../../model/contracts";
+import { has } from "../../model/admin-access";
+import { KIND_TEXT } from "../../model/admin-labels";
+import { CELL_TEXT, formatScore, shapeGrid } from "../../model/admin-results";
+import { useAssessmentAccess } from "../../queries/access";
+import { useEmployeeOptions, useTeamOptions } from "../../queries/admin-common";
+import { useResults, useResultsGrid } from "../../queries/admin-exams";
+import { useSubjects } from "../../queries/admin-bank";
+import { AssessmentsPage, Badge, Empty, Pager, QueryState } from "./AdminParts";
+import { formatDay } from "./admin-ui";
+
+const ALL = "all";
+
+export function ResultsPage() {
+  const access = useAssessmentAccess().data;
+  const isHr = has(access, "assessments.results.all");
+  return (
+    <AssessmentsPage
+      title="Results"
+      description={
+        isHr
+          ? "Released results for every employee. Correct answers are never shown here."
+          : "Exam scores for your teams only. Questionnaire answers are private to HR."
+      }
+    >
+      <Tabs defaultValue="grid">
+        <TabsList className="mb-3">
+          <TabsTrigger value="grid">Team grid</TabsTrigger>
+          <TabsTrigger value="list">{isHr ? "All results" : "Exam results"}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="grid">
+          <TeamGrid isHr={isHr} />
+        </TabsContent>
+        <TabsContent value="list">
+          <ResultsList isHr={isHr} />
+        </TabsContent>
+      </Tabs>
+    </AssessmentsPage>
+  );
+}
+
+function TeamPicker({
+  value,
+  onChange,
+  allowAll,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  allowAll: boolean;
+}) {
+  const teams = useTeamOptions();
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label="Team" className="w-56">
+        <SelectValue placeholder={teams.isPending ? "Loading teams…" : "Choose a team"} />
+      </SelectTrigger>
+      <SelectContent>
+        {allowAll ? <SelectItem value={ALL}>All teams</SelectItem> : null}
+        {(teams.data ?? []).map((team) => (
+          <SelectItem key={team.id} value={team.id}>
+            {team.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function TeamGrid({ isHr }: { isHr: boolean }) {
+  const access = useAssessmentAccess().data;
+  const [teamId, setTeamId] = useState(() => access?.leader_team_ids[0] ?? "");
+  const [subjectId, setSubjectId] = useState(ALL);
+  const subjects = useSubjects();
+  const grid = useResultsGrid(
+    { team_id: teamId || undefined, subject_id: subjectId === ALL ? undefined : subjectId },
+    Boolean(teamId),
+  );
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <TeamPicker value={teamId} onChange={setTeamId} allowAll={false} />
+        <Select value={subjectId} onValueChange={setSubjectId}>
+          <SelectTrigger aria-label="Subject" className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All subjects</SelectItem>
+            {(subjects.data ?? []).map((subject) => (
+              <SelectItem key={subject.id} value={subject.id}>
+                {subject.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {!teamId ? (
+        <Empty title="Choose a team">
+          The grid shows each member against every subject and level.
+        </Empty>
+      ) : (
+        <QueryState query={grid} subject="the team grid">
+          {(data) => <GridTable data={data} linkProfiles={isHr} />}
+        </QueryState>
+      )}
+    </>
+  );
+}
+
+function GridTable({ data, linkProfiles }: { data: ResultsGrid; linkProfiles: boolean }) {
+  const shaped = shapeGrid(data);
+  if (shaped.rows.length === 0 || shaped.groups.length === 0)
+    return <Empty title="No levelled exams for this team yet" />;
+  return (
+    <Card className="p-0">
+      <Table className="asm-grid">
+        <caption className="sr-only">Team members by subject and level</caption>
+        <TableHeader>
+          <TableRow>
+            <TableHead rowSpan={2}>Member</TableHead>
+            {shaped.groups.map((group) => (
+              <TableHead key={group.key} colSpan={group.columns.length} data-group scope="colgroup">
+                {group.subject}
+              </TableHead>
+            ))}
+          </TableRow>
+          <TableRow>
+            {shaped.groups.flatMap((group) =>
+              group.columns.map((column) => (
+                <TableHead key={column.instrument_id} scope="col" className="text-center">
+                  {column.level ? `L${column.level}` : "—"}
+                  <div className="text-[10px] font-normal text-muted-foreground">
+                    {shaped.totals[column.instrument_id].passed}/{shaped.rows.length} passed
+                  </div>
+                </TableHead>
+              )),
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shaped.rows.map((row) => (
+            <TableRow key={row.employee.id}>
+              <TableCell scope="row">
+                {linkProfiles ? (
+                  <Link
+                    to="/employees/$employeeId"
+                    params={{ employeeId: row.employee.id }}
+                    className="font-medium hover:underline"
+                  >
+                    {row.employee.name}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{row.employee.name}</span>
+                )}
+              </TableCell>
+              {row.cells.map(({ instrument_id, cell, tone }) => (
+                <TableCell key={instrument_id} className="text-center">
+                  <span
+                    className="asm-cell"
+                    data-tone={tone}
+                    title={`${CELL_TEXT[tone]}${cell && cell.attempts > 1 ? `, ${cell.attempts} attempts` : ""}`}
+                  >
+                    {tone === "none"
+                      ? "·"
+                      : tone === "pending"
+                        ? "…"
+                        : formatScore(cell?.score_total)}
+                    <span className="sr-only"> {CELL_TEXT[tone]}</span>
+                  </span>
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="flex flex-wrap gap-4 px-4 py-3 text-xs text-muted-foreground">
+        <span>
+          <span className="asm-cell" data-tone="passed">
+            8.5
+          </span>{" "}
+          passed
+        </span>
+        <span>
+          <span className="asm-cell" data-tone="not_yet">
+            6.0
+          </span>{" "}
+          not yet
+        </span>
+        <span>
+          <span className="asm-cell" data-tone="pending">
+            …
+          </span>{" "}
+          awaiting result
+        </span>
+        <span>
+          <span className="asm-cell" data-tone="none">
+            ·
+          </span>{" "}
+          not taken
+        </span>
+      </p>
+    </Card>
+  );
+}
+
+function ResultsList({ isHr }: { isHr: boolean }) {
+  const [teamId, setTeamId] = useState(ALL);
+  const [employeeId, setEmployeeId] = useState(ALL);
+  const [kind, setKind] = useState(isHr ? ALL : "exam");
+  const [page, setPage] = useState(1);
+  const employees = useEmployeeOptions();
+  const results = useResults({
+    team_id: teamId === ALL ? undefined : teamId,
+    employee_id: employeeId === ALL ? undefined : employeeId,
+    kind: kind === ALL ? undefined : kind,
+    page,
+  });
+  const visibleEmployees = (employees.data ?? []).filter(
+    (employee) => teamId === ALL || employee.teamIds.includes(teamId),
+  );
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <TeamPicker
+          value={teamId}
+          allowAll
+          onChange={(value) => {
+            setTeamId(value);
+            setEmployeeId(ALL);
+            setPage(1);
+          }}
+        />
+        <Select
+          value={employeeId}
+          onValueChange={(value) => {
+            setEmployeeId(value);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger aria-label="Employee" className="w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All employees</SelectItem>
+            {visibleEmployees.map((employee) => (
+              <SelectItem key={employee.id} value={employee.id}>
+                {employee.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {isHr ? (
+          <Select
+            value={kind}
+            onValueChange={(value) => {
+              setKind(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Kind" className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All kinds</SelectItem>
+              {Object.entries(KIND_TEXT)
+                .filter(([value]) => value !== "staff_survey")
+                .map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+      </div>
+      <Card className="p-0">
+        <QueryState query={results} subject="results">
+          {(result) =>
+            result.data.length === 0 ? (
+              <div className="p-4">
+                <Empty title="No results match these filters" />
+              </div>
+            ) : (
+              <>
+                <ResultsTable rows={result.data} showEmployee linkProfiles={isHr} />
+                <div className="px-4 pb-3">
+                  <Pager meta={result.meta} onPage={setPage} />
+                </div>
+              </>
+            )
+          }
+        </QueryState>
+      </Card>
+    </>
+  );
+}
+
+export function ResultsTable({
+  rows,
+  showEmployee,
+  linkProfiles,
+}: {
+  rows: AttemptResult[];
+  showEmployee: boolean;
+  linkProfiles: boolean;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          {showEmployee ? <TableHead>Employee</TableHead> : null}
+          <TableHead>Assessment</TableHead>
+          <TableHead>Submitted</TableHead>
+          <TableHead className="text-right">Score</TableHead>
+          <TableHead>Outcome</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <ResultRow
+            key={row.attempt_id}
+            row={row}
+            showEmployee={showEmployee}
+            linkProfiles={linkProfiles}
+            open={open === row.attempt_id}
+            toggle={() => setOpen(open === row.attempt_id ? null : row.attempt_id)}
+          />
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function ResultRow({
+  row,
+  showEmployee,
+  linkProfiles,
+  open,
+  toggle,
+}: {
+  row: AttemptResult;
+  showEmployee: boolean;
+  linkProfiles: boolean;
+  open: boolean;
+  toggle: () => void;
+}) {
+  const hasDetail = row.sections.length > 0 || Boolean(row.feedback);
+  return (
+    <>
+      <TableRow>
+        {showEmployee ? (
+          <TableCell>
+            {linkProfiles ? (
+              <Link
+                to="/employees/$employeeId"
+                params={{ employeeId: row.employee.id }}
+                className="font-medium hover:underline"
+              >
+                {row.employee.name}
+              </Link>
+            ) : (
+              <span className="font-medium">{row.employee.name}</span>
+            )}
+          </TableCell>
+        ) : null}
+        <TableCell>
+          <div>{row.exam.title}</div>
+          <div className="text-xs text-muted-foreground">
+            {row.exam.code}, {KIND_TEXT[row.exam.kind].toLowerCase()}
+            {row.exam.level ? `, level ${row.exam.level}` : ""}
+          </div>
+        </TableCell>
+        <TableCell className="text-sm">{formatDay(row.submitted_at)}</TableCell>
+        <TableCell className="text-right font-mono-numeric">
+          {row.state === "released" ? `${formatScore(row.score_total)} / 10` : "—"}
+        </TableCell>
+        <TableCell>
+          <div className="flex items-center gap-2">
+            {row.state === "awaiting_marking" ? (
+              <Badge status="needs_review" label="Awaiting marking" />
+            ) : row.passed === null ? (
+              <Badge status="complete" label="Released" />
+            ) : row.passed ? (
+              <Badge status="approved" label={`Passed (pass mark ${row.pass_mark})`} />
+            ) : (
+              <Badge status="pending" label={`Not yet (pass mark ${row.pass_mark})`} />
+            )}
+            {hasDetail ? (
+              <button
+                type="button"
+                className="text-xs underline"
+                aria-expanded={open}
+                onClick={toggle}
+              >
+                {open ? "Hide sections" : "Sections"}
+              </button>
+            ) : null}
+          </div>
+        </TableCell>
+      </TableRow>
+      {open ? (
+        <TableRow>
+          <TableCell colSpan={showEmployee ? 5 : 4} className="bg-muted/40">
+            {row.sections.length > 0 ? (
+              <ul className="grid gap-1 text-sm sm:grid-cols-2">
+                {row.sections.map((section) => (
+                  <li key={section.name} className="flex justify-between gap-3">
+                    <span>{section.name}</span>
+                    <span className="font-mono-numeric">{formatScore(section.score)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {row.feedback ? (
+              <p className="mt-2 whitespace-pre-wrap text-sm">{row.feedback}</p>
+            ) : null}
+          </TableCell>
+        </TableRow>
+      ) : null}
+    </>
+  );
+}

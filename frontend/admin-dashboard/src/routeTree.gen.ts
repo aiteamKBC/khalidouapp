@@ -46,6 +46,16 @@ import { Route as WorkspaceHciRouteImport } from './routes/_workspace.hci'
 import { Route as WorkspaceWorkspaceRouteImport } from './routes/_workspace.workspace'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAssessmentsIndexRouteImport } from './routes/_app.assessments.index'
+import { Route as AppAssessmentsDevicesRouteImport } from './routes/_app.assessments.devices'
+import { Route as AppAssessmentsImportRouteImport } from './routes/_app.assessments.import'
+import { Route as AppAssessmentsInsightsRouteImport } from './routes/_app.assessments.insights'
+import { Route as AppAssessmentsMarkingRouteImport } from './routes/_app.assessments.marking'
+import { Route as AppAssessmentsPlansRouteImport } from './routes/_app.assessments.plans'
+import { Route as AppAssessmentsRequestsRouteImport } from './routes/_app.assessments.requests'
+import { Route as AppAssessmentsResultsRouteImport } from './routes/_app.assessments.results'
+import { Route as AppAssessmentsScheduleRouteImport } from './routes/_app.assessments.schedule'
+import { Route as AppAssessmentsSessionsRouteImport } from './routes/_app.assessments.sessions'
+import { Route as AppAssessmentsSettingsRouteImport } from './routes/_app.assessments.settings'
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/_app.projects.$projectId'
@@ -61,6 +71,8 @@ import { Route as WorkspaceHciModulesRouteImport } from './routes/_workspace.hci
 import { Route as WorkspaceHciReportsRouteImport } from './routes/_workspace.hci.reports'
 import { Route as WorkspaceHciSettingsRouteImport } from './routes/_workspace.hci.settings'
 import { Route as WorkspaceHciWorkflowsRouteImport } from './routes/_workspace.hci.workflows'
+import { Route as AppAssessmentsBankIndexRouteImport } from './routes/_app.assessments.bank.index'
+import { Route as AppAssessmentsBankInstrumentIdRouteImport } from './routes/_app.assessments.bank.$instrumentId'
 import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspace.hci.content.index'
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
 import { Route as WorkspaceHciEmployeesIndexRouteImport } from './routes/_workspace.hci.employees.index'
@@ -250,6 +262,56 @@ const AppAssessmentsIndexRoute = AppAssessmentsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppAssessmentsRoute,
 } as any)
+const AppAssessmentsDevicesRoute = AppAssessmentsDevicesRouteImport.update({
+  id: '/devices',
+  path: '/devices',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsImportRoute = AppAssessmentsImportRouteImport.update({
+  id: '/import',
+  path: '/import',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsInsightsRoute = AppAssessmentsInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsMarkingRoute = AppAssessmentsMarkingRouteImport.update({
+  id: '/marking',
+  path: '/marking',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsPlansRoute = AppAssessmentsPlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsRequestsRoute = AppAssessmentsRequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsResultsRoute = AppAssessmentsResultsRouteImport.update({
+  id: '/results',
+  path: '/results',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsScheduleRoute = AppAssessmentsScheduleRouteImport.update({
+  id: '/schedule',
+  path: '/schedule',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsSessionsRoute = AppAssessmentsSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsSettingsRoute = AppAssessmentsSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
 const AppDevicesDeviceIdRoute = AppDevicesDeviceIdRouteImport.update({
   id: '/$deviceId',
   path: '/$deviceId',
@@ -325,6 +387,17 @@ const WorkspaceHciWorkflowsRoute = WorkspaceHciWorkflowsRouteImport.update({
   path: '/workflows',
   getParentRoute: () => WorkspaceHciRoute,
 } as any)
+const AppAssessmentsBankIndexRoute = AppAssessmentsBankIndexRouteImport.update({
+  id: '/bank/',
+  path: '/bank/',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsBankInstrumentIdRoute =
+  AppAssessmentsBankInstrumentIdRouteImport.update({
+    id: '/bank/$instrumentId',
+    path: '/bank/$instrumentId',
+    getParentRoute: () => AppAssessmentsRoute,
+  } as any)
 const WorkspaceHciContentIndexRoute =
   WorkspaceHciContentIndexRouteImport.update({
     id: '/',
@@ -391,6 +464,16 @@ export interface FileRoutesByFullPath {
   '/hci': typeof WorkspaceHciRouteWithChildren
   '/workspace': typeof WorkspaceWorkspaceRoute
   '/app/': typeof AppIndexRoute
+  '/assessments/devices': typeof AppAssessmentsDevicesRoute
+  '/assessments/import': typeof AppAssessmentsImportRoute
+  '/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/assessments/marking': typeof AppAssessmentsMarkingRoute
+  '/assessments/plans': typeof AppAssessmentsPlansRoute
+  '/assessments/requests': typeof AppAssessmentsRequestsRoute
+  '/assessments/results': typeof AppAssessmentsResultsRoute
+  '/assessments/schedule': typeof AppAssessmentsScheduleRoute
+  '/assessments/sessions': typeof AppAssessmentsSessionsRoute
+  '/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
@@ -407,8 +490,10 @@ export interface FileRoutesByFullPath {
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/assessments/': typeof AppAssessmentsIndexRoute
   '/hci/': typeof WorkspaceHciIndexRoute
+  '/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
+  '/assessments/bank/': typeof AppAssessmentsBankIndexRoute
   '/hci/content/': typeof WorkspaceHciContentIndexRoute
   '/hci/employees/': typeof WorkspaceHciEmployeesIndexRoute
   '/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
@@ -446,6 +531,16 @@ export interface FileRoutesByTo {
   '/timesheets': typeof AppTimesheetsRoute
   '/workspace': typeof WorkspaceWorkspaceRoute
   '/app': typeof AppIndexRoute
+  '/assessments/devices': typeof AppAssessmentsDevicesRoute
+  '/assessments/import': typeof AppAssessmentsImportRoute
+  '/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/assessments/marking': typeof AppAssessmentsMarkingRoute
+  '/assessments/plans': typeof AppAssessmentsPlansRoute
+  '/assessments/requests': typeof AppAssessmentsRequestsRoute
+  '/assessments/results': typeof AppAssessmentsResultsRoute
+  '/assessments/schedule': typeof AppAssessmentsScheduleRoute
+  '/assessments/sessions': typeof AppAssessmentsSessionsRoute
+  '/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
@@ -460,8 +555,10 @@ export interface FileRoutesByTo {
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/assessments': typeof AppAssessmentsIndexRoute
   '/hci': typeof WorkspaceHciIndexRoute
+  '/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
+  '/assessments/bank': typeof AppAssessmentsBankIndexRoute
   '/hci/content': typeof WorkspaceHciContentIndexRoute
   '/hci/employees': typeof WorkspaceHciEmployeesIndexRoute
   '/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
@@ -504,6 +601,16 @@ export interface FileRoutesById {
   '/_workspace/hci': typeof WorkspaceHciRouteWithChildren
   '/_workspace/workspace': typeof WorkspaceWorkspaceRoute
   '/app/': typeof AppIndexRoute
+  '/_app/assessments/devices': typeof AppAssessmentsDevicesRoute
+  '/_app/assessments/import': typeof AppAssessmentsImportRoute
+  '/_app/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/_app/assessments/marking': typeof AppAssessmentsMarkingRoute
+  '/_app/assessments/plans': typeof AppAssessmentsPlansRoute
+  '/_app/assessments/requests': typeof AppAssessmentsRequestsRoute
+  '/_app/assessments/results': typeof AppAssessmentsResultsRoute
+  '/_app/assessments/schedule': typeof AppAssessmentsScheduleRoute
+  '/_app/assessments/sessions': typeof AppAssessmentsSessionsRoute
+  '/_app/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/_app/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/_app/projects/$projectId': typeof AppProjectsProjectIdRoute
@@ -520,8 +627,10 @@ export interface FileRoutesById {
   '/_workspace/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/_app/assessments/': typeof AppAssessmentsIndexRoute
   '/_workspace/hci/': typeof WorkspaceHciIndexRoute
+  '/_app/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/_workspace/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/_workspace/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
+  '/_app/assessments/bank/': typeof AppAssessmentsBankIndexRoute
   '/_workspace/hci/content/': typeof WorkspaceHciContentIndexRoute
   '/_workspace/hci/employees/': typeof WorkspaceHciEmployeesIndexRoute
   '/_workspace/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
@@ -563,6 +672,16 @@ export interface FileRouteTypes {
     | '/hci'
     | '/workspace'
     | '/app/'
+    | '/assessments/devices'
+    | '/assessments/import'
+    | '/assessments/insights'
+    | '/assessments/marking'
+    | '/assessments/plans'
+    | '/assessments/requests'
+    | '/assessments/results'
+    | '/assessments/schedule'
+    | '/assessments/sessions'
+    | '/assessments/settings'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
     | '/projects/$projectId'
@@ -579,8 +698,10 @@ export interface FileRouteTypes {
     | '/hci/workflows'
     | '/assessments/'
     | '/hci/'
+    | '/assessments/bank/$instrumentId'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
+    | '/assessments/bank/'
     | '/hci/content/'
     | '/hci/employees/'
     | '/hci/content/instruments/$instrumentId'
@@ -618,6 +739,16 @@ export interface FileRouteTypes {
     | '/timesheets'
     | '/workspace'
     | '/app'
+    | '/assessments/devices'
+    | '/assessments/import'
+    | '/assessments/insights'
+    | '/assessments/marking'
+    | '/assessments/plans'
+    | '/assessments/requests'
+    | '/assessments/results'
+    | '/assessments/schedule'
+    | '/assessments/sessions'
+    | '/assessments/settings'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
     | '/projects/$projectId'
@@ -632,8 +763,10 @@ export interface FileRouteTypes {
     | '/hci/workflows'
     | '/assessments'
     | '/hci'
+    | '/assessments/bank/$instrumentId'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
+    | '/assessments/bank'
     | '/hci/content'
     | '/hci/employees'
     | '/hci/content/instruments/$instrumentId'
@@ -675,6 +808,16 @@ export interface FileRouteTypes {
     | '/_workspace/hci'
     | '/_workspace/workspace'
     | '/app/'
+    | '/_app/assessments/devices'
+    | '/_app/assessments/import'
+    | '/_app/assessments/insights'
+    | '/_app/assessments/marking'
+    | '/_app/assessments/plans'
+    | '/_app/assessments/requests'
+    | '/_app/assessments/results'
+    | '/_app/assessments/schedule'
+    | '/_app/assessments/sessions'
+    | '/_app/assessments/settings'
     | '/_app/devices/$deviceId'
     | '/_app/employees/$employeeId'
     | '/_app/projects/$projectId'
@@ -691,8 +834,10 @@ export interface FileRouteTypes {
     | '/_workspace/hci/workflows'
     | '/_app/assessments/'
     | '/_workspace/hci/'
+    | '/_app/assessments/bank/$instrumentId'
     | '/_workspace/hci/content/$versionId'
     | '/_workspace/hci/employees/$employeeId'
+    | '/_app/assessments/bank/'
     | '/_workspace/hci/content/'
     | '/_workspace/hci/employees/'
     | '/_workspace/hci/content/instruments/$instrumentId'
@@ -971,6 +1116,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAssessmentsIndexRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
+    '/_app/assessments/devices': {
+      id: '/_app/assessments/devices'
+      path: '/devices'
+      fullPath: '/assessments/devices'
+      preLoaderRoute: typeof AppAssessmentsDevicesRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/import': {
+      id: '/_app/assessments/import'
+      path: '/import'
+      fullPath: '/assessments/import'
+      preLoaderRoute: typeof AppAssessmentsImportRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/insights': {
+      id: '/_app/assessments/insights'
+      path: '/insights'
+      fullPath: '/assessments/insights'
+      preLoaderRoute: typeof AppAssessmentsInsightsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/marking': {
+      id: '/_app/assessments/marking'
+      path: '/marking'
+      fullPath: '/assessments/marking'
+      preLoaderRoute: typeof AppAssessmentsMarkingRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/plans': {
+      id: '/_app/assessments/plans'
+      path: '/plans'
+      fullPath: '/assessments/plans'
+      preLoaderRoute: typeof AppAssessmentsPlansRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/requests': {
+      id: '/_app/assessments/requests'
+      path: '/requests'
+      fullPath: '/assessments/requests'
+      preLoaderRoute: typeof AppAssessmentsRequestsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/results': {
+      id: '/_app/assessments/results'
+      path: '/results'
+      fullPath: '/assessments/results'
+      preLoaderRoute: typeof AppAssessmentsResultsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/schedule': {
+      id: '/_app/assessments/schedule'
+      path: '/schedule'
+      fullPath: '/assessments/schedule'
+      preLoaderRoute: typeof AppAssessmentsScheduleRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/sessions': {
+      id: '/_app/assessments/sessions'
+      path: '/sessions'
+      fullPath: '/assessments/sessions'
+      preLoaderRoute: typeof AppAssessmentsSessionsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/settings': {
+      id: '/_app/assessments/settings'
+      path: '/settings'
+      fullPath: '/assessments/settings'
+      preLoaderRoute: typeof AppAssessmentsSettingsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_app/devices/$deviceId': {
       id: '/_app/devices/$deviceId'
       path: '/$deviceId'
@@ -1076,6 +1291,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceHciWorkflowsRouteImport
       parentRoute: typeof WorkspaceHciRoute
     }
+    '/_app/assessments/bank/': {
+      id: '/_app/assessments/bank/'
+      path: '/bank'
+      fullPath: '/assessments/bank/'
+      preLoaderRoute: typeof AppAssessmentsBankIndexRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/bank/$instrumentId': {
+      id: '/_app/assessments/bank/$instrumentId'
+      path: '/bank/$instrumentId'
+      fullPath: '/assessments/bank/$instrumentId'
+      preLoaderRoute: typeof AppAssessmentsBankInstrumentIdRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_workspace/hci/content/': {
       id: '/_workspace/hci/content/'
       path: '/'
@@ -1115,11 +1344,35 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppAssessmentsRouteChildren {
+  AppAssessmentsDevicesRoute: typeof AppAssessmentsDevicesRoute
+  AppAssessmentsImportRoute: typeof AppAssessmentsImportRoute
+  AppAssessmentsInsightsRoute: typeof AppAssessmentsInsightsRoute
+  AppAssessmentsMarkingRoute: typeof AppAssessmentsMarkingRoute
+  AppAssessmentsPlansRoute: typeof AppAssessmentsPlansRoute
+  AppAssessmentsRequestsRoute: typeof AppAssessmentsRequestsRoute
+  AppAssessmentsResultsRoute: typeof AppAssessmentsResultsRoute
+  AppAssessmentsScheduleRoute: typeof AppAssessmentsScheduleRoute
+  AppAssessmentsSessionsRoute: typeof AppAssessmentsSessionsRoute
+  AppAssessmentsSettingsRoute: typeof AppAssessmentsSettingsRoute
   AppAssessmentsIndexRoute: typeof AppAssessmentsIndexRoute
+  AppAssessmentsBankInstrumentIdRoute: typeof AppAssessmentsBankInstrumentIdRoute
+  AppAssessmentsBankIndexRoute: typeof AppAssessmentsBankIndexRoute
 }
 
 const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
+  AppAssessmentsDevicesRoute: AppAssessmentsDevicesRoute,
+  AppAssessmentsImportRoute: AppAssessmentsImportRoute,
+  AppAssessmentsInsightsRoute: AppAssessmentsInsightsRoute,
+  AppAssessmentsMarkingRoute: AppAssessmentsMarkingRoute,
+  AppAssessmentsPlansRoute: AppAssessmentsPlansRoute,
+  AppAssessmentsRequestsRoute: AppAssessmentsRequestsRoute,
+  AppAssessmentsResultsRoute: AppAssessmentsResultsRoute,
+  AppAssessmentsScheduleRoute: AppAssessmentsScheduleRoute,
+  AppAssessmentsSessionsRoute: AppAssessmentsSessionsRoute,
+  AppAssessmentsSettingsRoute: AppAssessmentsSettingsRoute,
   AppAssessmentsIndexRoute: AppAssessmentsIndexRoute,
+  AppAssessmentsBankInstrumentIdRoute: AppAssessmentsBankInstrumentIdRoute,
+  AppAssessmentsBankIndexRoute: AppAssessmentsBankIndexRoute,
 }
 
 const AppAssessmentsRouteWithChildren = AppAssessmentsRoute._addFileChildren(

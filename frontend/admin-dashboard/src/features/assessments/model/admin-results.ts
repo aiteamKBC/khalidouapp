@@ -1,0 +1,147 @@
+// Pure shaping for results, the team grid and survey insights.
+
+import type { ResultsGrid, ResultsGridCell, SurveyInsights } from "./contracts";
+
+export const formatScore = (score: number | null | undefined) =>
+  score === null || score === undefined || !Number.isFinite(score) ? "—" : score.toFixed(1);
+
+export type CellTone = "passed" | "not_yet" | "pending" | "none";
+
+export function cellTone(cell: ResultsGridCell | null | undefined): CellTone {
+  if (!cell || cell.attempts === 0) return "none";
+  if (cell.passed === true) return "passed";
+  if (cell.passed === false) return "not_yet";
+  return "pending";
+}
+
+export const CELL_TEXT: Record<CellTone, string> = {
+  passed: "Passed",
+  not_yet: "Not yet",
+  pending: "Awaiting result",
+  none: "Not taken",
+};
+
+export type GridGroup = {
+  key: string;
+  subject: string;
+  columns: { instrument_id: string; level: number | null }[];
+};
+
+export type ShapedGrid = {
+  groups: GridGroup[];
+  rows: {
+    employee: { id: string; name: string };
+    team: string;
+    cells: { instrument_id: string; cell: ResultsGridCell | null; tone: CellTone }[];
+  }[];
+  /** Per instrument: how many members passed / attempted. */
+  totals: Record<string, { passed: number; attempted: number }>;
+};
+
+/**
+ * Groups columns by subject (levels ascending, unlevelled last), orders rows by
+ * team then name, and lays every row's cells out in the same column order.
+ */
+export function shapeGrid(grid: ResultsGrid): ShapedGrid {
+  const groups = new Map<string, GridGroup>();
+  for (const column of grid.columns) {
+    const key = column.subject_id ?? `subject:${column.subject}`;
+    const group = groups.get(key) ?? { key, subject: column.subject, columns: [] };
+    group.columns.push({ instrument_id: column.instrument_id, level: column.level });
+    groups.set(key, group);
+  }
+  const ordered = [...groups.values()]
+    .map((group) => ({
+      ...group,
+      columns: [...group.columns].sort(
+        (a, b) => (a.level ?? Number.MAX_SAFE_INTEGER) - (b.level ?? Number.MAX_SAFE_INTEGER),
+      ),
+    }))
+    .sort((a, b) => a.subject.localeCompare(b.subject));
+  const order = ordered.flatMap((group) => group.columns.map((column) => column.instrument_id));
+
+  const totals: ShapedGrid["totals"] = Object.fromEntries(
+    order.map((id) => [id, { passed: 0, attempted: 0 }]),
+  );
+  const rows = [...grid.rows]
+    .sort((a, b) => a.team.localeCompare(b.team) || a.employee.name.localeCompare(b.employee.name))
+    .map((row) => ({
+      employee: row.employee,
+      team: row.team,
+      cells: order.map((instrument_id) => {
+        const cell = row.cells[instrument_id] ?? null;
+        const tone = cellTone(cell);
+        if (tone !== "none") totals[instrument_id].attempted += 1;
+        if (tone === "passed") totals[instrument_id].passed += 1;
+        return { instrument_id, cell, tone };
+      }),
+    }));
+  return { groups: ordered, rows, totals };
+}
+
+// ---- survey insights ----------------------------------------------------------
+
+/** Below this many responses a figure may point at individuals: show a caution. */
+export const SMALL_GROUP = 5;
+
+export const isSmallGroup = (responseCount: number) => responseCount < SMALL_GROUP;
+
+export type InsightRow = {
+  key: string;
+  name: string;
+  responseCount: number;
+  small: boolean;
+  values: (number | null)[];
+};
+
+export function shapeInsights(insights: SurveyInsights): {
+  dimensions: string[];
+  rows: InsightRow[];
+} {
+  const names = new Set<string>(Object.keys(insights.company.dimensions));
+  insights.teams.forEach((team) => Object.keys(team.dimensions).forEach((name) => names.add(name)));
+  const dimensions = [...names].sort();
+  const row = (
+    key: string,
+    name: string,
+    count: number,
+    values: Record<string, number | null>,
+  ) => ({
+    key,
+    name,
+    responseCount: count,
+    small: isSmallGroup(count),
+    values: dimensions.map((dimension) => values[dimension] ?? null),
+  });
+  return {
+    dimensions,
+    rows: [
+      row("company", "Whole company", insights.company.response_count, insights.company.dimensions),
+      ...[...insights.teams]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((team) => row(team.team_id, team.name, team.response_count, team.dimensions)),
+    ],
+  };
+}
+
+/** Readable dimension name from a server key ("psych_safety" -> "Psych safety"). */
+export const dimensionLabel = (key: string) => {
+  const text = key.replace(/[_-]+/g, " ").trim();
+  return text ? text[0].toUpperCase() + text.slice(1) : key;
+};
+
+/** Share as a whole percent, or null when there is no base. */
+export const percent = (part: number, whole: number) =>
+  whole > 0 ? Math.round((part / whole) * 100) : null;
+
+// ---- human marking --------------------------------------------------------------
+
+/** Null when the typed mark is a number within [min, max] with at most one decimal. */
+export function markProblem(value: string, min: number, max: number): string | null {
+  if (value.trim() === "") return "Enter a mark.";
+  const mark = Number(value);
+  if (!Number.isFinite(mark)) return "Use a number.";
+  if (mark < min || mark > max) return `Use a mark from ${min} to ${max}.`;
+  if (Math.round(mark * 10) !== mark * 10) return "Use at most one decimal place.";
+  return null;
+}

@@ -1,0 +1,503 @@
+import { useMemo, useState } from "react";
+import { Check, UserPlus, X } from "lucide-react";
+import { toast } from "sonner";
+import { Card } from "@/components/admin/card";
+import { Button } from "@/components/admin/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/admin/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/admin/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/admin/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/admin/select";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import type { ExamRequest } from "../../model/contracts";
+import type { RequestStage } from "../../model/admin-types";
+import { decisionFor, has, requestStages, type DecisionRole } from "../../model/admin-access";
+import {
+  STATUS_LABEL,
+  STATUS_TONE,
+  errorText,
+  examLabel,
+  inStage,
+  reasonProblem,
+} from "../../model/admin-requests";
+import { useAssessmentAccess } from "../../queries/access";
+import {
+  errorCode,
+  errorMessage,
+  newRequestKey,
+  useEmployeeOptions,
+  useTeamOptions,
+} from "../../queries/admin-common";
+import { useAssignExam, useDecideRequest, useExamRequests } from "../../queries/admin-exams";
+import { usePublishedTests } from "../../queries/admin-bank";
+import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState } from "./AdminParts";
+import { formatWhen, useDebounced } from "./admin-ui";
+
+export function RequestsPage() {
+  const access = useAssessmentAccess().data;
+  const stages = requestStages(access);
+  const [stage, setStage] = useState<RequestStage>(stages[0]?.stage ?? "leader");
+  const [teamId, setTeamId] = useState("all");
+  const [page, setPage] = useState(1);
+  const [deciding, setDeciding] = useState<{
+    request: ExamRequest;
+    role: DecisionRole;
+    approve: boolean;
+  } | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  const teams = useTeamOptions();
+  const requests = useExamRequests(
+    { stage, team_id: teamId === "all" ? undefined : teamId, page },
+    stages.length > 0,
+  );
+  const canAssign = has(access, "assessments.exams.assign");
+
+  return (
+    <AssessmentsPage
+      title="Exam requests"
+      description={
+        access?.is_hr
+          ? "Employees ask for an exam; their team leader approves first, then HR. You can also assign an exam directly."
+          : "Your team members' exam requests. Approve to send them to HR, or decline with a reason they will see."
+      }
+      actions={
+        canAssign ? (
+          <Button onClick={() => setAssigning(true)}>
+            <UserPlus className="h-4 w-4" /> Assign an exam
+          </Button>
+        ) : null
+      }
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          value={stage}
+          onValueChange={(value) => {
+            setStage(value as RequestStage);
+            setPage(1);
+          }}
+        >
+          <TabsList>
+            {stages.map((option) => (
+              <TabsTrigger key={option.stage} value={option.stage}>
+                {option.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        {(teams.data?.length ?? 0) > 1 ? (
+          <div className="w-56">
+            <Select
+              value={teamId}
+              onValueChange={(value) => {
+                setTeamId(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Team">
+                <SelectValue placeholder="Team" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All teams</SelectItem>
+                {teams.data?.map((team) => (
+                  <SelectItem key={team.id} value={team.id}>
+                    {team.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+      </div>
+
+      <Card className="p-0">
+        <QueryState query={requests} subject="exam requests">
+          {(result) => {
+            const rows = inStage(result.data, stage);
+            if (rows.length === 0)
+              return (
+                <div className="p-4">
+                  <Empty title="Nothing here">
+                    {stage === stages[0]?.stage
+                      ? "No requests are waiting for a decision."
+                      : "No requests in this list."}
+                  </Empty>
+                </div>
+              );
+            return (
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Employee</TableHead>
+                      <TableHead>Exam</TableHead>
+                      <TableHead>Requested</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Decisions</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((request) => {
+                      const role = decisionFor(access, request);
+                      return (
+                        <TableRow key={request.id}>
+                          <TableCell>
+                            <div className="font-medium">{request.employee.name}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {request.team?.name ?? "No team"}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div>{examLabel(request.exam)}</div>
+                            {request.note ? (
+                              <div className="mt-0.5 max-w-xs text-xs text-muted-foreground">
+                                "{request.note}"
+                              </div>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-sm">
+                            {formatWhen(request.created_at)}
+                            <div className="text-xs text-muted-foreground">
+                              {request.origin === "hr_assign"
+                                ? "Assigned by HR"
+                                : "By the employee"}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              status={STATUS_TONE[request.status]}
+                              label={STATUS_LABEL[request.status]}
+                            />
+                            {request.decline_reason ? (
+                              <div className="mt-1 max-w-xs text-xs text-muted-foreground">
+                                {request.decline_reason}
+                              </div>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {request.leader?.decided_at ? (
+                              <div>Leader: {request.leader.name}</div>
+                            ) : null}
+                            {request.hr?.decided_at ? <div>HR: {request.hr.name}</div> : null}
+                            {!request.leader?.decided_at && !request.hr?.decided_at ? "—" : null}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {role ? (
+                              <div className="inline-flex gap-2">
+                                <Button
+                                  size="sm"
+                                  onClick={() => setDeciding({ request, role, approve: true })}
+                                >
+                                  <Check className="h-4 w-4" /> Approve
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setDeciding({ request, role, approve: false })}
+                                >
+                                  <X className="h-4 w-4" /> Decline
+                                </Button>
+                              </div>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                <div className="px-4 pb-3">
+                  <Pager meta={result.meta} onPage={setPage} />
+                </div>
+              </>
+            );
+          }}
+        </QueryState>
+      </Card>
+
+      {deciding ? <DecisionDialog {...deciding} close={() => setDeciding(null)} /> : null}
+      {assigning ? <AssignDialog close={() => setAssigning(false)} /> : null}
+    </AssessmentsPage>
+  );
+}
+
+function DecisionDialog({
+  request,
+  role,
+  approve,
+  close,
+}: {
+  request: ExamRequest;
+  role: DecisionRole;
+  approve: boolean;
+  close: () => void;
+}) {
+  const decide = useDecideRequest();
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
+  const problem = reasonProblem(reason, !approve);
+  const submit = () => {
+    setTouched(true);
+    if (problem) return;
+    decide.mutate(
+      {
+        id: request.id,
+        role,
+        body: { approve, reason: reason.trim(), expected_revision: request.revision },
+      },
+      {
+        onSuccess: () => {
+          toast.success(
+            approve
+              ? role === "leader"
+                ? "Approved. The request is now with HR."
+                : "Approved. You can reveal the code from Codes & sessions."
+              : "Declined. The employee will see your reason.",
+          );
+          close();
+        },
+      },
+    );
+  };
+  return (
+    <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{approve ? "Approve request" : "Decline request"}</DialogTitle>
+          <DialogDescription>
+            {request.employee.name}: {examLabel(request.exam)}
+          </DialogDescription>
+        </DialogHeader>
+        <Field
+          label={approve ? "Note (optional)" : "Reason the employee will see"}
+          htmlFor="decision-reason"
+          error={touched ? problem : null}
+        >
+          <Textarea
+            id="decision-reason"
+            value={reason}
+            rows={4}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder={approve ? "" : "For example: finish the level 1 practice set first."}
+          />
+        </Field>
+        {decide.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {errorCode(decide.error) === "CONFLICT" ||
+            errorCode(decide.error) === "REVISION_CONFLICT"
+              ? "Someone else changed this request. Close this window; the list will refresh."
+              : errorMessage(decide.error, "Couldn't save the decision.")}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            variant={approve ? "default" : "destructive"}
+            loading={decide.isPending}
+            onClick={submit}
+          >
+            {approve ? "Approve" : "Decline"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AssignDialog({ close }: { close: () => void }) {
+  const [search, setSearch] = useState("");
+  const [examId, setExamId] = useState("");
+  const [teamId, setTeamId] = useState("all");
+  const [who, setWho] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [requestKey] = useState(newRequestKey);
+  const examSearch = useDebounced(search, 300);
+  const exams = usePublishedTests("", true, examSearch);
+  const employees = useEmployeeOptions();
+  const teams = useTeamOptions();
+  const assign = useAssignExam();
+  const visible = useMemo(
+    () =>
+      (employees.data ?? []).filter(
+        (employee) =>
+          (teamId === "all" || employee.teamIds.includes(teamId)) &&
+          employee.name.toLowerCase().includes(who.trim().toLowerCase()),
+      ),
+    [employees.data, teamId, who],
+  );
+  const examRows = (exams.data?.data ?? []).filter((row) => row.track === "exam");
+  const submit = () =>
+    assign.mutate(
+      { instrument_id: examId, employee_ids: selected, request_key: requestKey },
+      {
+        onSuccess: (rows) => {
+          toast.success(
+            `Assigned to ${rows.length} ${rows.length === 1 ? "employee" : "employees"}. Reveal each code from Codes & sessions.`,
+          );
+          close();
+        },
+      },
+    );
+
+  return (
+    <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Assign an exam</DialogTitle>
+          <DialogDescription>
+            Creates approved requests straight away. Nobody can be assigned a test they wrote.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <Field label="Exam" htmlFor="assign-search">
+            <Input
+              id="assign-search"
+              placeholder="Search published exams by title or code"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <div className="max-h-40 overflow-auto rounded-md border border-border">
+              {exams.isPending ? (
+                <p className="p-3 text-sm text-muted-foreground">Loading exams…</p>
+              ) : exams.isError ? (
+                <p className="p-3 text-sm text-destructive">
+                  Couldn't load exams.{" "}
+                  <button type="button" className="underline" onClick={() => void exams.refetch()}>
+                    Try again
+                  </button>
+                </p>
+              ) : examRows.length === 0 ? (
+                <p className="p-3 text-sm text-muted-foreground">No published exams match.</p>
+              ) : (
+                examRows.map((row) => (
+                  <label
+                    key={row.instrument_id}
+                    className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted"
+                  >
+                    <input
+                      type="radio"
+                      name="assign-exam"
+                      checked={examId === row.instrument_id}
+                      onChange={() => setExamId(row.instrument_id)}
+                    />
+                    {examLabel({ ...row, subject: row.subject?.name ?? null })}
+                  </label>
+                ))
+              )}
+            </div>
+          </Field>
+          <Field label={`Employees (${selected.length} selected)`} htmlFor="assign-who">
+            <div className="flex gap-2">
+              <Input
+                id="assign-who"
+                placeholder="Filter by name"
+                value={who}
+                onChange={(event) => setWho(event.target.value)}
+              />
+              <div className="w-48 shrink-0">
+                <Select value={teamId} onValueChange={setTeamId}>
+                  <SelectTrigger aria-label="Team">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All teams</SelectItem>
+                    {teams.data?.map((team) => (
+                      <SelectItem key={team.id} value={team.id}>
+                        {team.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="max-h-52 overflow-auto rounded-md border border-border">
+              {employees.isPending ? (
+                <p className="p-3 text-sm text-muted-foreground">Loading employees…</p>
+              ) : employees.isError ? (
+                <p className="p-3 text-sm text-destructive">
+                  Couldn't load employees.{" "}
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => void employees.refetch()}
+                  >
+                    Try again
+                  </button>
+                </p>
+              ) : (
+                visible.map((employee) => (
+                  <label
+                    key={employee.id}
+                    className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted"
+                  >
+                    <Checkbox
+                      checked={selected.includes(employee.id)}
+                      onCheckedChange={(checked) =>
+                        setSelected((current) =>
+                          checked
+                            ? [...current, employee.id]
+                            : current.filter((id) => id !== employee.id),
+                        )
+                      }
+                    />
+                    {employee.name}
+                  </label>
+                ))
+              )}
+            </div>
+          </Field>
+          {assign.isError ? (
+            <p
+              role="alert"
+              className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+            >
+              {errorText(
+                errorCode(assign.error),
+                errorMessage(assign.error, "Couldn't assign the exam."),
+              )}
+              {errorCode(assign.error) && errorText(errorCode(assign.error), "") ? (
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {errorMessage(assign.error, "")}
+                </span>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!examId || selected.length === 0}
+            loading={assign.isPending}
+            onClick={submit}
+          >
+            Assign to {selected.length || "…"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

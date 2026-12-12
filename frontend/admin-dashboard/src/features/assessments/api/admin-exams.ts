@@ -1,0 +1,129 @@
+// Agent A admin endpoints (contracts.md section 3). Thin transport only.
+
+import type {
+  AttemptResult,
+  ExamDevice,
+  ExamRequest,
+  ExamSession,
+  MarkingItem,
+  PageMeta,
+  Paged,
+  PairingCode,
+  ResultsGrid,
+  RevealedCode,
+  TeamPaper,
+} from "../model/contracts";
+import type {
+  EmployeeAssessments,
+  ExamDecisionInput,
+  ExamDeviceUpdateInput,
+  ExamDirectAssignInput,
+  HumanMarksInput,
+  PaperRole,
+  RequestStage,
+} from "../model/admin-types";
+import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
+
+const base = "/assessments";
+
+export function pageMeta(
+  meta: Record<string, unknown>,
+  fallbackSize: number,
+  length: number,
+): PageMeta {
+  const number = (key: string, fallback: number) =>
+    typeof meta[key] === "number" ? (meta[key] as number) : fallback;
+  return {
+    page: number("page", 1),
+    page_size: number("page_size", fallbackSize),
+    total: number("total", length),
+    pages: typeof meta.pages === "number" ? meta.pages : undefined,
+  };
+}
+
+async function paged<T>(path: string, signal?: AbortSignal): Promise<Paged<T>> {
+  const { data, meta } = await apiFetchWithMeta<T[]>(path, { signal });
+  const rows = Array.isArray(data) ? data : [];
+  return { data: rows, meta: pageMeta(meta, rows.length, rows.length) };
+}
+
+// ---- requests ---------------------------------------------------------------
+
+export const listExamRequests = (
+  params: { stage: RequestStage; team_id?: string; page: number },
+  signal?: AbortSignal,
+) => paged<ExamRequest>(withQuery(`${base}/exam-requests`, params), signal);
+
+export const decideExamRequest = (id: string, role: "leader" | "hr", body: ExamDecisionInput) =>
+  apiFetch<ExamRequest>(`${base}/exam-requests/${id}/${role}-decision`, jsonBody("POST", body));
+
+export const assignExam = (body: ExamDirectAssignInput) =>
+  apiFetch<ExamRequest[]>(`${base}/exam-assignments`, jsonBody("POST", body));
+
+export const revealExamCode = (id: string, expected_revision: number) =>
+  apiFetch<RevealedCode>(
+    `${base}/exam-requests/${id}/code`,
+    jsonBody("POST", { expected_revision }),
+  );
+
+// ---- sessions -----------------------------------------------------------------
+
+export const listExamSessions = (
+  params: { state: "waiting" | "in_progress" | "finished"; page: number },
+  signal?: AbortSignal,
+) => paged<ExamSession>(withQuery(`${base}/exam-sessions`, params), signal);
+
+export const resetAttempt = (
+  attemptId: string,
+  body: { reason: string; expected_revision: number },
+) => apiFetch<ExamSession>(`${base}/attempts/${attemptId}/reset`, jsonBody("POST", body));
+
+// ---- devices ------------------------------------------------------------------
+
+export const listExamDevices = (signal?: AbortSignal) =>
+  apiFetch<ExamDevice[]>(`${base}/exam-devices`, { signal });
+
+export const createExamDevice = (name: string) =>
+  apiFetch<ExamDevice>(`${base}/exam-devices`, jsonBody("POST", { name }));
+
+export const updateExamDevice = (id: string, body: ExamDeviceUpdateInput) =>
+  apiFetch<ExamDevice>(`${base}/exam-devices/${id}`, jsonBody("PATCH", body));
+
+export const pairExamDevice = (id: string, expected_revision: number) =>
+  apiFetch<PairingCode>(
+    `${base}/exam-devices/${id}/pairing-code`,
+    jsonBody("POST", { expected_revision }),
+  );
+
+// ---- results ------------------------------------------------------------------
+
+export const getResultsGrid = (
+  params: { team_id?: string; subject_id?: string },
+  signal?: AbortSignal,
+) => apiFetch<ResultsGrid>(withQuery(`${base}/results/grid`, params), { signal });
+
+export const listResults = (
+  params: { employee_id?: string; team_id?: string; kind?: string; page: number },
+  signal?: AbortSignal,
+) => paged<AttemptResult>(withQuery(`${base}/results`, params), signal);
+
+export const getEmployeeAssessments = (employeeId: string, signal?: AbortSignal) =>
+  apiFetch<EmployeeAssessments>(`${base}/employees/${employeeId}/assessments`, { signal });
+
+// ---- marking ------------------------------------------------------------------
+
+export const listMarking = (page: number, signal?: AbortSignal) =>
+  paged<MarkingItem>(withQuery(`${base}/marking`, { page }), signal);
+
+export const submitMarks = (attemptId: string, body: HumanMarksInput) =>
+  apiFetch<AttemptResult>(`${base}/attempts/${attemptId}/marks`, jsonBody("POST", body));
+
+// ---- team to paper mapping ------------------------------------------------------
+
+export const listTeamPapers = (teamId: string, signal?: AbortSignal) =>
+  apiFetch<TeamPaper[]>(withQuery(`${base}/team-papers`, { team_id: teamId }), { signal });
+
+export const replaceTeamPapers = (
+  teamId: string,
+  papers: { instrument_id: string; role: PaperRole }[],
+) => apiFetch<TeamPaper[]>(`${base}/team-papers/${teamId}`, jsonBody("PUT", { papers }));
