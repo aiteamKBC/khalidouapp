@@ -63,6 +63,8 @@ import { Route as WorkspaceHciModulesRouteImport } from './routes/_workspace.hci
 import { Route as WorkspaceHciReportsRouteImport } from './routes/_workspace.hci.reports'
 import { Route as WorkspaceHciSettingsRouteImport } from './routes/_workspace.hci.settings'
 import { Route as WorkspaceHciWorkflowsRouteImport } from './routes/_workspace.hci.workflows'
+import { Route as AppAssessmentsBankIndexRouteImport } from './routes/_app.assessments.bank.index'
+import { Route as AppAssessmentsBankInstrumentIdRouteImport } from './routes/_app.assessments.bank.$instrumentId'
 import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspace.hci.content.index'
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
 import { Route as WorkspaceHciEmployeesIndexRouteImport } from './routes/_workspace.hci.employees.index'
@@ -337,6 +339,17 @@ const WorkspaceHciWorkflowsRoute = WorkspaceHciWorkflowsRouteImport.update({
   path: '/workflows',
   getParentRoute: () => WorkspaceHciRoute,
 } as any)
+const AppAssessmentsBankIndexRoute = AppAssessmentsBankIndexRouteImport.update({
+  id: '/bank/',
+  path: '/bank/',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
+const AppAssessmentsBankInstrumentIdRoute =
+  AppAssessmentsBankInstrumentIdRouteImport.update({
+    id: '/bank/$instrumentId',
+    path: '/bank/$instrumentId',
+    getParentRoute: () => AppAssessmentsRoute,
+  } as any)
 const WorkspaceHciContentIndexRoute =
   WorkspaceHciContentIndexRouteImport.update({
     id: '/',
@@ -421,8 +434,10 @@ export interface FileRoutesByFullPath {
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/assessments/': typeof AppAssessmentsIndexRoute
   '/hci/': typeof WorkspaceHciIndexRoute
+  '/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
+  '/assessments/bank/': typeof AppAssessmentsBankIndexRoute
   '/hci/content/': typeof WorkspaceHciContentIndexRoute
   '/hci/employees/': typeof WorkspaceHciEmployeesIndexRoute
   '/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
@@ -476,8 +491,10 @@ export interface FileRoutesByTo {
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/assessments': typeof AppAssessmentsIndexRoute
   '/hci': typeof WorkspaceHciIndexRoute
+  '/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
+  '/assessments/bank': typeof AppAssessmentsBankIndexRoute
   '/hci/content': typeof WorkspaceHciContentIndexRoute
   '/hci/employees': typeof WorkspaceHciEmployeesIndexRoute
   '/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
@@ -538,8 +555,10 @@ export interface FileRoutesById {
   '/_workspace/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/_app/assessments/': typeof AppAssessmentsIndexRoute
   '/_workspace/hci/': typeof WorkspaceHciIndexRoute
+  '/_app/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/_workspace/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/_workspace/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
+  '/_app/assessments/bank/': typeof AppAssessmentsBankIndexRoute
   '/_workspace/hci/content/': typeof WorkspaceHciContentIndexRoute
   '/_workspace/hci/employees/': typeof WorkspaceHciEmployeesIndexRoute
   '/_workspace/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
@@ -599,8 +618,10 @@ export interface FileRouteTypes {
     | '/hci/workflows'
     | '/assessments/'
     | '/hci/'
+    | '/assessments/bank/$instrumentId'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
+    | '/assessments/bank/'
     | '/hci/content/'
     | '/hci/employees/'
     | '/hci/content/instruments/$instrumentId'
@@ -654,8 +675,10 @@ export interface FileRouteTypes {
     | '/hci/workflows'
     | '/assessments'
     | '/hci'
+    | '/assessments/bank/$instrumentId'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
+    | '/assessments/bank'
     | '/hci/content'
     | '/hci/employees'
     | '/hci/content/instruments/$instrumentId'
@@ -715,8 +738,10 @@ export interface FileRouteTypes {
     | '/_workspace/hci/workflows'
     | '/_app/assessments/'
     | '/_workspace/hci/'
+    | '/_app/assessments/bank/$instrumentId'
     | '/_workspace/hci/content/$versionId'
     | '/_workspace/hci/employees/$employeeId'
+    | '/_app/assessments/bank/'
     | '/_workspace/hci/content/'
     | '/_workspace/hci/employees/'
     | '/_workspace/hci/content/instruments/$instrumentId'
@@ -1113,6 +1138,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceHciWorkflowsRouteImport
       parentRoute: typeof WorkspaceHciRoute
     }
+    '/_app/assessments/bank/': {
+      id: '/_app/assessments/bank/'
+      path: '/bank'
+      fullPath: '/assessments/bank/'
+      preLoaderRoute: typeof AppAssessmentsBankIndexRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/assessments/bank/$instrumentId': {
+      id: '/_app/assessments/bank/$instrumentId'
+      path: '/bank/$instrumentId'
+      fullPath: '/assessments/bank/$instrumentId'
+      preLoaderRoute: typeof AppAssessmentsBankInstrumentIdRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_workspace/hci/content/': {
       id: '/_workspace/hci/content/'
       path: '/'
@@ -1156,6 +1195,8 @@ interface AppAssessmentsRouteChildren {
   AppAssessmentsRequestsRoute: typeof AppAssessmentsRequestsRoute
   AppAssessmentsSessionsRoute: typeof AppAssessmentsSessionsRoute
   AppAssessmentsIndexRoute: typeof AppAssessmentsIndexRoute
+  AppAssessmentsBankInstrumentIdRoute: typeof AppAssessmentsBankInstrumentIdRoute
+  AppAssessmentsBankIndexRoute: typeof AppAssessmentsBankIndexRoute
 }
 
 const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
@@ -1163,6 +1204,8 @@ const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
   AppAssessmentsRequestsRoute: AppAssessmentsRequestsRoute,
   AppAssessmentsSessionsRoute: AppAssessmentsSessionsRoute,
   AppAssessmentsIndexRoute: AppAssessmentsIndexRoute,
+  AppAssessmentsBankInstrumentIdRoute: AppAssessmentsBankInstrumentIdRoute,
+  AppAssessmentsBankIndexRoute: AppAssessmentsBankIndexRoute,
 }
 
 const AppAssessmentsRouteWithChildren = AppAssessmentsRoute._addFileChildren(

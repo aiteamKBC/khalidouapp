@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/admin/button";
 import { StatusBadge, type AnyStatus } from "@/components/admin/status-badge";
@@ -10,6 +10,7 @@ import { visibleSections, type AdminSectionKey } from "../../model/admin-access"
 import { codeGroups, countdown, spokenCode } from "../../model/admin-codes";
 import { useAssessmentAccess } from "../../queries/access";
 import { errorMessage } from "../../queries/admin-common";
+import { useNow } from "./admin-ui";
 import "./assessments-admin.css";
 
 export function SectionNav() {
@@ -188,17 +189,6 @@ export function Field({
   );
 }
 
-/** Ticks once a second while mounted. */
-export function useNow(active = true) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [active]);
-  return now;
-}
-
 /** Large one-time code with a draining countdown (exam codes and pairing codes). */
 export function CodePlate({
   code,
@@ -235,38 +225,10 @@ export function CodePlate({
   );
 }
 
-export const formatWhen = (iso: string | null | undefined) =>
-  iso
-    ? new Date(iso).toLocaleString(undefined, {
-        day: "numeric",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "—";
-
-export const formatDay = (iso: string | null | undefined) =>
-  iso
-    ? new Date(iso).toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    : "—";
-
 export function RtlText({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <div dir="rtl" lang="ar" className={`asm-rtl ${className}`}>
       {children}
     </div>
   );
-}
-
-export function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -38,16 +38,8 @@ import {
   useResetAttempt,
   useRevealCode,
 } from "../../queries/admin-exams";
-import {
-  AssessmentsPage,
-  Badge,
-  CodePlate,
-  Empty,
-  Field,
-  Pager,
-  QueryState,
-  formatWhen,
-} from "./AdminParts";
+import { AssessmentsPage, Badge, CodePlate, Empty, Field, Pager, QueryState } from "./AdminParts";
+import { formatWhen } from "./admin-ui";
 
 const SESSION_STATE: Record<ExamSessionState, { label: string; tone: string }> = {
   waiting: { label: "Code redeemed, not started", tone: "pending" },

@@ -6,7 +6,8 @@ import { PHASE_TEXT, participationText } from "../../model/admin-survey";
 import { useAssessmentAccess } from "../../queries/access";
 import { useMarkingCount, useRequestCount, useSessionCount } from "../../queries/admin-exams";
 import { useSurveyWindows } from "../../queries/admin-survey";
-import { AssessmentsPage, formatDay } from "./AdminParts";
+import { AssessmentsPage } from "./AdminParts";
+import { formatDay } from "./admin-ui";
 
 function QueueRow({
   to,

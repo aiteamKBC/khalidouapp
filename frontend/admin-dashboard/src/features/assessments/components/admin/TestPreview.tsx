@@ -1,0 +1,223 @@
+import { useState } from "react";
+import type { TableBlock } from "../../model/contracts";
+import type { EditorItem, Passage } from "../../model/admin-types";
+import { normalizeItem } from "../../model/admin-editor";
+import { useTestImage, useTestPreview } from "../../queries/admin-bank";
+import { Empty, QueryState } from "./AdminParts";
+
+export function TestImage({ assetId, alt }: { assetId: string; alt: string }) {
+  const image = useTestImage(assetId);
+  if (image.isPending) return <p className="text-xs text-muted-foreground">Loading image…</p>;
+  if (image.isError)
+    return (
+      <p className="text-xs text-destructive">
+        Couldn't load the image.{" "}
+        <button type="button" className="underline" onClick={() => void image.refetch()}>
+          Try again
+        </button>
+      </p>
+    );
+  return image.url ? (
+    <img
+      src={image.url}
+      alt={alt}
+      className="max-h-72 max-w-full rounded-md border border-border"
+    />
+  ) : null;
+}
+
+export function TableView({ table, rtl = false }: { table: TableBlock; rtl?: boolean }) {
+  return (
+    <div className="my-3 overflow-x-auto" dir={rtl ? "rtl" : undefined}>
+      <table className="min-w-full border-collapse text-sm">
+        <thead>
+          <tr>
+            {table.headers.map((header, index) => (
+              <th
+                key={index}
+                scope="col"
+                className="border border-border bg-muted px-2 py-1 text-start font-semibold"
+              >
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row, rowIndex) => (
+            <tr key={rowIndex}>
+              {row.map((cell, index) => (
+                <td key={index} className="border border-border px-2 py-1">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** One question exactly as the employee sees it (no keys, no rationale), read-only. */
+export function PreviewItem({
+  item,
+  index,
+  language,
+  passages,
+}: {
+  item: EditorItem;
+  index: number;
+  language: "en" | "ar";
+  passages: Passage[];
+}) {
+  const ar = language === "ar";
+  const passage = item.passage_id
+    ? passages.find((entry) => entry.id === item.passage_id)
+    : undefined;
+  const table = ar && item.table_ar ? item.table_ar : item.table;
+  const prompt = ar && item.prompt_ar ? item.prompt_ar : item.prompt;
+  const labels = item.scale_labels;
+  return (
+    <article
+      className={`asm-preview-item ${ar ? "asm-rtl" : ""}`}
+      dir={ar ? "rtl" : "ltr"}
+      lang={language}
+    >
+      <p className="mb-1 text-xs text-muted-foreground">
+        {ar ? `السؤال ${index + 1}` : `Question ${index + 1}`}
+        {item.section ? `, ${item.section}` : ""}
+      </p>
+      {passage ? (
+        <div className={`asm-passage mb-3 ${ar ? "asm-rtl" : ""}`}>
+          {ar && passage.text_ar ? passage.text_ar : passage.text}
+        </div>
+      ) : null}
+      <h4>{prompt}</h4>
+      {item.stimulus_asset_id ? (
+        <TestImage assetId={item.stimulus_asset_id} alt={`Figure for question ${index + 1}`} />
+      ) : null}
+      {table ? <TableView table={table} rtl={ar} /> : null}
+      {item.kind === "single_choice"
+        ? item.choices.map((choice) => (
+            <div key={choice.id} className="asm-preview-choice">
+              <b>{choice.id}</b>
+              <div className="grid gap-2">
+                <span>{ar && choice.text_ar ? choice.text_ar : choice.text}</span>
+                {choice.stimulus_asset_id ? (
+                  <TestImage assetId={choice.stimulus_asset_id} alt={`Option ${choice.id}`} />
+                ) : null}
+              </div>
+            </div>
+          ))
+        : null}
+      {item.kind === "numeric_entry" ? (
+        <div className="mt-2">
+          <input
+            disabled
+            aria-label="Answer"
+            className="w-48 rounded-md border border-border px-2 py-1"
+            placeholder={
+              item.numeric_format === "two_decimal" ? "0.00" : ar ? "اكتب رقماً" : "Type a number"
+            }
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            {item.numeric_format === "two_decimal"
+              ? ar
+                ? "اكتب الإجابة بخانتين عشريتين."
+                : "Give the answer to two decimal places."
+              : ar
+                ? "رقم صحيح أو كسر مثل 3/4."
+                : "A whole number or a fraction such as 3/4."}
+          </p>
+        </div>
+      ) : null}
+      {item.kind === "scale" ? (
+        <div className="mt-2 grid gap-1">
+          <div className="asm-scale" role="group" aria-label="Scale">
+            <span className="text-xs text-muted-foreground">
+              {ar ? labels?.min_ar || labels?.min : labels?.min}
+            </span>
+            {Array.from(
+              { length: (item.scale_max ?? 10) - (item.scale_min ?? 1) + 1 },
+              (_, offset) => (
+                <span key={offset} data-point>
+                  {(item.scale_min ?? 1) + offset}
+                </span>
+              ),
+            )}
+            <span className="text-xs text-muted-foreground">
+              {ar ? labels?.max_ar || labels?.max : labels?.max}
+            </span>
+          </div>
+          {item.allow_na ? (
+            <p className="text-xs text-muted-foreground">{ar ? "لا ينطبق" : "Not applicable"}</p>
+          ) : null}
+        </div>
+      ) : null}
+      {item.kind === "free_text" ? (
+        <textarea
+          disabled
+          aria-label="Answer"
+          rows={3}
+          className="mt-2 w-full rounded-md border border-border p-2"
+        />
+      ) : null}
+    </article>
+  );
+}
+
+export function PreviewPanel({ instrumentId, dirty }: { instrumentId: string; dirty: boolean }) {
+  const preview = useTestPreview(instrumentId, true);
+  const [language, setLanguage] = useState<"en" | "ar">("en");
+  return (
+    <QueryState query={preview} subject="the preview">
+      {(data) => (
+        <div className="grid gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              This is the saved draft as an employee sees it: no answer keys, one language per
+              attempt
+              {data.time_limit_minutes ? `, ${data.time_limit_minutes} minutes` : ""}.
+              {dirty ? " Save your changes to see them here." : ""}
+            </p>
+            {data.languages.includes("ar") ? (
+              <div
+                className="admin-view-switch inline-flex rounded-lg border border-border p-0.5"
+                role="group"
+                aria-label="Preview language"
+              >
+                {(["en", "ar"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={language === value}
+                    className={`rounded-md px-3 py-1 text-sm ${language === value ? "bg-primary text-primary-foreground" : ""}`}
+                    onClick={() => setLanguage(value)}
+                  >
+                    {value === "en" ? "English" : "العربية"}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {data.items.length === 0 ? (
+            <Empty title="No questions saved yet" />
+          ) : (
+            <div className="asm-preview">
+              {data.items.map((item, index) => (
+                <PreviewItem
+                  key={item.original_id}
+                  item={normalizeItem(item)}
+                  index={index}
+                  language={language}
+                  passages={data.passages ?? []}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </QueryState>
+  );
+}

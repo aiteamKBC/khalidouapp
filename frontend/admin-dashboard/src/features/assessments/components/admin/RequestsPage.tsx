@@ -51,7 +51,8 @@ import {
 } from "../../queries/admin-common";
 import { useAssignExam, useDecideRequest, useExamRequests } from "../../queries/admin-exams";
 import { usePublishedTests } from "../../queries/admin-bank";
-import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState, formatWhen } from "./AdminParts";
+import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState } from "./AdminParts";
+import { formatWhen } from "./admin-ui";
 
 export function RequestsPage() {
   const access = useAssessmentAccess().data;

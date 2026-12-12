@@ -24,15 +24,8 @@ import type { ExamDevice, PairingCode } from "../../model/contracts";
 import { PAIRING_CODE_TTL_MS } from "../../model/admin-codes";
 import { errorMessage } from "../../queries/admin-common";
 import { useDeviceActions, useExamDevices } from "../../queries/admin-exams";
-import {
-  AssessmentsPage,
-  Badge,
-  CodePlate,
-  Empty,
-  Field,
-  QueryState,
-  formatWhen,
-} from "./AdminParts";
+import { AssessmentsPage, Badge, CodePlate, Empty, Field, QueryState } from "./AdminParts";
+import { formatWhen } from "./admin-ui";
 
 const nextName = (devices: readonly ExamDevice[]) => {
   const taken = new Set(devices.map((device) => device.name));
