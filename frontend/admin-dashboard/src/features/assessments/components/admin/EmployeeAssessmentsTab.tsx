@@ -1,7 +1,8 @@
+import { Link } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
 import { has } from "../../model/admin-access";
 import { KIND_TEXT } from "../../model/admin-labels";
-import { PLAN_STATUS } from "../../model/admin-plans";
+import { PLAN_STATUS, formatMonth, planErrorText } from "../../model/admin-plans";
 import { STATUS_LABEL, STATUS_TONE, examLabel } from "../../model/admin-requests";
 import { useAssessmentAccess } from "../../queries/access";
 import { useEmployeeAssessments } from "../../queries/admin-exams";
@@ -9,6 +10,15 @@ import { Badge, Empty, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { ResultsTable } from "./ResultsPage";
 import "./assessments-admin.css";
+
+const OPEN_STATUS_TEXT: Record<string, string> = {
+  assigned: "Not started",
+  in_progress: "In progress",
+  submitted: "Submitted",
+  expired: "Closed without answers",
+  withdrawn: "Withdrawn",
+  purged: "Answers deleted",
+};
 
 /** Employee profile tab (H9). Mounted only while the tab is open; leaders get exam scores only. */
 export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
@@ -73,7 +83,12 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
                 <Empty title="No results yet" />
               </div>
             ) : (
-              <ResultsTable rows={detail.results} showEmployee={false} linkProfiles={false} />
+              <ResultsTable
+                rows={detail.results}
+                showEmployee={false}
+                linkProfiles={false}
+                canDelete={isHr}
+              />
             )}
           </Card>
 
@@ -108,28 +123,35 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
             </CardContent>
           </Card>
 
-          {isHr && detail.open_track ? (
+          {isHr && detail.open_assessments ? (
             <Card>
               <CardHeader>
                 <CardTitle>Questionnaires and conduct</CardTitle>
               </CardHeader>
               <CardContent>
-                {detail.open_track.length === 0 ? (
+                <p className="mb-2 text-xs text-muted-foreground">
+                  Status only. Scores of submitted questionnaires and conduct papers are in Results.
+                </p>
+                {detail.open_assessments.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Nothing assigned.</p>
                 ) : (
                   <ul className="grid gap-2 text-sm">
-                    {detail.open_track.map((entry, index) => (
-                      <li key={index} className="flex flex-wrap justify-between gap-2">
+                    {detail.open_assessments.map((entry) => (
+                      <li key={entry.id} className="flex flex-wrap justify-between gap-2">
                         <span>
                           {entry.title}{" "}
                           <span className="text-muted-foreground">
-                            ({KIND_TEXT[entry.kind].toLowerCase()})
+                            (
+                            {entry.kind
+                              ? KIND_TEXT[entry.kind].toLowerCase()
+                              : entry.instrument_code}
+                            )
                           </span>
                         </span>
                         <span className="text-muted-foreground">
                           {entry.submitted_at
                             ? `Submitted ${formatDay(entry.submitted_at)}`
-                            : entry.status}
+                            : (OPEN_STATUS_TEXT[entry.status] ?? entry.status)}
                         </span>
                       </li>
                     ))}
@@ -142,7 +164,7 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
           {detail.plan ? (
             <Card>
               <CardHeader>
-                <CardTitle>Development plan, {detail.plan.period}</CardTitle>
+                <CardTitle>Development plan, {formatMonth(detail.plan.period)}</CardTitle>
               </CardHeader>
               <CardContent className="text-sm">
                 <Badge
@@ -157,6 +179,17 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
                     {detail.plan.plan.ar.summary}
                   </p>
                 ) : null}
+                {detail.plan.status === "error" ? (
+                  <p className="mt-2 text-muted-foreground">
+                    {planErrorText(detail.plan.error_code)}
+                  </p>
+                ) : null}
+                <Link
+                  to="/assessments/plans"
+                  className="mt-3 inline-block text-sm underline underline-offset-4"
+                >
+                  Open development plans
+                </Link>
               </CardContent>
             </Card>
           ) : null}

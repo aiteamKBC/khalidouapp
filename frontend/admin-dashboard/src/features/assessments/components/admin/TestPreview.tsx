@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { TableBlock } from "../../model/contracts";
 import type { EditorItem, Passage } from "../../model/admin-types";
 import { normalizeItem } from "../../model/admin-editor";
 import { useTestImage, useTestPreview } from "../../queries/admin-bank";
 import { Empty, QueryState } from "./AdminParts";
+import { TestImageScope } from "./test-image-scope";
 
 export function TestImage({ assetId, alt }: { assetId: string; alt: string }) {
-  const image = useTestImage(assetId);
+  const instrumentId = useContext(TestImageScope);
+  const image = useTestImage(instrumentId, assetId);
   if (image.isPending) return <p className="text-xs text-muted-foreground">Loading image…</p>;
   if (image.isError)
     return (
@@ -167,9 +169,21 @@ export function PreviewItem({
   );
 }
 
-export function PreviewPanel({ instrumentId, dirty }: { instrumentId: string; dirty: boolean }) {
-  const preview = useTestPreview(instrumentId, true);
+/**
+ * The saved version exactly as the server projects it for an employee, in one
+ * language at a time (the server already picked the language's text).
+ */
+export function PreviewPanel({
+  instrumentId,
+  arabic,
+  dirty,
+}: {
+  instrumentId: string;
+  arabic: boolean;
+  dirty: boolean;
+}) {
   const [language, setLanguage] = useState<"en" | "ar">("en");
+  const preview = useTestPreview(instrumentId, language, true);
   return (
     <QueryState query={preview} subject="the preview">
       {(data) => (
@@ -181,7 +195,7 @@ export function PreviewPanel({ instrumentId, dirty }: { instrumentId: string; di
               {data.time_limit_minutes ? `, ${data.time_limit_minutes} minutes` : ""}.
               {dirty ? " Save your changes to see them here." : ""}
             </p>
-            {data.languages.includes("ar") ? (
+            {arabic ? (
               <div
                 className="admin-view-switch inline-flex rounded-lg border border-border p-0.5"
                 role="group"
@@ -201,6 +215,17 @@ export function PreviewPanel({ instrumentId, dirty }: { instrumentId: string; di
               </div>
             ) : null}
           </div>
+          {arabic && language === "ar" && !data.available_languages.includes("ar") ? (
+            <p role="status" className="text-sm text-warning-foreground">
+              Arabic isn't complete yet: every question, option, table, scale label and passage
+              needs Arabic text. Employees see English until then.
+            </p>
+          ) : null}
+          {data.instructions ? (
+            <p className="whitespace-pre-wrap text-sm" dir={data.language === "ar" ? "rtl" : "ltr"}>
+              {data.instructions}
+            </p>
+          ) : null}
           {data.items.length === 0 ? (
             <Empty title="No questions saved yet" />
           ) : (
@@ -208,10 +233,20 @@ export function PreviewPanel({ instrumentId, dirty }: { instrumentId: string; di
               {data.items.map((item, index) => (
                 <PreviewItem
                   key={item.original_id}
-                  item={normalizeItem(item)}
+                  item={normalizeItem({
+                    ...item,
+                    choices: item.choices.map((choice) => ({
+                      ...choice,
+                      text_ar: "",
+                      stimulus_asset_id: choice.stimulus_asset_id ?? null,
+                    })),
+                    scale_labels: item.scale_labels
+                      ? { ...item.scale_labels, min_ar: "", max_ar: "" }
+                      : null,
+                  })}
                   index={index}
-                  language={language}
-                  passages={data.passages ?? []}
+                  language={data.language}
+                  passages={(data.passages ?? []).map((passage) => ({ ...passage, text_ar: "" }))}
                 />
               ))}
             </div>

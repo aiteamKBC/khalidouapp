@@ -1,7 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Card } from "@/components/admin/card";
-import { has, requestStages, scopeLabel, visibleSections } from "../../model/admin-access";
+import {
+  canSeeMarking,
+  has,
+  requestStages,
+  scopeLabel,
+  visibleSections,
+} from "../../model/admin-access";
 import { PHASE_TEXT, participationText } from "../../model/admin-survey";
 import { useAssessmentAccess } from "../../queries/access";
 import { useMarkingCount, useRequestCount, useSessionCount } from "../../queries/admin-exams";
@@ -47,7 +53,7 @@ export function OverviewPage() {
   const requests = useRequestCount(waitingStage, stages.length > 0);
   const codes = useRequestCount("approved", has(access, "assessments.codes.reveal"));
   const inProgress = useSessionCount("in_progress", has(access, "assessments.attempts.reset"));
-  const marking = useMarkingCount(has(access, "assessments.marking"));
+  const marking = useMarkingCount(canSeeMarking(access));
   const windows = useSurveyWindows(has(access, "assessments.schedule.manage"));
   const current =
     windows.data?.find((window) => window.status === "open") ??
@@ -93,7 +99,7 @@ export function OverviewPage() {
                 detail="Running now on an exam device."
               />
             ) : null}
-            {has(access, "assessments.marking") ? (
+            {canSeeMarking(access) ? (
               <QueueRow
                 to="/assessments/marking"
                 count={marking}

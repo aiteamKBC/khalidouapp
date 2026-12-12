@@ -68,8 +68,11 @@ function KeysForm({
 }) {
   const actions = useTestActions(instrumentId);
   const [rows, setRows] = useState<Record<string, AnswerKeyRow>>(() =>
-    Object.fromEntries(data.keys.map((row) => [row.item_id, row])),
+    Object.fromEntries(data.answer_keys.map((row) => [row.item_id, row])),
   );
+  const [rubric, setRubric] = useState(data.rubric);
+  // Keys change only on a draft version; a published version's keys are read-only.
+  const editable = canEdit && data.version_status === "draft";
   const scored = items.filter((item) => item.kind !== "free_text" && item.kind !== "scale");
   const set = (itemId: string, patch: Partial<AnswerKeyRow>) =>
     setRows((current) => ({
@@ -83,8 +86,14 @@ function KeysForm({
     actions.keys.mutate(
       {
         versionId: data.version_id,
-        revision: data.revision,
-        keys: Object.values(rows).filter((row) => row.answer.trim()),
+        body: {
+          expected_revision: data.revision,
+          answer_keys: Object.values(rows)
+            .filter((row) => row.answer.trim())
+            .map((row) => ({ ...row, answer: row.answer.trim() })),
+          scoring_methodology: data.scoring_methodology,
+          rubric,
+        },
       },
       {
         onSuccess: () => toast.success("Answer keys saved."),
@@ -101,7 +110,7 @@ function KeysForm({
             exact value, such as 3/4 or 12.50. Free-text and scale questions have no key.
           </p>
         </div>
-        {canEdit ? (
+        {editable ? (
           <Button
             loading={actions.keys.isPending}
             disabled={dirty}
@@ -117,7 +126,15 @@ function KeysForm({
           Save your question changes before editing keys.
         </p>
       ) : null}
-      <fieldset disabled={!canEdit || dirty} className="grid gap-2">
+      <p className="mb-3 text-xs text-muted-foreground">
+        {data.keys_ready
+          ? "Every auto-marked question has a key."
+          : "Some auto-marked questions still need a key before publishing."}
+        {!editable && canEdit && data.version_status !== "draft"
+          ? " Keys of a published version can't change; edit the test to make a new draft."
+          : ""}
+      </p>
+      <fieldset disabled={!editable || dirty} className="grid gap-2">
         {scored.length === 0 ? (
           <p className="text-sm text-muted-foreground">No auto-marked questions in this version.</p>
         ) : null}
@@ -150,6 +167,14 @@ function KeysForm({
             />
           </div>
         ))}
+        {items.some((item) => item.kind === "free_text") ? (
+          <label className="mt-3 grid gap-1.5 text-sm">
+            <span className="text-xs font-medium text-muted-foreground">
+              Marking guide for written answers (never shown to employees)
+            </span>
+            <Textarea rows={4} value={rubric} onChange={(event) => setRubric(event.target.value)} />
+          </label>
+        ) : null}
       </fieldset>
     </Card>
   );

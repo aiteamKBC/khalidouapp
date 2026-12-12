@@ -32,14 +32,21 @@ import { Textarea } from "@/components/ui/textarea";
 import type { DevCriteria, DevPlan, DevPlanBody } from "../../model/contracts";
 import type { CriteriaTestResult } from "../../model/admin-types";
 import {
+  PLAN_CONFLICT_TEXT,
   PLAN_STATUS,
   emptyPlanBody,
+  formatMonth,
   periodOf,
   planErrorText,
   plannedHours,
 } from "../../model/admin-plans";
 import { useAssessmentAccess } from "../../queries/access";
-import { errorMessage, useEmployeeOptions, useTeamOptions } from "../../queries/admin-common";
+import {
+  errorCode,
+  errorMessage,
+  useEmployeeOptions,
+  useTeamOptions,
+} from "../../queries/admin-common";
 import {
   useCriteria,
   useCriteriaActions,
@@ -47,7 +54,10 @@ import {
   usePlanActions,
   usePlans,
 } from "../../queries/admin-plans";
-import { AssessmentsPage, Badge, Empty, Field, QueryState, RtlText } from "./AdminParts";
+import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState, RtlText } from "./AdminParts";
+
+const planError = (error: unknown, fallback: string) =>
+  PLAN_CONFLICT_TEXT[errorCode(error) ?? ""] ?? errorMessage(error, fallback);
 import { formatDay, formatWhen } from "./admin-ui";
 
 export function PlansPage() {
@@ -122,10 +132,10 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
           <div>
             <h2 className="text-sm font-semibold">Criteria for this team</h2>
             <p className="text-xs text-muted-foreground">
-              Version {data.current.version}
-              {data.current.is_default ? " (the default text)" : ""}, by {data.current.author},{" "}
-              {formatDay(data.current.created_at)}. Write it like instructions: what matters in this
-              role, what to focus on first.
+              {data.current.version === 0
+                ? "Not saved yet: this is the default text."
+                : `Version ${data.current.version}${data.current.is_default ? " (the default text)" : ""}${data.current.author ? `, by ${data.current.author}` : ""}, ${formatDay(data.current.created_at)}.`}{" "}
+              Write it like instructions: what matters in this role, what to focus on first.
             </p>
           </div>
         </div>
@@ -189,7 +199,11 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
                   {
                     onSuccess: setTrial,
                     onError: (error) =>
-                      setTrial({ plan: null, error_code: errorMessage(error, "FAILED") }),
+                      setTrial({
+                        status: "error",
+                        error_code: errorCode(error) ?? "http_error",
+                        language: "en",
+                      }),
                   },
                 )
               }
@@ -199,12 +213,26 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
           </div>
           {trial ? (
             <div className="mt-4 border-t border-border pt-3">
-              {trial.error_code || !trial.plan ? (
+              {trial.status === "error" ? (
                 <p role="alert" className="text-sm text-destructive">
                   {planErrorText(trial.error_code)}
                 </p>
               ) : (
-                <PlanView plan={trial.plan} />
+                <>
+                  <PlanView plan={trial.plan} />
+                  {trial.note_for_team_leader ? (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      Note for you: {trial.note_for_team_leader}
+                    </p>
+                  ) : null}
+                  {trial.dropped_exams > 0 ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {trial.dropped_exams} suggested{" "}
+                      {trial.dropped_exams === 1 ? "exam was" : "exams were"} removed because the
+                      employee can't request {trial.dropped_exams === 1 ? "it" : "them"} yet.
+                    </p>
+                  ) : null}
+                </>
               )}
             </div>
           ) : null}
@@ -218,14 +246,21 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
                 <li key={version.version} className="flex justify-between gap-2">
                   <span>
                     Version {version.version}
+                    {version.is_default ? " (default text)" : ""}
                     {version.version === data.current.version ? " (current)" : ""}
                   </span>
                   <span className="text-muted-foreground">
-                    {version.author}, {formatWhen(version.created_at)}
+                    {version.author ? `${version.author}, ` : ""}
+                    {formatWhen(version.created_at)}
                   </span>
                 </li>
               ))}
           </ol>
+          {data.versions.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              No saved versions. The default text applies.
+            </p>
+          ) : null}
         </Card>
       </div>
 
@@ -251,7 +286,7 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
                       setConfirmReset(false);
                     },
                     onError: (error) =>
-                      toast.error(errorMessage(error, "Couldn't reset the criteria.")),
+                      toast.error(planError(error, "Couldn't reset the criteria.")),
                   })
                 }
               >
@@ -269,7 +304,8 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
 
 function TeamPlans({ teamId }: { teamId: string }) {
   const [period, setPeriod] = useState(() => periodOf(Date.now()));
-  const plans = usePlans(teamId, period);
+  const [page, setPage] = useState(1);
+  const plans = usePlans(teamId, period, page);
   const actions = usePlanActions();
   const employees = useEmployeeOptions();
   const [generateFor, setGenerateFor] = useState("");
@@ -278,7 +314,7 @@ function TeamPlans({ teamId }: { teamId: string }) {
   const generate = (employeeId: string) =>
     actions.generate.mutate(employeeId, {
       onSuccess: () => toast.success("Generating the plan. It appears here as a draft when ready."),
-      onError: (error) => toast.error(errorMessage(error, "Couldn't start the plan.")),
+      onError: (error) => toast.error(planError(error, "Couldn't start the plan.")),
     });
   return (
     <>
@@ -289,7 +325,10 @@ function TeamPlans({ teamId }: { teamId: string }) {
             type="month"
             className="w-44"
             value={period}
-            onChange={(event) => setPeriod(event.target.value)}
+            onChange={(event) => {
+              setPeriod(event.target.value);
+              setPage(1);
+            }}
           />
         </Field>
         <div className="flex gap-2">
@@ -316,7 +355,7 @@ function TeamPlans({ teamId }: { teamId: string }) {
       </Card>
       <Card className="p-0">
         <QueryState query={plans} subject="team plans">
-          {(rows) =>
+          {({ data: rows, meta }) =>
             rows.length === 0 ? (
               <div className="p-4">
                 <Empty title="No plans for this month">
@@ -324,65 +363,70 @@ function TeamPlans({ teamId }: { teamId: string }) {
                 </Empty>
               </div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Employee</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Language</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((plan) => (
-                    <TableRow key={plan.id}>
-                      <TableCell className="font-medium">{plan.employee.name}</TableCell>
-                      <TableCell>
-                        <Badge
-                          status={PLAN_STATUS[plan.status].tone}
-                          label={PLAN_STATUS[plan.status].label}
-                        />
-                        {plan.status === "error" ? (
-                          <div className="mt-1 max-w-sm text-xs text-destructive">
-                            {planErrorText(plan.error_code)}
-                          </div>
-                        ) : null}
-                        {plan.published_at ? (
-                          <div className="mt-1 text-xs text-muted-foreground">
-                            Published {formatDay(plan.published_at)}
-                          </div>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        {plan.language === "both"
-                          ? "Arabic and English"
-                          : plan.language === "ar"
-                            ? "Arabic"
-                            : "English"}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex gap-2">
-                          {plan.status === "error" ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              loading={actions.generate.isPending}
-                              onClick={() => generate(plan.employee.id)}
-                            >
-                              Try again
-                            </Button>
-                          ) : null}
-                          {plan.status === "draft" || plan.status === "published" ? (
-                            <Button size="sm" onClick={() => setOpenId(plan.id)}>
-                              {plan.status === "draft" ? "Review" : "View"}
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Employee</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Language</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((plan) => (
+                      <TableRow key={plan.id}>
+                        <TableCell className="font-medium">{plan.employee.name}</TableCell>
+                        <TableCell>
+                          <Badge
+                            status={PLAN_STATUS[plan.status].tone}
+                            label={PLAN_STATUS[plan.status].label}
+                          />
+                          {plan.status === "error" ? (
+                            <div className="mt-1 max-w-sm text-xs text-destructive">
+                              {planErrorText(plan.error_code)}
+                            </div>
+                          ) : null}
+                          {plan.published_at ? (
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              Published {formatDay(plan.published_at)}
+                            </div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {plan.language === "both"
+                            ? "Arabic and English"
+                            : plan.language === "ar"
+                              ? "Arabic"
+                              : "English"}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex gap-2">
+                            {plan.status === "error" ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                loading={actions.generate.isPending}
+                                onClick={() => generate(plan.employee.id)}
+                              >
+                                Try again
+                              </Button>
+                            ) : null}
+                            {plan.status === "draft" || plan.status === "published" ? (
+                              <Button size="sm" onClick={() => setOpenId(plan.id)}>
+                                {plan.status === "draft" ? "Review" : "View"}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <div className="px-4 pb-3">
+                  <Pager meta={meta} onPage={setPage} />
+                </div>
+              </>
             )
           }
         </QueryState>
@@ -405,6 +449,10 @@ function PlanDialog({ id, close }: { id: string; close: () => void }) {
   );
 }
 
+/** plan_rules: a plan holds 3 to 6 study actions. */
+const MIN_ACTIONS = 3;
+const MAX_ACTIONS = 6;
+
 function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
   const actions = usePlanActions();
   const languages = (["en", "ar"] as const).filter((language) => plan.plan?.[language]);
@@ -416,6 +464,16 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
   const body = bodies[language] ?? emptyPlanBody();
   const setBody = (next: DevPlanBody) => {
     setBodies({ ...bodies, [language]: next });
+    setDirty(true);
+  };
+  // Both languages must keep the same number of entries per section, so adding
+  // or removing an entry changes every language at once (text edits do not).
+  const reshape = (change: (body: DevPlanBody) => DevPlanBody) => {
+    const next = { ...bodies };
+    languages.forEach((value) => {
+      next[value] = change(next[value] ?? emptyPlanBody());
+    });
+    setBodies(next);
     setDirty(true);
   };
   const save = (then?: () => void) =>
@@ -430,7 +488,7 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
           if (then) then();
           else toast.success("Plan saved.");
         },
-        onError: (error) => toast.error(errorMessage(error, "Couldn't save the plan.")),
+        onError: (error) => toast.error(planError(error, "Couldn't save the plan.")),
       },
     );
   const publish = () =>
@@ -441,14 +499,14 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
           toast.success(`Published. ${plan.employee.name} and HR can see it now.`);
           close();
         },
-        onError: (error) => toast.error(errorMessage(error, "Couldn't publish the plan.")),
+        onError: (error) => toast.error(planError(error, "Couldn't publish the plan.")),
       },
     );
   return (
     <>
       <DialogHeader>
         <DialogTitle>
-          {plan.employee.name}: plan for {plan.period}
+          {plan.employee.name}: plan for {formatMonth(plan.period)}
         </DialogTitle>
         <DialogDescription>
           {editable
@@ -534,10 +592,10 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
                   variant="ghost"
                   aria-label={`Remove ${exam.exam}`}
                   onClick={() =>
-                    setBody({
-                      ...body,
-                      exams_to_request: body.exams_to_request.filter((_, at) => at !== index),
-                    })
+                    reshape((entry) => ({
+                      ...entry,
+                      exams_to_request: entry.exams_to_request.filter((_, at) => at !== index),
+                    }))
                   }
                 >
                   <Trash2 />
@@ -585,11 +643,17 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
                   size="icon"
                   variant="ghost"
                   aria-label={`Remove action ${index + 1}`}
+                  disabled={body.study_actions.length <= MIN_ACTIONS}
+                  title={
+                    body.study_actions.length <= MIN_ACTIONS
+                      ? `A plan keeps at least ${MIN_ACTIONS} study actions`
+                      : undefined
+                  }
                   onClick={() =>
-                    setBody({
-                      ...body,
-                      study_actions: body.study_actions.filter((_, at) => at !== index),
-                    })
+                    reshape((entry) => ({
+                      ...entry,
+                      study_actions: entry.study_actions.filter((_, at) => at !== index),
+                    }))
                   }
                 >
                   <Trash2 />
@@ -597,23 +661,23 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
               ) : null}
             </div>
           ))}
-          {editable ? (
+          {editable && body.study_actions.length < MAX_ACTIONS ? (
             <Button
               size="sm"
               variant="outline"
               className="justify-self-start"
               onClick={() =>
-                setBody({
-                  ...body,
+                reshape((entry) => ({
+                  ...entry,
                   study_actions: [
-                    ...body.study_actions,
+                    ...entry.study_actions,
                     {
                       action: "",
                       estimated_hours: 1,
-                      focus_area: body.focus_areas[0]?.subject ?? "",
+                      focus_area: entry.focus_areas[0]?.subject ?? "",
                     },
                   ],
-                })
+                }))
               }
             >
               <Plus className="h-4 w-4" /> Add action

@@ -303,8 +303,8 @@ function DecisionDialog({
         </Field>
         {decide.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {errorCode(decide.error) === "CONFLICT" ||
-            errorCode(decide.error) === "REVISION_CONFLICT"
+            {errorCode(decide.error) === "HCI_REVISION_CONFLICT" ||
+            errorCode(decide.error) === "ASSESSMENT_REQUEST_STAGE"
               ? "Someone else changed this request. Close this window; the list will refresh."
               : errorMessage(decide.error, "Couldn't save the decision.")}
           </p>

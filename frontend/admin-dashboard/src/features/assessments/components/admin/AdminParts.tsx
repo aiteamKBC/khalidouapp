@@ -126,7 +126,10 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function Pager({ meta, onPage }: { meta: PageMeta; onPage: (page: number) => void }) {
-  const pages = meta.pages ?? Math.max(1, Math.ceil(meta.total / Math.max(1, meta.page_size)));
+  const pages = Math.max(
+    1,
+    meta.total_pages || Math.ceil(meta.total / Math.max(1, meta.page_size)),
+  );
   if (pages <= 1) return null;
   return (
     <div className="admin-pagination mt-3 flex items-center justify-between text-xs text-muted-foreground">
