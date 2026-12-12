@@ -15,6 +15,7 @@ import {
 } from "./identityStore.js";
 import { isReplayable, isTransientTransportError } from "./httpRetryPolicy.js";
 import { createTransportLookup } from "./transportLookup.js";
+import { busyReadRetryDelayMs } from "./busyReadRetryPolicy.js";
 import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
 import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
@@ -78,7 +79,24 @@ export function getNetworkStats(): NetworkStats {
   return { ...networkStats };
 }
 
-type RetryableConfig = InternalAxiosRequestConfig & { __retryCount?: number };
+type RetryableConfig = InternalAxiosRequestConfig & {
+  __retryCount?: number; __busyReadRetries?: number; __readOwnerKey?: string | null;
+};
+
+axios.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const scoped = config as RetryableConfig;
+  if (config.method?.toLowerCase() === 'get' && scoped.__readOwnerKey === undefined) {
+    scoped.__readOwnerKey = syncOwnerKey(activeSyncOwner());
+  }
+  return config;
+});
+
+function readRetryIdentityIsCurrent(config: RetryableConfig): boolean {
+  try {
+    return Boolean(config.__readOwnerKey && config.__readOwnerKey === syncOwnerKey(activeSyncOwner())
+      && config.headers.Authorization === `Bearer ${getDeviceToken()}`);
+  } catch { return false; }
+}
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -99,6 +117,16 @@ axios.interceptors.response.use(
   },
   async (error: AxiosError) => {
     const config = error.config as RetryableConfig | undefined;
+    if (config) {
+      const busyDelay = busyReadRetryDelayMs({ error, method: config.method, url: config.url,
+        retries: config.__busyReadRetries ?? 0, identityCurrent: readRetryIdentityIsCurrent(config),
+        wallNow: trackingNowDate().getTime() });
+      if (busyDelay !== null) {
+        config.__busyReadRetries = (config.__busyReadRetries ?? 0) + 1;
+        await delay(busyDelay);
+        if (readRetryIdentityIsCurrent(config)) return axios(config);
+      }
+    }
     if (
       config &&
       isTransientTransportError(error) &&

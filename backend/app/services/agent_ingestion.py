@@ -6,6 +6,15 @@ from typing import Literal
 IngestionKind = Literal["tracking", "media"]
 
 
+def is_expensive_agent_read(path: str, method: str) -> bool:
+    return method.upper() == "GET" and path in {
+        "/api/v1/agent/summary",
+        "/api/v1/agent/time-summary/today",
+        "/api/v1/agent/tasks",
+        "/api/v1/agent/tasks/recent",
+    }
+
+
 def agent_ingestion_kind(path: str, method: str) -> IngestionKind | None:
     if method.upper() != "POST":
         return None
@@ -63,3 +72,35 @@ class AgentIngestionAdmission:
         self._slots.release()
         if kind == "media":
             self._media_slots.release()
+
+
+class AgentReadAdmission:
+    """Keep historical agent reads within their share of the worker budget.
+
+    These permits are independent of tracking admission. Busy display reads
+    wait briefly before returning an explicit retry response; they cannot fill
+    the synchronous worker pool ahead of new recording facts.
+    """
+
+    def __init__(self, capacity: int) -> None:
+        self._slots = asyncio.Semaphore(capacity)
+        self._max_waiting = capacity
+        self._waiting = 0
+
+    async def acquire(self) -> bool:
+        if not self._slots.locked():
+            await self._slots.acquire()
+            return True
+        if self._waiting >= self._max_waiting:
+            return False
+        self._waiting += 1
+        try:
+            await asyncio.wait_for(self._slots.acquire(), timeout=0.25)
+            return True
+        except TimeoutError:
+            return False
+        finally:
+            self._waiting -= 1
+
+    def release(self) -> None:
+        self._slots.release()
