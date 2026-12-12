@@ -1,4 +1,693 @@
 """Spec 013 — auto scoring/release, level unlock, team grid, marking, employee profile tab.
 
-Owner: agent A. Contract: specs/013-employee-assessments/contracts.md.
+Owner: agent A. Contract: specs/013-employee-assessments/contracts.md section 3.
+
+Scoring (independent of who reads it):
+- Auto-scored items (single choice, numeric entry) are 1 point when they match
+  the sealed key, else 0. A blank answer on a submitted exam is wrong.
+- Human-marked items: every ``free_text`` item, and when the instrument's
+  ``marker_mode`` is ``human`` every auto-scorable item too (rubric 0-1). A
+  mark counts as its share of the rubric range.
+- Total = 10 x (sum of item shares) / (scored items), one decimal half up
+  (``levels.weighted_total``; equals ``levels.exam_total`` for auto-only).
+- Scale items never count toward the total; their sections use the source mean.
+- Released results show total, sections, pass / not yet and feedback. Keys and
+  correct answers are never part of any result payload.
+
+Level unlock is not stored: the catalogue derives it from released, passed,
+non-reset attempts, so passing level N opens N+1 on the next read.
 """
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, undefer
+
+from app.core.exceptions import ApiError
+from app.core.hci_private import seal, unseal
+from app.domain.assessments import levels
+from app.domain.hci.scoring import score_dimensions
+from app.models import Employee, Team, TeamMember
+from app.models.assessments import AssessmentExamRequest, AssessmentTeamPaper
+from app.models.hci_content import HciInstrument
+from app.models.hci_delivery import HciAssignment, HciCampaign
+from app.schemas.assessments import HumanMarks
+from app.services import assessment_exams as core
+from app.services import assessment_notifications, assessment_plans
+from app.services.assessment_access import AssessmentAccess
+from app.services.audit import record_audit_log
+from app.services.hci_foundation import commit, paged, revision_matches
+
+AUTO_KINDS = {"single_choice", "numeric_entry"}
+
+
+# ---- sealed payload helpers ---------------------------------------------------
+
+
+def packet_of(attempt: HciAssignment) -> dict:
+    return unseal(attempt.encrypted_form, attempt.company_id, attempt.id, "form")
+
+
+def answers_of(attempt: HciAssignment) -> tuple[dict, list]:
+    """Exam attempts seal ``{"answers": {...}, "flags": [...]}`` as purpose ``answers``."""
+    if not attempt.encrypted_answers:
+        return {}, []
+    envelope = unseal(attempt.encrypted_answers, attempt.company_id, attempt.id, "answers")
+    return dict(envelope.get("answers", {})), list(envelope.get("flags", []))
+
+
+def result_of(attempt: HciAssignment) -> dict:
+    if not attempt.encrypted_result:
+        return {}
+    return unseal(attempt.encrypted_result, attempt.company_id, attempt.id, "result")
+
+
+def _human_bounds(rules: dict) -> dict[str, tuple]:
+    bounds = {}
+    for dimension in rules.get("dimensions", []):
+        if dimension.get("method") == "human":
+            for key in dimension["item_ids"]:
+                bounds[key] = (dimension.get("mark_min", 1), dimension.get("mark_max", 10))
+    return bounds
+
+
+def human_items(packet: dict, marker_mode: str) -> list[tuple[dict, object, object]]:
+    """(item, mark_min, mark_max) for each item a person must mark."""
+    bounds = _human_bounds(packet["rules"])
+    output = []
+    for item in packet["items"]:
+        if item["kind"] == "free_text":
+            low, high = bounds.get(item["original_id"], (0, 10))
+            output.append((item, low, high))
+        elif marker_mode == "human" and item["kind"] in AUTO_KINDS:
+            output.append((item, 0, 1))
+    return output
+
+
+def _shares(packet: dict, answers: dict, marker_mode: str, marks: dict) -> dict[str, object]:
+    """0-1 share per scored item. ``marks`` maps item id to a human mark."""
+    keys = packet["rules"].get("keys", {})
+    human = {
+        item["original_id"]: (low, high) for item, low, high in human_items(packet, marker_mode)
+    }
+    shares = {}
+    for item in packet["items"]:
+        key = item["original_id"]
+        if key in human:
+            low, high = human[key]
+            shares[key] = levels.mark_fraction(marks[key], low, high)
+        elif item["kind"] in AUTO_KINDS:
+            correct = levels.is_objective_correct(item, answers.get(key), keys.get(key))
+            shares[key] = 1 if correct else 0
+    return shares
+
+
+def _sections(packet: dict, dimensions: dict, shares: dict) -> list[dict]:
+    output = []
+    for dimension in packet["rules"].get("dimensions", []):
+        name = dimension["name"]
+        if dimension.get("method") == "mean":
+            source = dimensions.get(name, {})
+            output.append(
+                {"name": name, "score": source.get("score"), "state": source.get("state", "")}
+            )
+            continue
+        ids = [key for key in dimension["item_ids"] if key in shares]
+        score = float(levels.weighted_total([shares[key] for key in ids])) if ids else None
+        output.append({"name": name, "score": score, "state": "complete"})
+    return output
+
+
+# ---- submission and release ---------------------------------------------------
+
+
+def needs_marking(packet: dict, marker_mode: str) -> bool:
+    return bool(human_items(packet, marker_mode))
+
+
+def finalize_submission(
+    db: Session,
+    attempt: HciAssignment,
+    instrument: HciInstrument,
+    request: AssessmentExamRequest,
+    current: datetime,
+) -> None:
+    """Freeze a submitted exam attempt; release it now when fully auto-scored.
+
+    The caller has already sealed the final answers and holds row locks.
+    """
+    packet = packet_of(attempt)
+    answers, _ = answers_of(attempt)
+    attempt.status, attempt.submitted_at = "submitted", current
+    attempt.next_notification_at = None
+    dimensions = score_dimensions(packet["items"], answers, packet["rules"])["dimensions"]
+    if needs_marking(packet, instrument.marker_mode):
+        attempt.encrypted_result = seal(
+            {"state": "awaiting_marking", "dimensions": dimensions},
+            attempt.company_id,
+            attempt.id,
+            "result",
+        )
+        attempt.revision += 1
+        return
+    release(db, attempt, instrument, request, packet, answers, dimensions, {}, {}, "", current)
+
+
+def release(
+    db: Session,
+    attempt: HciAssignment,
+    instrument: HciInstrument,
+    request: AssessmentExamRequest,
+    packet: dict,
+    answers: dict,
+    dimensions: dict,
+    marks: dict,
+    item_feedback: dict,
+    feedback: str,
+    released_at: datetime,
+) -> None:
+    shares = _shares(packet, answers, instrument.marker_mode, marks)
+    total = levels.weighted_total(shares.values()) if shares else None
+    attempt.encrypted_result = seal(
+        {
+            "state": "released",
+            "dimensions": dimensions,
+            "sections": _sections(packet, dimensions, shares),
+            "score_total": str(total) if total is not None else None,
+            "feedback": feedback,
+            "item_feedback": item_feedback,
+            "marks": {key: str(value) for key, value in marks.items()},
+        },
+        attempt.company_id,
+        attempt.id,
+        "result",
+    )
+    attempt.score_total = total
+    attempt.passed = levels.is_pass(total, instrument.pass_mark) if total is not None else None
+    attempt.result_released_at = released_at
+    attempt.revision += 1
+    request.status, request.revision = "completed", request.revision + 1
+    assessment_notifications.notify(
+        db,
+        company_id=attempt.company_id,
+        employee_id=attempt.employee_id,
+        kind="exam_result_ready",
+        title="Your result is ready",
+        body=f"Your result for {instrument.title} is ready.",
+        link="/employee",
+    )
+    assessment_plans.request_refresh(
+        db, company_id=attempt.company_id, employee_id=attempt.employee_id, trigger="result"
+    )
+
+
+# ---- serialization ------------------------------------------------------------
+
+
+def _context(db: Session, company_id: UUID, rows: list[tuple]) -> tuple[dict, dict, dict]:
+    """Employee names, instruments and subjects for (attempt, request) pairs."""
+    employees = (
+        dict(
+            db.execute(
+                select(Employee.id, Employee.name).where(
+                    Employee.company_id == company_id,
+                    Employee.id.in_({attempt.employee_id for attempt, _ in rows}),
+                )
+            ).all()
+        )
+        if rows
+        else {}
+    )
+    instruments = (
+        {
+            row.id: row
+            for row in db.scalars(
+                select(HciInstrument).where(
+                    HciInstrument.company_id == company_id,
+                    HciInstrument.id.in_({request.instrument_id for _, request in rows}),
+                )
+            )
+        }
+        if rows
+        else {}
+    )
+    subjects = core.subject_names(db, company_id, [row.subject_id for row in instruments.values()])
+    return employees, instruments, subjects
+
+
+def attempt_results(db: Session, company_id: UUID, rows: list[tuple]) -> list[dict]:
+    employees, instruments, subjects = _context(db, company_id, rows)
+    output = []
+    for attempt, request in rows:
+        instrument = instruments[request.instrument_id]
+        subject = subjects.get(instrument.subject_id)
+        released = attempt.result_released_at is not None
+        result = result_of(attempt) if released else {}
+        output.append(
+            {
+                "attempt_id": str(attempt.id),
+                "employee": {
+                    "id": str(attempt.employee_id),
+                    "name": employees.get(attempt.employee_id, ""),
+                },
+                "exam": {
+                    "instrument_id": str(instrument.id),
+                    "code": instrument.code,
+                    "title": instrument.title,
+                    "subject": subject.name if subject else None,
+                    "level": instrument.level,
+                    "kind": instrument.assessment_kind,
+                },
+                "submitted_at": core.iso(attempt.submitted_at),
+                "released_at": core.iso(attempt.result_released_at),
+                "score_total": core.score_number(attempt.score_total) if released else None,
+                "passed": attempt.passed if released else None,
+                "pass_mark": float(instrument.pass_mark),
+                "sections": [
+                    {"name": row["name"], "score": row["score"], "state": row["state"]}
+                    for row in result.get("sections", [])
+                ],
+                "feedback": result.get("feedback", ""),
+                "state": "released" if released else "awaiting_marking",
+            }
+        )
+    return output
+
+
+def _attempt_query(company_id: UUID):
+    return (
+        select(HciAssignment, AssessmentExamRequest)
+        .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .options(undefer(HciAssignment.encrypted_result))
+        .where(
+            HciAssignment.company_id == company_id,
+            AssessmentExamRequest.company_id == company_id,
+            HciInstrument.company_id == company_id,
+            HciAssignment.track == "exam",
+            HciAssignment.status == "submitted",
+            HciAssignment.reset_at.is_(None),
+        )
+    )
+
+
+# ---- employee (E6) ------------------------------------------------------------
+
+
+def my_results(db: Session, employee: Employee) -> dict:
+    rows = db.execute(
+        _attempt_query(employee.company_id)
+        .where(HciAssignment.employee_id == employee.id)
+        .order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
+        .limit(100)
+    ).all()
+    return {
+        "results": attempt_results(db, employee.company_id, [tuple(row) for row in rows]),
+        "progress": core.progress(db, employee),
+    }
+
+
+# ---- admin results (L2, H9) ---------------------------------------------------
+
+
+def results(
+    db: Session,
+    access: AssessmentAccess,
+    employee_id: UUID | None,
+    team_id: UUID | None,
+    kind: str | None,
+    page: int,
+    page_size: int,
+):
+    access.require_leader_or_hr()
+    company = access.admin.company_id
+    query = _attempt_query(company)
+    if not access.is_hr:
+        query = query.where(AssessmentExamRequest.team_id.in_(access.leader_team_ids))
+    if team_id is not None:
+        access.require_team(team_id)
+        query = query.where(AssessmentExamRequest.team_id == team_id)
+    if employee_id is not None:
+        query = query.where(HciAssignment.employee_id == employee_id)
+    if kind is not None:
+        query = query.where(HciInstrument.assessment_kind == kind)
+    query = query.order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
+    rows, meta = paged(db, query, page, page_size)
+    return attempt_results(db, company, [tuple(row) for row in rows]), meta
+
+
+GRID_MEMBER_LIMIT = 500
+
+
+def results_grid(
+    db: Session, access: AssessmentAccess, team_id: UUID | None, subject_id: UUID | None
+) -> dict:
+    access.require_leader_or_hr()
+    company = access.admin.company_id
+    if team_id is not None:
+        access.require_team(team_id)
+        team_ids = [team_id]
+    elif access.is_hr:
+        team_ids = list(
+            db.scalars(select(Team.id).where(Team.company_id == company, Team.status == "active"))
+        )
+    else:
+        team_ids = list(access.leader_team_ids)
+    members = db.execute(
+        select(Employee.id, Employee.name, Team.name)
+        .join(TeamMember, TeamMember.employee_id == Employee.id)
+        .join(Team, Team.id == TeamMember.team_id)
+        .where(
+            Employee.company_id == company,
+            Employee.status == "active",
+            TeamMember.status == "active",
+            Team.company_id == company,
+            Team.status == "active",
+            Team.id.in_(team_ids),
+        )
+        .order_by(Team.name, Employee.name, Employee.id)
+        .limit(GRID_MEMBER_LIMIT + 1)
+    ).all()
+    if len(members) > GRID_MEMBER_LIMIT:
+        raise ApiError("ASSESSMENT_GRID_TOO_LARGE", "Choose one team to see its grid.", 422)
+    papers = select(AssessmentTeamPaper.instrument_id).where(
+        AssessmentTeamPaper.company_id == company, AssessmentTeamPaper.team_id.in_(team_ids)
+    )
+    instruments_query = select(HciInstrument).where(
+        HciInstrument.company_id == company,
+        HciInstrument.track == "exam",
+        HciInstrument.id.in_(papers),
+    )
+    if subject_id is not None:
+        instruments_query = instruments_query.where(HciInstrument.subject_id == subject_id)
+    instruments = list(db.scalars(instruments_query.order_by(HciInstrument.code).limit(200)))
+    subjects = core.subject_names(db, company, [row.subject_id for row in instruments])
+    instruments.sort(
+        key=lambda row: (
+            subjects[row.subject_id].name if row.subject_id in subjects else "~",
+            row.level or 0,
+            row.code,
+        )
+    )
+    employee_ids = list(dict.fromkeys(row[0] for row in members))
+    cells: dict[tuple, dict] = {}
+    if employee_ids and instruments:
+        for employee_id, instrument_id, score, passed, released, reset in db.execute(
+            select(
+                HciAssignment.employee_id,
+                AssessmentExamRequest.instrument_id,
+                HciAssignment.score_total,
+                HciAssignment.passed,
+                HciAssignment.result_released_at,
+                HciAssignment.reset_at,
+            )
+            .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+            .where(
+                HciAssignment.company_id == company,
+                AssessmentExamRequest.company_id == company,
+                HciAssignment.track == "exam",
+                HciAssignment.employee_id.in_(employee_ids),
+                AssessmentExamRequest.instrument_id.in_([row.id for row in instruments]),
+            )
+            .order_by(HciAssignment.result_released_at)
+        ):
+            cell = cells.setdefault(
+                (employee_id, instrument_id),
+                {"score_total": None, "passed": None, "attempts": 0, "released": None},
+            )
+            cell["attempts"] += 1
+            if released is not None and reset is None:
+                # Latest released, non-reset attempt wins.
+                cell.update(score_total=core.score_number(score), passed=passed, released=released)
+    levels_by_id = {row.id: row.level for row in instruments}
+    rows = []
+    seen = set()
+    for employee_id, name, team_name in members:
+        if employee_id in seen:
+            continue
+        seen.add(employee_id)
+        row_cells = {}
+        for instrument in instruments:
+            cell = cells.get((employee_id, instrument.id))
+            row_cells[str(instrument.id)] = (
+                {
+                    "level": levels_by_id[instrument.id],
+                    "score_total": cell["score_total"],
+                    "passed": cell["passed"],
+                    "attempts": cell["attempts"],
+                }
+                if cell
+                else None
+            )
+        rows.append(
+            {
+                "employee": {"id": str(employee_id), "name": name},
+                "team": team_name,
+                "cells": row_cells,
+            }
+        )
+    return {
+        "columns": [
+            {
+                "subject_id": str(row.subject_id) if row.subject_id in subjects else None,
+                "subject": subjects[row.subject_id].name if row.subject_id in subjects else "",
+                "level": row.level,
+                "instrument_id": str(row.id),
+                "code": row.code,
+                "title": row.title,
+            }
+            for row in instruments
+        ],
+        "rows": rows,
+    }
+
+
+def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUID) -> dict:
+    """Profile tab (H9). Leaders see exam scores of members of their teams only."""
+    access.require_leader_or_hr()
+    company = access.admin.company_id
+    employee = db.scalar(
+        select(Employee).where(Employee.id == employee_id, Employee.company_id == company)
+    )
+    if employee is None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    if not access.is_hr:
+        team_ids = {team for team, _ in core.active_teams(db, employee)}
+        if not team_ids & access.leader_team_ids:
+            raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    rows = db.execute(
+        _attempt_query(company)
+        .where(HciAssignment.employee_id == employee.id)
+        .order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
+        .limit(100)
+    ).all()
+    requests = list(
+        db.scalars(
+            select(AssessmentExamRequest)
+            .where(
+                AssessmentExamRequest.company_id == company,
+                AssessmentExamRequest.employee_id == employee.id,
+            )
+            .order_by(AssessmentExamRequest.created_at.desc())
+            .limit(20)
+        )
+    )
+    data = {
+        "employee": {"id": str(employee.id), "name": employee.name},
+        "results": attempt_results(db, company, [tuple(row) for row in rows]),
+        "progress": core.progress(db, employee),
+        "requests": core.request_rows(db, company, requests, admin_view=access.is_hr),
+        "open_assessments": None,
+    }
+    if access.is_hr:
+        # Status only; questionnaire answers stay in the existing HCI screens.
+        data["open_assessments"] = [
+            {
+                "id": str(row.id),
+                "title": campaign.title,
+                "instrument_code": campaign.instrument_code,
+                "status": row.status,
+                "submitted_at": core.iso(row.submitted_at),
+            }
+            for row, campaign in db.execute(
+                select(HciAssignment, HciCampaign)
+                .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+                .where(
+                    HciAssignment.company_id == company,
+                    HciCampaign.company_id == company,
+                    HciAssignment.employee_id == employee.id,
+                    HciCampaign.classification != "anonymous",
+                )
+                .order_by(HciCampaign.opens_at.desc())
+                .limit(50)
+            )
+        ]
+    return data
+
+
+# ---- marking (H7) -------------------------------------------------------------
+
+
+def _response_text(item: dict, value, language: str | None) -> str:
+    if value is None:
+        return ""
+    if item["kind"] == "single_choice":
+        for choice in item.get("choices", []):
+            if choice["id"] == value:
+                text = choice.get("text_ar") if language == "ar" else None
+                return f"{value}. {text or choice.get('text', '')}"
+    return str(value)
+
+
+def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: int):
+    company = access.admin.company_id
+    query = (
+        select(HciAssignment, AssessmentExamRequest, HciInstrument)
+        .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .options(undefer(HciAssignment.encrypted_form), undefer(HciAssignment.encrypted_answers))
+        .where(
+            HciAssignment.company_id == company,
+            AssessmentExamRequest.company_id == company,
+            HciInstrument.company_id == company,
+            HciAssignment.track == "exam",
+            HciAssignment.status == "submitted",
+            HciAssignment.result_released_at.is_(None),
+            HciAssignment.reset_at.is_(None),
+        )
+    )
+    if not access.is_hr:
+        query = query.where(HciInstrument.marker_admin_user_id == access.admin.id)
+    query = query.order_by(HciAssignment.submitted_at, HciAssignment.id)
+    rows, meta = paged(db, query, page, page_size)
+    employees = (
+        dict(
+            db.execute(
+                select(Employee.id, Employee.name).where(
+                    Employee.company_id == company,
+                    Employee.id.in_({row[0].employee_id for row in rows}),
+                )
+            ).all()
+        )
+        if rows
+        else {}
+    )
+    output = []
+    for attempt, _, instrument in rows:
+        packet = packet_of(attempt)
+        answers, _ = answers_of(attempt)
+        output.append(
+            {
+                "attempt_id": str(attempt.id),
+                "employee": {
+                    "id": str(attempt.employee_id),
+                    "name": employees.get(attempt.employee_id, ""),
+                },
+                "exam": {"code": instrument.code, "title": instrument.title},
+                "submitted_at": core.iso(attempt.submitted_at),
+                "items": [
+                    {
+                        "item_id": item["original_id"],
+                        "prompt": (item.get("prompt_ar") if attempt.language == "ar" else None)
+                        or item.get("prompt", ""),
+                        "response": _response_text(
+                            item, answers.get(item["original_id"]), attempt.language
+                        ),
+                        "mark_min": float(low),
+                        "mark_max": float(high),
+                    }
+                    for item, low, high in human_items(packet, instrument.marker_mode)
+                ],
+                "revision": attempt.revision,
+            }
+        )
+    return output, meta
+
+
+def save_marks(
+    db: Session, access: AssessmentAccess, attempt_id: UUID, payload: HumanMarks
+) -> dict:
+    company = access.admin.company_id
+    found = db.execute(
+        select(HciAssignment, AssessmentExamRequest)
+        .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+        .options(
+            undefer(HciAssignment.encrypted_form),
+            undefer(HciAssignment.encrypted_answers),
+            undefer(HciAssignment.encrypted_result),
+        )
+        .where(
+            HciAssignment.id == attempt_id,
+            HciAssignment.company_id == company,
+            AssessmentExamRequest.company_id == company,
+            HciAssignment.track == "exam",
+        )
+        .with_for_update(of=HciAssignment)
+    ).first()
+    if found is None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    attempt, request = found
+    instrument = db.scalar(
+        select(HciInstrument).where(
+            HciInstrument.id == request.instrument_id, HciInstrument.company_id == company
+        )
+    )
+    if instrument is None or not access.can_mark(instrument):
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    revision_matches(attempt.revision, payload.expected_revision)
+    if (
+        attempt.status != "submitted"
+        or attempt.result_released_at is not None
+        or attempt.reset_at is not None
+    ):
+        raise ApiError("ASSESSMENT_NOT_AWAITING_MARKS", "This attempt is not awaiting marks.", 409)
+    request = db.scalar(
+        select(AssessmentExamRequest)
+        .where(AssessmentExamRequest.id == request.id, AssessmentExamRequest.company_id == company)
+        .with_for_update()
+    )
+    packet = packet_of(attempt)
+    expected = {
+        item["original_id"]: (low, high)
+        for item, low, high in human_items(packet, instrument.marker_mode)
+    }
+    given = {mark.item_id: mark for mark in payload.marks}
+    if len(given) != len(payload.marks) or set(given) != set(expected):
+        raise ApiError("ASSESSMENT_MARKS_INCOMPLETE", "Mark every listed item exactly once.", 422)
+    for key, mark in given.items():
+        low, high = expected[key]
+        if not float(low) <= mark.mark <= float(high):
+            raise ApiError(
+                "ASSESSMENT_MARK_OUT_OF_RANGE", f"The mark for {key} is outside its range.", 422
+            )
+    answers, _ = answers_of(attempt)
+    dimensions = (
+        result_of(attempt).get("dimensions")
+        or score_dimensions(packet["items"], answers, packet["rules"])["dimensions"]
+    )
+    current = core.now()
+    attempt.marked_by_admin_user_id, attempt.marked_at = access.admin.id, current
+    release(
+        db,
+        attempt,
+        instrument,
+        request,
+        packet,
+        answers,
+        dimensions,
+        {key: mark.mark for key, mark in given.items()},
+        {key: mark.feedback for key, mark in given.items() if mark.feedback},
+        payload.feedback.strip(),
+        current,
+    )
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_exam_marked",
+        "hci_assignment",
+        entity_id=attempt.id,
+        details={"request_id": str(request.id)},
+    )
+    commit(db)
+    return attempt_results(db, company, [(attempt, request)])[0]

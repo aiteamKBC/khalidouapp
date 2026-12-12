@@ -74,3 +74,14 @@ def redeem_outcome(
     if request_id is not None and code.request_id != request_id:
         return "wrong_exam"
     return "ok"
+
+
+# Exam-device pairing code: HR types it on a new device; one use.
+PAIRING_TTL = timedelta(minutes=10)
+# A station sign-in lasts long enough for the longest exam (600 minutes).
+STATION_SESSION_TTL = timedelta(hours=11)
+
+
+def failed_redemptions_exhausted(failures: int) -> bool:
+    """True once a station session has used up its wrong-code allowance."""
+    return failures >= MAX_FAILED_REDEMPTIONS
