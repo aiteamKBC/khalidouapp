@@ -1,13 +1,33 @@
-"""Spec 013 — assessment notifications (portal list, desktop, email).
+"""Spec 013 — assessment notifications (portal list, admin list, email).
 
 Owner: agent B. Contract: specs/013-employee-assessments/contracts.md section 4.
-A and E call ``notify``; until B implements it, it is a deliberate no-op so
-callers can be built and tested independently.
+
+- Portal / admin list: one ``TaskNotification`` row (the feed the employee
+  portal reads at ``/employee-portal/notifications`` and admins at
+  ``/projects/notifications``). The row is written in the caller's transaction;
+  the caller commits.
+- Email: an ``EmailDelivery`` reservation in the same transaction, delivered
+  only after that transaction commits. Existing email rules apply: reserved and
+  test domains are refused, the per-recipient cooldown
+  (``EMAIL_COOLDOWN_MINUTES``) skips a second assessment email inside the
+  window, the development allow-list is enforced at send time, and the testing
+  environment stores the reservation as ``suppressed`` and never sends.
+
+Never put answers, other people's scores, survey content or exam codes in
+``title``/``body``. Nothing here logs the title or body.
 """
 
-from uuid import UUID
+import threading
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from uuid import UUID, uuid4
 
+from sqlalchemy import event, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.models import AdminUser, EmailDelivery, Employee, TaskNotification
 
 KINDS = frozenset(
     {
@@ -23,6 +43,12 @@ KINDS = frozenset(
         "plan_published",
     }
 )
+EMAIL_CATEGORY = "assessment_notification"
+TYPE_PREFIX = "assessment."
+_PENDING = "assessment_notification_emails"
+_HOOKED = "assessment_notification_hooked"
+_RESERVED_DOMAINS = {"example.com", "example.net", "example.org"}
+_RESERVED_SUFFIXES = {"invalid", "localhost", "test", "example"}
 
 
 def notify(
@@ -36,14 +62,156 @@ def notify(
     employee_id: UUID | None = None,
     admin_user_id: UUID | None = None,
     email: bool = True,
-) -> None:
+    dedupe_key: str | None = None,
+) -> bool:
     """Queue one notification in the caller's transaction (caller commits).
 
     Never put answers, scores of other people, survey content or codes in
     ``title``/``body``. Exactly one of ``employee_id`` / ``admin_user_id``.
+    ``dedupe_key`` makes a repeated call a no-op (for example one reminder per
+    window per day). Returns True when a new list notification was written.
+    ``link`` is an app path (``/employee?tab=assessments``); the list row has no
+    link column, so it is used in the email only.
     """
     if kind not in KINDS:
         raise ValueError(f"Unknown assessment notification kind: {kind}")
     if (employee_id is None) == (admin_user_id is None):
         raise ValueError("Notify exactly one employee or one admin user.")
-    return None
+    recipient = _recipient(db, company_id, employee_id, admin_user_id)
+    if recipient is None:
+        return False
+    audience = f"e:{employee_id}" if employee_id else f"a:{admin_user_id}"
+    scope = dedupe_key or uuid4().hex
+    key = "assessment:" + sha256(f"{kind}\0{audience}\0{scope}".encode()).hexdigest()
+    if db.scalar(select(TaskNotification.id).where(TaskNotification.dedupe_key == key)):
+        return False
+    db.add(
+        TaskNotification(
+            company_id=company_id,
+            employee_id=employee_id,
+            admin_user_id=admin_user_id,
+            notification_type=f"{TYPE_PREFIX}{kind}",
+            title=title[:255],
+            message=body[:1000],
+            dedupe_key=key,
+        )
+    )
+    if email and recipient:
+        _reserve_email(db, company_id, recipient, title, body, link, key)
+    return True
+
+
+def notify_many(
+    db: Session,
+    *,
+    company_id: UUID,
+    kind: str,
+    title: str,
+    body: str,
+    employee_ids: list[UUID],
+    dedupe_scope: str,
+    link: str = "",
+    email: bool = True,
+) -> int:
+    """Notify several employees; ``dedupe_scope`` keeps each one to one notice."""
+    sent = 0
+    for employee_id in employee_ids:
+        sent += notify(
+            db,
+            company_id=company_id,
+            kind=kind,
+            title=title,
+            body=body,
+            link=link,
+            employee_id=employee_id,
+            email=email,
+            dedupe_key=dedupe_scope,
+        )
+    return sent
+
+
+def _recipient(db, company_id, employee_id, admin_user_id) -> str | None:
+    """Email address of an active recipient in this company ("" = no email)."""
+    if employee_id is not None:
+        row = db.execute(
+            select(Employee.email, Employee.status).where(
+                Employee.id == employee_id, Employee.company_id == company_id
+            )
+        ).first()
+    else:
+        row = db.execute(
+            select(AdminUser.email, AdminUser.status).where(
+                AdminUser.id == admin_user_id, AdminUser.company_id == company_id
+            )
+        ).first()
+    if row is None or row[1] != "active":
+        return None
+    return (row[0] or "").strip().lower()
+
+
+def _blocked(address: str) -> bool:
+    domain = address.rpartition("@")[2]
+    return (
+        not domain or domain in _RESERVED_DOMAINS or domain.rpartition(".")[2] in _RESERVED_SUFFIXES
+    )
+
+
+def _reserve_email(db, company_id, to, title, body, link, key) -> None:
+    if _blocked(to):
+        return
+    cutoff = datetime.now(UTC) - timedelta(minutes=max(1, settings.email_cooldown_minutes))
+    recent = db.scalar(
+        select(EmailDelivery.id)
+        .where(
+            EmailDelivery.recipient == to,
+            EmailDelivery.category == EMAIL_CATEGORY,
+            EmailDelivery.status.in_(["queued", "sent", "suppressed"]),
+            EmailDelivery.created_at >= cutoff,
+        )
+        .limit(1)
+    )
+    if recent is not None:
+        return
+    url = f"{settings.app_public_url.rstrip('/')}{link}" if link.startswith("/") else ""
+    text = f"{body}\n\nOpen Khaliduo: {url}" if url else body
+    testing = settings.app_env.lower() in {"test", "testing"}
+    delivery = EmailDelivery(
+        company_id=company_id,
+        recipient=to,
+        category=EMAIL_CATEGORY,
+        fingerprint=sha256(f"{EMAIL_CATEGORY}\0{to}\0{key}".encode()).hexdigest(),
+        subject=title[:500],
+        status="suppressed" if testing else "queued",
+    )
+    try:
+        with db.begin_nested():
+            db.add(delivery)
+            db.flush()
+    except IntegrityError:
+        return
+    if not testing:
+        _after_commit(db, (delivery.id, to, title[:500], text))
+
+
+def _after_commit(db: Session, message: tuple) -> None:
+    """Send only once the caller's transaction is durable; drop on rollback."""
+    db.info.setdefault(_PENDING, []).append(message)
+    if db.info.get(_HOOKED):
+        return
+    db.info[_HOOKED] = True
+
+    def deliver(session):
+        from app.services.email import _deliver_reserved_email
+
+        for delivery_id, to, subject, text in session.info.pop(_PENDING, []):
+            threading.Thread(
+                target=_deliver_reserved_email,
+                args=(delivery_id, to, subject, text, None),
+                daemon=True,
+            ).start()
+
+    def discard(session):
+        session.info.pop(_PENDING, None)
+
+    event.listen(db, "after_commit", deliver)
+    event.listen(db, "after_rollback", discard)

@@ -51,3 +51,60 @@ def assert_anonymous_payload(payload: dict) -> None:
 
 def can_show_group(response_count: int) -> bool:
     return response_count >= MINIMUM_GROUP_SIZE
+
+
+# Phrases that would promise more than the survey can keep (spec 013 section 1):
+# with no minimum group size, a small team's answers may be recognisable.
+OVERPROMISING_PHRASES = (
+    "never be recognis",
+    "never be recogniz",
+    "never be identif",
+    "never be traced",
+    "cannot be identified",
+    "can't be identified",
+    "cannot be recognised",
+    "cannot be recognized",
+    "completely anonymous",
+    "fully anonymous",
+    "100% anonymous",
+)
+
+
+def notice_problems(text: str) -> list[str]:
+    """Reasons an HR-written survey notice cannot be saved (empty when it is fine)."""
+    lowered = " ".join(text.lower().split())
+    problems = []
+    if "name" not in lowered:
+        problems.append("Say that your name is not stored with the answers.")
+    if " id" not in f" {lowered}".replace("(", " ").replace("/", " "):
+        problems.append("Say that your employee ID is not stored with the answers.")
+    if any(phrase in lowered for phrase in OVERPROMISING_PHRASES):
+        problems.append(
+            "Do not promise that answers can never be recognised; results are shown for "
+            "any group, even a small one."
+        )
+    return problems
+
+
+def dimension_key(instrument_code: str, dimension: str) -> str:
+    """Stable insight key: one mean per scoring dimension per instrument."""
+    return f"{instrument_code}:{dimension}"
+
+
+def dimension_means(scored: list[dict[str, dict[str, float | None]]]) -> dict[str, float | None]:
+    """Mean of each dimension over the responses that produced a score.
+
+    ``scored`` holds one mapping per response: ``{dimension_key: score|None}``.
+    No minimum group size (owner decision): one response gives its own value.
+    A dimension nobody scored is ``None``, never zero.
+    """
+    totals: dict[str, list[float]] = {}
+    for response in scored:
+        for key, value in response.items():
+            bucket = totals.setdefault(key, [])
+            if value is not None:
+                bucket.append(float(value))
+    return {
+        key: (round(sum(values) / len(values), 2) if values else None)
+        for key, values in sorted(totals.items())
+    }

@@ -75,7 +75,9 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
         "disclose_results": campaign.disclose_results,
         "privacy_notice": campaign.privacy_notice,
         "care_support_contact": campaign.care_support_contact,
-        "responses_retained_until": utc(campaign.purge_after).isoformat(),
+        "responses_retained_until": utc(campaign.purge_after).isoformat()
+        if campaign.purge_after
+        else None,
         "capture_notice_accepted": row.capture_notice_acknowledged_at is not None,
         "collection_enabled": settings.hci_collection_enabled
         and (
@@ -185,7 +187,9 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     result["available_languages"] = available_languages(packet)
     result["instructions"] = packet["instructions"]
     # Instructions/consent first. Source questions are disclosed only after consent/start.
-    retained = now() < utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+    retained = campaign.retention_days is None or now() < utc(campaign.closes_at) + timedelta(
+        days=campaign.retention_days
+    )
     policy_display_ready = campaign.classification != "restricted" or bool(campaign.privacy_notice)
     if (
         retained
@@ -375,7 +379,10 @@ def source_figure(db: Session, employee: Employee, assignment_id: UUID, asset_id
     if (
         not row.consented_at
         or row.status not in {"in_progress", "submitted"}
-        or now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        or (
+            campaign.retention_days is not None
+            and now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        )
     ):
         raise ApiError("HCI_FIGURE_NOT_FOUND", "Source figure was not found.", 404)
     packet = _packet(row)

@@ -76,6 +76,8 @@ export function context(overrides: Record<string, unknown> = {}) {
       clock = n;
     },
     now: () => clock,
+    // Spec 013 screenshot pause: off unless a test turns it on.
+    capturePause: { isPaused: () => false },
     trackingNowMs: () => clock,
     trackingElapsedMs: () => clock,
     trackingNowDate: () => new Clock(),

@@ -55,6 +55,7 @@ import {
   endMeeting as apiEndMeeting,
   initiateScreenshot,
   reportScreenshotSkip,
+  getCapturePause,
   listTimeAdjustmentRequests,
   sendQueuedRequest,
   sendActivityEvent,
@@ -178,6 +179,7 @@ import {
   shouldAccrueTrackedTime,
 } from "./services/powerTransitionPolicy.js";
 import { captureRemainsEligible } from "./services/screenshotCaptureGuard.js";
+import { createCapturePauseMonitor } from "./services/capturePause.js";
 import { sessionSnapshotIsApplicable } from "./services/sessionSnapshotGuard.js";
 import {
   mergeRecoveredCounters,
@@ -534,6 +536,10 @@ let screenshotWindowEndsAt: number | null = null;
 // aborts if it changes across an await, so a Pause that lands mid-capture — even
 // a full pause→resume cycle within one await — cannot yield a new image.
 let screenshotCaptureGeneration = 0;
+// Spec 013 (R09): server-driven screenshot pause during the survey / wellbeing check-in.
+const capturePause = createCapturePauseMonitor({
+  fetchState: () => (runtimeStatus.enrolled ? getCapturePause() : Promise.resolve(null)),
+});
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 let pendingQueueSyncPromise: Promise<number | undefined> | null = null;
 let immediateQueueSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -4826,6 +4832,8 @@ async function refreshTrackingConfig() {
 }
 
 async function captureAndUploadScreenshot() {
+  // Skipped, not blurred or queued; not reported, so the skip cannot show who is answering.
+  if (capturePause.isPaused()) return log.info("Screenshot skipped", { reason: "privacy_pause" });
   await refreshStorageBudget();
   const storage = currentStorageHealth();
   const blockReason = screenshotCaptureBlockReason() ??
@@ -4870,6 +4878,7 @@ async function captureAndUploadScreenshot() {
     ? null
     : localTrackingSessionId;
   const captureRemainsAllowed = () =>
+    !capturePause.isPaused() &&
     enrollmentGeneration === captureEnrollmentGeneration &&
     syncContextIsCurrent(captureContext) &&
     captureRemainsEligible({
@@ -7662,6 +7671,7 @@ app.whenReady().then(async () => {
   }
   log.initialize();
   log.info("Khaliduo agent starting");
+  capturePause.start();
   try {
     const recoveryAttempt = crashRecoveryAttempt(process.argv);
     const launchedForCrashRecovery = isCrashRecoveryLaunch(process.argv);

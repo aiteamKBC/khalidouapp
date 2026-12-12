@@ -637,9 +637,10 @@ def test_lost_save_acknowledgement_retries_identical_answers_without_new_revisio
     assert first["revision"] == repeated["revision"]
 
 
-def test_maintenance_is_bounded_idempotent_and_purges_closed_campaign_responses(
+def test_maintenance_is_bounded_idempotent_and_never_purges_closed_campaign_responses(
     hci_api, monkeypatch
 ):
+    # Spec 013: no automatic purge. Answers stay until HR or an admin deletes them.
     from app.services import hci_jobs
 
     h = hci_api
@@ -660,18 +661,15 @@ def test_maintenance_is_bounded_idempotent_and_purges_closed_campaign_responses(
         h.request("POST", f"/campaigns/{c['id']}/close", json={"expected_revision": c["revision"]})
     )
     monkeypatch.setattr(hci_jobs, "now", lambda: datetime.now(UTC) + timedelta(days=40))
-    assert data(h.request("POST", "/maintenance?limit=1"))["responses_purged"] == 1
+    result = data(h.request("POST", "/maintenance?limit=1"))
+    assert "responses_purged" not in result and "reports_purged" not in result
     with h.factory() as db:
         row = db.scalar(
             select(HciAssignment).options(
                 undefer(HciAssignment.encrypted_answers), undefer(HciAssignment.encrypted_result)
             )
         )
-        assert (
-            row.encrypted_answers is None
-            and row.encrypted_result is None
-            and row.status == "purged"
-        )
+        assert row.encrypted_answers is not None and row.status == "expired"
 
 
 def test_confidential_collection_requires_separate_environment_and_governance(hci_api):

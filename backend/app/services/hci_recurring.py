@@ -195,7 +195,8 @@ def _create_child(db, context, parent, opens, closes):
         timezone=parent.timezone,
         duration_minutes=parent.duration_minutes,
         technical_blueprint_id=parent.technical_blueprint_id,
-        retention_days=parent.retention_days,
+        # Spec 013: NULL retention (no automatic purge) passes validation, then stays NULL.
+        retention_days=parent.retention_days or 1,
         disclose_results=parent.disclose_results,
         governance_reference=parent.governance_reference,
         privacy_mode=parent.privacy_mode,
@@ -208,6 +209,8 @@ def _create_child(db, context, parent, opens, closes):
     row = create_campaign(db, context, body, persist=False)
     child = campaign_or_404(db, context, UUID(row["id"]), lock=True)
     child.privacy_notice = parent.privacy_notice
+    if parent.retention_days is None:
+        child.retention_days = child.purge_after = None
     child.scheduling_snapshot = parent.scheduling_snapshot
     child.parent_campaign_id = parent.id
     child.assessment_plan_id, child.session_title, child.session_order = (

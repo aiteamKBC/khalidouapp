@@ -217,8 +217,10 @@ def test_release_is_fixed_closed_bounded_private_and_company_scoped(hci_api):
     with h.factory() as db:
         db.get(HciCampaign, campaign_id).purge_after = now() - timedelta(seconds=1)
         db.commit()
+    # A legacy campaign past its retention date stays hidden from reading, but
+    # spec 013 removed automatic purge: maintenance no longer erases the release.
     assert h.request("GET", f"/reports/{report['id']}").status_code == 404
-    assert data(h.request("POST", "/maintenance"))["reports_purged"] == 1
+    assert "reports_purged" not in data(h.request("POST", "/maintenance"))
     from app.models.hci_governance import HciReportRelease
 
     with h.factory() as db:
@@ -227,7 +229,7 @@ def test_release_is_fixed_closed_bounded_private_and_company_scoped(hci_api):
                 HciReportRelease.id == UUID(report["id"])
             )
         ).one()
-        assert payload is cohorts is None
+        assert payload is not None
 
 
 def test_equal_invited_audience_cannot_hide_a_one_person_valid_dimension_difference(hci_api):

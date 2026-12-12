@@ -2,7 +2,7 @@
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, undefer
 
 from app.core.exceptions import ApiError
@@ -24,7 +24,7 @@ def _scope(context, statement):
     statement = statement.join(HciCampaign, HciCampaign.id == HciReportRelease.campaign_id).where(
         HciReportRelease.company_id == context.admin.company_id,
         HciCampaign.company_id == context.admin.company_id,
-        HciCampaign.purge_after > now(),
+        or_(HciCampaign.purge_after.is_(None), HciCampaign.purge_after > now()),
         HciReportRelease.encrypted_payload.is_not(None),
     )
     if "hci.results.restricted" not in context.capabilities:
@@ -106,7 +106,7 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
             "Release once the collection window is closed, after assessor review.",
             409,
         )
-    if utc(campaign.purge_after) <= now():
+    if campaign.purge_after is not None and utc(campaign.purge_after) <= now():
         raise ApiError(
             "HCI_REPORT_RETENTION_ENDED", "The response retention period has ended.", 409
         )
@@ -210,7 +210,7 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
                 HciReportRelease.company_id == context.admin.company_id,
                 HciReportRelease.instrument_code == campaign.instrument_code,
                 HciCampaign.company_id == context.admin.company_id,
-                HciCampaign.purge_after > now(),
+                or_(HciCampaign.purge_after.is_(None), HciCampaign.purge_after > now()),
                 HciReportRelease.encrypted_cohorts.is_not(None),
             )
             .limit(501)
