@@ -28,10 +28,10 @@ function QueueRow({
       <span className="asm-queue-count" data-zero={count.data === 0} aria-hidden="true">
         {value}
       </span>
-      <span>
+      <div>
         <h3>{title}</h3>
         <p>{count.isError ? "Couldn't load this count. Open the list to try again." : detail}</p>
-      </span>
+      </div>
       <span className="sr-only">
         {count.isError ? "count unavailable" : count.isPending ? "loading" : `${count.data} items`}
       </span>

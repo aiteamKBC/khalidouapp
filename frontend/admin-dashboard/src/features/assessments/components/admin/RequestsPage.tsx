@@ -52,7 +52,7 @@ import {
 import { useAssignExam, useDecideRequest, useExamRequests } from "../../queries/admin-exams";
 import { usePublishedTests } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState } from "./AdminParts";
-import { formatWhen } from "./admin-ui";
+import { formatWhen, useDebounced } from "./admin-ui";
 
 export function RequestsPage() {
   const access = useAssessmentAccess().data;
@@ -333,7 +333,8 @@ function AssignDialog({ close }: { close: () => void }) {
   const [who, setWho] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [requestKey] = useState(newRequestKey);
-  const exams = usePublishedTests("", true, search);
+  const examSearch = useDebounced(search, 300);
+  const exams = usePublishedTests("", true, examSearch);
   const employees = useEmployeeOptions();
   const teams = useTeamOptions();
   const assign = useAssignExam();
