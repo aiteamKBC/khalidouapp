@@ -17,6 +17,8 @@ export const WEB_PORT = 5175;
 export const TOXIPROXY_API_PORT = 8477;
 export const TOXIPROXY_PORT = 8012;
 export const DEAD_PORT = 59999;
+// Loopback stand-in for the OpenAI chat API (spec 013 development plans).
+export const OPENAI_STUB_PORT = 8478;
 
 export const DATABASE_URL = `postgresql+psycopg://khaliduo_e2e:khaliduo_e2e_password@127.0.0.1:${DB_PORT}/khaliduo_e2e`;
 export const API_URL = `http://127.0.0.1:${API_PORT}/api/v1`;
@@ -93,7 +95,20 @@ export function backendEnv(secrets: Secrets): NodeJS.ProcessEnv {
     SMTP_FROM: "",
     IP_GEOLOCATION_URL: `http://127.0.0.1:${DEAD_PORT}/{ip}`,
     IP_GEOLOCATION_TIMEOUT_SECONDS: "0.25",
+    // Spec 013 employee assessments, collection on for the open track.
+    ASSESSMENTS_ENABLED: "true",
+    HCI_COLLECTION_ENABLED: "true",
+    HCI_CONFIDENTIAL_COLLECTION_ENABLED: "true",
+    // Plans never reach OpenAI in tests: a loopback stub answers instead.
+    OPENAI_API_KEY: "e2e-stub-key",
+    OPENAI_BASE_URL: `http://127.0.0.1:${OPENAI_STUB_PORT}/v1`,
+    OPENAI_PLAN_MODEL: "e2e-stub-model",
+    OPENAI_PLAN_TIMEOUT_SECONDS: "10",
   };
-  assertIsolated({ DATABASE_URL: env.DATABASE_URL, APP_PUBLIC_URL: env.APP_PUBLIC_URL });
+  assertIsolated({
+    DATABASE_URL: env.DATABASE_URL,
+    APP_PUBLIC_URL: env.APP_PUBLIC_URL,
+    OPENAI_BASE_URL: env.OPENAI_BASE_URL,
+  });
   return env;
 }

@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   API_PORT,
   DB_PORT,
+  OPENAI_STUB_PORT,
   PROXY_PORT,
   API_URL,
   BACKEND_DIR,
@@ -213,6 +214,17 @@ export async function startProxy() {
   await waitForUrl(`http://127.0.0.1:${PROXY_PORT}/__e2e/status`, 15_000, "proxy");
 }
 
+export async function startOpenAIStub() {
+  log(`starting OpenAI stand-in on :${OPENAI_STUB_PORT}`);
+  spawnLogged(
+    "openai-stub",
+    process.execPath,
+    [path.join(E2E_DIR, "lib", "openai-stub.ts"), String(OPENAI_STUB_PORT)],
+    { cwd: E2E_DIR, env: { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT } },
+  );
+  await waitForUrl(`http://127.0.0.1:${OPENAI_STUB_PORT}/__e2e/status`, 15_000, "openai-stub");
+}
+
 export async function startToxiproxy() {
   const executable = path.join(E2E_DIR, ".tools", process.platform === "win32" ? "toxiproxy-server.exe" : "toxiproxy-server");
   if (!fs.existsSync(executable)) throw new Error("Run e2e/tools/setup.py --only toxiproxy first");
@@ -270,7 +282,7 @@ export function killStrayServers() {
   const rootLiteral = `'${REPO_DIR.replaceAll("'", "''")}'`;
   // Native netstat avoids another WMI call for every port after the recorded
   // processes have already stopped. Query command lines only for actual strays.
-  const ports = new Set([API_PORT, PROXY_PORT, WEB_PORT, TOXIPROXY_API_PORT, TOXIPROXY_PORT]);
+  const ports = new Set([API_PORT, OPENAI_STUB_PORT, PROXY_PORT, WEB_PORT, TOXIPROXY_API_PORT, TOXIPROXY_PORT]);
   const listing = execFileSync("netstat", ["-ano", "-p", "tcp"],
     { encoding: "utf8", windowsHide: true, timeout: 10_000 });
   const found = new Set<number>();

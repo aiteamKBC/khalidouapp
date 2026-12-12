@@ -184,7 +184,10 @@ def release(
         "result",
     )
     attempt.score_total = total
-    attempt.passed = levels.is_pass(total, instrument.pass_mark) if total is not None else None
+    # The pass mark is frozen when the attempt starts; later edits to the test
+    # must not change how an attempt already taken is judged.
+    pass_mark = packet.get("pass_mark", instrument.pass_mark)
+    attempt.passed = levels.is_pass(total, pass_mark) if total is not None else None
     attempt.result_released_at = released_at
     attempt.revision += 1
     request.status, request.revision = "completed", request.revision + 1

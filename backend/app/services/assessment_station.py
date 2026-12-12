@@ -34,6 +34,7 @@ from app.core.hci_content_identity import question_set_fingerprint
 from app.core.hci_private import seal
 from app.core.security import verify_password
 from app.domain.assessments import exam_codes
+from app.domain.hci.projection import employee_item
 from app.domain.hci.scoring import validate_answers, validate_rules
 from app.models import AdminUser, Employee
 from app.models.assessments import (
@@ -59,22 +60,6 @@ STATION_RULES = [
     "Your score is not shown on this device. It appears in My assessments.",
     "Copy and paste are turned off. Leave your phone with the supervisor.",
 ]
-PUBLIC_ITEM_FIELDS = {
-    "original_id",
-    "kind",
-    "prompt",
-    "section",
-    "numeric_format",
-    "stimulus_asset_id",
-    "stimulus_text",
-    "passage_id",
-    "table",
-    "scale_min",
-    "scale_max",
-    "allow_na",
-}
-
-
 # ---- wrong-code counter --------------------------------------------------------
 # Durable per-session count (assessment_exam_station_sessions.failed_redemptions),
 # incremented atomically so parallel requests or several workers share it.
@@ -342,27 +327,8 @@ def _languages(packet: dict) -> list[str]:
 
 
 def _public_item(item: dict, language: str | None) -> dict:
-    public = {key: value for key, value in item.items() if key in PUBLIC_ITEM_FIELDS}
-    arabic = language == "ar"
-    if arabic and item.get("prompt_ar"):
-        public["prompt"] = item["prompt_ar"]
-    if arabic and item.get("table_ar"):
-        public["table"] = item["table_ar"]
-    labels = item.get("scale_labels")
-    if isinstance(labels, dict):
-        public["scale_labels"] = {
-            "min": (labels.get("min_ar") if arabic else None) or labels.get("min", ""),
-            "max": (labels.get("max_ar") if arabic else None) or labels.get("max", ""),
-        }
-    public["choices"] = [
-        {
-            "id": choice["id"],
-            "text": (choice.get("text_ar") if arabic else None) or choice.get("text", ""),
-            "stimulus_asset_id": choice.get("stimulus_asset_id"),
-        }
-        for choice in item.get("choices", [])
-    ]
-    return public
+    # Same projection as the bank preview, so "preview as the employee" is exact.
+    return employee_item(item, language or "en")
 
 
 def _attempt_view(attempt: HciAssignment, packet: dict | None = None) -> dict:
@@ -521,6 +487,7 @@ def redeem(
         "languages": list(instrument.languages or ["en"]),
         "subject_id": str(instrument.subject_id) if instrument.subject_id else None,
         "level": instrument.level,
+        "pass_mark": str(instrument.pass_mark),
     }
     # Public integrity values must not become an oracle for the sealed keys.
     public_packet = {key: value for key, value in packet.items() if key != "rules"}

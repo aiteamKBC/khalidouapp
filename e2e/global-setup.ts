@@ -9,6 +9,7 @@ import {
   seed,
   startBackend,
   startDatabase,
+  startOpenAIStub,
   startProxy,
   startWebsite,
   startToxiproxy,
@@ -34,6 +35,7 @@ export default async function globalSetup() {
     await startBackend(secrets);
     await startToxiproxy();
     await startProxy();
+    await startOpenAIStub();
     await startWebsite();
   } catch (error) {
     killRecorded();
