@@ -1,0 +1,339 @@
+"""Employee assessments (spec 013): exams, devices, anonymous survey and plans.
+
+Attempts reuse ``hci_assignments`` (encrypted form, answers and result). These
+tables add what spec 013 needs around them. See
+``specs/013-employee-assessments/contracts.md`` for the agreed behaviour.
+
+Anonymity rule: ``AssessmentSurveyResponse`` carries no employee, device, IP,
+session or timestamp column, and ``AssessmentSurveyParticipation`` carries no
+response reference and no timestamp. Do not add either without the lead.
+"""
+
+from datetime import date, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    JSON,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.base import Base
+from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class AssessmentSubject(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """A subject such as Python or AI; instruments carry a level 1-6 inside it."""
+
+    __tablename__ = "assessment_subjects"
+    __table_args__ = (UniqueConstraint("company_id", "code", name="uq_assessment_subject_code"),)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    code: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(160))
+    name_ar: Mapped[str] = mapped_column(String(160), default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AssessmentTeamPaper(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """HR-managed team-to-paper mapping. Never hard-code team names."""
+
+    __tablename__ = "assessment_team_papers"
+    __table_args__ = (
+        UniqueConstraint("team_id", "instrument_id", name="uq_assessment_team_paper"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    instrument_id: Mapped[UUID] = mapped_column(ForeignKey("hci_instruments.id"), index=True)
+    # conduct | reasoning | specialist | questionnaire | other
+    role: Mapped[str] = mapped_column(String(20), default="specialist")
+    created_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+
+
+class AssessmentExamDevice(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """A registered exam device. The credential is shown once and stored hashed."""
+
+    __tablename__ = "assessment_exam_devices"
+    __table_args__ = (
+        UniqueConstraint("company_id", "name", name="uq_assessment_exam_device_name"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active | disabled
+    credential_hash: Mapped[str | None] = mapped_column(
+        String(128), nullable=True, unique=True, index=True
+    )
+    credential_issued_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    pairing_code_hash: Mapped[str | None] = mapped_column(
+        String(128), nullable=True, unique=True, index=True
+    )
+    pairing_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AssessmentExamRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """An exam request or a direct HR assignment; one attempt per approval."""
+
+    __tablename__ = "assessment_exam_requests"
+    __table_args__ = (
+        UniqueConstraint("company_id", "request_key", name="uq_assessment_exam_request_key"),
+        Index(
+            "uq_assessment_exam_request_open",
+            "employee_id",
+            "instrument_id",
+            unique=True,
+            postgresql_where=text("status in ('pending_leader','pending_hr','approved')"),
+            sqlite_where=text("status in ('pending_leader','pending_hr','approved')"),
+        ),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+    instrument_id: Mapped[UUID] = mapped_column(ForeignKey("hci_instruments.id"), index=True)
+    # Team used for leader scope, frozen when the request is made.
+    team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id"), nullable=True, index=True)
+    origin: Mapped[str] = mapped_column(String(16), default="employee")  # employee | hr_assign
+    # pending_leader | pending_hr | approved | declined | cancelled | completed
+    status: Mapped[str] = mapped_column(String(20), default="pending_leader", index=True)
+    employee_note: Mapped[str] = mapped_column(String(1000), default="")
+    leader_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    leader_decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    hr_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    hr_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decline_reason: Mapped[str] = mapped_column(String(1000), default="")
+    request_key: Mapped[str] = mapped_column(String(80))
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AssessmentExamCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """A one-use code created at reveal time. Only an HMAC of the code is stored."""
+
+    __tablename__ = "assessment_exam_codes"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    request_id: Mapped[UUID] = mapped_column(ForeignKey("assessment_exam_requests.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+    instrument_id: Mapped[UUID] = mapped_column(ForeignKey("hci_instruments.id"))
+    code_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    revealed_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    revealed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    redeemed_device_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_exam_devices.id"), nullable=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class AssessmentExamStationSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """An employee sign-in on one exam device. Never accepted by the portal."""
+
+    __tablename__ = "assessment_exam_station_sessions"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("assessment_exam_devices.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # signed_out | submitted | replaced | expired | device_disabled
+    end_reason: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    attempt_id: Mapped[UUID | None] = mapped_column(ForeignKey("hci_assignments.id"), nullable=True)
+
+
+class AssessmentAttemptReset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Every HR reset is kept with its written reason. The attempt row is kept too."""
+
+    __tablename__ = "assessment_attempt_resets"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    attempt_id: Mapped[UUID] = mapped_column(ForeignKey("hci_assignments.id"), index=True)
+    request_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_exam_requests.id"), nullable=True, index=True
+    )
+    reset_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    reason: Mapped[str] = mapped_column(Text)
+
+
+class AssessmentSurveyWindow(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One monthly staff-survey round (opens on the 10th for seven days)."""
+
+    __tablename__ = "assessment_survey_windows"
+    __table_args__ = (
+        UniqueConstraint("company_id", "kind", "period", name="uq_assessment_survey_window"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(24), default="staff_survey")
+    period: Mapped[date] = mapped_column(Date)  # first day of the month
+    opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # [{"instrument_code": "JS", "version_id": "..."}, ...] frozen at opening.
+    version_snapshot: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(16), default="scheduled")  # scheduled|open|closed
+    notice_text: Mapped[str] = mapped_column(Text, default="")
+    created_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+
+
+class AssessmentSurveyResponse(Base):
+    """Anonymous answers. No employee, device, IP, session or timestamp column.
+
+    Deliberately no TimestampMixin. The id is random (uuid4) so it carries no
+    ordering. Answers are sealed with the response id.
+    """
+
+    __tablename__ = "assessment_survey_responses"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    window_id: Mapped[UUID] = mapped_column(ForeignKey("assessment_survey_windows.id"), index=True)
+    # Optional, chosen by the respondent. NULL counts company-wide only.
+    team_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    encrypted_answers: Mapped[str] = mapped_column(Text, deferred=True, deferred_raiseload=True)
+
+
+class AssessmentSurveyParticipation(Base):
+    """Yes/no 'answered this window' per employee. No response id, no timestamp."""
+
+    __tablename__ = "assessment_survey_participation"
+    __table_args__ = (
+        UniqueConstraint("window_id", "employee_id", name="uq_assessment_survey_participation"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    window_id: Mapped[UUID] = mapped_column(ForeignKey("assessment_survey_windows.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+
+
+class AssessmentSurveyAction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """An action taken on survey insights (H10), with owner and due date."""
+
+    __tablename__ = "assessment_survey_actions"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    window_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_survey_windows.id"), nullable=True, index=True
+    )
+    team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
+    dimension: Mapped[str] = mapped_column(String(40), default="")
+    title: Mapped[str] = mapped_column(String(240))
+    description: Mapped[str] = mapped_column(String(4000), default="")
+    owner_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    owner_name: Mapped[str] = mapped_column(String(240), default="")
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | done | dropped
+    created_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AssessmentCapturePause(UUIDPrimaryKeyMixin, Base):
+    """Screenshot pause while the survey or wellbeing check-in is open.
+
+    Holds only employee, reason and expiry; rows are deleted once expired.
+    """
+
+    __tablename__ = "assessment_capture_pauses"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+    reason: Mapped[str] = mapped_column(String(16))  # survey | wellbeing
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class AssessmentDevCriteria(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Versioned team development criteria (part B of the plan prompt)."""
+
+    __tablename__ = "assessment_dev_criteria"
+    __table_args__ = (
+        UniqueConstraint("company_id", "team_id", "version", name="uq_assessment_dev_criteria"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(Text)
+    is_default_reset: Mapped[bool] = mapped_column(Boolean, default=False)
+    author_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+
+
+class AssessmentDevPlan(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """A one-month AI development plan. Items live in hci_development_actions."""
+
+    __tablename__ = "assessment_dev_plans"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+    team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id"), nullable=True, index=True)
+    period: Mapped[date] = mapped_column(Date, index=True)  # first day of the month
+    # generating | draft | error | published | superseded
+    status: Mapped[str] = mapped_column(String(16), default="generating", index=True)
+    trigger: Mapped[str] = mapped_column(String(16))  # monthly | result | on_demand | test
+    criteria_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_dev_criteria.id"), nullable=True
+    )
+    model: Mapped[str] = mapped_column(String(80), default="")
+    language: Mapped[str] = mapped_column(String(4), default="en")  # en | ar | both
+    # Validated model output (schema in contracts.md). note_for_team_leader is
+    # stored separately and never returned to the employee.
+    plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    leader_note: Mapped[str] = mapped_column(Text, default="")
+    error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    edited_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AssessmentEmployeeSetting(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "assessment_employee_settings"
+    __table_args__ = (
+        UniqueConstraint("company_id", "employee_id", name="uq_assessment_employee_setting"),
+        CheckConstraint("plan_language in ('en','ar','both')", name="ck_assessment_plan_language"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+    plan_language: Mapped[str] = mapped_column(String(4), default="en")
+
+
+__all__ = [
+    "AssessmentAttemptReset",
+    "AssessmentCapturePause",
+    "AssessmentDevCriteria",
+    "AssessmentDevPlan",
+    "AssessmentEmployeeSetting",
+    "AssessmentExamCode",
+    "AssessmentExamDevice",
+    "AssessmentExamRequest",
+    "AssessmentExamStationSession",
+    "AssessmentSubject",
+    "AssessmentSurveyAction",
+    "AssessmentSurveyParticipation",
+    "AssessmentSurveyResponse",
+    "AssessmentSurveyWindow",
+    "AssessmentTeamPaper",
+]

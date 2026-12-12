@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 INSECURE_DEFAULT_SECRET = "change-me-in-development"
@@ -43,6 +43,20 @@ class Settings(BaseSettings):
     hci_collection_enabled: bool = Field(default=False, alias="HCI_COLLECTION_ENABLED")
     hci_confidential_collection_enabled: bool = Field(
         default=False, alias="HCI_CONFIDENTIAL_COLLECTION_ENABLED"
+    )
+    # Spec 013 employee assessments. Off by default: every /assessments and
+    # /exam-station route answers 404 until the environment enables it.
+    assessments_enabled: bool = Field(default=False, alias="ASSESSMENTS_ENABLED")
+    # Backend-only. Never a VITE_* variable, never logged or returned.
+    openai_api_key: SecretStr = Field(default=SecretStr(""), alias="OPENAI_API_KEY")
+    openai_base_url: str = Field(default="https://api.openai.com/v1", alias="OPENAI_BASE_URL")
+    # Empty model = plan generation reports "not configured" (owner decision pending).
+    openai_plan_model: str = Field(default="", alias="OPENAI_PLAN_MODEL")
+    openai_plan_temperature: float = Field(
+        default=0.2, ge=0, le=1.5, alias="OPENAI_PLAN_TEMPERATURE"
+    )
+    openai_plan_timeout_seconds: float = Field(
+        default=45, ge=5, le=180, alias="OPENAI_PLAN_TIMEOUT_SECONDS"
     )
     cors_origins: list[str] = Field(
         default=[

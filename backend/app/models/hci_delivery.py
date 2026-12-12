@@ -1,7 +1,21 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    JSON,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -63,8 +77,11 @@ class HciCampaign(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     technical_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
     scheduling_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
     duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    retention_days: Mapped[int] = mapped_column(Integer)
-    purge_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # Spec 013: no automatic purge. NULL means kept until HR or an admin deletes.
+    retention_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    purge_after: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     disclose_results: Mapped[bool] = mapped_column(Boolean, default=True)
     governance_reference: Mapped[str] = mapped_column(String(1000), default="")
     request_key: Mapped[str] = mapped_column(String(80))
@@ -82,9 +99,22 @@ class HciCampaign(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class HciAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "hci_assignments"
-    __table_args__ = (UniqueConstraint("campaign_id", "employee_id", name="uq_hci_assignment"),)
+    __table_args__ = (
+        # NULL campaign_id (exam attempts) never collides here.
+        UniqueConstraint("campaign_id", "employee_id", name="uq_hci_assignment"),
+        Index(
+            "uq_hci_assignment_live_exam_attempt",
+            "exam_request_id",
+            unique=True,
+            postgresql_where=text("exam_request_id is not null and reset_at is null"),
+            sqlite_where=text("exam_request_id is not null and reset_at is null"),
+        ),
+    )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
-    campaign_id: Mapped[UUID] = mapped_column(ForeignKey("hci_campaigns.id"), index=True)
+    # NULL for exam attempts (track = exam), which use version_id/exam_request_id.
+    campaign_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_campaigns.id"), nullable=True, index=True
+    )
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
     department_snapshot_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("hci_departments.id"), nullable=True
@@ -113,6 +143,30 @@ class HciAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Text, nullable=True, deferred=True, deferred_raiseload=True
     )
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    # Spec 013 exam attempts.
+    track: Mapped[str] = mapped_column(String(8), default="open")  # open | exam
+    version_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_content_versions.id"), nullable=True, index=True
+    )
+    exam_request_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_exam_requests.id"), nullable=True, index=True
+    )
+    exam_device_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_exam_devices.id"), nullable=True
+    )
+    attempt_number: Mapped[int] = mapped_column(Integer, default=1)
+    # Plain total and pass flag, for prerequisites and team grids. Section
+    # scores and answers stay inside encrypted_result / encrypted_answers.
+    score_total: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
+    passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    result_released_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    marked_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class HciNotification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -143,3 +197,11 @@ class HciDevelopmentAction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     review_note: Mapped[str] = mapped_column(String(4000), default="")
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    # Spec 013: AI plan items, editable by the team leader.
+    plan_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_dev_plans.id"), nullable=True, index=True
+    )
+    # focus_area | exam | study | carry_over
+    item_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)

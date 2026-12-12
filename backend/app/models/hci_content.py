@@ -1,7 +1,20 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -10,7 +23,13 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "hci_instruments"
-    __table_args__ = (UniqueConstraint("company_id", "code", name="uq_hci_instrument_code"),)
+    __table_args__ = (
+        UniqueConstraint("company_id", "code", name="uq_hci_instrument_code"),
+        CheckConstraint("level is null or level between 1 and 6", name="ck_hci_instrument_level"),
+        CheckConstraint(
+            "pass_mark >= 0 and pass_mark <= 10", name="ck_hci_instrument_pass_mark"
+        ),
+    )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
     code: Mapped[str] = mapped_column(String(40))
     title: Mapped[str] = mapped_column(String(240))
@@ -18,6 +37,29 @@ class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     classification: Mapped[str] = mapped_column(String(24))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    # Spec 013 authoring metadata. NULL subject/level = an unlevelled paper.
+    subject_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_subjects.id"), nullable=True, index=True
+    )
+    level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pass_mark: Mapped[Decimal] = mapped_column(Numeric(3, 1), default=Decimal("8.0"))
+    # exam = registered exam device only; open = employee's own device.
+    track: Mapped[str] = mapped_column(String(8), default="open")
+    # exam | reasoning | conduct | questionnaire | staff_survey | checkin | wellbeing
+    assessment_kind: Mapped[str] = mapped_column(String(20), default="questionnaire")
+    time_limit_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    languages: Mapped[list] = mapped_column(JSON, default=lambda: ["en"])
+    marker_mode: Mapped[str] = mapped_column(String(8), default="auto")  # auto | human
+    marker_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    # The writer. A leader may edit only his own tests and is never assigned them.
+    author_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True, index=True
+    )
+    copied_from_instrument_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_instruments.id"), nullable=True
+    )
 
 
 class HciContentVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):

@@ -17,6 +17,7 @@ import { Route as DownloadRouteImport } from './routes/download'
 import { Route as EmployeeRouteImport } from './routes/employee'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppArchivedEmployeesRouteImport } from './routes/_app.archived-employees'
+import { Route as AppAssessmentsRouteImport } from './routes/_app.assessments'
 import { Route as AppAttendanceRouteImport } from './routes/_app.attendance'
 import { Route as AppAuditLogRouteImport } from './routes/_app.audit-log'
 import { Route as AppBreaksRouteImport } from './routes/_app.breaks'
@@ -43,6 +44,7 @@ import { Route as AppTimesheetsRouteImport } from './routes/_app.timesheets'
 import { Route as WorkspaceHciRouteImport } from './routes/_workspace.hci'
 import { Route as WorkspaceWorkspaceRouteImport } from './routes/_workspace.workspace'
 import { Route as AppIndexRouteImport } from './routes/app.index'
+import { Route as AppAssessmentsIndexRouteImport } from './routes/_app.assessments.index'
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/_app.projects.$projectId'
@@ -100,6 +102,11 @@ const LoginRoute = LoginRouteImport.update({
 const AppArchivedEmployeesRoute = AppArchivedEmployeesRouteImport.update({
   id: '/archived-employees',
   path: '/archived-employees',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAssessmentsRoute = AppAssessmentsRouteImport.update({
+  id: '/assessments',
+  path: '/assessments',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAttendanceRoute = AppAttendanceRouteImport.update({
@@ -232,6 +239,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/app/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppAssessmentsIndexRoute = AppAssessmentsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
 const AppDevicesDeviceIdRoute = AppDevicesDeviceIdRouteImport.update({
   id: '/$deviceId',
   path: '/$deviceId',
@@ -345,6 +357,7 @@ export interface FileRoutesByFullPath {
   '/employee': typeof EmployeeRoute
   '/login': typeof LoginRoute
   '/archived-employees': typeof AppArchivedEmployeesRoute
+  '/assessments': typeof AppAssessmentsRouteWithChildren
   '/attendance': typeof AppAttendanceRoute
   '/audit-log': typeof AppAuditLogRoute
   '/breaks': typeof AppBreaksRoute
@@ -385,6 +398,7 @@ export interface FileRoutesByFullPath {
   '/hci/reports': typeof WorkspaceHciReportsRoute
   '/hci/settings': typeof WorkspaceHciSettingsRoute
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
+  '/assessments/': typeof AppAssessmentsIndexRoute
   '/hci/': typeof WorkspaceHciIndexRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -436,6 +450,7 @@ export interface FileRoutesByTo {
   '/hci/reports': typeof WorkspaceHciReportsRoute
   '/hci/settings': typeof WorkspaceHciSettingsRoute
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
+  '/assessments': typeof AppAssessmentsIndexRoute
   '/hci': typeof WorkspaceHciIndexRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -453,6 +468,7 @@ export interface FileRoutesById {
   '/employee': typeof EmployeeRoute
   '/login': typeof LoginRoute
   '/_app/archived-employees': typeof AppArchivedEmployeesRoute
+  '/_app/assessments': typeof AppAssessmentsRouteWithChildren
   '/_app/attendance': typeof AppAttendanceRoute
   '/_app/audit-log': typeof AppAuditLogRoute
   '/_app/breaks': typeof AppBreaksRoute
@@ -493,6 +509,7 @@ export interface FileRoutesById {
   '/_workspace/hci/reports': typeof WorkspaceHciReportsRoute
   '/_workspace/hci/settings': typeof WorkspaceHciSettingsRoute
   '/_workspace/hci/workflows': typeof WorkspaceHciWorkflowsRoute
+  '/_app/assessments/': typeof AppAssessmentsIndexRoute
   '/_workspace/hci/': typeof WorkspaceHciIndexRoute
   '/_workspace/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/_workspace/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -509,6 +526,7 @@ export interface FileRouteTypes {
     | '/employee'
     | '/login'
     | '/archived-employees'
+    | '/assessments'
     | '/attendance'
     | '/audit-log'
     | '/breaks'
@@ -549,6 +567,7 @@ export interface FileRouteTypes {
     | '/hci/reports'
     | '/hci/settings'
     | '/hci/workflows'
+    | '/assessments/'
     | '/hci/'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
@@ -600,6 +619,7 @@ export interface FileRouteTypes {
     | '/hci/reports'
     | '/hci/settings'
     | '/hci/workflows'
+    | '/assessments'
     | '/hci'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
@@ -616,6 +636,7 @@ export interface FileRouteTypes {
     | '/employee'
     | '/login'
     | '/_app/archived-employees'
+    | '/_app/assessments'
     | '/_app/attendance'
     | '/_app/audit-log'
     | '/_app/breaks'
@@ -656,6 +677,7 @@ export interface FileRouteTypes {
     | '/_workspace/hci/reports'
     | '/_workspace/hci/settings'
     | '/_workspace/hci/workflows'
+    | '/_app/assessments/'
     | '/_workspace/hci/'
     | '/_workspace/hci/content/$versionId'
     | '/_workspace/hci/employees/$employeeId'
@@ -731,6 +753,13 @@ declare module '@tanstack/react-router' {
       path: '/archived-employees'
       fullPath: '/archived-employees'
       preLoaderRoute: typeof AppArchivedEmployeesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/assessments': {
+      id: '/_app/assessments'
+      path: '/assessments'
+      fullPath: '/assessments'
+      preLoaderRoute: typeof AppAssessmentsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/attendance': {
@@ -915,6 +944,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/assessments/': {
+      id: '/_app/assessments/'
+      path: '/'
+      fullPath: '/assessments/'
+      preLoaderRoute: typeof AppAssessmentsIndexRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_app/devices/$deviceId': {
       id: '/_app/devices/$deviceId'
       path: '/$deviceId'
@@ -1058,6 +1094,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppAssessmentsRouteChildren {
+  AppAssessmentsIndexRoute: typeof AppAssessmentsIndexRoute
+}
+
+const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
+  AppAssessmentsIndexRoute: AppAssessmentsIndexRoute,
+}
+
+const AppAssessmentsRouteWithChildren = AppAssessmentsRoute._addFileChildren(
+  AppAssessmentsRouteChildren,
+)
+
 interface AppDevicesRouteChildren {
   AppDevicesDeviceIdRoute: typeof AppDevicesDeviceIdRoute
 }
@@ -1108,6 +1156,7 @@ const AppTeamsRouteWithChildren = AppTeamsRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppArchivedEmployeesRoute: typeof AppArchivedEmployeesRoute
+  AppAssessmentsRoute: typeof AppAssessmentsRouteWithChildren
   AppAttendanceRoute: typeof AppAttendanceRoute
   AppAuditLogRoute: typeof AppAuditLogRoute
   AppBreaksRoute: typeof AppBreaksRoute
@@ -1136,6 +1185,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppArchivedEmployeesRoute: AppArchivedEmployeesRoute,
+  AppAssessmentsRoute: AppAssessmentsRouteWithChildren,
   AppAttendanceRoute: AppAttendanceRoute,
   AppAuditLogRoute: AppAuditLogRoute,
   AppBreaksRoute: AppBreaksRoute,
@@ -1252,13 +1302,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
