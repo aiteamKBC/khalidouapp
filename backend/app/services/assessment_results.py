@@ -21,7 +21,7 @@ non-reset attempts, so passing level N opens N+1 on the next read.
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, undefer
 
 from app.core.exceptions import ApiError
@@ -29,8 +29,8 @@ from app.core.hci_private import seal, unseal
 from app.domain.assessments import levels
 from app.domain.hci.scoring import score_dimensions
 from app.models import Employee, Team, TeamMember
-from app.models.assessments import AssessmentExamRequest, AssessmentTeamPaper
-from app.models.hci_content import HciInstrument
+from app.models.assessments import AssessmentDevPlan, AssessmentExamRequest, AssessmentTeamPaper
+from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import HumanMarks
 from app.services import assessment_exams as core
@@ -273,9 +273,62 @@ def attempt_results(db: Session, company_id: UUID, rows: list[tuple]) -> list[di
                 ],
                 "feedback": result.get("feedback", ""),
                 "state": "released" if released else "awaiting_marking",
+                "track": "exam",
             }
         )
     return output
+
+
+# Identified papers taken on the employee's own device whose scores HR may list.
+# Check-ins, wellbeing and the staff survey stay out: they have their own screens.
+OPEN_RESULT_KINDS = ("questionnaire", "conduct", "reasoning")
+
+
+def _open_sections(attempt: HciAssignment) -> list[dict]:
+    """Dimension names and scores from the sealed open-track result. Never answers."""
+    try:
+        result = result_of(attempt)
+    except Exception:  # noqa: BLE001 - an unreadable result simply has no sections
+        return []
+    dimensions = result.get("dimensions") if isinstance(result, dict) else None
+    if not isinstance(dimensions, dict):
+        return []
+    sections = []
+    for name, value in list(dimensions.items())[:30]:
+        value = value if isinstance(value, dict) else {}
+        score = value.get("score")
+        sections.append(
+            {
+                "name": str(name)[:120],
+                "score": float(score) if isinstance(score, int | float) else None,
+                "state": str(value.get("state", ""))[:40],
+            }
+        )
+    return sections
+
+
+def open_result(attempt: HciAssignment, instrument: HciInstrument, name: str) -> dict:
+    return {
+        "attempt_id": str(attempt.id),
+        "track": "open",
+        "employee": {"id": str(attempt.employee_id), "name": name},
+        "exam": {
+            "instrument_id": str(instrument.id),
+            "code": instrument.code,
+            "title": instrument.title,
+            "subject": None,
+            "level": None,
+            "kind": instrument.assessment_kind,
+        },
+        "submitted_at": core.iso(attempt.submitted_at),
+        "released_at": None,
+        "score_total": None,
+        "passed": None,
+        "pass_mark": None,
+        "sections": _open_sections(attempt),
+        "feedback": "",
+        "state": "submitted",
+    }
 
 
 def _attempt_query(company_id: UUID):
@@ -323,21 +376,108 @@ def results(
     page: int,
     page_size: int,
 ):
+    """Exam scores for HR and leaders (leaders: their teams only).
+
+    HR also sees identified open-track papers (questionnaire, conduct,
+    reasoning) in the same list, marked ``track: "open"``.
+    """
     access.require_leader_or_hr()
     company = access.admin.company_id
-    query = _attempt_query(company)
     if not access.is_hr:
-        query = query.where(AssessmentExamRequest.team_id.in_(access.leader_team_ids))
+        query = _attempt_query(company).where(
+            AssessmentExamRequest.team_id.in_(access.leader_team_ids)
+        )
+        if team_id is not None:
+            access.require_team(team_id)
+            query = query.where(AssessmentExamRequest.team_id == team_id)
+        if employee_id is not None:
+            query = query.where(HciAssignment.employee_id == employee_id)
+        if kind is not None:
+            query = query.where(HciInstrument.assessment_kind == kind)
+        query = query.order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
+        rows, meta = paged(db, query, page, page_size)
+        return attempt_results(db, company, [tuple(row) for row in rows]), meta
+    return _hr_results(db, company, employee_id, team_id, kind, page, page_size)
+
+
+def _hr_results(
+    db: Session,
+    company: UUID,
+    employee_id: UUID | None,
+    team_id: UUID | None,
+    kind: str | None,
+    page: int,
+    page_size: int,
+):
+    """One paged list of exam attempts and identified open-track submissions."""
+    instrument_id = func.coalesce(
+        AssessmentExamRequest.instrument_id, HciContentVersion.instrument_id
+    )
+    exam_rows = and_(
+        HciAssignment.track == "exam",
+        AssessmentExamRequest.id.is_not(None),
+        AssessmentExamRequest.company_id == company,
+        HciAssignment.reset_at.is_(None),
+    )
+    open_rows = and_(
+        HciAssignment.track == "open",
+        HciCampaign.id.is_not(None),
+        HciCampaign.company_id == company,
+        HciCampaign.classification != "anonymous",
+        HciContentVersion.company_id == company,
+        HciInstrument.assessment_kind.in_(OPEN_RESULT_KINDS),
+    )
+    query = (
+        select(HciAssignment, AssessmentExamRequest, HciInstrument)
+        .outerjoin(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+        .outerjoin(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+        .outerjoin(HciContentVersion, HciContentVersion.id == HciCampaign.version_id)
+        .join(HciInstrument, HciInstrument.id == instrument_id)
+        .options(undefer(HciAssignment.encrypted_result))
+        .where(
+            HciAssignment.company_id == company,
+            HciInstrument.company_id == company,
+            HciAssignment.status == "submitted",
+            or_(exam_rows, open_rows),
+        )
+    )
     if team_id is not None:
-        access.require_team(team_id)
-        query = query.where(AssessmentExamRequest.team_id == team_id)
+        members = select(TeamMember.employee_id).where(
+            TeamMember.team_id == team_id, TeamMember.status == "active"
+        )
+        query = query.where(
+            or_(
+                AssessmentExamRequest.team_id == team_id,
+                and_(HciAssignment.track == "open", HciAssignment.employee_id.in_(members)),
+            )
+        )
     if employee_id is not None:
         query = query.where(HciAssignment.employee_id == employee_id)
     if kind is not None:
         query = query.where(HciInstrument.assessment_kind == kind)
     query = query.order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
     rows, meta = paged(db, query, page, page_size)
-    return attempt_results(db, company, [tuple(row) for row in rows]), meta
+    exams = [(attempt, request) for attempt, request, _ in rows if request is not None]
+    exam_data = {row["attempt_id"]: row for row in attempt_results(db, company, exams)}
+    names = (
+        dict(
+            db.execute(
+                select(Employee.id, Employee.name).where(
+                    Employee.company_id == company,
+                    Employee.id.in_({attempt.employee_id for attempt, *_ in rows}),
+                )
+            ).all()
+        )
+        if rows
+        else {}
+    )
+    output = []
+    for attempt, request, instrument in rows:
+        if request is not None:
+            output.append(exam_data[str(attempt.id)])
+        else:
+            output.append(open_result(attempt, instrument, names.get(attempt.employee_id, "")))
+    return output, meta
 
 
 GRID_MEMBER_LIMIT = 500
@@ -467,7 +607,11 @@ def results_grid(
 
 
 def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUID) -> dict:
-    """Profile tab (H9). Leaders see exam scores of members of their teams only."""
+    """Profile tab (H9). Leaders see exam scores of members of their teams only.
+
+    ``plan`` is the latest development plan (HR, or a leader of the plan's
+    team); ``open_assessments`` (status only) is HR only.
+    """
     access.require_leader_or_hr()
     company = access.admin.company_id
     employee = db.scalar(
@@ -502,6 +646,7 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
         "progress": core.progress(db, employee),
         "requests": core.request_rows(db, company, requests, admin_view=access.is_hr),
         "open_assessments": None,
+        "plan": _latest_plan(db, access, employee),
     }
     if access.is_hr:
         # Status only; questionnaire answers stay in the existing HCI screens.
@@ -510,15 +655,20 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
                 "id": str(row.id),
                 "title": campaign.title,
                 "instrument_code": campaign.instrument_code,
+                "kind": kind,
                 "status": row.status,
                 "submitted_at": core.iso(row.submitted_at),
             }
-            for row, campaign in db.execute(
-                select(HciAssignment, HciCampaign)
+            for row, campaign, kind in db.execute(
+                select(HciAssignment, HciCampaign, HciInstrument.assessment_kind)
                 .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+                .join(HciContentVersion, HciContentVersion.id == HciCampaign.version_id)
+                .join(HciInstrument, HciInstrument.id == HciContentVersion.instrument_id)
                 .where(
                     HciAssignment.company_id == company,
                     HciCampaign.company_id == company,
+                    HciContentVersion.company_id == company,
+                    HciInstrument.company_id == company,
                     HciAssignment.employee_id == employee.id,
                     HciCampaign.classification != "anonymous",
                 )
@@ -527,6 +677,26 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
             )
         ]
     return data
+
+
+def _latest_plan(db: Session, access: AssessmentAccess, employee: Employee) -> dict | None:
+    """Latest non-superseded plan the caller may read (same scope as the plans list)."""
+    statement = select(AssessmentDevPlan).where(
+        AssessmentDevPlan.company_id == access.admin.company_id,
+        AssessmentDevPlan.employee_id == employee.id,
+        AssessmentDevPlan.trigger != "test",
+        AssessmentDevPlan.status != "superseded",
+    )
+    if not access.is_hr:
+        statement = statement.where(AssessmentDevPlan.team_id.in_(access.leader_team_ids))
+    plan = db.scalar(
+        statement.order_by(
+            AssessmentDevPlan.period.desc(),
+            AssessmentDevPlan.created_at.desc(),
+            AssessmentDevPlan.id,
+        ).limit(1)
+    )
+    return assessment_plans.plan_data(db, plan) if plan is not None else None
 
 
 # ---- marking (H7) -------------------------------------------------------------
