@@ -4,17 +4,13 @@
 //   - Authorization: the station session token, held in this module's memory
 //     only (never localStorage/sessionStorage/cookies), dropped on sign-out.
 import { API_BASE_URL, ApiClientError } from "@/api/client";
-import type { Language, StationAttempt, StationDevice, StationIntro } from "../model/contracts";
+import type { Language, StationDevice } from "../model/contracts";
+import type { StationAttemptView, StationIntroView, StationSignInView } from "../model/stationView";
 
 export const DEVICE_STORAGE_KEY = "khaliduo.examDevice";
 const TIMEOUT_MS = 20_000;
 
 export type StationPairResult = { device_id: string; device_name: string; credential: string };
-export type StationSignInResult = {
-  session_token: string;
-  employee_name: string;
-  expires_at: string;
-};
 export type StationSaveResult = {
   revision: number;
   saved_at: string;
@@ -155,12 +151,16 @@ export const stationDevice = (signal?: AbortSignal) =>
 
 export async function stationSignIn(email: string, password: string) {
   clearStationSession();
-  const result = await call<StationSignInResult>("/exam-station/sign-in", {
+  const result = await call<StationSignInView>("/exam-station/sign-in", {
     method: "POST",
     body: { email, password },
   });
   sessionToken = result.session_token;
-  return { employee_name: result.employee_name, expires_at: result.expires_at };
+  return {
+    employee_name: result.employee_name,
+    expires_at: result.expires_at,
+    attempt_id: result.attempt_id ?? null,
+  };
 }
 
 /** Always forgets the token locally, even when the server can't be reached. */
@@ -179,17 +179,21 @@ export async function stationSignOut() {
 // ---- attempt ------------------------------------------------------------------
 
 export const stationRedeem = (code: string) =>
-  call<StationIntro>("/exam-station/redeem", { method: "POST", body: { code }, session: true });
+  call<StationIntroView>("/exam-station/redeem", { method: "POST", body: { code }, session: true });
+
+/** The intro of an attempt opened earlier with a code but not started yet (resume). */
+export const stationIntro = (signal?: AbortSignal) =>
+  call<StationIntroView>("/exam-station/attempt/intro", { signal, session: true });
 
 export const stationStart = (language: Language, expectedRevision: number) =>
-  call<StationAttempt>("/exam-station/attempt/start", {
+  call<StationAttemptView>("/exam-station/attempt/start", {
     method: "POST",
     body: { language, expected_revision: expectedRevision },
     session: true,
   });
 
 export const stationAttempt = (signal?: AbortSignal) =>
-  call<StationAttempt>("/exam-station/attempt", { signal, session: true });
+  call<StationAttemptView>("/exam-station/attempt", { signal, session: true });
 
 export const stationSave = (body: StationAnswerBody) =>
   call<StationSaveResult>("/exam-station/attempt/answers", { method: "PUT", body, session: true });

@@ -13,11 +13,14 @@ import {
 } from "../../queries/station";
 import {
   IDLE_SIGN_OUT_MS,
+  STATION_STEPS,
   hasSession,
   idleSignOutApplies,
   initialStation,
   stationReducer,
+  stationStep,
 } from "../../model/stationMachine";
+import { VOIDED_MESSAGE } from "../../model/stationErrors";
 import { StationPairing, StationDisabled } from "./StationDevice";
 import { StationSignIn } from "./StationSignIn";
 import { StationCode } from "./StationCode";
@@ -25,6 +28,7 @@ import { StationConfirm } from "./StationConfirm";
 import { StationExam } from "./StationExam";
 import { StationFinished } from "./StationFinished";
 import { StationQueryScope } from "../../queries/stationScope";
+import type { StationExamHeader, StationIntroView } from "../../model/stationView";
 import "./station.css";
 
 export default function StationApp() {
@@ -122,7 +126,18 @@ export default function StationApp() {
     } else dispatch({ type: "DEVICE_DISABLED" });
   }, []);
 
+  const voided = useCallback(() => dispatch({ type: "VOIDED", notice: VOIDED_MESSAGE }), []);
+  const onReady = useCallback(
+    (intro: StationIntroView) => dispatch({ type: "CODE_ACCEPTED", intro, resumed: true }),
+    [],
+  );
+  const onResumed = useCallback(
+    (exam: StationExamHeader) => dispatch({ type: "RESUMED", exam }),
+    [],
+  );
+
   const inExam = phase === "exam" || phase === "review";
+  const step = stationStep(phase);
 
   return (
     <div className={`exam-station${inExam ? " is-exam" : ""}`} data-phase={phase}>
@@ -130,6 +145,22 @@ export default function StationApp() {
         <header className="xs-top">
           <BrandLogo className="xs-logo" alt="" />
           <span className="xs-brand">Khaliduo exams</span>
+          {step !== null && (
+            <ol className="xs-steps" aria-label="Exam steps">
+              {STATION_STEPS.map((label, index) => (
+                <li
+                  key={label}
+                  aria-current={index + 1 === step ? "step" : undefined}
+                  data-done={index + 1 < step || undefined}
+                >
+                  <span className="xs-step-n" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  {label}
+                </li>
+              ))}
+            </ol>
+          )}
           {state.deviceName && phase !== "pairing" && (
             <span className="xs-device">{state.deviceName}</span>
           )}
@@ -167,15 +198,20 @@ export default function StationApp() {
           {phase === "signIn" && (
             <StationSignIn
               notice={state.notice}
-              onSignedIn={(employeeName) => dispatch({ type: "SIGNED_IN", employeeName })}
+              onSignedIn={(employeeName, attemptId) =>
+                dispatch({ type: "SIGNED_IN", employeeName, attemptId })
+              }
               onDevice={deviceLost}
             />
           )}
           {phase === "code" && (
             <StationCode
               employeeName={state.employeeName ?? ""}
+              notice={state.notice}
+              resumeAttempt={state.resumeAttempt}
               onAccepted={(intro) => dispatch({ type: "CODE_ACCEPTED", intro })}
-              onResumed={() => dispatch({ type: "RESUMED" })}
+              onReady={onReady}
+              onResumed={onResumed}
               onSignOut={() => void signOut()}
               onSessionEnded={sessionEnded}
               onDevice={deviceLost}
@@ -184,6 +220,8 @@ export default function StationApp() {
           {phase === "confirm" && state.intro && (
             <StationConfirm
               intro={state.intro}
+              resumed={state.resumed}
+              onVoided={voided}
               onStarted={() => dispatch({ type: "STARTED" })}
               onSignOut={() => void signOut()}
               onSessionEnded={sessionEnded}
@@ -193,8 +231,8 @@ export default function StationApp() {
           )}
           {inExam && (
             <StationExam
-              title={state.intro?.exam.title}
-              level={state.intro?.exam.level}
+              exam={state.exam}
+              resumed={state.resumed}
               reviewing={phase === "review"}
               onReview={() => dispatch({ type: "REVIEW" })}
               onBack={() => dispatch({ type: "BACK_TO_EXAM" })}

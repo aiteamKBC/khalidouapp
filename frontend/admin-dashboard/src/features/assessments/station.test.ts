@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StationIntro } from "./model/contracts";
+import type { StationIntroView } from "./model/stationView";
+import { examLine } from "./model/stationView.ts";
 import {
   anchorFromServer,
   crossedMilestone,
@@ -11,6 +12,7 @@ import {
 } from "./model/stationClock.ts";
 import {
   cellStates,
+  gridColumnCount,
   gridMove,
   isAnswered,
   sheetSummary,
@@ -31,10 +33,15 @@ import {
   idleSignOutApplies,
   initialStation,
   stationReducer,
+  stationStep,
   type StationEvent,
   type StationState,
 } from "./model/stationMachine.ts";
-import { CODE_INVALID_MESSAGE, stationErrorOutcome } from "./model/stationErrors.ts";
+import {
+  CODE_INVALID_MESSAGE,
+  VOIDED_MESSAGE,
+  stationErrorOutcome,
+} from "./model/stationErrors.ts";
 
 // ---- timer -----------------------------------------------------------------
 
@@ -174,7 +181,8 @@ test("a stopped autosave never sends again", () => {
 
 // ---- station flow --------------------------------------------------------------
 
-const intro: StationIntro = {
+const intro: StationIntroView = {
+  start_by: "2026-12-12T10:15:00Z",
   attempt_id: "a1",
   employee_name: "Sara",
   exam: { title: "Python", code: "PY2", subject: "Python", level: 2 },
@@ -292,4 +300,89 @@ test("station error codes map to the spec's messages and actions", () => {
   assert.equal(stationErrorOutcome("EXAM_ATTEMPT_EXPIRED", 409).action, "timeUp");
   assert.match(stationErrorOutcome("UNAUTHORIZED", 401, "signIn").message, /email or password/);
   assert.match(stationErrorOutcome(null, 0).message, /reach Khaliduo/);
+});
+
+// ---- agent G: resume, voided attempts, steps, real grid columns ------------------
+
+test("arrow keys follow the columns really rendered, also on a phone", () => {
+  assert.equal(gridColumnCount("36px 36px 36px 36px 36px"), 5);
+  assert.equal(gridColumnCount("36px 36px 36px"), 3);
+  assert.equal(gridColumnCount("repeat(5, 36px)"), 5);
+  assert.equal(gridColumnCount("[start] 36px [mid] 36px"), 2);
+  assert.equal(gridColumnCount("minmax(0px, 1fr) 36px"), 2);
+  assert.equal(gridColumnCount("none", 5), 5);
+  assert.equal(gridColumnCount(null, 4), 4);
+  // 12 questions on a 3-column phone grid: down from 2 goes to 5, not 7.
+  assert.equal(gridMove(1, "ArrowDown", 12, gridColumnCount("36px 36px 36px")), 4);
+});
+
+test("sign-in with an open attempt resumes it; a ready one goes back to the details", () => {
+  const signedIn = run([
+    { type: "DEVICE_OK", deviceName: "D" },
+    { type: "SIGNED_IN", employeeName: "A", attemptId: "a1" },
+  ]);
+  assert.equal(signedIn.resumeAttempt, true);
+  const ready = stationReducer(signedIn, { type: "CODE_ACCEPTED", intro, resumed: true });
+  assert.equal(ready.phase, "confirm");
+  assert.equal(ready.resumed, true);
+  assert.deepEqual(ready.exam, intro.exam);
+  assert.equal(ready.resumeAttempt, false);
+  const running = stationReducer(signedIn, { type: "RESUMED", exam: intro.exam });
+  assert.equal(running.phase, "exam");
+  assert.equal(running.exam?.title, "Python");
+  assert.equal(running.resumed, true);
+  // A fresh code is not a resume.
+  const fresh = run([
+    { type: "DEVICE_OK", deviceName: "D" },
+    { type: "SIGNED_IN", employeeName: "A", attemptId: null },
+    { type: "CODE_ACCEPTED", intro },
+  ]);
+  assert.equal(fresh.resumeAttempt, false);
+  assert.equal(fresh.resumed, false);
+  assert.equal(examLine(fresh.exam), "Python, level 2");
+});
+
+test("a voided attempt goes back to the code screen and says why", () => {
+  const confirm = run([
+    { type: "DEVICE_OK", deviceName: "D" },
+    { type: "SIGNED_IN", employeeName: "A" },
+    { type: "CODE_ACCEPTED", intro },
+  ]);
+  const voided = stationReducer(confirm, { type: "VOIDED", notice: VOIDED_MESSAGE });
+  assert.equal(voided.phase, "code");
+  assert.equal(voided.intro, null);
+  assert.equal(voided.exam, null);
+  assert.equal(voided.employeeName, "A");
+  assert.equal(voided.sessionKey, confirm.sessionKey);
+  assert.match(voided.notice ?? "", /15 minutes/);
+  // Nothing to void before sign-in.
+  const signIn = run([{ type: "DEVICE_OK", deviceName: "D" }]);
+  assert.equal(stationReducer(signIn, { type: "VOIDED", notice: "x" }).phase, "signIn");
+});
+
+test("every screen before the exam names its step", () => {
+  assert.deepEqual(
+    (["signIn", "code", "confirm", "exam", "review", "finished", "pairing"] as const).map(
+      stationStep,
+    ),
+    [1, 2, 3, 4, 4, null, null],
+  );
+});
+
+test("the merged backend's error codes have a plain message and the right action", () => {
+  assert.deepEqual(stationErrorOutcome("EXAM_ATTEMPT_VOIDED", 409), {
+    message: VOIDED_MESSAGE,
+    action: "voided",
+  });
+  assert.equal(stationErrorOutcome("EXAM_ATTEMPT_ACTIVE", 409, "code").action, "resume");
+  assert.equal(stationErrorOutcome("EXAM_ATTEMPT_EXISTS", 409, "code").action, "stay");
+  assert.equal(stationErrorOutcome("ASSESSMENT_EXAM_UNAVAILABLE", 409, "code").action, "stay");
+  assert.equal(stationErrorOutcome("HCI_REVISION_CONFLICT", 409, "start").action, "refresh");
+  assert.match(
+    stationErrorOutcome("ASSESSMENT_AUTHOR_CANNOT_TAKE", 409, "code").message,
+    /wrote this exam/,
+  );
+  assert.equal(stationErrorOutcome("EXAM_CODE_LOCKED", 429, "code").action, "signIn");
+  // A 429 without a code is a rate limit, never a lock.
+  assert.equal(stationErrorOutcome(null, 429, "code").action, "stay");
 });

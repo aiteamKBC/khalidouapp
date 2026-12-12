@@ -4,7 +4,7 @@
 // Every sign-in starts a new `sessionKey`; screens and caches are keyed by it,
 // so nothing from an earlier employee can be rendered for the next one.
 
-import type { StationIntro } from "./contracts";
+import type { StationExamHeader, StationIntroView } from "./stationView";
 
 export type StationPhase =
   | "checking"
@@ -24,7 +24,13 @@ export type StationState = {
   sessionKey: number;
   deviceName: string | null;
   employeeName: string | null;
-  intro: StationIntro | null;
+  intro: StationIntroView | null;
+  /** The exam being taken, named on every screen (also after a resume). */
+  exam: StationExamHeader | null;
+  /** Sign-in reported an open attempt for this employee to resume. */
+  resumeAttempt: boolean;
+  /** This screen was reached by resuming, not by entering a code just now. */
+  resumed: boolean;
   finish: FinishReason | null;
   /** One calm sentence shown on the sign-in or pairing screen. */
   notice: string | null;
@@ -35,9 +41,10 @@ export type StationEvent =
   | { type: "DEVICE_UNKNOWN"; notice?: string }
   | { type: "DEVICE_DISABLED" }
   | { type: "PAIRED"; deviceName: string }
-  | { type: "SIGNED_IN"; employeeName: string }
-  | { type: "RESUMED" }
-  | { type: "CODE_ACCEPTED"; intro: StationIntro }
+  | { type: "SIGNED_IN"; employeeName: string; attemptId?: string | null }
+  | { type: "RESUMED"; exam?: StationExamHeader | null }
+  | { type: "CODE_ACCEPTED"; intro: StationIntroView; resumed?: boolean }
+  | { type: "VOIDED"; notice: string }
   | { type: "STARTED" }
   | { type: "REVIEW" }
   | { type: "BACK_TO_EXAM" }
@@ -54,6 +61,9 @@ export const initialStation = (): StationState => ({
   deviceName: null,
   employeeName: null,
   intro: null,
+  exam: null,
+  resumeAttempt: false,
+  resumed: false,
   finish: null,
   notice: null,
 });
@@ -65,6 +75,9 @@ const signedOut = (state: StationState, notice: string | null): StationState => 
   deviceName: state.deviceName,
   employeeName: null,
   intro: null,
+  exam: null,
+  resumeAttempt: false,
+  resumed: false,
   finish: null,
   notice,
 });
@@ -76,6 +89,26 @@ const SESSION_PHASES: StationPhase[] = ["code", "confirm", "exam", "review", "fi
 export const idleSignOutApplies = (phase: StationPhase) => IDLE_PHASES.includes(phase);
 export const hasSession = (phase: StationPhase) => SESSION_PHASES.includes(phase);
 export const IDLE_SIGN_OUT_MS = 2 * 60_000;
+
+/** The four steps the employee walks through, for "where am I" on every screen. */
+export const STATION_STEPS = ["Sign in", "Exam code", "Check details", "Exam"] as const;
+
+/** 1-based step of a phase, or null where no step applies (pairing, finished). */
+export function stationStep(phase: StationPhase): number | null {
+  switch (phase) {
+    case "signIn":
+      return 1;
+    case "code":
+      return 2;
+    case "confirm":
+      return 3;
+    case "exam":
+    case "review":
+      return 4;
+    default:
+      return null;
+  }
+}
 export const FINISHED_SIGN_OUT_SECONDS = 15;
 
 export function stationReducer(state: StationState, event: StationEvent): StationState {
@@ -104,12 +137,42 @@ export function stationReducer(state: StationState, event: StationEvent): Statio
         phase: "code",
         sessionKey: state.sessionKey + 1,
         employeeName: event.employeeName,
+        resumeAttempt: Boolean(event.attemptId),
       };
     case "RESUMED":
-      return state.phase === "code" ? { ...state, phase: "exam", notice: null } : state;
+      return state.phase === "code"
+        ? {
+            ...state,
+            phase: "exam",
+            exam: event.exam ?? state.exam,
+            resumeAttempt: false,
+            resumed: true,
+            notice: null,
+          }
+        : state;
     case "CODE_ACCEPTED":
       return state.phase === "code"
-        ? { ...state, phase: "confirm", intro: event.intro, notice: null }
+        ? {
+            ...state,
+            phase: "confirm",
+            intro: event.intro,
+            exam: event.intro.exam,
+            resumeAttempt: false,
+            resumed: Boolean(event.resumed),
+            notice: null,
+          }
+        : state;
+    case "VOIDED":
+      return ["code", "confirm", "exam", "review"].includes(state.phase)
+        ? {
+            ...state,
+            phase: "code",
+            intro: null,
+            exam: null,
+            resumeAttempt: false,
+            resumed: false,
+            notice: event.notice,
+          }
         : state;
     case "STARTED":
       return state.phase === "confirm" ? { ...state, phase: "exam" } : state;

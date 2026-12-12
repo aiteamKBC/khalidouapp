@@ -87,6 +87,45 @@ export function gridMove(index: number, key: string, count: number, columns: num
   }
 }
 
+/**
+ * How many columns a CSS grid really renders, from its computed
+ * `grid-template-columns` ("36px 36px 36px", or "repeat(5, 36px)" from a
+ * declared value). The question grid wraps differently on a phone, so arrow
+ * keys must follow what is on screen, not a fixed number.
+ */
+export function gridColumnCount(template: string | null | undefined, fallback = 1) {
+  const value = (template ?? "").trim();
+  if (!value || value === "none") return Math.max(1, fallback);
+  let count = 0;
+  let rest = value.replace(
+    /repeat\(\s*(\d+)\s*,([^()]*(\([^()]*\))*[^()]*)\)/g,
+    (_, times, inner) => {
+      count += Number(times) * tracks(inner);
+      return " ";
+    },
+  );
+  // Line names such as [main-start] are not tracks.
+  rest = rest.replace(/\[[^\]]*\]/g, " ");
+  count += tracks(rest);
+  return count > 0 ? count : Math.max(1, fallback);
+}
+
+function tracks(text: string) {
+  let depth = 0;
+  let current = "";
+  let total = 0;
+  for (const char of text) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (/\s/.test(char) && depth === 0) {
+      if (current.trim()) total += 1;
+      current = "";
+    } else current += char;
+  }
+  if (current.trim()) total += 1;
+  return total;
+}
+
 /** Normalises a typed numeric answer; returns the raw text so nothing is lost. */
 export function numericDraft(text: string) {
   return text.replace(/[^\d\u0660-\u0669.,\-/\s]/g, "").slice(0, 40);

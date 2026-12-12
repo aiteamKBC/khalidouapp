@@ -8,7 +8,8 @@ export function StationSignIn({
   onDevice,
 }: {
   notice: string | null;
-  onSignedIn: (employeeName: string) => void;
+  /** `attemptId` names an exam this employee already has open (resume). */
+  onSignedIn: (employeeName: string, attemptId: string | null) => void;
   onDevice: (action: "pairing" | "disabled") => void;
 }) {
   const signIn = useStationSignIn();
@@ -25,7 +26,7 @@ export function StationSignIn({
       {
         onSuccess: (result) => {
           setPassword("");
-          onSignedIn(result.employee_name);
+          onSignedIn(result.employee_name, result.attempt_id);
         },
         onError: (failure) => {
           setPassword("");
