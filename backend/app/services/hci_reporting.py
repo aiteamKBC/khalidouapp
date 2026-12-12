@@ -80,7 +80,10 @@ def read_result(db: Session, context: HciContext, assignment_id: UUID):
         raise ApiError("HCI_RESULT_NOT_FOUND", "Result was not found in your scope.", 404)
     row, campaign = pair
     if (
-        now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        (
+            campaign.retention_days is not None
+            and now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        )
         or row.status != "submitted"
         or not row.encrypted_result
     ):
@@ -120,7 +123,10 @@ def human_responses(db: Session, context: HciContext, assignment_id: UUID):
         raise ApiError("HCI_RESULT_NOT_FOUND", "Result was not found in your scope.", 404)
     row, campaign = pair
     if (
-        now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        (
+            campaign.retention_days is not None
+            and now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        )
         or row.status != "submitted"
         or not row.encrypted_answers
     ):
@@ -163,7 +169,10 @@ def mark_dimension(db: Session, context: HciContext, assignment_id: UUID, payloa
     row, campaign = pair
     revision_matches(row.revision, payload.expected_revision)
     if (
-        now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        (
+            campaign.retention_days is not None
+            and now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        )
         or row.status != "submitted"
         or not row.encrypted_result
     ):
