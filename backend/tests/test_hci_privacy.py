@@ -37,7 +37,7 @@ def test_anonymous_source_adaptation_is_explicit_and_capture_consent_is_recorded
     before = data(me("GET", "/" + a["id"]))
     assert (
         "linked to your employee profile" in before["privacy_notice"]
-        and "screenshots may continue" in before["privacy_notice"]
+        and "screenshots continue while you answer" in before["privacy_notice"]
     )
     assert "items" not in before
     start = {"expected_revision": 1, "consent": True}
