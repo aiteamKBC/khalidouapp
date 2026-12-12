@@ -168,3 +168,16 @@ export const scopeLabel = (access: AssessmentAccess | undefined) =>
   access?.is_hr
     ? "Company-wide"
     : `Your ${access?.leader_team_ids.length === 1 ? "team" : "teams"}`;
+
+/** The employee profile's Assessments tab: HR always; a leader only for his own team members. */
+export function profileTabVisible(
+  access: AssessmentAccess | undefined,
+  employeeTeamIds: readonly string[],
+): boolean {
+  if (!access?.enabled) return false;
+  if (has(access, "assessments.results.all")) return true;
+  return (
+    has(access, "assessments.results.team") &&
+    employeeTeamIds.some((teamId) => access.leader_team_ids.includes(teamId))
+  );
+}

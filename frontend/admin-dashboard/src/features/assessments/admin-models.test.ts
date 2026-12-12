@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AssessmentAccess, ExamRequest, ResultsGrid, SurveyInsights } from "./model/contracts";
 import type { EditorItem } from "./model/admin-types";
-import { decisionFor, requestStages, visibleSections, has } from "./model/admin-access.ts";
+import {
+  decisionFor,
+  has,
+  profileTabVisible,
+  requestStages,
+  visibleSections,
+} from "./model/admin-access.ts";
 import { inStage, reasonProblem, stageOf, errorText } from "./model/admin-requests.ts";
 import {
   EXAM_CODE_TTL_MS,
@@ -419,4 +425,12 @@ test("plan error codes become plain guidance", () => {
     ],
   };
   assert.equal(plannedHours(body), 4.5);
+});
+
+test("profile tab: HR always, leader only for his own team's members", () => {
+  assert.equal(profileTabVisible(HR, []), true);
+  assert.equal(profileTabVisible(LEADER, ["team-a", "team-x"]), true);
+  assert.equal(profileTabVisible(LEADER, ["team-b"]), false);
+  assert.equal(profileTabVisible({ ...HR, enabled: false }, []), false);
+  assert.equal(profileTabVisible(undefined, ["team-a"]), false);
 });
