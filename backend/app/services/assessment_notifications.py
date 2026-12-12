@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from sqlalchemy import event, select
+from sqlalchemy import and_, event, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -215,3 +215,97 @@ def _after_commit(db: Session, message: tuple) -> None:
 
     event.listen(db, "after_commit", deliver)
     event.listen(db, "after_rollback", discard)
+
+
+# ---- Desktop feed (device-authenticated) -------------------------------------------
+
+DESKTOP_LIMIT = 20
+DESKTOP_FIRST_WINDOW = timedelta(hours=24)
+DESKTOP_MAX_WINDOW = timedelta(days=7)
+DESKTOP_TYPES = tuple(sorted(f"{TYPE_PREFIX}{kind}" for kind in KINDS))
+
+
+def _utc_iso(value: datetime) -> str:
+    if value.tzinfo is None:  # SQLite returns naive UTC
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
+
+
+def _desktop_cursor(created_at: datetime, row_id: UUID) -> str:
+    return f"{_utc_iso(created_at)}|{row_id}"
+
+
+def parse_desktop_cursor(cursor: str | None) -> tuple[datetime, UUID] | None:
+    """``None`` for no cursor; raises ``ValueError`` for a malformed one."""
+    if not cursor:
+        return None
+    stamp, _, raw_id = cursor.partition("|")
+    when = datetime.fromisoformat(stamp)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.astimezone(UTC), UUID(raw_id)
+
+
+def desktop_feed(
+    db: Session,
+    company_id: UUID,
+    employee_id: UUID | None,
+    cursor: tuple[datetime, UUID] | None,
+    current: datetime | None = None,
+) -> dict:
+    """This employee's assessment notices after ``cursor``, oldest first, at most 20.
+
+    Without a cursor only the last 24 hours are returned; with one, never more
+    than 7 days back. Only the employee's own rows in his own company and only
+    assessment types. ``cursor`` in the result is what the desktop sends next.
+    """
+    current = current or datetime.now(UTC)
+    floor = current - (DESKTOP_FIRST_WINDOW if cursor is None else DESKTOP_MAX_WINDOW)
+    if employee_id is None:
+        return {"items": [], "cursor": None, "has_more": False, "server_time": current.isoformat()}
+    query = select(
+        TaskNotification.id,
+        TaskNotification.notification_type,
+        TaskNotification.title,
+        TaskNotification.message,
+        TaskNotification.created_at,
+    ).where(
+        TaskNotification.company_id == company_id,
+        TaskNotification.employee_id == employee_id,
+        TaskNotification.notification_type.in_(DESKTOP_TYPES),
+        TaskNotification.created_at >= floor,
+    )
+    if cursor is not None:
+        when, last_id = cursor
+        query = query.where(
+            or_(
+                TaskNotification.created_at > when,
+                and_(TaskNotification.created_at == when, TaskNotification.id > last_id),
+            )
+        )
+    rows = db.execute(
+        query.order_by(TaskNotification.created_at, TaskNotification.id).limit(DESKTOP_LIMIT + 1)
+    ).all()
+    has_more = len(rows) > DESKTOP_LIMIT
+    rows = rows[:DESKTOP_LIMIT]
+    items = [
+        {
+            "id": str(row.id),
+            "notification_type": row.notification_type,
+            "title": row.title,
+            "message": row.message,
+            "created_at": _utc_iso(row.created_at),
+        }
+        for row in rows
+    ]
+    next_cursor = (
+        _desktop_cursor(rows[-1].created_at, rows[-1].id)
+        if rows
+        else (_desktop_cursor(*cursor) if cursor is not None else None)
+    )
+    return {
+        "items": items,
+        "cursor": next_cursor,
+        "has_more": has_more,
+        "server_time": current.isoformat(),
+    }
