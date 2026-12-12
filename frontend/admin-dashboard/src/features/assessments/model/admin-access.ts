@@ -32,6 +32,8 @@ export type AdminSection = {
   label: string;
   /** Visible when the admin holds at least one of these (empty = any HR or leader). */
   anyOf: AssessmentCapability[];
+  /** Also visible to every team leader (the server scopes what he sees). */
+  leaders?: boolean;
 };
 
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
@@ -71,6 +73,8 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     path: "/assessments/marking",
     label: "Marking",
     anyOf: ["assessments.marking"],
+    // A leader named as a test's marker marks it; the queue lists only those.
+    leaders: true,
   },
   {
     key: "results",
@@ -111,11 +115,16 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
 
 export function sectionVisible(access: AssessmentAccess | undefined, section: AdminSection) {
   if (!access?.enabled || !(access.is_hr || access.is_leader)) return false;
+  if (section.leaders && access.is_leader) return true;
   return section.anyOf.length === 0 || hasAny(access, ...section.anyOf);
 }
 
 export const visibleSections = (access: AssessmentAccess | undefined) =>
   ADMIN_SECTIONS.filter((section) => sectionVisible(access, section));
+
+/** Leaders see the marking queue too: it holds only tests naming them as marker. */
+export const canSeeMarking = (access: AssessmentAccess | undefined) =>
+  has(access, "assessments.marking") || Boolean(access?.enabled && access.is_leader);
 
 export const sectionFor = (key: AdminSectionKey) =>
   ADMIN_SECTIONS.find((section) => section.key === key)!;
@@ -134,13 +143,9 @@ export function requestStages(access: AssessmentAccess | undefined): StageOption
       { stage: "closed", label: "Closed" },
     ];
   }
+  // The server gives a team leader the "leader" stage only (other stages are HR's).
   if (has(access, "assessments.requests.leader_decide")) {
-    return [
-      { stage: "leader", label: "Waiting for you" },
-      { stage: "hr", label: "With HR" },
-      { stage: "approved", label: "Approved" },
-      { stage: "closed", label: "Closed" },
-    ];
+    return [{ stage: "leader", label: "Waiting for you" }];
   }
   return [];
 }

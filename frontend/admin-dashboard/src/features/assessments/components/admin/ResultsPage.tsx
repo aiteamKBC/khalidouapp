@@ -1,6 +1,17 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/admin/dialog";
 import {
   Table,
   TableBody,
@@ -17,13 +28,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/admin/select";
-import type { AttemptResult, ResultsGrid } from "../../model/contracts";
+import type { AttemptResult, OpenTrackResult, ResultsGrid } from "../../model/contracts";
 import { has } from "../../model/admin-access";
 import { KIND_TEXT } from "../../model/admin-labels";
 import { CELL_TEXT, formatScore, shapeGrid } from "../../model/admin-results";
 import { useAssessmentAccess } from "../../queries/access";
-import { useEmployeeOptions, useTeamOptions } from "../../queries/admin-common";
-import { useResults, useResultsGrid } from "../../queries/admin-exams";
+import { errorMessage, useEmployeeOptions, useTeamOptions } from "../../queries/admin-common";
+import { useDeleteAttempt, useResults, useResultsGrid } from "../../queries/admin-exams";
 import { useSubjects } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Empty, Pager, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
@@ -38,7 +49,7 @@ export function ResultsPage() {
       title="Results"
       description={
         isHr
-          ? "Released results for every employee. Correct answers are never shown here."
+          ? "Exam results and submitted questionnaires and conduct papers for every employee. Correct answers are never shown here."
           : "Exam scores for your teams only. Questionnaire answers are private to HR."
       }
     >
@@ -224,7 +235,8 @@ function GridTable({ data, linkProfiles }: { data: ResultsGrid; linkProfiles: bo
 function ResultsList({ isHr }: { isHr: boolean }) {
   const [teamId, setTeamId] = useState(ALL);
   const [employeeId, setEmployeeId] = useState(ALL);
-  const [kind, setKind] = useState(isHr ? ALL : "exam");
+  // Leaders always get exam results of their own teams only (server-scoped).
+  const [kind, setKind] = useState(ALL);
   const [page, setPage] = useState(1);
   const employees = useEmployeeOptions();
   const results = useResults({
@@ -281,7 +293,7 @@ function ResultsList({ isHr }: { isHr: boolean }) {
             <SelectContent>
               <SelectItem value={ALL}>All kinds</SelectItem>
               {Object.entries(KIND_TEXT)
-                .filter(([value]) => value !== "staff_survey")
+                .filter(([value]) => RESULT_KINDS.includes(value))
                 .map(([value, label]) => (
                   <SelectItem key={value} value={value}>
                     {label}
@@ -300,7 +312,12 @@ function ResultsList({ isHr }: { isHr: boolean }) {
               </div>
             ) : (
               <>
-                <ResultsTable rows={result.data} showEmployee linkProfiles={isHr} />
+                <ResultsTable
+                  rows={result.data}
+                  showEmployee
+                  linkProfiles={isHr}
+                  canDelete={isHr}
+                />
                 <div className="px-4 pb-3">
                   <Pager meta={result.meta} onPage={setPage} />
                 </div>
@@ -313,40 +330,91 @@ function ResultsList({ isHr }: { isHr: boolean }) {
   );
 }
 
+/** Kinds that can have a result row: exams, and HR-only questionnaires and conduct papers. */
+const RESULT_KINDS: string[] = ["exam", "reasoning", "conduct", "questionnaire"];
+
+type ResultRowData = AttemptResult | OpenTrackResult;
+
 export function ResultsTable({
   rows,
   showEmployee,
   linkProfiles,
+  canDelete = false,
 }: {
-  rows: AttemptResult[];
+  rows: ResultRowData[];
   showEmployee: boolean;
   linkProfiles: boolean;
+  /** HR only: erase an attempt's answers and result. Leaders never get this. */
+  canDelete?: boolean;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<ResultRowData | null>(null);
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          {showEmployee ? <TableHead>Employee</TableHead> : null}
-          <TableHead>Assessment</TableHead>
-          <TableHead>Submitted</TableHead>
-          <TableHead className="text-right">Score</TableHead>
-          <TableHead>Outcome</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <ResultRow
-            key={row.attempt_id}
-            row={row}
-            showEmployee={showEmployee}
-            linkProfiles={linkProfiles}
-            open={open === row.attempt_id}
-            toggle={() => setOpen(open === row.attempt_id ? null : row.attempt_id)}
-          />
-        ))}
-      </TableBody>
-    </Table>
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {showEmployee ? <TableHead>Employee</TableHead> : null}
+            <TableHead>Assessment</TableHead>
+            <TableHead>Submitted</TableHead>
+            <TableHead className="text-right">Score</TableHead>
+            <TableHead>Outcome</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <ResultRow
+              key={row.attempt_id}
+              row={row}
+              showEmployee={showEmployee}
+              linkProfiles={linkProfiles}
+              open={open === row.attempt_id}
+              toggle={() => setOpen(open === row.attempt_id ? null : row.attempt_id)}
+              onDelete={canDelete ? () => setDeleting(row) : undefined}
+            />
+          ))}
+        </TableBody>
+      </Table>
+      {deleting ? <DeleteAttemptDialog row={deleting} close={() => setDeleting(null)} /> : null}
+    </>
+  );
+}
+
+function DeleteAttemptDialog({ row, close }: { row: ResultRowData; close: () => void }) {
+  const remove = useDeleteAttempt();
+  const submit = () =>
+    remove.mutate(row.attempt_id, {
+      onSuccess: () => {
+        toast.success("Answers and result deleted.");
+        close();
+      },
+    });
+  return (
+    <Dialog open onOpenChange={(value) => (!value ? close() : undefined)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Delete {row.employee.name}'s answers and result?</DialogTitle>
+          <DialogDescription>
+            {row.exam.title} ({row.exam.code}), submitted {formatDay(row.submitted_at)}. This erases
+            the answers and the result for good. It cannot be undone. The deletion is recorded in
+            the audit log without its content.
+          </DialogDescription>
+        </DialogHeader>
+        {remove.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {errorMessage(remove.error, "Couldn't delete the attempt.")}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Keep it
+          </Button>
+          <Button variant="destructive" loading={remove.isPending} onClick={submit}>
+            Delete for good
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -356,12 +424,14 @@ function ResultRow({
   linkProfiles,
   open,
   toggle,
+  onDelete,
 }: {
-  row: AttemptResult;
+  row: ResultRowData;
   showEmployee: boolean;
   linkProfiles: boolean;
   open: boolean;
   toggle: () => void;
+  onDelete?: () => void;
 }) {
   const hasDetail = row.sections.length > 0 || Boolean(row.feedback);
   return (
@@ -395,7 +465,9 @@ function ResultRow({
         </TableCell>
         <TableCell>
           <div className="flex items-center gap-2">
-            {row.state === "awaiting_marking" ? (
+            {row.state === "submitted" ? (
+              <Badge status="complete" label="Submitted" />
+            ) : row.state === "awaiting_marking" ? (
               <Badge status="needs_review" label="Awaiting marking" />
             ) : row.passed === null ? (
               <Badge status="complete" label="Released" />
@@ -413,6 +485,17 @@ function ResultRow({
               >
                 {open ? "Hide sections" : "Sections"}
               </button>
+            ) : null}
+            {onDelete ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-auto"
+                onClick={onDelete}
+                aria-label={`Delete ${row.employee.name}'s answers and result for ${row.exam.code}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
             ) : null}
           </div>
         </TableCell>

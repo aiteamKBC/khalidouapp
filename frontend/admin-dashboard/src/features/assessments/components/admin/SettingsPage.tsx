@@ -239,11 +239,14 @@ function MappingForm({ teamId, rows }: { teamId: string; rows: TeamPaper[] }) {
             key={entry.role}
             {...entry}
             entries={entries.filter((row) => row.role === entry.role)}
-            add={(instrument_id, label) =>
-              entries.some((row) => row.instrument_id === instrument_id && row.role === entry.role)
-                ? undefined
-                : change([...entries, { instrument_id, role: entry.role, label }])
-            }
+            // The server keeps one role per paper and team (422 ASSESSMENT_DUPLICATE_PAPER).
+            add={(instrument_id, label) => {
+              if (entries.some((row) => row.instrument_id === instrument_id)) {
+                toast.error("This paper is already mapped to this team under another role.");
+                return;
+              }
+              change([...entries, { instrument_id, role: entry.role, label }]);
+            }}
             remove={(instrument_id) =>
               change(
                 entries.filter(

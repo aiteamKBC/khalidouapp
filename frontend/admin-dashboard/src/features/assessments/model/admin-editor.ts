@@ -47,10 +47,14 @@ export function blankItem(kind: ItemKind, existing: readonly EditorItem[]): Edit
   };
 }
 
-/** Changing the kind keeps the shared fields and resets kind-specific ones. */
+/**
+ * Changing the kind keeps the shared fields and resets kind-specific ones.
+ * Fields the editor doesn't show (dimension, topic, …) are kept as they were.
+ */
 export function withKind(item: EditorItem, kind: ItemKind): EditorItem {
   const fresh = blankItem(kind, []);
   return {
+    ...item,
     ...fresh,
     original_id: item.original_id,
     prompt: item.prompt,

@@ -31,7 +31,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import type { SurveyWindowSummary } from "../../model/contracts";
-import type { AssessmentSchedule, SurveySettingsState } from "../../model/admin-types";
+import type {
+  AssessmentSchedule,
+  ScheduleCampaign,
+  SurveySettingsView,
+} from "../../model/admin-types";
 import { KIND_TEXT } from "../../model/admin-labels";
 import { percent } from "../../model/admin-results";
 import {
@@ -42,9 +46,9 @@ import {
   noticeProblems,
   participationText,
 } from "../../model/admin-survey";
-import { errorMessage } from "../../queries/admin-common";
+import { errorCode, errorMessage, newRequestKey } from "../../queries/admin-common";
 import { usePublishedTests } from "../../queries/admin-bank";
-import { useSchedule, useScheduleActions } from "../../queries/admin-survey";
+import { useSchedule, useScheduleActions, useSurveySettings } from "../../queries/admin-survey";
 import { AssessmentsPage, Badge, Empty, Field, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 
@@ -67,8 +71,19 @@ function Counts({ done, total, noun }: { done: number; total: number; noun: stri
   );
 }
 
+function campaignLabel(campaign: ScheduleCampaign) {
+  const repeat =
+    campaign.repeat_months === 1
+      ? ", repeats monthly"
+      : campaign.repeat_months
+        ? `, repeats every ${campaign.repeat_months} months`
+        : "";
+  return `${campaign.instrument_code}${repeat}`;
+}
+
 export function SchedulePage() {
   const schedule = useSchedule();
+  const settings = useSurveySettings();
   return (
     <AssessmentsPage
       title="Open assessment schedule"
@@ -77,12 +92,14 @@ export function SchedulePage() {
       <QueryState query={schedule} subject="the schedule">
         {(data) => (
           <div className="grid gap-5">
-            <SurveyWindows windows={data.windows} />
+            <SurveyWindows windows={data.survey.windows} />
             <div className="grid gap-5 xl:grid-cols-2">
               <Checkins data={data} />
               <Rollouts data={data} />
             </div>
-            <SurveySettings key={JSON.stringify(data.survey)} settings={data.survey} />
+            <QueryState query={settings} subject="the survey settings">
+              {(view) => <SurveySettings key={JSON.stringify(view)} settings={view} />}
+            </QueryState>
           </div>
         )}
       </QueryState>
@@ -168,8 +185,12 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
                 loading={actions.remind.isPending}
                 onClick={() =>
                   actions.remind.mutate(reminding.id, {
-                    onSuccess: () => {
-                      toast.success("Reminder sent.");
+                    onSuccess: (result) => {
+                      toast.success(
+                        result.reminders_sent === 0
+                          ? "Everyone has already been reminded or has taken part."
+                          : `Reminder sent to ${result.reminders_sent} ${result.reminders_sent === 1 ? "person" : "people"}.`,
+                      );
                       setReminding(null);
                     },
                     onError: (error) =>
@@ -192,7 +213,9 @@ function Checkins({ data }: { data: AssessmentSchedule }) {
     <Card className="p-0">
       <div className="border-b border-border px-5 py-3">
         <h2 className="text-sm font-semibold">Monthly check-ins</h2>
-        <p className="text-xs text-muted-foreground">Open on the 20th.</p>
+        <p className="text-xs text-muted-foreground">
+          Open on the 20th for 7 days. Screenshots pause while one is open.
+        </p>
       </div>
       {data.checkins.length === 0 ? (
         <p className="p-5 text-sm text-muted-foreground">No check-ins scheduled yet.</p>
@@ -200,7 +223,7 @@ function Checkins({ data }: { data: AssessmentSchedule }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Period</TableHead>
+              <TableHead>Check-in</TableHead>
               <TableHead>Dates</TableHead>
               <TableHead>Submitted</TableHead>
             </TableRow>
@@ -208,7 +231,10 @@ function Checkins({ data }: { data: AssessmentSchedule }) {
           <TableBody>
             {data.checkins.map((checkin) => (
               <TableRow key={checkin.campaign_id}>
-                <TableCell className="font-medium">{checkin.period}</TableCell>
+                <TableCell>
+                  <div className="font-medium">{checkin.title}</div>
+                  <div className="text-xs text-muted-foreground">{campaignLabel(checkin)}</div>
+                </TableCell>
                 <TableCell className="whitespace-nowrap text-sm">
                   {formatDay(checkin.opens_at)} to {formatDay(checkin.closes_at)}
                 </TableCell>
@@ -234,7 +260,7 @@ function Rollouts({ data }: { data: AssessmentSchedule }) {
     <Card className="p-0">
       <div className="flex items-center justify-between border-b border-border px-5 py-3">
         <div>
-          <h2 className="text-sm font-semibold">Questionnaires and conduct papers</h2>
+          <h2 className="text-sm font-semibold">Questionnaires, conduct and reasoning papers</h2>
           <p className="text-xs text-muted-foreground">Taken on the employee's own device.</p>
         </div>
         <Button size="sm" onClick={() => setOpen(true)}>
@@ -257,11 +283,9 @@ function Rollouts({ data }: { data: AssessmentSchedule }) {
               <TableRow key={rollout.campaign_id}>
                 <TableCell>
                   <div className="font-medium">{rollout.title}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {rollout.instrument.code}, {KIND_TEXT[rollout.instrument.kind].toLowerCase()}
-                  </div>
+                  <div className="text-xs text-muted-foreground">{campaignLabel(rollout)}</div>
                 </TableCell>
-                <TableCell className="text-sm">{formatDay(rollout.closes_on)}</TableCell>
+                <TableCell className="text-sm">{formatDay(rollout.closes_at)}</TableCell>
                 <TableCell>
                   <Counts
                     done={rollout.submitted_count}
@@ -279,24 +303,52 @@ function Rollouts({ data }: { data: AssessmentSchedule }) {
   );
 }
 
+const ROLLOUT_KINDS = ["questionnaire", "conduct", "reasoning", "checkin", "wellbeing"] as const;
+type RolloutKind = (typeof ROLLOUT_KINDS)[number];
+
+const ROLLOUT_ERRORS: Record<string, string> = {
+  HCI_WELLBEING_GOVERNANCE_REQUIRED:
+    "A wellbeing check-in needs the care protocol and the support contact before it can open.",
+  HCI_PUBLISHED_SOURCE_REQUIRED: "Publish this paper before rolling it out.",
+  ASSESSMENT_NOT_OPEN_TRACK:
+    "Only papers taken on the employee's own device can be rolled out. Exams are requested.",
+  HCI_WINDOW_CLOSED: "Choose a closing date in the future.",
+  HCI_AUDIENCE_LIMIT: "A rollout reaches at most 1000 employees.",
+};
+
 function RolloutDialog({ close }: { close: () => void }) {
-  const [kind, setKind] = useState<"questionnaire" | "conduct">("questionnaire");
+  const [kind, setKind] = useState<RolloutKind>("questionnaire");
   const papers = usePublishedTests(kind);
   const actions = useScheduleActions();
+  // One key per dialog: a retry after a lost answer never rolls the paper out twice.
+  const [requestKey] = useState(newRequestKey);
   const [instrumentId, setInstrumentId] = useState("");
   const [title, setTitle] = useState("");
   const [closesOn, setClosesOn] = useState(() => isoDateOffset(14, Date.now()));
+  const [care, setCare] = useState({ protocol: "", contact: "" });
   const paper = papers.data?.data.find((row) => row.instrument_id === instrumentId);
+  const checkin = kind === "checkin" || kind === "wellbeing";
+  const wellbeing = kind === "wellbeing" || paper?.code === "MWB";
+  const careMissing = wellbeing && (!care.protocol.trim() || !care.contact.trim());
   const submit = () =>
     actions.rollout.mutate(
       {
         instrument_id: instrumentId,
         title: title.trim() || paper?.title || "",
         closes_on: closesOn,
+        request_key: requestKey,
+        ...(wellbeing
+          ? {
+              care_protocol_reference: care.protocol.trim(),
+              care_support_contact: care.contact.trim(),
+            }
+          : {}),
       },
       {
-        onSuccess: () => {
-          toast.success("Rolled out. Employees see it in My assessments.");
+        onSuccess: (result) => {
+          toast.success(
+            `Rolled out to ${result.created} ${result.created === 1 ? "employee" : "employees"}. They see it in My assessments.`,
+          );
           close();
         },
       },
@@ -308,8 +360,10 @@ function RolloutDialog({ close }: { close: () => void }) {
           <DialogTitle>Roll out a paper</DialogTitle>
           <DialogDescription>
             {kind === "conduct"
-              ? "Each employee gets the conduct paper mapped to their team in Access & mapping."
-              : "Every current employee gets this questionnaire."}
+              ? "Members of the teams this conduct paper is mapped to (Access & mapping) get it."
+              : checkin
+                ? "Every current employee gets it in the next check-in window (the 20th, for 7 days)."
+                : "Every current employee gets this paper."}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -317,7 +371,7 @@ function RolloutDialog({ close }: { close: () => void }) {
             <Select
               value={kind}
               onValueChange={(value) => {
-                setKind(value as typeof kind);
+                setKind(value as RolloutKind);
                 setInstrumentId("");
               }}
             >
@@ -325,8 +379,11 @@ function RolloutDialog({ close }: { close: () => void }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="questionnaire">Questionnaire</SelectItem>
-                <SelectItem value="conduct">Conduct paper</SelectItem>
+                {ROLLOUT_KINDS.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {KIND_TEXT[value]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>
@@ -366,18 +423,49 @@ function RolloutDialog({ close }: { close: () => void }) {
               onChange={(event) => setTitle(event.target.value)}
             />
           </Field>
-          <Field label="Closes on" htmlFor="rollout-closes">
-            <Input
-              id="rollout-closes"
-              type="date"
-              value={closesOn}
-              onChange={(event) => setClosesOn(event.target.value)}
-            />
-          </Field>
+          {!checkin ? (
+            <Field label="Closes on" htmlFor="rollout-closes">
+              <Input
+                id="rollout-closes"
+                type="date"
+                value={closesOn}
+                onChange={(event) => setClosesOn(event.target.value)}
+              />
+            </Field>
+          ) : null}
+          {wellbeing ? (
+            <>
+              <Field
+                label="Care protocol"
+                htmlFor="rollout-care-protocol"
+                hint="The approved protocol followed when an answer shows someone needs support."
+              >
+                <Input
+                  id="rollout-care-protocol"
+                  value={care.protocol}
+                  maxLength={240}
+                  onChange={(event) => setCare({ ...care, protocol: event.target.value })}
+                />
+              </Field>
+              <Field
+                label="Support contact"
+                htmlFor="rollout-care-contact"
+                hint="Who employees can reach for support. Shown with the check-in."
+              >
+                <Input
+                  id="rollout-care-contact"
+                  value={care.contact}
+                  maxLength={240}
+                  onChange={(event) => setCare({ ...care, contact: event.target.value })}
+                />
+              </Field>
+            </>
+          ) : null}
         </div>
         {actions.rollout.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {errorMessage(actions.rollout.error, "Couldn't roll out the paper.")}
+            {ROLLOUT_ERRORS[errorCode(actions.rollout.error) ?? ""] ??
+              errorMessage(actions.rollout.error, "Couldn't roll out the paper.")}
           </p>
         ) : null}
         <DialogFooter>
@@ -385,7 +473,7 @@ function RolloutDialog({ close }: { close: () => void }) {
             Cancel
           </Button>
           <Button
-            disabled={!instrumentId || !closesOn}
+            disabled={!instrumentId || (!checkin && !closesOn) || careMissing}
             loading={actions.rollout.isPending}
             onClick={submit}
           >
@@ -397,17 +485,21 @@ function RolloutDialog({ close }: { close: () => void }) {
   );
 }
 
-function SurveySettings({ settings }: { settings: SurveySettingsState }) {
+function SurveySettings({ settings }: { settings: SurveySettingsView }) {
   const actions = useScheduleActions();
   const surveys = usePublishedTests("staff_survey");
   const [enabled, setEnabled] = useState(settings.enabled);
-  const [notice, setNotice] = useState(settings.notice_text);
-  const [instrumentIds, setInstrumentIds] = useState(settings.instrument_ids);
-  const problems = noticeProblems(notice);
+  const [notice, setNotice] = useState(settings.effective_notice);
+  const [instrumentIds, setInstrumentIds] = useState(() =>
+    settings.instruments.map((instrument) => instrument.instrument_id),
+  );
+  // The company's default notice is always accepted (the server stores it as "use default").
+  const usingDefault = notice.trim() === settings.default_notice.trim();
+  const problems = usingDefault ? [] : noticeProblems(notice);
   const options = new Map(
     settings.instruments.map((instrument) => [
-      instrument.id,
-      `${instrument.title} (${instrument.code})`,
+      instrument.instrument_id,
+      `${instrument.title} (${instrument.instrument_code})`,
     ]),
   );
   surveys.data?.data.forEach((row) => options.set(row.instrument_id, `${row.title} (${row.code})`));
@@ -416,7 +508,12 @@ function SurveySettings({ settings }: { settings: SurveySettingsState }) {
       { enabled, notice_text: notice.trim(), instrument_ids: instrumentIds },
       {
         onSuccess: () => toast.success("Survey settings saved."),
-        onError: (error) => toast.error(errorMessage(error, "Couldn't save the survey settings.")),
+        onError: (error) =>
+          toast.error(
+            errorCode(error) === "SURVEY_INSTRUMENT_NOT_READY"
+              ? "Every survey questionnaire needs a published version with reviewed scoring before the survey can be switched on."
+              : errorMessage(error, "Couldn't save the survey settings."),
+          ),
       },
     );
   return (
@@ -426,6 +523,11 @@ function SurveySettings({ settings }: { settings: SurveySettingsState }) {
           <h2 className="text-sm font-semibold">Staff survey settings</h2>
           <p className="text-xs text-muted-foreground">
             Changes apply from the next window; an open window keeps its questions.
+            {settings.current_window
+              ? ` Open now until ${formatDay(settings.current_window.closes_at)}.`
+              : settings.next_window
+                ? ` Next window opens ${formatDay(settings.next_window.opens_at)}.`
+                : ""}
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -479,9 +581,20 @@ function SurveySettings({ settings }: { settings: SurveySettingsState }) {
                 <li key={problem}>{problem}</li>
               ))}
             </ul>
-            <Button size="sm" variant="ghost" onClick={() => setNotice(SUGGESTED_NOTICE)}>
-              Use suggested wording
-            </Button>
+            <div className="flex gap-1">
+              {!usingDefault ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setNotice(settings.default_notice)}
+                >
+                  Use the standard notice
+                </Button>
+              ) : null}
+              <Button size="sm" variant="ghost" onClick={() => setNotice(SUGGESTED_NOTICE)}>
+                Use shorter wording
+              </Button>
+            </div>
           </div>
         </Field>
       </div>

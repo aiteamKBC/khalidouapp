@@ -5,13 +5,22 @@ import { toast } from "sonner";
 import { Card } from "@/components/admin/card";
 import { Button } from "@/components/admin/button";
 import { Input } from "@/components/ui/input";
-import type { ImportResult } from "../../model/contracts";
-import { errorMessage } from "../../queries/admin-common";
-import { useBank, useCopyTest, useImport, useTemplateDownload } from "../../queries/admin-bank";
-import { AssessmentsPage } from "./AdminParts";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/admin/select";
+import type { AssessmentKind, BankRow, ImportResult, Track } from "../../model/contracts";
+import { KIND_TEXT, TRACK_TEXT } from "../../model/admin-labels";
+import { errorCode, errorMessage } from "../../queries/admin-common";
+import { useBank, useImport, useTemplateDownload } from "../../queries/admin-bank";
+import { AssessmentsPage, Field } from "./AdminParts";
+import { CODE_PATTERN, CopyTestDialog } from "./CopyTestDialog";
 import { downloadBlob, useDebounced } from "./admin-ui";
 
-type Outcome = { source: string; result: ImportResult };
+type Outcome = { source: string; result: ImportResult; copied?: boolean };
 
 export function ImportPage() {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -42,6 +51,10 @@ function ImportOutcome({ outcome, clear }: { outcome: Outcome; clear: () => void
               : `Draft created from ${outcome.source} with ${result.problems.length} ${result.problems.length === 1 ? "problem" : "problems"}`}
           </h2>
           <p className="text-sm text-muted-foreground">
+            {result.code}: {result.item_count} {result.item_count === 1 ? "question" : "questions"}
+            {outcome.copied
+              ? ". "
+              : `, ${result.key_count} ${result.key_count === 1 ? "answer key" : "answer keys"}. `}
             {result.problems.length === 0
               ? "Check the preview and the answer keys, then publish."
               : "Fix these in the editor before publishing."}
@@ -83,22 +96,27 @@ function FilePicker({
   accept,
   label,
   busy,
+  disabled = false,
   onPick,
 }: {
   accept: string;
   label: string;
   busy: boolean;
+  disabled?: boolean;
   onPick: (file: File) => void;
 }) {
   return (
-    <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-[10px] bg-primary px-4 py-2 text-sm font-bold text-primary-foreground focus-within:ring-2 focus-within:ring-ring/40">
+    <label
+      aria-disabled={disabled || busy}
+      className={`inline-flex w-fit items-center gap-2 rounded-[10px] bg-primary px-4 py-2 text-sm font-bold text-primary-foreground focus-within:ring-2 focus-within:ring-ring/40 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+    >
       <Upload className="h-4 w-4" />
       {busy ? "Importing…" : label}
       <input
         type="file"
         accept={accept}
         className="sr-only"
-        disabled={busy}
+        disabled={busy || disabled}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
@@ -109,15 +127,105 @@ function FilePicker({
   );
 }
 
+type Details = { code: string; title: string; track: Track; kind: AssessmentKind };
+const blankDetails = (): Details => ({ code: "", title: "", track: "exam", kind: "exam" });
+
+const importError = (error: unknown, fallback: string) =>
+  errorCode(error) === "ASSESSMENT_CODE_EXISTS"
+    ? "A test with this code already exists. Choose another code."
+    : errorMessage(error, fallback);
+
+/** Code, title, track and kind of the draft the import creates. */
+function DetailsFields({
+  id,
+  value,
+  onChange,
+  optional,
+}: {
+  id: string;
+  value: Details;
+  onChange: (next: Details) => void;
+  optional: boolean;
+}) {
+  const codeError =
+    value.code && !CODE_PATTERN.test(value.code)
+      ? "Capital letters, digits, - and _ only, starting with a letter."
+      : null;
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      <Field
+        label={optional ? "Code (optional)" : "Code"}
+        htmlFor={`${id}-code`}
+        error={codeError}
+        hint={optional ? "Read from the file name when empty." : "For example PYS-02"}
+      >
+        <Input
+          id={`${id}-code`}
+          value={value.code}
+          maxLength={40}
+          onChange={(event) => onChange({ ...value, code: event.target.value.toUpperCase() })}
+        />
+      </Field>
+      <Field label={optional ? "Title (optional)" : "Title"} htmlFor={`${id}-title`}>
+        <Input
+          id={`${id}-title`}
+          value={value.title}
+          maxLength={240}
+          onChange={(event) => onChange({ ...value, title: event.target.value })}
+        />
+      </Field>
+      <Field label="Where it is taken">
+        <Select
+          value={value.track}
+          onValueChange={(track) => onChange({ ...value, track: track as Track })}
+        >
+          <SelectTrigger aria-label="Track">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(TRACK_TEXT).map(([key, label]) => (
+              <SelectItem key={key} value={key}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field label="Kind">
+        <Select
+          value={value.kind}
+          onValueChange={(kind) => onChange({ ...value, kind: kind as AssessmentKind })}
+        >
+          <SelectTrigger aria-label="Kind">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(KIND_TEXT).map(([key, label]) => (
+              <SelectItem key={key} value={key}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </div>
+  );
+}
+
 function SpreadsheetCard({ done }: { done: (outcome: Outcome) => void }) {
   const upload = useImport();
   const template = useTemplateDownload();
+  const [details, setDetails] = useState(blankDetails);
+  const ready = CODE_PATTERN.test(details.code) && details.title.trim().length > 0;
   const pick = (file: File) =>
     upload.mutate(
-      { kind: "spreadsheet", file },
+      { source: "spreadsheet", input: { file, ...details, title: details.title.trim() } },
       {
-        onSuccess: (result) => done({ source: file.name, result }),
-        onError: (error) => toast.error(errorMessage(error, "Couldn't import the spreadsheet.")),
+        onSuccess: (result) => {
+          setDetails(blankDetails());
+          done({ source: file.name, result });
+        },
+        onError: (error) => toast.error(importError(error, "Couldn't import the spreadsheet.")),
       },
     );
   const get = (format: "xlsx" | "csv") =>
@@ -151,10 +259,12 @@ function SpreadsheetCard({ done }: { done: (outcome: Outcome) => void }) {
           <Download className="h-4 w-4" /> Template (.csv)
         </Button>
       </div>
+      <DetailsFields id="sheet" value={details} onChange={setDetails} optional={false} />
       <FilePicker
         accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-        label="Upload spreadsheet"
+        label={ready ? "Upload spreadsheet" : "Give a code and title first"}
         busy={upload.isPending}
+        disabled={!ready}
         onPick={pick}
       />
     </Card>
@@ -163,12 +273,29 @@ function SpreadsheetCard({ done }: { done: (outcome: Outcome) => void }) {
 
 function WordCard({ done }: { done: (outcome: Outcome) => void }) {
   const upload = useImport();
+  const [details, setDetails] = useState(blankDetails);
+  const [keysFile, setKeysFile] = useState<File | null>(null);
+  const ready = !details.code || CODE_PATTERN.test(details.code);
   const pick = (file: File) =>
     upload.mutate(
-      { kind: "word", file },
       {
-        onSuccess: (result) => done({ source: file.name, result }),
-        onError: (error) => toast.error(errorMessage(error, "Couldn't import the Word file.")),
+        source: "word",
+        input: {
+          file,
+          keys_file: keysFile,
+          code: details.code || undefined,
+          title: details.title.trim() || undefined,
+          track: details.track,
+          kind: details.kind,
+        },
+      },
+      {
+        onSuccess: (result) => {
+          setDetails(blankDetails());
+          setKeysFile(null);
+          done({ source: file.name, result });
+        },
+        onError: (error) => toast.error(importError(error, "Couldn't import the Word file.")),
       },
     );
   return (
@@ -179,10 +306,26 @@ function WordCard({ done }: { done: (outcome: Outcome) => void }) {
         A .docx paper in the KBC layout: numbered questions, options A to D. Whatever can't be read
         is listed as a problem instead of guessed. Check the answer keys in the editor afterwards.
       </p>
+      <DetailsFields id="word" value={details} onChange={setDetails} optional />
+      <label className="grid gap-1.5 text-sm">
+        <span className="text-xs font-medium text-muted-foreground">
+          Answer key file (optional .docx)
+        </span>
+        <input
+          type="file"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          className="text-sm"
+          onChange={(event) => setKeysFile(event.target.files?.[0] ?? null)}
+        />
+        {keysFile ? (
+          <span className="text-xs text-muted-foreground">Keys from {keysFile.name}</span>
+        ) : null}
+      </label>
       <FilePicker
         accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         label="Upload Word file"
         busy={upload.isPending}
+        disabled={!ready}
         onPick={pick}
       />
     </Card>
@@ -191,12 +334,12 @@ function WordCard({ done }: { done: (outcome: Outcome) => void }) {
 
 function CopyCard({ done }: { done: (outcome: Outcome) => void }) {
   const [text, setText] = useState("");
+  const [copying, setCopying] = useState<BankRow | null>(null);
   const search = useDebounced(text, 300);
   const bank = useBank(
     { search, subject_id: "", level: "", track: "", kind: "", state: "", mine: false, page: 1 },
     search.trim().length >= 2,
   );
-  const copy = useCopyTest();
   return (
     <Card className="grid content-start gap-3 p-5">
       <Copy className="h-5 w-5 text-[var(--admin-plum-2)]" aria-hidden="true" />
@@ -233,32 +376,34 @@ function CopyCard({ done }: { done: (outcome: Outcome) => void }) {
                 <span className="truncate">
                   {row.title} <span className="text-muted-foreground">({row.code})</span>
                 </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={copy.isPending && copy.variables === row.instrument_id}
-                  onClick={() =>
-                    copy.mutate(row.instrument_id, {
-                      onSuccess: (detail) =>
-                        done({
-                          source: row.code,
-                          result: {
-                            instrument_id: detail.instrument_id,
-                            version_id: detail.current?.version_id ?? "",
-                            problems: [],
-                          },
-                        }),
-                      onError: (error) =>
-                        toast.error(errorMessage(error, "Couldn't copy the test.")),
-                    })
-                  }
-                >
+                <Button size="sm" variant="outline" onClick={() => setCopying(row)}>
                   Copy
                 </Button>
               </li>
             ))}
           </ul>
         )
+      ) : null}
+      {copying ? (
+        <CopyTestDialog
+          source={copying}
+          close={() => setCopying(null)}
+          copied={(detail) => {
+            setCopying(null);
+            done({
+              source: copying.code,
+              copied: true,
+              result: {
+                instrument_id: detail.instrument_id,
+                version_id: detail.current_version?.id ?? "",
+                code: detail.code,
+                item_count: detail.current_version?.item_count ?? 0,
+                key_count: 0,
+                problems: detail.current_version?.problems ?? [],
+              },
+            });
+          }}
+        />
       ) : null}
     </Card>
   );

@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/admin/select";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { AssessmentKind, Language, Track } from "../../model/contracts";
 import type { TestDetail, TestMetadataInput } from "../../model/admin-types";
@@ -34,18 +35,26 @@ import {
   TRACK_TEXT,
 } from "../../model/admin-labels";
 import { useAssessmentAccess } from "../../queries/access";
-import { errorMessage, useTeamOptions } from "../../queries/admin-common";
-import { useSubjects, useTest, useTestActions } from "../../queries/admin-bank";
+import { errorCode, errorMessage, useTeamOptions } from "../../queries/admin-common";
+import { useMarkers, useSubjects, useTest, useTestActions } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Field, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { AnswerKeysPanel } from "./AnswerKeysPanel";
 import { ProblemList, TestItemsEditor, type DraftState } from "./TestItemsEditor";
 import { PreviewPanel } from "./TestPreview";
+import { TestImageScope } from "./test-image-scope";
+
+const conflictText = (error: unknown, fallback: string) =>
+  errorCode(error) === "HCI_REVISION_CONFLICT"
+    ? "Someone else saved this test meanwhile. Reload the page to see their changes."
+    : errorMessage(error, fallback);
 
 const NONE = "none";
 
 export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
   const test = useTest(instrumentId);
+  // Kept here: saving keys re-reads the test and remounts the editor.
+  const [tab, setTab] = useState("questions");
   return (
     <AssessmentsPage
       title={test.data?.title ?? "Test editor"}
@@ -65,8 +74,10 @@ export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
       <QueryState query={test} subject="this test">
         {(detail) => (
           <Editor
-            key={`${detail.instrument_id}:${detail.current?.version_id ?? "none"}:${detail.current?.revision ?? 0}`}
+            key={`${detail.instrument_id}:${detail.current_version?.id ?? "none"}:${detail.current_version?.revision ?? 0}`}
             detail={detail}
+            tab={tab}
+            setTab={setTab}
           />
         )}
       </QueryState>
@@ -74,13 +85,21 @@ export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
   );
 }
 
-function Editor({ detail }: { detail: TestDetail }) {
+function Editor({
+  detail,
+  tab,
+  setTab,
+}: {
+  detail: TestDetail;
+  tab: string;
+  setTab: (tab: string) => void;
+}) {
   const access = useAssessmentAccess().data;
   const actions = useTestActions(detail.instrument_id);
   const initial = useMemo<DraftState>(
     () => ({
-      items: (detail.current?.items ?? []).map(normalizeItem),
-      passages: (detail.current?.passages ?? []).map((passage) => ({
+      items: (detail.current_version?.items ?? []).map(normalizeItem),
+      passages: (detail.current_version?.passages ?? []).map((passage) => ({
         ...passage,
         text_ar: passage.text_ar ?? "",
       })),
@@ -88,27 +107,35 @@ function Editor({ detail }: { detail: TestDetail }) {
     [detail],
   );
   const [draft, setDraftState] = useState<DraftState>(initial);
+  const [instructions, setInstructions] = useState(detail.current_version?.instructions ?? "");
   const [dirty, setDirty] = useState(false);
   const [confirm, setConfirm] = useState<"publish" | "retire" | null>(null);
-  const [serverProblems, setServerProblems] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const setDraft = (next: DraftState) => {
     setDraftState(next);
     setDirty(true);
   };
   const problems = draftProblems(draft.items, draft.passages, detail.languages);
   const readOnly = !detail.can_edit;
-  const current = detail.current;
-  const editingPublished = current?.status === "published";
-  const nextVersion = Math.max(0, ...detail.versions.map((version) => version.number)) + 1;
-  const showKeys =
-    has(access, "assessments.keys.view_all") || (detail.can_edit && current?.status === "draft");
+  const current = detail.current_version;
+  const editingPublished = current !== null && current.status !== "draft";
+  // versions come newest first; the draft save expects the latest version's revision.
+  const latest = detail.versions.reduce<(typeof detail.versions)[number] | null>(
+    (found, version) => (!found || version.sequence > found.sequence ? version : found),
+    null,
+  );
+  const nextVersion = (latest?.sequence ?? 0) + 1;
+  const published = detail.versions.find((version) => version.status === "published");
+  const showKeys = detail.can_view_keys || has(access, "assessments.keys.view_all");
+  const serverProblems = current?.status === "draft" ? current.problems : [];
 
   const save = () =>
     actions.draft.mutate(
       {
+        expected_revision: latest?.revision ?? 0,
+        instructions,
         items: draft.items,
         passages: draft.passages,
-        expected_revision: current?.revision ?? detail.revision,
       },
       {
         onSuccess: () => {
@@ -117,42 +144,46 @@ function Editor({ detail }: { detail: TestDetail }) {
             editingPublished ? `Saved as draft version ${nextVersion}.` : "Draft saved.",
           );
         },
-        onError: (error) => toast.error(errorMessage(error, "Couldn't save the draft.")),
+        onError: (error) => toast.error(conflictText(error, "Couldn't save the draft.")),
       },
     );
   const publish = () =>
-    actions.publish.mutate(current?.revision ?? detail.revision, {
+    actions.publish.mutate(current?.revision ?? 0, {
       onSuccess: () => {
         setConfirm(null);
-        setServerProblems(null);
+        setPublishError(null);
         toast.success("Published. New requests and assignments use this version.");
       },
       onError: (error) => {
-        setServerProblems(errorMessage(error, "Couldn't publish."));
+        // 422 ASSESSMENT_PUBLISH_PROBLEMS: the re-read draft lists them below.
+        setPublishError(
+          errorCode(error) === "ASSESSMENT_PUBLISH_PROBLEMS"
+            ? "Fix the problems listed below, then publish again."
+            : conflictText(error, "Couldn't publish."),
+        );
         setConfirm(null);
       },
     });
   const retire = () =>
-    actions.retire.mutate(detail.revision, {
+    actions.retire.mutate(published?.revision ?? 0, {
       onSuccess: () => {
         setConfirm(null);
         toast.success(
           "Retired. It can't be requested or assigned any more; finished results stay.",
         );
       },
-      onError: (error) => toast.error(errorMessage(error, "Couldn't retire the test.")),
+      onError: (error) => toast.error(conflictText(error, "Couldn't retire the test.")),
     });
 
   return (
-    <>
+    <TestImageScope.Provider value={detail.instrument_id}>
       <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <Badge status={TEST_STATE_TONE[detail.state]} label={TEST_STATE_TEXT[detail.state]} />
           {current ? (
             <span className="text-muted-foreground">
-              Showing version{" "}
-              {detail.versions.find((version) => version.id === current.version_id)?.number ?? "?"}{" "}
-              ({TEST_STATE_TEXT[current.status].toLowerCase()})
+              Showing version {current.sequence} ({TEST_STATE_TEXT[current.status].toLowerCase()}
+              {current.status === "draft" && !current.keys_ready ? ", answer keys incomplete" : ""})
             </span>
           ) : null}
           {readOnly ? (
@@ -185,7 +216,7 @@ function Editor({ detail }: { detail: TestDetail }) {
                 <Send className="h-4 w-4" /> Publish
               </Button>
             ) : null}
-            {detail.state === "published" ? (
+            {published ? (
               <Button variant="outline" onClick={() => setConfirm("retire")}>
                 <Archive className="h-4 w-4" /> Retire
               </Button>
@@ -193,17 +224,29 @@ function Editor({ detail }: { detail: TestDetail }) {
           </div>
         ) : null}
       </Card>
-      {serverProblems ? (
+      {publishError || (serverProblems.length > 0 && !dirty) ? (
         <div
-          role="alert"
+          role={publishError ? "alert" : "status"}
           className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"
         >
-          <p className="font-medium">The server didn't publish this version.</p>
-          <p className="mt-1">{serverProblems}</p>
+          <p className="font-medium">
+            {publishError ? "The server didn't publish this version." : "Before you can publish"}
+          </p>
+          {publishError ? <p className="mt-1">{publishError}</p> : null}
+          {serverProblems.length > 0 ? (
+            <ul className="mt-2 grid list-disc gap-1 ps-5">
+              {serverProblems.map((problem, index) => (
+                <li key={index}>
+                  {problem.item_id ? <b>{problem.item_id}: </b> : null}
+                  {problem.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
 
-      <Tabs defaultValue="questions">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-3">
           <TabsTrigger value="details">Details</TabsTrigger>
           <TabsTrigger value="questions">
@@ -217,6 +260,24 @@ function Editor({ detail }: { detail: TestDetail }) {
           <MetadataForm detail={detail} readOnly={readOnly} />
         </TabsContent>
         <TabsContent value="questions">
+          <Card className="mb-3 p-4">
+            <label className="grid gap-1.5 text-sm" htmlFor="test-instructions">
+              <span className="text-xs font-medium text-muted-foreground">
+                Instructions shown before the first question
+              </span>
+              <Textarea
+                id="test-instructions"
+                rows={2}
+                maxLength={20000}
+                disabled={readOnly}
+                value={instructions}
+                onChange={(event) => {
+                  setInstructions(event.target.value);
+                  setDirty(true);
+                }}
+              />
+            </label>
+          </Card>
           <TestItemsEditor
             draft={draft}
             setDraft={setDraft}
@@ -230,13 +291,17 @@ function Editor({ detail }: { detail: TestDetail }) {
           </div>
         </TabsContent>
         <TabsContent value="preview">
-          <PreviewPanel instrumentId={detail.instrument_id} dirty={dirty} />
+          <PreviewPanel
+            instrumentId={detail.instrument_id}
+            arabic={detail.languages.includes("ar")}
+            dirty={dirty}
+          />
         </TabsContent>
         {showKeys && current ? (
           <TabsContent value="keys">
             <AnswerKeysPanel
               instrumentId={detail.instrument_id}
-              versionId={current.version_id}
+              versionId={current.id}
               items={draft.items}
               canEdit={detail.can_edit}
               dirty={dirty}
@@ -247,10 +312,13 @@ function Editor({ detail }: { detail: TestDetail }) {
           <Card className="p-5">
             <ol className="grid gap-2 text-sm">
               {[...detail.versions]
-                .sort((a, b) => b.number - a.number)
+                .sort((a, b) => b.sequence - a.sequence)
                 .map((version) => (
                   <li key={version.id} className="flex flex-wrap items-center gap-3">
-                    <b>Version {version.number}</b>
+                    <b>Version {version.sequence}</b>
+                    {version.label ? (
+                      <span className="text-muted-foreground">{version.label}</span>
+                    ) : null}
                     <Badge
                       status={TEST_STATE_TONE[version.status]}
                       label={TEST_STATE_TEXT[version.status]}
@@ -258,13 +326,23 @@ function Editor({ detail }: { detail: TestDetail }) {
                     <span className="text-muted-foreground">
                       created {formatDay(version.created_at)}
                       {version.published_at ? `, published ${formatDay(version.published_at)}` : ""}
+                      , {version.item_count} {version.item_count === 1 ? "question" : "questions"}
+                      {version.keys_ready ? "" : ", keys incomplete"}
                     </span>
                   </li>
                 ))}
             </ol>
-            {detail.copied_from ? (
+            {detail.copied_from_instrument_id ? (
               <p className="mt-3 text-xs text-muted-foreground">
-                Copied from {detail.copied_from.code}.
+                Copied from{" "}
+                <Link
+                  to="/assessments/bank/$instrumentId"
+                  params={{ instrumentId: detail.copied_from_instrument_id }}
+                  className="underline"
+                >
+                  the original test
+                </Link>
+                .
               </p>
             ) : null}
           </Card>
@@ -301,7 +379,7 @@ function Editor({ detail }: { detail: TestDetail }) {
           </DialogContent>
         </Dialog>
       ) : null}
-    </>
+    </TestImageScope.Provider>
   );
 }
 
@@ -321,7 +399,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
     pass_mark: String(detail.pass_mark ?? 8),
     languages: detail.languages,
     marker_mode: detail.marker_mode,
-    marker: detail.marker_admin_user_id ?? "",
+    marker: detail.marker?.id ?? "",
     target_team_ids: detail.target_team_ids ?? [],
   }));
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
@@ -334,15 +412,14 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
       : form.track === "exam" && timeLimit === null
         ? "Exams on an exam device need a time limit."
         : null;
+  const markerOptions = useMarkers(form.marker_mode === "human" && !readOnly);
   const markers = useMemo(() => {
-    const seen = new Map<string, string>();
-    (teams.data ?? []).forEach((team) =>
-      team.owners.forEach((owner) => owner.name && seen.set(owner.id, owner.name)),
-    );
-    return [...seen]
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [teams.data]);
+    const rows = [...(markerOptions.data ?? [])];
+    // Keep the saved marker selectable even if he is no longer in the list.
+    if (detail.marker && !rows.some((row) => row.id === detail.marker!.id))
+      rows.push({ ...detail.marker, role: "team_owner" });
+    return rows;
+  }, [markerOptions.data, detail.marker]);
 
   const save = () => {
     const body: TestMetadataInput = {
@@ -361,7 +438,12 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
     };
     actions.metadata.mutate(body, {
       onSuccess: () => toast.success("Details saved."),
-      onError: (error) => toast.error(errorMessage(error, "Couldn't save the details.")),
+      onError: (error) =>
+        toast.error(
+          errorCode(error) === "ASSESSMENT_MARKER_NOT_FOUND"
+            ? "Choose an active admin as marker."
+            : conflictText(error, "Couldn't save the details."),
+        ),
     });
   };
 
@@ -526,6 +608,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
                 {markers.map((marker) => (
                   <SelectItem key={marker.id} value={marker.id}>
                     {marker.name}
+                    {marker.role === "team_owner" ? " (team leader)" : " (HR)"}
                   </SelectItem>
                 ))}
               </SelectContent>

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/admin-plans";
 import type { PlanUpdateInput } from "../model/admin-types";
 import { adminKey } from "./admin-common";
@@ -29,22 +29,24 @@ export function useCriteriaActions(teamId: string) {
     }),
     reset: useMutation({ mutationFn: () => api.resetCriteria(teamId), onSuccess: store }),
     test: useMutation({
-      mutationFn: (input: { employeeId: string; body: string }) =>
+      mutationFn: (input: { employeeId: string; body?: string }) =>
         api.testCriteria(teamId, input.employeeId, input.body),
     }),
   };
 }
 
-export function usePlans(teamId: string, period: string, enabled = true) {
+/** One page of a team's plans for a month ("YYYY-MM"; empty = every month). */
+export function usePlans(teamId: string, period: string, page: number, enabled = true) {
   return useQuery({
-    queryKey: [...keys.plans, teamId, period || "current"],
+    queryKey: [...keys.plans, teamId, period || "any", page],
     queryFn: ({ signal }) =>
-      api.listPlans({ team_id: teamId, period: period || undefined }, signal),
+      api.listPlans({ team_id: teamId, period: period || undefined, page }, signal),
     enabled: enabled && Boolean(teamId),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
     // A plan being generated settles within a minute; poll only while one is.
     refetchInterval: (query) =>
-      query.state.data?.some((plan) => plan.status === "generating") ? 10_000 : false,
+      query.state.data?.data.some((plan) => plan.status === "generating") ? 10_000 : false,
   });
 }
 

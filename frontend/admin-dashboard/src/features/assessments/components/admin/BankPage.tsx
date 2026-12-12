@@ -41,13 +41,8 @@ import {
 } from "../../model/admin-labels";
 import { useAssessmentAccess } from "../../queries/access";
 import { errorMessage } from "../../queries/admin-common";
-import {
-  useBank,
-  useCopyTest,
-  useCreateTest,
-  useSubjectActions,
-  useSubjects,
-} from "../../queries/admin-bank";
+import { useBank, useCreateTest, useSubjectActions, useSubjects } from "../../queries/admin-bank";
+import { CODE_PATTERN, CopyTestDialog } from "./CopyTestDialog";
 import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState, RtlText } from "./AdminParts";
 import { formatDay, useDebounced } from "./admin-ui";
 
@@ -99,24 +94,12 @@ export function BankPage() {
   const [creating, setCreating] = useState(false);
   const bank = useBank({ ...filters, search });
   const subjects = useSubjects();
-  const copy = useCopyTest();
+  const [copying, setCopying] = useState<BankRow | null>(null);
   const navigate = useNavigate();
   const canCreate = has(access, "assessments.bank.create");
   const canCopy = has(access, "assessments.bank.copy");
   const set = (patch: Partial<BankFilters>) =>
     setFilters((current) => ({ ...current, page: 1, ...patch }));
-
-  const copyTest = (row: BankRow) =>
-    copy.mutate(row.instrument_id, {
-      onSuccess: (detail) => {
-        toast.success(`Copied as a new draft: ${detail.code}.`);
-        void navigate({
-          to: "/assessments/bank/$instrumentId",
-          params: { instrumentId: detail.instrument_id },
-        });
-      },
-      onError: (error) => toast.error(errorMessage(error, "Couldn't copy the test.")),
-    });
 
   return (
     <AssessmentsPage
@@ -242,6 +225,11 @@ export function BankPage() {
                             <TableCell className="text-sm">{TRACK_TEXT[row.track]}</TableCell>
                             <TableCell>
                               <Badge status={STATE_TONE[row.state]} label={STATE_TEXT[row.state]} />
+                              {row.has_draft ? (
+                                <div className="mt-0.5 text-xs text-muted-foreground">
+                                  New draft waiting to be published
+                                </div>
+                              ) : null}
                               <div className="mt-0.5 text-xs text-muted-foreground">
                                 Updated {formatDay(row.updated_at)}
                               </div>
@@ -261,8 +249,7 @@ export function BankPage() {
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    loading={copy.isPending && copy.variables === row.instrument_id}
-                                    onClick={() => copyTest(row)}
+                                    onClick={() => setCopying(row)}
                                     title={
                                       row.can_edit
                                         ? "Copy into a new draft"
@@ -294,6 +281,20 @@ export function BankPage() {
           <SubjectsPanel canWrite={canCreate || has(access, "assessments.subjects.manage")} />
         </TabsContent>
       </Tabs>
+      {copying ? (
+        <CopyTestDialog
+          source={copying}
+          close={() => setCopying(null)}
+          copied={(detail) => {
+            setCopying(null);
+            toast.success(`Copied as a new draft: ${detail.code}.`);
+            void navigate({
+              to: "/assessments/bank/$instrumentId",
+              params: { instrumentId: detail.instrument_id },
+            });
+          }}
+        />
+      ) : null}
       {creating ? (
         <CreateDialog
           subjects={subjects.data ?? []}
@@ -306,8 +307,6 @@ export function BankPage() {
     </AssessmentsPage>
   );
 }
-
-const CODE_PATTERN = /^[A-Z][A-Z0-9_-]*$/;
 
 function CreateDialog({
   subjects,

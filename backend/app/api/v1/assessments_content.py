@@ -78,6 +78,7 @@ def list_bank(
     track: Track | None = None,
     kind: AssessmentKind | None = None,
     state: Literal["draft", "published", "retired"] | None = None,
+    level: int | None = Query(None, ge=1, le=6),
     mine: bool = False,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
@@ -90,11 +91,18 @@ def list_bank(
         track=track,
         kind=kind,
         state=state,
+        level=level,
         mine=mine,
         page=page,
         page_size=page_size,
     )
     return success_response(rows, meta)
+
+
+@router.get("/markers")
+def list_markers(db: Database, access: Access):
+    """Who a test can name as marker (HR and team leaders; id, name, role)."""
+    return success_response(bank.list_markers(db, access))
 
 
 @router.post("/bank", status_code=201)

@@ -42,12 +42,10 @@ import { AssessmentsPage, Badge, CodePlate, Empty, Field, Pager, QueryState } fr
 import { formatWhen } from "./admin-ui";
 
 const SESSION_STATE: Record<ExamSessionState, { label: string; tone: string }> = {
-  waiting: { label: "Code redeemed, not started", tone: "pending" },
+  waiting: { label: "Waiting to start", tone: "pending" },
   in_progress: { label: "In progress", tone: "in_progress" },
-  submitted: { label: "Submitted", tone: "complete" },
   awaiting_marking: { label: "Awaiting marking", tone: "needs_review" },
   released: { label: "Result released", tone: "approved" },
-  reset: { label: "Reset", tone: "muted" },
 };
 
 const CODE_STATE: Record<NonNullable<ExamRequest["code_state"]>, string> = {
@@ -306,7 +304,7 @@ function SessionRow({
                 <span className="sr-only"> earlier resets</span>
               </Button>
             ) : null}
-            {session.attempt_id && session.state !== "reset" ? (
+            {session.attempt_id ? (
               <Button size="sm" variant="outline" onClick={() => reset(session)}>
                 <RotateCcw className="h-4 w-4" /> Reset attempt
               </Button>

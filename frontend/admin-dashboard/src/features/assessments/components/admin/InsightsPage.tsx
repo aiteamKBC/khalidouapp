@@ -28,9 +28,9 @@ import {
 } from "@/components/admin/select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { SurveyAction, SurveyInsights } from "../../model/contracts";
+import type { SurveyAction, SurveyDimensionLabel, SurveyInsights } from "../../model/contracts";
 import { SMALL_GROUP, dimensionLabel, formatScore, shapeInsights } from "../../model/admin-results";
-import { errorMessage } from "../../queries/admin-common";
+import { errorCode, errorMessage } from "../../queries/admin-common";
 import {
   useSurveyActionMutations,
   useSurveyActions,
@@ -66,7 +66,12 @@ export function InsightsPage() {
             <SelectItem value={LATEST}>Latest closed window</SelectItem>
             {(windows.data ?? []).map((window) => (
               <SelectItem key={window.id} value={window.id}>
-                {window.period} ({window.response_count} responses)
+                {window.period}
+                {window.status === "closed"
+                  ? ` (${window.response_count} responses)`
+                  : window.status === "open"
+                    ? " (open now)"
+                    : " (not open yet)"}
               </SelectItem>
             ))}
           </SelectContent>
@@ -84,17 +89,32 @@ export function InsightsPage() {
           answered.
         </p>
       </div>
-      <QueryState query={insights} subject="survey insights">
-        {(data) => (
-          <>
-            <InsightsTable data={data} />
-            <Actions
-              windowId={data.window_id}
-              teams={data.teams.map((team) => ({ id: team.team_id, name: team.name }))}
-            />
-          </>
-        )}
-      </QueryState>
+      {insights.isError && errorCode(insights.error) === "SURVEY_WINDOW_OPEN" ? (
+        <Card className="p-5 text-sm">
+          <p className="font-medium">This survey window is still open</p>
+          <p className="mt-1 text-muted-foreground">
+            Results appear after the window closes, so nobody reads answers while people are still
+            responding. Participation counts are on the Schedule page meanwhile.
+          </p>
+        </Card>
+      ) : insights.isError && errorCode(insights.error) === "SURVEY_NOT_FOUND" ? (
+        <Empty title="No closed survey window yet">
+          Results appear here once the first staff survey window has closed.
+        </Empty>
+      ) : (
+        <QueryState query={insights} subject="survey insights">
+          {(data) => (
+            <>
+              <InsightsTable data={data} />
+              <Actions
+                windowId={data.window_id}
+                dimensions={data.dimension_labels}
+                teams={data.teams.map((team) => ({ id: team.team_id, name: team.name }))}
+              />
+            </>
+          )}
+        </QueryState>
+      )}
     </AssessmentsPage>
   );
 }
@@ -114,7 +134,7 @@ function InsightsTable({ data }: { data: SurveyInsights }) {
             </TableHead>
             {shaped.dimensions.map((dimension) => (
               <TableHead key={dimension} scope="col">
-                {dimensionLabel(dimension)}
+                {dimensionLabel(dimension, data.dimension_labels)}
               </TableHead>
             ))}
           </TableRow>
@@ -163,7 +183,15 @@ type Draft = {
   status: SurveyAction["status"];
 };
 
-function Actions({ windowId, teams }: { windowId: string; teams: { id: string; name: string }[] }) {
+function Actions({
+  windowId,
+  teams,
+  dimensions,
+}: {
+  windowId: string;
+  teams: { id: string; name: string }[];
+  dimensions: SurveyDimensionLabel[];
+}) {
   const actions = useSurveyActions(windowId);
   const mutations = useSurveyActionMutations();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -174,7 +202,6 @@ function Actions({ windowId, teams }: { windowId: string; teams: { id: string; n
     const fields = {
       title: draft.title.trim(),
       description: draft.description.trim(),
-      dimension: draft.dimension.trim(),
       owner_name: draft.owner_name.trim(),
       due_date: draft.due_date || null,
     };
@@ -194,7 +221,12 @@ function Actions({ windowId, teams }: { windowId: string; teams: { id: string; n
       );
     else
       mutations.create.mutate(
-        { ...fields, window_id: windowId, team_id: draft.team_id || null },
+        {
+          ...fields,
+          dimension: draft.dimension.trim(),
+          window_id: windowId,
+          team_id: draft.team_id || null,
+        },
         done,
       );
   };
@@ -250,7 +282,7 @@ function Actions({ windowId, teams }: { windowId: string; teams: { id: string; n
                       <div className="font-medium">{row.title}</div>
                       {row.dimension ? (
                         <div className="text-xs text-muted-foreground">
-                          {dimensionLabel(row.dimension)}
+                          {dimensionLabel(row.dimension, dimensions)}
                         </div>
                       ) : null}
                     </TableCell>
@@ -341,13 +373,39 @@ function Actions({ windowId, teams }: { windowId: string; teams: { id: string; n
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label="Dimension (optional)" htmlFor="action-dimension">
-                  <Input
-                    id="action-dimension"
-                    maxLength={40}
-                    value={draft.dimension}
-                    onChange={(event) => setDraft({ ...draft, dimension: event.target.value })}
-                  />
+                <Field
+                  label="Dimension (optional)"
+                  hint={
+                    draft.id ? "The dimension can't change after the action is created." : undefined
+                  }
+                >
+                  <Select
+                    value={draft.dimension || NONE}
+                    disabled={Boolean(draft.id)}
+                    onValueChange={(value) =>
+                      setDraft({ ...draft, dimension: value === NONE ? "" : value })
+                    }
+                  >
+                    <SelectTrigger aria-label="Dimension">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>No particular dimension</SelectItem>
+                      {draft.dimension &&
+                      !dimensions.some((entry) => entry.key === draft.dimension) ? (
+                        <SelectItem value={draft.dimension}>
+                          {dimensionLabel(draft.dimension, dimensions)}
+                        </SelectItem>
+                      ) : null}
+                      {dimensions
+                        .filter((entry) => entry.key.length <= 40)
+                        .map((entry) => (
+                          <SelectItem key={entry.key} value={entry.key}>
+                            {dimensionLabel(entry.key, dimensions)}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                 </Field>
                 <Field label="Owner" htmlFor="action-owner">
                   <Input

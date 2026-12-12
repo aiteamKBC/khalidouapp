@@ -1,6 +1,7 @@
 // Agent A admin endpoints (contracts.md section 3). Thin transport only.
 
 import type {
+  AdminResult,
   AttemptResult,
   ExamDevice,
   ExamRequest,
@@ -14,6 +15,7 @@ import type {
   TeamPaper,
 } from "../model/contracts";
 import type {
+  DeletedAttempt,
   EmployeeAssessments,
   ExamDecisionInput,
   ExamDeviceUpdateInput,
@@ -26,6 +28,7 @@ import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
 
 const base = "/assessments";
 
+/** Server paging meta is {page, page_size, total, total_pages}. */
 export function pageMeta(
   meta: Record<string, unknown>,
   fallbackSize: number,
@@ -33,15 +36,17 @@ export function pageMeta(
 ): PageMeta {
   const number = (key: string, fallback: number) =>
     typeof meta[key] === "number" ? (meta[key] as number) : fallback;
+  const page_size = Math.max(1, number("page_size", Math.max(1, fallbackSize)));
+  const total = number("total", length);
   return {
     page: number("page", 1),
-    page_size: number("page_size", fallbackSize),
-    total: number("total", length),
-    pages: typeof meta.pages === "number" ? meta.pages : undefined,
+    page_size,
+    total,
+    total_pages: number("total_pages", Math.ceil(total / page_size)),
   };
 }
 
-async function paged<T>(path: string, signal?: AbortSignal): Promise<Paged<T>> {
+export async function paged<T>(path: string, signal?: AbortSignal): Promise<Paged<T>> {
   const { data, meta } = await apiFetchWithMeta<T[]>(path, { signal });
   const rows = Array.isArray(data) ? data : [];
   return { data: rows, meta: pageMeta(meta, rows.length, rows.length) };
@@ -60,6 +65,7 @@ export const decideExamRequest = (id: string, role: "leader" | "hr", body: ExamD
 export const assignExam = (body: ExamDirectAssignInput) =>
   apiFetch<ExamRequest[]>(`${base}/exam-assignments`, jsonBody("POST", body));
 
+/** The response carries request_revision: the reveal bumps the request revision. */
 export const revealExamCode = (id: string, expected_revision: number) =>
   apiFetch<RevealedCode>(
     `${base}/exam-requests/${id}/code`,
@@ -102,10 +108,15 @@ export const getResultsGrid = (
   signal?: AbortSignal,
 ) => apiFetch<ResultsGrid>(withQuery(`${base}/results/grid`, params), { signal });
 
+/** HR rows include submitted questionnaires and conduct papers (track "open"). */
 export const listResults = (
   params: { employee_id?: string; team_id?: string; kind?: string; page: number },
   signal?: AbortSignal,
-) => paged<AttemptResult>(withQuery(`${base}/results`, params), signal);
+) => paged<AdminResult>(withQuery(`${base}/results`, params), signal);
+
+/** HR only: erases one attempt's answers and result (cannot be undone). */
+export const deleteAttempt = (attemptId: string) =>
+  apiFetch<DeletedAttempt>(`${base}/attempts/${attemptId}`, { method: "DELETE" });
 
 export const getEmployeeAssessments = (employeeId: string, signal?: AbortSignal) =>
   apiFetch<EmployeeAssessments>(`${base}/employees/${employeeId}/assessments`, { signal });
