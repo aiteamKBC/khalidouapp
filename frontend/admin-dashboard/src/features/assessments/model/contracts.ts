@@ -129,7 +129,8 @@ export type ExamSession = {
   deadline: Iso | null;
   submitted_at: Iso | null;
   attempt_number: number;
-  resets: { at: Iso; by: string; reason: string }[];
+  /** HR resets, plus system voids of codes never started (by is null). */
+  resets: { at: Iso; by: string | null; reason: string }[];
   /** The attempt's revision when there is an attempt, else the request's. */
   revision: number;
 };

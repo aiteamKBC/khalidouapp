@@ -301,7 +301,7 @@ function SessionRow({
             {session.resets.length > 0 ? (
               <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
                 <History className="h-4 w-4" /> {session.resets.length}
-                <span className="sr-only"> earlier resets</span>
+                <span className="sr-only"> earlier resets or closed codes</span>
               </Button>
             ) : null}
             {session.attempt_id ? (
@@ -318,7 +318,8 @@ function SessionRow({
             <ol className="grid gap-1 text-sm">
               {session.resets.map((entry, index) => (
                 <li key={index}>
-                  <b>{formatWhen(entry.at)}</b>, by {entry.by}: {entry.reason}
+                  <b>{formatWhen(entry.at)}</b>, {entry.by ? `by ${entry.by}` : "automatic"}:{" "}
+                  {entry.reason}
                 </li>
               ))}
             </ol>

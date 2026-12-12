@@ -153,6 +153,8 @@ def test_ready_attempt_is_voided_after_fifteen_minutes(exam, monkeypatch):
     assert current_request(h, request["id"])["status"] == "approved"
     session = data(h.api("GET", "/assessments/exam-sessions?state=waiting"))[0]
     assert session["attempt_id"] is None and session["state"] == "waiting"
+    [closed] = session["resets"]
+    assert closed["by"] is None and "15 minutes" in closed["reason"]
     new_code = data(reveal(h, current_request(h, request["id"])))["code"]
     second = redeem(h, credential, token, new_code)
     assert second["attempt_id"] != intro["attempt_id"]

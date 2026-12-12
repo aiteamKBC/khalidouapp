@@ -1059,6 +1059,25 @@ def session_rows(db: Session, company_id: UUID, pairs) -> list[dict]:
         resets.setdefault(reset.request_id, []).append(
             {"at": iso(reset.created_at), "by": admin_name, "reason": reset.reason}
         )
+    # Codes that were redeemed but never started are voided by the system.
+    for request_id, voided_at in db.execute(
+        select(HciAssignment.exam_request_id, HciAssignment.reset_at)
+        .where(
+            HciAssignment.company_id == company_id,
+            HciAssignment.exam_request_id.in_([row.id for row in requests]),
+            HciAssignment.status == VOIDED_STATUS,
+        )
+        .limit(1000)
+    ):
+        resets.setdefault(request_id, []).append(
+            {
+                "at": iso(voided_at),
+                "by": None,
+                "reason": "Code closed: the exam was not started within 15 minutes.",
+            }
+        )
+    for entries in resets.values():
+        entries.sort(key=lambda entry: entry["at"] or "")
     output = []
     for request, attempt in pairs:
         instrument = instruments.get(request.instrument_id)

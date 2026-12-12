@@ -550,6 +550,8 @@ def results_grid(
                 HciAssignment.company_id == company,
                 AssessmentExamRequest.company_id == company,
                 HciAssignment.track == "exam",
+                # A voided attempt was never started, so it is not an attempt.
+                HciAssignment.status != "voided",
                 HciAssignment.employee_id.in_(employee_ids),
                 AssessmentExamRequest.instrument_id.in_([row.id for row in instruments]),
             )
