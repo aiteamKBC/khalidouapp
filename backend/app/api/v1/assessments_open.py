@@ -4,6 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
+from starlette.responses import FileResponse
 
 from app.api.assessment_deps import Access, Database, Person
 from app.api.hci_cache import no_store
@@ -37,7 +38,19 @@ def open_overview(db: Database, employee: Person):
 
 @router.get(f"{PORTAL}/survey/current")
 def current_survey(db: Database, employee: Person, language: Literal["en", "ar"] = "en"):
-    return success_response(assessment_survey.survey_form(db, employee, language))
+    return success_response(assessment_open.survey_form(db, employee, language))
+
+
+@router.get(f"{PORTAL}/survey/current/figures/{{asset_id}}")
+def survey_figure(asset_id: UUID, db: Database, employee: Person):
+    # Fetched for the whole survey when the form loads, never per answer.
+    path, content_type = assessment_open.survey_figure(db, employee, asset_id)
+    db.commit()
+    return FileResponse(
+        path,
+        media_type=content_type,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post(f"{PORTAL}/survey/current/responses")
