@@ -1,5 +1,11 @@
 # Live HCI operator handoff
 
+Historical operator reference: HCI administration was deferred on 11 December
+2026. The `/hci` flow below is implementation context, not an enabled current
+admin journey. Follow [HR-only administration](../../docs/hr-only-admin.md) and
+[the current handoff](../../docs/teammate-handoff.md). Restoring this UI requires
+a separate authorized change with its deferred browser contracts restored.
+
 ## Product flow
 
 Open `/hci` inside the existing Khaliduo application. The three primary areas are

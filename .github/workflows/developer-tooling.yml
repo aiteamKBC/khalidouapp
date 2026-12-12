@@ -1,0 +1,49 @@
+name: Developer tooling
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/developer-tooling.yml'
+      - 'skills/kit-review/**'
+      - '.specify/**'
+      - 'README.md'
+      - 'specs/README.md'
+      - 'docs/teammate-handoff.md'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/developer-tooling.yml'
+      - 'skills/kit-review/**'
+      - '.specify/**'
+      - 'README.md'
+      - 'specs/README.md'
+      - 'docs/teammate-handoff.md'
+
+permissions:
+  contents: read
+
+jobs:
+  helpers:
+    name: Tooling (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Review helper regressions
+        run: python -m unittest discover -s skills/kit-review/scripts -p 'test_*.py'
+      - name: Read-only planning scaffold smoke
+        shell: pwsh
+        run: |
+          $env:SPECIFY_FEATURE_DIRECTORY = (Resolve-Path './specs/001-admin-workspace-selector').Path
+          pwsh -NoProfile -File ./.specify/scripts/powershell/check-prerequisites.ps1 -Json -RequireSpec -RequireTasks -IncludeTasks
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh -NoProfile -File ./.specify/scripts/powershell/create-new-feature.ps1 -Json -DryRun -ShortName handoff-check 'Synthetic planning scaffold check'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code
