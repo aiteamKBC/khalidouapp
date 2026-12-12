@@ -998,6 +998,29 @@ CONTRACTS = [
         "test_web_asset_generations_stay_bounded_across_repeated_releases",
         1,
     ),
+    # Spec 013 employee assessments.
+    ("assessments-anonymous-survey-storage", "backend.xml", "test_anonymous_tables_carry_no_identity_or_time", 1),
+    ("assessments-survey-response-unlinked", "backend.xml", "test_anonymous_response_carries_no_identity_and_the_id_is_never_returned", 1),
+    ("assessments-code-one-use-bound", "backend.xml", "test_code_is_bound_single_use_expiring_revocable_and_locks_out", 1),
+    ("assessments-code-hash-keyed", "backend.xml", "test_code_hash_is_keyed_and_company_bound", 1),
+    ("assessments-device-credential", "backend.xml", "test_device_credential_pairing_rotation_and_disable", 1),
+    ("assessments-station-token-separate", "backend.xml", "test_portal_and_station_tokens_are_not_interchangeable", 1),
+    ("assessments-keys-never-leak", "backend.xml", "test_journey_auto_release_unlocks_next_level_and_never_leaks_keys", 1),
+    ("assessments-leader-key-scope", "backend.xml", "test_leader_sees_keys_only_on_his_own_draft_and_hr_sees_all", 1),
+    ("assessments-two-step-approval", "backend.xml", "test_two_step_approval_and_leader_scope", 1),
+    ("assessments-plan-data-allowlist", "backend.xml", "test_plan_data_holds_only_allowed_fields_and_never_forbidden_data", 1),
+    ("assessments-capture-pause-bounded", "backend.xml", "test_capture_pause_only_while_his_survey_is_open_and_it_expires", 1),
+    (
+        "assessments-exam-journey-browser",
+        "hci-browser.xml",
+        "exam journey: request, leader then HR approval, one-use code, exam device",
+        1,
+    ),
+    ("assessments-open-questionnaire-browser", "hci-browser.xml", "open questionnaire: HR rolls it out", 1),
+    ("assessments-staff-survey-browser", "hci-browser.xml", "staff survey: anonymous answers, screenshots paused", 1),
+    ("assessments-leader-authoring-browser", "hci-browser.xml", "team leader writes, previews and publishes", 1),
+    ("assessments-spreadsheet-import-browser", "hci-browser.xml", "spreadsheet import makes a draft", 1),
+    ("assessments-development-plan-browser", "hci-browser.xml", "development plan: the leader generates", 1),
 ]
 
 

@@ -86,6 +86,7 @@ def main():
             step("dashboard-types", [node, str(dashboard / "node_modules/typescript/bin/tsc"), "--noEmit"], dashboard)
             files = sorted(glob.glob(str(dashboard / "src/lib/*.test.ts")))
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
+            files.extend(sorted(glob.glob(str(dashboard / "src/features/assessments/*.test.ts"))))
             files.extend(sorted(glob.glob(str(dashboard / "scripts/*.test.mjs"))))
             step("dashboard", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",
                                "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'dashboard.xml'}", *files], dashboard)
@@ -110,7 +111,8 @@ def main():
                      {"E2E_REUSE_STACK": "1"}, timeout=3600)
                 shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "playwright.xml")
                 if args.profile == "quick":
-                    step("hci-browser", [npx, "playwright", "test", "--project=web", "web/workspaces.spec.ts", "web/hci-delivery.spec.ts"], ROOT / "e2e",
+                    step("hci-browser", [npx, "playwright", "test", "--project=web", "web/workspaces.spec.ts", "web/hci-delivery.spec.ts",
+                                          "web/assessments.spec.ts"], ROOT / "e2e",
                          {"E2E_REUSE_STACK": "1"}, timeout=900)
                     shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "hci-browser.xml")
                     step("screenshot-history-browser", [npx, "playwright", "test", "--project=web", "web/screenshot-history.spec.ts"], ROOT / "e2e",
