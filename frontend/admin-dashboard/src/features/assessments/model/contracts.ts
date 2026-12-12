@@ -9,7 +9,7 @@ export type Track = "exam" | "open";
 export type AssessmentKind =
   "exam" | "reasoning" | "conduct" | "questionnaire" | "staff_survey" | "checkin" | "wellbeing";
 
-export type PageMeta = { page: number; page_size: number; total: number; pages?: number };
+export type PageMeta = { page: number; page_size: number; total: number; total_pages: number };
 export type Paged<T> = { data: T[]; meta: PageMeta };
 
 // ---- access --------------------------------------------------------------
@@ -111,10 +111,12 @@ export type RevealedCode = {
   expires_at: Iso;
   employee_name: string;
   exam_title: string;
+  /** The request's revision after the reveal (the reveal bumps it). */
+  request_revision: number;
 };
 
-export type ExamSessionState =
-  "waiting" | "in_progress" | "submitted" | "awaiting_marking" | "released" | "reset";
+/** waiting: approved, no attempt started yet (or redeemed, not started). */
+export type ExamSessionState = "waiting" | "in_progress" | "awaiting_marking" | "released";
 
 export type ExamSession = {
   attempt_id: Uuid | null;
@@ -128,6 +130,7 @@ export type ExamSession = {
   submitted_at: Iso | null;
   attempt_number: number;
   resets: { at: Iso; by: string; reason: string }[];
+  /** The attempt's revision when there is an attempt, else the request's. */
   revision: number;
 };
 
@@ -142,7 +145,8 @@ export type ExamDevice = {
   revision: number;
 };
 
-export type PairingCode = { pairing_code: string; expires_at: Iso };
+/** Issuing a pairing code bumps the device revision; `revision` is the new one. */
+export type PairingCode = { pairing_code: string; expires_at: Iso; revision: number };
 
 // ---- results --------------------------------------------------------------
 
@@ -167,7 +171,39 @@ export type AttemptResult = {
   sections: SectionScore[];
   feedback: string;
   state: "awaiting_marking" | "released";
+  /** Always "exam" on exam attempts (admin lists mix in open-track rows). */
+  track?: "exam";
 };
+
+/**
+ * HR-only row of GET /assessments/results for a submitted questionnaire or
+ * conduct paper (open track). Sections are the paper's dimension scores; there
+ * is no total, pass mark or feedback. Leaders never receive these rows.
+ */
+export type OpenTrackResult = {
+  attempt_id: Uuid;
+  track: "open";
+  employee: { id: Uuid; name: string };
+  exam: {
+    instrument_id: Uuid;
+    code: string;
+    title: string;
+    subject: null;
+    level: null;
+    kind: AssessmentKind;
+  };
+  submitted_at: Iso | null;
+  released_at: null;
+  score_total: null;
+  passed: null;
+  pass_mark: null;
+  sections: SectionScore[];
+  feedback: "";
+  state: "submitted";
+};
+
+/** One row of GET /assessments/results (admin). */
+export type AdminResult = (AttemptResult & { track: "exam" }) | OpenTrackResult;
 
 export type MyResults = {
   results: AttemptResult[];
@@ -191,6 +227,8 @@ export type ResultsGrid = {
     subject: string;
     level: number | null;
     instrument_id: Uuid;
+    code: string;
+    title: string;
   }[];
   rows: {
     employee: { id: Uuid; name: string };
@@ -311,8 +349,15 @@ export type SurveyWindowSummary = {
   eligible_count: number;
 };
 
+/** Dimension keys are "<instrument code>:<dimension>". */
+export type SurveyDimensionLabel = { key: string; instrument_code: string; dimension: string };
 export type SurveyInsights = {
   window_id: Uuid;
+  /** "YYYY-MM" */
+  period: string;
+  /** Informational only: the staff survey shows every group, even one response. */
+  minimum_group_size: number;
+  dimension_labels: SurveyDimensionLabel[];
   company: { response_count: number; dimensions: Record<string, number | null> };
   teams: {
     team_id: Uuid;
@@ -356,6 +401,8 @@ export type BankRow = {
   track: Track;
   kind: AssessmentKind;
   state: "draft" | "published" | "retired";
+  /** Published and an unpublished draft version waits on top of it. */
+  has_draft: boolean;
   author: { id: Uuid; name: string } | null;
   can_edit: boolean;
   item_count: number;
@@ -366,6 +413,9 @@ export type BankRow = {
 export type ImportResult = {
   instrument_id: Uuid;
   version_id: Uuid;
+  code: string;
+  item_count: number;
+  key_count: number;
   problems: { row?: number; item_id?: string; message: string }[];
 };
 
@@ -386,19 +436,34 @@ export type DevPlanBody = {
 export type DevPlan = {
   id: Uuid;
   employee: { id: Uuid; name: string };
+  team?: { id: Uuid; name: string } | null;
+  /** First day of the plan month, "YYYY-MM-DD". */
   period: string;
   status: "generating" | "draft" | "error" | "published" | "superseded";
   language: PlanLanguage;
   plan: { en?: DevPlanBody; ar?: DevPlanBody } | null;
   /** Leader/HR only; never sent to the employee. */
   note_for_team_leader?: string;
+  /** Lowercase: not_configured, timeout, http_error, invalid_json, invalid_output, no_owner, no_employee. */
   error_code: string | null;
+  trigger?: "monthly" | "result" | "on_demand";
+  generated_at?: Iso | null;
   published_at: Iso | null;
+  /** Suggested exams the server removed because they are not available to the employee. */
+  dropped_exams?: number;
   revision: number;
 };
 
 export type DevCriteria = {
   team_id: Uuid;
-  current: { version: number; body: string; author: string; created_at: Iso; is_default: boolean };
-  versions: { version: number; author: string; created_at: Iso }[];
+  default_body: string;
+  /** version 0 / created_at null: the team never saved criteria (default text). */
+  current: {
+    version: number;
+    body: string;
+    author: string;
+    created_at: Iso | null;
+    is_default: boolean;
+  };
+  versions: { version: number; author: string; created_at: Iso | null; is_default: boolean }[];
 };

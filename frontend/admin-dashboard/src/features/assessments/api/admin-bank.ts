@@ -1,21 +1,28 @@
-// Agent E admin endpoints: subjects, bank, editor, keys, import (contracts.md section 5).
-
-import type { BankRow, ImportResult, Paged, Subject } from "../model/contracts";
+// Agent E admin endpoints: subjects, bank, editor, keys, images, import, copy
+// (backend/app/api/v1/assessments_content.py).
+import type { BankRow, ImportResult, Language, Paged, Subject } from "../model/contracts";
 import type {
-  AnswerKeyRow,
   AnswerKeys,
+  AnswerKeysInput,
+  AnswerKeysSaved,
   BankFilters,
+  CopyTestInput,
   DraftSaveInput,
+  MarkerOption,
+  SpreadsheetImportInput,
   TestCreateInput,
   TestDetail,
   TestMetadataInput,
   TestPreview,
+  UploadedImage,
+  WordImportInput,
 } from "../model/admin-types";
 import { apiFile, apiImageFile } from "@/api/client";
 import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
 import { pageMeta } from "./admin-exams";
 
 const base = "/assessments";
+const test = (id: string) => `${base}/bank/${encodeURIComponent(id)}`;
 
 // ---- subjects -----------------------------------------------------------------
 
@@ -28,7 +35,12 @@ export const createSubject = (body: { code: string; name: string; name_ar: strin
 export const updateSubject = (
   id: string,
   body: { name?: string; name_ar?: string; is_active?: boolean; expected_revision: number },
-) => apiFetch<Subject>(`${base}/subjects/${id}`, jsonBody("PATCH", body));
+) => apiFetch<Subject>(`${base}/subjects/${encodeURIComponent(id)}`, jsonBody("PATCH", body));
+
+// ---- markers ------------------------------------------------------------------
+
+export const listMarkers = (signal?: AbortSignal) =>
+  apiFetch<MarkerOption[]>(`${base}/markers`, { signal });
 
 // ---- bank ---------------------------------------------------------------------
 
@@ -57,56 +69,73 @@ export const createTest = (body: TestCreateInput) =>
   apiFetch<TestDetail>(`${base}/bank`, jsonBody("POST", body));
 
 export const getTest = (id: string, signal?: AbortSignal) =>
-  apiFetch<TestDetail>(`${base}/bank/${id}`, { signal });
+  apiFetch<TestDetail>(test(id), { signal });
 
 export const updateTestMetadata = (id: string, body: TestMetadataInput) =>
-  apiFetch<TestDetail>(`${base}/bank/${id}`, jsonBody("PATCH", body));
+  apiFetch<TestDetail>(test(id), jsonBody("PATCH", body));
 
 export const saveTestDraft = (id: string, body: DraftSaveInput) =>
-  apiFetch<TestDetail>(`${base}/bank/${id}/draft`, jsonBody("PUT", body));
+  apiFetch<TestDetail>(`${test(id)}/draft`, jsonBody("PUT", body));
 
-export const getTestPreview = (id: string, signal?: AbortSignal) =>
-  apiFetch<TestPreview>(`${base}/bank/${id}/preview`, { signal });
+export const getTestPreview = (
+  id: string,
+  params: { version_id?: string; language: Language },
+  signal?: AbortSignal,
+) => apiFetch<TestPreview>(withQuery(`${test(id)}/preview`, params), { signal });
 
 export const getAnswerKeys = (id: string, versionId: string, signal?: AbortSignal) =>
-  apiFetch<AnswerKeys>(`${base}/bank/${id}/versions/${versionId}/keys`, { signal });
+  apiFetch<AnswerKeys>(`${test(id)}/versions/${encodeURIComponent(versionId)}/keys`, { signal });
 
-export const saveAnswerKeys = (
-  id: string,
-  versionId: string,
-  body: { keys: AnswerKeyRow[]; expected_revision: number },
-) => apiFetch<AnswerKeys>(`${base}/bank/${id}/versions/${versionId}/keys`, jsonBody("PUT", body));
-
-export const publishTest = (id: string, expected_revision: number) =>
-  apiFetch<TestDetail>(`${base}/bank/${id}/publish`, jsonBody("POST", { expected_revision }));
-
-export const retireTest = (id: string, expected_revision: number) =>
-  apiFetch<TestDetail>(`${base}/bank/${id}/retire`, jsonBody("POST", { expected_revision }));
-
-export const copyTest = (id: string) =>
-  apiFetch<TestDetail>(`${base}/bank/${id}/copy`, jsonBody("POST", {}));
-
-// ---- images (existing HCI content asset endpoints) ------------------------------
-
-export const uploadTestImage = (instrumentId: string, file: File) =>
-  apiFetch<{ id: string }>(
-    withQuery(`/hci/content/instruments/${instrumentId}/assets`, { filename: file.name }),
-    {
-      method: "POST",
-      headers: { "Content-Type": file.type || "application/octet-stream" },
-      body: file,
-    },
+export const saveAnswerKeys = (id: string, versionId: string, body: AnswerKeysInput) =>
+  apiFetch<AnswerKeysSaved>(
+    `${test(id)}/versions/${encodeURIComponent(versionId)}/keys`,
+    jsonBody("PUT", body),
   );
 
-export const getTestImage = (assetId: string, signal?: AbortSignal) =>
-  apiImageFile(`/hci/content/assets/${assetId}`, signal);
+/** 422 ASSESSMENT_PUBLISH_PROBLEMS: re-read the test; current_version.problems lists them. */
+export const publishTest = (id: string, expected_revision: number) =>
+  apiFetch<TestDetail>(`${test(id)}/publish`, jsonBody("POST", { expected_revision }));
+
+/** expected_revision is the published version's revision. */
+export const retireTest = (id: string, expected_revision: number) =>
+  apiFetch<TestDetail>(`${test(id)}/retire`, jsonBody("POST", { expected_revision }));
+
+export const copyTest = (id: string, body: CopyTestInput) =>
+  apiFetch<TestDetail>(`${test(id)}/copy`, jsonBody("POST", body));
+
+// ---- images (stored with the test; private, never cached) -------------------------
+
+export const uploadTestImage = (instrumentId: string, file: File) =>
+  apiFetch<UploadedImage>(withQuery(`${test(instrumentId)}/images`, { filename: file.name }), {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+
+export const getTestImage = (instrumentId: string, assetId: string, signal?: AbortSignal) =>
+  apiImageFile(`${test(instrumentId)}/images/${encodeURIComponent(assetId)}`, signal);
 
 // ---- import -------------------------------------------------------------------
 
-export function importFile(kind: "spreadsheet" | "word", file: File) {
+export function importSpreadsheet(input: SpreadsheetImportInput) {
   const form = new FormData();
-  form.append("file", file);
-  return apiFetch<ImportResult>(`${base}/imports/${kind}`, { method: "POST", body: form });
+  form.append("file", input.file);
+  form.append("code", input.code);
+  form.append("title", input.title);
+  form.append("track", input.track);
+  form.append("kind", input.kind);
+  return apiFetch<ImportResult>(`${base}/imports/spreadsheet`, { method: "POST", body: form });
+}
+
+export function importWord(input: WordImportInput) {
+  const form = new FormData();
+  form.append("file", input.file);
+  if (input.keys_file) form.append("keys_file", input.keys_file);
+  if (input.code) form.append("code", input.code);
+  if (input.title) form.append("title", input.title);
+  form.append("track", input.track);
+  form.append("kind", input.kind);
+  return apiFetch<ImportResult>(`${base}/imports/word`, { method: "POST", body: form });
 }
 
 export const downloadImportTemplate = (format: "xlsx" | "csv") =>

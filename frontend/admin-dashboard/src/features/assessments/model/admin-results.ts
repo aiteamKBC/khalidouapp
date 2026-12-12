@@ -98,9 +98,11 @@ export function shapeInsights(insights: SurveyInsights): {
   dimensions: string[];
   rows: InsightRow[];
 } {
-  const names = new Set<string>(Object.keys(insights.company.dimensions));
+  // Server order (dimension_labels) first, then any key only a team row has.
+  const names = new Set<string>(insights.dimension_labels.map((label) => label.key));
+  Object.keys(insights.company.dimensions).forEach((name) => names.add(name));
   insights.teams.forEach((team) => Object.keys(team.dimensions).forEach((name) => names.add(name)));
-  const dimensions = [...names].sort();
+  const dimensions = [...names];
   const row = (
     key: string,
     name: string,
@@ -124,11 +126,28 @@ export function shapeInsights(insights: SurveyInsights): {
   };
 }
 
-/** Readable dimension name from a server key ("psych_safety" -> "Psych safety"). */
-export const dimensionLabel = (key: string) => {
-  const text = key.replace(/[_-]+/g, " ").trim();
-  return text ? text[0].toUpperCase() + text.slice(1) : key;
+const readable = (value: string) => {
+  const text = value.replace(/[_-]+/g, " ").trim();
+  return text ? text[0].toUpperCase() + text.slice(1) : value;
 };
+
+/**
+ * Readable name for a survey dimension key. Server keys are
+ * "<instrument code>:<dimension>" ("JS:job_satisfaction" -> "Job satisfaction (JS)").
+ */
+export function dimensionLabel(
+  key: string,
+  labels: readonly { key: string; instrument_code: string; dimension: string }[] = [],
+): string {
+  const known = labels.find((label) => label.key === key);
+  const [code, dimension] = known
+    ? [known.instrument_code, known.dimension]
+    : key.includes(":")
+      ? [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)]
+      : ["", key];
+  const name = readable(dimension);
+  return code ? `${name} (${code})` : name;
+}
 
 /** Share as a whole percent, or null when there is no base. */
 export const percent = (part: number, whole: number) =>

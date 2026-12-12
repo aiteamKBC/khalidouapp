@@ -38,9 +38,16 @@ import {
   formatScore,
   markProblem,
   shapeGrid,
+  dimensionLabel,
   shapeInsights,
 } from "./model/admin-results.ts";
-import { emptyPlanBody, periodOf, planErrorText, plannedHours } from "./model/admin-plans.ts";
+import {
+  emptyPlanBody,
+  formatMonth,
+  periodOf,
+  planErrorText,
+  plannedHours,
+} from "./model/admin-plans.ts";
 import { noticeProblems, participationText, SUGGESTED_NOTICE } from "./model/admin-survey.ts";
 
 const HR: AssessmentAccess = {
@@ -105,11 +112,12 @@ test("capability gating: leader never sees HR-only sections", () => {
     "requests",
     "bank",
     "import",
+    "marking",
     "results",
     "plans",
     "settings",
   ]);
-  for (const hidden of ["sessions", "devices", "marking", "schedule", "insights"])
+  for (const hidden of ["sessions", "devices", "schedule", "insights"])
     assert.ok(!keys.includes(hidden as never), hidden);
   assert.equal(visibleSections(HR).length, 12);
 });
@@ -123,7 +131,11 @@ test("capability gating: disabled feature or plain admin shows nothing", () => {
 
 test("request stages: first tab is the one waiting for this admin", () => {
   assert.equal(requestStages(HR)[0].stage, "hr");
-  assert.equal(requestStages(LEADER)[0].stage, "leader");
+  // GET /exam-requests answers a leader for stage "leader" only (403 otherwise).
+  assert.deepEqual(
+    requestStages(LEADER).map((option) => option.stage),
+    ["leader"],
+  );
   assert.deepEqual(requestStages(undefined), []);
 });
 
@@ -309,9 +321,23 @@ test("editor: draft-level problems", () => {
 test("results grid: columns grouped by subject and level, rows by team then name", () => {
   const grid: ResultsGrid = {
     columns: [
-      { subject_id: "py", subject: "Python", level: 2, instrument_id: "py2" },
-      { subject_id: "ai", subject: "AI", level: 1, instrument_id: "ai1" },
-      { subject_id: "py", subject: "Python", level: 1, instrument_id: "py1" },
+      {
+        subject_id: "py",
+        subject: "Python",
+        level: 2,
+        instrument_id: "py2",
+        code: "PY2",
+        title: "P2",
+      },
+      { subject_id: "ai", subject: "AI", level: 1, instrument_id: "ai1", code: "AI1", title: "A1" },
+      {
+        subject_id: "py",
+        subject: "Python",
+        level: 1,
+        instrument_id: "py1",
+        code: "PY1",
+        title: "P1",
+      },
     ],
     rows: [
       {
@@ -358,21 +384,31 @@ test("results grid: columns grouped by subject and level, rows by team then name
 });
 
 test("insights: every row keeps its response count, small groups flagged, no minimum", () => {
+  // Shape of GET /assessments/survey/insights (assessment_survey.insights).
   const insights: SurveyInsights = {
     window_id: "w",
-    company: { response_count: 30, dimensions: { workload: 6.2, trust: 7 } },
+    period: "2026-11",
+    minimum_group_size: 1,
+    dimension_labels: [
+      { key: "JS:trust", instrument_code: "JS", dimension: "trust" },
+      { key: "OJ:workload", instrument_code: "OJ", dimension: "workload" },
+    ],
+    company: { response_count: 30, dimensions: { "OJ:workload": 6.2, "JS:trust": 7 } },
     teams: [
-      { team_id: "t2", name: "Quality Team", response_count: 2, dimensions: { trust: 5 } },
+      { team_id: "t2", name: "Quality Team", response_count: 2, dimensions: { "JS:trust": 5 } },
       {
         team_id: "t1",
         name: "AI Team",
         response_count: 9,
-        dimensions: { workload: 5.5, trust: null },
+        dimensions: { "OJ:workload": 5.5, "JS:trust": null },
       },
     ],
   };
   const shaped = shapeInsights(insights);
-  assert.deepEqual(shaped.dimensions, ["trust", "workload"]);
+  assert.deepEqual(shaped.dimensions, ["JS:trust", "OJ:workload"]);
+  assert.equal(dimensionLabel("JS:job_satisfaction"), "Job satisfaction (JS)");
+  assert.equal(dimensionLabel("OJ:workload", insights.dimension_labels), "Workload (OJ)");
+  assert.equal(dimensionLabel("plain_key"), "Plain key");
   assert.deepEqual(
     shaped.rows.map((row) => [row.name, row.responseCount, row.small]),
     [
@@ -410,10 +446,17 @@ test("human marks stay within the item's bounds", () => {
 });
 
 test("plan error codes become plain guidance", () => {
-  assert.match(planErrorText("PLAN_NOT_CONFIGURED"), /aren't configured/);
-  assert.match(planErrorText("OPENAI_TIMEOUT"), /too long/);
-  assert.match(planErrorText("PLAN_SCHEMA_INVALID"), /format/);
+  // The server's lowercase codes (assessment_plans.generate / plan_rules).
+  assert.match(planErrorText("not_configured"), /aren't configured/);
+  assert.match(planErrorText("timeout"), /too long/);
+  assert.match(planErrorText("invalid_output"), /format/);
+  assert.match(planErrorText("invalid_json"), /readable/);
+  assert.match(planErrorText("http_error"), /couldn't be reached/);
+  assert.match(planErrorText("no_owner"), /review/);
+  assert.match(planErrorText("no_employee"), /can't get a plan/);
   assert.match(planErrorText("SOMETHING"), /\(SOMETHING\)/);
+  assert.equal(formatMonth("2026-12-01"), "December 2026");
+  assert.equal(formatMonth("2026-03"), "March 2026");
   assert.match(planErrorText(null), /failed/);
   assert.equal(periodOf(Date.parse("2026-12-12T10:00:00Z")), "2026-12");
   const body = {

@@ -188,6 +188,15 @@ export function useEmployeeAssessments(employeeId: string, enabled: boolean) {
   });
 }
 
+/** HR only. Erases the attempt's answers and result; the row leaves every results list. */
+export function useDeleteAttempt() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (attemptId: string) => api.deleteAttempt(attemptId),
+    onSuccess: () => invalidate(keys.results, keys.employee, keys.sessions, keys.marking),
+  });
+}
+
 // ---- marking ------------------------------------------------------------------
 
 export function useMarkingQueue(page: number, enabled = true) {

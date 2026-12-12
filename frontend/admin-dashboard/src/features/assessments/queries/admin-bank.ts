@@ -1,13 +1,17 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import * as api from "../api/admin-bank";
+import type { Language } from "../model/contracts";
 import type {
-  AnswerKeyRow,
+  AnswerKeysInput,
   BankFilters,
+  CopyTestInput,
   DraftSaveInput,
+  SpreadsheetImportInput,
   TestCreateInput,
   TestDetail,
   TestMetadataInput,
+  WordImportInput,
 } from "../model/admin-types";
 import { adminKey, errorCode } from "./admin-common";
 
@@ -15,9 +19,12 @@ const keys = {
   subjects: [...adminKey, "subjects"] as const,
   bank: [...adminKey, "bank"] as const,
   test: (id: string) => [...adminKey, "test", id] as const,
-  preview: (id: string) => [...adminKey, "test", id, "preview"] as const,
+  preview: (id: string, language: Language) =>
+    [...adminKey, "test", id, "preview", language] as const,
   keys: (id: string, versionId: string) => [...adminKey, "test", id, "keys", versionId] as const,
-  image: (assetId: string) => [...adminKey, "image", assetId] as const,
+  image: (instrumentId: string, assetId: string) =>
+    [...adminKey, "image", instrumentId, assetId] as const,
+  markers: [...adminKey, "markers"] as const,
 };
 
 export function useSubjects(enabled = true) {
@@ -40,6 +47,16 @@ export function useSubjectActions() {
       onSuccess: done,
     }),
   };
+}
+
+/** People who may be named marker of a test (bounded list, id and name only). */
+export function useMarkers(enabled = true) {
+  return useQuery({
+    queryKey: keys.markers,
+    queryFn: ({ signal }) => api.listMarkers(signal),
+    enabled,
+    staleTime: 10 * 60_000,
+  });
 }
 
 export function useBank(filters: BankFilters, enabled = true) {
@@ -79,10 +96,10 @@ export function useTest(id: string) {
   });
 }
 
-export function useTestPreview(id: string, enabled: boolean) {
+export function useTestPreview(id: string, language: Language, enabled: boolean) {
   return useQuery({
-    queryKey: keys.preview(id),
-    queryFn: ({ signal }) => api.getTestPreview(id, signal),
+    queryKey: keys.preview(id, language),
+    queryFn: ({ signal }) => api.getTestPreview(id, { language }, signal),
     enabled: enabled && Boolean(id),
     staleTime: 0,
   });
@@ -118,18 +135,21 @@ export function useTestActions(id: string) {
       mutationFn: (body: DraftSaveInput) => api.saveTestDraft(id, body),
       onSuccess: settle,
     }),
+    // Saving keys bumps the version revision, which the draft save expects next.
     keys: useMutation({
-      mutationFn: (input: { versionId: string; keys: AnswerKeyRow[]; revision: number }) =>
-        api.saveAnswerKeys(id, input.versionId, {
-          keys: input.keys,
-          expected_revision: input.revision,
-        }),
+      mutationFn: (input: { versionId: string; body: AnswerKeysInput }) =>
+        api.saveAnswerKeys(id, input.versionId, input.body),
       onSuccess: (_, input) =>
-        client.invalidateQueries({ queryKey: keys.keys(id, input.versionId) }),
+        Promise.all([
+          client.invalidateQueries({ queryKey: keys.keys(id, input.versionId) }),
+          client.invalidateQueries({ queryKey: keys.test(id), exact: true }),
+        ]),
     }),
     publish: useMutation({
       mutationFn: (revision: number) => api.publishTest(id, revision),
       onSuccess: settle,
+      // A refused publish lists its problems on the re-read test (current_version.problems).
+      onError: () => client.invalidateQueries({ queryKey: keys.test(id), exact: true }),
     }),
     retire: useMutation({
       mutationFn: (revision: number) => api.retireTest(id, revision),
@@ -150,7 +170,7 @@ export function useCreateTest() {
 export function useCopyTest() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.copyTest(id),
+    mutationFn: (input: { id: string; body: CopyTestInput }) => api.copyTest(input.id, input.body),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.bank }),
   });
 }
@@ -158,8 +178,14 @@ export function useCopyTest() {
 export function useImport() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: { kind: "spreadsheet" | "word"; file: File }) =>
-      api.importFile(input.kind, input.file),
+    mutationFn: (
+      request:
+        | { source: "spreadsheet"; input: SpreadsheetImportInput }
+        | { source: "word"; input: WordImportInput },
+    ) =>
+      request.source === "spreadsheet"
+        ? api.importSpreadsheet(request.input)
+        : api.importWord(request.input),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.bank }),
   });
 }
@@ -174,11 +200,15 @@ export function useTemplateDownload() {
 }
 
 /** Object URL for a private image; revoked when the component unmounts or the id changes. */
-export function useTestImage(assetId: string | null | undefined, enabled = true) {
+export function useTestImage(
+  instrumentId: string,
+  assetId: string | null | undefined,
+  enabled = true,
+) {
   const query = useQuery({
-    queryKey: keys.image(assetId ?? "none"),
-    queryFn: ({ signal }) => api.getTestImage(assetId!, signal),
-    enabled: enabled && Boolean(assetId),
+    queryKey: keys.image(instrumentId, assetId ?? "none"),
+    queryFn: ({ signal }) => api.getTestImage(instrumentId, assetId!, signal),
+    enabled: enabled && Boolean(instrumentId) && Boolean(assetId),
     staleTime: 10 * 60_000,
   });
   const [url, setUrl] = useState("");

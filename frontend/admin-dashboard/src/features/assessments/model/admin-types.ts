@@ -1,15 +1,18 @@
-// Spec 013 admin (HR / team leader) shapes that contracts.ts does not name yet.
-// Pure types only. Each one mirrors a route in contracts.md sections 3-5; the
-// lead aligns them with the backend agents (see the agent D report).
-
+// Spec 013 admin (HR / team leader) shapes that contracts.ts does not name.
+// Pure types only. Each one mirrors the merged backend (backend/app/api/v1/
+// assessments_*.py and the services they call); the backend is the truth.
 import type {
+  AdminResult,
   AssessmentKind,
   AttemptResult,
   DevPlan,
+  DevPlanBody,
   ExamRequest,
   Iso,
   Language,
   MyResults,
+  PlanLanguage,
+  StationItem,
   SurveyWindowSummary,
   TableBlock,
   Track,
@@ -18,9 +21,13 @@ import type {
 
 // ---- requests -------------------------------------------------------------
 
-/** Query values of GET /assessments/exam-requests?stage=… */
+/**
+ * Query values of GET /assessments/exam-requests?stage=… A team leader may ask
+ * for "leader" only (403 ASSESSMENTS_HR_REQUIRED otherwise).
+ */
 export type RequestStage = "leader" | "hr" | "approved" | "closed";
 
+/** POST /exam-requests/{id}/leader-decision and /hr-decision. Declining needs a reason. */
 export type ExamDecisionInput = { approve: boolean; reason: string; expected_revision: number };
 
 export type ExamDirectAssignInput = {
@@ -51,13 +58,18 @@ export type EditorChoice = {
 
 export type ScaleLabels = { min: string; max: string; min_ar: string; max_ar: string };
 
-/** The editable subset of `ContentItem` (schemas/hci_content.py) plus the 013 additions. */
+/**
+ * The editable subset of `ContentItem` (schemas/hci_content.py). Items read
+ * from the server carry more fields (dimension, topic, …); the editor keeps
+ * them untouched and sends them back on save.
+ */
 export type EditorItem = {
   original_id: string;
   kind: ItemKind;
   prompt: string;
   prompt_ar: string;
   section: string;
+  /** "exact" accepts whole numbers and fractions such as 3/4. */
   numeric_format: "exact" | "two_decimal";
   choices: EditorChoice[];
   scale_min: number | null;
@@ -72,15 +84,31 @@ export type EditorItem = {
 
 export type Passage = { id: string; text: string; text_ar: string };
 
+export type TestStatus = "draft" | "published" | "retired";
+
+/** One row of TestDetail.versions (newest first). */
 export type TestVersion = {
   id: Uuid;
-  number: number;
-  status: "draft" | "published" | "retired";
-  created_at: Iso;
+  sequence: number;
+  label: string;
+  status: TestStatus;
+  item_count: number;
+  keys_ready: boolean;
   published_at: Iso | null;
+  created_at: Iso | null;
   revision: number;
 };
 
+/** What the editor shows: the latest draft, else the published version. */
+export type CurrentVersion = TestVersion & {
+  instructions: string;
+  passages: Passage[];
+  items: EditorItem[];
+  /** Publish problems, computed only for a draft the caller may edit. */
+  problems: PublishProblem[];
+};
+
+/** GET /assessments/bank/{id} */
 export type TestDetail = {
   instrument_id: Uuid;
   code: string;
@@ -93,24 +121,21 @@ export type TestDetail = {
   time_limit_minutes: number | null;
   languages: Language[];
   marker_mode: "auto" | "human";
-  marker_admin_user_id: Uuid | null;
-  target_team_ids: Uuid[];
+  marker: { id: Uuid; name: string } | null;
   author: { id: Uuid; name: string } | null;
-  copied_from: { instrument_id: Uuid; code: string } | null;
+  copied_from_instrument_id: Uuid | null;
+  target_team_ids: Uuid[];
+  state: TestStatus;
   can_edit: boolean;
-  state: "draft" | "published" | "retired";
-  versions: TestVersion[];
-  /** The latest draft, else the published version: what the editor shows. */
-  current: {
-    version_id: Uuid;
-    status: "draft" | "published" | "retired";
-    items: EditorItem[];
-    passages: Passage[];
-    revision: number;
-  } | null;
+  can_view_keys: boolean;
+  updated_at: Iso | null;
+  /** The instrument (metadata) revision, for PATCH. */
   revision: number;
+  versions: TestVersion[];
+  current_version: CurrentVersion | null;
 };
 
+/** PATCH /assessments/bank/{id} */
 export type TestMetadataInput = {
   title?: string;
   subject_id?: Uuid | null;
@@ -135,25 +160,75 @@ export type TestCreateInput = {
   level?: number | null;
 };
 
+/**
+ * PUT /assessments/bank/{id}/draft. `expected_revision` is the revision of the
+ * test's latest version (0 when it has none). Saving on top of a published
+ * version creates a new draft version.
+ */
 export type DraftSaveInput = {
-  items: EditorItem[];
-  passages: Passage[];
   expected_revision: number;
+  label?: string;
+  instructions: string;
+  passages: Passage[];
+  items: EditorItem[];
 };
 
-/** GET /bank/{id}/preview: items exactly as an employee sees them. */
+/** POST /assessments/bank/{id}/copy */
+export type CopyTestInput = { code: string; title?: string };
+
+/** GET /assessments/bank/{id}/preview?version_id&language: already in one language. */
 export type TestPreview = {
+  instrument_id: Uuid;
+  version_id: Uuid;
+  version_status: TestStatus;
+  code: string;
   title: string;
-  languages: Language[];
+  track: Track;
   time_limit_minutes: number | null;
-  items: EditorItem[];
-  passages: Passage[];
+  language: Language;
+  available_languages: Language[];
+  instructions: string;
+  passages: { id: string; text: string }[];
+  items: StationItem[];
 };
 
 export type AnswerKeyRow = { item_id: string; answer: string; rationale: string };
-export type AnswerKeys = { version_id: Uuid; keys: AnswerKeyRow[]; revision: number };
 
-export type PublishProblem = { item_id?: string; message: string };
+/** GET /assessments/bank/{id}/versions/{vid}/keys */
+export type AnswerKeys = {
+  version_id: Uuid;
+  version_status: TestStatus;
+  /** The version's revision (also what the draft save expects). */
+  revision: number;
+  keys_ready: boolean;
+  scoring_methodology: string;
+  rubric: string;
+  answer_keys: AnswerKeyRow[];
+};
+
+/** PUT …/keys body. Keys change only on a draft version. */
+export type AnswerKeysInput = {
+  expected_revision: number;
+  answer_keys: AnswerKeyRow[];
+  scoring_methodology: string;
+  rubric: string;
+};
+
+export type AnswerKeysSaved = { version_id: Uuid; revision: number; keys_ready: boolean };
+
+/** Publish / draft / keys problems (422 details.problems and current_version.problems). */
+export type PublishProblem = { item_id?: string; field?: string; message: string };
+
+/** Uploaded image (POST /assessments/bank/{id}/images?filename=). */
+export type UploadedImage = {
+  id: Uuid;
+  original_name: string;
+  content_type: string;
+  byte_size: number;
+};
+
+/** GET /assessments/markers: who may be named marker (HR, General Admin, team leaders). */
+export type MarkerOption = { id: Uuid; name: string; role: "hr" | "general_admin" | "team_owner" };
 
 export type BankFilters = {
   search: string;
@@ -161,9 +236,30 @@ export type BankFilters = {
   level: string;
   track: "" | Track;
   kind: "" | AssessmentKind;
-  state: "" | "draft" | "published" | "retired";
+  state: "" | TestStatus;
   mine: boolean;
   page: number;
+};
+
+// ---- import ---------------------------------------------------------------
+
+/** POST /assessments/imports/spreadsheet (multipart); code and title required. */
+export type SpreadsheetImportInput = {
+  file: File;
+  code: string;
+  title: string;
+  track: Track;
+  kind: AssessmentKind;
+};
+
+/** POST /assessments/imports/word (multipart); code/title read from the file when empty. */
+export type WordImportInput = {
+  file: File;
+  keys_file?: File | null;
+  code?: string;
+  title?: string;
+  track: Track;
+  kind: AssessmentKind;
 };
 
 // ---- marking --------------------------------------------------------------
@@ -178,53 +274,89 @@ export type HumanMarksInput = {
 
 export type PaperRole = "conduct" | "reasoning" | "specialist" | "questionnaire" | "other";
 
-// ---- schedule and survey (agent B) ------------------------------------------
+// ---- schedule and survey (agent B, assessments_open.py) -----------------------
 
-export type SurveySettingsState = {
-  enabled: boolean;
-  notice_text: string;
-  instrument_ids: Uuid[];
-  instruments: { id: Uuid; code: string; title: string }[];
-};
-
-export type ScheduleRollout = {
-  campaign_id: Uuid;
-  instrument: { id: Uuid; code: string; title: string; kind: AssessmentKind };
-  title: string;
-  opens_at: Iso | null;
-  closes_on: string | null;
-  assigned_count: number;
-  submitted_count: number;
-};
-
-export type ScheduleCheckin = {
-  campaign_id: Uuid;
-  period: string;
-  opens_at: Iso;
-  closes_at: Iso;
-  assigned_count: number;
-  submitted_count: number;
-};
-
-export type AssessmentSchedule = {
-  survey: SurveySettingsState;
-  windows: SurveyWindowSummary[];
-  checkins: ScheduleCheckin[];
-  rollouts: ScheduleRollout[];
-};
-
-export type RolloutInput = {
+export type SurveyInstrumentRef = {
   instrument_id: Uuid;
+  instrument_code: string;
   title: string;
-  closes_on: string;
-  request_key: string;
+  version_id: Uuid;
+};
+
+/** One open-track campaign (rollout or check-in) of GET /assessments/schedule. */
+export type ScheduleCampaign = {
+  campaign_id: Uuid;
+  title: string;
+  instrument_code: string;
+  opens_at: Iso | null;
+  closes_at: Iso | null;
+  status: string;
+  repeat_months: number | null;
+  next_cycle_at: Iso | null;
+  pauses_screenshots: boolean;
+  assigned_count: number;
+  submitted_count: number;
+  in_progress_count: number;
+  not_started_count: number;
+};
+
+/** GET /assessments/schedule */
+export type AssessmentSchedule = {
+  survey: {
+    enabled: boolean;
+    uses_default_notice: boolean;
+    instruments: SurveyInstrumentRef[];
+    windows: SurveyWindowSummary[];
+  };
+  checkins: ScheduleCampaign[];
+  rollouts: ScheduleCampaign[];
+};
+
+/** GET/PUT /assessments/schedule/survey */
+export type SurveySettingsView = {
+  enabled: boolean;
+  /** Empty when the default notice is used. */
+  notice_text: string;
+  effective_notice: string;
+  default_notice: string;
+  instruments: SurveyInstrumentRef[];
+  current_window: SurveyWindowSummary | null;
+  next_window: SurveyWindowSummary | null;
 };
 
 export type SurveySettingsInput = {
   enabled: boolean;
+  /** 20-4000 characters; sending the default text stores "use default". */
   notice_text: string;
   instrument_ids: Uuid[];
 };
+
+/** POST /assessments/schedule/rollouts. Wellbeing papers need the care fields. */
+export type RolloutInput = {
+  instrument_id: Uuid;
+  title: string;
+  /** "YYYY-MM-DD"; check-ins ignore it and follow their own window. */
+  closes_on: string;
+  request_key: string;
+  instructions?: string;
+  care_protocol_reference?: string;
+  care_support_contact?: string;
+};
+
+export type RolloutResult = ScheduleCampaign & { created: number };
+
+/** GET /assessments/survey/windows/{id}/participation */
+export type SurveyParticipation = {
+  window_id: Uuid;
+  status: "scheduled" | "open" | "closed";
+  eligible_count: number;
+  participation_count: number;
+  response_count: number;
+  remaining_count: number;
+  can_remind: boolean;
+};
+
+export type SurveyRemindResult = { window_id: Uuid; reminders_sent: number };
 
 export type SurveyActionInput = {
   window_id?: Uuid | null;
@@ -232,38 +364,75 @@ export type SurveyActionInput = {
   dimension: string;
   title: string;
   description: string;
+  owner_admin_user_id?: Uuid | null;
   owner_name: string;
   due_date: string | null;
 };
 
-export type SurveyActionUpdateInput = Partial<Omit<SurveyActionInput, "window_id" | "team_id">> & {
+export type SurveyActionUpdateInput = Partial<
+  Omit<SurveyActionInput, "window_id" | "team_id" | "dimension">
+> & {
   status?: "open" | "done" | "dropped";
   expected_revision: number;
 };
 
+// ---- results --------------------------------------------------------------
+
+export type { AdminResult };
+
+/** DELETE /assessments/attempts/{id} (HR only; answers and result are erased). */
+export type DeletedAttempt = { id: Uuid; status: "purged"; revision: number };
+
 // ---- employee profile tab --------------------------------------------------
 
+/** HR only: open-track assignments of the employee, status only (no answers). */
+export type OpenAssignmentStatus = {
+  id: Uuid;
+  title: string;
+  instrument_code: string;
+  kind: AssessmentKind | null;
+  status: string;
+  submitted_at: Iso | null;
+};
+
+/** GET /assessments/employees/{id}/assessments */
 export type EmployeeAssessments = {
   employee: { id: Uuid; name: string };
   results: AttemptResult[];
   requests: ExamRequest[];
   progress: MyResults["progress"];
-  /** HR only: questionnaire / conduct assignments and their state. */
-  open_track?: { title: string; kind: AssessmentKind; status: string; submitted_at: Iso | null }[];
-  plan?: DevPlan | null;
+  /** null for a team leader. */
+  open_assessments: OpenAssignmentStatus[] | null;
+  /** Latest development plan that is not superseded (null when none). */
+  plan: DevPlan | null;
 };
 
 // ---- plans ----------------------------------------------------------------
 
-export type CriteriaTestResult = {
-  plan: DevPlan["plan"];
-  error_code: string | null;
-};
+/** POST /assessments/criteria/{team}/test: generated but never saved. */
+export type CriteriaTestResult =
+  | {
+      status: "ok";
+      error_code: null;
+      language: PlanLanguage;
+      plan: { en?: DevPlanBody; ar?: DevPlanBody };
+      note_for_team_leader: string;
+      dropped_exams: number;
+    }
+  | { status: "error"; error_code: string; language: PlanLanguage };
 
 export type PlanUpdateInput = {
   plan: NonNullable<DevPlan["plan"]>;
   note_for_team_leader: string;
   expected_revision: number;
+};
+
+export type PlanListParams = {
+  team_id?: string;
+  /** "YYYY-MM"; sent to the server as the first day of the month. */
+  period?: string;
+  status?: DevPlan["status"];
+  page: number;
 };
 
 // ---- directory options (existing /teams and /employees-overview) ----------
