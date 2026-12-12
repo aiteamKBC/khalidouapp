@@ -56,6 +56,7 @@ import {
   initiateScreenshot,
   reportScreenshotSkip,
   getCapturePause,
+  getAssessmentNotifications,
   listTimeAdjustmentRequests,
   sendQueuedRequest,
   sendActivityEvent,
@@ -180,6 +181,7 @@ import {
 } from "./services/powerTransitionPolicy.js";
 import { captureRemainsEligible } from "./services/screenshotCaptureGuard.js";
 import { createCapturePauseMonitor } from "./services/capturePause.js";
+import { createAssessmentNoticeMonitor, createJsonFileStore } from "./services/assessmentNotifications.js";
 import { sessionSnapshotIsApplicable } from "./services/sessionSnapshotGuard.js";
 import {
   mergeRecoveredCounters,
@@ -539,6 +541,18 @@ let screenshotCaptureGeneration = 0;
 // Spec 013 (R09): server-driven screenshot pause during the survey / wellbeing check-in.
 const capturePause = createCapturePauseMonitor({
   fetchState: () => (runtimeStatus.enrolled ? getCapturePause() : Promise.resolve(null)),
+});
+// Spec 013: assessment notices as desktop notifications (polls at most every 5 min).
+const assessmentNotices = createAssessmentNoticeMonitor({
+  identity: () => (runtimeStatus.enrolled && runtimeStatus.deviceId ? `${runtimeStatus.deviceId}|${runtimeStatus.employeeEmail ?? ""}` : null),
+  fetchFeed: getAssessmentNotifications,
+  store: createJsonFileStore(() => path.join(app.getPath("userData"), "assessment-notifications.json")),
+  show: ({ title, body }) => {
+    if (!Notification.isSupported()) return;
+    const notice = new Notification({ title, body, icon: getAppIconPath() });
+    notice.on("click", () => void openEmployeeDashboard("assessments"));
+    notice.show();
+  },
 });
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 let pendingQueueSyncPromise: Promise<number | undefined> | null = null;
@@ -7672,6 +7686,7 @@ app.whenReady().then(async () => {
   log.initialize();
   log.info("Khaliduo agent starting");
   capturePause.start();
+  assessmentNotices.start();
   try {
     const recoveryAttempt = crashRecoveryAttempt(process.argv);
     const launchedForCrashRecovery = isCrashRecoveryLaunch(process.argv);
@@ -8111,7 +8126,9 @@ ipcMain.handle("window:close", () => {
   mainWindow?.close();
 });
 
-ipcMain.handle("agent:open-employee-dashboard", async (_, section?: string) => {
+ipcMain.handle("agent:open-employee-dashboard", (_, section?: string) => openEmployeeDashboard(section));
+
+async function openEmployeeDashboard(section?: string) {
   try {
     const { handoff_token: handoffToken } = await createEmployeePortalHandoff();
     const portalUrl = new URL(
@@ -8119,8 +8136,8 @@ ipcMain.handle("agent:open-employee-dashboard", async (_, section?: string) => {
         "http://localhost:5174/employee",
     );
     portalUrl.searchParams.set("handoff", handoffToken);
-    if (section === "screenshots") {
-      portalUrl.searchParams.set("view", "screenshots");
+    if (section === "screenshots" || section === "assessments") {
+      portalUrl.searchParams.set("view", section);
     }
     await shell.openExternal(portalUrl.toString());
     return { success: true };
@@ -8134,7 +8151,7 @@ ipcMain.handle("agent:open-employee-dashboard", async (_, section?: string) => {
       ),
     };
   }
-});
+}
 
 ipcMain.handle("agent:get-recent-screenshots", async () => {
   try {

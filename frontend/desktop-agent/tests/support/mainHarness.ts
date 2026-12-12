@@ -78,6 +78,8 @@ export function context(overrides: Record<string, unknown> = {}) {
     now: () => clock,
     // Spec 013 screenshot pause: off unless a test turns it on.
     capturePause: { isPaused: () => false },
+    // Spec 013 assessment desktop notices: inert unless a test drives the monitor.
+    assessmentNotices: { start: () => {}, stop: () => {}, poll: async () => {} },
     trackingNowMs: () => clock,
     trackingElapsedMs: () => clock,
     trackingNowDate: () => new Clock(),
