@@ -2,13 +2,14 @@
 // scoped to the portal token's subject, so a different employee on the same
 // browser never sees another employee's cached rows.
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/api/client";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import * as api from "../api/employee";
-import type { PlanLanguage } from "../model/contracts";
+import type { Language, PlanLanguage } from "../model/contracts";
 import {
   CAPTURE_PAUSE_RENEW_MS,
+  pageCount,
   type CapturePauseReason,
   type ExamRequestCreate,
   type SurveySubmit,
@@ -60,11 +61,12 @@ export function useEmployeeRequests(token: string, page: number, enabled = true)
     queryKey: keyFor(token, "requests", page),
     queryFn: async ({ signal }) => {
       const result = await api.employeeRequests(token, page, signal);
-      const meta = result.meta as { pages?: number; total?: number; page_size?: number };
-      const pages =
-        meta.pages ??
-        (meta.total && meta.page_size ? Math.max(1, Math.ceil(meta.total / meta.page_size)) : 1);
-      return { rows: result.data, page, pages, total: meta.total ?? result.data.length };
+      return {
+        rows: result.data,
+        page,
+        pages: pageCount(result.meta),
+        total: result.meta.total ?? result.data.length,
+      };
     },
     enabled,
     staleTime: 30_000,
@@ -85,27 +87,20 @@ export function useEmployeeResults(token: string, enabled = true) {
 export function useEmployeePlan(token: string, enabled = true) {
   return useQuery({
     queryKey: keyFor(token, "plan"),
-    queryFn: async ({ signal }) => {
-      try {
-        return await api.employeePlan(token, signal);
-      } catch (error) {
-        // No published plan yet is an empty state, not an error.
-        if (error instanceof ApiClientError && error.status === 404) return null;
-        throw error;
-      }
-    },
+    // `plan` is null until a plan is published; that is an empty state.
+    queryFn: ({ signal }) => api.employeePlan(token, signal),
     enabled,
     staleTime: 60_000,
     ...quiet,
   });
 }
 
-export function useEmployeeSurvey(token: string, enabled = true) {
+export function useEmployeeSurvey(token: string, language: Language, enabled = true) {
   return useQuery({
-    queryKey: keyFor(token, "survey"),
+    queryKey: keyFor(token, "survey", language),
     queryFn: async ({ signal }) => {
       try {
-        return await api.employeeSurvey(token, signal);
+        return await api.employeeSurvey(token, language, signal);
       } catch (error) {
         // 404 means the survey window is closed.
         if (error instanceof ApiClientError && error.status === 404) return null;
@@ -119,6 +114,62 @@ export function useEmployeeSurvey(token: string, enabled = true) {
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
+}
+
+/**
+ * Every figure of the open survey, fetched together when the form loads (never
+ * when an answer is chosen), so image requests say nothing about answers.
+ * Returns object URLs by asset id; they are revoked when the survey closes.
+ */
+export function useSurveyFigures(token: string, assetIds: readonly string[]) {
+  const results = useQueries({
+    queries: assetIds.map((assetId) => ({
+      queryKey: keyFor(token, "survey-figure", assetId),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api.employeeSurveyFigure(token, assetId, signal),
+      staleTime: Infinity,
+      gcTime: 0,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    })),
+  });
+  const urls = useRef(new Map<string, { blob: Blob; url: string }>());
+  const figures: Record<string, { url: string | null; failed: boolean; retry: () => void }> = {};
+  assetIds.forEach((assetId, index) => {
+    const result = results[index];
+    let url: string | null = null;
+    if (result?.data) {
+      const known = urls.current.get(assetId);
+      if (known && known.blob === result.data) url = known.url;
+      else {
+        if (known) URL.revokeObjectURL(known.url);
+        url = URL.createObjectURL(result.data);
+        urls.current.set(assetId, { blob: result.data, url });
+      }
+    }
+    figures[assetId] = {
+      url,
+      failed: Boolean(result?.isError),
+      retry: () => void result?.refetch(),
+    };
+  });
+  useEffect(() => {
+    const held = urls.current;
+    return () => {
+      held.forEach((entry) => URL.revokeObjectURL(entry.url));
+      held.clear();
+    };
+  }, []);
+  return figures;
+}
+
+/** A fresh idempotency key for one exam request (kept across retries of it). */
+export function newRequestKey() {
+  const random =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return `ereq-${random}`.slice(0, 80);
 }
 
 /** Request, cancel and refresh: every write refreshes this employee's lists. */
@@ -149,7 +200,8 @@ export function usePlanLanguage(token: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (language: PlanLanguage) => api.employeePlanLanguage(token, language),
-    onSuccess: (plan) => client.setQueryData(keyFor(token, "plan"), plan),
+    // The server picks which language bodies to send, so read the plan again.
+    onSettled: () => client.invalidateQueries({ queryKey: keyFor(token, "plan") }),
   });
 }
 

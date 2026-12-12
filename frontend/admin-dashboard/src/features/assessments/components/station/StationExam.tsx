@@ -1,7 +1,12 @@
 // X4 exam and X5 review. One question at a time, an answer-sheet grid, a big
 // server-driven countdown, a pinned passage and an honest save state.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import type { StationAttempt } from "../../model/contracts";
+import {
+  clockText,
+  examLine,
+  type StationAttemptView,
+  type StationExamHeader,
+} from "../../model/stationView";
 import {
   crossedMilestone,
   formatCountdown,
@@ -10,7 +15,13 @@ import {
   spokenRemaining,
   timerTone,
 } from "../../model/stationClock";
-import { cellLabel, cellStates, gridMove, sheetSummary } from "../../model/stationAnswers";
+import {
+  cellLabel,
+  cellStates,
+  gridColumnCount,
+  gridMove,
+  sheetSummary,
+} from "../../model/stationAnswers";
 import { saveLabel, saveMessage } from "../../model/stationAutosave";
 import {
   stationOutcome,
@@ -30,7 +41,14 @@ type Handlers = {
   onDevice: (action: "pairing" | "disabled") => void;
 };
 
-export function StationExam(props: Handlers & { title?: string | null; level?: number | null }) {
+type Context = {
+  /** The exam as named before the attempt loaded (code or resume). */
+  exam: StationExamHeader | null;
+  /** Reached by signing in again while the exam was running. */
+  resumed: boolean;
+};
+
+export function StationExam(props: Handlers & Context) {
   const attempt = useStationAttempt();
   const { onSessionEnded, onDevice, onTimeUp, onSubmitted } = props;
   const failure = attempt.error;
@@ -60,7 +78,10 @@ export function StationExam(props: Handlers & { title?: string | null; level?: n
         <h1 id="xs-load-title" className="xs-title">
           Your exam didn't load
         </h1>
-        <p className="xs-lead">{stationOutcome(failure, "exam").message}</p>
+        <p className="xs-lead">
+          {stationOutcome(failure, "exam").message} Your saved answers are safe on the server and
+          the timer keeps running, so try again now.
+        </p>
         <button type="button" className="xs-primary" onClick={() => void attempt.refetch()}>
           Try again
         </button>
@@ -106,6 +127,7 @@ const renderFigure = (assetId: string, alt: string) => (
   <StationFigure assetId={assetId} alt={alt} />
 );
 
+/** Columns of the question grid when it can't be measured (desktop layout). */
 const GRID_COLUMNS = 5;
 
 /** Blocks copy, cut, paste, context menu, drag and text selection in the exam. */
@@ -154,9 +176,10 @@ function ExamScreen({
   onTimeUp,
   onSessionEnded,
   onDevice,
-  title,
-  level,
-}: Handlers & { attempt: StationAttempt; title?: string | null; level?: number | null }) {
+  exam,
+  resumed,
+}: Handlers & Context & { attempt: StationAttemptView }) {
+  const header = attempt.exam ?? exam;
   const ended = useCallback(
     (error: unknown) => {
       const outcome = stationOutcome(error, "exam");
@@ -233,8 +256,14 @@ function ExamScreen({
   const cellRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [focusIndex, setFocusIndex] = useState(index);
   useEffect(() => setFocusIndex(index), [index]);
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const onGridKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = gridMove(focusIndex, event.key, items.length, GRID_COLUMNS);
+    // Follow the columns really on screen: the grid wraps narrower on a phone.
+    const template = gridRef.current
+      ? window.getComputedStyle(gridRef.current).gridTemplateColumns
+      : null;
+    const columns = gridColumnCount(template, GRID_COLUMNS);
+    const next = gridMove(focusIndex, event.key, items.length, columns);
     if (next === null) return;
     event.preventDefault();
     setFocusIndex(next);
@@ -265,13 +294,23 @@ function ExamScreen({
   };
 
   const flagged = item ? session.flags.includes(item.original_id) : false;
+  const ends = clockText(session.deadline);
+  const offline = label === "offline" || label === "retrying";
+  const [welcome, setWelcome] = useState(resumed);
+  // What the server had when the exam was resumed, not what was answered since.
+  const [savedOnResume] = useState(() => summary.answered);
 
   return (
     <div className="xs-exam" data-tone={tone}>
       <header className="xs-exam-bar">
         <div className="xs-exam-name">
-          <strong>{title || "Exam"}</strong>
-          {level ? <span>Level {level}</span> : null}
+          <strong title={header ? examLine(header) : undefined}>
+            {header?.title || "Your exam"}
+          </strong>
+          <span>
+            {header?.level ? `Level ${header.level}, ` : ""}
+            {reviewing ? "reviewing answers" : `question ${index + 1} of ${items.length}`}
+          </span>
         </div>
         <p className="xs-save" data-state={label}>
           <span className="xs-save-dot" aria-hidden="true" />
@@ -285,8 +324,27 @@ function ExamScreen({
         >
           <span className="xs-timer-label">Time left</span>
           <span className="xs-timer-value">{formatCountdown(remaining)}</span>
+          {ends && <span className="xs-timer-ends">Ends at {ends}</span>}
         </div>
       </header>
+
+      {offline && (
+        <div className="xs-offline" role="alert">
+          <strong>Your latest answers aren't saved yet.</strong> Keep going: they stay on this
+          screen and save as soon as the connection is back. The timer keeps running either way.
+        </div>
+      )}
+      {welcome && !offline && (
+        <div className="xs-welcome" role="status">
+          <span>
+            Welcome back. Your exam kept running while you were away. {savedOnResume} of{" "}
+            {summary.total} answers were saved.
+          </span>
+          <button type="button" className="xs-link" onClick={() => setWelcome(false)}>
+            Continue
+          </button>
+        </div>
+      )}
 
       {fullscreen.supported && !fullscreen.on && (
         <div className="xs-fs-banner">
@@ -308,7 +366,13 @@ function ExamScreen({
             {summary.answered} of {summary.total} answered
             {summary.flagged ? `, ${summary.flagged} flagged` : ""}
           </p>
-          <div className="xs-grid" role="group" aria-label="Question grid" onKeyDown={onGridKey}>
+          <div
+            ref={gridRef}
+            className="xs-grid"
+            role="group"
+            aria-label="Question grid"
+            onKeyDown={onGridKey}
+          >
             {cells.map((cell, position) => (
               <button
                 key={cell.id}

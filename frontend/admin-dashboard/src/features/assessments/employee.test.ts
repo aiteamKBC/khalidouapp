@@ -16,7 +16,11 @@ import {
   examStateText,
   levelLadder,
   openNow,
+  pageCount,
+  pauseReason,
   pausesCapture,
+  periodText,
+  surveyBody,
   requestErrorMessage,
   resultVerdict,
   scoreText,
@@ -155,4 +159,64 @@ test("open now lists the open survey and open assignments, soonest first", () =>
   assert.equal(pausesCapture("wellbeing"), "wellbeing");
   assert.equal(pausesCapture("staff_survey"), "survey");
   assert.equal(pausesCapture("conduct"), null);
+});
+
+// ---- agent G: alignment with the merged backend ------------------------------
+
+test("paged meta follows the server's total_pages", () => {
+  assert.equal(pageCount({ page: 1, page_size: 25, total: 51, total_pages: 3 }), 3);
+  assert.equal(pageCount({ page: 1, page_size: 25, total: 0, total_pages: 0 }), 1);
+  assert.equal(pageCount({ page_size: 10, total: 11 }), 2);
+  assert.equal(pageCount(undefined), 1);
+});
+
+test("survey answers go out per section, blanks left out", () => {
+  assert.deepEqual(
+    surveyBody({ JS: { Q1: 6, Q2: null, Q3: "" }, PU: { Q1: 3 }, EMPTY: { Q1: null } }, "t1"),
+    { answers: { JS: { Q1: 6 }, PU: { Q1: 3 } }, team_id: "t1" },
+  );
+  // No team means no team_id key at all.
+  assert.deepEqual(surveyBody({ JS: { Q1: "na" } }, ""), { answers: { JS: { Q1: "na" } } });
+});
+
+test("check-ins pause screenshots under the wellbeing reason; unopened rows stay hidden", () => {
+  assert.equal(pauseReason("checkin", true), "wellbeing");
+  assert.equal(pauseReason("questionnaire", false), null);
+  assert.equal(pauseReason("staff_survey"), "survey");
+  const now = Date.parse("2026-12-21T12:00:00Z");
+  const rows = openNow(
+    {
+      survey: null,
+      checkin: null,
+      assignments: [
+        {
+          id: "c",
+          title: "Check-in",
+          kind: "checkin",
+          status: "assigned",
+          closes_at: "2026-12-27T09:00:00Z",
+          available: true,
+          pauses_screenshots: true,
+        },
+        {
+          id: "later",
+          title: "Not open yet",
+          kind: "questionnaire",
+          status: "assigned",
+          closes_at: "2027-01-27T09:00:00Z",
+          available: false,
+        },
+      ],
+    },
+    now,
+  );
+  assert.deepEqual(
+    rows.map((row) => [row.key, row.kind === "assignment" ? row.pause : null]),
+    [["assignment:c", "wellbeing"]],
+  );
+});
+
+test("plan periods read as a month", () => {
+  assert.equal(periodText("2026-12-01"), "December 2026");
+  assert.equal(periodText(""), "");
 });

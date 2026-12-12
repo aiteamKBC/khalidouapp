@@ -11,26 +11,81 @@ import type {
   Iso,
   Language,
   OpenOverview,
+  PlanLanguage,
+  SurveyForm,
   TableBlock,
   Uuid,
 } from "./contracts";
 
 // ---- shapes not (yet) in contracts.ts ------------------------------------
 
-/** Body of POST /employee-portal/assessments/exam-requests. */
-export type ExamRequestCreate = { instrument_id: Uuid; note: string };
+/**
+ * Body of POST /employee-portal/assessments/exam-requests. `request_key` makes
+ * a retried send return the same request instead of a duplicate (8–80 chars).
+ */
+export type ExamRequestCreate = { instrument_id: Uuid; note: string; request_key: string };
+
+/** Paged list meta as the server sends it. */
+export type PageMetaView = { page: number; page_size: number; total: number; total_pages: number };
+
+/** Pages to offer: at least 1, from `total_pages`, else worked out from the total. */
+export function pageCount(meta: Partial<PageMetaView> | null | undefined) {
+  if (!meta) return 1;
+  if (typeof meta.total_pages === "number") return Math.max(1, meta.total_pages);
+  if (meta.total && meta.page_size) return Math.max(1, Math.ceil(meta.total / meta.page_size));
+  return 1;
+}
+
+/** Survey answers keyed by section code, then question id. */
+export type SurveyAnswers = Record<string, Record<string, string | number | null>>;
 
 /** Body of POST /employee-portal/assessments/survey/current/responses. */
-export type SurveySubmit = {
-  answers: Record<string, string | number | null>;
-  team_id?: Uuid | null;
-};
+export type SurveySubmit = { answers: SurveyAnswers; team_id?: Uuid | null };
+
+/** GET /employee-portal/assessments/survey/current: plus every figure id it uses. */
+export type SurveyFormView = SurveyForm & { figures?: Uuid[] };
+
+/** Only real answers are sent; empty sections are left out. */
+export function surveyBody(
+  answers: SurveyAnswers,
+  teamId: string | null | undefined,
+): SurveySubmit {
+  const out: SurveyAnswers = {};
+  for (const [code, values] of Object.entries(answers)) {
+    const kept = Object.fromEntries(
+      Object.entries(values).filter(
+        ([, value]) => value !== null && value !== undefined && value !== "",
+      ),
+    );
+    if (Object.keys(kept).length) out[code] = kept;
+  }
+  return teamId ? { answers: out, team_id: teamId } : { answers: out };
+}
 
 export type CapturePauseReason = "survey" | "wellbeing";
-export type CapturePause = { paused_until: Iso };
+export type CapturePause = { paused_until: Iso; renew_after_seconds: number; ttl_seconds: number };
 
-/** The employee's plan view never includes the leader-only note. */
-export type EmployeePlan = Omit<DevPlan, "note_for_team_leader">;
+/** The employee's plan view: no leader note, no internal status fields. */
+export type EmployeePlanView = Pick<
+  DevPlan,
+  "id" | "employee" | "period" | "language" | "plan" | "published_at" | "revision"
+> & { team: { id: Uuid; name: string } | null };
+
+/** GET /employee-portal/assessments/plan. */
+export type EmployeePlan = { language_preference: PlanLanguage; plan: EmployeePlanView | null };
+
+/** One open-track row of GET /employee-portal/assessments/open. */
+export type OpenAssignmentView = OpenOverview["assignments"][number] & {
+  instrument_code?: string;
+  opens_at?: Iso | null;
+  /** False until the campaign opens. */
+  available?: boolean;
+  /** Check-ins pause tracker screenshots while open. */
+  pauses_screenshots?: boolean;
+};
+export type OpenOverviewView = Omit<OpenOverview, "assignments"> & {
+  assignments: OpenAssignmentView[];
+};
 
 /**
  * A question as the player renders it: the station's `StationItem`, the
@@ -180,11 +235,15 @@ export type OpenNowItem =
       assessment: AssessmentKind;
       status: string;
       closes_at: Iso | null;
+      pause: CapturePauseReason | null;
     };
 
 const OPEN_STATUSES = ["assigned", "in_progress"];
 
-export function openNow(overview: OpenOverview | undefined, now: number): OpenNowItem[] {
+export function openNow(
+  overview: OpenOverviewView | OpenOverview | undefined,
+  now: number,
+): OpenNowItem[] {
   if (!overview) return [];
   const items: OpenNowItem[] = [];
   const survey = overview.survey;
@@ -200,8 +259,9 @@ export function openNow(overview: OpenOverview | undefined, now: number): OpenNo
       title: "Monthly staff survey",
       closes_at: survey.closes_at,
     });
-  for (const row of overview.assignments) {
+  for (const row of overview.assignments as OpenAssignmentView[]) {
     if (!OPEN_STATUSES.includes(row.status)) continue;
+    if (row.available === false) continue;
     items.push({
       kind: "assignment",
       key: `assignment:${row.id}`,
@@ -210,6 +270,7 @@ export function openNow(overview: OpenOverview | undefined, now: number): OpenNo
       assessment: row.kind,
       status: row.status,
       closes_at: row.closes_at,
+      pause: pauseReason(row.kind, row.pauses_screenshots),
     });
   }
   return items.sort(
@@ -242,6 +303,17 @@ export const pausesCapture = (
 ): CapturePauseReason | null =>
   kind === "staff_survey" ? "survey" : kind === "wellbeing" ? "wellbeing" : null;
 
+/**
+ * The capture-pause reason for an open assessment: the server marks check-ins
+ * (`pauses_screenshots`), which pause under the "wellbeing" reason.
+ */
+export function pauseReason(
+  kind: AssessmentKind | null | undefined,
+  pausesScreenshots?: boolean,
+): CapturePauseReason | null {
+  return pausesCapture(kind) ?? (pausesScreenshots ? "wellbeing" : null);
+}
+
 export const CAPTURE_PAUSE_RENEW_MS = 60_000;
 
 export function shortDate(iso: Iso | null | undefined) {
@@ -249,6 +321,14 @@ export function shortDate(iso: Iso | null | undefined) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** "December 2026" for a plan period such as "2026-12-01". */
+export function periodText(period: string | null | undefined) {
+  const match = /^(\d{4})-(\d{2})/.exec(period ?? "");
+  if (!match) return period ?? "";
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
+  return date.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 export function closesText(iso: Iso | null | undefined, now: number) {

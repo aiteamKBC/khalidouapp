@@ -13,6 +13,7 @@ import { langAttr, textDirection } from "../../model/employeeLanguage";
 import {
   errorCode,
   errorText,
+  newRequestKey,
   useEmployeeCatalogue,
   useEmployeeRequestActions,
 } from "../../queries/employee";
@@ -214,12 +215,14 @@ function RequestDrawer({
 }) {
   const { create } = useEmployeeRequestActions(token);
   const [note, setNote] = useState("");
+  // One key per drawer: sending again after a lost reply returns the same request.
+  const [requestKey] = useState(newRequestKey);
   const [error, setError] = useState<string | null>(null);
 
   const send = () => {
     setError(null);
     create.mutate(
-      { instrument_id: exam.instrument_id, note: note.trim() },
+      { instrument_id: exam.instrument_id, note: note.trim(), request_key: requestKey },
       {
         onSuccess: (request) =>
           onDone(

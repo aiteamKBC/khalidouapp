@@ -3,30 +3,39 @@
 import type {
   ExamCatalogue,
   ExamRequest,
+  Language,
   MyResults,
-  OpenOverview,
   PlanLanguage,
-  SurveyForm,
 } from "../model/contracts";
 import type {
   CapturePause,
   CapturePauseReason,
   EmployeePlan,
   ExamRequestCreate,
+  OpenOverviewView,
+  PageMetaView,
+  SurveyFormView,
   SurveySubmit,
 } from "../model/employeeAssessments";
 import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
+import { apiImageFile } from "@/api/client";
 
 const BASE = "/employee-portal/assessments";
 
 export const employeeOpenOverview = (token: string, signal?: AbortSignal) =>
-  apiFetch<OpenOverview>(`${BASE}/open`, { signal }, token);
+  apiFetch<OpenOverviewView>(`${BASE}/open`, { signal }, token);
 
 export const employeeCatalogue = (token: string, signal?: AbortSignal) =>
   apiFetch<ExamCatalogue>(`${BASE}/catalogue`, { signal }, token);
 
-export const employeeRequests = (token: string, page: number, signal?: AbortSignal) =>
-  apiFetchWithMeta<ExamRequest[]>(withQuery(`${BASE}/exam-requests`, { page }), { signal }, token);
+export const employeeRequests = async (token: string, page: number, signal?: AbortSignal) => {
+  const result = await apiFetchWithMeta<ExamRequest[]>(
+    withQuery(`${BASE}/exam-requests`, { page }),
+    { signal },
+    token,
+  );
+  return { data: result.data, meta: result.meta as Partial<PageMetaView> };
+};
 
 export const employeeCreateRequest = (token: string, body: ExamRequestCreate) =>
   apiFetch<ExamRequest>(`${BASE}/exam-requests`, jsonBody("POST", body), token);
@@ -42,13 +51,21 @@ export const employeeResults = (token: string, signal?: AbortSignal) =>
   apiFetch<MyResults>(`${BASE}/results`, { signal }, token);
 
 export const employeePlan = (token: string, signal?: AbortSignal) =>
-  apiFetch<EmployeePlan | null>(`${BASE}/plan`, { signal }, token);
+  apiFetch<EmployeePlan>(`${BASE}/plan`, { signal }, token);
 
 export const employeePlanLanguage = (token: string, language: PlanLanguage) =>
-  apiFetch<EmployeePlan>(`${BASE}/plan/language`, jsonBody("PUT", { language }), token);
+  apiFetch<{ language: PlanLanguage }>(
+    `${BASE}/plan/language`,
+    jsonBody("PUT", { language }),
+    token,
+  );
 
-export const employeeSurvey = (token: string, signal?: AbortSignal) =>
-  apiFetch<SurveyForm>(`${BASE}/survey/current`, { signal }, token);
+export const employeeSurvey = (token: string, language: Language, signal?: AbortSignal) =>
+  apiFetch<SurveyFormView>(withQuery(`${BASE}/survey/current`, { language }), { signal }, token);
+
+/** One figure of the open survey. The portal fetches all of them on load. */
+export const employeeSurveyFigure = (token: string, assetId: string, signal?: AbortSignal) =>
+  apiImageFile(`${BASE}/survey/current/figures/${encodeURIComponent(assetId)}`, signal, token);
 
 export const employeeSurveySubmit = (token: string, body: SurveySubmit) =>
   apiFetch<{ answered: true }>(`${BASE}/survey/current/responses`, jsonBody("POST", body), token);

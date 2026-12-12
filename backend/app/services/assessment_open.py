@@ -494,3 +494,78 @@ def maintain(db: Session, company_id: UUID) -> dict:
     pauses = assessment_survey.cleanup_pauses(db, company_id, current)
     db.flush()
     return {"enabled": True, "survey": survey, "capture_pauses_removed": pauses}
+
+
+# ---- staff survey: form with figures (agent G) --------------------------------
+# The survey service projects items without images. These wrappers add the
+# question and option figure ids from the frozen snapshot, and serve those
+# figures to employees whose survey is open. The portal fetches every figure of
+# the survey when the form loads, never per answer, so image requests reveal
+# nothing about what anyone answered.
+
+
+def _figure_ids(item: dict) -> list[str]:
+    values = [item.get("stimulus_asset_id")]
+    values += [choice.get("stimulus_asset_id") for choice in item.get("choices", [])]
+    return [str(value) for value in values if value]
+
+
+def _survey_versions(db: Session, employee: Employee):
+    window = assessment_survey.open_window(db, employee.company_id)
+    if window is None:
+        raise ApiError("SURVEY_CLOSED", "The staff survey is not open.", 404)
+    return window, assessment_survey._versions(db, window)
+
+
+def survey_form(db: Session, employee: Employee, language: str = "en") -> dict:
+    """``assessment_survey.survey_form`` plus figure ids and a ``figures`` list."""
+    form = assessment_survey.survey_form(db, employee, language)
+    _, versions = _survey_versions(db, employee)
+    by_code = {
+        entry["instrument_code"]: {item["original_id"]: item for item in version.items}
+        for entry, version in versions
+    }
+    figures: list[str] = []
+    for section in form["sections"]:
+        source = by_code.get(section["instrument_code"], {})
+        for public in section["items"]:
+            item = source.get(public["original_id"], {})
+            if item.get("stimulus_asset_id"):
+                public["stimulus_asset_id"] = str(item["stimulus_asset_id"])
+            images = {
+                choice["id"]: str(choice["stimulus_asset_id"])
+                for choice in item.get("choices", [])
+                if choice.get("stimulus_asset_id")
+            }
+            for choice in public.get("choices", []):
+                if choice["id"] in images:
+                    choice["stimulus_asset_id"] = images[choice["id"]]
+            figures.extend(_figure_ids(item))
+    form["figures"] = list(dict.fromkeys(figures))
+    return form
+
+
+def survey_figure(db: Session, employee: Employee, asset_id: UUID):
+    """A figure of the open survey, for an employee who has not answered it yet."""
+    from app.models.hci_content import HciContentAsset
+    from app.services.hci_assets import asset_path
+
+    window, versions = _survey_versions(db, employee)
+    if assessment_survey._answered(db, window.id, employee):
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Figure was not found.", 404)
+    allowed = {
+        value for _, version in versions for item in version.items for value in _figure_ids(item)
+    }
+    if str(asset_id) not in allowed:
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Figure was not found.", 404)
+    asset = db.scalar(
+        select(HciContentAsset).where(
+            HciContentAsset.id == asset_id, HciContentAsset.company_id == employee.company_id
+        )
+    )
+    if asset is None:
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Figure was not found.", 404)
+    path = asset_path(asset)
+    if not path.is_file() or path.stat().st_size != asset.byte_size:
+        raise ApiError("HCI_FIGURE_UNAVAILABLE", "The figure is unavailable. Tell HR.", 503)
+    return path, asset.content_type

@@ -2,6 +2,7 @@
 // is shown; the player and the survey are lazy so the tab opens quickly.
 import { lazy, Suspense, useState } from "react";
 import type { AssessmentKind } from "../../model/contracts";
+import type { CapturePauseReason } from "../../model/employeeAssessments";
 import { errorCode, errorStatus, useEmployeeOpenOverview } from "../../queries/employee";
 import { EmployeeOverview } from "./EmployeeOverview";
 import { EmployeeCatalogue } from "./EmployeeCatalogue";
@@ -19,7 +20,13 @@ const LegacyAssessments = lazy(() => import("@/features/hci/components/Participa
 
 export type Section = "overview" | "catalogue" | "requests" | "results" | "plan" | "support";
 export type OpenTarget =
-  { kind: "assignment"; id: string; assessment: AssessmentKind | null } | { kind: "survey" };
+  | {
+      kind: "assignment";
+      id: string;
+      assessment: AssessmentKind | null;
+      pause: CapturePauseReason | null;
+    }
+  | { kind: "survey" };
 
 const SECTIONS: { key: Section; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -57,6 +64,7 @@ export default function EmployeeAssessments({ token }: { token: string }) {
               token={token}
               id={open.id}
               assessment={open.assessment}
+              pause={open.pause}
               onClose={() => setOpen(null)}
             />
           )}

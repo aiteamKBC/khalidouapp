@@ -1,7 +1,9 @@
 import { useState } from "react";
-import type { Language, StationIntro } from "../../model/contracts";
+import type { Language } from "../../model/contracts";
 import { initialLanguage, languageName } from "../../model/employeeLanguage";
-import { stationOutcome, useStartAttempt } from "../../queries/station";
+import { IDLE_SIGN_OUT_MS } from "../../model/stationMachine";
+import { clockText, type StationIntroView } from "../../model/stationView";
+import { loadStationIntro, stationOutcome, useStartAttempt } from "../../queries/station";
 
 async function enterFullscreen() {
   try {
@@ -14,21 +16,27 @@ async function enterFullscreen() {
 
 /** X3: confirm identity, exam, level, time, rules and language, then Start. */
 export function StationConfirm({
-  intro,
+  intro: firstIntro,
+  resumed,
   onStarted,
   onSignOut,
   onSessionEnded,
   onDevice,
   onTimeUp,
+  onVoided,
 }: {
-  intro: StationIntro;
+  intro: StationIntroView;
+  /** Reached by signing in again, not by entering the code just now. */
+  resumed: boolean;
   onStarted: () => void;
   onSignOut: () => void;
   onSessionEnded: (notice?: string) => void;
   onDevice: (action: "pairing" | "disabled") => void;
   onTimeUp: () => void;
+  onVoided: () => void;
 }) {
   const start = useStartAttempt();
+  const [intro, setIntro] = useState(firstIntro);
   const languages: Language[] = intro.languages.length ? intro.languages : ["en"];
   const [language, setLanguage] = useState<Language | null>(() => initialLanguage(languages, null));
   const [error, setError] = useState<string | null>(null);
@@ -48,17 +56,31 @@ export function StationConfirm({
           else if (outcome.action === "pairing" || outcome.action === "disabled")
             onDevice(outcome.action);
           else if (outcome.action === "timeUp") onTimeUp();
-          else setError(outcome.message);
+          else if (outcome.action === "voided") onVoided();
+          else if (outcome.action === "resume") onStarted();
+          else {
+            setError(outcome.message);
+            if (outcome.action === "refresh")
+              void loadStationIntro()
+                .then(setIntro)
+                .catch(() => undefined);
+          }
         },
       },
     );
   };
 
   const level = intro.exam.level ? `Level ${intro.exam.level}` : null;
+  const startBy = clockText(intro.start_by);
+  const idleMinutes = Math.round(IDLE_SIGN_OUT_MS / 60_000);
 
   return (
     <section className="xs-paper xs-wide" aria-labelledby="xs-confirm-title">
-      <p className="xs-hello">Check these details before you start</p>
+      <p className="xs-hello">
+        {resumed
+          ? "Welcome back. Your exam hasn't started yet"
+          : "Check these details before you start"}
+      </p>
       <h1 id="xs-confirm-title" className="xs-title">
         {intro.exam.title}
       </h1>
@@ -89,12 +111,19 @@ export function StationConfirm({
         </div>
       </dl>
 
+      {startBy && (
+        <p className="xs-notice xs-start-by" role="note">
+          Press Start before {startBy}. After that, or if you sign out, this code closes and HR
+          gives you a new one. This screen signs out by itself after {idleMinutes} minutes without a
+          tap.
+        </p>
+      )}
+
+      {intro.instructions && <p className="xs-instructions">{intro.instructions}</p>}
+
       <div className="xs-rules">
         <h2>Before you start</h2>
         <ul>
-          <li>The timer starts when you press Start and does not pause.</li>
-          <li>Your answers save as you go. When time is up, your saved answers are submitted.</li>
-          <li>Copy and paste are switched off. The exam fills the screen until you finish.</li>
           {intro.rules.map((rule, index) => (
             <li key={index}>{rule}</li>
           ))}

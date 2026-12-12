@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/api/client";
 import * as api from "../api/station";
-import type { Language, StationAttempt } from "../model/contracts";
+import type { Language } from "../model/contracts";
+import type { StationAttemptView, StationIntroView } from "../model/stationView";
 import { anchorFromServer, type ClockAnchor } from "../model/stationClock";
 import {
   connectionChanged,
@@ -54,33 +55,60 @@ export function useStationSignIn() {
   });
 }
 
+/** Reads the details of the attempt again (after "something changed"). */
+export const loadStationIntro = (signal?: AbortSignal) => api.stationIntro(signal);
+
 export function useRedeemCode() {
   return useMutation({ mutationFn: (code: string) => api.stationRedeem(code.trim()) });
 }
 
-/** Asks for a running attempt for this employee on this device (resume). */
-export async function findRunningAttempt(): Promise<StationAttempt | null> {
+export type ResumeResult =
+  /** Nothing open: ask for a code. */
+  | { kind: "none" }
+  /** An exam is running: go straight back to it (the timer kept going). */
+  | { kind: "exam"; attempt: StationAttemptView }
+  /** Opened with a code but not started: back to the details screen. */
+  | { kind: "ready"; intro: StationIntroView }
+  /** It wasn't started in time and was closed. */
+  | { kind: "voided" }
+  /** Time ran out while away; the saved answers were submitted. */
+  | { kind: "expired" };
+
+/** What this employee had open on the device, if anything. */
+export async function findOpenAttempt(signal?: AbortSignal): Promise<ResumeResult> {
   try {
-    const attempt = await api.stationAttempt();
-    return attempt.status === "in_progress" ? attempt : null;
-  } catch {
-    return null;
+    const attempt = await api.stationAttempt(signal);
+    if (attempt.status === "in_progress") return { kind: "exam", attempt };
+    if (attempt.status === "ready") return { kind: "ready", intro: await api.stationIntro(signal) };
+    return { kind: "none" };
+  } catch (error) {
+    const code = stationErrorCode(error);
+    if (code === "EXAM_NO_ATTEMPT") return { kind: "none" };
+    if (code === "EXAM_ATTEMPT_VOIDED") return { kind: "voided" };
+    if (code === "EXAM_ATTEMPT_EXPIRED") return { kind: "expired" };
+    // Network trouble or an ended session: the screen says so, never "no exam".
+    throw error;
   }
 }
 
 const ATTEMPT_KEY = ["station", "attempt"] as const;
 
-/** After sign-in: resume an exam already running for this employee, if any. */
-export function useRunningAttempt() {
+/**
+ * After sign-in (when the server reported an open attempt) or when a code is
+ * refused because an exam is already open: find it and say where to go.
+ */
+export function useOpenAttempt(enabled: boolean) {
   const client = useQueryClient();
   return useQuery({
-    queryKey: ["station", "running"],
-    queryFn: async () => {
-      const attempt = await findRunningAttempt();
-      if (attempt) client.setQueryData(ATTEMPT_KEY, attempt);
-      return attempt ? attempt.attempt_id : null;
+    queryKey: ["station", "open-attempt"],
+    queryFn: async ({ signal }) => {
+      const result = await findOpenAttempt(signal);
+      if (result.kind === "exam") client.setQueryData(ATTEMPT_KEY, result.attempt);
+      return result;
     },
+    enabled,
     staleTime: Infinity,
+    retry: false,
   });
 }
 
@@ -142,6 +170,7 @@ function autosaveReducer(state: AutosaveState, action: AutosaveAction): Autosave
 function stopFor(error: unknown): SaveStop | null {
   const code = stationErrorCode(error);
   if (code === "EXAM_SESSION_ENDED" || code === "EXAM_CODE_LOCKED") return "ended";
+  if (code === "EXAM_ATTEMPT_VOIDED" || code === "EXAM_NO_ATTEMPT") return "ended";
   if (code === "EXAM_ATTEMPT_EXPIRED") return "expired";
   if (code === "EXAM_DEVICE_UNKNOWN" || code === "EXAM_DEVICE_DISABLED") return "ended";
   if (code?.endsWith("REVISION_CONFLICT")) return "conflict";
@@ -155,7 +184,7 @@ export type ExamSessionCallbacks = {
   onExpired: () => void;
 };
 
-export function useExamSession(attempt: StationAttempt, callbacks: ExamSessionCallbacks) {
+export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessionCallbacks) {
   const [answers, setAnswers] = useState<AnswerMap>(() => ({ ...(attempt.answers as AnswerMap) }));
   const [flags, setFlags] = useState<string[]>(() => [...attempt.flags]);
   const [autosave, dispatch] = useReducer(autosaveReducer, undefined, () => initialAutosave());
