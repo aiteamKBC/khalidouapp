@@ -211,6 +211,14 @@ health and administrative routes keep their existing behavior. A busy display
 refresh retains its previous successful value; it never substitutes zero or
 starts the recording outbox's cooldown.
 
+Exact busy display GETs have at most two scoped desktop retries with Retry-After
+and jitter. The original owner and credential must remain current on both sides
+of the wait. Mutations, auth errors and generic/ingestion 429s retain their prior
+behavior. Refresh coalescing/in-flight guards remain active during the wait.
+Production partitions the nominal24 database connections/thread tokens over four
+workers (pool5+1, thread6, ingestion4, expensive reads2 per worker), using the four
+host CPU cores without changing the canonical time-calculation contract.
+
 Timeline reads project only consumed heartbeat JSON fields; PostgreSQL expands
 the JSON record once and preserves its JSON value types. Full diagnostic frames
 remain in the ledger. Version comparisons are memoized only within a single

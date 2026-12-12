@@ -110,10 +110,14 @@ starts with stale small-table plans. This does not claim cold filesystem caches
 or reproduce the production database's hardware/network latency.
 
 For a separate stack matching the observed production process budget, set
-`KHALIDUO_E2E_CAPACITY_PROFILE=production` **before** starting it. This selects two
+`KHALIDUO_E2E_CAPACITY_PROFILE=production` **before** starting it. This selects four
 workers, each with five pooled DB connections plus one overflow, six thread
 tokens and four ingestion slots. These are explicit test settings, not edits
 to the live service; ordinary E2E runs keep their single-worker defaults.
+`production-two-workers` retains the previously observed two-worker budget for
+comparisons. The four-worker release uses the production host's four CPU cores
+and 24 aggregate database connections/thread tokens, matching the repository's
+previous aggregate budget of two workers with twelve each.
 Record the capacity profile alongside the result: one worker with eight slots
 does not reproduce two workers with four slots, even with equal total slots.
 
@@ -197,6 +201,50 @@ This short profile is neither a full-day soak nor a maximum-capacity claim.
 Slow/partial media uploads, response loss after commit, identity changes, disk
 failure, restart, date boundaries and attendance corrections remain separate
 correctness/chaos contracts; a successful load run cannot replace them.
+
+## Source-wired desktop delivery load
+
+For a closer delivery model, start the isolated stack with
+`KHALIDUO_E2E_CAPACITY_PROFILE=production`, then run
+`node e2e/lib/client-load.ts`. This explicitly seeds synthetic mature history
+on loopback, never the configured production database. The default is 67
+clients, 120 seconds of observations and a finite 120-second drain allowance.
+`KHALIDUO_CLIENT_LOAD_SECONDS` controls observation duration (20–1800, multiples
+of ten); `KHALIDUO_CLIENT_DRAIN_SECONDS` controls drain allowance (30–300).
+
+The runner executes the actual desktop heartbeat, coalescing, shared-backpressure,
+durable SQLite outbox, foreground reservation and retained-history functions from
+source. Each synthetic identity has its own on-disk database and HTTP agent.
+An initial reconnect is simultaneous; ordinary ten-second heartbeat and
+minute-scale foreground/metadata schedules use distinct fixed client phases.
+All planned timer captures must execute. Coalesced timer callbacks do not invent
+intermediate ledger facts; the runner reports actual observations separately.
+After generation stops, already captured work must drain within the finite
+allowance. Retained history can wait for a newer live checkpoint to confirm its
+bounds, as in the application, instead of treating a retained HTTP 200 as lost.
+
+The oracle queries actual persisted activity rows in PostgreSQL: every created
+observation must exist under its expected device/session with matching evidence,
+and accepted cumulative work counters cannot fall short. The queue must empty;
+p95 capture-to-persistence must remain below 15 seconds and p99 below 60 seconds.
+Every client in a two-minute run must obtain at least one successful summary,
+configuration, tasks and projects refresh. The generator must also keep p95
+timer lateness below 500ms, so late captures cannot silently reduce offered load.
+All read attempts and failures remain
+visible; display requests follow their next scheduled refresh rather than an
+invented eight-attempt loop. Unexpected HTTP/network failures fail the run.
+
+This tests delivery, not 67 complete Electron instances or physical sensors.
+Counters/clocks are synthetic and metadata display application is omitted.
+The actual Axios transport setup and retry interceptor are loaded from source,
+including six-second normal deadlines, two safe transient retries on fresh
+sockets, and the retained-replay thirty-second override. Raw transport errors,
+retries, recovered requests and exhausted retries are reported separately.
+Exhausted transport retries fail the run; a recovered socket reset stays visible
+without being misrepresented as lost application evidence.
+The older independent-transport stress workload is unchanged; its failures
+remain evidence with their original scope. Reports contain aggregates only;
+fixture/oracle files containing synthetic tokens and identifiers stay ignored.
 
 ## Windows native checks
 
