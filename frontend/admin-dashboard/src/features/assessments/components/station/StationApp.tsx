@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import {
-  StationQueryScope,
   checkStationDevice,
   endStationSession,
   forgetDeviceCredential,
@@ -25,6 +24,7 @@ import { StationCode } from "./StationCode";
 import { StationConfirm } from "./StationConfirm";
 import { StationExam } from "./StationExam";
 import { StationFinished } from "./StationFinished";
+import { StationQueryScope } from "../../queries/stationScope";
 import "./station.css";
 
 export default function StationApp() {

@@ -1,0 +1,459 @@
+/* Employee "My assessments" tab. Reuses the portal's --k-* tokens; the level
+   ladder is this tab's one distinctive element. */
+.ea {
+  color: var(--k-ink);
+}
+
+/* section switcher: quieter sibling of the portal's main tabs */
+.ea-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--k-line);
+}
+.ea-sections button {
+  position: relative;
+  padding: 8px 12px 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--k-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.ea-sections button:hover {
+  color: var(--k-ink-2);
+}
+.ea-sections button[aria-current="page"] {
+  color: var(--k-plum);
+}
+.ea-sections button[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--k-pink);
+}
+
+/* buttons */
+.ea-button,
+.ea-button-ghost,
+.ea-button-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ea-button {
+  border: 0;
+  background: var(--k-plum);
+  color: #fff;
+}
+.ea-button:hover:not(:disabled) {
+  background: var(--k-plum-2);
+}
+.ea-button-ghost {
+  border: 1px solid var(--k-line);
+  background: var(--k-card);
+  color: var(--k-ink-2);
+}
+.ea-button-ghost:hover:not(:disabled) {
+  border-color: var(--k-dot);
+  background: var(--k-bg-2);
+}
+.ea-button-danger {
+  border: 1px solid color-mix(in srgb, var(--k-rose) 40%, transparent);
+  background: var(--k-rose-2);
+  color: var(--k-rose);
+}
+.ea :is(.ea-button, .ea-button-ghost, .ea-button-danger):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ea-inline-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--k-pink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ea-more {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  border-top: 1px solid var(--k-line);
+  background: none;
+  color: var(--k-pink);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.ea-chip-button {
+  padding: 4px 10px;
+  border: 1px solid var(--k-line);
+  border-radius: 999px;
+  background: var(--k-card);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ea-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+  background: var(--k-bg-2);
+}
+.ea-toggle button {
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--k-muted);
+  cursor: pointer;
+}
+.ea-toggle button[aria-checked="true"] {
+  background: var(--k-card);
+  color: var(--k-plum);
+  box-shadow: 0 1px 2px rgb(46 35 85 / 0.12);
+}
+.ea-textarea,
+.ea-select {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--k-line);
+  border-radius: 7px;
+  background: var(--k-card);
+  color: var(--k-ink);
+  font:
+    400 13px Inter,
+    system-ui,
+    sans-serif;
+}
+.ea-select {
+  max-width: 420px;
+}
+.ea-notice {
+  margin: 12px 14px;
+  padding: 10px 12px;
+  max-width: 76ch;
+  border-inline-start: 3px solid var(--k-plum-2);
+  background: var(--k-bg);
+  border-radius: 0 6px 6px 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--k-ink-2);
+  white-space: pre-wrap;
+}
+.ea-notice-calm {
+  border-inline-start-color: var(--k-green);
+}
+
+/* ---- the level ladder (E2) ------------------------------------------------ */
+.ea-ladder {
+  --ea-rail: var(--k-line);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(150px, 1fr);
+  overflow-x: auto;
+  margin: 0;
+  padding: 16px 14px 14px;
+  list-style: none;
+}
+.ea-step {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 10px;
+  padding-inline-end: 12px;
+}
+/* the rail between steps: solid once a level is passed */
+.ea-step::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  inset-inline-start: 32px;
+  inset-inline-end: 0;
+  height: 2px;
+  background: var(--ea-rail);
+}
+.ea-step:last-child::before {
+  display: none;
+}
+.ea-step[data-state="passed"]::before {
+  background: var(--k-plum-2);
+}
+.ea-step-mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font:
+    600 13px var(--font-ew-heading, "IBM Plex Sans"),
+    Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.ea-step[data-state="passed"] .ea-step-mark {
+  background: var(--k-plum-2);
+  color: #fff;
+}
+.ea-step[data-state="available"] .ea-step-mark {
+  background: var(--k-card);
+  color: var(--k-pink);
+  box-shadow: inset 0 0 0 2px var(--k-pink);
+}
+.ea-step[data-state="locked"] .ea-step-mark {
+  background: var(--k-bg-2);
+  color: var(--k-faint);
+  box-shadow: inset 0 0 0 1px var(--k-line);
+}
+.ea-step-body {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+}
+.ea-step-level {
+  font-size: 11px;
+  color: var(--k-muted);
+}
+.ea-step-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--k-ink);
+  line-height: 1.3;
+}
+.ea-step[data-state="locked"] .ea-step-title {
+  color: var(--k-muted);
+}
+.ea-step-state {
+  font-size: 11.5px;
+  color: var(--k-muted);
+}
+.ea-step[data-state="passed"] .ea-step-state {
+  color: var(--k-green);
+  font-weight: 600;
+}
+
+/* progress pips (E6) */
+.ea-pips {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ea-pips li {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--k-bg-2);
+  color: var(--k-faint);
+}
+.ea-pips li[data-passed] {
+  background: var(--k-plum-2);
+  color: #fff;
+}
+.ea-pips li[data-next] {
+  background: var(--k-card);
+  color: var(--k-pink);
+  box-shadow: inset 0 0 0 1.5px var(--k-pink);
+}
+
+/* score bar (E6) */
+.ea-scorebar {
+  display: flex;
+  gap: 2px;
+  margin-top: 5px;
+}
+.ea-scorebar span {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--k-line);
+}
+.ea-scorebar span[data-on] {
+  background: var(--k-plum-2);
+}
+.ea-scorebar span[data-pass]::after {
+  content: "";
+  position: absolute;
+  inset: -3px auto -3px 3px;
+  width: 1px;
+  background: var(--k-pink);
+}
+.ea-sections-table {
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: min(420px, 100%);
+}
+.ea-sections-table th,
+.ea-sections-table td {
+  padding: 4px 14px 4px 0;
+  text-align: start;
+  border-bottom: 1px solid var(--k-line-2);
+}
+.ea-sections-table th {
+  font-weight: 600;
+  color: var(--k-muted);
+  font-size: 11px;
+}
+
+/* request drawer facts */
+.ea-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ea-facts div {
+  padding: 8px 10px;
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+}
+.ea-facts dt {
+  font-size: 11px;
+  color: var(--k-muted);
+}
+.ea-facts dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* player and survey */
+.ea-progress {
+  display: block;
+  width: 100%;
+  height: 3px;
+  appearance: none;
+  border: 0;
+  background: var(--k-line-2);
+}
+.ea-progress::-webkit-progress-bar {
+  background: var(--k-line-2);
+}
+.ea-progress::-webkit-progress-value {
+  background: var(--k-plum-2);
+}
+.ea-progress::-moz-progress-bar {
+  background: var(--k-plum-2);
+}
+.ea-player {
+  font-size: 14px;
+}
+.ea-passage {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  max-height: 40vh;
+  overflow: auto;
+  background: #fffdf7;
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+}
+.ea-q-section {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--k-muted);
+}
+.ea-question-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ea-question-list > li {
+  padding: 16px 14px;
+  border-bottom: 1px solid var(--k-line-2);
+  font-size: 14px;
+}
+.ea-question-list > li:last-child {
+  border-bottom: 0;
+}
+.ea-q-number {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--k-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* plan (E7) */
+.ea-plan {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.ea-plan.ea-ar {
+  font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+  line-height: 1.9;
+}
+.ea-plan-summary {
+  margin: 0 0 10px;
+  color: var(--k-ink);
+  max-width: 68ch;
+}
+.ea-plan h3 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--k-plum);
+}
+.ea-plan ul {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+}
+.ea-plan p {
+  margin: 2px 0 0;
+  color: var(--k-ink-2);
+}
+.ea-plan-meta {
+  color: var(--k-muted);
+  font-size: 12px;
+}
+
+/* support (E8): plain, unhurried reading */
+.ea-support article {
+  padding: 14px 16px 16px;
+  background: var(--k-card);
+}
+.ea-support h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--k-ink);
+}
+.ea-support p {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--k-ink-2);
+}
+@media (max-width: 640px) {
+  .ea-facts {
+    grid-template-columns: 1fr;
+  }
+}

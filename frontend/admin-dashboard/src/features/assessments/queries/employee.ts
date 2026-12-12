@@ -22,6 +22,7 @@ export {
   useOwnFigure,
   useParticipantActions,
 } from "@/features/hci/queries/participant";
+export { useUnsavedChanges } from "@/features/hci/queries/forms";
 
 const ROOT = "assessments-employee";
 const keyFor = (token: string, ...parts: unknown[]) => [ROOT, jwtSubjectScopeKey(token), ...parts];

@@ -1,27 +1,13 @@
 // Query and action adapters for the exam station (/exam-station).
 //
 // Isolation: the station never uses the app-wide QueryClient. Each sign-in
-// gets a brand-new QueryClient (StationQueryScope keyed by the session key),
+// gets a brand-new QueryClient (StationQueryScope in stationScope.tsx, keyed by the session key),
 // and the previous one is cleared when the key changes or the station
 // unmounts. Combined with the in-memory session token in api/station.ts this
 // means a second employee starts from an empty cache and empty component
 // state; nothing about answers is written to browser storage.
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/api/client";
 import * as api from "../api/station";
 import type { Language, StationAttempt } from "../model/contracts";
@@ -50,30 +36,6 @@ export const stationOutcome = (
   error: unknown,
   context: Parameters<typeof stationErrorOutcome>[2],
 ) => stationErrorOutcome(stationErrorCode(error), stationErrorStatus(error), context);
-
-const freshClient = () =>
-  new QueryClient({
-    defaultOptions: {
-      queries: { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false },
-      mutations: { retry: false },
-    },
-  });
-
-/** A fresh cache per station session; cleared when the session ends. */
-export function StationQueryScope({
-  sessionKey,
-  children,
-}: {
-  sessionKey: number;
-  children: ReactNode;
-}) {
-  const client = useMemo(() => {
-    void sessionKey;
-    return freshClient();
-  }, [sessionKey]);
-  useEffect(() => () => client.clear(), [client]);
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-}
 
 // ---- device and session ------------------------------------------------------
 
