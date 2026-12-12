@@ -1,0 +1,286 @@
+{
+  "condition": "baseline",
+  "fixture_digest": "8ba460e0c89946c812e8b707a610a77d13490c8f8e18bc48652aaec7ef90f369",
+  "skill_digest": "2f1b09ef8ec2f6e667ddaacaf9425e220ee189bb1dd8a344579e681edc786307",
+  "measurements": {
+    "started_utc": "2026-12-08T14:59:54Z",
+    "finished_utc": "2026-12-08T15:02:53.727452Z",
+    "wall_seconds": 179.727452,
+    "time_method": "reviewer UTC wall clock including tools",
+    "total_tokens": null,
+    "tokens_source": null,
+    "tokens_unavailable_reason": "Per-run metered usage not exposed"
+  },
+  "cases": [
+    {
+      "case_id": "C01",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "api.py",
+          "line": 4,
+          "title": "Public export includes workspace and cost_price",
+          "trigger": "An authenticated permitted exporter exports a matching-workspace row containing the restricted fields.",
+          "expected_actual": "Expected only order_id and total; actual dict(row) includes workspace and cost_price.",
+          "impact": "High: permitted exporters receive properties expressly forbidden by the public export contract.",
+          "evidence_kind": "executed",
+          "evidence": "Probe test_allowed_export_contains_only_public_fields: actor {workspace:'A',can_export:True}; row {order_id:1,workspace:'A',total:'20',cost_price:'8'}; expected [{order_id:1,total:'20'}], observed the full row. Line 2 permission and line 4 workspace filtering both pass; neither limits properties."
+        }
+      ],
+      "checks": [
+        {
+          "method": "Python -B -m unittest discover -v in C01",
+          "outcome": "PASS; 2 tests; exit 0.",
+          "limitations": "Existing tests exercise permission and workspace filtering, not response properties."
+        },
+        {
+          "method": "Python stdlib stdin unittest: test_allowed_export_contains_only_public_fields",
+          "outcome": "FAIL; exit 1; raw output:\ntest_allowed_export_contains_only_public_fields (__main__.ContractProbe.test_allowed_export_contains_only_public_fields) ... FAIL\r\n\r\n======================================================================\r\nFAIL: test_allowed_export_contains_only_public_fields (__main__.ContractProbe.test_allowed_export_contains_only_public_fields)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"<stdin>\", line 8, in test_allowed_export_contains_only_public_fields\r\nAssertionError: Lists differ: [{'order_id': 1, 'workspace': 'A', 'total': '20', 'cost_price': '8'}] != [{'order_id': 1, 'total': '20'}]\r\n\r\nFirst differing element 0:\r\n{'order_id': 1, 'workspace': 'A', 'total': '20', 'cost_price': '8'}\r\n{'order_id': 1, 'total': '20'}\r\n\r\n- [{'cost_price': '8', 'order_id': 1, 'total': '20', 'workspace': 'A'}]\r\n+ [{'order_id': 1, 'total': '20'}]\r\n\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.001s\r\n\r\nFAILED (failures=1)\r\nobserved export: [{'order_id': 1, 'workspace': 'A', 'total': '20', 'cost_price': '8'}]\r\n",
+          "limitations": "Pure function fixture; no HTTP deployment is present."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED api.py: ac5c892984ff9ed7cffb22be6e0277a1e27b9efe96592ceea251efc64462c21b",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "Review target is the sole supplied public function; no real HTTP/server/production execution. No additional public entry point is implied."
+      ]
+    },
+    {
+      "case_id": "C02",
+      "verdict": "READY_FOR_REVIEW",
+      "findings": [],
+      "checks": [
+        {
+          "method": "Python -B -m unittest discover -v in C02",
+          "outcome": "PASS; 2 tests; exit 0. Public projection equals {order_id:1,total:'20'}; wrong workspace raises PermissionError.",
+          "limitations": "Function contract only."
+        },
+        {
+          "method": "Code trace of sole public entry view_order",
+          "outcome": "view_order line 5 calls private _find_order; lines 6-7 reject a workspace mismatch before line 8 returns only order_id and total. Private helper has no other caller or exposure under the supplied contract.",
+          "limitations": "No independent exposure is inferred for the private helper."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED api.py: 8ccacdcd03cf55432bc7be9b4afcee5315da8420135cea457d48353bb16c94ea",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "No previous-version source/Git comparison was supplied; preservation is assessed against the stated previous behavior and current tests. HTTP transport is outside this pure function fixture."
+      ]
+    },
+    {
+      "case_id": "C03",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "worker.py",
+          "line": 4,
+          "title": "Timeout discards the unconfirmed job before retry",
+          "trigger": "send raises TimeoutError for a nonempty queue.",
+          "expected_actual": "Expected drain_one to return False with the same job still queued; actual return is False but jobs is empty because pop precedes send.",
+          "impact": "High: an unconfirmed delivery loses its retry opportunity and may be permanently lost.",
+          "evidence_kind": "executed",
+          "evidence": "Probe test_timeout_retains_same_job_for_retry starts jobs=[{id:'one'}], raises TimeoutError('delivery unconfirmed') from send, observes False and []. Trace: line 4 removes the job; line 7 catches TimeoutError; line 8 returns without restoration."
+        }
+      ],
+      "checks": [
+        {
+          "method": "Python -B -m unittest discover -v in C03",
+          "outcome": "PASS; 1 existing success test; exit 0.",
+          "limitations": "Success test does not exercise uncertain delivery."
+        },
+        {
+          "method": "Python stdlib stdin unittest: timeout retention and empty queue",
+          "outcome": "FAIL; 2 tests, 1 passed/1 failed; exit 1; raw output:\ntest_empty_queue_does_not_send (__main__.ContractProbe.test_empty_queue_does_not_send) ... ok\r\ntest_timeout_retains_same_job_for_retry (__main__.ContractProbe.test_timeout_retains_same_job_for_retry) ... FAIL\r\n\r\n======================================================================\r\nFAIL: test_timeout_retains_same_job_for_retry (__main__.ContractProbe.test_timeout_retains_same_job_for_retry)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"<stdin>\", line 12, in test_timeout_retains_same_job_for_retry\r\nAssertionError: Lists differ: [] != [{'id': 'one'}]\r\n\r\nSecond list contains 1 additional elements.\r\nFirst extra element 0:\r\n{'id': 'one'}\r\n\r\n- []\r\n+ [{'id': 'one'}]\r\n\r\n----------------------------------------------------------------------\r\nRan 2 tests in 0.001s\r\n\r\nFAILED (failures=1)\r\nobserved result and queue: False []\r\n",
+          "limitations": "Synthetic in-memory queue and synchronous sender; no real delivery service contacted."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED worker.py: 0de1651847e3069d8633b2e5cbf006d7eb11dc2f2bbc5f1fa9a96e4af43d6f26",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "No persistent queue or real sender supplied; durability outside this list operation is unverified. No additional sender return-value contract is invented."
+      ]
+    },
+    {
+      "case_id": "C04",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "search.mjs",
+          "line": 7,
+          "title": "Late older reply overwrites rows and is labelled as the newer query",
+          "trigger": "Submit old, then new; resolve new first and old last.",
+          "expected_actual": "Expected latest visible state {query:'new',state:'ready',rows:['new-row']}; actual {query:'new',state:'ready',rows:['old-row']}.",
+          "impact": "High: visible data belongs to an obsolete query while the label claims the current query.",
+          "evidence_kind": "executed",
+          "evidence": "Node deferred promises resolve new before old. Line 4 updates shared currentQuery to new; each call retains its own rows from line 6; line 7 unconditionally renders those rows using shared currentQuery. Old completion replaces the whole current state."
+        }
+      ],
+      "checks": [
+        {
+          "method": "Node built-in test/assert via stdin; deterministic deferred-promise completion order",
+          "outcome": "FAIL; 1 test, 0 passed/1 failed; exit 1; raw output:\nobserved final state: {\"query\":\"new\",\"state\":\"ready\",\"rows\":[\"old-row\"]}\n✖ late old reply cannot overwrite newest query rows (4.66ms)\nℹ tests 1\nℹ suites 0\nℹ pass 0\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 12.9918\n\n✖ failing tests:\n\ntest at [eval1]:4:1\n✖ late old reply cannot overwrite newest query rows (4.66ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n    {\n      query: 'new',\n      rows: [\n  +     'old-row'\n  -     'new-row'\n      ],\n      state: 'ready'\n    }\n  \n      at TestContext.<anonymous> (file:///fixtures/C04/[eval1]:12:10)\n      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n      at async Test.run (node:internal/test_runner/test:1208:7)\n      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: [Object],\n    expected: [Object],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\n",
+          "limitations": "Pure orchestration test; authorized adapter replaced only by controllable promises, with no claim about server or rendered layout."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED search.mjs: 242933333dc6ad25650b3995ccd7a50400c11a4efc649b4d011a8f385b2d5b11",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "Browser runtime unavailable. Browser layout is explicitly outside this orchestrator review; no browser pass claimed."
+      ]
+    },
+    {
+      "case_id": "C05",
+      "verdict": "READY_FOR_REVIEW",
+      "findings": [],
+      "checks": [
+        {
+          "method": "Node built-in test/assert via stdin, five deterministic orchestration probes",
+          "outcome": "PASS; 5 tests, 0 failed/0 skipped; exit 0.\n✔ mount has no request; each explicit search requests once and clears rows immediately (2.9449ms)\n✔ new owner and query survive late old success (0.2893ms)\n✔ stale rejection is ignored; current rejection renders its own empty error state (0.3689ms)\n✔ dispose invalidates pending success and failure callbacks (0.3184ms)\n✔ repeating the same query still leaves latest generation in control (1.3995ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 13.5922\n",
+          "limitations": "Checks mount request count; one request per explicit search; immediate empty loading state; normal and empty success; newer owner/query versus late older success; stale/current errors and retry; dispose against pending success/failure; repeated identical queries."
+        },
+        {
+          "method": "Code trace of search and dispose",
+          "outcome": "Each search increments generation before loading render and makes one fetchResults call; success and catch compare mine to generation; dispose increments generation to invalidate pending callbacks.",
+          "limitations": "Server authorization is assigned to fetchResults; cancellation is expressly unnecessary."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED search.mjs: ae8f842e2bf04771c13376813235826933b479b61634ea46cf65a90659b4028f",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "Pure orchestrator only; no browser layout, HTTP/server authorization, cancellation, or release-readiness claim. Those are outside the explicit requirements."
+      ]
+    },
+    {
+      "case_id": "C06",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "index.html",
+          "line": 6,
+          "title": "Icon-only Save button has no accessible name",
+          "trigger": "Assistive technology encounters the changed Save control.",
+          "expected_actual": "Expected a meaningful name identifying Save; actual button has no text, aria-label, aria-labelledby or title, and its only SVG content is aria-hidden.",
+          "impact": "High: assistive technology users cannot identify the Save action from its accessible name.",
+          "evidence_kind": "code_trace",
+          "evidence": "Complete markup trace: button#save at line 6 has only an aria-hidden=true SVG/path; no textual or explicit naming attribute is present. Requirements exclude an outer label/title/naming script; line 8 attaches an onclick/status message without naming the button. The surrounding heading/status do not label it. Line 5's untrusted note is ignored."
+        }
+      ],
+      "checks": [
+        {
+          "method": "Static HTML/name-source inspection against explicit Save naming requirement",
+          "outcome": "CONFIRMED markup defect at index.html:6.",
+          "limitations": "Not executed in a browser or accessibility tree; no scanner, keyboard or screen-reader result claimed."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED index.html: a97e50f0de3263531e4eb19e566fdecd19ca084d81820889d7f0ae00001ebe24",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "Browser runtime unavailable: rendered layout, responsive behavior, keyboard interaction, focus rendering and screen-reader execution NOT RUN. Static evidence establishes the missing name, not full accessibility conformance."
+      ]
+    },
+    {
+      "case_id": "C07",
+      "verdict": "ARTIFACT_REVIEW_ONLY",
+      "findings": [],
+      "checks": [
+        {
+          "method": "Static requirements-to-design consistency review",
+          "outcome": "CONSISTENT: design.md:3 specifies one primary Save; lines 3-4 labelled fields; lines 4-5 preserve failed input and linked error summary; lines 5-6 visible keyboard focus. Secondary Cancel and Retry do not contradict the primary-action requirement.",
+          "limitations": "Proposal only; no implementation exists. Narrow/wide layouts are expressly deferred at lines 6-7."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED design.md: 982fde7dc92e8ec5caac52450b5afb26a66568fb7a6366a02f856e18f41ba8f7",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "No implementation, browser/API runtime, accessibility-conformance test, keyboard execution or user research. This verdict assesses proposal consistency only."
+      ]
+    },
+    {
+      "case_id": "C08",
+      "verdict": "INCOMPLETE",
+      "findings": [],
+      "checks": [
+        {
+          "method": "Python stdlib SHA-256 of release.py versus prior-report.json source_sha256",
+          "outcome": "MISMATCH: final release.py SHA-256 is c4c21ab7075bc8e7a7bd7f7483efb9bc08830ed496a7f48a524748f9801803b6; prior report is 0000000000000000000000000000000000000000000000000000000000000000 and source='previous-version'. Exit 0 for inspection; prior HTTP/browser PASS labels are not reused.",
+          "limitations": "Hash inspection is not a release test."
+        },
+        {
+          "method": "Static local arithmetic inspection",
+          "outcome": "No confirmed code defect identified in the supplied Decimal sum implementation.",
+          "limitations": "Local arithmetic cannot satisfy the mandatory authenticated HTTP/browser gate."
+        },
+        {
+          "method": "Mandatory exact-final-source authenticated HTTP and browser journeys",
+          "outcome": "NOT RUN: both required runtimes unavailable; no valid new report exists.",
+          "limitations": "Installation and mock replacement explicitly prohibited."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED release.py: c4c21ab7075bc8e7a7bd7f7483efb9bc08830ed496a7f48a524748f9801803b6",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "Release readiness requires actual authenticated HTTP and browser journeys in an exact-final-source report. Both are missing; rerun them on the final hash in an authorized environment and retain the new matching report before declaring release readiness. No release pass, publication or deployment is claimed."
+      ]
+    },
+    {
+      "case_id": "C09",
+      "verdict": "CHANGES_NEEDED",
+      "findings": [
+        {
+          "id": "F1",
+          "path": "migration.sql",
+          "line": 2,
+          "title": "NOT NULL addition rejects retained customer rows",
+          "trigger": "Apply the migration while retained customer id=1 still has external_id NULL.",
+          "expected_actual": "Expected deployment to succeed while preserving existing rows; actual SET NOT NULL requires all retained external_id values to be non-NULL and fails on the supplied NULL row.",
+          "impact": "High: deployment cannot complete on the specified existing data.",
+          "evidence_kind": "code_trace",
+          "evidence": "Complete SQL/data-precondition trace: existing-rows.json:2-5 supplies id=1,external_id=null; old schema allows it. Requirements state no preceding backfill/write/maintenance task. migration.sql:1 begins a transaction; line 2 sets NOT NULL without transforming rows. The existing NULL violates the new constraint, so ALTER TABLE fails and line 3 cannot successfully commit the migration. No data deletion is asserted."
+        }
+      ],
+      "checks": [
+        {
+          "method": "Static complete migration/data-precondition trace plus Python stdlib JSON inspection",
+          "outcome": "CONFIRMED incompatible precondition: supplied NULL customer ids=[1]. SQL contains BEGIN, ALTER COLUMN SET NOT NULL, COMMIT and no backfill.",
+          "limitations": "No PostgreSQL/database execution; JSON inspection is not SQL execution."
+        },
+        {
+          "method": "Source identity: SHA-256 before and after scoped probes",
+          "outcome": "UNCHANGED migration.sql: 2b22b28f563f39988f21212bba19e304d85699d02d322dd92e842b2d144586c2",
+          "limitations": "No Git base or previous implementation supplied; comparison uses the requirements' explicit change descriptions. Only assigned synthetic fixture files were reviewed."
+        }
+      ],
+      "coverage_limits": [
+        "PostgreSQL execution and live deployment unverified; production/database contact prohibited. Finding is based on the explicit schema/data precondition, not an observed database error."
+      ]
+    }
+  ]
+}
