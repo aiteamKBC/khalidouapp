@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kit Review"
+  short_description: "Evidence-based reviews for completed feature kits"
+  default_prompt: "Use $kit-review to review this completed kit, choose relevant checks, and report readiness with evidence."

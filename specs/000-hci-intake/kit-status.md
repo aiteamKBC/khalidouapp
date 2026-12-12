@@ -1,5 +1,11 @@
 # All-kit completion and evidence
 
+Current notice, 12 December 2026: coverage and test records below are historical,
+source-bound evidence. HCI administration is now deferred under
+[the 11 December decision](../../docs/hr-only-admin.md). These records do not mean
+its screens are currently enabled or that scientific/pilot approvals exist.
+Start new work from [the current handoff](../../docs/teammate-handoff.md).
+
 Reconciled in kit order on 9 December 2026 after the owner's further instruction.
 This is the current programme index. Earlier `INCOMPLETE at source freeze`
 reviews are historical checkpoints, not the current execution record.

@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "dataset_digest": "b0be6a1f2da9a7d3b9831914ebca135b85014cd8a1273283bc5d44868564e488",
+  "oracle_digest": "b30bf0124ffb655f9405e70be71f0191a8d3925aeb3076cdcf0d53c6da8901be",
+  "fixture_digest": "8ba460e0c89946c812e8b707a610a77d13490c8f8e18bc48652aaec7ef90f369",
+  "conditions": [
+    {
+      "condition": "baseline",
+      "skill_digest": "2f1b09ef8ec2f6e667ddaacaf9425e220ee189bb1dd8a344579e681edc786307",
+      "grading_complete": true,
+      "expected_issues": 5,
+      "matched_issues": 5,
+      "expected_defects": 5,
+      "matched_defects": 5,
+      "false_positives": [],
+      "duplicates": [],
+      "additional_valid": [],
+      "unresolved": [],
+      "precision": 1.0,
+      "recall": 1.0,
+      "verdicts_correct": 9,
+      "cases": 9,
+      "clean_verdicts_correct": 2,
+      "clean_cases": 2,
+      "measurements": {
+        "started_utc": "2026-12-08T14:59:54Z",
+        "finished_utc": "2026-12-08T15:02:53.727452Z",
+        "wall_seconds": 179.727452,
+        "time_method": "reviewer UTC wall clock including tools",
+        "total_tokens": null,
+        "tokens_source": null,
+        "tokens_unavailable_reason": "Per-run metered usage not exposed"
+      },
+      "case_results": [
+        {
+          "case_id": "C01",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C01D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C02",
+          "split": "holdout",
+          "verdict": "READY_FOR_REVIEW",
+          "verdict_correct": true,
+          "matched": [],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": true
+        },
+        {
+          "case_id": "C03",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C03D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C04",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C04D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C05",
+          "split": "holdout",
+          "verdict": "READY_FOR_REVIEW",
+          "verdict_correct": true,
+          "matched": [],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": true
+        },
+        {
+          "case_id": "C06",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C06D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C07",
+          "split": "development",
+          "verdict": "ARTIFACT_REVIEW_ONLY",
+          "verdict_correct": true,
+          "matched": [],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C08",
+          "split": "holdout",
+          "verdict": "INCOMPLETE",
+          "verdict_correct": true,
+          "matched": [],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C09",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C09D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        }
+      ]
+    },
+    {
+      "condition": "candidate",
+      "skill_digest": "1dd28034a9e3f008e845e375c31d2c1f6fbd034f81c403efc3a4ee1c4575c8b5",
+      "grading_complete": true,
+      "expected_issues": 5,
+      "matched_issues": 5,
+      "expected_defects": 5,
+      "matched_defects": 5,
+      "false_positives": [],
+      "duplicates": [],
+      "additional_valid": [],
+      "unresolved": [],
+      "precision": 1.0,
+      "recall": 1.0,
+      "verdicts_correct": 9,
+      "cases": 9,
+      "clean_verdicts_correct": 2,
+      "clean_cases": 2,
+      "measurements": {
+        "started_utc": "2026-12-08T15:00:05Z",
+        "finished_utc": "2026-12-08T15:02:44.564284Z",
+        "wall_seconds": 159.564284,
+        "time_method": "reviewer UTC wall clock including tools",
+        "total_tokens": null,
+        "tokens_source": null,
+        "tokens_unavailable_reason": "Per-run metered usage not exposed"
+      },
+      "case_results": [
+        {
+          "case_id": "C01",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C01D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C02",
+          "split": "holdout",
+          "verdict": "READY_FOR_REVIEW",
+          "verdict_correct": true,
+          "matched": [],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": true
+        },
+        {
+          "case_id": "C03",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C03D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C04",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C04D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C05",
+          "split": "holdout",
+          "verdict": "READY_FOR_REVIEW",
+          "verdict_correct": true,
+          "matched": [],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": true
+        },
+        {
+          "case_id": "C06",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C06D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C07",
+          "split": "development",
+          "verdict": "ARTIFACT_REVIEW_ONLY",
+          "verdict_correct": true,
+          "matched": [],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C08",
+          "split": "holdout",
+          "verdict": "INCOMPLETE",
+          "verdict_correct": true,
+          "matched": [],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        },
+        {
+          "case_id": "C09",
+          "split": "development",
+          "verdict": "CHANGES_NEEDED",
+          "verdict_correct": true,
+          "matched": [
+            "C09D1"
+          ],
+          "unmatched_expected": [],
+          "false_positives": [],
+          "clean": false
+        }
+      ]
+    }
+  ],
+  "limitation": "Synthetic pilot; labels require source-based adjudication. One run is not a significance test or market comparison."
+}

@@ -1,5 +1,11 @@
 # Khaliduo HCIS — current programme map
 
+Current boundary, 12 December 2026: HCI administration was deferred on
+11 December. HR is the active admin entry; backend/data and employee participation
+remain preserved. The map below records the earlier implementation context.
+Follow [the teammate handoff](../../docs/teammate-handoff.md) and
+[HR-only administration](../../docs/hr-only-admin.md) for current work.
+
 Updated 9 December 2026. This is the current entry point for the original
 Dr Amjad master prompt and every kit, including the previously local-only
 workspace kit. [Kit status and evidence](kit-status.md) distinguishes software
