@@ -160,6 +160,8 @@ class AssessmentExamStationSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # signed_out | submitted | replaced | expired | device_disabled
     end_reason: Mapped[str | None] = mapped_column(String(24), nullable=True)
     attempt_id: Mapped[UUID | None] = mapped_column(ForeignKey("hci_assignments.id"), nullable=True)
+    # Wrong codes entered in this session; 5 ends it (EXAM_CODE_LOCKED).
+    failed_redemptions: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class AssessmentAttemptReset(UUIDPrimaryKeyMixin, TimestampMixin, Base):

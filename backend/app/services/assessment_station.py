@@ -22,10 +22,9 @@ Never log codes, credentials, tokens, answers or keys.
 import json
 from datetime import datetime, timedelta
 from hashlib import sha256
-from threading import Lock
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
@@ -77,23 +76,25 @@ PUBLIC_ITEM_FIELDS = {
 
 
 # ---- wrong-code counter --------------------------------------------------------
-# Schema gap: assessment_exam_station_sessions has no failure column, so the
-# per-session wrong-code count lives in this process (single API process today).
-_failures: dict[UUID, int] = {}
-_failures_lock = Lock()
+# Durable per-session count (assessment_exam_station_sessions.failed_redemptions),
+# incremented atomically so parallel requests or several workers share it.
 
 
-def _record_failure(session_id: UUID) -> int:
-    with _failures_lock:
-        if len(_failures) > 10000:
-            _failures.clear()
-        _failures[session_id] = _failures.get(session_id, 0) + 1
-        return _failures[session_id]
+def _record_failure(db: Session, session: AssessmentExamStationSession) -> int:
+    table = AssessmentExamStationSession
+    value = db.execute(
+        update(table)
+        .where(table.id == session.id)
+        .values(failed_redemptions=table.failed_redemptions + 1)
+        .returning(table.failed_redemptions)
+        .execution_options(synchronize_session=False)
+    ).scalar_one()
+    session.failed_redemptions = value
+    return value
 
 
-def _clear_failures(session_id: UUID) -> None:
-    with _failures_lock:
-        _failures.pop(session_id, None)
+def _clear_failures(session: AssessmentExamStationSession) -> None:
+    session.failed_redemptions = 0
 
 
 # ---- errors --------------------------------------------------------------------
@@ -263,7 +264,7 @@ def sign_out(db: Session, device: AssessmentExamDevice, token: str | None) -> No
         )
         if row is not None:
             row.ended_at, row.end_reason = core.now(), "signed_out"
-            _clear_failures(row.id)
+            _clear_failures(row)
     db.commit()
 
 
@@ -428,9 +429,9 @@ def _intro(db: Session, attempt: HciAssignment, packet: dict, employee_name: str
 
 
 def _fail_code(db: Session, session: AssessmentExamStationSession) -> ApiError:
-    if exam_codes.failed_redemptions_exhausted(_record_failure(session.id)):
+    if exam_codes.failed_redemptions_exhausted(_record_failure(db, session)):
         session.ended_at, session.end_reason = core.now(), "code_locked"
-        _clear_failures(session.id)
+        _clear_failures(session)
         db.commit()
         return ApiError(
             "EXAM_CODE_LOCKED", "Too many wrong codes. Ask HR to help you sign in again.", 429
@@ -567,7 +568,8 @@ def redeem(
     except IntegrityError:
         db.rollback()
         raise ApiError("EXAM_ATTEMPT_EXISTS", "This exam is already open.", 409) from None
-    _clear_failures(session.id)
+    _clear_failures(session)
+    db.commit()
     employee_name = db.scalar(select(Employee.name).where(Employee.id == session.employee_id))
     return _intro(db, attempt, packet, employee_name or "")
 
@@ -687,7 +689,7 @@ def submit(db: Session, session: AssessmentExamStationSession, payload: StationA
     attempt.encrypted_answers = seal(envelope, attempt.company_id, attempt.id, "answers")
     _submit_now(db, attempt, core.now())
     db.commit()
-    _clear_failures(session.id)
+    _clear_failures(session)
     return {"status": "submitted"}
 
 

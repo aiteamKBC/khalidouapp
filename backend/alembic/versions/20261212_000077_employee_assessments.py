@@ -219,6 +219,7 @@ def upgrade():
         col("ended_at", sa.DateTime(timezone=True), True),
         col("end_reason", sa.String(24), True),
         fk("attempt_id", "hci_assignments", True),
+        col("failed_redemptions", sa.Integer(), server_default="0"),
     )
     for name in ("company_id", "device_id", "employee_id"):
         index("assessment_exam_station_sessions", name)
