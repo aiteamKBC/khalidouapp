@@ -113,7 +113,12 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
     notified = notify_assignment_events(db, context.admin.company_id, reminders)
     exam_attempts = _finalize_exam_attempts(db, context, current, limit)
     commit(db)
+    # Spec 013 (agent E): monthly and queued AI development plans, bounded.
+    from app.services.assessment_plans import run_monthly
+
+    plans = run_monthly(db, context.admin.company_id, current, limit=2)
     return {
+        "development_plans": plans,
         "recurrence": cycles,
         "notifications_created": len(reminders),
         "attempts_expired": len(expired),
@@ -123,7 +128,8 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
         "per_operation_limit": limit,
         "delivery": "in_app_portal_email",
         "more_work_likely": bool(
-            cycles.get("created")
+            plans.get("more_work_likely")
+            or cycles.get("created")
             or cycles.get("missed_windows")
             or len(expired) == limit
             or len(pending) == limit

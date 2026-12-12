@@ -41,6 +41,40 @@ class InstrumentStatus(HciInput):
     expected_revision: int = Field(ge=1)
 
 
+TABLE_MAX_COLUMNS, TABLE_MAX_ROWS, TABLE_MAX_CELL = 12, 50, 500
+Cell = Annotated[str, StringConstraints(max_length=TABLE_MAX_CELL)]
+
+
+class Passage(HciInput):
+    """A shared passage several questions refer to through ``passage_id``."""
+
+    id: ItemId
+    text: str = Field(min_length=1, max_length=20000)
+    text_ar: str = Field(default="", max_length=20000)
+
+
+class TableBlock(HciInput):
+    """A table inside a question (spec 013). Plain text cells only."""
+
+    headers: list[Cell] = Field(min_length=1, max_length=TABLE_MAX_COLUMNS)
+    rows: list[list[Cell]] = Field(default_factory=list, max_length=TABLE_MAX_ROWS)
+
+    @model_validator(mode="after")
+    def rectangular(self):
+        if any(len(row) != len(self.headers) for row in self.rows):
+            raise ValueError("Every table row needs one cell per column.")
+        return self
+
+
+class ScaleLabels(HciInput):
+    """Worded anchors for the lowest and highest scale points."""
+
+    min: str = Field(default="", max_length=240)
+    max: str = Field(default="", max_length=240)
+    min_ar: str = Field(default="", max_length=240)
+    max_ar: str = Field(default="", max_length=240)
+
+
 class SourceMetadata(HciInput):
     document_name: str = Field(default="", max_length=500)
     document_path: str = Field(default="", max_length=1600)
@@ -53,6 +87,14 @@ class SourceMetadata(HciInput):
     instructions: str = Field(default="", max_length=20000)
     bank_type: Literal["original", "expanded_technical"] = "original"
     role_form_reference: str = Field(default="", max_length=1000)
+    # Spec 013: shared passages (items refer to them with passage_id).
+    passages: list[Passage] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def unique_passages(self):
+        if len({passage.id for passage in self.passages}) != len(self.passages):
+            raise ValueError("Passage IDs must be unique.")
+        return self
 
 
 class Choice(HciInput):
@@ -96,6 +138,13 @@ class ContentItem(HciInput):
     )
     department_ids: list[UUID] = Field(default_factory=list, max_length=10)
     response_format: Literal["text", "speaking_audio", "work_sample"] = "text"
+    # Spec 013 additions. Display only: scoring still follows the version rules.
+    section: str = Field(default="", max_length=240)
+    passage_id: ItemId | None = None
+    table: TableBlock | None = None
+    table_ar: TableBlock | None = None
+    scale_labels: ScaleLabels | None = None
+    allow_na: StrictBool = False
 
     @model_validator(mode="after")
     def consistent_shape(self):
@@ -125,6 +174,14 @@ class ContentItem(HciInput):
             raise ValueError("Single-choice items need at least two source choices.")
         if self.kind != "single_choice" and self.choices:
             raise ValueError("Choices belong to single-choice items.")
+        if self.kind != "scale" and (self.allow_na or self.scale_labels is not None):
+            raise ValueError("Only scale items have worded anchors or a not-applicable answer.")
+        if self.table_ar is not None and (
+            self.table is None
+            or len(self.table_ar.headers) != len(self.table.headers)
+            or len(self.table_ar.rows) != len(self.table.rows)
+        ):
+            raise ValueError("An Arabic table must have the same shape as the English table.")
         return self
 
 
@@ -147,6 +204,9 @@ class VersionDraft(HciInput):
             )
         if len({item.original_id for item in self.items}) != len(self.items):
             raise ValueError("Original item IDs must be unique in this version.")
+        passages = {passage.id for passage in self.source.passages}
+        if any(item.passage_id and item.passage_id not in passages for item in self.items):
+            raise ValueError("An item refers to a passage that is not in this version.")
         assets = {item.stimulus_asset_id for item in self.items if item.stimulus_asset_id}
         assets.update(item.audio_asset_id for item in self.items if item.audio_asset_id)
         assets.update(
