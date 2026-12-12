@@ -25,7 +25,7 @@ from app.core.hci_private import seal, unseal
 from app.domain.assessments import bank_rules
 from app.domain.hci import projection
 from app.domain.hci.scoring import validate_rules
-from app.models import AdminUser, Team
+from app.models import AdminUser, Team, TeamOwner
 from app.models.assessments import AssessmentSubject, AssessmentTeamPaper
 from app.models.hci_content import (
     HciAssessorMaterial,
@@ -40,6 +40,7 @@ from app.schemas.hci_foundation import HciInput
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, revision_matches
+from app.services.permissions import HR_AUTHORITY_ROLES, TEAM_MANAGER
 
 MAX_VERSIONS_SHOWN = 50
 DEFAULT_METHOD = "Auto-scored against the answer key."
@@ -427,6 +428,7 @@ def list_bank(
     track: str | None = None,
     kind: str | None = None,
     state: str | None = None,
+    level: int | None = None,
     mine: bool = False,
     page: int = 1,
     page_size: int = 25,
@@ -490,6 +492,8 @@ def list_bank(
         statement = statement.where(HciInstrument.track == track)
     if kind:
         statement = statement.where(HciInstrument.assessment_kind == kind)
+    if level is not None:
+        statement = statement.where(HciInstrument.level == level)
     if mine:
         statement = statement.where(HciInstrument.author_admin_user_id == access.admin.id)
     if state == "published":
@@ -593,6 +597,41 @@ def _replace_targets(
                 created_by_admin_user_id=access.admin.id,
             )
         )
+
+
+MARKER_LIMIT = 200
+
+
+def list_markers(db: Session, access: AssessmentAccess) -> list[dict]:
+    """People a test can name as its marker: active HR / general admins and
+    active team leaders of the company. Id, name and role only."""
+    access.require_leader_or_hr()
+    company = access.admin.company_id
+    leads_a_team = (
+        exists()
+        .where(
+            TeamOwner.admin_user_id == AdminUser.id,
+            Team.id == TeamOwner.team_id,
+            Team.company_id == company,
+            Team.status == "active",
+        )
+        .correlate(AdminUser)
+    )
+    hr = or_(AdminUser.role.in_(HR_AUTHORITY_ROLES), AdminUser.is_super_admin.is_(True))
+    rows = db.execute(
+        select(AdminUser.id, AdminUser.name, hr.label("is_hr"))
+        .where(
+            AdminUser.company_id == company,
+            AdminUser.status == "active",
+            or_(hr, and_(AdminUser.role == TEAM_MANAGER, leads_a_team)),
+        )
+        .order_by(AdminUser.name, AdminUser.id)
+        .limit(MARKER_LIMIT)
+    ).all()
+    return [
+        {"id": str(row.id), "name": row.name, "role": "hr" if row.is_hr else "team_owner"}
+        for row in rows
+    ]
 
 
 def _check_marker(db: Session, company_id: UUID, marker_id: UUID | None) -> None:

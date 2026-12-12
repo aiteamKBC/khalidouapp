@@ -533,6 +533,9 @@ def test_retire_and_subjects(bank_api):
     assert published["subject"] == {"id": subject["id"], "name": "Python 3"}
     rows = data(b.call("GET", f"/bank?subject_id={subject['id']}&state=published", "hr"))
     assert [r["code"] for r in rows] == ["PYS-01"]
+    assert [r["code"] for r in data(b.call("GET", "/bank?level=1", "hr"))] == ["PYS-01"]
+    assert data(b.call("GET", "/bank?level=2", "hr")) == []
+    assert b.call("GET", "/bank?level=0", "hr").status_code == 422
     assert (
         b.call(
             "POST", f"/bank/{test['instrument_id']}/retire", "lead2", json={"expected_revision": 1}
@@ -549,3 +552,23 @@ def test_retire_and_subjects(bank_api):
     )
     assert retired["state"] == "retired"
     assert data(b.call("GET", "/bank?state=retired", "hr"))[0]["code"] == "PYS-01"
+
+
+def test_marker_picker_lists_company_hr_and_team_leaders_only(bank_api):
+    b = bank_api
+    expected = [
+        {"id": str(b.h.admins["hr"].id), "name": "Fixture hr", "role": "hr"},
+        {"id": str(b.h.admins["lead"].id), "name": "Fixture lead", "role": "team_owner"},
+        {"id": str(b.h.admins["lead2"].id), "name": "Fixture lead2", "role": "team_owner"},
+        {"id": str(b.h.admins["owner"].id), "name": "Fixture owner", "role": "hr"},
+    ]
+    # HR and leaders get the same list: no emails, no other company's admins,
+    # no team_owner without an active team ("empty").
+    assert data(b.call("GET", "/markers", "hr")) == expected
+    assert data(b.call("GET", "/markers", "lead")) == expected
+    assert b.call("GET", "/markers", "empty").status_code == 403
+    with b.h.factory() as db:
+        db.get(AdminUser, b.h.admins["lead2"].id).status = "disabled"
+        db.commit()
+    names = [row["name"] for row in data(b.call("GET", "/markers", "hr"))]
+    assert "Fixture lead2" not in names
