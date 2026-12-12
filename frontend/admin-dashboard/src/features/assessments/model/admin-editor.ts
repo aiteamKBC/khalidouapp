@@ -110,7 +110,10 @@ export const removeRow = (table: TableBlock, index: number): TableBlock => ({
 /** row -1 edits the header row. */
 export function setCell(table: TableBlock, row: number, column: number, value: string): TableBlock {
   if (row < 0)
-    return { ...table, headers: table.headers.map((cell, index) => (index === column ? value : cell)) };
+    return {
+      ...table,
+      headers: table.headers.map((cell, index) => (index === column ? value : cell)),
+    };
   return {
     ...table,
     rows: table.rows.map((cells, index) =>
@@ -123,8 +126,10 @@ export function tableProblems(table: TableBlock, label = "Table"): string[] {
   const problems: string[] = [];
   const columns = table.headers.length;
   if (columns < 1) problems.push(`${label} needs at least one column.`);
-  if (columns > TABLE_MAX_COLUMNS) problems.push(`${label} has more than ${TABLE_MAX_COLUMNS} columns.`);
-  if (table.rows.length > TABLE_MAX_ROWS) problems.push(`${label} has more than ${TABLE_MAX_ROWS} rows.`);
+  if (columns > TABLE_MAX_COLUMNS)
+    problems.push(`${label} has more than ${TABLE_MAX_COLUMNS} columns.`);
+  if (table.rows.length > TABLE_MAX_ROWS)
+    problems.push(`${label} has more than ${TABLE_MAX_ROWS} rows.`);
   if (table.rows.some((row) => row.length !== columns))
     problems.push(`${label} has a row with a different number of cells than the header.`);
   if ([...table.headers, ...table.rows.flat()].some((cell) => cell.length > TABLE_MAX_CELL))
@@ -146,8 +151,10 @@ export function itemProblems(
   passages: readonly Passage[],
 ): EditorProblem[] {
   const out: EditorProblem[] = [];
-  const error = (message: string) => out.push({ item_id: item.original_id, level: "error", message });
-  const warn = (message: string) => out.push({ item_id: item.original_id, level: "warning", message });
+  const error = (message: string) =>
+    out.push({ item_id: item.original_id, level: "error", message });
+  const warn = (message: string) =>
+    out.push({ item_id: item.original_id, level: "warning", message });
   const arabic = languages.includes("ar");
 
   if (!item.original_id.trim()) error("Give the question an ID.");
@@ -158,7 +165,8 @@ export function itemProblems(
     const ids = item.choices.map((choice) => choice.id);
     if (item.choices.length < 2) error("A single-choice question needs at least two options.");
     if (item.choices.length > CHOICE_IDS.length) error("Use at most four options (A-D).");
-    if (ids.some((id) => !CHOICE_IDS.includes(id as ChoiceId))) error("Option letters must be A, B, C or D.");
+    if (ids.some((id) => !CHOICE_IDS.includes(id as ChoiceId)))
+      error("Option letters must be A, B, C or D.");
     if (new Set(ids).size !== ids.length) error("Two options share the same letter.");
     item.choices.forEach((choice) => {
       if (!choice.text.trim() && !choice.stimulus_asset_id)
@@ -171,11 +179,16 @@ export function itemProblems(
   if (item.kind === "scale") {
     const min = item.scale_min ?? NaN;
     const max = item.scale_max ?? NaN;
-    if (!(Number.isInteger(min) && Number.isInteger(max)) || min < SCALE_MIN || max > SCALE_MAX || min >= max)
+    if (
+      !(Number.isInteger(min) && Number.isInteger(max)) ||
+      min < SCALE_MIN ||
+      max > SCALE_MAX ||
+      min >= max
+    )
       error(`The scale must run between ${SCALE_MIN} and ${SCALE_MAX}, low end first.`);
     const labels = item.scale_labels;
     if (!labels?.min.trim() || !labels?.max.trim())
-      error("Name both scale ends in words (for example \"Never\" and \"Always\").");
+      error('Name both scale ends in words (for example "Never" and "Always").');
     if (arabic && (!labels?.min_ar.trim() || !labels?.max_ar.trim()))
       warn("The Arabic scale end labels are empty.");
   }
@@ -194,19 +207,32 @@ export function draftProblems(
   languages: readonly string[],
 ): EditorProblem[] {
   const out: EditorProblem[] = [];
-  if (items.length === 0) out.push({ item_id: null, level: "error", message: "Add at least one question." });
+  if (items.length === 0)
+    out.push({ item_id: null, level: "error", message: "Add at least one question." });
   if (items.length > MAX_ITEMS)
-    out.push({ item_id: null, level: "error", message: `A test holds at most ${MAX_ITEMS} questions.` });
+    out.push({
+      item_id: null,
+      level: "error",
+      message: `A test holds at most ${MAX_ITEMS} questions.`,
+    });
   const seen = new Set<string>();
   for (const item of items) {
     if (item.original_id && seen.has(item.original_id))
-      out.push({ item_id: item.original_id, level: "error", message: `ID ${item.original_id} is used twice.` });
+      out.push({
+        item_id: item.original_id,
+        level: "error",
+        message: `ID ${item.original_id} is used twice.`,
+      });
     seen.add(item.original_id);
     out.push(...itemProblems(item, languages, passages));
   }
   passages.forEach((passage) => {
     if (!passage.text.trim())
-      out.push({ item_id: null, level: "error", message: `Passage ${passage.id} has no English text.` });
+      out.push({
+        item_id: null,
+        level: "error",
+        message: `Passage ${passage.id} has no English text.`,
+      });
   });
   return out;
 }
@@ -215,7 +241,9 @@ export const blocking = (problems: readonly EditorProblem[]) =>
   problems.some((problem) => problem.level === "error");
 
 /** Fill missing optional fields the server may omit so the editor stays controlled. */
-export function normalizeItem(raw: Partial<EditorItem> & { original_id: string; kind: ItemKind }): EditorItem {
+export function normalizeItem(
+  raw: Partial<EditorItem> & { original_id: string; kind: ItemKind },
+): EditorItem {
   const base = blankItem(raw.kind, []);
   return {
     ...base,

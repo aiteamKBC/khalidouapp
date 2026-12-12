@@ -135,7 +135,11 @@ export type TestCreateInput = {
   level?: number | null;
 };
 
-export type DraftSaveInput = { items: EditorItem[]; passages: Passage[]; expected_revision: number };
+export type DraftSaveInput = {
+  items: EditorItem[];
+  passages: Passage[];
+  expected_revision: number;
+};
 
 /** GET /bank/{id}/preview: items exactly as an employee sees them. */
 export type TestPreview = {

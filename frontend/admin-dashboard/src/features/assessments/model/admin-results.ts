@@ -94,11 +94,19 @@ export type InsightRow = {
   values: (number | null)[];
 };
 
-export function shapeInsights(insights: SurveyInsights): { dimensions: string[]; rows: InsightRow[] } {
+export function shapeInsights(insights: SurveyInsights): {
+  dimensions: string[];
+  rows: InsightRow[];
+} {
   const names = new Set<string>(Object.keys(insights.company.dimensions));
   insights.teams.forEach((team) => Object.keys(team.dimensions).forEach((name) => names.add(name)));
   const dimensions = [...names].sort();
-  const row = (key: string, name: string, count: number, values: Record<string, number | null>) => ({
+  const row = (
+    key: string,
+    name: string,
+    count: number,
+    values: Record<string, number | null>,
+  ) => ({
     key,
     name,
     responseCount: count,

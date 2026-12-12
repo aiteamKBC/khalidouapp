@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AssessmentAccess, ExamRequest, ResultsGrid, SurveyInsights } from "./contracts";
-import type { EditorItem } from "./admin-types";
-import { decisionFor, requestStages, visibleSections, has } from "./admin-access.ts";
-import { inStage, reasonProblem, stageOf, errorText } from "./admin-requests.ts";
+import type { AssessmentAccess, ExamRequest, ResultsGrid, SurveyInsights } from "./model/contracts";
+import type { EditorItem } from "./model/admin-types";
+import { decisionFor, requestStages, visibleSections, has } from "./model/admin-access.ts";
+import { inStage, reasonProblem, stageOf, errorText } from "./model/admin-requests.ts";
 import {
   EXAM_CODE_TTL_MS,
   PAIRING_CODE_TTL_MS,
   codeGroups,
   countdown,
   spokenCode,
-} from "./admin-codes.ts";
+} from "./model/admin-codes.ts";
 import {
   addColumn,
   addRow,
@@ -26,9 +26,9 @@ import {
   withKind,
   TABLE_MAX_COLUMNS,
   TABLE_MAX_ROWS,
-} from "./admin-editor.ts";
-import { cellTone, formatScore, shapeGrid, shapeInsights } from "./admin-results.ts";
-import { noticeProblems, participationText, SUGGESTED_NOTICE } from "./admin-survey.ts";
+} from "./model/admin-editor.ts";
+import { cellTone, formatScore, shapeGrid, shapeInsights } from "./model/admin-results.ts";
+import { noticeProblems, participationText, SUGGESTED_NOTICE } from "./model/admin-survey.ts";
 
 const HR: AssessmentAccess = {
   enabled: true,
@@ -87,7 +87,15 @@ const request = (status: ExamRequest["status"], team = "team-a"): ExamRequest =>
 
 test("capability gating: leader never sees HR-only sections", () => {
   const keys = visibleSections(LEADER).map((section) => section.key);
-  assert.deepEqual(keys, ["overview", "requests", "bank", "import", "results", "plans", "settings"]);
+  assert.deepEqual(keys, [
+    "overview",
+    "requests",
+    "bank",
+    "import",
+    "results",
+    "plans",
+    "settings",
+  ]);
   for (const hidden of ["sessions", "devices", "marking", "schedule", "insights"])
     assert.ok(!keys.includes(hidden as never), hidden);
   assert.equal(visibleSections(HR).length, 12);
@@ -125,9 +133,18 @@ test("stage filtering drops rows that moved to another stage", () => {
     request("completed"),
     request("cancelled"),
   ];
-  assert.deepEqual(inStage(rows, "leader").map((row) => row.status), ["pending_leader"]);
-  assert.deepEqual(inStage(rows, "hr").map((row) => row.status), ["pending_hr"]);
-  assert.deepEqual(inStage(rows, "closed").map((row) => row.status), ["declined", "completed", "cancelled"]);
+  assert.deepEqual(
+    inStage(rows, "leader").map((row) => row.status),
+    ["pending_leader"],
+  );
+  assert.deepEqual(
+    inStage(rows, "hr").map((row) => row.status),
+    ["pending_hr"],
+  );
+  assert.deepEqual(
+    inStage(rows, "closed").map((row) => row.status),
+    ["declined", "completed", "cancelled"],
+  );
   assert.equal(stageOf("completed"), "closed");
 });
 
@@ -153,7 +170,10 @@ test("code countdown: 15 minute and 10 minute windows", () => {
   const pairing = countdown("2026-12-12T10:05:00Z", now, PAIRING_CODE_TTL_MS);
   assert.equal(pairing.fraction, 0.5);
   const gone = countdown("2026-12-12T09:59:00Z", now, EXAM_CODE_TTL_MS);
-  assert.deepEqual([gone.label, gone.expired, gone.fraction, gone.urgent], ["0:00", true, 0, false]);
+  assert.deepEqual(
+    [gone.label, gone.expired, gone.fraction, gone.urgent],
+    ["0:00", true, 0, false],
+  );
   assert.equal(countdown("not a date", now, EXAM_CODE_TTL_MS).expired, true);
   // Server clock ahead of the TTL (clock skew) never exceeds a full bar.
   assert.equal(countdown("2026-12-12T10:20:00Z", now, EXAM_CODE_TTL_MS).fraction, 1);
@@ -166,11 +186,17 @@ test("codes are grouped for reading aloud", () => {
   assert.equal(spokenCode("482177"), "4 8 2, 1 7 7");
 });
 
-const item = (patch: Partial<EditorItem>): EditorItem => ({ ...blankItem("single_choice", []), ...patch });
+const item = (patch: Partial<EditorItem>): EditorItem => ({
+  ...blankItem("single_choice", []),
+  ...patch,
+});
 
 test("editor: single choice needs A-D options with text", () => {
   const blank = blankItem("single_choice", []);
-  assert.deepEqual(blank.choices.map((choice) => choice.id), ["A", "B", "C", "D"]);
+  assert.deepEqual(
+    blank.choices.map((choice) => choice.id),
+    ["A", "B", "C", "D"],
+  );
   const filled = item({
     prompt: "2 + 2?",
     choices: blank.choices.map((choice) => ({ ...choice, text: choice.id })),
@@ -188,7 +214,12 @@ test("editor: single choice needs A-D options with text", () => {
   assert.ok(messages.some((message) => /Option E has no English/.test(message)));
   const five = item({
     prompt: "x",
-    choices: ["A", "B", "C", "D", "A"].map((id) => ({ id, text: "t", text_ar: "", stimulus_asset_id: null })),
+    choices: ["A", "B", "C", "D", "A"].map((id) => ({
+      id,
+      text: "t",
+      text_ar: "",
+      stimulus_asset_id: null,
+    })),
   });
   const fiveMessages = itemProblems(five, ["en"], []).map((problem) => problem.message);
   assert.ok(fiveMessages.some((message) => /at most four/.test(message)));
@@ -196,7 +227,10 @@ test("editor: single choice needs A-D options with text", () => {
   // An image may replace option text.
   const image = item({
     prompt: "Pick the chart",
-    choices: blank.choices.map((choice) => ({ ...choice, stimulus_asset_id: `asset-${choice.id}` })),
+    choices: blank.choices.map((choice) => ({
+      ...choice,
+      stimulus_asset_id: `asset-${choice.id}`,
+    })),
   });
   assert.deepEqual(itemProblems(image, ["en"], []), []);
 });
@@ -211,7 +245,9 @@ test("editor: scale needs worded anchors within 1-10", () => {
   assert.ok(arabic.every((problem) => problem.level === "warning"));
   assert.ok(arabic.some((problem) => /Arabic scale/.test(problem.message)));
   const wide = { ...ok, scale_min: 0, scale_max: 11 };
-  assert.ok(itemProblems(wide, ["en"], []).some((problem) => /between 1 and 10/.test(problem.message)));
+  assert.ok(
+    itemProblems(wide, ["en"], []).some((problem) => /between 1 and 10/.test(problem.message)),
+  );
   const reversed = { ...ok, scale_min: 7, scale_max: 3 };
   assert.ok(blocking(itemProblems(reversed, ["en"], [])));
 });
@@ -246,7 +282,10 @@ test("editor: draft-level problems", () => {
   assert.ok(twice.some((problem) => /used twice/.test(problem.message)));
   const orphan = { ...one, passage_id: "P9" };
   assert.ok(draftProblems([orphan], [], ["en"]).some((problem) => /passage/.test(problem.message)));
-  assert.deepEqual(draftProblems([orphan], [{ id: "P9", text: "Read this", text_ar: "" }], ["en"]), []);
+  assert.deepEqual(
+    draftProblems([orphan], [{ id: "P9", text: "Read this", text_ar: "" }], ["en"]),
+    [],
+  );
   assert.equal(nextItemId([{ original_id: "Q1" }, { original_id: "Q2" }]), "Q3");
   assert.equal(nextItemId([{ original_id: "Q2" }]), "Q3");
   const switched = withKind({ ...one, prompt: "Keep me" }, "scale");
@@ -278,11 +317,26 @@ test("results grid: columns grouped by subject and level, rows by team then name
     ],
   };
   const shaped = shapeGrid(grid);
-  assert.deepEqual(shaped.groups.map((group) => group.subject), ["AI", "Python"]);
-  assert.deepEqual(shaped.groups[1].columns.map((column) => column.instrument_id), ["py1", "py2"]);
-  assert.deepEqual(shaped.rows.map((row) => row.employee.name), ["Amal", "Zaid"]);
-  assert.deepEqual(shaped.rows[0].cells.map((cell) => cell.tone), ["pending", "not_yet", "none"]);
-  assert.deepEqual(shaped.rows[1].cells.map((cell) => cell.tone), ["none", "passed", "none"]);
+  assert.deepEqual(
+    shaped.groups.map((group) => group.subject),
+    ["AI", "Python"],
+  );
+  assert.deepEqual(
+    shaped.groups[1].columns.map((column) => column.instrument_id),
+    ["py1", "py2"],
+  );
+  assert.deepEqual(
+    shaped.rows.map((row) => row.employee.name),
+    ["Amal", "Zaid"],
+  );
+  assert.deepEqual(
+    shaped.rows[0].cells.map((cell) => cell.tone),
+    ["pending", "not_yet", "none"],
+  );
+  assert.deepEqual(
+    shaped.rows[1].cells.map((cell) => cell.tone),
+    ["none", "passed", "none"],
+  );
   assert.deepEqual(shaped.totals.py1, { passed: 1, attempted: 2 });
   assert.deepEqual(shaped.totals.py2, { passed: 0, attempted: 0 });
   assert.equal(cellTone(undefined), "none");
@@ -296,22 +350,38 @@ test("insights: every row keeps its response count, small groups flagged, no min
     company: { response_count: 30, dimensions: { workload: 6.2, trust: 7 } },
     teams: [
       { team_id: "t2", name: "Quality Team", response_count: 2, dimensions: { trust: 5 } },
-      { team_id: "t1", name: "AI Team", response_count: 9, dimensions: { workload: 5.5, trust: null } },
+      {
+        team_id: "t1",
+        name: "AI Team",
+        response_count: 9,
+        dimensions: { workload: 5.5, trust: null },
+      },
     ],
   };
   const shaped = shapeInsights(insights);
   assert.deepEqual(shaped.dimensions, ["trust", "workload"]);
-  assert.deepEqual(shaped.rows.map((row) => [row.name, row.responseCount, row.small]), [
-    ["Whole company", 30, false],
-    ["AI Team", 9, false],
-    ["Quality Team", 2, true],
-  ]);
+  assert.deepEqual(
+    shaped.rows.map((row) => [row.name, row.responseCount, row.small]),
+    [
+      ["Whole company", 30, false],
+      ["AI Team", 9, false],
+      ["Quality Team", 2, true],
+    ],
+  );
   assert.deepEqual(shaped.rows[2].values, [5, null]);
 });
 
 test("survey notice guidance", () => {
   assert.deepEqual(noticeProblems(SUGGESTED_NOTICE), []);
-  assert.ok(noticeProblems("Your answers are 100% anonymous and no name or ID is kept.").some((p) => /Don't promise/.test(p)));
-  assert.ok(noticeProblems("Please answer honestly, it helps us a lot.").some((p) => /no name or ID/.test(p)));
+  assert.ok(
+    noticeProblems("Your answers are 100% anonymous and no name or ID is kept.").some((p) =>
+      /Don't promise/.test(p),
+    ),
+  );
+  assert.ok(
+    noticeProblems("Please answer honestly, it helps us a lot.").some((p) =>
+      /no name or ID/.test(p),
+    ),
+  );
   assert.equal(participationText(12, 40), "12 of 40 took part");
 });

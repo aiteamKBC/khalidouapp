@@ -37,7 +37,8 @@ export function codeGroups(code: string): string[] {
   if (clean.length <= 4) return [clean];
   const size = clean.length % 4 === 0 ? 4 : clean.length % 3 === 0 ? 3 : 4;
   const groups: string[] = [];
-  for (let index = 0; index < clean.length; index += size) groups.push(clean.slice(index, index + size));
+  for (let index = 0; index < clean.length; index += size)
+    groups.push(clean.slice(index, index + size));
   return groups;
 }
 

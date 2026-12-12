@@ -54,7 +54,12 @@ export function reasonProblem(reason: string, required: boolean): string | null 
   return null;
 }
 
-export function examLabel(exam: { title: string; code: string; level: number | null; subject?: string | null }) {
+export function examLabel(exam: {
+  title: string;
+  code: string;
+  level: number | null;
+  subject?: string | null;
+}) {
   const level = exam.level ? `, level ${exam.level}` : "";
   return `${exam.title} (${exam.code})${level}`;
 }
@@ -65,9 +70,9 @@ export const ASSIGN_ERROR_TEXT: Record<string, string> = {
     "One of the selected employees wrote this test, so it can't be assigned to them.",
   ASSESSMENT_NOT_ELIGIBLE:
     "This paper isn't mapped to a team of one of the selected employees. Update the team-to-paper mapping first.",
-  ASSESSMENT_LEVEL_LOCKED:
-    "One of the selected employees hasn't passed the previous level yet.",
-  ASSESSMENT_REQUEST_OPEN: "One of the selected employees already has an open request for this exam.",
+  ASSESSMENT_LEVEL_LOCKED: "One of the selected employees hasn't passed the previous level yet.",
+  ASSESSMENT_REQUEST_OPEN:
+    "One of the selected employees already has an open request for this exam.",
   ASSESSMENT_ALREADY_PASSED: "One of the selected employees has already passed this exam.",
 };
 
