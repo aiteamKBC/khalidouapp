@@ -1,0 +1,170 @@
+// Pure capability gating for the admin assessment screens. The server enforces
+// every rule; these helpers only decide what the web shows.
+
+import type { AssessmentAccess, AssessmentCapability, ExamRequest } from "./contracts";
+import type { RequestStage } from "./admin-types";
+
+export const has = (access: AssessmentAccess | undefined, capability: AssessmentCapability) =>
+  Boolean(access?.enabled && access.capabilities.includes(capability));
+
+export const hasAny = (
+  access: AssessmentAccess | undefined,
+  ...capabilities: AssessmentCapability[]
+) => capabilities.some((capability) => has(access, capability));
+
+export type AdminSectionKey =
+  | "overview"
+  | "requests"
+  | "sessions"
+  | "devices"
+  | "bank"
+  | "import"
+  | "marking"
+  | "schedule"
+  | "results"
+  | "insights"
+  | "plans"
+  | "settings";
+
+export type AdminSection = {
+  key: AdminSectionKey;
+  path: string;
+  label: string;
+  /** Visible when the admin holds at least one of these (empty = any HR or leader). */
+  anyOf: AssessmentCapability[];
+};
+
+export const ADMIN_SECTIONS: readonly AdminSection[] = [
+  { key: "overview", path: "/assessments", label: "Overview", anyOf: [] },
+  {
+    key: "requests",
+    path: "/assessments/requests",
+    label: "Requests",
+    anyOf: ["assessments.requests.leader_decide", "assessments.requests.hr_decide"],
+  },
+  {
+    key: "sessions",
+    path: "/assessments/sessions",
+    label: "Codes & sessions",
+    anyOf: ["assessments.codes.reveal", "assessments.attempts.reset"],
+  },
+  {
+    key: "devices",
+    path: "/assessments/devices",
+    label: "Exam devices",
+    anyOf: ["assessments.devices.manage"],
+  },
+  {
+    key: "bank",
+    path: "/assessments/bank",
+    label: "Test bank",
+    anyOf: ["assessments.bank.create", "assessments.bank.copy", "assessments.bank.edit_any"],
+  },
+  {
+    key: "import",
+    path: "/assessments/import",
+    label: "Import",
+    anyOf: ["assessments.bank.create"],
+  },
+  {
+    key: "marking",
+    path: "/assessments/marking",
+    label: "Marking",
+    anyOf: ["assessments.marking"],
+  },
+  {
+    key: "results",
+    path: "/assessments/results",
+    label: "Results",
+    anyOf: ["assessments.results.team", "assessments.results.all"],
+  },
+  {
+    key: "plans",
+    path: "/assessments/plans",
+    label: "Development plans",
+    anyOf: [
+      "assessments.criteria.team",
+      "assessments.criteria.all",
+      "assessments.plans.team",
+      "assessments.plans.all",
+    ],
+  },
+  {
+    key: "schedule",
+    path: "/assessments/schedule",
+    label: "Schedule",
+    anyOf: ["assessments.schedule.manage"],
+  },
+  {
+    key: "insights",
+    path: "/assessments/insights",
+    label: "Survey insights",
+    anyOf: ["assessments.survey.insights"],
+  },
+  {
+    key: "settings",
+    path: "/assessments/settings",
+    label: "Access & mapping",
+    anyOf: [],
+  },
+];
+
+export function sectionVisible(access: AssessmentAccess | undefined, section: AdminSection) {
+  if (!access?.enabled || !(access.is_hr || access.is_leader)) return false;
+  return section.anyOf.length === 0 || hasAny(access, ...section.anyOf);
+}
+
+export const visibleSections = (access: AssessmentAccess | undefined) =>
+  ADMIN_SECTIONS.filter((section) => sectionVisible(access, section));
+
+export const sectionFor = (key: AdminSectionKey) =>
+  ADMIN_SECTIONS.find((section) => section.key === key)!;
+
+// ---- requests ---------------------------------------------------------------
+
+export type StageOption = { stage: RequestStage; label: string };
+
+/** Stage tabs per role; the first is the one that needs this admin's decision. */
+export function requestStages(access: AssessmentAccess | undefined): StageOption[] {
+  if (has(access, "assessments.requests.hr_decide")) {
+    return [
+      { stage: "hr", label: "Waiting for HR" },
+      { stage: "leader", label: "Waiting for team leader" },
+      { stage: "approved", label: "Approved" },
+      { stage: "closed", label: "Closed" },
+    ];
+  }
+  if (has(access, "assessments.requests.leader_decide")) {
+    return [
+      { stage: "leader", label: "Waiting for you" },
+      { stage: "hr", label: "With HR" },
+      { stage: "approved", label: "Approved" },
+      { stage: "closed", label: "Closed" },
+    ];
+  }
+  return [];
+}
+
+export type DecisionRole = "leader" | "hr";
+
+/** Which decision (if any) this admin may make on the request right now. */
+export function decisionFor(
+  access: AssessmentAccess | undefined,
+  request: Pick<ExamRequest, "status" | "team">,
+): DecisionRole | null {
+  if (request.status === "pending_hr" && has(access, "assessments.requests.hr_decide")) return "hr";
+  if (
+    request.status === "pending_leader" &&
+    has(access, "assessments.requests.leader_decide") &&
+    request.team !== null &&
+    (access?.leader_team_ids ?? []).includes(request.team.id)
+  )
+    return "leader";
+  return null;
+}
+
+/** A leader who is also HR sees company-wide data; a pure leader sees his teams. */
+export const scopeLabel = (access: AssessmentAccess | undefined) =>
+  access?.is_hr
+    ? "Company-wide"
+    : `Your ${access?.leader_team_ids.length === 1 ? "team" : "teams"}`;

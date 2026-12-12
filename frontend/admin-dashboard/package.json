@@ -16,7 +16,8 @@
     "test:timesheets": "node --experimental-strip-types --test src/lib/timesheet-pagination.test.ts",
     "lint": "eslint src",
     "format": "prettier --write .",
-    "test:employee-workspace": "node --experimental-strip-types --test src/components/employee-workspace/adapters.test.ts"
+    "test:employee-workspace": "node --experimental-strip-types --test src/components/employee-workspace/adapters.test.ts",
+    "test:assessments-admin": "node --experimental-strip-types --test src/features/assessments/model/admin-models.test.ts"
   },
   "engines": {
     "node": ">=22 <25"
