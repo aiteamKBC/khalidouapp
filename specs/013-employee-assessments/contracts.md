@@ -291,3 +291,56 @@ admin screens are `/_app.assessments.*` (`/assessments`, `/assessments/requests`
 `/assessments/insights`, `/assessments/settings`, `/assessments/plans`).
 The sidebar entry shows when `GET /assessments/access` says `enabled` and
 the user is HR or a leader.
+
+## 7. As built (Wave 2 reconciliation)
+
+The backend as merged is the source of truth; where sections 3 to 6 differ,
+this section wins. Field names below are what the screens rely on.
+
+**Common.** Paged lists carry `meta {page, page_size, total, total_pages}`.
+Stale writes return 409 `HCI_REVISION_CONFLICT`. Every route is behind
+`ASSESSMENTS_ENABLED` (404 `ASSESSMENTS_DISABLED`) and `no-store`.
+
+**Exams (A, aligned by F/G).**
+- Portal request body `{instrument_id, note, request_key}` (idempotent key).
+- Code reveal returns `{code, expires_at, employee_name, exam_title, request_revision}`.
+- Exam sessions `state` is `waiting | in_progress | awaiting_marking | released`;
+  `resets[{at, by|null, reason}]` also lists system voids (by = null).
+- Station: sign-in `{session_token, employee_name, expires_at, attempt_id}`;
+  redeem/intro add `exam{title, code, subject, level}` and `start_by`; the
+  attempt view carries `exam` and `start_by` too. `EXAM_ATTEMPT_VOIDED` (409)
+  when a redeemed attempt was not started within 15 minutes.
+- The wrong-code count is durable (`assessment_exam_station_sessions.failed_redemptions`).
+- Attempts store the pass mark at start (`packet.pass_mark`).
+- `GET /assessments/employees/{id}/assessments` adds `plan` (HR, or a leader
+  of the plan's team) and `open_assessments[].kind` (HR only).
+- `GET /assessments/results` (HR) also lists identified open-track papers
+  (questionnaire, conduct, reasoning) with `track: "open"`; leaders see exams only.
+- `GET /assessments/markers` → `[{id, name, role}]`.
+
+**Open track and survey (B, aligned by F/G).**
+- `GET /assessments/schedule`, `GET|PUT /assessments/schedule/survey`,
+  `POST /assessments/schedule/rollouts`, `/assessments/survey/windows[/{id}/participation|remind]`,
+  `/assessments/survey/insights` (409 `SURVEY_WINDOW_OPEN` until closed),
+  `/assessments/survey/actions`, `DELETE /assessments/attempts/{id}` (HR).
+- Portal: `/employee-portal/assessments/open`, `/survey/current[?language]`,
+  `/survey/current/responses`, `/survey/current/figures/{asset_id}`,
+  `POST|DELETE /capture-pause`. Agent: `GET /agent/capture-pause`.
+
+**Bank and plans (E, aligned by F).**
+- Test detail uses `current_version`, versions `sequence/label/keys_ready`,
+  `copied_from_instrument_id`, `marker{id,name}`, `can_view_keys`.
+- Keys at `/assessments/bank/{id}/versions/{vid}/keys` (`answer_keys`).
+- Images at `/assessments/bank/{id}/images`; imports at
+  `/assessments/imports/spreadsheet|word` and `template.xlsx|csv`.
+- Plan `error_code` values are lowercase (`not_configured`, `timeout`,
+  `http_error`, `invalid_json`, `invalid_output`, `no_owner`, `no_employee`).
+- Portal plan: `GET /employee-portal/assessments/plan`, `PUT .../plan/language`.
+
+**Desktop notifications (H).** `GET /agent/assessment-notifications?cursor=`
+→ `{items[{id, notification_type, title, message, created_at}], cursor, has_more, server_time}`,
+own employee only, at most 20, last 24 hours on first call.
+
+**Operations.** Survey windows, scheduled notifications and queued plans move
+only when the existing supervised worker runs (`python -m app.jobs.hci`).
+Exam deadlines and unstarted-code voids also run lazily on the next read.
