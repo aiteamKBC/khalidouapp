@@ -590,6 +590,9 @@ def allocate(
             "version_id": str(version.id),
             "source_sha256": version.content_sha256,
         }
+        if version.source_metadata.get("passages"):
+            # Spec 013 shared passages travel with the sealed form.
+            packet["passages"] = version.source_metadata["passages"]
         # Public integrity values MUST NOT become an oracle for private answer keys.
         public_packet = {key: value for key, value in packet.items() if key != "rules"}
         fingerprint = sha256(

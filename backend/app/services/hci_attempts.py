@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, undefer
 from app.core.exceptions import ApiError
 from app.core.config import settings
 from app.core.hci_private import seal, unseal
+from app.domain.hci import projection
 from app.domain.hci.scoring import score_dimensions, validate_answers
 from app.models import Employee
 from app.models.hci_content import HciContentAsset
@@ -167,14 +168,10 @@ def _packet(row: HciAssignment) -> dict:
 
 
 def available_languages(packet: dict) -> list[str]:
-    arabic = packet["code"] != "ENG" and all(
-        item.get("prompt_ar")
-        and all(
-            choice.get("text_ar") or packet["code"] == "NVR" for choice in item.get("choices", [])
-        )
-        for item in packet["items"]
+    # Spec 013: tables, scale anchors and passages must have Arabic too.
+    return projection.available_languages(
+        packet["code"], packet["items"], packet.get("passages", [])
     )
-    return ["en", "ar"] if arabic else ["en"]
 
 
 def own_detail(db: Session, employee: Employee, assignment_id: UUID):
@@ -195,34 +192,12 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     ):
         result["items"] = []
         for item in packet["items"]:
-            allowed = {
-                "original_id",
-                "prompt",
-                "kind",
-                "numeric_format",
-                "dimension",
-                "scale_min",
-                "scale_max",
-                "stimulus_asset_id",
-                "media_required",
-                "audio_asset_id",
-                "audio_required",
-                "stimulus_text",
-                "stimulus_language",
-                "response_format",
-            }
-            public = {key: value for key, value in item.items() if key in allowed}
+            public = projection.employee_item(item, row.language)
             if item.get("transcript_accessible") and row.adjustment_reference:
                 public["audio_transcript"] = item.get("audio_transcript", "")
-            if row.language == "ar":
-                public["prompt"] = item["prompt_ar"]
-            public["choices"] = []
-            for choice in item.get("choices", []):
-                public_choice = {key: value for key, value in choice.items() if key != "text_ar"}
-                if row.language == "ar":
-                    public_choice["text"] = choice.get("text_ar") or choice["text"]
-                public["choices"].append(public_choice)
             result["items"].append(public)
+        if packet.get("passages"):
+            result["passages"] = projection.employee_passages(packet["passages"], row.language)
         result["instructions"] = packet["instructions"]
         result["answers"] = (
             unseal(row.encrypted_answers, row.company_id, row.id, "answers")
