@@ -95,6 +95,109 @@ addition to the per-attempt HTTP thresholds. Up to 120s of graceful stopping let
 already-started iterations finish their replay checks instead of hiding them.
 These workloads measure this fixture; they do not establish maximum production capacity.
 
+The replay baseline remains the default. An opt-in **production-shaped** profile
+adds synthetic relevant history and the mixed periodic reads that compete with
+ingestion. It uses 67 distinct employee/device sessions by default, up to eight
+hours of current-day checkpoints at ten-second cadence, and one older task-linked
+day containing idle transitions. The current-day window is capped at Cairo
+midnight; the exact duration and row count are recorded, never assumed. No real
+employee data is imported. Seeding still refuses every database except the
+throwaway `127.0.0.1:55432/khaliduo_e2e` database.
+After the bulk insert commits, the production-shaped seed explicitly runs
+`ANALYZE` on its loaded tables before publishing the fixture. The recorded
+`stats_prepared` flag distinguishes prepared planner statistics from a run that
+starts with stale small-table plans. This does not claim cold filesystem caches
+or reproduce the production database's hardware/network latency.
+
+For a separate stack matching the observed production process budget, set
+`KHALIDUO_E2E_CAPACITY_PROFILE=production` **before** starting it. This selects two
+workers, each with five pooled DB connections plus one overflow, six thread
+tokens and four ingestion slots. These are explicit test settings, not edits
+to the live service; ordinary E2E runs keep their single-worker defaults.
+Record the capacity profile alongside the result: one worker with eight slots
+does not reproduce two workers with four slots, even with equal total slots.
+
+From the repository root, on an available isolated stack:
+
+```powershell
+$env:KHALIDUO_LOAD_SCENARIO = 'production'
+node e2e/lib/load.ts
+```
+
+This first runs one simultaneous reconnect observation and an idempotent retry
+per device. After that wave completes, the steady profile offers one checkpoint
+per device per ten seconds using an **open arrival rate**. Independent schedules
+offer each device's summary/config/tasks/projects bundle and foreground event
+once per minute; the summary is followed by concurrent config/tasks/projects
+requests. Each original batch response is included once in deadline, retry and
+logical-completion metrics. A slow response therefore does not silently reduce the intended
+checkpoint rate. The request deadline is the installed agent's six seconds;
+the eight-attempt retry budget preserves the original event ID, timestamp and
+payload, respects `Retry-After`, and adds jitter. A checkpoint overtaken by a
+newer observation must be accepted by the owned history-replay contract.
+
+This is a stress workload with independent transports, shaped by the selected
+device count, history and request cadence; it is not an exact simulation of the
+Electron client. Separate VUs do not share the desktop's per-device live-send
+coalescing or `Retry-After` cooldown across checkpoints, foreground events and
+metadata. When delivery takes longer than the observation interval, multiple
+requests for one device can overlap and retry independently, adding transport
+pressure beyond that client's coordinated delivery path. A failure at 67 devices
+in this workload therefore does not establish that 67 installed clients would
+fail identically.
+
+A history-replay HTTP 200 response containing `retained` records still means
+delivery is incomplete. A checkpoint may need a newer live counter to confirm
+its bounds before the server can accept it. The real client retains that durable
+evidence and retries later; this finite harness fails the logical operation
+immediately on that semantic retention response, without waiting for a later
+counter confirmation. Such a failure is not evidence of a lost record. It remains
+a failed workload result under the stated full-completion gate, and is not
+reclassified as a pass.
+
+All steady schedules preallocate their full bounded VU allowance before their
+timers start: `min(200, max(12, devices * 2))` per schedule, or 134 each at the
+default device count. This removes dynamic VU initialization as a source of
+missed arrivals. The companion profile records each schedule's preallocated and
+maximum VU counts. It does not establish that previous drops came only from the
+generator: slow server responses, finite retry failures and exhausted VUs remain
+visible failures, and the zero-drop and exact-completion thresholds are unchanged.
+
+The profile fails on dropped iterations, exhausted logical delivery, incomplete
+checkpoint counts, failed business checks, unexpected HTTP failures, or excessive
+logical latency. It records backpressure, attempts that exceed the deadline,
+retry counts, and completed checkpoint/read/event counts. The standard k6 report
+contains the steady run; adjacent `*-reconnect.json` and `*-profile.json` record
+the reconnect run and actual synthetic scale without fixture tokens. The two
+phases run sequentially so separate VU pools do not manufacture a same-device
+session race. This same-day workload refuses runs close enough to Cairo midnight
+to cross the date boundary; rollover/DST correctness has separate contracts.
+At the default 67-device/90-second scale, the steady phase must complete exactly
+603 checkpoints, 101 metadata bundles and 101 foreground events; the earlier
+reconnect phase must complete all 67 initial checkpoints and their duplicate
+replays. Interrupted operations cannot disappear behind a rounded-down count.
+Each steady function also caps its observation index at that planned count.
+If the scheduler starts an extra iteration exactly at the duration boundary,
+that extra iteration performs no request; the delivery thresholds still require
+every planned observation. The workload does not compensate for dropped or
+unfinished planned observations by accepting extras from a later boundary.
+
+Bounds can be reduced for a smoke check or increased for a recorded larger run:
+
+| Variable | Default | Allowed range |
+|---|---|---|
+| `KHALIDUO_LOAD_USERS` | 67 | 1–100 |
+| `KHALIDUO_LOAD_HISTORY_HOURS` | 8 | 1–8 per day |
+| `KHALIDUO_LOAD_HISTORY_DAYS` | 1 | 0–14 older days |
+| `KHALIDUO_LOAD_DURATION` | `90s` | 10–1800 seconds, in multiples of ten; `s` or `m` suffix |
+
+Remove these environment variables after the explicit run to return to the
+baseline gate. Passing a reduced fixture does not validate the 67-device scale.
+This short profile is neither a full-day soak nor a maximum-capacity claim.
+Slow/partial media uploads, response loss after commit, identity changes, disk
+failure, restart, date boundaries and attendance corrections remain separate
+correctness/chaos contracts; a successful load run cannot replace them.
+
 ## Windows native checks
 
 `e2e/native/Test-WindowsTime.ps1` tests actual OS clock/timezone changes using the

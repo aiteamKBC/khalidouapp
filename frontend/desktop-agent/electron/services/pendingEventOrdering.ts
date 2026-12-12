@@ -30,7 +30,7 @@ export function orderedDuePendingEvents<
   T extends { endpoint: string; nextAttemptAt: string },
 >(
   events: T[], // MUST already be ordered by created_at ascending
-  options: { now: number; force?: boolean; limit: number },
+  options: { now: number; force?: boolean; limit: number; isBlocked?: (event: T) => boolean },
 ): T[] {
   const blockedGroups = new Set<string>();
   const due: T[] = [];
@@ -40,6 +40,13 @@ export function orderedDuePendingEvents<
     if (blockedGroups.has(group)) {
       // An earlier event in this session's chain is not deliverable this pass,
       // so this successor must wait for it — even if its own backoff elapsed.
+      continue;
+    }
+    if (options.isBlocked?.(event)) {
+      // A direct sender owns this predecessor. Exclude its whole chain before
+      // applying the batch limit, so it cannot hide independent session groups.
+      // Force skips retry backoff only; it never bypasses delivery ownership.
+      blockedGroups.add(group);
       continue;
     }
     const isDue =

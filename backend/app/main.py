@@ -13,7 +13,12 @@ from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.responses import error_response
 from app.database.session import get_sessionmaker
-from app.services.agent_ingestion import AgentIngestionAdmission, agent_ingestion_kind
+from app.services.agent_ingestion import (
+    AgentIngestionAdmission,
+    AgentReadAdmission,
+    agent_ingestion_kind,
+    is_expensive_agent_read,
+)
 from app.services.screenshot_retention import cleanup_expired_screenshots, cleanup_orphan_screenshot_files
 from app.storage.local import LocalScreenshotStorage
 from datetime import UTC, datetime
@@ -55,6 +60,7 @@ async def lifespan(_: FastAPI):
 def create_app() -> FastAPI:
     production = settings.app_env.lower() == "production"
     agent_ingestion = AgentIngestionAdmission(settings.agent_ingestion_concurrency)
+    agent_reads = AgentReadAdmission(max(1, settings.api_thread_pool_size - settings.agent_ingestion_concurrency))
     app = FastAPI(
         title=settings.app_name,
         version="1.0.0",
@@ -76,6 +82,7 @@ def create_app() -> FastAPI:
     async def add_security_headers(request: Request, call_next):
         started_at = perf_counter()
         ingestion_slot_acquired = False
+        read_slot_acquired = False
         ingestion_kind = agent_ingestion_kind(request.url.path, request.method)
         if ingestion_kind is not None:
             ingestion_slot_acquired = await agent_ingestion.acquire(ingestion_kind)
@@ -83,6 +90,18 @@ def create_app() -> FastAPI:
                 response = error_response(
                     code="AGENT_INGESTION_BUSY",
                     message="The server is catching up. Please retry this tracking update shortly.",
+                    status_code=429,
+                    details={"retry_after_seconds": 2},
+                )
+                response.headers["Retry-After"] = "2"
+            else:
+                response = None
+        elif is_expensive_agent_read(request.url.path, request.method):
+            read_slot_acquired = await agent_reads.acquire()
+            if not read_slot_acquired:
+                response = error_response(
+                    code="AGENT_READ_BUSY",
+                    message="The server is catching up. Please retry this view shortly.",
                     status_code=429,
                     details={"retry_after_seconds": 2},
                 )
@@ -97,6 +116,8 @@ def create_app() -> FastAPI:
         finally:
             if ingestion_slot_acquired and ingestion_kind is not None:
                 agent_ingestion.release(ingestion_kind)
+            if read_slot_acquired:
+                agent_reads.release()
         duration_ms = (perf_counter() - started_at) * 1000
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")

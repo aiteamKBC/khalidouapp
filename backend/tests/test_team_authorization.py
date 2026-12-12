@@ -5811,7 +5811,7 @@ def test_reporting_cycle_cannot_be_changed_in_settings(team_client):
 def test_agent_month_uses_same_reporting_cycle_as_employee_portal(team_client, monkeypatch):
     from app.api.v1 import agent
     client, data = team_client
-    monkeypatch.setattr(agent, "local_today", lambda timezone: date(2026, 12, 26))
+    monkeypatch.setattr(agent, "local_today", lambda timezone, now=None: date(2026, 12, 26))
     response = client.get("/api/v1/agent/summary", headers=data["device_headers"])
     assert response.status_code == 200
     bounds = response.json()["data"]["attendance_week"]
