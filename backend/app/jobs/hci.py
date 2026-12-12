@@ -1,7 +1,9 @@
-"""Run bounded HCI recurrence, reminders and retention with existing environment.
+"""Run bounded HCI recurrence, reminders and spec 013 survey windows with existing environment.
 
 python -m app.jobs.hci --company UUID --admin UUID --once
-Omit --once only in an explicitly configured supervised worker. No email is sent.
+Omit --once only in an explicitly configured supervised worker. Assessment
+notifications go to the portal list and email (services.assessment_notifications);
+nothing is purged automatically.
 Never import this worker into tracker heartbeat or ingestion handlers.
 """
 
