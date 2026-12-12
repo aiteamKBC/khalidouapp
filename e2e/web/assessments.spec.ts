@@ -409,7 +409,8 @@ test("development plan: the leader generates, edits and publishes; the employee 
   await editor.getByLabel("Summary").fill("Edited summary for this month.");
   await editor.getByRole("button", { name: "Save changes", exact: true }).click();
   await editor.getByRole("button", { name: "Publish to employee", exact: true }).click();
-  await expect(page.getByText(`Published. ${member.name} and HR can see it now.`)).toBeVisible();
+  // The toast is brief; the dialog's read-only state is the lasting signal.
+  await expect(editor.getByText("Published plans are read-only", { exact: false })).toBeVisible();
 
   const employee = await employeePage(browser, "late");
   await openMyAssessments(employee);

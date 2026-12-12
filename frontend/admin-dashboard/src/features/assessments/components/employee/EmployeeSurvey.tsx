@@ -21,7 +21,6 @@ import { Card, Failed, Pending } from "./EmployeeParts";
 const NO_FIGURES: string[] = [];
 
 export default function EmployeeSurvey({ token, onClose }: { token: string; onClose: () => void }) {
-  useCapturePause(token, "survey");
   const [language, setLanguage] = useState<Language>("en");
   const survey = useEmployeeSurvey(token, language);
   const figures = useSurveyFigures(token, survey.data?.figures ?? NO_FIGURES);
@@ -32,6 +31,9 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
   const [step, setStep] = useState(0);
   const [sent, setSent] = useState(false);
   const [already, setAlready] = useState(false);
+  // Screenshots pause only while answers can be on screen: the pause ends once
+  // the answers are accepted (or were already sent this month).
+  useCapturePause(token, sent || already ? null : "survey");
 
   const sections = useMemo(() => survey.data?.sections ?? [], [survey.data]);
   const ids = useMemo(
