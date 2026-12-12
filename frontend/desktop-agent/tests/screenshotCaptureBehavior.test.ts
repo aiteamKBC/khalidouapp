@@ -189,3 +189,54 @@ test("idle reached during screen acquisition discards the image", async () => {
   await c.captureAndUploadScreenshot();
   assert.equal(counts().uploads, 0);
 });
+
+// Spec 013 (R09): the survey / wellbeing check-in screenshot pause.
+test("a survey screenshot pause skips the capture without acquiring, queueing or reporting", async () => {
+  let skipsReported = 0;
+  const { c, counts } = screenshotContext({
+    capturePause: { isPaused: () => true },
+    reportScreenshotSkip: async () => {
+      skipsReported += 1;
+    },
+  });
+  await c.captureAndUploadScreenshot();
+  assert.deepEqual(counts(), { captures: 0, uploads: 0 });
+  assert.equal(skipsReported, 0, "the skip must not tell the server who is answering");
+});
+
+test("a survey pause starting during screen acquisition discards the pixels", async () => {
+  const image = {
+    isEmpty: () => false,
+    getSize: () => ({ width: 20, height: 20 }),
+    toJPEG: () => Buffer.from("fake-jpeg"),
+  };
+  let paused = false;
+  let acquisitionStarted!: () => void;
+  const acquisitionReached = new Promise<void>((resolve) => {
+    acquisitionStarted = resolve;
+  });
+  let releaseSources!: () => void;
+  const { c, counts } = screenshotContext({
+    capturePause: { isPaused: () => paused },
+    desktopCapturer: {
+      getSources: () =>
+        new Promise((resolve) => {
+          acquisitionStarted();
+          releaseSources = () =>
+            resolve([{ name: "Screen", display_id: "1", thumbnail: image }]);
+        }),
+    },
+  });
+  const pending = c.captureAndUploadScreenshot();
+  await acquisitionReached;
+  paused = true;
+  releaseSources();
+  await pending;
+  assert.equal(counts().uploads, 0, "pixels acquired as the survey opened must not upload");
+});
+
+test("with no survey pause the capture uploads as before", async () => {
+  const { c, counts } = screenshotContext({ capturePause: { isPaused: () => false } });
+  await c.captureAndUploadScreenshot();
+  assert.deepEqual(counts(), { captures: 1, uploads: 1 });
+});

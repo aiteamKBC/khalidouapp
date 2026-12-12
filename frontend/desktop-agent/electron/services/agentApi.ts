@@ -1099,6 +1099,14 @@ export async function reportScreenshotSkip(options: {
   return response.data.data;
 }
 
+// Spec 013 screenshot pause for this device's employee (see capturePause.ts).
+export async function getCapturePause() {
+  const response = await axios.get<
+    ApiSuccess<{ paused: boolean; paused_until: string | null; server_time: string }>
+  >(`${getApiBaseUrl()}/agent/capture-pause`, { headers: getAuthHeaders(), timeout: 10_000 });
+  return response.data.data;
+}
+
 export async function uploadScreenshot(
   screenshotId: string,
   content: Buffer,
