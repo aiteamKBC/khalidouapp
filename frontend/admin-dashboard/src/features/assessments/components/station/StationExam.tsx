@@ -297,6 +297,8 @@ function ExamScreen({
   const ends = clockText(session.deadline);
   const offline = label === "offline" || label === "retrying";
   const [welcome, setWelcome] = useState(resumed);
+  // What the server had when the exam was resumed, not what was answered since.
+  const [savedOnResume] = useState(() => summary.answered);
 
   return (
     <div className="xs-exam" data-tone={tone}>
@@ -335,8 +337,8 @@ function ExamScreen({
       {welcome && !offline && (
         <div className="xs-welcome" role="status">
           <span>
-            Welcome back. Your exam kept running while you were away. {summary.answered} of{" "}
-            {summary.total} answers are saved.
+            Welcome back. Your exam kept running while you were away. {savedOnResume} of{" "}
+            {summary.total} answers were saved.
           </span>
           <button type="button" className="xs-link" onClick={() => setWelcome(false)}>
             Continue
