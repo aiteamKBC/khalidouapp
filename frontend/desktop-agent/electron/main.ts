@@ -542,6 +542,7 @@ let pendingQueueForceRequested = false;
 const closedSessionRecoveryRetryAt = new Map<string, number>();
 const heartbeatHistoryRetryAt = new Map<string, number>();
 const inFlightScreenshotUploads = new Set<string>();
+const inFlightPendingEventUploads = new Set<string>();
 const heartbeatDelivery = createCoalescedOperation();
 const queueBackpressure = createServerBackpressure({
   now: trackingElapsedMs,
@@ -2883,6 +2884,8 @@ async function sendStateEvent(
     return false;
   }
   const requestEnrollmentGeneration = enrollmentGeneration;
+  const requestContext = captureSyncContext();
+  const eventOwner = requestContext?.owner ?? activeSyncOwner();
   const endpoint = `/agent/sessions/${sessionId}/events`;
   const payload = {
     event_id: eventId,
@@ -2897,17 +2900,22 @@ async function sendStateEvent(
   // session group via FINALIZATION_ORDER_SENTINEL — is head-of-line blocked
   // behind it instead of overtaking a predecessor that otherwise exists only as
   // an in-memory promise (J1/J2). On direct-send success the row is removed; the
-  // event id is the idempotency key, so a concurrent queue replay of the same row
-  // is deduplicated server-side rather than double-applied.
-  enqueuePendingEvent({
-    id: eventId,
-    method: "POST",
-    endpoint,
-    payload,
-    idempotencyKey: eventId,
-  });
-
+  // event id is the idempotency key if an acknowledgement is lost. Reserve the
+  // row before enqueueing so the immediate queue worker cannot send it while
+  // this direct attempt owns delivery.
+  const uploadKey = `${syncOwnerKey(eventOwner)}:${eventId}`;
+  inFlightPendingEventUploads.add(uploadKey);
+  let durable = false;
   try {
+    enqueuePendingEvent({
+      id: eventId,
+      method: "POST",
+      endpoint,
+      payload,
+      owner: eventOwner,
+      idempotencyKey: eventId,
+    });
+    durable = true;
     const priorEventDelivered = options.waitForDelivery
       ? await options.waitForDelivery
       : true;
@@ -2919,15 +2927,29 @@ async function sendStateEvent(
       );
       return false;
     }
+    if (
+      !requestContext ||
+      requestEnrollmentGeneration !== enrollmentGeneration ||
+      !syncContextIsCurrent(requestContext) ||
+      queueBackpressure.remainingMs() > 0 ||
+      hasPendingEventsForSession(sessionId, eventId)
+    ) {
+      // Keep every transition in its durable causal chain. An older request
+      // (including a backed-off one) must finish before this direct send.
+      return false;
+    }
     const result = await sendActivityEvent({
       sessionId,
       eventId,
       eventType,
       eventTimestamp,
       payload: payload.payload,
-    });
-    // Delivered directly — drop the now-redundant durable row (a concurrent queue
-    // worker may have already removed it; markPendingEventUploaded is idempotent).
+    }, requestContext);
+    if (
+      requestEnrollmentGeneration !== enrollmentGeneration ||
+      !syncContextIsCurrent(requestContext)
+    ) return false;
+    // Delivered directly — only its captured owner can retire the durable row.
     markPendingEventUploaded(eventId);
     if (
       !sessionSnapshotIsApplicable({
@@ -2968,15 +2990,21 @@ async function sendStateEvent(
     runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
     return true;
   } catch (error) {
-    runtimeStatus.connectionStatus = connectionStatusAfterApiFailure(
-      apiResponseStatus(error),
-    );
+    if (!durable) throw error;
+    if (requestContext && requestEnrollmentGeneration === enrollmentGeneration &&
+      syncContextIsCurrent(requestContext)) {
+      runtimeStatus.connectionStatus = connectionStatusAfterApiFailure(apiResponseStatus(error));
+      markPendingEventFailed(eventId, 0, queueBackpressure.defer(error) ?? undefined);
+    }
     // The event is already durably queued (persisted before the send above), so
     // it is retained for ordered retry without re-enqueuing a duplicate row.
     log.warn(`Failed to send ${eventType}`, safeErrorForLog(error));
     return false;
   } finally {
-    if (!isQuitting) {
+    inFlightPendingEventUploads.delete(uploadKey);
+    if (durable) requestImmediateQueueSync();
+    if (durable && !isQuitting && requestContext && requestEnrollmentGeneration === enrollmentGeneration &&
+      syncContextIsCurrent(requestContext) && queueBackpressure.remainingMs() === 0) {
       void refreshTrackingConfig();
       void refreshTasks();
     }
@@ -4165,8 +4193,8 @@ async function uploadForegroundActivitySegment(
   };
   // Durable BEFORE the network send, like sendStateEvent (J1/J2): the foreground
   // evidence survives a kill/deadline during the attempt and is ordered ahead of a
-  // finalization End. Removed on direct-send success; deduped by event id if a
-  // concurrent queue replay delivers the same row.
+  // finalization End. Reserve direct delivery before enqueueing so the immediate
+  // queue worker cannot send this row concurrently.
   const queueEndpoint = `/agent/sessions/${segment.sessionId}/events`;
   const queuePayload = {
     event_id: eventId,
@@ -4174,21 +4202,27 @@ async function uploadForegroundActivitySegment(
     event_timestamp: eventTimestamp,
     payload,
   };
-  enqueuePendingEvent({
-    id: eventId,
-    method: "POST",
-    endpoint: queueEndpoint,
-    owner,
-    payload: queuePayload,
-    idempotencyKey: eventId,
-  });
-  if (
-    !context ||
-    syncOwnerKey(owner) !== syncOwnerKey(context.owner) ||
-    !syncContextIsCurrent(context)
-  )
-    return;
+  const generation = enrollmentGeneration;
+  const uploadKey = `${syncOwnerKey(owner)}:${eventId}`;
+  inFlightPendingEventUploads.add(uploadKey);
+  let durable = false;
   try {
+    enqueuePendingEvent({
+      id: eventId,
+      method: "POST",
+      endpoint: queueEndpoint,
+      owner,
+      payload: queuePayload,
+      idempotencyKey: eventId,
+    });
+    durable = true;
+    if (
+      !context ||
+      syncOwnerKey(owner) !== syncOwnerKey(context.owner) ||
+      !syncContextIsCurrent(context) ||
+      queueBackpressure.remainingMs() > 0 ||
+      hasPendingEventsForSession(segment.sessionId, eventId)
+    ) return;
     await sendActivityEvent(
       {
         sessionId: segment.sessionId,
@@ -4199,14 +4233,21 @@ async function uploadForegroundActivitySegment(
       },
       context,
     );
-    if (!syncContextIsCurrent(context)) return;
+    if (generation !== enrollmentGeneration || !syncContextIsCurrent(context)) return;
     markPendingEventUploaded(eventId);
   } catch (error) {
+    if (!durable) throw error;
+    if (context && generation === enrollmentGeneration && syncContextIsCurrent(context)) {
+      markPendingEventFailed(eventId, 0, queueBackpressure.defer(error) ?? undefined);
+    }
     // Already durably queued above; leave it for ordered retry.
     log.warn(
       "Foreground application segment was queued for sync",
       safeErrorForLog(error),
     );
+  } finally {
+    inFlightPendingEventUploads.delete(uploadKey);
+    if (durable) requestImmediateQueueSync();
   }
 }
 
@@ -5226,10 +5267,22 @@ async function syncPendingQueuesOnce(forcePendingQueues: boolean) {
   if (!stillCurrent()) return;
   if (queueBackpressure.remainingMs() > 0) return delivered;
   const failedGroups = new Set<string>();
-  for (const event of getDuePendingEvents(25, { force: forcePendingQueues })) {
+  const ownerPrefix = `${syncOwnerKey(context.owner)}:`;
+  const blockedEventIds = new Set(
+    [...inFlightPendingEventUploads]
+      .filter((key) => key.startsWith(ownerPrefix))
+      .map((key) => key.slice(ownerPrefix.length)),
+  );
+  for (const event of getDuePendingEvents(25, { force: forcePendingQueues, blockedEventIds })) {
     if (!stillCurrent()) return;
     const eventGroup = sessionGroupForEndpoint(event.endpoint);
     if (failedGroups.has(eventGroup)) {
+      continue;
+    }
+    if (inFlightPendingEventUploads.has(`${syncOwnerKey(context.owner)}:${event.id}`)) {
+      // A direct sender owns this predecessor. Block its whole session chain,
+      // rather than letting Resume or End overtake an in-flight transition.
+      failedGroups.add(eventGroup);
       continue;
     }
     try {

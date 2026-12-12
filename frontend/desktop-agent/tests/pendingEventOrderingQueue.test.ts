@@ -16,7 +16,7 @@ type QueueCtx = Record<string, unknown> & {
   markPendingEventFailed: (id: string, attempts: number) => void;
   getDuePendingEvents: (
     limit: number,
-    options?: { force?: boolean },
+    options?: { force?: boolean; blockedEventIds?: ReadonlySet<string> },
   ) => Array<{ id: string }>;
 };
 
@@ -59,3 +59,17 @@ test("force replays the chain in creation order", async () => {
     .join(",");
   assert.equal(forced, "pause,resume,end");
 });
+
+for (const force of [false, true]) {
+  test(`real queue finds an independent session beyond a reserved 31-row chain, force=${force}`, async () => {
+    const c = (await databaseContext()) as unknown as QueueCtx;
+    const ids = Array.from({ length: 31 }, (_, index) => `A-${index}`);
+    for (const id of [...ids, "B"]) {
+      c.enqueuePendingEvent({ id, method: "POST", endpoint: `/agent/sessions/${id === "B" ? "B" : "A"}/events`,
+        payload: { event_id: id }, idempotencyKey: id });
+    }
+    assert.deepEqual(Array.from(c.getDuePendingEvents(25, { force, blockedEventIds: new Set(["A-0"]) }), e => e.id), ["B"]);
+    assert.deepEqual(Array.from(c.getDuePendingEvents(100, { force }), e => e.id), [...ids, "B"],
+      "selection neither drops nor mutates reserved evidence");
+  });
+}

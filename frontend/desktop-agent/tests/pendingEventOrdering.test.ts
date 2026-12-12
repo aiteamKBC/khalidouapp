@@ -111,3 +111,20 @@ test("force delivers the whole chain in creation order", () => {
   }).map((e) => e.id);
   assert.deepEqual(due, ["pause", "resume"]);
 });
+
+for (const force of [false, true]) {
+  test(`a reserved head excludes its whole group before the limit, including force=${force}`, () => {
+    const now = Date.parse("2026-09-10T12:00:00Z");
+    const events = Array.from({ length: 31 }, (_, index) => ({
+      id: `A-${index}`, endpoint: "/agent/sessions/A/events",
+      nextAttemptAt: "2026-09-10T11:59:00Z",
+    }));
+    events.push({ id: "B", endpoint: "/agent/sessions/B/heartbeat", nextAttemptAt: "2026-09-10T11:59:00Z" });
+    const due = orderedDuePendingEvents(events, {
+      now, force, limit: 25, isBlocked: event => event.id === "A-0",
+    });
+    assert.deepEqual(due.map(event => event.id), ["B"]);
+    assert.deepEqual(orderedDuePendingEvents(events, { now, force, limit: 25 }).map(event => event.id),
+      events.slice(0, 25).map(event => event.id), "release restores the original order and batch bound");
+  });
+}

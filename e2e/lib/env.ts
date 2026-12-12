@@ -57,6 +57,8 @@ export type Secrets = { jwt: string; device: string; salary: string };
 
 /** Environment for every backend process (alembic, seed, uvicorn). */
 export function backendEnv(secrets: Secrets): NodeJS.ProcessEnv {
+  const capacity = process.env.KHALIDUO_E2E_CAPACITY_PROFILE || "default";
+  if (!["default", "production", "production-two-workers"].includes(capacity)) throw new Error("Unknown isolated capacity profile");
   const env: NodeJS.ProcessEnv = {
     // Only what the OS needs, then the explicit test configuration. Nothing is
     // inherited from backend/.env: processes run with cwd=RUNTIME_DIR, where
@@ -93,6 +95,13 @@ export function backendEnv(secrets: Secrets): NodeJS.ProcessEnv {
     SMTP_FROM: "",
     IP_GEOLOCATION_URL: `http://127.0.0.1:${DEAD_PORT}/{ip}`,
     IP_GEOLOCATION_TIMEOUT_SECONDS: "0.25",
+    // Explicit release/prior process budgets for mature-history comparisons.
+    // Keep the ordinary single-worker test profile unchanged.
+    ...(capacity !== "default" ? {
+      WEB_CONCURRENCY: capacity === "production" ? "4" : "2", DATABASE_POOL_SIZE: "5", DATABASE_MAX_OVERFLOW: "1",
+      DATABASE_POOL_TIMEOUT_SECONDS: "5", API_THREAD_POOL_SIZE: "6",
+      AGENT_INGESTION_CONCURRENCY: "4",
+    } : {}),
   };
   assertIsolated({ DATABASE_URL: env.DATABASE_URL, APP_PUBLIC_URL: env.APP_PUBLIC_URL });
   return env;
