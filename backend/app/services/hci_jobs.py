@@ -137,6 +137,7 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
             )
             .values(encrypted_payload=None, encrypted_cohorts=None)
         )
+    exam_attempts = _finalize_exam_attempts(db, context, current, limit)
     commit(db)
     return {
         "recurrence": cycles,
@@ -144,6 +145,7 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
         "attempts_expired": len(expired),
         "responses_purged": len(purged),
         "reports_purged": len(expired_reports),
+        "exam_attempts_submitted": exam_attempts,
         "per_operation_limit": limit,
         "delivery": "in_app_only",
         "more_work_likely": bool(
@@ -155,3 +157,10 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
             or len(expired_reports) == limit
         ),
     }
+
+
+def _finalize_exam_attempts(db: Session, context: HciContext, current, limit: int) -> int:
+    """Spec 013: submit saved answers of exam attempts past their deadline."""
+    from app.services.assessment_station import finalize_expired
+
+    return finalize_expired(db, current, limit, company_id=context.admin.company_id)

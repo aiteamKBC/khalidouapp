@@ -1,4 +1,759 @@
 """Spec 013 — exam-station sign-in, redeem, attempt, autosave, submit, finalize_expired.
 
-Owner: agent A. Contract: specs/013-employee-assessments/contracts.md.
+Owner: agent A. Contract: specs/013-employee-assessments/contracts.md section 3.
+
+Trust chain on every call: a registered device credential (``X-Exam-Device``),
+then an opaque station session token (``kxs_…``, stored as SHA-256, never a
+JWT) bound to that device and one employee, then a one-use code bound to that
+employee's approved request. A new sign-in ends every earlier open session on
+the device, so a second employee can never land in a previous session.
+
+Answers: exam attempts seal ``{"answers": {...}, "flags": [...]}`` with
+``hci_private.seal`` purpose ``answers`` (flags live inside the same sealed
+envelope; nothing about them is stored in plain columns).
+
+Timer: ``deadline = started_at + time_limit_minutes`` and never pauses. After
+the deadline only the saved answers count: the next station call submits them,
+and ``finalize_expired`` does the same from the HCI maintenance job.
+
+Never log codes, credentials, tokens, answers or keys.
 """
+
+import json
+from datetime import datetime, timedelta
+from hashlib import sha256
+from threading import Lock
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, undefer
+
+from app.core.assessment_secrets import exam_code_hash, new_secret_token, token_hash
+from app.core.exceptions import ApiError
+from app.core.hci_content_identity import question_set_fingerprint
+from app.core.hci_private import seal
+from app.core.security import verify_password
+from app.domain.assessments import exam_codes
+from app.domain.hci.scoring import validate_answers, validate_rules
+from app.models import AdminUser, Employee
+from app.models.assessments import (
+    AssessmentExamCode,
+    AssessmentExamDevice,
+    AssessmentExamRequest,
+    AssessmentExamStationSession,
+    AssessmentSubject,
+)
+from app.models.hci_content import HciContentAsset, HciContentVersion, HciInstrument
+from app.models.hci_delivery import HciAssignment
+from app.schemas.assessments import StationAnswers, StationStart
+from app.services import assessment_exams as core
+from app.services import assessment_results as results
+from app.services.assessment_access import require_not_author
+from app.services.hci_attempts import available_languages
+from app.services.hci_configuration import source_rules
+
+STATION_RULES = [
+    "The timer starts when you press Start and never pauses.",
+    "Your answers are saved as you go. You can flag questions and come back to them.",
+    "When the time runs out, your saved answers are submitted automatically.",
+    "Your score is not shown on this device. It appears in My assessments.",
+    "Copy and paste are turned off. Leave your phone with the supervisor.",
+]
+PUBLIC_ITEM_FIELDS = {
+    "original_id",
+    "kind",
+    "prompt",
+    "section",
+    "numeric_format",
+    "stimulus_asset_id",
+    "stimulus_text",
+    "passage_id",
+    "table",
+    "scale_min",
+    "scale_max",
+    "allow_na",
+}
+
+
+# ---- wrong-code counter --------------------------------------------------------
+# Schema gap: assessment_exam_station_sessions has no failure column, so the
+# per-session wrong-code count lives in this process (single API process today).
+_failures: dict[UUID, int] = {}
+_failures_lock = Lock()
+
+
+def _record_failure(session_id: UUID) -> int:
+    with _failures_lock:
+        if len(_failures) > 10000:
+            _failures.clear()
+        _failures[session_id] = _failures.get(session_id, 0) + 1
+        return _failures[session_id]
+
+
+def _clear_failures(session_id: UUID) -> None:
+    with _failures_lock:
+        _failures.pop(session_id, None)
+
+
+# ---- errors --------------------------------------------------------------------
+
+
+def _session_ended() -> ApiError:
+    return ApiError("EXAM_SESSION_ENDED", "This exam session has ended. Sign in again.", 401)
+
+
+def _code_invalid() -> ApiError:
+    return ApiError("EXAM_CODE_INVALID", "This code can't be used. Ask HR for a new one.", 422)
+
+
+def _expired() -> ApiError:
+    return ApiError(
+        "EXAM_ATTEMPT_EXPIRED", "Time is up. Your saved answers have been submitted.", 409
+    )
+
+
+def _no_attempt() -> ApiError:
+    return ApiError("EXAM_NO_ATTEMPT", "Enter your exam code first.", 404)
+
+
+# ---- sessions ------------------------------------------------------------------
+
+
+def authenticate_session(
+    db: Session, device: AssessmentExamDevice, token: str | None
+) -> AssessmentExamStationSession:
+    if not token or not token.startswith("kxs_") or len(token) > 200:
+        raise _session_ended()
+    row = db.scalar(
+        select(AssessmentExamStationSession)
+        .where(
+            AssessmentExamStationSession.token_hash == token_hash(token),
+            AssessmentExamStationSession.company_id == device.company_id,
+            AssessmentExamStationSession.device_id == device.id,
+        )
+        .with_for_update()
+    )
+    if row is None or row.ended_at is not None:
+        db.commit()
+        raise _session_ended()
+    current = core.now()
+    if current >= core.utc(row.expires_at):
+        row.ended_at, row.end_reason = current, "expired"
+        db.commit()
+        raise _session_ended()
+    if not db.scalar(
+        select(Employee.id).where(
+            Employee.id == row.employee_id,
+            Employee.company_id == row.company_id,
+            Employee.status == "active",
+        )
+    ):
+        row.ended_at, row.end_reason = current, "signed_out"
+        db.commit()
+        raise _session_ended()
+    return row
+
+
+def _match_employee(db: Session, company_id: UUID, email: str, password: str) -> Employee | None:
+    """The portal's password rule, limited to the device's company and to people
+    who already exist as employees (no account is created here)."""
+    normalized = email.strip().lower()
+    matches: dict[UUID, Employee] = {}
+    for candidate in db.scalars(
+        select(Employee)
+        .where(
+            Employee.company_id == company_id,
+            func.lower(Employee.email) == normalized,
+            Employee.status == "active",
+            Employee.portal_password_hash.is_not(None),
+        )
+        .limit(10)
+    ):
+        if verify_password(password, candidate.portal_password_hash):
+            matches[candidate.id] = candidate
+    if not matches:
+        for admin in db.scalars(
+            select(AdminUser)
+            .where(
+                AdminUser.company_id == company_id,
+                func.lower(AdminUser.email) == normalized,
+                AdminUser.status == "active",
+                AdminUser.employee_id.is_not(None),
+            )
+            .limit(10)
+        ):
+            if verify_password(password, admin.password_hash):
+                linked = db.scalar(
+                    select(Employee).where(
+                        Employee.id == admin.employee_id,
+                        Employee.company_id == company_id,
+                        Employee.status == "active",
+                    )
+                )
+                if linked is not None:
+                    matches[linked.id] = linked
+    return next(iter(matches.values())) if len(matches) == 1 else None
+
+
+def _resumable_attempt(db: Session, employee: Employee) -> HciAssignment | None:
+    return db.scalar(
+        select(HciAssignment)
+        .options(undefer(HciAssignment.encrypted_form), undefer(HciAssignment.encrypted_answers))
+        .where(
+            HciAssignment.company_id == employee.company_id,
+            HciAssignment.employee_id == employee.id,
+            HciAssignment.track == "exam",
+            HciAssignment.reset_at.is_(None),
+            HciAssignment.status.in_(("assigned", "in_progress")),
+        )
+        .order_by(HciAssignment.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+
+
+def sign_in(db: Session, device: AssessmentExamDevice, email: str, password: str) -> dict:
+    employee = _match_employee(db, device.company_id, email, password)
+    if employee is None:
+        db.commit()
+        raise ApiError("UNAUTHORIZED", "Email or password is incorrect.", 401)
+    current = core.now()
+    # A new sign-in always ends whatever was open on this device.
+    core.end_station_sessions(db, device.company_id, "replaced", device_id=device.id)
+    db.flush()
+    token = new_secret_token("kxs")
+    session = AssessmentExamStationSession(
+        company_id=device.company_id,
+        device_id=device.id,
+        employee_id=employee.id,
+        token_hash=token_hash(token),
+        expires_at=current + exam_codes.STATION_SESSION_TTL,
+    )
+    db.add(session)
+    db.flush()
+    attempt = _resumable_attempt(db, employee)
+    if attempt is not None:
+        if _expire_if_due(db, attempt, current):
+            attempt = None
+        else:
+            # Resume an attempt already opened with a code (timer keeps running).
+            core.end_station_sessions(db, device.company_id, "replaced", attempt_id=attempt.id)
+            db.flush()
+            session.attempt_id = attempt.id
+            attempt.exam_device_id = device.id
+    db.commit()
+    return {
+        "session_token": token,
+        "employee_name": employee.name,
+        "expires_at": core.iso(session.expires_at),
+        "attempt_id": str(session.attempt_id) if session.attempt_id else None,
+    }
+
+
+def sign_out(db: Session, device: AssessmentExamDevice, token: str | None) -> None:
+    if token and token.startswith("kxs_") and len(token) <= 200:
+        row = db.scalar(
+            select(AssessmentExamStationSession).where(
+                AssessmentExamStationSession.token_hash == token_hash(token),
+                AssessmentExamStationSession.company_id == device.company_id,
+                AssessmentExamStationSession.device_id == device.id,
+                AssessmentExamStationSession.ended_at.is_(None),
+            )
+        )
+        if row is not None:
+            row.ended_at, row.end_reason = core.now(), "signed_out"
+            _clear_failures(row.id)
+    db.commit()
+
+
+# ---- attempt helpers -------------------------------------------------------------
+
+
+def _attempt(db: Session, session: AssessmentExamStationSession) -> HciAssignment:
+    if session.attempt_id is None:
+        raise _no_attempt()
+    row = db.scalar(
+        select(HciAssignment)
+        .options(undefer(HciAssignment.encrypted_form), undefer(HciAssignment.encrypted_answers))
+        .where(
+            HciAssignment.id == session.attempt_id,
+            HciAssignment.company_id == session.company_id,
+            HciAssignment.employee_id == session.employee_id,
+            HciAssignment.track == "exam",
+        )
+        .with_for_update()
+    )
+    if row is None or row.reset_at is not None:
+        raise _no_attempt()
+    return row
+
+
+def _request_and_instrument(db: Session, attempt: HciAssignment):
+    request = db.scalar(
+        select(AssessmentExamRequest)
+        .where(
+            AssessmentExamRequest.id == attempt.exam_request_id,
+            AssessmentExamRequest.company_id == attempt.company_id,
+        )
+        .with_for_update()
+    )
+    instrument = db.scalar(
+        select(HciInstrument).where(
+            HciInstrument.id == request.instrument_id,
+            HciInstrument.company_id == attempt.company_id,
+        )
+    )
+    return request, instrument
+
+
+def _submit_now(db: Session, attempt: HciAssignment, current: datetime) -> None:
+    request, instrument = _request_and_instrument(db, attempt)
+    results.finalize_submission(db, attempt, instrument, request, current)
+    core.end_station_sessions(db, attempt.company_id, "submitted", attempt_id=attempt.id)
+
+
+def _expire_if_due(db: Session, attempt: HciAssignment, current: datetime) -> bool:
+    """Submit the saved answers once the deadline has passed. True when it did."""
+    if attempt.status != "in_progress" or attempt.deadline is None:
+        return False
+    deadline = core.utc(attempt.deadline)
+    if current < deadline:
+        return False
+    if attempt.encrypted_answers is None:
+        attempt.encrypted_answers = seal(
+            {"answers": {}, "flags": []}, attempt.company_id, attempt.id, "answers"
+        )
+    _submit_now(db, attempt, deadline)
+    return True
+
+
+def _guard_deadline(db: Session, attempt: HciAssignment) -> None:
+    if _expire_if_due(db, attempt, core.now()):
+        db.commit()
+        raise _expired()
+
+
+def _languages(packet: dict) -> list[str]:
+    offered = packet.get("languages") or ["en"]
+    supported = available_languages(packet)
+    return [language for language in ("en", "ar") if language in offered and language in supported]
+
+
+def _public_item(item: dict, language: str | None) -> dict:
+    public = {key: value for key, value in item.items() if key in PUBLIC_ITEM_FIELDS}
+    arabic = language == "ar"
+    if arabic and item.get("prompt_ar"):
+        public["prompt"] = item["prompt_ar"]
+    if arabic and item.get("table_ar"):
+        public["table"] = item["table_ar"]
+    labels = item.get("scale_labels")
+    if isinstance(labels, dict):
+        public["scale_labels"] = {
+            "min": (labels.get("min_ar") if arabic else None) or labels.get("min", ""),
+            "max": (labels.get("max_ar") if arabic else None) or labels.get("max", ""),
+        }
+    public["choices"] = [
+        {
+            "id": choice["id"],
+            "text": (choice.get("text_ar") if arabic else None) or choice.get("text", ""),
+            "stimulus_asset_id": choice.get("stimulus_asset_id"),
+        }
+        for choice in item.get("choices", [])
+    ]
+    return public
+
+
+def _attempt_view(attempt: HciAssignment, packet: dict | None = None) -> dict:
+    status = {"assigned": "ready", "in_progress": "in_progress"}.get(attempt.status, "submitted")
+    data = {
+        "attempt_id": str(attempt.id),
+        "status": status,
+        "language": attempt.language,
+        "started_at": core.iso(attempt.started_at),
+        "deadline": core.iso(attempt.deadline),
+        "server_time": core.iso(core.now()),
+        "items": [],
+        "passages": [],
+        "answers": {},
+        "flags": [],
+        "revision": attempt.revision,
+    }
+    if status != "in_progress":
+        return data
+    packet = packet or results.packet_of(attempt)
+    data["items"] = [_public_item(item, attempt.language) for item in packet["items"]]
+    used = {item.get("passage_id") for item in packet["items"] if item.get("passage_id")}
+    data["passages"] = [
+        {
+            "id": passage["id"],
+            "text": (passage.get("text_ar") if attempt.language == "ar" else None)
+            or passage.get("text", ""),
+        }
+        for passage in packet.get("passages", [])
+        if passage.get("id") in used
+    ]
+    data["answers"], data["flags"] = results.answers_of(attempt)
+    return data
+
+
+def _intro(db: Session, attempt: HciAssignment, packet: dict, employee_name: str) -> dict:
+    subject = None
+    if packet.get("subject_id"):
+        subject = db.scalar(
+            select(AssessmentSubject.name).where(
+                AssessmentSubject.id == UUID(packet["subject_id"]),
+                AssessmentSubject.company_id == attempt.company_id,
+            )
+        )
+    return {
+        "attempt_id": str(attempt.id),
+        "employee_name": employee_name,
+        "exam": {
+            "title": packet["title"],
+            "code": packet["code"],
+            "subject": subject,
+            "level": packet.get("level"),
+        },
+        "time_limit_minutes": attempt.duration_minutes,
+        "item_count": len(packet["items"]),
+        "languages": _languages(packet),
+        "rules": STATION_RULES,
+        "instructions": packet.get("instructions", ""),
+        "revision": attempt.revision,
+    }
+
+
+# ---- redeem, start, resume ---------------------------------------------------------
+
+
+def _fail_code(db: Session, session: AssessmentExamStationSession) -> ApiError:
+    if exam_codes.failed_redemptions_exhausted(_record_failure(session.id)):
+        session.ended_at, session.end_reason = core.now(), "code_locked"
+        _clear_failures(session.id)
+        db.commit()
+        return ApiError(
+            "EXAM_CODE_LOCKED", "Too many wrong codes. Ask HR to help you sign in again.", 429
+        )
+    db.commit()
+    return _code_invalid()
+
+
+def redeem(
+    db: Session,
+    device: AssessmentExamDevice,
+    session: AssessmentExamStationSession,
+    code: str,
+) -> dict:
+    company = device.company_id
+    if session.attempt_id is not None:
+        bound = db.scalar(
+            select(HciAssignment).where(
+                HciAssignment.id == session.attempt_id, HciAssignment.company_id == company
+            )
+        )
+        if bound is not None and bound.reset_at is None and bound.status != "submitted":
+            raise ApiError("EXAM_ATTEMPT_ACTIVE", "Finish the open exam first.", 409)
+    if exam_codes.normalize_code(code) is None:
+        raise _fail_code(db, session)
+    row = db.scalar(
+        select(AssessmentExamCode)
+        .where(
+            AssessmentExamCode.company_id == company,
+            AssessmentExamCode.code_hash == exam_code_hash(code, company),
+        )
+        .with_for_update()
+    )
+    current = core.now()
+    if row is None:
+        raise _fail_code(db, session)
+    outcome = exam_codes.redeem_outcome(
+        exam_codes.CodeState(
+            employee_id=row.employee_id,
+            request_id=row.request_id,
+            expires_at=core.utc(row.expires_at),
+            redeemed_at=row.redeemed_at,
+            revoked_at=row.revoked_at,
+        ),
+        employee_id=session.employee_id,
+        request_id=None,
+        now=current,
+    )
+    request = core.request_or_404(db, company, row.request_id, lock=True)
+    if (
+        outcome != "ok"
+        or request.status != "approved"
+        or request.employee_id != session.employee_id
+    ):
+        row.failed_attempts += 1
+        raise _fail_code(db, session)
+    if core.live_attempt(db, company, request.id) is not None:
+        raise ApiError("EXAM_ATTEMPT_EXISTS", "This exam is already open.", 409)
+    instrument = core.exam_instrument(db, company, request.instrument_id)
+    published = core.published_version_ids(db, company, [request.instrument_id])
+    if instrument is None or request.instrument_id not in published:
+        raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "This exam is no longer available.", 409)
+    if not instrument.time_limit_minutes:
+        raise ApiError("ASSESSMENT_TIME_LIMIT_REQUIRED", "This exam has no time limit.", 409)
+    require_not_author(db, instrument, session.employee_id)
+    version = db.scalar(
+        select(HciContentVersion)
+        .options(undefer(HciContentVersion.items))
+        .where(
+            HciContentVersion.id == published[request.instrument_id],
+            HciContentVersion.company_id == company,
+        )
+    )
+    rules = source_rules(db, company, version.id, version)
+    items = version.items
+    validate_rules(items, rules)
+    identity = uuid4()
+    packet = {
+        "items": items,
+        "rules": rules,
+        "title": instrument.title,
+        "code": instrument.code,
+        "instructions": version.source_metadata.get("instructions", ""),
+        "passages": version.source_metadata.get("passages", []),
+        "version_id": str(version.id),
+        "source_sha256": version.content_sha256,
+        "languages": list(instrument.languages or ["en"]),
+        "subject_id": str(instrument.subject_id) if instrument.subject_id else None,
+        "level": instrument.level,
+    }
+    # Public integrity values must not become an oracle for the sealed keys.
+    public_packet = {key: value for key, value in packet.items() if key != "rules"}
+    previous_attempts = (
+        db.scalar(
+            select(func.count())
+            .select_from(HciAssignment)
+            .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+            .where(
+                HciAssignment.company_id == company,
+                HciAssignment.employee_id == session.employee_id,
+                AssessmentExamRequest.instrument_id == instrument.id,
+            )
+        )
+        or 0
+    )
+    attempt = HciAssignment(
+        id=identity,
+        company_id=company,
+        campaign_id=None,
+        employee_id=session.employee_id,
+        status="assigned",
+        track="exam",
+        version_id=version.id,
+        exam_request_id=request.id,
+        exam_device_id=device.id,
+        attempt_number=previous_attempts + 1,
+        duration_minutes=instrument.time_limit_minutes,
+        form_sha256=sha256(
+            json.dumps(public_packet, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest(),
+        question_sha256=question_set_fingerprint(items),
+        encrypted_form=seal(packet, company, identity, "form"),
+        revision=1,
+    )
+    db.add(attempt)
+    row.redeemed_at, row.redeemed_device_id = current, device.id
+    request.revision += 1
+    try:
+        # Insert the attempt before anything that references it (no ORM
+        # relationships here, so the flush order is not inferred).
+        db.flush()
+        session.attempt_id = identity
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError("EXAM_ATTEMPT_EXISTS", "This exam is already open.", 409) from None
+    _clear_failures(session.id)
+    employee_name = db.scalar(select(Employee.name).where(Employee.id == session.employee_id))
+    return _intro(db, attempt, packet, employee_name or "")
+
+
+def start(db: Session, session: AssessmentExamStationSession, payload: StationStart) -> dict:
+    attempt = _attempt(db, session)
+    packet = results.packet_of(attempt)
+    if attempt.status == "in_progress":
+        _guard_deadline(db, attempt)
+        if attempt.language != payload.language:
+            raise ApiError("HCI_LANGUAGE_FROZEN", "The language cannot change after start.", 409)
+        db.commit()
+        return _attempt_view(attempt, packet)
+    if attempt.status != "assigned":
+        raise _expired() if attempt.status == "submitted" else _no_attempt()
+    if attempt.revision != payload.expected_revision:
+        raise ApiError(
+            "HCI_REVISION_CONFLICT", "Another change was saved. Refresh before trying again.", 409
+        )
+    if payload.language not in _languages(packet):
+        raise ApiError(
+            "EXAM_LANGUAGE_UNAVAILABLE", "This exam is not available in that language.", 422
+        )
+    current = core.now()
+    attempt.language = payload.language
+    attempt.started_at = attempt.consented_at = current
+    attempt.deadline = current + timedelta(minutes=attempt.duration_minutes)
+    attempt.status, attempt.revision = "in_progress", attempt.revision + 1
+    db.commit()
+    return _attempt_view(attempt, packet)
+
+
+def current_attempt(db: Session, session: AssessmentExamStationSession) -> dict:
+    attempt = _attempt(db, session)
+    _guard_deadline(db, attempt)
+    db.commit()
+    return _attempt_view(attempt)
+
+
+def intro(db: Session, session: AssessmentExamStationSession) -> dict:
+    attempt = _attempt(db, session)
+    packet = results.packet_of(attempt)
+    employee_name = db.scalar(select(Employee.name).where(Employee.id == session.employee_id))
+    db.commit()
+    return _intro(db, attempt, packet, employee_name or "")
+
+
+# ---- autosave and submit ------------------------------------------------------------
+
+
+def _envelope(packet: dict, payload: StationAnswers) -> dict:
+    try:
+        validate_answers(packet["items"], payload.answers)
+    except ValueError as error:
+        raise ApiError("EXAM_INVALID_ANSWER", str(error), 422) from None
+    ids = {item["original_id"] for item in packet["items"]}
+    flags = list(dict.fromkeys(payload.flags))
+    if not set(flags) <= ids:
+        raise ApiError("EXAM_INVALID_ANSWER", "A flag refers to a question outside this exam.", 422)
+    answers = {key: value for key, value in payload.answers.items() if value is not None}
+    return {"answers": answers, "flags": flags}
+
+
+def _saved(attempt: HciAssignment) -> dict | None:
+    if not attempt.encrypted_answers:
+        return None
+    answers, flags = results.answers_of(attempt)
+    return {"answers": answers, "flags": flags}
+
+
+def _save_view(attempt: HciAssignment) -> dict:
+    return {
+        "revision": attempt.revision,
+        "saved_at": core.iso(core.now()),
+        "server_time": core.iso(core.now()),
+        "deadline": core.iso(attempt.deadline),
+    }
+
+
+def save(db: Session, session: AssessmentExamStationSession, payload: StationAnswers) -> dict:
+    attempt = _attempt(db, session)
+    if attempt.status == "submitted":
+        raise _expired()
+    if attempt.status != "in_progress":
+        raise ApiError("EXAM_NOT_STARTED", "Start the exam before answering.", 409)
+    _guard_deadline(db, attempt)
+    packet = results.packet_of(attempt)
+    envelope = _envelope(packet, payload)
+    if _saved(attempt) == envelope:
+        db.commit()
+        return _save_view(attempt)
+    if attempt.revision != payload.expected_revision:
+        raise ApiError(
+            "HCI_REVISION_CONFLICT", "Another change was saved. Refresh before trying again.", 409
+        )
+    attempt.encrypted_answers = seal(envelope, attempt.company_id, attempt.id, "answers")
+    attempt.revision += 1
+    db.commit()
+    return _save_view(attempt)
+
+
+def submit(db: Session, session: AssessmentExamStationSession, payload: StationAnswers) -> dict:
+    attempt = _attempt(db, session)
+    packet = results.packet_of(attempt)
+    if attempt.status == "submitted":
+        if _saved(attempt) == _envelope(packet, payload):
+            return {"status": "submitted"}
+        raise ApiError("HCI_SUBMISSION_FROZEN", "A submitted exam cannot be changed.", 409)
+    if attempt.status != "in_progress":
+        raise ApiError("EXAM_NOT_STARTED", "Start the exam before submitting.", 409)
+    _guard_deadline(db, attempt)
+    envelope = _envelope(packet, payload)
+    if _saved(attempt) != envelope and attempt.revision != payload.expected_revision:
+        raise ApiError(
+            "HCI_REVISION_CONFLICT", "Another change was saved. Refresh before trying again.", 409
+        )
+    attempt.encrypted_answers = seal(envelope, attempt.company_id, attempt.id, "answers")
+    _submit_now(db, attempt, core.now())
+    db.commit()
+    _clear_failures(session.id)
+    return {"status": "submitted"}
+
+
+def figure(db: Session, session: AssessmentExamStationSession, asset_id: UUID):
+    from app.services.hci_assets import asset_path
+
+    attempt = _attempt(db, session)
+    if attempt.status != "in_progress":
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Figure was not found.", 404)
+    _guard_deadline(db, attempt)
+    packet = results.packet_of(attempt)
+    allowed = {
+        str(value)
+        for item in packet["items"]
+        for value in [
+            item.get("stimulus_asset_id"),
+            *[choice.get("stimulus_asset_id") for choice in item.get("choices", [])],
+        ]
+        if value
+    }
+    if str(asset_id) not in allowed:
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Figure was not found.", 404)
+    asset = db.scalar(
+        select(HciContentAsset).where(
+            HciContentAsset.id == asset_id, HciContentAsset.company_id == attempt.company_id
+        )
+    )
+    if asset is None:
+        raise ApiError("HCI_FIGURE_NOT_FOUND", "Figure was not found.", 404)
+    path = asset_path(asset)
+    if not path.is_file() or path.stat().st_size != asset.byte_size:
+        raise ApiError("HCI_FIGURE_UNAVAILABLE", "The figure is unavailable. Tell HR.", 503)
+    db.commit()
+    return path, asset.content_type
+
+
+# ---- job --------------------------------------------------------------------------
+
+
+def finalize_expired(
+    db: Session, now: datetime, limit: int = 100, *, company_id: UUID | None = None
+) -> int:
+    """Submit saved answers of exam attempts whose deadline has passed.
+
+    Bounded by ``limit``; skips rows locked by a live station call. Flushes
+    only: the caller (``hci_jobs.maintain``) commits.
+    """
+    query = (
+        select(HciAssignment)
+        .options(undefer(HciAssignment.encrypted_form), undefer(HciAssignment.encrypted_answers))
+        .where(
+            HciAssignment.track == "exam",
+            HciAssignment.status == "in_progress",
+            HciAssignment.reset_at.is_(None),
+            HciAssignment.deadline <= now,
+            HciAssignment.exam_request_id.is_not(None),
+        )
+        .order_by(HciAssignment.deadline, HciAssignment.id)
+        .limit(limit)
+        .with_for_update(of=HciAssignment, skip_locked=True)
+    )
+    if company_id is not None:
+        query = query.where(HciAssignment.company_id == company_id)
+    done = 0
+    for attempt in db.scalars(query):
+        if _expire_if_due(db, attempt, now):
+            done += 1
+    db.flush()
+    return done
