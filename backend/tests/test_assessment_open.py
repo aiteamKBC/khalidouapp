@@ -18,6 +18,11 @@ from test_hci_delivery import source
 from test_assessment_survey import admin, device_headers, employee_headers, me
 from app.core.config import settings
 from app.domain.assessments import open_schedule
+
+
+def london_today() -> date:
+    # Rollout dates are judged in the company zone, not this machine's zone.
+    return datetime.now(open_schedule.ZoneInfo("Europe/London")).date()
 from app.domain.hci.privacy import CHECKIN_NOTICE, IDENTITY_LINKED_NOTICE
 from app.models import AdminUser, AuditLog, EmailDelivery, Employee, TaskNotification, Team
 from app.models.assessments import AssessmentTeamPaper
@@ -42,7 +47,7 @@ def roll(h, version, actor="owner", status=201, **changes):
     body = {
         "instrument_id": version["instrument_id"],
         "title": "Synthetic open questionnaire",
-        "closes_on": (date.today() + timedelta(days=14)).isoformat(),
+        "closes_on": (london_today() + timedelta(days=14)).isoformat(),
         "request_key": f"rollout-{uuid4().hex}",
         **changes,
     }
@@ -180,7 +185,7 @@ def test_rollout_refuses_exams_survey_and_non_hr(h):
     plain = source(h, code="BFT")
     assert roll(h, plain, actor="lead", status=403)["error"]["code"] == "ASSESSMENTS_FORBIDDEN"
     assert roll(h, plain, actor="foreign", status=404)
-    past = roll(h, plain, status=422, closes_on=(date.today() - timedelta(days=1)).isoformat())
+    past = roll(h, plain, status=422, closes_on=(london_today() - timedelta(days=1)).isoformat())
     assert past["error"]["code"] == "HCI_WINDOW_CLOSED"
 
 
