@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { CatalogueExam, CatalogueSubject, OpenOverview } from "./model/contracts";
+import {
+  initialLanguage,
+  langAttr,
+  looksArabic,
+  needsLanguageChoice,
+  planLanguages,
+  scaleAnchors,
+  textDirection,
+} from "./model/employeeLanguage.ts";
+import {
+  canCancel,
+  canRequest,
+  examStateText,
+  levelLadder,
+  openNow,
+  pausesCapture,
+  requestErrorMessage,
+  resultVerdict,
+  scoreText,
+} from "./model/employeeAssessments.ts";
+
+test("Arabic text is detected and laid out right to left", () => {
+  assert.equal(looksArabic("ما هو ناتج ٢ + ٣؟"), true);
+  assert.equal(looksArabic("What is 2 + 3?"), false);
+  assert.equal(looksArabic("Python دالة"), false);
+  assert.equal(textDirection("ما هو الناتج؟", null), "rtl");
+  assert.equal(textDirection("print(x)", "ar"), "ltr");
+  assert.equal(textDirection("", "ar"), "rtl");
+  assert.equal(textDirection("Hello", "en"), "ltr");
+  assert.equal(langAttr("rtl"), "ar");
+});
+
+test("language is chosen once per attempt", () => {
+  assert.equal(initialLanguage(["en"], null), "en");
+  assert.equal(initialLanguage(["en", "ar"], null), null);
+  assert.equal(initialLanguage(["en", "ar"], "ar"), "ar");
+  assert.equal(initialLanguage(["en"], "ar"), "en");
+  assert.equal(initialLanguage([], null), "en");
+  assert.equal(needsLanguageChoice(["en", "ar"]), true);
+  assert.equal(needsLanguageChoice(["ar"]), false);
+});
+
+test("plan language shows the chosen bodies, falling back to what exists", () => {
+  assert.deepEqual(planLanguages("both", { en: {}, ar: {} }), ["en", "ar"]);
+  assert.deepEqual(planLanguages("ar", { en: {}, ar: {} }), ["ar"]);
+  assert.deepEqual(planLanguages("ar", { en: {} }), ["en"]);
+  assert.deepEqual(planLanguages("both", null), []);
+});
+
+test("scale anchors use the Arabic pair only when it exists", () => {
+  const labels = { min: "Never", max: "Always", min_ar: "أبداً", max_ar: "دائماً" };
+  assert.deepEqual(scaleAnchors(labels, "ar"), { min: "أبداً", max: "دائماً" });
+  assert.deepEqual(scaleAnchors(labels, "en"), { min: "Never", max: "Always" });
+  assert.deepEqual(scaleAnchors({ min: "Low", max: "High" }, "ar"), { min: "Low", max: "High" });
+  assert.equal(scaleAnchors(null, "en"), null);
+});
+
+const exam = (patch: Partial<CatalogueExam>): CatalogueExam => ({
+  instrument_id: "i",
+  code: "PY",
+  title: "Python",
+  level: 1,
+  state: "available",
+  requires_level: null,
+  time_limit_minutes: 30,
+  pass_mark: 8,
+  languages: ["en"],
+  open_request: null,
+  last_result: null,
+  ...patch,
+});
+
+test("catalogue ladder order, request rules and locked reason", () => {
+  const subject: CatalogueSubject = {
+    subject_id: "s",
+    code: "PY",
+    name: "Python",
+    name_ar: "",
+    exams: [
+      exam({ level: 3, title: "C" }),
+      exam({ level: 1, title: "A" }),
+      exam({ level: null, title: "Z" }),
+    ],
+  };
+  assert.deepEqual(
+    levelLadder(subject).map((item) => item.title),
+    ["A", "C", "Z"],
+  );
+  assert.equal(canRequest(exam({})), true);
+  assert.equal(canRequest(exam({ open_request: "pending_hr" })), false);
+  assert.equal(canRequest(exam({ open_request: "declined" })), true);
+  assert.equal(canRequest(exam({ state: "locked", requires_level: 2 })), false);
+  assert.equal(examStateText(exam({ state: "locked", requires_level: 2 })), "Pass level 2 first");
+  assert.equal(examStateText(exam({ state: "passed" })), "Passed");
+  assert.equal(canCancel("pending_leader"), true);
+  assert.equal(canCancel("approved"), false);
+  assert.match(requestErrorMessage("ASSESSMENT_REQUEST_OPEN"), /already have an open request/);
+  assert.equal(requestErrorMessage("SOMETHING_ELSE"), "");
+});
+
+test("scores are never invented", () => {
+  assert.equal(scoreText(7.25), "7.3");
+  assert.equal(scoreText(0), "0.0");
+  assert.equal(scoreText(null), null);
+  const base = { exam: { level: 2 } } as Parameters<typeof resultVerdict>[0];
+  assert.equal(resultVerdict({ ...base, state: "released", passed: false }).label, "Not yet");
+  assert.equal(
+    resultVerdict({ ...base, state: "awaiting_marking", passed: null }).label,
+    "Being marked",
+  );
+});
+
+test("open now lists the open survey and open assignments, soonest first", () => {
+  const now = Date.parse("2026-12-12T12:00:00Z");
+  const overview: OpenOverview = {
+    assignments: [
+      {
+        id: "a",
+        title: "Conduct",
+        kind: "conduct",
+        status: "assigned",
+        closes_at: "2026-12-20T00:00:00Z",
+      },
+      { id: "b", title: "Done", kind: "questionnaire", status: "submitted", closes_at: null },
+      {
+        id: "c",
+        title: "Wellbeing",
+        kind: "wellbeing",
+        status: "in_progress",
+        closes_at: "2026-12-14T00:00:00Z",
+      },
+    ],
+    survey: {
+      window_id: "w",
+      kind: "staff_survey",
+      opens_at: "2026-12-10T00:00:00Z",
+      closes_at: "2026-12-17T00:00:00Z",
+      answered: false,
+    },
+    checkin: null,
+  };
+  assert.deepEqual(
+    openNow(overview, now).map((item) => item.key),
+    ["assignment:c", "survey:w", "assignment:a"],
+  );
+  assert.deepEqual(
+    openNow({ ...overview, survey: { ...overview.survey!, answered: true } }, now).map(
+      (item) => item.key,
+    ),
+    ["assignment:c", "assignment:a"],
+  );
+  assert.equal(pausesCapture("wellbeing"), "wellbeing");
+  assert.equal(pausesCapture("staff_survey"), "survey");
+  assert.equal(pausesCapture("conduct"), null);
+});

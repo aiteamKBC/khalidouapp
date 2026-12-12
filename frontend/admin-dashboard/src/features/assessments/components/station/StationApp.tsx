@@ -1,0 +1,218 @@
+// Exam station root (/exam-station): a calm, full-screen flow on a shared,
+// registered device. State lives in one reducer; every screen below the
+// device check is keyed by the session key, so each sign-in mounts a new
+// component tree inside a new query cache (see StationQueryScope).
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { BrandLogo } from "@/components/ui/brand-logo";
+import {
+  checkStationDevice,
+  endStationSession,
+  forgetDeviceCredential,
+  readDeviceCredential,
+  stationOutcome,
+} from "../../queries/station";
+import {
+  IDLE_SIGN_OUT_MS,
+  hasSession,
+  idleSignOutApplies,
+  initialStation,
+  stationReducer,
+} from "../../model/stationMachine";
+import { StationPairing, StationDisabled } from "./StationDevice";
+import { StationSignIn } from "./StationSignIn";
+import { StationCode } from "./StationCode";
+import { StationConfirm } from "./StationConfirm";
+import { StationExam } from "./StationExam";
+import { StationFinished } from "./StationFinished";
+import { StationQueryScope } from "../../queries/stationScope";
+import "./station.css";
+
+export default function StationApp() {
+  const [state, dispatch] = useReducer(stationReducer, undefined, initialStation);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [checkRun, setCheckRun] = useState(0);
+  const { phase, sessionKey } = state;
+
+  // Device check: the credential is the only thing this page keeps on disk.
+  useEffect(() => {
+    if (phase !== "checking" && phase !== "disabled") return;
+    if (!readDeviceCredential()) {
+      dispatch({ type: "DEVICE_UNKNOWN" });
+      return;
+    }
+    const controller = new AbortController();
+    setBootError(null);
+    checkStationDevice(controller.signal)
+      .then((device) => dispatch({ type: "DEVICE_OK", deviceName: device.device_name }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const outcome = stationOutcome(error, "device");
+        if (outcome.action === "pairing") {
+          forgetDeviceCredential();
+          dispatch({ type: "DEVICE_UNKNOWN" });
+        } else if (outcome.action === "disabled") dispatch({ type: "DEVICE_DISABLED" });
+        else setBootError(outcome.message);
+      });
+    return () => controller.abort();
+    // checkRun re-runs the check on "Try again".
+  }, [phase, checkRun]);
+
+  // Whenever no employee should be signed in, make sure the server agrees.
+  useEffect(() => {
+    if (!hasSession(phase)) void endStationSession();
+  }, [phase, sessionKey]);
+
+  useEffect(() => {
+    const end = () => void endStationSession();
+    window.addEventListener("pagehide", end);
+    return () => {
+      window.removeEventListener("pagehide", end);
+      end();
+    };
+  }, []);
+
+  // Idle sign-out on X1–X3 after 2 minutes without input.
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  useEffect(() => {
+    if (!idleSignOutApplies(phase)) return;
+    let timer = window.setTimeout(fire, IDLE_SIGN_OUT_MS);
+    function fire() {
+      if (!idleSignOutApplies(phaseRef.current)) return;
+      void endStationSession();
+      dispatch({ type: "IDLE_TIMEOUT" });
+    }
+    const reset = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(fire, IDLE_SIGN_OUT_MS);
+    };
+    const events = ["pointerdown", "keydown", "input", "wheel", "touchstart"] as const;
+    events.forEach((name) => window.addEventListener(name, reset, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, reset));
+    };
+  }, [phase, sessionKey]);
+
+  // Warn before leaving the page while an exam is open.
+  useEffect(() => {
+    if (phase !== "exam" && phase !== "review") return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [phase]);
+
+  const signOut = useCallback(async (notice?: string) => {
+    await endStationSession();
+    dispatch({ type: "SIGN_OUT", notice });
+  }, []);
+
+  const sessionEnded = useCallback((notice?: string) => {
+    void endStationSession();
+    dispatch({ type: "SESSION_ENDED", notice });
+  }, []);
+
+  const deviceLost = useCallback((action: "pairing" | "disabled") => {
+    void endStationSession();
+    if (action === "pairing") {
+      forgetDeviceCredential();
+      dispatch({ type: "DEVICE_UNKNOWN", notice: "This device is no longer registered." });
+    } else dispatch({ type: "DEVICE_DISABLED" });
+  }, []);
+
+  const inExam = phase === "exam" || phase === "review";
+
+  return (
+    <div className={`exam-station${inExam ? " is-exam" : ""}`} data-phase={phase}>
+      {!inExam && (
+        <header className="xs-top">
+          <BrandLogo className="xs-logo" alt="" />
+          <span className="xs-brand">Khaliduo exams</span>
+          {state.deviceName && phase !== "pairing" && (
+            <span className="xs-device">{state.deviceName}</span>
+          )}
+        </header>
+      )}
+      <StationQueryScope sessionKey={sessionKey}>
+        <main className="xs-main" key={sessionKey}>
+          {phase === "checking" &&
+            (bootError ? (
+              <section className="xs-paper xs-narrow" aria-labelledby="xs-boot">
+                <h1 id="xs-boot" className="xs-title">
+                  Can't reach Khaliduo
+                </h1>
+                <p className="xs-lead">{bootError}</p>
+                <button
+                  type="button"
+                  className="xs-primary"
+                  onClick={() => setCheckRun((n) => n + 1)}
+                >
+                  Try again
+                </button>
+              </section>
+            ) : (
+              <p className="xs-quiet" role="status">
+                Checking this device…
+              </p>
+            ))}
+          {phase === "pairing" && (
+            <StationPairing
+              notice={state.notice}
+              onPaired={(deviceName) => dispatch({ type: "PAIRED", deviceName })}
+            />
+          )}
+          {phase === "disabled" && <StationDisabled onRetry={() => setCheckRun((n) => n + 1)} />}
+          {phase === "signIn" && (
+            <StationSignIn
+              notice={state.notice}
+              onSignedIn={(employeeName) => dispatch({ type: "SIGNED_IN", employeeName })}
+              onDevice={deviceLost}
+            />
+          )}
+          {phase === "code" && (
+            <StationCode
+              employeeName={state.employeeName ?? ""}
+              onAccepted={(intro) => dispatch({ type: "CODE_ACCEPTED", intro })}
+              onResumed={() => dispatch({ type: "RESUMED" })}
+              onSignOut={() => void signOut()}
+              onSessionEnded={sessionEnded}
+              onDevice={deviceLost}
+            />
+          )}
+          {phase === "confirm" && state.intro && (
+            <StationConfirm
+              intro={state.intro}
+              onStarted={() => dispatch({ type: "STARTED" })}
+              onSignOut={() => void signOut()}
+              onSessionEnded={sessionEnded}
+              onDevice={deviceLost}
+              onTimeUp={() => dispatch({ type: "TIME_UP" })}
+            />
+          )}
+          {inExam && (
+            <StationExam
+              title={state.intro?.exam.title}
+              level={state.intro?.exam.level}
+              reviewing={phase === "review"}
+              onReview={() => dispatch({ type: "REVIEW" })}
+              onBack={() => dispatch({ type: "BACK_TO_EXAM" })}
+              onSubmitted={() => dispatch({ type: "SUBMITTED" })}
+              onTimeUp={() => dispatch({ type: "TIME_UP" })}
+              onSessionEnded={sessionEnded}
+              onDevice={deviceLost}
+            />
+          )}
+          {phase === "finished" && (
+            <StationFinished
+              reason={state.finish ?? "submitted"}
+              employeeName={state.employeeName}
+              onDone={() => dispatch({ type: "FINISH_DONE" })}
+            />
+          )}
+        </main>
+      </StationQueryScope>
+    </div>
+  );
+}
