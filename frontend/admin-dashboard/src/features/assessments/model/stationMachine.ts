@@ -7,7 +7,15 @@
 import type { StationIntro } from "./contracts";
 
 export type StationPhase =
-  "checking" | "pairing" | "disabled" | "signIn" | "code" | "confirm" | "exam" | "review" | "finished";
+  | "checking"
+  | "pairing"
+  | "disabled"
+  | "signIn"
+  | "code"
+  | "confirm"
+  | "exam"
+  | "review"
+  | "finished";
 
 export type FinishReason = "submitted" | "time_up";
 
@@ -73,7 +81,7 @@ export const FINISHED_SIGN_OUT_SECONDS = 15;
 export function stationReducer(state: StationState, event: StationEvent): StationState {
   switch (event.type) {
     case "DEVICE_OK":
-      return state.phase === "checking" || state.phase === "pairing"
+      return state.phase === "checking" || state.phase === "pairing" || state.phase === "disabled"
         ? { ...signedOut(state, null), deviceName: event.deviceName }
         : { ...state, deviceName: event.deviceName };
     case "DEVICE_UNKNOWN":
@@ -119,7 +127,10 @@ export function stationReducer(state: StationState, event: StationEvent): Statio
         : state;
     case "SESSION_ENDED":
       return hasSession(state.phase)
-        ? { ...signedOut(state, event.notice ?? "Your session ended. Sign in again."), sessionKey: state.sessionKey + 1 }
+        ? {
+            ...signedOut(state, event.notice ?? "Your session ended. Sign in again."),
+            sessionKey: state.sessionKey + 1,
+          }
         : state;
     case "SIGN_OUT":
       return hasSession(state.phase)

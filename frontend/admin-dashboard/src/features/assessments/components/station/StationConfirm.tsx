@@ -1,0 +1,151 @@
+import { useState } from "react";
+import type { Language, StationIntro } from "../../model/contracts";
+import { initialLanguage, languageName } from "../../model/employeeLanguage";
+import { stationOutcome, useStartAttempt } from "../../queries/station";
+
+async function enterFullscreen() {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** X3: confirm identity, exam, level, time, rules and language, then Start. */
+export function StationConfirm({
+  intro,
+  onStarted,
+  onSignOut,
+  onSessionEnded,
+  onDevice,
+  onTimeUp,
+}: {
+  intro: StationIntro;
+  onStarted: () => void;
+  onSignOut: () => void;
+  onSessionEnded: (notice?: string) => void;
+  onDevice: (action: "pairing" | "disabled") => void;
+  onTimeUp: () => void;
+}) {
+  const start = useStartAttempt();
+  const languages: Language[] = intro.languages.length ? intro.languages : ["en"];
+  const [language, setLanguage] = useState<Language | null>(() => initialLanguage(languages, null));
+  const [error, setError] = useState<string | null>(null);
+
+  const begin = async () => {
+    if (!language || start.isPending) return;
+    setError(null);
+    // Must run inside the click: browsers only allow full screen from a gesture.
+    await enterFullscreen();
+    start.mutate(
+      { language, revision: intro.revision },
+      {
+        onSuccess: onStarted,
+        onError: (failure) => {
+          const outcome = stationOutcome(failure, "start");
+          if (outcome.action === "signIn") onSessionEnded(outcome.message);
+          else if (outcome.action === "pairing" || outcome.action === "disabled")
+            onDevice(outcome.action);
+          else if (outcome.action === "timeUp") onTimeUp();
+          else setError(outcome.message);
+        },
+      },
+    );
+  };
+
+  const level = intro.exam.level ? `Level ${intro.exam.level}` : null;
+
+  return (
+    <section className="xs-paper xs-wide" aria-labelledby="xs-confirm-title">
+      <p className="xs-hello">Check these details before you start</p>
+      <h1 id="xs-confirm-title" className="xs-title">
+        {intro.exam.title}
+      </h1>
+      <dl className="xs-facts">
+        <div>
+          <dt>Candidate</dt>
+          <dd>{intro.employee_name}</dd>
+        </div>
+        {intro.exam.subject && (
+          <div>
+            <dt>Subject</dt>
+            <dd>{intro.exam.subject}</dd>
+          </div>
+        )}
+        {level && (
+          <div>
+            <dt>Level</dt>
+            <dd>{level}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Time</dt>
+          <dd>{intro.time_limit_minutes} minutes</dd>
+        </div>
+        <div>
+          <dt>Questions</dt>
+          <dd>{intro.item_count}</dd>
+        </div>
+      </dl>
+
+      <div className="xs-rules">
+        <h2>Before you start</h2>
+        <ul>
+          <li>The timer starts when you press Start and does not pause.</li>
+          <li>Your answers save as you go. When time is up, your saved answers are submitted.</li>
+          <li>Copy and paste are switched off. The exam fills the screen until you finish.</li>
+          {intro.rules.map((rule, index) => (
+            <li key={index}>{rule}</li>
+          ))}
+        </ul>
+      </div>
+
+      {languages.length > 1 && (
+        <fieldset className="xs-language">
+          <legend>Exam language (you can't change it after you start)</legend>
+          <div className="xs-language-options">
+            {languages.map((option) => (
+              <label
+                key={option}
+                className="xs-language-option"
+                data-checked={language === option || undefined}
+              >
+                <input
+                  type="radio"
+                  name="xs-language"
+                  value={option}
+                  checked={language === option}
+                  onChange={() => setLanguage(option)}
+                />
+                <span lang={option} dir={option === "ar" ? "rtl" : "ltr"}>
+                  {languageName(option)}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {error && (
+        <p className="xs-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="xs-row">
+        <button
+          type="button"
+          className="xs-primary xs-start"
+          disabled={!language || start.isPending}
+          onClick={() => void begin()}
+        >
+          {start.isPending ? "Starting…" : "Start exam"}
+        </button>
+        <button type="button" className="xs-link" onClick={onSignOut}>
+          This isn't me, sign out
+        </button>
+      </div>
+      {!language && <p className="xs-help">Choose a language to start.</p>}
+    </section>
+  );
+}

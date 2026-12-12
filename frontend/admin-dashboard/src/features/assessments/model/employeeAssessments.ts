@@ -21,7 +21,10 @@ import type {
 export type ExamRequestCreate = { instrument_id: Uuid; note: string };
 
 /** Body of POST /employee-portal/assessments/survey/current/responses. */
-export type SurveySubmit = { answers: Record<string, string | number | null>; team_id?: Uuid | null };
+export type SurveySubmit = {
+  answers: Record<string, string | number | null>;
+  team_id?: Uuid | null;
+};
 
 export type CapturePauseReason = "survey" | "wellbeing";
 export type CapturePause = { paused_until: Iso };
@@ -50,7 +53,12 @@ export type PlayerItem = {
   table_ar?: TableBlock | null;
   scale_min?: number | null;
   scale_max?: number | null;
-  scale_labels?: { min?: string | null; max?: string | null; min_ar?: string | null; max_ar?: string | null } | null;
+  scale_labels?: {
+    min?: string | null;
+    max?: string | null;
+    min_ar?: string | null;
+    max_ar?: string | null;
+  } | null;
   allow_na?: boolean;
 };
 
@@ -74,7 +82,9 @@ export const canCancel = (status: ExamRequestStatus) =>
   status === "pending_leader" || status === "pending_hr";
 
 export function canRequest(exam: CatalogueExam) {
-  return exam.state === "available" && !(exam.open_request && OPEN_REQUEST.includes(exam.open_request));
+  return (
+    exam.state === "available" && !(exam.open_request && OPEN_REQUEST.includes(exam.open_request))
+  );
 }
 
 export function examStateText(exam: CatalogueExam): string {
@@ -86,14 +96,30 @@ export function examStateText(exam: CatalogueExam): string {
   return "Available";
 }
 
-export function requestStatus(status: ExamRequestStatus): { label: string; tone: Tone; hint: string } {
+export function requestStatus(status: ExamRequestStatus): {
+  label: string;
+  tone: Tone;
+  hint: string;
+} {
   switch (status) {
     case "pending_leader":
-      return { label: "Waiting for your team leader", tone: "warn", hint: "Your team leader decides first, then HR." };
+      return {
+        label: "Waiting for your team leader",
+        tone: "warn",
+        hint: "Your team leader decides first, then HR.",
+      };
     case "pending_hr":
-      return { label: "Waiting for HR", tone: "warn", hint: "HR will approve it and give you a code at the exam device." };
+      return {
+        label: "Waiting for HR",
+        tone: "warn",
+        hint: "HR will approve it and give you a code at the exam device.",
+      };
     case "approved":
-      return { label: "Approved", tone: "plum", hint: "HR will fetch you when an exam device is free." };
+      return {
+        label: "Approved",
+        tone: "plum",
+        hint: "HR will fetch you when an exam device is free.",
+      };
     case "declined":
       return { label: "Declined", tone: "bad", hint: "" };
     case "cancelled":
@@ -146,7 +172,15 @@ export const scoreShare = (score: number | null | undefined) =>
 
 export type OpenNowItem =
   | { kind: "survey"; key: string; title: string; closes_at: Iso }
-  | { kind: "assignment"; key: string; id: Uuid; title: string; assessment: AssessmentKind; status: string; closes_at: Iso | null };
+  | {
+      kind: "assignment";
+      key: string;
+      id: Uuid;
+      title: string;
+      assessment: AssessmentKind;
+      status: string;
+      closes_at: Iso | null;
+    };
 
 const OPEN_STATUSES = ["assigned", "in_progress"];
 
@@ -160,7 +194,12 @@ export function openNow(overview: OpenOverview | undefined, now: number): OpenNo
     Date.parse(survey.opens_at) <= now &&
     now < Date.parse(survey.closes_at)
   )
-    items.push({ kind: "survey", key: `survey:${survey.window_id}`, title: "Monthly staff survey", closes_at: survey.closes_at });
+    items.push({
+      kind: "survey",
+      key: `survey:${survey.window_id}`,
+      title: "Monthly staff survey",
+      closes_at: survey.closes_at,
+    });
   for (const row of overview.assignments) {
     if (!OPEN_STATUSES.includes(row.status)) continue;
     items.push({
@@ -198,7 +237,9 @@ export function kindName(kind: AssessmentKind) {
 }
 
 /** Screenshots pause while these are open (survey, wellbeing). */
-export const pausesCapture = (kind: AssessmentKind | null | undefined): CapturePauseReason | null =>
+export const pausesCapture = (
+  kind: AssessmentKind | null | undefined,
+): CapturePauseReason | null =>
   kind === "staff_survey" ? "survey" : kind === "wellbeing" ? "wellbeing" : null;
 
 export const CAPTURE_PAUSE_RENEW_MS = 60_000;

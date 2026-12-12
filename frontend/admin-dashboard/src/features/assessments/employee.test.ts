@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { CatalogueExam, CatalogueSubject, OpenOverview } from "./contracts";
+import type { CatalogueExam, CatalogueSubject, OpenOverview } from "./model/contracts";
 import {
   initialLanguage,
   langAttr,
@@ -9,7 +9,7 @@ import {
   planLanguages,
   scaleAnchors,
   textDirection,
-} from "./employeeLanguage.ts";
+} from "./model/employeeLanguage.ts";
 import {
   canCancel,
   canRequest,
@@ -20,7 +20,7 @@ import {
   requestErrorMessage,
   resultVerdict,
   scoreText,
-} from "./employeeAssessments.ts";
+} from "./model/employeeAssessments.ts";
 
 test("Arabic text is detected and laid out right to left", () => {
   assert.equal(looksArabic("ما هو ناتج ٢ + ٣؟"), true);
@@ -79,9 +79,16 @@ test("catalogue ladder order, request rules and locked reason", () => {
     code: "PY",
     name: "Python",
     name_ar: "",
-    exams: [exam({ level: 3, title: "C" }), exam({ level: 1, title: "A" }), exam({ level: null, title: "Z" })],
+    exams: [
+      exam({ level: 3, title: "C" }),
+      exam({ level: 1, title: "A" }),
+      exam({ level: null, title: "Z" }),
+    ],
   };
-  assert.deepEqual(levelLadder(subject).map((item) => item.title), ["A", "C", "Z"]);
+  assert.deepEqual(
+    levelLadder(subject).map((item) => item.title),
+    ["A", "C", "Z"],
+  );
   assert.equal(canRequest(exam({})), true);
   assert.equal(canRequest(exam({ open_request: "pending_hr" })), false);
   assert.equal(canRequest(exam({ open_request: "declined" })), true);
@@ -100,16 +107,31 @@ test("scores are never invented", () => {
   assert.equal(scoreText(null), null);
   const base = { exam: { level: 2 } } as Parameters<typeof resultVerdict>[0];
   assert.equal(resultVerdict({ ...base, state: "released", passed: false }).label, "Not yet");
-  assert.equal(resultVerdict({ ...base, state: "awaiting_marking", passed: null }).label, "Being marked");
+  assert.equal(
+    resultVerdict({ ...base, state: "awaiting_marking", passed: null }).label,
+    "Being marked",
+  );
 });
 
 test("open now lists the open survey and open assignments, soonest first", () => {
   const now = Date.parse("2026-12-12T12:00:00Z");
   const overview: OpenOverview = {
     assignments: [
-      { id: "a", title: "Conduct", kind: "conduct", status: "assigned", closes_at: "2026-12-20T00:00:00Z" },
+      {
+        id: "a",
+        title: "Conduct",
+        kind: "conduct",
+        status: "assigned",
+        closes_at: "2026-12-20T00:00:00Z",
+      },
       { id: "b", title: "Done", kind: "questionnaire", status: "submitted", closes_at: null },
-      { id: "c", title: "Wellbeing", kind: "wellbeing", status: "in_progress", closes_at: "2026-12-14T00:00:00Z" },
+      {
+        id: "c",
+        title: "Wellbeing",
+        kind: "wellbeing",
+        status: "in_progress",
+        closes_at: "2026-12-14T00:00:00Z",
+      },
     ],
     survey: {
       window_id: "w",
@@ -120,9 +142,14 @@ test("open now lists the open survey and open assignments, soonest first", () =>
     },
     checkin: null,
   };
-  assert.deepEqual(openNow(overview, now).map((item) => item.key), ["assignment:c", "survey:w", "assignment:a"]);
   assert.deepEqual(
-    openNow({ ...overview, survey: { ...overview.survey!, answered: true } }, now).map((item) => item.key),
+    openNow(overview, now).map((item) => item.key),
+    ["assignment:c", "survey:w", "assignment:a"],
+  );
+  assert.deepEqual(
+    openNow({ ...overview, survey: { ...overview.survey!, answered: true } }, now).map(
+      (item) => item.key,
+    ),
     ["assignment:c", "assignment:a"],
   );
   assert.equal(pausesCapture("wellbeing"), "wellbeing");

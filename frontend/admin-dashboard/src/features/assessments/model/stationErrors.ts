@@ -1,11 +1,6 @@
 // Pure mapping from station API error codes to what the screen says and does.
 
-export type StationErrorAction =
-  | "stay"
-  | "signIn"
-  | "pairing"
-  | "disabled"
-  | "timeUp";
+export type StationErrorAction = "stay" | "signIn" | "pairing" | "disabled" | "timeUp";
 
 export type StationErrorOutcome = { message: string; action: StationErrorAction };
 
@@ -49,7 +44,8 @@ export function stationErrorOutcome(
     return { message: "That email or password is not right.", action: "stay" };
   if (context === "pair" && (status === 400 || status === 404 || status === 422))
     return { message: "That pairing code can't be used. Ask HR for a new one.", action: "stay" };
-  if (context === "code" && status === 422) return { message: CODE_INVALID_MESSAGE, action: "stay" };
+  if (context === "code" && status === 422)
+    return { message: CODE_INVALID_MESSAGE, action: "stay" };
   if (status === 429)
     return { message: "Too many attempts. Wait a minute, then try again.", action: "stay" };
   return { message: "Something went wrong. Try again, or ask HR for help.", action: "stay" };

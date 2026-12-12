@@ -24,10 +24,7 @@ export type AutosaveState = {
 };
 
 export type AutosaveDecision =
-  | { kind: "idle" }
-  | { kind: "busy" }
-  | { kind: "save" }
-  | { kind: "wait"; ms: number };
+  { kind: "idle" } | { kind: "busy" } | { kind: "save" } | { kind: "wait"; ms: number };
 
 export type SaveLabel = "saved" | "saving" | "unsaved" | "retrying" | "offline" | "stopped";
 

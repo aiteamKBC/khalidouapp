@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StationIntro } from "./contracts";
+import type { StationIntro } from "./model/contracts";
 import {
   anchorFromServer,
   crossedMilestone,
@@ -8,8 +8,14 @@ import {
   remainingMs,
   serverNow,
   timerTone,
-} from "./stationClock.ts";
-import { cellStates, gridMove, isAnswered, sheetSummary, toggleFlag } from "./stationAnswers.ts";
+} from "./model/stationClock.ts";
+import {
+  cellStates,
+  gridMove,
+  isAnswered,
+  sheetSummary,
+  toggleFlag,
+} from "./model/stationAnswers.ts";
 import {
   backoffDelay,
   connectionChanged,
@@ -20,15 +26,15 @@ import {
   saveLabel,
   saveStarted,
   saveSucceeded,
-} from "./stationAutosave.ts";
+} from "./model/stationAutosave.ts";
 import {
   idleSignOutApplies,
   initialStation,
   stationReducer,
   type StationEvent,
   type StationState,
-} from "./stationMachine.ts";
-import { CODE_INVALID_MESSAGE, stationErrorOutcome } from "./stationErrors.ts";
+} from "./model/stationMachine.ts";
+import { CODE_INVALID_MESSAGE, stationErrorOutcome } from "./model/stationErrors.ts";
 
 // ---- timer -----------------------------------------------------------------
 
@@ -145,7 +151,10 @@ test("a reply for an older snapshot never marks newer edits saved", () => {
 });
 
 test("failures back off exponentially up to 30 s and say so honestly", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 9].map(backoffDelay), [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 6, 9].map(backoffDelay),
+    [1000, 2000, 4000, 8000, 16000, 30000, 30000],
+  );
   let state = saveFailed(saveStarted(edited(initialAutosave(), 0)), 1_000);
   assert.equal(saveLabel(state), "retrying");
   assert.deepEqual(decide(state, 1_500), { kind: "wait", ms: 500 });
@@ -208,7 +217,13 @@ test("full happy path pairing → X1 → X6 → X1", () => {
 
 test("every sign-in starts a new session key; sign-out drops the employee", () => {
   const start = run([{ type: "DEVICE_OK", deviceName: "Device 2" }]);
-  const a = run([{ type: "SIGNED_IN", employeeName: "A" }, { type: "CODE_ACCEPTED", intro }], start);
+  const a = run(
+    [
+      { type: "SIGNED_IN", employeeName: "A" },
+      { type: "CODE_ACCEPTED", intro },
+    ],
+    start,
+  );
   const out = stationReducer(a, { type: "SIGN_OUT" });
   assert.equal(out.phase, "signIn");
   assert.equal(out.intro, null);
@@ -244,7 +259,11 @@ test("time up, session end, idle and device loss", () => {
   // Idle sign-out never interrupts a running exam.
   assert.equal(idleSignOutApplies("exam"), false);
   assert.equal(stationReducer(exam, { type: "IDLE_TIMEOUT" }).phase, "exam");
-  const confirm = run([{ type: "DEVICE_OK", deviceName: "D" }, { type: "SIGNED_IN", employeeName: "A" }, { type: "CODE_ACCEPTED", intro }]);
+  const confirm = run([
+    { type: "DEVICE_OK", deviceName: "D" },
+    { type: "SIGNED_IN", employeeName: "A" },
+    { type: "CODE_ACCEPTED", intro },
+  ]);
   const idle = stationReducer(confirm, { type: "IDLE_TIMEOUT" });
   assert.equal(idle.phase, "signIn");
   assert.equal(idle.intro, null);
@@ -253,7 +272,10 @@ test("time up, session end, idle and device loss", () => {
   assert.equal(lost.employeeName, null);
   assert.equal(stationReducer(exam, { type: "DEVICE_DISABLED" }).phase, "disabled");
   // Resume goes from the code screen straight to the exam.
-  const code = run([{ type: "DEVICE_OK", deviceName: "D" }, { type: "SIGNED_IN", employeeName: "A" }]);
+  const code = run([
+    { type: "DEVICE_OK", deviceName: "D" },
+    { type: "SIGNED_IN", employeeName: "A" },
+  ]);
   assert.equal(stationReducer(code, { type: "RESUMED" }).phase, "exam");
 });
 

@@ -5,7 +5,7 @@ import type { Language, PlanLanguage } from "./contracts";
 
 export type Direction = "ltr" | "rtl";
 
-const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/g;
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
 const LETTER = /\p{L}/gu;
 
 /** True when most letters in the text are Arabic. */
@@ -17,7 +17,10 @@ export function looksArabic(text: string | null | undefined) {
 }
 
 /** Direction for a piece of question text: the attempt language, or the text itself. */
-export function textDirection(text: string | null | undefined, language: Language | null): Direction {
+export function textDirection(
+  text: string | null | undefined,
+  language: Language | null,
+): Direction {
   if (language === "ar") return looksArabic(text) || !text ? "rtl" : "ltr";
   return looksArabic(text) ? "rtl" : "ltr";
 }
