@@ -243,6 +243,7 @@ def _catalogue_state(db: Session, employee: Employee):
 
 def catalogue(db: Session, employee: Employee) -> dict:
     company = employee.company_id
+    void_unstarted_attempts(db, company, employee_id=employee.id)
     _, instruments, states, _ = _catalogue_state(db, employee)
     ids = [row.id for row in instruments]
     open_requests = (
@@ -593,8 +594,108 @@ def own_requests(db: Session, employee: Employee, page: int, page_size: int):
         )
         .order_by(AssessmentExamRequest.created_at.desc(), AssessmentExamRequest.id)
     )
+    void_unstarted_attempts(db, employee.company_id, employee_id=employee.id)
     rows, meta = paged(db, query, page, page_size)
     return request_rows(db, employee.company_id, [row[0] for row in rows], admin_view=False), meta
+
+
+# ---- redeemed but never started (agent G) --------------------------------------
+
+# A redeemed code opens an attempt in ``assigned`` ("ready"). If the employee
+# never presses Start, the approval would stay blocked for ever. After this
+# long, or as soon as no live station session holds the attempt, it is voided.
+UNSTARTED_ATTEMPT_LIMIT_MINUTES = 15
+VOIDED_STATUS = "voided"
+
+
+def unstarted_attempt_voided() -> ApiError:
+    return ApiError(
+        "EXAM_ATTEMPT_VOIDED",
+        "This exam closed because it wasn't started within 15 minutes. Ask HR for a new code.",
+        409,
+    )
+
+
+def void_unstarted_attempts(
+    db: Session,
+    company_id: UUID | None,
+    current: datetime | None = None,
+    *,
+    employee_id: UUID | None = None,
+    attempt_id: UUID | None = None,
+    limit: int = 100,
+    commit_changes: bool = True,
+) -> int:
+    """Void exam attempts that were opened with a code but never started.
+
+    Due when the attempt is still ``assigned`` and either 15 minutes have passed
+    since the code was redeemed (the attempt row is created at redeem) or no
+    open, unexpired station session is bound to it any more. The row is kept
+    (``status = voided``, ``reset_at`` set, no score), a system audit entry is
+    written, and the approved request is free again so HR can reveal a new code.
+    Returns how many were voided. Bounded by ``limit``; skips locked rows.
+    """
+    from datetime import timedelta
+
+    from sqlalchemy import exists
+
+    from app.models.audit_log import AuditLog
+
+    current = current or now()
+    live_session = exists().where(
+        AssessmentExamStationSession.attempt_id == HciAssignment.id,
+        AssessmentExamStationSession.ended_at.is_(None),
+        AssessmentExamStationSession.expires_at > current,
+    )
+    cutoff = current - timedelta(minutes=UNSTARTED_ATTEMPT_LIMIT_MINUTES)
+    query = select(HciAssignment).where(
+        HciAssignment.track == "exam",
+        HciAssignment.status == "assigned",
+        HciAssignment.reset_at.is_(None),
+        HciAssignment.exam_request_id.is_not(None),
+        or_(HciAssignment.created_at <= cutoff, ~live_session),
+    )
+    if company_id is not None:
+        query = query.where(HciAssignment.company_id == company_id)
+    if employee_id is not None:
+        query = query.where(HciAssignment.employee_id == employee_id)
+    if attempt_id is not None:
+        query = query.where(HciAssignment.id == attempt_id)
+    query = (
+        query.order_by(HciAssignment.created_at, HciAssignment.id)
+        .limit(limit)
+        .with_for_update(of=HciAssignment, skip_locked=True)
+    )
+    done = 0
+    for attempt in list(db.scalars(query)):
+        request = request_or_404(db, attempt.company_id, attempt.exam_request_id, lock=True)
+        timed_out = utc(attempt.created_at) <= cutoff
+        attempt.status = VOIDED_STATUS
+        attempt.reset_at = current
+        attempt.revision += 1
+        revoke_codes(db, request, current)
+        if request.status == "approved":
+            request.revision += 1
+        db.add(
+            AuditLog(
+                company_id=attempt.company_id,
+                admin_user_id=None,
+                action="assessment_exam_attempt_voided",
+                entity_type="hci_assignment",
+                entity_id=attempt.id,
+                details={
+                    "request_id": str(request.id),
+                    "attempt_number": attempt.attempt_number,
+                    "reason": "not_started_in_time" if timed_out else "station_session_ended",
+                },
+            )
+        )
+        done += 1
+    if done:
+        db.flush()
+        if commit_changes:
+            db.commit()
+    return done
 
 
 def request_or_404(db: Session, company_id: UUID, request_id: UUID, *, lock=False):

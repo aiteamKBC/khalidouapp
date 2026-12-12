@@ -205,6 +205,11 @@ def sign_in(db: Session, device: AssessmentExamDevice, email: str, password: str
         db.commit()
         raise ApiError("UNAUTHORIZED", "Email or password is incorrect.", 401)
     current = core.now()
+    # Before this device's sessions are replaced: an attempt opened with a code
+    # but never started, whose own session already ended, is voided here.
+    core.void_unstarted_attempts(
+        db, device.company_id, current, employee_id=employee.id, commit_changes=False
+    )
     # A new sign-in always ends whatever was open on this device.
     core.end_station_sessions(db, device.company_id, "replaced", device_id=device.id)
     db.flush()
@@ -270,6 +275,14 @@ def _attempt(db: Session, session: AssessmentExamStationSession) -> HciAssignmen
         )
         .with_for_update()
     )
+    if row is not None and row.status == "assigned" and row.reset_at is None:
+        if core.void_unstarted_attempts(
+            db, row.company_id, employee_id=row.employee_id, attempt_id=row.id
+        ):
+            raise core.unstarted_attempt_voided()
+    if row is not None and row.status == core.VOIDED_STATUS:
+        db.commit()
+        raise core.unstarted_attempt_voided()
     if row is None or row.reset_at is not None:
         raise _no_attempt()
     return row
@@ -331,10 +344,41 @@ def _public_item(item: dict, language: str | None) -> dict:
     return employee_item(item, language or "en")
 
 
-def _attempt_view(attempt: HciAssignment, packet: dict | None = None) -> dict:
+def _start_by(attempt: HciAssignment) -> str | None:
+    """Ready attempts close this long after the code was redeemed (see core)."""
+    if attempt.status != "assigned" or attempt.created_at is None:
+        return None
+    limit = timedelta(minutes=core.UNSTARTED_ATTEMPT_LIMIT_MINUTES)
+    return core.iso(core.utc(attempt.created_at) + limit)
+
+
+def _subject_name(db: Session, company_id: UUID, packet: dict) -> str | None:
+    if not packet.get("subject_id"):
+        return None
+    return db.scalar(
+        select(AssessmentSubject.name).where(
+            AssessmentSubject.id == UUID(packet["subject_id"]),
+            AssessmentSubject.company_id == company_id,
+        )
+    )
+
+
+def _exam_header(db: Session, attempt: HciAssignment, packet: dict) -> dict:
+    return {
+        "title": packet["title"],
+        "code": packet["code"],
+        "subject": _subject_name(db, attempt.company_id, packet),
+        "level": packet.get("level"),
+    }
+
+
+def _attempt_view(db: Session, attempt: HciAssignment, packet: dict | None = None) -> dict:
     status = {"assigned": "ready", "in_progress": "in_progress"}.get(attempt.status, "submitted")
+    packet = packet or results.packet_of(attempt)
     data = {
         "attempt_id": str(attempt.id),
+        "exam": _exam_header(db, attempt, packet),
+        "start_by": _start_by(attempt),
         "status": status,
         "language": attempt.language,
         "started_at": core.iso(attempt.started_at),
@@ -348,7 +392,6 @@ def _attempt_view(attempt: HciAssignment, packet: dict | None = None) -> dict:
     }
     if status != "in_progress":
         return data
-    packet = packet or results.packet_of(attempt)
     data["items"] = [_public_item(item, attempt.language) for item in packet["items"]]
     used = {item.get("passage_id") for item in packet["items"] if item.get("passage_id")}
     data["passages"] = [
@@ -365,23 +408,11 @@ def _attempt_view(attempt: HciAssignment, packet: dict | None = None) -> dict:
 
 
 def _intro(db: Session, attempt: HciAssignment, packet: dict, employee_name: str) -> dict:
-    subject = None
-    if packet.get("subject_id"):
-        subject = db.scalar(
-            select(AssessmentSubject.name).where(
-                AssessmentSubject.id == UUID(packet["subject_id"]),
-                AssessmentSubject.company_id == attempt.company_id,
-            )
-        )
     return {
         "attempt_id": str(attempt.id),
         "employee_name": employee_name,
-        "exam": {
-            "title": packet["title"],
-            "code": packet["code"],
-            "subject": subject,
-            "level": packet.get("level"),
-        },
+        "exam": _exam_header(db, attempt, packet),
+        "start_by": _start_by(attempt),
         "time_limit_minutes": attempt.duration_minutes,
         "item_count": len(packet["items"]),
         "languages": _languages(packet),
@@ -414,6 +445,10 @@ def redeem(
 ) -> dict:
     company = device.company_id
     if session.attempt_id is not None:
+        # A bound attempt that was never started in time no longer blocks a code.
+        core.void_unstarted_attempts(
+            db, company, attempt_id=session.attempt_id, commit_changes=False
+        )
         bound = db.scalar(
             select(HciAssignment).where(
                 HciAssignment.id == session.attempt_id, HciAssignment.company_id == company
@@ -549,7 +584,7 @@ def start(db: Session, session: AssessmentExamStationSession, payload: StationSt
         if attempt.language != payload.language:
             raise ApiError("HCI_LANGUAGE_FROZEN", "The language cannot change after start.", 409)
         db.commit()
-        return _attempt_view(attempt, packet)
+        return _attempt_view(db, attempt, packet)
     if attempt.status != "assigned":
         raise _expired() if attempt.status == "submitted" else _no_attempt()
     if attempt.revision != payload.expected_revision:
@@ -566,14 +601,15 @@ def start(db: Session, session: AssessmentExamStationSession, payload: StationSt
     attempt.deadline = current + timedelta(minutes=attempt.duration_minutes)
     attempt.status, attempt.revision = "in_progress", attempt.revision + 1
     db.commit()
-    return _attempt_view(attempt, packet)
+    return _attempt_view(db, attempt, packet)
 
 
 def current_attempt(db: Session, session: AssessmentExamStationSession) -> dict:
     attempt = _attempt(db, session)
     _guard_deadline(db, attempt)
+    view = _attempt_view(db, attempt)
     db.commit()
-    return _attempt_view(attempt)
+    return view
 
 
 def intro(db: Session, session: AssessmentExamStationSession) -> dict:
@@ -699,7 +735,8 @@ def figure(db: Session, session: AssessmentExamStationSession, asset_id: UUID):
 def finalize_expired(
     db: Session, now: datetime, limit: int = 100, *, company_id: UUID | None = None
 ) -> int:
-    """Submit saved answers of exam attempts whose deadline has passed.
+    """Submit saved answers of exam attempts whose deadline has passed, and void
+    attempts that were redeemed but never started (``core.void_unstarted_attempts``).
 
     Bounded by ``limit``; skips rows locked by a live station call. Flushes
     only: the caller (``hci_jobs.maintain``) commits.
@@ -724,5 +761,7 @@ def finalize_expired(
     for attempt in db.scalars(query):
         if _expire_if_due(db, attempt, now):
             done += 1
+    # Attempts opened with a code but never started: void them (agent G).
+    core.void_unstarted_attempts(db, company_id, now, limit=limit, commit_changes=False)
     db.flush()
     return done
