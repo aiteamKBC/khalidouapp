@@ -1,7 +1,7 @@
 // E7: my latest published development plan, in English, Arabic or both.
 import type { DevPlanBody, Language, PlanLanguage } from "../../model/contracts";
 import { planLanguages } from "../../model/employeeLanguage";
-import { shortDate } from "../../model/employeeAssessments";
+import { periodText, shortDate } from "../../model/employeeAssessments";
 import { errorText, useEmployeePlan, usePlanLanguage } from "../../queries/employee";
 import { Card, Empty, Failed, Pending } from "./EmployeeParts";
 
@@ -52,7 +52,7 @@ export default function EmployeePlan({ token }: { token: string }) {
         <Failed message={errorText(query.error)} onRetry={() => void query.refetch()} />
       </Card>
     );
-  if (!query.data || !query.data.plan)
+  if (!query.data?.plan)
     return (
       <Card title="Development plan">
         <Empty title="No plan published yet">
@@ -62,15 +62,16 @@ export default function EmployeePlan({ token }: { token: string }) {
       </Card>
     );
 
-  const data = query.data;
-  const choice = plan.isPending && plan.variables ? plan.variables : data.language;
+  const data = query.data.plan;
+  const saved = query.data.language_preference;
+  const choice = plan.isPending && plan.variables ? plan.variables : saved;
   const shown = planLanguages(choice, data.plan);
 
   return (
     <Card
       title="My development plan"
       labelledBy="ea-plan-title"
-      description={`${data.period}${data.published_at ? `, published ${shortDate(data.published_at)}` : ""}`}
+      description={`${periodText(data.period)}${data.published_at ? `, published ${shortDate(data.published_at)}` : ""}`}
       action={
         <div role="radiogroup" aria-label="Plan language" className="ea-toggle">
           {CHOICES.map((option) => (
@@ -82,7 +83,7 @@ export default function EmployeePlan({ token }: { token: string }) {
               lang={option.lang}
               disabled={plan.isPending}
               onClick={() => {
-                if (option.value !== data.language) plan.mutate(option.value);
+                if (option.value !== saved) plan.mutate(option.value);
               }}
             >
               {option.label}
@@ -94,6 +95,13 @@ export default function EmployeePlan({ token }: { token: string }) {
       {plan.isError && (
         <p role="alert" className="px-3.5 pt-2 text-[12px] text-ew-bad">
           {errorText(plan.error, "The language didn't change. Try again.")}
+        </p>
+      )}
+      {choice !== "both" && !shown.includes(choice) && (
+        <p className="px-3.5 pt-2 text-[12px] text-ew-muted">
+          This plan was written in{" "}
+          {shown.map((l) => (l === "ar" ? "Arabic" : "English")).join(" and ")} only. New plans will
+          follow your choice.
         </p>
       )}
       <div className={`grid gap-px bg-ew-line ${shown.length > 1 ? "lg:grid-cols-2" : ""}`}>

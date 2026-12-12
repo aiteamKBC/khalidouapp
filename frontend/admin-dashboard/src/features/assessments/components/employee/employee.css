@@ -345,6 +345,50 @@
 }
 
 /* player and survey */
+/* timed questionnaires: the countdown sits above the progress line */
+.ea-timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--k-line);
+  background: var(--k-bg);
+}
+.ea-timer-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.ea-timer-label {
+  font-size: 12px;
+  color: var(--k-muted);
+}
+.ea-timer-value {
+  font:
+    600 24px/1 "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--k-plum);
+}
+.ea-timer-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--k-ink-2);
+}
+.ea-timer[data-tone="warn"] {
+  background: var(--k-amber-2);
+}
+.ea-timer[data-tone="warn"] .ea-timer-value {
+  color: var(--k-amber);
+}
+.ea-timer:is([data-tone="critical"], [data-tone="over"]) {
+  background: var(--k-rose-2);
+}
+.ea-timer:is([data-tone="critical"], [data-tone="over"]) .ea-timer-value {
+  color: var(--k-rose);
+}
 .ea-progress {
   display: block;
   width: 100%;

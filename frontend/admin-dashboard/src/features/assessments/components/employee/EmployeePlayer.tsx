@@ -2,7 +2,7 @@
 // private wellbeing check-in. Built on the existing `/hci/me/assignments`
 // attempt engine (start, autosave, submit, withdraw, figures) with the shared
 // question renderer for passages, tables, worded scales, N/A and Arabic.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Assignment } from "@/features/hci/model/delivery";
 import { DimensionResults } from "@/features/hci/components/EmployeeDevelopment";
 import type { AssessmentKind, Language } from "../../model/contracts";
@@ -10,11 +10,22 @@ import {
   closesText,
   kindName,
   pausesCapture,
+  type CapturePauseReason,
   type PlayerItem,
   type PlayerPassage,
 } from "../../model/employeeAssessments";
 import { initialLanguage, languageName } from "../../model/employeeLanguage";
 import { sheetSummary } from "../../model/stationAnswers";
+import {
+  anchorFromServer,
+  crossedMilestone,
+  formatCountdown,
+  milestoneMessage,
+  remainingMs,
+  spokenRemaining,
+  timerTone,
+} from "../../model/stationClock";
+import { clockText } from "../../model/stationView";
 import {
   errorText,
   participantAccessDenied,
@@ -32,11 +43,13 @@ type Props = {
   token: string;
   id: string;
   assessment: AssessmentKind | null;
+  /** From the open list: check-ins and wellbeing pause tracker screenshots. */
+  pause: CapturePauseReason | null;
   onClose: () => void;
 };
 
-export default function EmployeePlayer({ token, id, assessment, onClose }: Props) {
-  useCapturePause(token, pausesCapture(assessment));
+export default function EmployeePlayer({ token, id, assessment, pause, onClose }: Props) {
+  useCapturePause(token, pause ?? pausesCapture(assessment));
   const query = useOwnAssessment(token, id);
   const [reset, setReset] = useState(0);
 
@@ -65,6 +78,7 @@ export default function EmployeePlayer({ token, id, assessment, onClose }: Props
       token={token}
       initial={query.data}
       assessment={assessment}
+      pausing={Boolean(pause ?? pausesCapture(assessment))}
       refreshFailed={query.isError}
       onClose={onClose}
       onChanged={() => void query.refetch()}
@@ -81,6 +95,7 @@ function Player({
   token,
   initial,
   assessment,
+  pausing,
   refreshFailed,
   onClose,
   onChanged,
@@ -89,6 +104,7 @@ function Player({
   token: string;
   initial: Assignment;
   assessment: AssessmentKind | null;
+  pausing: boolean;
   refreshFailed: boolean;
   onClose: () => void;
   onChanged: () => void;
@@ -143,7 +159,7 @@ function Player({
         {initial.care_support_contact && (
           <p className="ea-notice ea-notice-calm">{initial.care_support_contact}</p>
         )}
-        {pausesCapture(assessment) && (
+        {pausing && (
           <p className="px-3.5 pb-3 text-[11.5px] text-ew-muted">
             Tracker screenshots are paused while this is open.
           </p>
@@ -374,6 +390,8 @@ function Answering({
 }) {
   const editor = useAssessmentEditor(token, initial);
   useUnsavedChanges(editor.dirty);
+  const remaining = useCountdown(initial.deadline, initial.server_time);
+  const expired = remaining === 0;
   const items = useMemo(() => (initial.items ?? []) as unknown as PlayerItem[], [initial.items]);
   const passages = useMemo(() => {
     const list = (initial as Assignment & { passages?: PlayerPassage[] }).passages ?? [];
@@ -389,7 +407,7 @@ function Answering({
   const item = items[index];
   const passage = item?.passage_id ? passages.get(item.passage_id) : undefined;
   const passageText = passage ? (language === "ar" && passage.text_ar) || passage.text : "";
-  const locked = busy || initial.collection_enabled === false;
+  const locked = busy || initial.collection_enabled === false || expired;
 
   const go = (next: number) => {
     if (editor.dirty) void editor.persist().catch(() => undefined);
@@ -456,6 +474,9 @@ function Answering({
         </p>
       }
     >
+      {initial.deadline && remaining !== null && (
+        <OpenTimer remaining={remaining} deadline={initial.deadline} />
+      )}
       <progress
         className="ea-progress"
         value={reviewing ? items.length : index + 1}
@@ -593,5 +614,46 @@ function Answering({
         )}
       </div>
     </Card>
+  );
+}
+
+/** Milliseconds left before the server deadline, measured with a monotonic clock. */
+function useCountdown(deadline: string | null, serverTime: string) {
+  const anchor = useMemo(() => anchorFromServer(serverTime, performance.now()), [serverTime]);
+  const [mono, setMono] = useState(() => performance.now());
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = window.setInterval(() => setMono(performance.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [deadline]);
+  return deadline ? remainingMs(deadline, anchor, mono) : null;
+}
+
+/** The timed questionnaire's countdown: calm until 5 minutes, then louder. */
+function OpenTimer({ remaining, deadline }: { remaining: number; deadline: string }) {
+  const tone = timerTone(remaining);
+  const [announcement, setAnnouncement] = useState("");
+  const previous = useRef<number | null>(remaining);
+  useEffect(() => {
+    const crossed = crossedMilestone(previous.current, remaining);
+    previous.current = remaining;
+    if (crossed) setAnnouncement(milestoneMessage(crossed));
+  }, [remaining]);
+  const ends = clockText(deadline);
+  return (
+    <div className="ea-timer" data-tone={tone}>
+      <div role="timer" aria-label={spokenRemaining(remaining)} className="ea-timer-clock">
+        <span className="ea-timer-label">Time left</span>
+        <span className="ea-timer-value">{formatCountdown(remaining)}</span>
+      </div>
+      <p className="ea-timer-note">
+        {tone === "over"
+          ? "Time is up. Your saved answers are kept, and answering is closed."
+          : `The timer doesn't pause${ends ? `. It ends at ${ends}` : ""}. Your answers save as you go.`}
+      </p>
+      <span className="sr-only" aria-live="polite">
+        {announcement}
+      </span>
+    </div>
   );
 }

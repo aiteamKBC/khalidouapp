@@ -1,27 +1,33 @@
 // E5 (survey): the anonymous monthly staff survey. Answers stay in this page's
 // memory until sent; nothing is saved as a draft and no response id comes
-// back. Tracker screenshots pause while this is open.
+// back. Tracker screenshots pause while this is open. Its images are fetched
+// all at once when the form loads, never when an answer is chosen.
 import { useMemo, useState } from "react";
+import type { Language } from "../../model/contracts";
+import { surveyBody, type SurveyAnswers } from "../../model/employeeAssessments";
+import { languageName } from "../../model/employeeLanguage";
 import { sheetSummary } from "../../model/stationAnswers";
 import {
   errorCode,
   errorText,
   useCapturePause,
   useEmployeeSurvey,
+  useSurveyFigures,
   useSurveySubmit,
 } from "../../queries/employee";
 import { QuestionBody } from "../station/QuestionBody";
 import { Card, Failed, Pending } from "./EmployeeParts";
 
-type Answers = Record<string, string | number | null>;
-
-const noFigure = () => null;
+const NO_FIGURES: string[] = [];
 
 export default function EmployeeSurvey({ token, onClose }: { token: string; onClose: () => void }) {
   useCapturePause(token, "survey");
-  const survey = useEmployeeSurvey(token);
+  const [language, setLanguage] = useState<Language>("en");
+  const survey = useEmployeeSurvey(token, language);
+  const figures = useSurveyFigures(token, survey.data?.figures ?? NO_FIGURES);
   const submit = useSurveySubmit(token);
-  const [answers, setAnswers] = useState<Answers>({});
+  // Keyed by section code, then question id: two sections may share an id.
+  const [answers, setAnswers] = useState<SurveyAnswers>({});
   const [team, setTeam] = useState("");
   const [step, setStep] = useState(0);
   const [sent, setSent] = useState(false);
@@ -29,10 +35,58 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
 
   const sections = useMemo(() => survey.data?.sections ?? [], [survey.data]);
   const ids = useMemo(
-    () => sections.flatMap((section) => section.items.map((item) => item.original_id)),
+    () =>
+      sections.flatMap((section) =>
+        section.items.map((item) => `${section.instrument_code}:${item.original_id}`),
+      ),
     [sections],
   );
-  const summary = sheetSummary(ids, answers, []);
+  const flat = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(answers).flatMap(([code, values]) =>
+          Object.entries(values).map(([id, value]) => [`${code}:${id}`, value]),
+        ),
+      ),
+    [answers],
+  );
+  const summary = sheetSummary(ids, flat, []);
+
+  const renderFigure = (assetId: string, alt: string) => {
+    const figure = figures[assetId];
+    if (figure?.url) return <img src={figure.url} alt={alt} />;
+    if (figure?.failed)
+      return (
+        <span role="alert" className="text-[12px] text-ew-bad">
+          The image didn't load.{" "}
+          <button type="button" className="ea-inline-link" onClick={figure.retry}>
+            Try again
+          </button>
+        </span>
+      );
+    return (
+      <span role="status" className="text-[12px] text-ew-muted">
+        Loading image…
+      </span>
+    );
+  };
+
+  const languageToggle = (
+    <div role="radiogroup" aria-label="Survey language" className="ea-toggle">
+      {(["en", "ar"] as Language[]).map((option) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={language === option}
+          lang={option}
+          onClick={() => setLanguage(option)}
+        >
+          {languageName(option)}
+        </button>
+      ))}
+    </div>
+  );
 
   const back = (
     <button type="button" className="ea-button-ghost" onClick={onClose}>
@@ -84,21 +138,18 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
   const last = step >= sections.length - 1;
 
   const send = () => {
-    submit.mutate(
-      { answers, team_id: team || null },
-      {
-        onSuccess: () => {
-          setAnswers({});
-          setSent(true);
-        },
-        onError: (failure) => {
-          if (errorCode(failure) === "SURVEY_ALREADY_ANSWERED") {
-            setAnswers({});
-            setAlready(true);
-          }
-        },
+    submit.mutate(surveyBody(answers, team || null), {
+      onSuccess: () => {
+        setAnswers({});
+        setSent(true);
       },
-    );
+      onError: (failure) => {
+        if (errorCode(failure) === "SURVEY_ALREADY_ANSWERED") {
+          setAnswers({});
+          setAlready(true);
+        }
+      },
+    });
   };
 
   return (
@@ -107,7 +158,12 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
         title="Monthly staff survey"
         labelledBy="ea-survey-title"
         description={`Part ${step + 1} of ${sections.length}. ${summary.answered} of ${summary.total} answered.`}
-        action={back}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {languageToggle}
+            {back}
+          </div>
+        }
       >
         {/* The server's notice, word for word. */}
         <p className="ea-notice">{form.notice}</p>
@@ -137,10 +193,18 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
               <li key={item.original_id}>
                 <QuestionBody
                   item={item}
-                  value={answers[item.original_id]}
-                  onChange={(value) => setAnswers((old) => ({ ...old, [item.original_id]: value }))}
-                  language={null}
-                  renderFigure={noFigure}
+                  value={answers[section.instrument_code]?.[item.original_id]}
+                  onChange={(value) =>
+                    setAnswers((old) => ({
+                      ...old,
+                      [section.instrument_code]: {
+                        ...old[section.instrument_code],
+                        [item.original_id]: value,
+                      },
+                    }))
+                  }
+                  language={language}
+                  renderFigure={renderFigure}
                   heading={<p className="ea-q-number">{index + 1}</p>}
                 />
               </li>

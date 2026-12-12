@@ -74,7 +74,12 @@ export function EmployeeOverview({
                     onOpen(
                       item.kind === "survey"
                         ? { kind: "survey" }
-                        : { kind: "assignment", id: item.id, assessment: item.assessment },
+                        : {
+                            kind: "assignment",
+                            id: item.id,
+                            assessment: item.assessment,
+                            pause: item.pause,
+                          },
                     )
                   }
                 >
