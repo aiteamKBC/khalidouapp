@@ -1,0 +1,67 @@
+/* AI prompt panel on the import cards: a quiet inset, so the upload stays the main action. */
+.admin-ui .ai-prompt {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--admin-border, hsl(var(--border)));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--admin-plum-2, #6d3b8c) 5%, transparent);
+}
+.admin-ui .ai-prompt-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--admin-plum-2, #6d3b8c);
+}
+.admin-ui .ai-prompt-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+.admin-ui .ai-prompt > p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: hsl(var(--muted-foreground));
+}
+.admin-ui .ai-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.admin-ui .ai-prompt-note {
+  margin: 0;
+  font-size: 12px;
+  color: hsl(var(--destructive));
+}
+.admin-ui .ai-prompt-text summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.admin-ui .ai-prompt-text summary:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.admin-ui .ai-prompt-text pre {
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--admin-border, hsl(var(--border)));
+  background: hsl(var(--background));
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.admin-ui .ai-prompt-text pre:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}

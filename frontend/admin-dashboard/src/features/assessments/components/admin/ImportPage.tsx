@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Copy, Download, FileSpreadsheet, FileText, Upload } from "lucide-react";
+import { Check, Copy, Download, FileSpreadsheet, FileText, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/admin/card";
 import { Button } from "@/components/admin/button";
@@ -14,11 +14,13 @@ import {
 } from "@/components/admin/select";
 import type { AssessmentKind, BankRow, ImportResult, Track } from "../../model/contracts";
 import { KIND_TEXT, TRACK_TEXT } from "../../model/admin-labels";
+import { promptFileName, spreadsheetPrompt, wordPrompt } from "../../model/import-prompts";
 import { errorCode, errorMessage } from "../../queries/admin-common";
 import { useBank, useImport, useTemplateDownload } from "../../queries/admin-bank";
 import { AssessmentsPage, Field } from "./AdminParts";
 import { CODE_PATTERN, CopyTestDialog } from "./CopyTestDialog";
 import { downloadBlob, useDebounced } from "./admin-ui";
+import "./import-prompt.css";
 
 type Outcome = { source: string; result: ImportResult; copied?: boolean };
 
@@ -128,6 +130,64 @@ function FilePicker({
 }
 
 type Details = { code: string; title: string; track: Track; kind: AssessmentKind };
+
+/**
+ * A ready prompt for ChatGPT or Claude that produces a file this importer reads
+ * first time. It follows the code, title and kind typed on the card, so fill
+ * those first for a tailored prompt.
+ */
+function AiPromptPanel({ source, details }: { source: "spreadsheet" | "word"; details: Details }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const text = source === "spreadsheet" ? spreadsheetPrompt(details) : wordPrompt(details);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFailed(false);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const download = () =>
+    downloadBlob(
+      new Blob([text], { type: "text/plain;charset=utf-8" }),
+      promptFileName(source, details.code),
+    );
+  return (
+    <section className="ai-prompt" aria-labelledby={`ai-prompt-${source}`}>
+      <div className="ai-prompt-head">
+        <Sparkles className="h-4 w-4" aria-hidden="true" />
+        <h3 id={`ai-prompt-${source}`}>Have ChatGPT or Claude write it</h3>
+      </div>
+      <p>
+        {source === "spreadsheet"
+          ? "Copy this prompt into the chat, edit the brief at the top, and upload the file it gives you here. It names every column and what goes in it."
+          : "Copy this prompt into the chat, edit the brief at the top, and upload the paper and its key file it gives you here. It spells out the layout the importer reads."}{" "}
+        Fill in the code, title and kind below first and the prompt uses them.
+      </p>
+      <div className="ai-prompt-actions">
+        <Button size="sm" onClick={() => void copy()}>
+          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          {copied ? "Copied" : "Copy prompt"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={download}>
+          <Download className="h-4 w-4" /> Download as .txt
+        </Button>
+      </div>
+      {failed ? (
+        <p role="alert" className="ai-prompt-note">
+          Your browser blocked copying. Open the prompt below, select it and copy it by hand.
+        </p>
+      ) : null}
+      <details className="ai-prompt-text">
+        <summary>Show the prompt</summary>
+        <pre tabIndex={0}>{text}</pre>
+      </details>
+    </section>
+  );
+}
 const blankDetails = (): Details => ({ code: "", title: "", track: "exam", kind: "exam" });
 
 const importError = (error: unknown, fallback: string) =>
@@ -259,6 +319,7 @@ function SpreadsheetCard({ done }: { done: (outcome: Outcome) => void }) {
           <Download className="h-4 w-4" /> Template (.csv)
         </Button>
       </div>
+      <AiPromptPanel source="spreadsheet" details={details} />
       <DetailsFields id="sheet" value={details} onChange={setDetails} optional={false} />
       <FilePicker
         accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
@@ -306,6 +367,7 @@ function WordCard({ done }: { done: (outcome: Outcome) => void }) {
         A .docx paper in the KBC layout: numbered questions, options A to D. Whatever can't be read
         is listed as a problem instead of guessed. Check the answer keys in the editor afterwards.
       </p>
+      <AiPromptPanel source="word" details={details} />
       <DetailsFields id="word" value={details} onChange={setDetails} optional />
       <label className="grid gap-1.5 text-sm">
         <span className="text-xs font-medium text-muted-foreground">
