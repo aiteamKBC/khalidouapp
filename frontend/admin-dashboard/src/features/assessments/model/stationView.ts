@@ -1,5 +1,6 @@
 // Exam-station response shapes as the merged backend sends them, where they go
 // beyond the shared contracts.ts (lead-owned). Pure types and rules only.
+import type { StationPerson } from "./candidates";
 import type { Iso, StationAttempt, StationIntro, Uuid } from "./contracts";
 
 /** The exam named on every station screen, including after a resume. */
@@ -16,6 +17,8 @@ export type StationSignInView = {
   employee_name: string;
   expires_at: Iso;
   attempt_id: Uuid | null;
+  /** Spec 014; absent from older servers, which means "employee". */
+  person?: StationPerson;
 };
 
 /** POST /exam-station/redeem and GET /exam-station/attempt/intro. */
