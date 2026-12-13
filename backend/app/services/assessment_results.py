@@ -654,10 +654,29 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
     requests = list(
         db.scalars(request_query.order_by(AssessmentExamRequest.created_at.desc()).limit(20))
     )
+    results = attempt_results(db, company, [tuple(row) for row in rows])
+    progress = core.progress(db, employee)
+    if not access.is_hr:
+        # Passed levels only from results in his scope (the frozen request team).
+        seen = {
+            (row["exam"]["subject"], row["exam"]["level"])
+            for row in results
+            if row["passed"] is True
+        }
+        progress = [
+            {
+                **entry,
+                "passed_levels": [
+                    level for level in entry["passed_levels"] if (entry["subject"], level) in seen
+                ],
+                "next_level": None,
+            }
+            for entry in progress
+        ]
     data = {
         "employee": {"id": str(employee.id), "name": employee.name},
-        "results": attempt_results(db, company, [tuple(row) for row in rows]),
-        "progress": core.progress(db, employee),
+        "results": results,
+        "progress": progress,
         "requests": core.request_rows(db, company, requests, admin_view=access.is_hr),
         "open_assessments": None,
         "plan": _latest_plan(db, access, employee),

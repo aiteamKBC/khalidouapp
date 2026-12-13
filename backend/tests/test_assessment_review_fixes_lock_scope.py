@@ -247,6 +247,9 @@ def test_leader_scope_follows_the_frozen_request_team_after_a_move(exam):
     by_employee = f"/assessments/results?employee_id={h.employees['visible'].id}"
     assert data(h.api("GET", by_employee, "lead2")) == []
     assert tab(h, "lead2") == (set(), set())
+    # ...and no passed level from the old team's result reaches him through progress.
+    assert all(not entry["passed_levels"] for entry in profile(h, "lead2", "visible")["progress"])
+    assert all(entry["next_level"] is None for entry in profile(h, "lead2", "visible")["progress"])
     # HR sees everything.
     assert attempt in listed(h, "hr")
     assert tab(h, "hr") == ({attempt}, {request["id"]})
