@@ -26,7 +26,7 @@ from app.domain.assessments import bank_rules
 from app.domain.hci import projection
 from app.domain.hci.scoring import validate_rules
 from app.models import AdminUser, Team, TeamOwner
-from app.models.assessments import AssessmentSubject, AssessmentTeamPaper
+from app.models.assessments import AssessmentSubject
 from app.models.hci_content import (
     HciAssessorMaterial,
     HciContentAsset,
@@ -346,15 +346,12 @@ def _subject_ref(db: Session, company_id: UUID, subject_id: UUID | None):
 
 
 def _team_ids(db: Session, company_id: UUID, instrument_id: UUID) -> list[str]:
-    return sorted(
-        str(value)
-        for value in db.scalars(
-            select(AssessmentTeamPaper.team_id).where(
-                AssessmentTeamPaper.company_id == company_id,
-                AssessmentTeamPaper.instrument_id == instrument_id,
-            )
-        )
-    )
+    """``target_team_ids``: the teams of the test's active team-mapping rule
+    (owner request 13 Dec: team mapping became an "on request" assignment rule)."""
+    from app.services import assessment_rules
+
+    rule = assessment_rules.team_mapping_rule(db, company_id, instrument_id)
+    return (assessment_rules.mapped_team_ids(rule) or []) if rule is not None else []
 
 
 # ---- subjects ------------------------------------------------------------
@@ -541,6 +538,9 @@ def list_bank(
         "total_pages": (total + page_size - 1) // page_size,
     }
     withheld = withheld_instrument_ids(db, access, [row[0] for row in rows])
+    from app.services import assessment_rules
+
+    phrases = assessment_rules.audience_phrases(db, company, [row[0].id for row in rows])
     result = []
     for row in rows:
         instrument = row[0]
@@ -568,6 +568,8 @@ def list_bank(
                 else None,
                 "can_edit": access.can_edit(instrument),
                 "content_withheld": instrument.id in withheld,
+                # Active assignment rules, e.g. "Sales and Support; Everyone" or "Not assigned".
+                "audience_phrase": phrases.get(instrument.id, assessment_rules.NOT_ASSIGNED),
                 "item_count": row.item_count or 0,
                 "updated_at": _iso(instrument.updated_at),
                 "revision": instrument.revision,
@@ -598,31 +600,16 @@ def _check_teams(db: Session, company_id: UUID, team_ids: list[UUID]) -> None:
 def _replace_targets(
     db: Session, access: AssessmentAccess, instrument: HciInstrument, team_ids: list[UUID]
 ) -> None:
-    # Team-to-paper mapping is an HR setting (spec section 3); never for leaders.
+    """Team targets from the editor: kept as one "on request" assignment rule.
+
+    HR only (never for leaders), as before. Ending the rule (empty list) never
+    cancels a request or an attempt already made.
+    """
+    from app.services import assessment_rules
+
     access.require_hr()
     _check_teams(db, access.admin.company_id, team_ids)
-    wanted = set(team_ids)
-    existing = list(
-        db.scalars(
-            select(AssessmentTeamPaper).where(
-                AssessmentTeamPaper.company_id == access.admin.company_id,
-                AssessmentTeamPaper.instrument_id == instrument.id,
-            )
-        )
-    )
-    for row in existing:
-        if row.team_id not in wanted:
-            db.delete(row)
-    for team_id in wanted - {row.team_id for row in existing}:
-        db.add(
-            AssessmentTeamPaper(
-                company_id=access.admin.company_id,
-                team_id=team_id,
-                instrument_id=instrument.id,
-                role=bank_rules.team_paper_role(instrument.assessment_kind),
-                created_by_admin_user_id=access.admin.id,
-            )
-        )
+    assessment_rules.set_team_mapping(db, access, instrument, list(team_ids))
 
 
 MARKER_LIMIT = 200
@@ -792,6 +779,8 @@ def _version_row(version: HciContentVersion) -> dict:
 
 
 def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dict:
+    from app.services import assessment_rules
+
     access.require_leader_or_hr()
     company = access.admin.company_id
     instrument = bank_instrument(db, access, instrument_id)
@@ -828,6 +817,9 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
         if instrument.copied_from_instrument_id
         else None,
         "target_team_ids": _team_ids(db, company, instrument.id),
+        # Owner request 13 Dec, part C: per-test limits and the test's rules (bounded).
+        "limits": assessment_rules.limits_data(instrument),
+        "rules": assessment_rules.rules_for_test(db, access, instrument.id),
         "state": _state(versions),
         "can_edit": access.can_edit(instrument),
         "can_view_keys": bool(current)

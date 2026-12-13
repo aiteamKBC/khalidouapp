@@ -11,6 +11,7 @@ from app.api.v1 import (
     assessments_exam,
     assessments_open,
     assessments_plans,
+    assessments_rules,
     exam_station,
     attendance,
     audit,
@@ -67,6 +68,8 @@ api_router.include_router(agent_capture_pause.router)
 api_router.include_router(agent_assessment_notifications.router)
 api_router.include_router(assessments_content.router)
 api_router.include_router(assessments_plans.router)
+# Owner request 13 Dec, part C: "Who is this for?" assignment rules.
+api_router.include_router(assessments_rules.router)
 # Spec 014 candidate assessments (CANDIDATES_ENABLED; see its contracts.md).
 api_router.include_router(assessments_candidates.router)
 api_router.include_router(downloads.router)

@@ -29,11 +29,10 @@ from app.models.assessments import (
     AssessmentEmployeeSetting,
     AssessmentExamRequest,
     AssessmentSubject,
-    AssessmentTeamPaper,
 )
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciDevelopmentAction
-from app.services import assessment_openai
+from app.services import assessment_delivery, assessment_openai
 from app.services.assessment_access import AssessmentAccess, is_author_employee
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, revision_matches
@@ -358,7 +357,8 @@ def build_employee_data(
                 "passed": bool(row.passed),
             }
         )
-    team_ids = [team.id] if team is not None else []
+    # Exams an active "on request" assignment rule offers him (owner request 13 Dec).
+    offered = list(assessment_delivery.offered(db, employee, "exam"))
     published = select(HciContentVersion.instrument_id).where(
         HciContentVersion.company_id == company,
         HciContentVersion.status == "published",
@@ -371,19 +371,14 @@ def build_employee_data(
                     HciInstrument.company_id == company,
                     HciInstrument.track == "exam",
                     HciInstrument.is_active.is_(True),
-                    HciInstrument.id.in_(
-                        select(AssessmentTeamPaper.instrument_id).where(
-                            AssessmentTeamPaper.company_id == company,
-                            AssessmentTeamPaper.team_id.in_(team_ids),
-                        )
-                    ),
+                    HciInstrument.id.in_(offered),
                     HciInstrument.id.in_(published),
                 )
                 .order_by(HciInstrument.code)
                 .limit(MAX_AVAILABLE)
             )
         )
-        if team_ids
+        if offered
         else []
     )
     existing_levels: dict = {}

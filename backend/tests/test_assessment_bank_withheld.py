@@ -21,7 +21,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.models import AdminUser, Employee, Team, TeamMember
-from app.models.assessments import AssessmentExamRequest, AssessmentTeamPaper
+from app.models.assessments import AssessmentAssignmentRule, AssessmentExamRequest
 from app.models.hci_content import HciContentAsset
 from test_assessment_bank import bank_api, publish, ready_test  # noqa: F401
 from test_hci_foundation import data, hci_api  # noqa: F401
@@ -76,7 +76,8 @@ def add_request(b, instrument_id, employee_id, status):
 
 
 def target_team(b, instrument_id, *, member_id=None, team_id=None):
-    """Map the test to a team; with ``member_id`` a new team with that member."""
+    """Offer the test to a team on request (an assignment rule since the owner
+    request of 13 Dec); with ``member_id`` a new team with that member."""
     with b.h.factory() as db:
         if team_id is None:
             team = Team(company_id=b.h.company_id, name=f"Team {uuid4()}", status="active")
@@ -87,11 +88,18 @@ def target_team(b, instrument_id, *, member_id=None, team_id=None):
                 TeamMember(team_id=team_id, employee_id=member_id, status="active", role="member")
             )
         db.add(
-            AssessmentTeamPaper(
+            AssessmentAssignmentRule(
                 company_id=b.h.company_id,
-                team_id=team_id,
                 instrument_id=UUID(instrument_id),
-                role="specialist",
+                audience={
+                    "include": [{"conditions": [{"type": "teams", "team_ids": [str(team_id)]}]}],
+                    "exclude": [],
+                },
+                delivery="on_request",
+                repeat="once",
+                include_future=True,
+                status="active",
+                source="manual",
                 created_by_admin_user_id=b.h.admins["hr"].id,
             )
         )

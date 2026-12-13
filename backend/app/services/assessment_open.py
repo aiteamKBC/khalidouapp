@@ -6,7 +6,9 @@ Open assessments reuse the HCI campaign engine (``hci_delivery``): one campaign
 per rollout, one ``hci_assignments`` row per employee, sealed form/answers/
 result, and the existing ``/hci/me/assignments`` player. Spec 013 changes:
 - HR rolls a published paper out to all current employees at once; conduct
-  papers go to the members of the teams mapped in ``assessment_team_papers``.
+  papers go to the teams its assignment rules name. Since the owner request
+  of 13 Dec a rollout is an assignment rule (source ``rollout``) delivered by
+  ``assessment_delivery``; this endpoint keeps its path and response shape.
 - Campaigns keep answers until HR or an admin deletes them
   (``retention_days`` / ``purge_after`` are NULL; no automatic purge).
 - The monthly check-in (PSY, RCL, CPC, MWB) opens on the 20th for seven days
@@ -20,18 +22,16 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.domain.assessments import arabic
 from app.core.exceptions import ApiError
+from app.domain.assessments import audience as audience_rules
 from app.domain.assessments import open_schedule
-from app.domain.hci.privacy import CHECKIN_NOTICE, IDENTITY_LINKED_NOTICE
-from app.models import Employee, Team, TeamMember
-from app.models.assessments import AssessmentTeamPaper
+from app.models import Employee
+from app.models.assessments import AssessmentAssignmentRule
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import OpenRollout
-from app.schemas.hci_delivery import AssignInput, CampaignInput
-from app.services import assessment_survey
-from app.services.assessment_access import AssessmentAccess, is_author_employee
+from app.services import assessment_delivery, assessment_survey
+from app.services.assessment_access import AssessmentAccess
 from app.services.assessment_notifications import notify
 from app.services.audit import record_audit_log
 from app.services.hci_access import HciContext, context_for
@@ -42,14 +42,9 @@ OPEN_LINK = "/employee?tab=assessments"
 # The HCI engine checks these capabilities. HR authority in spec 013 is the
 # assessments HR role (assessment_access), so the rollout acts with exactly
 # these on HR's behalf; it never grants keys, results or wellbeing reading.
-ROLLOUT_CAPABILITIES = frozenset(
-    {"hci.campaigns.manage", "hci.campaigns.view", "hci.content.view", "hci.profiles.view"}
-)
-DEFAULT_CONSENT = (
-    "Taking part is voluntary. Your answers are stored with your employee profile and only "
-    "people allowed by HR can read them."
-)
-GOVERNANCE_REFERENCE = "Spec 013 open assessments (HR rollout)"
+ROLLOUT_CAPABILITIES = assessment_delivery.DELIVERY_CAPABILITIES
+DEFAULT_CONSENT = assessment_delivery.DEFAULT_CONSENT
+GOVERNANCE_REFERENCE = assessment_delivery.GOVERNANCE_REFERENCE
 
 
 def now() -> datetime:
@@ -100,12 +95,36 @@ def _open_track_rows(db: Session, employee: Employee, current: datetime):
     ).all()
 
 
+def _due_dates(db: Session, employee: Employee, attempt_ids: list[UUID]) -> dict[str, str]:
+    """Due dates set by assignment rules, per attempt id (one query)."""
+    if not attempt_ids:
+        return {}
+    return {
+        str(attempt_id): _iso(due_at)
+        for attempt_id, due_at in db.execute(
+            select(
+                assessment_delivery.Grant.hci_assignment_id,
+                func.min(assessment_delivery.Grant.due_at),
+            )
+            .where(
+                assessment_delivery.Grant.company_id == employee.company_id,
+                assessment_delivery.Grant.employee_id == employee.id,
+                assessment_delivery.Grant.hci_assignment_id.in_(attempt_ids),
+                assessment_delivery.Grant.due_at.is_not(None),
+            )
+            .group_by(assessment_delivery.Grant.hci_assignment_id)
+        )
+    }
+
+
 def overview(db: Session, employee: Employee) -> dict:
     from app.services.hci_attempts import assignment_data
 
     current = now()
     assignments, checkins = [], []
-    for row, campaign, kind in _open_track_rows(db, employee, current):
+    rows = _open_track_rows(db, employee, current)
+    due = _due_dates(db, employee, [row.id for row, _campaign, _kind in rows])
+    for row, campaign, kind in rows:
         checkin = open_schedule.is_checkin(campaign.instrument_code, kind)
         state = assignment_data(row, campaign)["status"]
         if state not in {"assigned", "in_progress"}:
@@ -134,10 +153,14 @@ def overview(db: Session, employee: Employee) -> dict:
             "closes_at": max(closes for _opens, closes, _id in window).isoformat(),
             "assignment_ids": [identity for _opens, _closes, identity in window],
         }
+    for item in assignments:
+        item["due_at"] = due.get(item["id"])
     return {
         "assignments": assignments,
         "survey": assessment_survey.employee_state(db, employee),
         "checkin": checkin,
+        # Owner request 13 Dec: papers offered on request; starting one creates the attempt.
+        "available": assessment_delivery.available_open(db, employee),
     }
 
 
@@ -157,47 +180,40 @@ def _rollout_context(access: AssessmentAccess) -> HciContext:
     return HciContext(access.admin, ROLLOUT_CAPABILITIES)
 
 
-def _latest_published(db: Session, instrument: HciInstrument) -> HciContentVersion:
-    version = db.scalar(
-        select(HciContentVersion)
+def _rollout_audience(db: Session, company_id: UUID, instrument: HciInstrument) -> dict:
+    """Everyone; a conduct paper goes to the teams its assignment rules name."""
+    if instrument.assessment_kind != "conduct":
+        return audience_rules.EVERYONE.as_json()
+    teams: set[UUID] = set()
+    for definition in db.scalars(
+        select(AssessmentAssignmentRule.audience)
         .where(
-            HciContentVersion.company_id == instrument.company_id,
-            HciContentVersion.instrument_id == instrument.id,
-            HciContentVersion.status == "published",
+            AssessmentAssignmentRule.company_id == company_id,
+            AssessmentAssignmentRule.instrument_id == instrument.id,
+            AssessmentAssignmentRule.status != "ended",
         )
-        .order_by(HciContentVersion.sequence.desc())
-        .limit(1)
-    )
-    if version is None:
+        .limit(100)
+    ):
+        try:
+            parsed = audience_rules.parse(definition)
+        except audience_rules.AudienceError:
+            continue
+        for clause in parsed.include:
+            for condition in clause.conditions:
+                if condition.type in {"teams", "team_role"}:
+                    teams.update(condition.team_ids)
+    if not teams:
         raise ApiError(
-            "HCI_PUBLISHED_SOURCE_REQUIRED", "Publish this paper before rolling it out.", 409
+            "ASSESSMENT_AUDIENCE_INVALID",
+            "Choose the teams for this conduct paper first (Audience and delivery).",
+            422,
         )
-    return version
-
-
-def _audience(db: Session, company_id: UUID, instrument: HciInstrument) -> list[UUID]:
-    query = select(Employee.id).where(
-        Employee.company_id == company_id, Employee.status == "active"
-    )
-    if instrument.assessment_kind == "conduct":
-        mapped = (
-            select(TeamMember.employee_id)
-            .join(Team, Team.id == TeamMember.team_id)
-            .join(AssessmentTeamPaper, AssessmentTeamPaper.team_id == Team.id)
-            .where(
-                AssessmentTeamPaper.company_id == company_id,
-                AssessmentTeamPaper.instrument_id == instrument.id,
-                Team.company_id == company_id,
-                Team.status == "active",
-                TeamMember.status == "active",
-            )
-        )
-        query = query.where(Employee.id.in_(mapped))
-    people = list(db.scalars(query.order_by(Employee.id).limit(1001)))
-    if len(people) > 1000:
-        raise ApiError("HCI_AUDIENCE_LIMIT", "A rollout supports at most 1000 employees.", 422)
-    # The person who wrote a test is never assigned it (server-enforced).
-    return [person for person in people if not is_author_employee(db, instrument, person)]
+    return {
+        "include": [
+            {"conditions": [{"type": "teams", "team_ids": sorted(str(value) for value in teams)}]}
+        ],
+        "exclude": [],
+    }
 
 
 def campaign_summary(campaign: HciCampaign, counts: dict | None = None) -> dict:
@@ -235,10 +251,33 @@ def _status_counts(db: Session, company_id: UUID, campaign_ids: list[UUID]) -> d
     return result
 
 
+def _rollout_summary(db: Session, campaign: HciCampaign, created: int) -> dict:
+    counts = _status_counts(db, campaign.company_id, [campaign.id])
+    summary = campaign_summary(campaign, counts.get(campaign.id))
+    rule = db.scalar(
+        select(AssessmentAssignmentRule)
+        .where(
+            AssessmentAssignmentRule.company_id == campaign.company_id,
+            AssessmentAssignmentRule.campaign_id == campaign.id,
+        )
+        .limit(1)
+    )
+    if rule is not None and rule.repeat == "every_months":
+        # The repeat now belongs to the rule, not to the campaign.
+        summary["repeat_months"] = rule.repeat_months
+        summary["next_cycle_at"] = _iso(rule.next_run_at)
+    return {**summary, "created": created}
+
+
 def rollout(db: Session, access: AssessmentAccess, payload: OpenRolloutRequest) -> dict:
-    """Assign a published open-track paper to every current employee in one transaction."""
-    from app.services.hci_delivery import activate_campaign, allocate, create_campaign
-    from app.services.hci_recurring import save_recurrence
+    """Old rollout endpoint, kept as a thin wrapper (owner request 13 Dec).
+
+    Creates an ``assigned`` rule (source ``rollout``) for everyone (conduct
+    papers: the teams its rules name) and delivers this cycle now, in one
+    transaction. Check-ins keep their 20th window and repeat monthly; PCO every
+    three months (the rule repeats, not the campaign). Response shape unchanged.
+    """
+    from uuid import NAMESPACE_URL, uuid5
 
     context = _rollout_context(access)
     company_id = access.admin.company_id
@@ -249,8 +288,7 @@ def rollout(db: Session, access: AssessmentAccess, payload: OpenRolloutRequest) 
         )
     )
     if previous is not None:
-        counts = _status_counts(db, company_id, [previous.id])
-        return {**campaign_summary(previous, counts.get(previous.id)), "created": 0}
+        return _rollout_summary(db, previous, 0)
     instrument = db.scalar(
         select(HciInstrument)
         .where(HciInstrument.id == payload.instrument_id, HciInstrument.company_id == company_id)
@@ -265,77 +303,66 @@ def rollout(db: Session, access: AssessmentAccess, payload: OpenRolloutRequest) 
             "survey runs from its own schedule; exams are requested.",
             409,
         )
-    version = _latest_published(db, instrument)
-    scheduling = _scheduling(db, company_id)
+    scheduling = assessment_delivery._scheduling(db, company_id)
     timezone = scheduling["timezone"]
     checkin = open_schedule.is_checkin(instrument.code, instrument.assessment_kind)
     if checkin:
-        # The check-in follows its own window: the 20th for seven days.
-        _period, opens, closes = open_schedule.current_or_next_window(
-            now(),
-            scheduling["monthly_development_day"],
-            scheduling["completion_days"],
-            timezone,
-        )
+        opens, closes, timezone = assessment_delivery.open_window(db, instrument, now())
     else:
         opens = now() - timedelta(minutes=1)
         closes = open_schedule.end_of_local_day(payload.closes_on, timezone)
         if closes <= now():
             raise ApiError("HCI_WINDOW_CLOSED", "Choose a closing date in the future.", 422)
-    restricted = instrument.classification in {"restricted", "anonymous"}
-    instructions = (
-        payload.instructions.strip()
-        or version.source_metadata.get("instructions", "")
-        or "Answer for yourself. There are no right or wrong answers."
-    )
-    try:
-        body = CampaignInput(
-            version_id=version.id,
-            title=payload.title,
-            purpose=arabic.purpose_for(instrument.assessment_kind)[0],
-            consent_text=DEFAULT_CONSENT,
-            opens_at=opens,
-            closes_at=closes,
-            timezone=timezone,
-            duration_minutes=instrument.time_limit_minutes,
-            # Placeholder for validation only; set to NULL below (no automatic purge).
-            retention_days=1,
-            governance_reference=GOVERNANCE_REFERENCE if restricted else "",
-            privacy_mode="confidential_identified"
-            if instrument.classification == "anonymous"
-            else "source",
-            privacy_adaptation_reference=GOVERNANCE_REFERENCE
-            if instrument.classification == "anonymous"
-            else "",
-            administration_instructions=instructions,
-            care_protocol_reference=payload.care_protocol_reference,
-            care_support_contact=payload.care_support_contact,
-            request_key=request_key,
-        )
-    except ValueError as error:
-        raise ApiError("ASSESSMENTS_INVALID", str(error), 422) from None
-    created = create_campaign(db, context, body, persist=False)
-    campaign = db.get(HciCampaign, UUID(created["id"]))
-    campaign.retention_days = None
-    campaign.purge_after = None
-    campaign.privacy_notice = CHECKIN_NOTICE if checkin else IDENTITY_LINKED_NOTICE
-    activate_campaign(db, context, campaign.id, campaign.revision, persist=False)
-    audience = _audience(db, company_id, instrument)
-    assigned = 0
-    for offset in range(0, len(audience), 100):
-        result = allocate(
-            db,
-            context,
-            campaign.id,
-            AssignInput(
-                employee_ids=audience[offset : offset + 100], expected_revision=campaign.revision
-            ),
-            persist=False,
-        )
-        assigned += result["created"]
     months = open_schedule.repeat_months(instrument.code)
-    if months is not None:
-        save_recurrence(db, context, campaign.id, campaign.revision, months, persist=False)
+    rule = AssessmentAssignmentRule(
+        id=uuid5(NAMESPACE_URL, f"khaliduo:{company_id}:rollout:{payload.request_key}"),
+        company_id=company_id,
+        instrument_id=instrument.id,
+        audience=_rollout_audience(db, company_id, instrument),
+        delivery="assigned",
+        # A one-off rollout ends with its closing date; a repeating one keeps going.
+        available_until=None if months else closes,
+        repeat="every_months" if months else "once",
+        repeat_months=months,
+        include_future=False,
+        status="active",
+        source="rollout",
+        created_by_admin_user_id=access.admin.id,
+        reached_count=0,
+        revision=1,
+    )
+    db.add(rule)
+    db.flush()
+    campaign = assessment_delivery.build_campaign(
+        db,
+        context,
+        instrument,
+        title=payload.title,
+        opens=opens,
+        closes=closes,
+        timezone=timezone,
+        request_key=request_key,
+        instructions=payload.instructions,
+        care_protocol_reference=payload.care_protocol_reference,
+        care_support_contact=payload.care_support_contact,
+    )
+    rule.campaign_id = campaign.id
+    current = now()
+    outcome = assessment_delivery.deliver(
+        db, rule, instrument, current, limit=1000, context=context, campaign=campaign
+    )
+    if outcome.more:
+        raise ApiError("HCI_AUDIENCE_LIMIT", "A rollout supports at most 1000 employees.", 422)
+    assessment_delivery.refresh_reached(db, rule, instrument, current)
+    assessment_delivery.schedule_next(rule, current, outcome)
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_rule_created",
+        "assessment_assignment_rule",
+        entity_id=rule.id,
+        details={"source": "rollout", "instrument_id": str(instrument.id)},
+    )
     record_audit_log(
         db,
         access.admin,
@@ -343,11 +370,10 @@ def rollout(db: Session, access: AssessmentAccess, payload: OpenRolloutRequest) 
         "hci_campaign",
         entity_id=campaign.id,
         entity_name=campaign.title,
-        details={"instrument_code": instrument.code, "assigned": assigned},
+        details={"instrument_code": instrument.code, "assigned": outcome.granted},
     )
     commit(db)
-    counts = _status_counts(db, company_id, [campaign.id])
-    return {**campaign_summary(campaign, counts.get(campaign.id)), "created": assigned}
+    return _rollout_summary(db, campaign, outcome.granted)
 
 
 # ---- H8 schedule -------------------------------------------------------------
@@ -494,7 +520,14 @@ def maintain(db: Session, company_id: UUID) -> dict:
     survey = assessment_survey.tick(db, company_id, current)
     pauses = assessment_survey.cleanup_pauses(db, company_id, current)
     db.flush()
-    return {"enabled": True, "survey": survey, "capture_pauses_removed": pauses}
+    # Owner request 13 Dec, part C: assignment rules due now, reminders, overdue notices.
+    rules = assessment_delivery.maintain(db, company_id, current)
+    return {
+        "enabled": True,
+        "survey": survey,
+        "capture_pauses_removed": pauses,
+        "assignment_rules": rules,
+    }
 
 
 # ---- staff survey: form with figures (agent G) --------------------------------

@@ -16,6 +16,13 @@ Scoring (independent of who reads it):
 
 Level unlock is not stored: the catalogue derives it from released, passed,
 non-reset attempts, so passing level N opens N+1 on the next read.
+
+Result release (owner request 13 Dec): a test with ``result_release =
+hr_review`` is scored as usual but held (``result_held_at``) with
+``result_released_at`` empty until HR releases it from Results
+(``release_held``). Until then the employee sees "waiting for HR review", no
+level unlocks and no plan refresh happens. Candidates are never held (they
+never see a result anyway).
 """
 
 from datetime import datetime
@@ -29,12 +36,12 @@ from app.core.hci_private import seal, unseal
 from app.domain.assessments import levels
 from app.domain.hci.scoring import score_dimensions
 from app.models import Employee, Team, TeamMember
-from app.models.assessments import AssessmentDevPlan, AssessmentExamRequest, AssessmentTeamPaper
+from app.models.assessments import AssessmentDevPlan, AssessmentExamRequest
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import HumanMarks
 from app.services import assessment_exams as core
-from app.services import assessment_notifications, assessment_plans
+from app.services import assessment_delivery, assessment_notifications, assessment_plans
 from app.services.assessment_access import AssessmentAccess, withheld_instrument_ids
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, paged, revision_matches
@@ -188,12 +195,21 @@ def release(
     # must not change how an attempt already taken is judged.
     pass_mark = packet.get("pass_mark", instrument.pass_mark)
     attempt.passed = levels.is_pass(total, pass_mark) if total is not None else None
-    attempt.result_released_at = released_at
     attempt.revision += 1
     request.status, request.revision = "completed", request.revision + 1
     if core.is_candidate(db, attempt.company_id, attempt.employee_id):
         # Spec 014: a candidate never receives a result, a notice or a plan.
+        attempt.result_released_at = released_at
         return
+    if instrument.result_release == "hr_review":
+        # Scored, but the employee sees it only after HR releases it.
+        attempt.result_held_at = released_at
+        return
+    attempt.result_released_at = released_at
+    _result_ready(db, attempt, instrument)
+
+
+def _result_ready(db: Session, attempt: HciAssignment, instrument: HciInstrument) -> None:
     assessment_notifications.notify(
         db,
         company_id=attempt.company_id,
@@ -242,13 +258,24 @@ def _context(db: Session, company_id: UUID, rows: list[tuple]) -> tuple[dict, di
     return employees, instruments, subjects
 
 
-def attempt_results(db: Session, company_id: UUID, rows: list[tuple]) -> list[dict]:
+def _state(attempt: HciAssignment) -> str:
+    if attempt.result_released_at is not None:
+        return "released"
+    # hr_review: computed, waiting for HR ("Result waiting for HR review").
+    return "held_for_review" if attempt.result_held_at is not None else "awaiting_marking"
+
+
+def attempt_results(
+    db: Session, company_id: UUID, rows: list[tuple], *, show_held: bool = False
+) -> list[dict]:
+    """``show_held``: HR sees a held result's score and sections; nobody else does."""
     employees, instruments, subjects = _context(db, company_id, rows)
     output = []
     for attempt, request in rows:
         instrument = instruments[request.instrument_id]
         subject = subjects.get(instrument.subject_id)
-        released = attempt.result_released_at is not None
+        state = _state(attempt)
+        released = state == "released" or (show_held and state == "held_for_review")
         result = result_of(attempt) if released else {}
         output.append(
             {
@@ -275,8 +302,9 @@ def attempt_results(db: Session, company_id: UUID, rows: list[tuple]) -> list[di
                     for row in result.get("sections", [])
                 ],
                 "feedback": result.get("feedback", ""),
-                "state": "released" if released else "awaiting_marking",
+                "state": state,
                 "track": "exam",
+                "revision": attempt.revision,
             }
         )
     return output
@@ -483,7 +511,9 @@ def _hr_results(
     query = query.order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
     rows, meta = paged(db, query, page, page_size)
     exams = [(attempt, request) for attempt, request, _ in rows if request is not None]
-    exam_data = {row["attempt_id"]: row for row in attempt_results(db, company, exams)}
+    exam_data = {
+        row["attempt_id"]: row for row in attempt_results(db, company, exams, show_held=True)
+    }
     names = (
         dict(
             db.execute(
@@ -539,13 +569,14 @@ def results_grid(
     ).all()
     if len(members) > GRID_MEMBER_LIMIT:
         raise ApiError("ASSESSMENT_GRID_TOO_LARGE", "Choose one team to see its grid.", 422)
-    papers = select(AssessmentTeamPaper.instrument_id).where(
-        AssessmentTeamPaper.company_id == company, AssessmentTeamPaper.team_id.in_(team_ids)
+    # Columns: exams an assignment rule (not ended) gives or offers these members.
+    papers = assessment_delivery.instruments_reaching(
+        db, company, list(dict.fromkeys(row[0] for row in members)), "exam"
     )
     instruments_query = select(HciInstrument).where(
         HciInstrument.company_id == company,
         HciInstrument.track == "exam",
-        HciInstrument.id.in_(papers),
+        HciInstrument.id.in_(list(papers)),
     )
     if subject_id is not None:
         instruments_query = instruments_query.where(HciInstrument.subject_id == subject_id)
@@ -669,7 +700,7 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
     requests = list(
         db.scalars(request_query.order_by(AssessmentExamRequest.created_at.desc()).limit(20))
     )
-    results = attempt_results(db, company, [tuple(row) for row in rows])
+    results = attempt_results(db, company, [tuple(row) for row in rows], show_held=access.is_hr)
     progress = core.progress(db, employee)
     if not access.is_hr:
         # Passed levels only from results in his scope (the frozen request team).
@@ -783,6 +814,7 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
             HciAssignment.track == "exam",
             HciAssignment.status == "submitted",
             HciAssignment.result_released_at.is_(None),
+            HciAssignment.result_held_at.is_(None),
             HciAssignment.reset_at.is_(None),
         )
     )
@@ -868,6 +900,7 @@ def save_marks(
     if (
         attempt.status != "submitted"
         or attempt.result_released_at is not None
+        or attempt.result_held_at is not None
         or attempt.reset_at is not None
     ):
         raise ApiError("ASSESSMENT_NOT_AWAITING_MARKS", "This attempt is not awaiting marks.", 409)
@@ -919,7 +952,54 @@ def save_marks(
         details={"request_id": str(request.id)},
     )
     commit(db)
-    return attempt_results(db, company, [(attempt, request)])[0]
+    return attempt_results(db, company, [(attempt, request)], show_held=access.is_hr)[0]
+
+
+def release_held(
+    db: Session, access: AssessmentAccess, attempt_id: UUID, expected_revision: int
+) -> dict:
+    """HR releases a result held for review: the employee sees it, levels unlock."""
+    access.require_hr()
+    company = access.admin.company_id
+    found = db.execute(
+        select(HciAssignment, AssessmentExamRequest, HciInstrument)
+        .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .where(
+            HciAssignment.id == attempt_id,
+            HciAssignment.company_id == company,
+            AssessmentExamRequest.company_id == company,
+            HciInstrument.company_id == company,
+            HciAssignment.track == "exam",
+        )
+        .with_for_update(of=HciAssignment)
+    ).first()
+    if found is None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    attempt, request, instrument = found
+    revision_matches(attempt.revision, expected_revision)
+    if (
+        attempt.status != "submitted"
+        or attempt.result_held_at is None
+        or attempt.result_released_at is not None
+        or attempt.reset_at is not None
+    ):
+        raise ApiError(
+            "ASSESSMENT_RESULT_NOT_HELD", "This result is not waiting for HR review.", 409
+        )
+    attempt.result_released_at = core.now()
+    attempt.revision += 1
+    _result_ready(db, attempt, instrument)
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_result_released",
+        "hci_assignment",
+        entity_id=attempt.id,
+        details={"request_id": str(request.id)},
+    )
+    commit(db)
+    return attempt_results(db, company, [(attempt, request)], show_held=True)[0]
 
 
 # ---- answer sheet (HR, and the leader of the request's frozen team) -------------------
@@ -1050,7 +1130,9 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
     attempt, request, instrument, employee = found
     withheld = instrument.id in withheld_instrument_ids(db, access, [instrument])
     with_keys = access.is_hr
-    released = attempt.result_released_at is not None
+    state = _state(attempt)
+    # HR also reads a result held for review; a leader only once it is released.
+    released = state == "released" or (access.is_hr and state == "held_for_review")
     result = result_of(attempt) if released else {}
     candidate = core.is_candidate(db, company, employee.id)
     team = db.get(Team, request.team_id) if request.team_id else None
@@ -1078,7 +1160,7 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
         "attempt_number": attempt.attempt_number,
         "started_at": core.iso(attempt.started_at),
         "submitted_at": core.iso(attempt.submitted_at),
-        "state": "released" if released else "awaiting_marking",
+        "state": state,
         "score_total": core.score_number(attempt.score_total) if released else None,
         "passed": attempt.passed if released else None,
         "pass_mark": float(packet.get("pass_mark", instrument.pass_mark)),

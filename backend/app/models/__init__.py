@@ -157,5 +157,4 @@ from app.models.assessments import (  # noqa: E402
     AssessmentSurveyReading,
     AssessmentSurveyResponse,
     AssessmentSurveyWindow,
-    AssessmentTeamPaper,
 )
