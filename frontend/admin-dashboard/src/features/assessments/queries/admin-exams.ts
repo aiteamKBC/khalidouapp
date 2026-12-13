@@ -7,7 +7,7 @@ import type {
   PaperRole,
   RequestStage,
 } from "../model/admin-types";
-import { adminKey, newRequestKey } from "./admin-common";
+import { adminKey, errorStatus, newRequestKey } from "./admin-common";
 
 const keys = {
   requests: [...adminKey, "requests"] as const,
@@ -156,6 +156,22 @@ export function useResultsGrid(params: { team_id?: string; subject_id?: string }
     queryFn: ({ signal }) => api.getResultsGrid(params, signal),
     enabled,
     staleTime: 60_000,
+  });
+}
+
+/**
+ * The answer sheet can hold answer keys (HR), so it is never kept once the
+ * page closes and is not refetched in the background (each read is audited).
+ */
+export function useAnswerSheet(attemptId: string) {
+  return useQuery({
+    queryKey: [...keys.results, "answers", attemptId],
+    queryFn: ({ signal }) => api.getAnswerSheet(attemptId, signal),
+    gcTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: (count, error) => count < 2 && ![403, 404].includes(errorStatus(error) ?? 0),
   });
 }
 

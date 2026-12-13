@@ -79,6 +79,7 @@ import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspac
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
 import { Route as WorkspaceHciEmployeesIndexRouteImport } from './routes/_workspace.hci.employees.index'
 import { Route as WorkspaceHciEmployeesEmployeeIdRouteImport } from './routes/_workspace.hci.employees.$employeeId'
+import { Route as AppAssessmentsResultsAnswersAttemptIdRouteImport } from './routes/_app.assessments.results_.answers.$attemptId'
 import { Route as WorkspaceHciContentInstrumentsInstrumentIdRouteImport } from './routes/_workspace.hci.content.instruments.$instrumentId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -436,6 +437,12 @@ const WorkspaceHciEmployeesEmployeeIdRoute =
     path: '/$employeeId',
     getParentRoute: () => WorkspaceHciEmployeesRoute,
   } as any)
+const AppAssessmentsResultsAnswersAttemptIdRoute =
+  AppAssessmentsResultsAnswersAttemptIdRouteImport.update({
+    id: '/results_/answers/$attemptId',
+    path: '/results/answers/$attemptId',
+    getParentRoute: () => AppAssessmentsRoute,
+  } as any)
 const WorkspaceHciContentInstrumentsInstrumentIdRoute =
   WorkspaceHciContentInstrumentsInstrumentIdRouteImport.update({
     id: '/instruments/$instrumentId',
@@ -512,6 +519,7 @@ export interface FileRoutesByFullPath {
   '/assessments/candidates/': typeof AppAssessmentsCandidatesIndexRoute
   '/hci/content/': typeof WorkspaceHciContentIndexRoute
   '/hci/employees/': typeof WorkspaceHciEmployeesIndexRoute
+  '/assessments/results/answers/$attemptId': typeof AppAssessmentsResultsAnswersAttemptIdRoute
   '/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
 }
 export interface FileRoutesByTo {
@@ -579,6 +587,7 @@ export interface FileRoutesByTo {
   '/assessments/candidates': typeof AppAssessmentsCandidatesIndexRoute
   '/hci/content': typeof WorkspaceHciContentIndexRoute
   '/hci/employees': typeof WorkspaceHciEmployeesIndexRoute
+  '/assessments/results/answers/$attemptId': typeof AppAssessmentsResultsAnswersAttemptIdRoute
   '/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
 }
 export interface FileRoutesById {
@@ -653,6 +662,7 @@ export interface FileRoutesById {
   '/_app/assessments/candidates/': typeof AppAssessmentsCandidatesIndexRoute
   '/_workspace/hci/content/': typeof WorkspaceHciContentIndexRoute
   '/_workspace/hci/employees/': typeof WorkspaceHciEmployeesIndexRoute
+  '/_app/assessments/results_/answers/$attemptId': typeof AppAssessmentsResultsAnswersAttemptIdRoute
   '/_workspace/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
 }
 export interface FileRouteTypes {
@@ -726,6 +736,7 @@ export interface FileRouteTypes {
     | '/assessments/candidates/'
     | '/hci/content/'
     | '/hci/employees/'
+    | '/assessments/results/answers/$attemptId'
     | '/hci/content/instruments/$instrumentId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -793,6 +804,7 @@ export interface FileRouteTypes {
     | '/assessments/candidates'
     | '/hci/content'
     | '/hci/employees'
+    | '/assessments/results/answers/$attemptId'
     | '/hci/content/instruments/$instrumentId'
   id:
     | '__root__'
@@ -866,6 +878,7 @@ export interface FileRouteTypes {
     | '/_app/assessments/candidates/'
     | '/_workspace/hci/content/'
     | '/_workspace/hci/employees/'
+    | '/_app/assessments/results_/answers/$attemptId'
     | '/_workspace/hci/content/instruments/$instrumentId'
   fileRoutesById: FileRoutesById
 }
@@ -1373,6 +1386,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceHciEmployeesEmployeeIdRouteImport
       parentRoute: typeof WorkspaceHciEmployeesRoute
     }
+    '/_app/assessments/results_/answers/$attemptId': {
+      id: '/_app/assessments/results_/answers/$attemptId'
+      path: '/results/answers/$attemptId'
+      fullPath: '/assessments/results/answers/$attemptId'
+      preLoaderRoute: typeof AppAssessmentsResultsAnswersAttemptIdRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_workspace/hci/content/instruments/$instrumentId': {
       id: '/_workspace/hci/content/instruments/$instrumentId'
       path: '/instruments/$instrumentId'
@@ -1399,6 +1419,7 @@ interface AppAssessmentsRouteChildren {
   AppAssessmentsCandidatesCandidateIdRoute: typeof AppAssessmentsCandidatesCandidateIdRoute
   AppAssessmentsBankIndexRoute: typeof AppAssessmentsBankIndexRoute
   AppAssessmentsCandidatesIndexRoute: typeof AppAssessmentsCandidatesIndexRoute
+  AppAssessmentsResultsAnswersAttemptIdRoute: typeof AppAssessmentsResultsAnswersAttemptIdRoute
 }
 
 const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
@@ -1418,6 +1439,8 @@ const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
     AppAssessmentsCandidatesCandidateIdRoute,
   AppAssessmentsBankIndexRoute: AppAssessmentsBankIndexRoute,
   AppAssessmentsCandidatesIndexRoute: AppAssessmentsCandidatesIndexRoute,
+  AppAssessmentsResultsAnswersAttemptIdRoute:
+    AppAssessmentsResultsAnswersAttemptIdRoute,
 }
 
 const AppAssessmentsRouteWithChildren = AppAssessmentsRoute._addFileChildren(
@@ -1621,3 +1644,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

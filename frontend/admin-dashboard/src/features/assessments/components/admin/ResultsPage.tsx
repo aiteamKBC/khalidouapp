@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
+import { FileText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
@@ -485,6 +485,16 @@ function ResultRow({
               >
                 {open ? "Hide sections" : "Sections"}
               </button>
+            ) : null}
+            {row.track === "exam" ? (
+              <Link
+                to="/assessments/results/answers/$attemptId"
+                params={{ attemptId: row.attempt_id }}
+                className="inline-flex items-center gap-1 text-xs font-medium underline"
+                aria-label={`Answers of ${row.employee.name} for ${row.exam.code}`}
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" /> Answers
+              </Link>
             ) : null}
             {onDelete ? (
               <Button

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   CalendarPlus,
+  FileText,
   KeyRound,
   Pencil,
   Plus,
@@ -214,7 +215,10 @@ function CandidateView({
             <div>
               <h2>Exams and results</h2>
               <p className="text-xs text-muted-foreground">
-                Scores are out of 10. {hr ? "Correct answers stay in Results and the bank." : ""}
+                Scores are out of 10.{" "}
+                {hr
+                  ? "Open an exam\u2019s answers to see each question, the answer given and the correct answer."
+                  : "Open an exam\u2019s answers to see each question and the answer given."}
               </p>
             </div>
             {hr && decidedOpen ? (
@@ -526,6 +530,18 @@ function ExamResult({
             </li>
           ))}
         </ul>
+      ) : null}
+      {exam.attempt_id && (exam.state === "released" || exam.state === "awaiting_marking") ? (
+        <div className="cand-exam-actions">
+          <Button asChild size="sm" variant="outline">
+            <Link
+              to="/assessments/results/answers/$attemptId"
+              params={{ attemptId: exam.attempt_id }}
+            >
+              <FileText className="h-4 w-4" /> View answers
+            </Link>
+          </Button>
+        </div>
       ) : null}
       {canRemove ? (
         <div className="cand-exam-actions">

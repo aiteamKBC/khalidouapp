@@ -15,6 +15,7 @@ import type {
   TeamPaper,
 } from "../model/contracts";
 import type {
+  AnswerSheet,
   DeletedAttempt,
   EmployeeAssessments,
   ExamDecisionInput,
@@ -117,6 +118,10 @@ export const listResults = (
 /** HR only: erases one attempt's answers and result (cannot be undone). */
 export const deleteAttempt = (attemptId: string) =>
   apiFetch<DeletedAttempt>(`${base}/attempts/${attemptId}`, { method: "DELETE" });
+
+/** One attempt question by question. Every read is audit-logged on the server. */
+export const getAnswerSheet = (attemptId: string, signal?: AbortSignal) =>
+  apiFetch<AnswerSheet>(`${base}/attempts/${attemptId}/answers`, { signal });
 
 export const getEmployeeAssessments = (employeeId: string, signal?: AbortSignal) =>
   apiFetch<EmployeeAssessments>(`${base}/employees/${employeeId}/assessments`, { signal });

@@ -449,3 +449,64 @@ export type PlanListParams = {
 
 export type TeamOption = { id: Uuid; name: string; owners: { id: Uuid; name: string }[] };
 export type EmployeeOption = { id: Uuid; name: string; teamIds: Uuid[] };
+
+// ---- answer sheet (GET /assessments/attempts/{id}/answers) ------------------------
+// HR: questions, answers, right / wrong and correct answers. A leader: the same
+// without correct answers, and nothing but scores for a test he can be given.
+
+export type AnswerOutcome =
+  "correct" | "wrong" | "blank" | "marked" | "awaiting_marking" | "unscored";
+
+export type AnswerSheetItem = {
+  number: number;
+  item_id: string;
+  kind: "single_choice" | "numeric_entry" | "free_text" | "scale";
+  section: string;
+  prompt: string;
+  stimulus_text: string;
+  stimulus_asset_id: string | null;
+  passage_id: string | null;
+  table: { headers: string[]; rows: string[][] } | null;
+  choices: { id: string; text: string; stimulus_asset_id: string | null }[];
+  scale_min: number | null;
+  scale_max: number | null;
+  answer: string | number | null;
+  answer_text: string;
+  outcome: AnswerOutcome;
+  flagged: boolean;
+  feedback: string;
+  mark?: number | null;
+  mark_min?: number;
+  mark_max?: number;
+  /** HR only. */
+  correct_answer?: string | null;
+  correct_answer_text?: string;
+};
+
+export type AnswerSheet = {
+  attempt_id: string;
+  person: { id: string; name: string; code: string; kind: "employee" | "candidate" };
+  team: string | null;
+  exam: {
+    instrument_id: string;
+    code: string;
+    title: string;
+    subject: string | null;
+    level: number | null;
+    time_limit_minutes: number | null;
+  };
+  language: "en" | "ar";
+  attempt_number: number;
+  started_at: Iso | null;
+  submitted_at: Iso | null;
+  state: "released" | "awaiting_marking";
+  score_total: number | null;
+  passed: boolean | null;
+  pass_mark: number;
+  sections: { name: string; score: number | null }[];
+  feedback: string;
+  content_withheld: boolean;
+  keys_included: boolean;
+  passages: { id: string; text: string }[];
+  items: AnswerSheetItem[];
+};

@@ -35,7 +35,7 @@ from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import HumanMarks
 from app.services import assessment_exams as core
 from app.services import assessment_notifications, assessment_plans
-from app.services.assessment_access import AssessmentAccess
+from app.services.assessment_access import AssessmentAccess, withheld_instrument_ids
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, paged, revision_matches
 
@@ -906,3 +906,212 @@ def save_marks(
     )
     commit(db)
     return attempt_results(db, company, [(attempt, request)])[0]
+
+
+# ---- answer sheet (HR, and the leader of the request's frozen team) -------------------
+
+
+def _text(entry: dict, field: str, arabic: bool) -> str:
+    return (entry.get(f"{field}_ar") if arabic else None) or entry.get(field, "") or ""
+
+
+def _choice_text(item: dict, choice_id, arabic: bool) -> str:
+    for choice in item.get("choices", []):
+        if choice["id"] == choice_id:
+            return _text(choice, "text", arabic)
+    return ""
+
+
+def _sheet_item(
+    item: dict,
+    number: int,
+    answer,
+    *,
+    arabic: bool,
+    keys: dict,
+    human: dict,
+    marks: dict,
+    item_feedback: dict,
+    flagged: bool,
+    with_keys: bool,
+) -> dict:
+    key_id = item["original_id"]
+    kind = item["kind"]
+    blank = answer is None or answer == ""
+    if key_id in human:
+        low, high = human[key_id]
+        mark = marks.get(key_id)
+        outcome, extra = (
+            ("marked" if mark is not None else "awaiting_marking"),
+            {
+                "mark": float(mark) if mark is not None else None,
+                "mark_min": low,
+                "mark_max": high,
+            },
+        )
+    elif kind in AUTO_KINDS:
+        correct = levels.is_objective_correct(item, answer, keys.get(key_id))
+        outcome, extra = ("blank" if blank else "correct" if correct else "wrong"), {}
+    else:
+        outcome, extra = ("blank" if blank else "unscored"), {}
+    row = {
+        "number": number,
+        "item_id": key_id,
+        "kind": kind,
+        "section": item.get("section") or item.get("dimension") or "",
+        "prompt": _text(item, "prompt", arabic),
+        "stimulus_text": item.get("stimulus_text", ""),
+        "stimulus_asset_id": item.get("stimulus_asset_id"),
+        "passage_id": item.get("passage_id"),
+        "table": (item.get("table_ar") if arabic else None) or item.get("table"),
+        "choices": [
+            {
+                "id": choice["id"],
+                "text": _text(choice, "text", arabic),
+                "stimulus_asset_id": choice.get("stimulus_asset_id"),
+            }
+            for choice in item.get("choices", [])
+        ],
+        "scale_min": item.get("scale_min"),
+        "scale_max": item.get("scale_max"),
+        "answer": None if blank else answer,
+        "answer_text": ""
+        if blank
+        else (_choice_text(item, answer, arabic) if kind == "single_choice" else str(answer)),
+        "outcome": outcome,
+        "flagged": flagged,
+        "feedback": item_feedback.get(key_id, ""),
+        **extra,
+    }
+    if with_keys and kind in AUTO_KINDS and key_id not in human:
+        key = keys.get(key_id)
+        row["correct_answer"] = key
+        row["correct_answer_text"] = (
+            _choice_text(item, key, arabic) if kind == "single_choice" else (key or "")
+        )
+    return row
+
+
+def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dict:
+    """One submitted exam attempt, question by question, for HR and leaders.
+
+    Rules (spec 013 section on keys, spec 014, owner decision 2026-12-13):
+    - HR sees every question, the answer given, right / wrong, human marks and
+      the correct answer.
+    - A leader sees attempts of requests whose FROZEN team he leads (the same
+      rule as the results list), employees and candidates alike. He never
+      receives correct answers. For a test he can be given himself
+      (``withheld_instrument_ids``) he gets scores and sections only, no
+      questions and no answers.
+    - Employees and candidates have no route to this: it is admin-only.
+    Every view is audit-logged.
+    """
+    access.require_leader_or_hr()
+    company = access.admin.company_id
+    query = (
+        select(HciAssignment, AssessmentExamRequest, HciInstrument, Employee)
+        .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .join(Employee, Employee.id == HciAssignment.employee_id)
+        .options(
+            undefer(HciAssignment.encrypted_form),
+            undefer(HciAssignment.encrypted_answers),
+            undefer(HciAssignment.encrypted_result),
+        )
+        .where(
+            HciAssignment.id == attempt_id,
+            HciAssignment.company_id == company,
+            AssessmentExamRequest.company_id == company,
+            HciInstrument.company_id == company,
+            Employee.company_id == company,
+            HciAssignment.track == "exam",
+            HciAssignment.status == "submitted",
+        )
+    )
+    if not access.is_hr:
+        query = query.where(leader_request_scope(access))
+    found = db.execute(query).first()
+    if found is None:
+        raise ApiError("ASSESSMENT_ATTEMPT_NOT_FOUND", "This attempt was not found.", 404)
+    attempt, request, instrument, employee = found
+    withheld = instrument.id in withheld_instrument_ids(db, access, [instrument])
+    with_keys = access.is_hr
+    released = attempt.result_released_at is not None
+    result = result_of(attempt) if released else {}
+    candidate = core.is_candidate(db, company, employee.id)
+    team = db.get(Team, request.team_id) if request.team_id else None
+    subject = core.subject_names(db, company, [instrument.subject_id]).get(instrument.subject_id)
+    packet = packet_of(attempt)
+    arabic = attempt.language == "ar"
+    sheet = {
+        "attempt_id": str(attempt.id),
+        "person": {
+            "id": str(employee.id),
+            "name": employee.name,
+            "code": employee.employee_code,
+            "kind": "candidate" if candidate else "employee",
+        },
+        "team": team.name if team is not None and team.company_id == company else None,
+        "exam": {
+            "instrument_id": str(instrument.id),
+            "code": instrument.code,
+            "title": packet.get("title") or instrument.title,
+            "subject": subject.name if subject else None,
+            "level": packet.get("level", instrument.level),
+            "time_limit_minutes": attempt.duration_minutes,
+        },
+        "language": attempt.language or "en",
+        "attempt_number": attempt.attempt_number,
+        "started_at": core.iso(attempt.started_at),
+        "submitted_at": core.iso(attempt.submitted_at),
+        "state": "released" if released else "awaiting_marking",
+        "score_total": core.score_number(attempt.score_total) if released else None,
+        "passed": attempt.passed if released else None,
+        "pass_mark": float(packet.get("pass_mark", instrument.pass_mark)),
+        "sections": [
+            {"name": row["name"], "score": row["score"]} for row in result.get("sections", [])
+        ],
+        "feedback": result.get("feedback", ""),
+        "content_withheld": withheld,
+        "keys_included": with_keys and not withheld,
+        "passages": [],
+        "items": [],
+    }
+    if not withheld:
+        answers, flags = answers_of(attempt)
+        keys = packet["rules"].get("keys", {})
+        human = {
+            entry["original_id"]: (low, high)
+            for entry, low, high in human_items(packet, instrument.marker_mode)
+        }
+        marks = result.get("marks", {})
+        item_feedback = result.get("item_feedback", {})
+        sheet["passages"] = [
+            {"id": passage["id"], "text": _text(passage, "text", arabic)}
+            for passage in packet.get("passages", [])
+        ]
+        sheet["items"] = [
+            _sheet_item(
+                item,
+                number,
+                answers.get(item["original_id"]),
+                arabic=arabic,
+                keys=keys,
+                human=human,
+                marks=marks,
+                item_feedback=item_feedback,
+                flagged=item["original_id"] in flags,
+                with_keys=with_keys,
+            )
+            for number, item in enumerate(packet["items"], start=1)
+        ]
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_answer_sheet_viewed",
+        "hci_assignment",
+        entity_id=attempt.id,
+        details={"keys_included": sheet["keys_included"], "content_withheld": withheld},
+    )
+    commit(db)
+    return sheet

@@ -183,6 +183,11 @@ def employee_assessments(employee_id: UUID, db: Database, access: Access):
     return success_response(assessment_results.employee_assessments(db, access, employee_id))
 
 
+@router.get(f"{ADMIN}/attempts/{{attempt_id}}/answers")
+def answer_sheet(attempt_id: UUID, db: Database, access: Access):
+    return success_response(assessment_results.answer_sheet(db, access, attempt_id))
+
+
 @router.get(f"{ADMIN}/marking")
 def marking_queue(db: Database, access: Access, page: int = Page, page_size: int = PageSize):
     rows, meta = assessment_results.marking_queue(db, access, page, page_size)
