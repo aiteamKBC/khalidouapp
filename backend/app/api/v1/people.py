@@ -82,11 +82,25 @@ def invite_person(
 ):
     require_capability(current_admin, "people.manage")
     email = payload.email.lower()
-    if payload.kind in {"employee", "team_manager"} and not payload.team_ids:
-        raise ApiError("TEAM_REQUIRED", "Employees and team managers need at least one team.", 400)
     if payload.kind in {"team_manager", "general_admin", "hr"}:
         role_to_assign = "team_owner" if payload.kind == "team_manager" else payload.kind
         require_can_assign_role(current_admin, role_to_assign)
+    employee = db.scalar(
+        select(Employee).where(
+            Employee.company_id == current_admin.company_id,
+            Employee.email == email,
+        )
+    )
+    if employee is not None and employee.status in STAFF_EXCLUDED_STATUSES:
+        # Spec 014: a candidate becomes staff only through "Mark hired". Checked
+        # before the form's own requirements so HR sees the real reason.
+        raise ApiError(
+            "CANDIDATE_EMAIL_EXISTS",
+            "This email belongs to a candidate. Use Mark hired on the candidate instead.",
+            409,
+        )
+    if payload.kind in {"employee", "team_manager"} and not payload.team_ids:
+        raise ApiError("TEAM_REQUIRED", "Employees and team managers need at least one team.", 400)
 
     teams = list(
         db.scalars(
@@ -100,25 +114,12 @@ def invite_person(
     if len(teams) != len(set(payload.team_ids)):
         raise ApiError("INVALID_TEAM", "One or more selected teams are not available.", 400)
 
-    employee = db.scalar(
-        select(Employee).where(
-            Employee.company_id == current_admin.company_id,
-            Employee.email == email,
-        )
-    )
     admin = db.scalar(
         select(AdminUser).where(
             AdminUser.company_id == current_admin.company_id,
             AdminUser.email == email,
         )
     )
-    if employee is not None and employee.status in STAFF_EXCLUDED_STATUSES:
-        # Spec 014: a candidate becomes staff only through "Mark hired".
-        raise ApiError(
-            "CANDIDATE_EMAIL_EXISTS",
-            "This email belongs to a candidate. Use Mark hired on the candidate instead.",
-            409,
-        )
     if payload.kind == "employee" and employee is not None:
         raise ApiError("EMPLOYEE_EMAIL_EXISTS", "An employee with this email already exists.", 409)
     if payload.kind in {"team_manager", "general_admin", "hr"} and admin is not None:

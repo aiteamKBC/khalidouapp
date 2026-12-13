@@ -158,11 +158,12 @@ def test_leader_creates_as_author_and_edits_only_his_tests(bank_api):
         "lead2",
         json={"expected_revision": 1, "title": "Taken over"},
     )
-    assert other.status_code == 403
-    assert other.json()["error"]["code"] == "ASSESSMENT_EDIT_FORBIDDEN"
-    assert save_draft(b, test, "lead2", [choice_item("Q1")]).status_code == 403
-    seen_by_lead2 = data(b.call("GET", f"/bank/{test['instrument_id']}", "lead2"))
-    assert seen_by_lead2["can_edit"] is False
+    # Owner decision 13 Dec: another leader's test is "not found" for a leader
+    # (was 403 with the test still readable); he can neither read nor edit it.
+    assert other.status_code == 404
+    assert other.json()["error"]["code"] == "ASSESSMENT_TEST_NOT_FOUND"
+    assert save_draft(b, test, "lead2", [choice_item("Q1")]).status_code == 404
+    assert b.call("GET", f"/bank/{test['instrument_id']}", "lead2").status_code == 404
     hr = data(
         b.call(
             "PATCH",
@@ -209,9 +210,12 @@ def test_leader_sees_keys_only_on_his_own_draft_and_hr_sees_all(bank_api):
     keys_path = f"/bank/{test['instrument_id']}/versions/{version['id']}/keys"
     own = data(b.call("GET", keys_path, "lead"))
     assert {k["item_id"]: k["answer"] for k in own["answer_keys"]} == {"Q1": "B", "Q2": "D"}
+    # Another leader never receives the keys; since 13 Dec the test itself is
+    # "not found" for him, so the keys route refuses before any key is read.
     refused = b.call("GET", keys_path, "lead2")
-    assert refused.status_code == 403
-    assert refused.json()["error"]["code"] == "ASSESSMENT_KEYS_FORBIDDEN"
+    assert refused.status_code == 404
+    assert refused.json()["error"]["code"] == "ASSESSMENT_TEST_NOT_FOUND"
+    assert "answer_keys" not in refused.text
     published = data(publish(b, test, "lead"))
     assert published["state"] == "published"
     after = b.call("GET", keys_path, "lead")
@@ -273,7 +277,11 @@ def test_editing_published_creates_new_draft_version_and_keeps_the_published_one
 def test_preview_is_the_employee_view_without_keys(bank_api):
     b = bank_api
     test = ready_test(b, "lead")
-    preview = b.call("GET", f"/bank/{test['instrument_id']}/preview?language=ar", "lead2")
+    # Since 13 Dec another leader cannot preview it at all; HR's preview is
+    # still the employee view, with no key or rationale.
+    hidden = b.call("GET", f"/bank/{test['instrument_id']}/preview?language=ar", "lead2")
+    assert hidden.status_code == 404 and SECRET_RATIONALE not in hidden.text
+    preview = b.call("GET", f"/bank/{test['instrument_id']}/preview?language=ar", "hr")
     body = data(preview)
     assert SECRET_RATIONALE not in preview.text
     assert body["language"] == "en"  # test languages are ["en"] until Arabic is enabled
@@ -539,11 +547,13 @@ def test_retire_and_subjects(bank_api):
     assert [r["code"] for r in data(b.call("GET", "/bank?level=1", "hr"))] == ["PYS-01"]
     assert data(b.call("GET", "/bank?level=2", "hr")) == []
     assert b.call("GET", "/bank?level=0", "hr").status_code == 422
+    # Owner decision 13 Dec: another leader's test is "not found" for a leader,
+    # so a second leader cannot even learn that it exists (was 403 before).
     assert (
         b.call(
             "POST", f"/bank/{test['instrument_id']}/retire", "lead2", json={"expected_revision": 1}
         ).status_code
-        == 403
+        == 404
     )
     retired = data(
         b.call(

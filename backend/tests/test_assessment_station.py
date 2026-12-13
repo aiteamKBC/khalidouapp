@@ -11,8 +11,10 @@ import json
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.orm import undefer
 
 from app.models.assessments import AssessmentAttemptReset
+from app.core.hci_private import unseal
 from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams
 from test_assessment_exam import (  # noqa: F401
@@ -299,7 +301,14 @@ def test_code_is_bound_single_use_expiring_revocable_and_locks_out(exam, monkeyp
     intro = data(
         station(h, credential, "POST", "/redeem", token, json={"code": third_code.lower()})
     )
-    assert intro["exam"] == {"title": "Exam PY-1", "code": "PY-1", "subject": "Python", "level": 1}
+    # title_ar: the Arabic title for the device's Arabic mode (empty when the paper has none).
+    assert intro["exam"] == {
+        "title": "Exam PY-1",
+        "title_ar": "",
+        "code": "PY-1",
+        "subject": "Python",
+        "level": 1,
+    }
     assert intro["employee_name"] == "Fixture visible"
     assert intro["time_limit_minutes"] == 30 and intro["item_count"] == 5
     assert intro["languages"] == ["en"]
@@ -788,3 +797,25 @@ def test_human_part_waits_for_marker_then_releases(exam):
         "Writing": 7.5,
     }
     assert data(h.api("GET", "/assessments/marking")) == []
+
+
+def test_exam_device_form_fingerprint_contains_only_participant_material(exam):
+    """Same rule as the open track (hci_delivery): the exam device's packet is
+    fingerprinted without its sealed "rules", and no item carries a key."""
+    from test_hci_delivery import assert_public_part_has_no_scoring_material
+
+    h = exam
+    test = paper(h, "FP-1", level=1)
+    request, code = approved_code(h, "visible", test)
+    _, credential = paired_device(h)
+    token = sign_in(h, credential, "visible")
+    data(station(h, credential, "POST", "/redeem", token, json={"code": code}))
+    with h.factory() as db:
+        row = db.scalar(
+            select(HciAssignment)
+            .options(undefer(HciAssignment.encrypted_form))
+            .where(HciAssignment.exam_request_id == UUID(request["id"]))
+        )
+        packet = unseal(row.encrypted_form, row.company_id, row.id, "form")
+    assert packet["rules"]["keys"], "an exam's keys are sealed in the rules"
+    assert_public_part_has_no_scoring_material(packet, row.form_sha256)

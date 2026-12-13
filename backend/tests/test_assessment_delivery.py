@@ -313,6 +313,77 @@ def test_hr_review_holds_the_result_until_hr_releases_it(exam):
     )
 
 
+def _held_attempt(h, test, key, credential):
+    request = data(
+        h.api(
+            "POST",
+            "/assessments/exam-assignments",
+            json={
+                "instrument_id": test,
+                "employee_ids": [str(h.employees["visible"].id)],
+                "request_key": key,
+            },
+        ),
+        201,
+    )[0]
+    code = data(
+        h.api(
+            "POST",
+            f"/assessments/exam-requests/{request['id']}/code",
+            json={"expected_revision": request["revision"]},
+        )
+    )["code"]
+    attempt_id, _ = take(h, credential, "visible", code, GOOD)
+    row = next(
+        row for row in data(h.api("GET", "/assessments/results")) if row["attempt_id"] == attempt_id
+    )
+    return attempt_id, row
+
+
+def test_release_result_route_checks_revision_state_and_audits(exam):
+    """POST /assessments/attempts/{id}/release on its own (lead integration)."""
+    from app.models import AuditLog
+
+    h = exam
+    held_test = paper(h, "PY-HOLD", level=1)
+    set_test(h, held_test, result_release="hr_review")
+    _, credential = paired_device(h)
+    attempt_id, row = _held_attempt(h, held_test, "release-route-1", credential)
+    url = f"/assessments/attempts/{attempt_id}/release"
+
+    # An unknown attempt, and a stale revision, change nothing.
+    unknown = h.api(
+        "POST", f"/assessments/attempts/{uuid4()}/release", json={"expected_revision": 1}
+    )
+    assert unknown.status_code == 404
+    stale = h.api("POST", url, json={"expected_revision": row["revision"] + 5})
+    assert (stale.status_code, stale.json()["error"]["code"]) == (409, "HCI_REVISION_CONFLICT")
+    assert my_results(h)["results"][0]["state"] == "held_for_review"
+
+    released = data(h.api("POST", url, json={"expected_revision": row["revision"]}))
+    assert released["state"] == "released" and released["score_total"] == 8.0
+    assert released["revision"] == row["revision"] + 1
+    with h.factory() as db:
+        logged = db.scalars(
+            select(AuditLog).where(AuditLog.action == "assessment_result_released")
+        ).all()
+        assert [entry.entity_id for entry in logged] == [UUID(attempt_id)]
+
+    # A result released straight away was never held: nothing to release.
+    auto_test = paper(h, "PY-AUTO", level=1)
+    auto_id, auto_row = _held_attempt(h, auto_test, "release-route-2", credential)
+    assert auto_row["state"] == "released"
+    refused = h.api(
+        "POST",
+        f"/assessments/attempts/{auto_id}/release",
+        json={"expected_revision": auto_row["revision"]},
+    )
+    assert (refused.status_code, refused.json()["error"]["code"]) == (
+        409,
+        "ASSESSMENT_RESULT_NOT_HELD",
+    )
+
+
 # ---- old endpoints are thin wrappers ---------------------------------------------------------
 
 

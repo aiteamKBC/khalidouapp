@@ -963,6 +963,8 @@ def release_held(
     company = access.admin.company_id
     found = db.execute(
         select(HciAssignment, AssessmentExamRequest, HciInstrument)
+        # The reply shows the released score and sections, sealed in this column.
+        .options(undefer(HciAssignment.encrypted_result))
         .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
         .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
         .where(

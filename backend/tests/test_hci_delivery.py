@@ -572,21 +572,57 @@ def test_development_actions_are_scoped_revision_checked_and_do_not_change_hr(hc
     )
 
 
+# Where scoring material lives: answer keys and their rationale are stored apart
+# from the items (answer_keys: item_id, answer, rationale) and travel only in the
+# sealed packet's "rules" ({"keys": {item_id: answer}, "dimensions": [{name,
+# item_ids, reverse_ids, method}]}). None of these names may sit on an item or
+# a choice in the public part of a form.
+SCORING_FIELDS = frozenset(
+    {
+        "answer",
+        "answer_key",
+        "answer_keys",
+        "key",
+        "keys",
+        "correct",
+        "is_correct",
+        "correct_answer",
+        "correct_choice",
+        "rationale",
+        "reverse_ids",
+        "reverse_scored",
+        "weight",
+        "weights",
+        "score",
+        "points",
+        "method",
+        "dimensions",
+        "rules",
+    }
+)
+
+
+def assert_public_part_has_no_scoring_material(packet: dict, form_sha256: str) -> None:
+    """The fingerprint covers every packet key except "rules", and nothing else."""
+    public = {key: value for key, value in packet.items() if key != "rules"}
+    expected = sha256(json.dumps(public, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    assert form_sha256 == expected
+    assert "rules" in packet and "rules" not in public
+    assert packet["rules"].get("dimensions"), "the sealed rules hold the scoring"
+    assert public["items"], "a form always has items"
+    for item in public["items"]:
+        assert not SCORING_FIELDS & set(item), (item["original_id"], SCORING_FIELDS & set(item))
+        for choice in item.get("choices", []):
+            assert not SCORING_FIELDS & set(choice), (item["original_id"], choice)
+
+
 def test_public_form_fingerprint_contains_only_participant_material(hci_api):
     h = hci_api
     c, a, me = assigned(h)
     with h.factory() as db:
         row = db.scalar(select(HciAssignment).options(undefer(HciAssignment.encrypted_form)))
         packet = unseal(row.encrypted_form, row.company_id, row.id, "form")
-        public = {
-            key: packet[key]
-            for key in ("items", "title", "code", "instructions", "version_id", "source_sha256")
-        }
-        expected = sha256(
-            json.dumps(public, sort_keys=True, ensure_ascii=False).encode()
-        ).hexdigest()
-        assert row.form_sha256 == expected
-        assert "rules" in packet and "rules" not in public
+    assert_public_part_has_no_scoring_material(packet, row.form_sha256)
 
 
 def test_collection_pause_stops_start_and_saving_but_preserves_withdrawal(hci_api, monkeypatch):

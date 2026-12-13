@@ -67,7 +67,7 @@ def code_row(h, request_id):
     with h.factory() as db:
         return db.scalar(
             select(AssessmentExamCode)
-            .where(AssessmentExamCode.request_id == request_id)
+            .where(AssessmentExamCode.request_id == UUID(str(request_id)))
             .order_by(AssessmentExamCode.revealed_at.desc())
             .limit(1)
         )
@@ -204,9 +204,7 @@ def move(h, who, from_team, to_team):
                 TeamMember.employee_id == employee_id, TeamMember.team_id == from_team
             )
         )
-        db.add(
-            TeamMember(team_id=to_team, employee_id=employee_id, status="active", role="member")
-        )
+        db.add(TeamMember(team_id=to_team, employee_id=employee_id, status="active", role="member"))
         db.commit()
 
 

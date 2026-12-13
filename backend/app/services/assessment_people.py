@@ -379,7 +379,7 @@ def _build(
 
 def _order(row: dict):
     """Most recent activity first, then name: stable across pages."""
-    moment: datetime = row["_sort"] or row["_created"]
+    moment: datetime = core.utc(row["_sort"] or row["_created"])
     return (-moment.timestamp(), row["person"]["name"].lower(), row["key"])
 
 
@@ -511,7 +511,9 @@ def people_rows_for_test(
         for row in _build(db, access, exam_rows, open_rows)
         if (status is None or row["status"] == status)
         and rules.in_range(
-            row["_live"].submitted_at if row["_live"] else None, taken_from, taken_to
+            core.utc(row["_live"].submitted_at) if row["_live"] else None,
+            core.utc(taken_from),
+            core.utc(taken_to),
         )
     ]
     return instrument, rows, truncated

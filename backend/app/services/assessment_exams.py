@@ -598,6 +598,11 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
     teams, instruments, states, _, rules, passed_instruments = _catalogue_state(db, employee)
     instrument = next((row for row in instruments if row.id == payload.instrument_id), None)
     if instrument is None:
+        # Rule audiences leave the author out, so his own test is missing from his
+        # catalogue; tell him the real reason (only he can learn that it exists).
+        own = exam_instrument(db, company, payload.instrument_id)
+        if own is not None:
+            require_not_author(db, own, employee.id)
         raise ApiError("ASSESSMENT_NOT_ELIGIBLE", "This exam is not available to your team.", 403)
     require_not_author(db, instrument, employee.id)
     state, _ = states[instrument.id]

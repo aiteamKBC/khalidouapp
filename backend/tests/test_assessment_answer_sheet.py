@@ -28,8 +28,9 @@ def sheet(h, attempt_id, actor="hr", status=200):
     return response.json()["data"] if status == 200 else response.json()
 
 
-def taken(h, who="visible", answers=WEAK):
-    instrument = paper(h, f"AS-{uuid4().hex[:4].upper()}", level=1)
+def taken(h, who="visible", answers=WEAK, team="team"):
+    # The paper reaches only its team's members (assignment rules, 13 Dec).
+    instrument = paper(h, f"AS-{uuid4().hex[:4].upper()}", level=1, team=team)
     _, code = approved_code(h, who, instrument)
     _, credential = paired_device(h, name=f"Device {uuid4().hex[:4]}")
     attempt_id, _ = take(h, credential, who, code, answers)
@@ -87,7 +88,7 @@ def test_leader_gets_no_correct_answers_and_nothing_for_a_test_he_can_be_given(e
 
 def test_leader_outside_the_frozen_team_and_employees_are_refused(exam):
     h = exam
-    attempt_id = taken(h, who="hidden")
+    attempt_id = taken(h, who="hidden", team="other")
     unlink_leader_employee(h)
     # "hidden" is in the other team: the leader does not lead the frozen team.
     assert sheet(h, attempt_id, actor="lead", status=404)
