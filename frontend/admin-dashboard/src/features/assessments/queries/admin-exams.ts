@@ -4,7 +4,6 @@ import type {
   ExamDecisionInput,
   ExamDeviceUpdateInput,
   HumanMarksInput,
-  PaperRole,
   RequestStage,
 } from "../model/admin-types";
 import { adminKey, errorStatus, newRequestKey } from "./admin-common";
@@ -15,7 +14,6 @@ const keys = {
   devices: [...adminKey, "devices"] as const,
   results: [...adminKey, "results"] as const,
   marking: [...adminKey, "marking"] as const,
-  papers: [...adminKey, "team-papers"] as const,
   employee: [...adminKey, "employee"] as const,
 };
 
@@ -241,25 +239,5 @@ export function useSubmitMarks() {
     mutationFn: (input: { attemptId: string; body: HumanMarksInput }) =>
       api.submitMarks(input.attemptId, input.body),
     onSuccess: () => invalidate(keys.marking, keys.results, keys.sessions, keys.requests),
-  });
-}
-
-// ---- mapping ------------------------------------------------------------------
-
-export function useTeamPapers(teamId: string, enabled = true) {
-  return useQuery({
-    queryKey: [...keys.papers, teamId],
-    queryFn: ({ signal }) => api.listTeamPapers(teamId, signal),
-    enabled: enabled && Boolean(teamId),
-    staleTime: 60_000,
-  });
-}
-
-export function useReplaceTeamPapers() {
-  const invalidate = useInvalidate();
-  return useMutation({
-    mutationFn: (input: { teamId: string; papers: { instrument_id: string; role: PaperRole }[] }) =>
-      api.replaceTeamPapers(input.teamId, input.papers),
-    onSuccess: () => invalidate(keys.papers),
   });
 }

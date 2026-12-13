@@ -376,7 +376,7 @@ function RolloutDialog({ close }: { close: () => void }) {
           <DialogTitle>Roll out a paper</DialogTitle>
           <DialogDescription>
             {kind === "conduct"
-              ? "Members of the teams this conduct paper is mapped to (Access & mapping) get it."
+              ? "Members of the teams this conduct paper is meant for get it. See and change who in Assignments."
               : checkin
                 ? "Every current employee gets it in the next check-in window (the 20th, for 7 days)."
                 : "Every current employee gets this paper."}

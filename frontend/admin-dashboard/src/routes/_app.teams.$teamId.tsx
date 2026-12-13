@@ -1,7 +1,7 @@
 import { sumTaskTime, type TaskTimeMetric } from "@/lib/task-time-metrics";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowLeft,
@@ -66,6 +66,15 @@ import { cn } from "@/lib/utils";
 import type { Employee, Project, Screenshot, Task, TeamMemberRole, Timesheet, User } from "@/types";
 import { StatCard } from "@/components/ui/stat-card";
 import { toast } from "sonner";
+import { useAssessmentAccess } from "@/features/assessments/queries/access";
+
+// Owner request 13 Dec 2026, part C: the team's tests load only when the tab
+// opens, for HR or a leader of this team, while assessments are on.
+const TeamTestsPanel = lazy(() =>
+  import("@/features/assessments/components/admin/TeamTestsPanel").then((module) => ({
+    default: module.TeamTestsPanel,
+  })),
+);
 
 export const Route = createFileRoute("/_app/teams/$teamId")({
   component: TeamDetailPage,
@@ -109,6 +118,11 @@ function TeamDetailPage() {
   const canManage = can(permissions.teamsManage);
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("overview");
+  const assessmentAccess = useAssessmentAccess().data;
+  const showTests = Boolean(
+    assessmentAccess?.enabled &&
+    (assessmentAccess.is_hr || assessmentAccess.leader_team_ids.includes(teamId)),
+  );
   const [selectedShot, setSelectedShot] = useState<Screenshot | null>(null);
   const [selectedShotFolderId, setSelectedShotFolderId] = useState<string | null>(null);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
@@ -344,6 +358,14 @@ function TeamDetailPage() {
             >
               <Monitor className="h-4 w-4" /> Devices
             </TabsTrigger>
+            {showTests && (
+              <TabsTrigger
+                value="tests"
+                className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+              >
+                <ListChecks className="h-4 w-4" /> Tests
+              </TabsTrigger>
+            )}
           </TabsList>
         </div>
 
@@ -840,6 +862,16 @@ function TeamDetailPage() {
             </Card>
           )}
         </TabsContent>
+
+        {showTests && (
+          <TabsContent value="tests">
+            {activeTab === "tests" && (
+              <Suspense fallback={<p className="text-sm text-muted-foreground">Loading tests…</p>}>
+                <TeamTestsPanel teamId={teamId} teamName={team.data.name} />
+              </Suspense>
+            )}
+          </TabsContent>
+        )}
       </Tabs>
       <Dialog
         open={Boolean(editingEmployee)}

@@ -230,7 +230,7 @@ export function TestPeopleTab({
                   : !isHr && ownDevice
                     ? "Answers to own-device papers are shown to HR only."
                     : isHr
-                      ? "Assign it from Requests, or map it to a team in Access & mapping."
+                      ? "Give it to people under Audience and delivery, or from Assignments."
                       : "No one in your teams has requested or been given it."}
               </Empty>
             </div>

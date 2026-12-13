@@ -19,6 +19,7 @@ export type AdminSectionKey =
   | "sessions"
   | "devices"
   | "bank"
+  | "assignments"
   | "import"
   | "marking"
   | "schedule"
@@ -67,6 +68,14 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     path: "/assessments/bank",
     label: "Test bank",
     anyOf: ["assessments.bank.create", "assessments.bank.copy", "assessments.bank.edit_any"],
+  },
+  {
+    // Owner request 13 Dec 2026, part C: HR sees every rule; a team leader the
+    // rules of the tests he wrote, in his teams (the server scopes both).
+    key: "assignments",
+    path: "/assessments/assignments",
+    label: "Assignments",
+    anyOf: [],
   },
   {
     key: "import",
@@ -121,7 +130,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     key: "settings",
     path: "/assessments/settings",
-    label: "Access & mapping",
+    label: "Access & tests by team",
     anyOf: [],
     hrOnly: true,
   },

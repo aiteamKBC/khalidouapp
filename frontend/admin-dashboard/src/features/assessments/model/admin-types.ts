@@ -282,10 +282,6 @@ export type HumanMarksInput = {
   expected_revision: number;
 };
 
-// ---- team to paper mapping -----------------------------------------------
-
-export type PaperRole = "conduct" | "reasoning" | "specialist" | "questionnaire" | "other";
-
 // ---- schedule and survey (agent B, assessments_open.py) -----------------------
 
 export type SurveyInstrumentRef = {

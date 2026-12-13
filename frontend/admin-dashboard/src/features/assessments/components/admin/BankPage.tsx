@@ -45,6 +45,18 @@ import { useBank, useCreateTest, useSubjectActions, useSubjects } from "../../qu
 import { CODE_PATTERN, CopyTestDialog } from "./CopyTestDialog";
 import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState, RtlText } from "./AdminParts";
 import { formatDay, useDebounced } from "./admin-ui";
+import type { BankRowWithAudience } from "../../model/assignments";
+
+/** Active rules joined by the server ("Not assigned" when none). */
+function AudiencePhrase({ row }: { row: BankRowWithAudience }) {
+  if (row.kind === "staff_survey") return <>Everyone</>;
+  if (!row.audience_phrase) return <span className="text-muted-foreground">—</span>;
+  return row.audience_phrase === "Not assigned" ? (
+    <span className="text-muted-foreground">Not assigned</span>
+  ) : (
+    <>{row.audience_phrase}</>
+  );
+}
 
 const ANY = "any";
 const initialFilters: BankFilters = {
@@ -205,6 +217,7 @@ export function BankPage() {
                           <TableHead>Test</TableHead>
                           <TableHead>Subject / level</TableHead>
                           <TableHead>Track</TableHead>
+                          <TableHead>Who gets it</TableHead>
                           <TableHead>State</TableHead>
                           <TableHead>Author</TableHead>
                           <TableHead className="text-right">Actions</TableHead>
@@ -235,6 +248,9 @@ export function BankPage() {
                               ) : null}
                             </TableCell>
                             <TableCell className="text-sm">{TRACK_TEXT[row.track]}</TableCell>
+                            <TableCell className="max-w-xs text-sm">
+                              <AudiencePhrase row={row} />
+                            </TableCell>
                             <TableCell>
                               <Badge status={STATE_TONE[row.state]} label={STATE_TEXT[row.state]} />
                               {row.has_draft ? (
