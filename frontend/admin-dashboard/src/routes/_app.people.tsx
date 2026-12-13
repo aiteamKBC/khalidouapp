@@ -29,6 +29,7 @@ import {
   Clock3,
   Eye,
   EyeOff,
+  UserSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -126,6 +127,9 @@ import type {
 import { LiveActivityPage } from "./_app.live-activity";
 import { ArchiveEmployeeDialog } from "@/components/people/archive-employee-dialog";
 import { canArchiveEmployees } from "@/lib/employee-archive";
+import { AddCandidateButton } from "@/features/assessments/components/candidates/AddCandidateDialog";
+import { PeopleCandidatesTab } from "@/features/assessments/components/candidates/PeopleCandidatesTab";
+import { useCandidatesTab } from "@/features/assessments/queries/candidates";
 
 type WizardBreak = {
   name: string;
@@ -152,7 +156,9 @@ export const Route = createFileRoute("/_app/people")({
           ? "archived"
           : search.tab === "live" || search.tab === "employees"
             ? "live"
-            : "directory",
+            : search.tab === "candidates"
+              ? "candidates"
+              : "directory",
   }),
   component: PeopleHubPage,
 });
@@ -269,8 +275,13 @@ function PeopleHubPage() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const search = Route.useSearch();
+  // Spec 014: HR only, and only while the candidates switch is on.
+  const candidatesTab = useCandidatesTab();
   const tab =
-    search.tab === "live" && !can(permissions.liveActivityView) ? "directory" : search.tab;
+    (search.tab === "live" && !can(permissions.liveActivityView)) ||
+    (search.tab === "candidates" && !candidatesTab)
+      ? "directory"
+      : search.tab;
 
   return (
     <div className="studio-page">
@@ -305,11 +316,25 @@ function PeopleHubPage() {
             <Activity className="mr-2 h-4 w-4" /> Live activity
           </Button>
         )}
+        {candidatesTab && (
+          <Button
+            variant="ghost"
+            aria-pressed={tab === "candidates"}
+            className={`rounded-lg border-0 px-4 ${tab === "candidates" ? "bg-[#fce3ec] text-[#e5185d] dark:bg-[#38142b] dark:text-[#f0538b]" : "text-muted-foreground"}`}
+            onClick={() =>
+              navigate({ to: "/people", search: { tab: "candidates" }, replace: true })
+            }
+          >
+            <UserSearch className="mr-2 h-4 w-4" /> Candidates
+          </Button>
+        )}
       </div>
       {tab === "directory" ? (
         <PeopleDirectory embedded />
       ) : tab === "archived" ? (
         <PeopleDirectory embedded archiveOnly />
+      ) : tab === "candidates" ? (
+        <PeopleCandidatesTab />
       ) : (
         <LiveActivityPage embedded />
       )}
@@ -985,9 +1010,12 @@ function PeopleDirectory({
             </span>
           )}
           {!archiveOnly && (
-            <Button onClick={() => setWizardOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" /> Add person
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <AddCandidateButton />
+              <Button onClick={() => setWizardOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" /> Add person
+              </Button>
+            </div>
           )}
         </div>
       )}
