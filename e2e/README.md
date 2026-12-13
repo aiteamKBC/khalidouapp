@@ -59,8 +59,9 @@ source; changing source while tests run invalidates the report.
 
 The regular quality workflow runs on pull requests/pushes; a larger profile runs
 nightly. Production deployment depends on those jobs. The local deployment script
-requires `-QualityReport test-reports/<run>/summary.json` from a passing `-Suite all`
-run matching the current source, so a stale report cannot authorize changed code.
+no longer requires a local report (owner decision, 2026-12-13): check that CI passed
+on the commit first. Passing `-QualityReport test-reports/<run>/summary.json` still
+checks that a passing `-Suite all` run matches the current source.
 Local deployment accepts `-IdentityFile` and otherwise uses the project-specific
 `~/.ssh/khaliduo_deploy` key when present; it never prompts for or stores a password.
 

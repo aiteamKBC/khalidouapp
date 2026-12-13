@@ -35,10 +35,12 @@ if ($IdentityFile) {
     $sshArguments += @('-i', $IdentityFile, '-o', 'IdentitiesOnly=yes')
 }
 
-if (-not $ValidateOnly) {
-    if (-not $QualityReport) {
-        throw 'Supply -QualityReport <test-reports/run/summary.json> from a passing all-suite run.'
-    }
+if (-not $ValidateOnly -and -not $QualityReport) {
+    # Owner decision (2026-12-13): a local all-suite report is no longer required
+    # to deploy. Pass -QualityReport to have one checked anyway.
+    Write-Warning 'Deploying without a local quality report; make sure CI passed on this commit.'
+}
+if (-not $ValidateOnly -and $QualityReport) {
     $qualityPython = Join-Path $repoRoot 'backend/.venv/Scripts/python.exe'
     & $qualityPython (Join-Path $repoRoot 'scripts/quality_report.py') $QualityReport
     if ($LASTEXITCODE -ne 0) { throw 'Quality gate rejected deployment. See the test report validation above.' }
