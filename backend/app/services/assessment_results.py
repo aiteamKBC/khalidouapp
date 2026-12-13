@@ -348,6 +348,18 @@ def _attempt_query(company_id: UUID):
     )
 
 
+def leader_request_scope(access: AssessmentAccess):
+    """SQL condition: requests a leader may see (results list and profile tab).
+
+    The rule is the request's FROZEN team (``AssessmentExamRequest.team_id``,
+    set when the request is made), never the employee's current teams: a
+    leader sees a request and its result iff he leads that frozen team, even
+    after the employee moves. A request without a frozen team is HR only
+    (``NULL IN (...)`` is never true). Not used for HR.
+    """
+    return AssessmentExamRequest.team_id.in_(access.leader_team_ids)
+
+
 # ---- employee (E6) ------------------------------------------------------------
 
 
@@ -384,9 +396,7 @@ def results(
     access.require_leader_or_hr()
     company = access.admin.company_id
     if not access.is_hr:
-        query = _attempt_query(company).where(
-            AssessmentExamRequest.team_id.in_(access.leader_team_ids)
-        )
+        query = _attempt_query(company).where(leader_request_scope(access))
         if team_id is not None:
             access.require_team(team_id)
             query = query.where(AssessmentExamRequest.team_id == team_id)
@@ -609,7 +619,11 @@ def results_grid(
 
 
 def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUID) -> dict:
-    """Profile tab (H9). Leaders see exam scores of members of their teams only.
+    """Profile tab (H9). Leaders see only requests and exam scores whose frozen
+    request team they lead (``leader_request_scope``, the results-list rule).
+
+    A leader may open the tab when the employee is in one of his teams now or
+    has a request frozen to one of his teams; otherwise 404.
 
     ``plan`` is the latest development plan (HR, or a leader of the plan's
     team); ``open_assessments`` (status only) is HR only.
@@ -621,26 +635,24 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
     )
     if employee is None:
         raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    attempts = _attempt_query(company).where(HciAssignment.employee_id == employee.id)
+    request_query = select(AssessmentExamRequest).where(
+        AssessmentExamRequest.company_id == company,
+        AssessmentExamRequest.employee_id == employee.id,
+    )
     if not access.is_hr:
+        attempts = attempts.where(leader_request_scope(access))
+        request_query = request_query.where(leader_request_scope(access))
         team_ids = {team for team, _ in core.active_teams(db, employee)}
-        if not team_ids & access.leader_team_ids:
+        if not team_ids & access.leader_team_ids and (
+            db.scalar(request_query.with_only_columns(AssessmentExamRequest.id).limit(1)) is None
+        ):
             raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
     rows = db.execute(
-        _attempt_query(company)
-        .where(HciAssignment.employee_id == employee.id)
-        .order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
-        .limit(100)
+        attempts.order_by(HciAssignment.submitted_at.desc(), HciAssignment.id).limit(100)
     ).all()
     requests = list(
-        db.scalars(
-            select(AssessmentExamRequest)
-            .where(
-                AssessmentExamRequest.company_id == company,
-                AssessmentExamRequest.employee_id == employee.id,
-            )
-            .order_by(AssessmentExamRequest.created_at.desc())
-            .limit(20)
-        )
+        db.scalars(request_query.order_by(AssessmentExamRequest.created_at.desc()).limit(20))
     )
     data = {
         "employee": {"id": str(employee.id), "name": employee.name},
