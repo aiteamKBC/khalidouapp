@@ -167,6 +167,13 @@ def authenticate_session(
         db, row.company_id, row.employee_id, current
     ):
         return row
+    # Owner decision: account expiry never ends an exam that is already
+    # running; it finishes and is submitted normally. Only new sign-ins are
+    # refused after expiry. An HR outcome still ends the session.
+    if status == candidate_rules.CANDIDATE_STATUS and _expired_during_running_exam(
+        db, row, current
+    ):
+        return row
     row.ended_at, row.end_reason = current, "signed_out"
     db.commit()
     raise _session_ended()
@@ -184,6 +191,38 @@ def _candidate_may_sign_in(
         )
     )
     return candidate is not None and _refusal(candidate, now) is None
+
+
+def _expired_during_running_exam(
+    db: Session, session: AssessmentExamStationSession, now: datetime
+) -> bool:
+    """True only when expiry is the sole refusal and this session holds a
+    started exam whose deadline has not passed."""
+    if not candidates_enabled() or session.attempt_id is None:
+        return False
+    candidate = db.scalar(
+        select(AssessmentCandidate).where(
+            AssessmentCandidate.company_id == session.company_id,
+            AssessmentCandidate.employee_id == session.employee_id,
+        )
+    )
+    if candidate is None or _refusal(candidate, now) != "expired":
+        return False
+    attempt = db.scalar(
+        select(HciAssignment).where(
+            HciAssignment.id == session.attempt_id,
+            HciAssignment.company_id == session.company_id,
+            HciAssignment.employee_id == session.employee_id,
+            HciAssignment.track == "exam",
+            HciAssignment.reset_at.is_(None),
+        )
+    )
+    return (
+        attempt is not None
+        and attempt.status == "in_progress"
+        and attempt.deadline is not None
+        and now < core.utc(attempt.deadline)
+    )
 
 
 def _refusal(candidate: AssessmentCandidate, now: datetime):
@@ -285,7 +324,7 @@ def _match_candidate(
         .limit(2)
     ).all():
         if _refusal(candidate, now) is None and verify_password(
-            password, candidate.temp_password_hash
+            candidate_rules.normalize_password(password), candidate.temp_password_hash
         ):
             return employee
     return None

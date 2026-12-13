@@ -71,6 +71,21 @@ def generate_password(choice: Callable[[str], str]) -> str:
     return "-".join(raw[index : index + 4] for index in range(0, PASSWORD_LENGTH, 4))
 
 
+def normalize_password(value: str) -> str:
+    """The stored form of a typed temporary password.
+
+    HR sees it in groups; the candidate may type it with or without dashes or
+    spaces, in any case. A value that is not shaped like a generated password
+    is returned unchanged (and simply fails verification).
+    """
+    if not isinstance(value, str) or len(value) > 64:
+        return value
+    cleaned = "".join(value.split()).replace("-", "").upper()
+    if len(cleaned) != PASSWORD_LENGTH or any(char not in exam_codes.ALPHABET for char in cleaned):
+        return value
+    return "-".join(cleaned[index : index + 4] for index in range(0, PASSWORD_LENGTH, 4))
+
+
 def candidate_code_message(code: str, company_id: UUID) -> bytes:
     """Bytes HMAC'd for a candidate code; never equal to an exam-code message."""
     normalized = exam_codes.normalize_code(code)

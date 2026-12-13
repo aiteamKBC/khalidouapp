@@ -566,3 +566,139 @@ def test_no_outcome_deletion_counts_from_the_account_expiry(cand):
     with h.factory() as db:
         assert assessment_candidates.delete_due(db, add_months(expires, 6) - timedelta(days=1)) == 0
         assert assessment_candidates.delete_due(db, add_months(expires, 6) + timedelta(days=1)) == 1
+
+
+# ---- owner decision: expiry never ends a running exam ----------------------------
+
+
+def _expire_account_now(h, candidate_id):
+    with h.factory() as db:
+        row = db.scalar(
+            select(AssessmentCandidate).where(
+                AssessmentCandidate.employee_id == UUID(candidate_id)
+            )
+        )
+        row.account_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        db.commit()
+
+
+def test_account_expiry_lets_a_running_exam_finish_and_blocks_new_sign_ins(cand):
+    h = cand
+    candidate, password, credential = setup(h)
+    token = candidate_sign_in(h, credential, candidate["email"], password)
+    code = reveal_candidate_code(h, candidate["id"])["code"]
+    listed = unlock(h, credential, token, code)
+    first = listed["exams"][0]
+    intro = data(
+        station(h, credential, "POST", f"/candidate/exams/{first['request_id']}/open", token)
+    )
+    started = data(
+        station(
+            h,
+            credential,
+            "POST",
+            "/attempt/start",
+            token,
+            json={"language": "en", "expected_revision": intro["revision"]},
+        )
+    )
+    _expire_account_now(h, candidate["id"])
+    # The running exam keeps working: read, autosave and submit.
+    data(station(h, credential, "GET", "/attempt", token))
+    saved = data(
+        station(
+            h,
+            credential,
+            "PUT",
+            "/attempt/answers",
+            token,
+            json={"answers": GOOD, "flags": [], "expected_revision": started["revision"]},
+        )
+    )
+    done = data(
+        station(
+            h,
+            credential,
+            "POST",
+            "/attempt/submit",
+            token,
+            json={"answers": GOOD, "flags": [], "expected_revision": saved["revision"]},
+        )
+    )
+    assert done == {"status": "submitted"}
+    # Once nothing is running, the expired account is closed for everything else.
+    assert error(station(h, credential, "GET", "/candidate/exams", token)) == (
+        401,
+        "EXAM_SESSION_ENDED",
+    )
+    again = station(
+        h, credential, "POST", "/sign-in", json={"email": candidate["email"], "password": password}
+    )
+    assert error(again) == (401, "UNAUTHORIZED")
+    detail = candidate_detail(h, candidate["id"], "hr")
+    assert {row["state"] for row in detail["exams"] if row["request_id"] == first["request_id"]} == {
+        "released"
+    }
+
+
+def test_account_expiry_does_not_keep_an_unstarted_exam_open(cand):
+    h = cand
+    candidate, password, credential = setup(h)
+    token = candidate_sign_in(h, credential, candidate["email"], password)
+    code = reveal_candidate_code(h, candidate["id"])["code"]
+    listed = unlock(h, credential, token, code)
+    data(
+        station(
+            h,
+            credential,
+            "POST",
+            f"/candidate/exams/{listed['exams'][0]['request_id']}/open",
+            token,
+        )
+    )
+    _expire_account_now(h, candidate["id"])
+    assert error(station(h, credential, "GET", "/attempt/intro", token)) == (
+        401,
+        "EXAM_SESSION_ENDED",
+    )
+
+
+def test_an_hr_outcome_still_ends_a_running_exam_session(cand):
+    h = cand
+    candidate, password, credential = setup(h)
+    token = candidate_sign_in(h, credential, candidate["email"], password)
+    code = reveal_candidate_code(h, candidate["id"])["code"]
+    listed = unlock(h, credential, token, code)
+    intro = data(
+        station(
+            h,
+            credential,
+            "POST",
+            f"/candidate/exams/{listed['exams'][0]['request_id']}/open",
+            token,
+        )
+    )
+    data(
+        station(
+            h,
+            credential,
+            "POST",
+            "/attempt/start",
+            token,
+            json={"language": "en", "expected_revision": intro["revision"]},
+        )
+    )
+    data(set_outcome(h, candidate["id"], "not_hired"))
+    assert error(station(h, credential, "GET", "/attempt", token)) == (
+        401,
+        "EXAM_SESSION_ENDED",
+    )
+
+
+def test_temporary_password_works_as_hr_sees_it(cand):
+    """HR's panel shows the password in groups; any case, dashes optional."""
+    h = cand
+    candidate, password, credential = setup(h)
+    typed = password.replace("-", " ").lower()
+    token = candidate_sign_in(h, credential, candidate["email"], typed)
+    assert token

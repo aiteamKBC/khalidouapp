@@ -1021,6 +1021,17 @@ CONTRACTS = [
     ("assessments-leader-authoring-browser", "hci-browser.xml", "team leader writes, previews and publishes", 1),
     ("assessments-spreadsheet-import-browser", "hci-browser.xml", "spreadsheet import makes a draft", 1),
     ("assessments-development-plan-browser", "hci-browser.xml", "development plan: the leader generates", 1),
+    # Spec 014 candidate assessments.
+    ("candidates-never-see-results", "backend.xml", "test_two_exams_with_one_code_and_never_a_result", 1),
+    ("candidates-not-staff", "backend.xml", "test_candidate_is_absent_from_employee_lists_and_lookups", 1),
+    ("candidates-not-in-payroll", "backend.xml", "test_draft_payroll_never_includes_a_candidate", 1),
+    ("candidates-expiry-keeps-running-exam", "backend.xml", "test_account_expiry_lets_a_running_exam_finish", 1),
+    (
+        "candidates-browser-journey",
+        "hci-browser.xml",
+        "candidate: HR adds him, reveals one code, he takes two exams",
+        1,
+    ),
 ]
 
 

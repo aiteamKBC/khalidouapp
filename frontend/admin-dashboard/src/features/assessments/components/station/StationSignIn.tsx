@@ -48,7 +48,7 @@ export function StationSignIn({
       <h1 id="xs-signin-title" className="xs-title">
         Sign in to your exam
       </h1>
-      <p className="xs-lead">Use your own Khaliduo email and password.</p>
+      <p className="xs-lead">Sign in with your email and password.</p>
       {notice && (
         <p className="xs-notice" role="status">
           {notice}

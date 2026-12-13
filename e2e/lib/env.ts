@@ -99,6 +99,8 @@ export function backendEnv(secrets: Secrets): NodeJS.ProcessEnv {
     IP_GEOLOCATION_TIMEOUT_SECONDS: "0.25",
     // Spec 013 employee assessments, collection on for the open track.
     ASSESSMENTS_ENABLED: "true",
+    // Spec 014 candidate assessments (needs ASSESSMENTS_ENABLED).
+    CANDIDATES_ENABLED: "true",
     HCI_COLLECTION_ENABLED: "true",
     HCI_CONFIDENTIAL_COLLECTION_ENABLED: "true",
     // Plans never reach OpenAI in tests: a loopback stub answers instead.

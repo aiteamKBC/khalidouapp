@@ -9,7 +9,12 @@ const env: Record<string, string | undefined> = {
   ...backendEnv(loadSecrets()),
   KHALIDUO_PG_REPORT: process.env.KHALIDUO_PG_REPORT,
 };
-for (const flag of ["ASSESSMENTS_ENABLED", "HCI_COLLECTION_ENABLED", "HCI_CONFIDENTIAL_COLLECTION_ENABLED"]) {
+for (const flag of [
+  "ASSESSMENTS_ENABLED",
+  "CANDIDATES_ENABLED",
+  "HCI_COLLECTION_ENABLED",
+  "HCI_CONFIDENTIAL_COLLECTION_ENABLED",
+]) {
   delete env[flag];
 }
 
