@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
@@ -39,6 +39,7 @@ from app.domain.hci.scoring import validate_answers, validate_rules
 from app.models import AdminUser, Employee
 from app.models.assessments import (
     AssessmentExamCode,
+    AssessmentExamCodeFailure,
     AssessmentExamDevice,
     AssessmentExamRequest,
     AssessmentExamStationSession,
@@ -61,24 +62,89 @@ STATION_RULES = [
     "Copy and paste are turned off. Leave your phone with the supervisor.",
 ]
 # ---- wrong-code counter --------------------------------------------------------
-# Durable per-session count (assessment_exam_station_sessions.failed_redemptions),
-# incremented atomically so parallel requests or several workers share it.
+# The decision uses a per-employee count: one assessment_exam_code_failures row
+# per wrong code, counted over exam_codes.CODE_FAILURE_WINDOW across sign-ins and
+# devices. The employee row is locked (FOR NO KEY UPDATE) before counting, so
+# parallel wrong codes from one or several devices are serialized and cannot
+# both slip under the limit. The session column failed_redemptions is still
+# kept as a per-session record; nothing decides on it.
 
 
-def _record_failure(db: Session, session: AssessmentExamStationSession) -> int:
+def _lock_employee(db: Session, session: AssessmentExamStationSession) -> None:
+    # NO KEY UPDATE: serializes redeems of this employee without blocking
+    # inserts elsewhere that only reference the employee (KEY SHARE).
+    db.execute(
+        select(Employee.id)
+        .where(Employee.id == session.employee_id, Employee.company_id == session.company_id)
+        .with_for_update(key_share=True)
+    )
+
+
+def _failure_scope(session: AssessmentExamStationSession) -> list:
+    return [
+        AssessmentExamCodeFailure.company_id == session.company_id,
+        AssessmentExamCodeFailure.employee_id == session.employee_id,
+    ]
+
+
+def _recent_failures(db: Session, session: AssessmentExamStationSession, current: datetime) -> int:
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(AssessmentExamCodeFailure)
+            .where(
+                *_failure_scope(session),
+                AssessmentExamCodeFailure.failed_at > exam_codes.failure_window_start(current),
+            )
+        )
+        or 0
+    )
+
+
+def _prune_failures(db: Session, session: AssessmentExamStationSession, current: datetime) -> None:
+    db.execute(
+        delete(AssessmentExamCodeFailure)
+        .where(
+            *_failure_scope(session),
+            AssessmentExamCodeFailure.failed_at <= exam_codes.failure_window_start(current),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+def _record_failure(db: Session, session: AssessmentExamStationSession, current: datetime) -> int:
+    """Store one wrong code; return the employee's count within the window.
+
+    The caller holds the employee lock (``_lock_employee``)."""
+    db.add(
+        AssessmentExamCodeFailure(
+            company_id=session.company_id, employee_id=session.employee_id, failed_at=current
+        )
+    )
     table = AssessmentExamStationSession
-    value = db.execute(
+    session.failed_redemptions = db.execute(
         update(table)
         .where(table.id == session.id)
         .values(failed_redemptions=table.failed_redemptions + 1)
         .returning(table.failed_redemptions)
         .execution_options(synchronize_session=False)
     ).scalar_one()
-    session.failed_redemptions = value
-    return value
+    db.flush()
+    return _recent_failures(db, session, current)
 
 
-def _clear_failures(session: AssessmentExamStationSession) -> None:
+def _clear_employee_failures(db: Session, session: AssessmentExamStationSession) -> None:
+    """A correct code clears the employee's wrong-code count."""
+    db.execute(
+        delete(AssessmentExamCodeFailure)
+        .where(*_failure_scope(session))
+        .execution_options(synchronize_session=False)
+    )
+    session.failed_redemptions = 0
+
+
+def _reset_session_counter(session: AssessmentExamStationSession) -> None:
+    # Per-session record only; the per-employee count is not touched.
     session.failed_redemptions = 0
 
 
@@ -254,7 +320,7 @@ def sign_out(db: Session, device: AssessmentExamDevice, token: str | None) -> No
         )
         if row is not None:
             row.ended_at, row.end_reason = core.now(), "signed_out"
-            _clear_failures(row)
+            _reset_session_counter(row)
     db.commit()
 
 
@@ -425,14 +491,21 @@ def _intro(db: Session, attempt: HciAssignment, packet: dict, employee_name: str
 # ---- redeem, start, resume ---------------------------------------------------------
 
 
-def _fail_code(db: Session, session: AssessmentExamStationSession) -> ApiError:
-    if exam_codes.failed_redemptions_exhausted(_record_failure(db, session)):
-        session.ended_at, session.end_reason = core.now(), "code_locked"
-        _clear_failures(session)
-        db.commit()
-        return ApiError(
-            "EXAM_CODE_LOCKED", "Too many wrong codes. Ask HR to help you sign in again.", 429
-        )
+def _code_locked(
+    db: Session, session: AssessmentExamStationSession, current: datetime
+) -> ApiError:
+    """End the session; the employee's count keeps the lock for the window."""
+    session.ended_at, session.end_reason = current, "code_locked"
+    _reset_session_counter(session)
+    db.commit()
+    return ApiError(
+        "EXAM_CODE_LOCKED", "Too many wrong codes. Ask HR to help you sign in again.", 429
+    )
+
+
+def _fail_code(db: Session, session: AssessmentExamStationSession, current: datetime) -> ApiError:
+    if exam_codes.failed_redemptions_exhausted(_record_failure(db, session, current)):
+        return _code_locked(db, session, current)
     db.commit()
     return _code_invalid()
 
@@ -456,8 +529,16 @@ def redeem(
         )
         if bound is not None and bound.reset_at is None and bound.status != "submitted":
             raise ApiError("EXAM_ATTEMPT_ACTIVE", "Finish the open exam first.", 409)
+    current = core.now()
+    # Per-employee wrong-code count (15 minutes, across sign-ins and devices).
+    # Locked first so parallel attempts are counted one after another; at the
+    # limit the code is refused without being looked up or consumed.
+    _lock_employee(db, session)
+    _prune_failures(db, session, current)
+    if exam_codes.failed_redemptions_exhausted(_recent_failures(db, session, current)):
+        raise _code_locked(db, session, current)
     if exam_codes.normalize_code(code) is None:
-        raise _fail_code(db, session)
+        raise _fail_code(db, session, current)
     row = db.scalar(
         select(AssessmentExamCode)
         .where(
@@ -466,9 +547,8 @@ def redeem(
         )
         .with_for_update()
     )
-    current = core.now()
     if row is None:
-        raise _fail_code(db, session)
+        raise _fail_code(db, session, current)
     outcome = exam_codes.redeem_outcome(
         exam_codes.CodeState(
             employee_id=row.employee_id,
@@ -488,7 +568,7 @@ def redeem(
         or request.employee_id != session.employee_id
     ):
         row.failed_attempts += 1
-        raise _fail_code(db, session)
+        raise _fail_code(db, session, current)
     if core.live_attempt(db, company, request.id) is not None:
         raise ApiError("EXAM_ATTEMPT_EXISTS", "This exam is already open.", 409)
     instrument = core.exam_instrument(db, company, request.instrument_id)
@@ -566,12 +646,12 @@ def redeem(
         # relationships here, so the flush order is not inferred).
         db.flush()
         session.attempt_id = identity
+        # Same transaction as the redeem: a correct code clears the count.
+        _clear_employee_failures(db, session)
         db.commit()
     except IntegrityError:
         db.rollback()
         raise ApiError("EXAM_ATTEMPT_EXISTS", "This exam is already open.", 409) from None
-    _clear_failures(session)
-    db.commit()
     employee_name = db.scalar(select(Employee.name).where(Employee.id == session.employee_id))
     return _intro(db, attempt, packet, employee_name or "")
 
@@ -692,7 +772,7 @@ def submit(db: Session, session: AssessmentExamStationSession, payload: StationA
     attempt.encrypted_answers = seal(envelope, attempt.company_id, attempt.id, "answers")
     _submit_now(db, attempt, core.now())
     db.commit()
-    _clear_failures(session)
+    _reset_session_counter(session)
     return {"status": "submitted"}
 
 
@@ -763,5 +843,24 @@ def finalize_expired(
             done += 1
     # Attempts opened with a code but never started: void them (agent G).
     core.void_unstarted_attempts(db, company_id, now, limit=limit, commit_changes=False)
+    _prune_expired_failures(db, now, limit, company_id=company_id)
     db.flush()
     return done
+
+
+def _prune_expired_failures(
+    db: Session, now: datetime, limit: int, *, company_id: UUID | None = None
+) -> None:
+    """Delete wrong-code rows that no longer count (bounded; redeem also prunes)."""
+    stale = select(AssessmentExamCodeFailure.id).where(
+        AssessmentExamCodeFailure.failed_at <= exam_codes.failure_window_start(now)
+    )
+    if company_id is not None:
+        stale = stale.where(AssessmentExamCodeFailure.company_id == company_id)
+    ids = list(db.scalars(stale.limit(limit * 10)))
+    if ids:
+        db.execute(
+            delete(AssessmentExamCodeFailure)
+            .where(AssessmentExamCodeFailure.id.in_(ids))
+            .execution_options(synchronize_session=False)
+        )

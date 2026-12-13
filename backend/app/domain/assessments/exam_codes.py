@@ -16,8 +16,11 @@ from uuid import UUID
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 CODE_TTL = timedelta(minutes=15)
-# Wrong codes allowed per station session before it is ended.
+# Wrong codes allowed per employee within CODE_FAILURE_WINDOW. The count is
+# kept per employee across sign-ins and devices; reaching it ends the session.
 MAX_FAILED_REDEMPTIONS = 5
+# How long a wrong code keeps counting against the employee.
+CODE_FAILURE_WINDOW = timedelta(minutes=15)
 
 RedeemOutcome = Literal["ok", "expired", "used", "revoked", "wrong_employee", "wrong_exam"]
 
@@ -83,5 +86,10 @@ STATION_SESSION_TTL = timedelta(hours=11)
 
 
 def failed_redemptions_exhausted(failures: int) -> bool:
-    """True once a station session has used up its wrong-code allowance."""
+    """True once an employee has used up the wrong-code allowance of the window."""
     return failures >= MAX_FAILED_REDEMPTIONS
+
+
+def failure_window_start(now: datetime) -> datetime:
+    """Wrong codes at or before this moment no longer count (and may be pruned)."""
+    return now - CODE_FAILURE_WINDOW
