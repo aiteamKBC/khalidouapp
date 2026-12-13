@@ -18,7 +18,7 @@ from app.services.employee_workspace import (
     period_summary,
     reconcile_today_summary_with_timeline,
 )
-from app.services.timesheets import timesheet_rows
+from app.services.timesheets import TimesheetAttendanceProjection, timesheet_rows
 from app.services.sync_ownership import owned_sync_references
 from app.core.responses import success_response
 from app.core.config import settings
@@ -435,9 +435,10 @@ def projects(
 
 
 def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
+    calculation_now = datetime.now(UTC)
     employee = db.get(Employee, context.device.employee_id)
     device_timezone = context.device.timezone or (employee.timezone if employee else None) or "UTC"
-    today = local_today(device_timezone)
+    today = local_today(device_timezone, calculation_now)
     week_start = today - timedelta(days=today.weekday())
     month_start, month_end = reporting_month_bounds(today)
 
@@ -449,17 +450,18 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
         db,
         employee=employee,
         work_date=today,
-        now=datetime.now(UTC),
+        now=calculation_now,
         profile=profile,
     )
     attendance_row, timeline = calculate_daily_attendance(
         db,
         employee=employee,
         work_date=today,
-        now=datetime.now(UTC),
+        now=calculation_now,
         persist=False,
         device_id=context.device.id,
         timezone_name=device_timezone,
+        profile=profile,
     )
     attendance_sources = attendance_row.calculation_sources or {}
     # All three periods overlap today. Read their union once so each refresh
@@ -473,6 +475,17 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
         max(week_end, month_end),
         context.device.employee_id,
         device_id=context.device.id,
+        now=calculation_now,
+        current_projection=TimesheetAttendanceProjection(
+            company_id=context.device.company_id,
+            employee_id=context.device.employee_id,
+            device_id=context.device.id,
+            work_date=today,
+            timezone=device_timezone,
+            observed_at=calculation_now,
+            attendance=attendance_row,
+            timeline=timeline,
+        ),
     )
 
     def rows_between(start: date, end: date) -> list[dict]:

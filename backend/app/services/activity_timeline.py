@@ -17,6 +17,7 @@ from app.services.agent_versions import (
     DEFAULT_REQUIRED_AGENT_VERSION,
     agent_version_counters_trusted,
 )
+from app.services.heartbeat_evidence import heartbeat_evidence_payload
 
 
 def _required_agent_version() -> str:
@@ -353,13 +354,24 @@ def _timeline_transitions(
     candidate: _StateCandidate | None = None
     previous_heartbeat: tuple[datetime, dict | None] | None = None
     reported_issues: set[tuple] = set()
+    expected_session_id = str(session_id)
+    trust_by_version: dict[tuple[str | None, str], bool] = {}
+
+    def counters_trusted(version: str | None, minimum: str) -> bool:
+        # A day's checkpoints usually repeat the same version thousands of
+        # times. Reuse only this pure parse/comparison, within this invocation;
+        # every frame still receives its complete state/counter validation.
+        key = (version, minimum)
+        if key not in trust_by_version:
+            trust_by_version[key] = agent_version_counters_trusted(version, minimum)
+        return trust_by_version[key]
 
     def report(code: str, at: datetime, **details) -> None:
         # A broken notification can persist for a whole shift. Report the
         # evidence episode once instead of allocating an issue per heartbeat.
         key = (code, state_at, tuple(sorted(details.items())))
         if issues is not None and key not in reported_issues:
-            issues.append({"code": code, "at": at.isoformat(), "session_id": str(session_id), **details})
+            issues.append({"code": code, "at": at.isoformat(), "session_id": expected_session_id, **details})
             reported_issues.add(key)
 
     def current() -> tuple[str, str]:
@@ -405,7 +417,7 @@ def _timeline_transitions(
         version = _payload_agent_version(payload)
         snapshot = payload.get("state_snapshot")
         full = bool(isinstance(snapshot, dict) and type(snapshot.get("schema_version")) is int
-                    and snapshot.get("schema_version") == 1 and str(snapshot.get("session_id")) == str(session_id)
+                    and snapshot.get("schema_version") == 1 and str(snapshot.get("session_id")) == expected_session_id
                     and all(type(snapshot.get(key)) is bool for key in
                             ("manual_pause_active", "screen_locked", "system_sleeping")))
         if previous is None and full and last_explicit_type == "session_started":
@@ -427,7 +439,7 @@ def _timeline_transitions(
                 and not isinstance(payload.get("state_snapshot"), dict)):
             report("manual_resume_not_proven", at)
         if (previous is None or state_at is None or at <= (last_explicit_at or state_at)
-                or not agent_version_counters_trusted(version, trusted_counter_min_version)):
+                or not counters_trusted(version, trusted_counter_min_version)):
             candidate = None
             continue
         previous_at, previous_payload = previous
@@ -463,7 +475,7 @@ def _timeline_transitions(
         presence = (physical_input(payload) or physical_input(previous_payload)
                     or bool(candidate and candidate.proof_at == previous_at
                             and timedelta(0) < span <= freshness_limit and candidate.presence))
-        reliable_nonwork = full or agent_version_counters_trusted(version, "2.0.10")
+        reliable_nonwork = full or counters_trusted(version, "2.0.10")
         if observed == "worked":
             permitted = (active_delta is not None and (active_delta >= 0 if full else active_delta > 0) and (full or not flags["manual"])
                          and (full or state not in {"locked", "sleeping"} or presence))
@@ -1004,7 +1016,7 @@ def build_workday_timeline(
             select(
                 ActivityEvent.session_id,
                 ActivityEvent.event_timestamp,
-                ActivityEvent.payload,
+                heartbeat_evidence_payload(ActivityEvent.payload),
             )
             .join(WorkSession, WorkSession.id == ActivityEvent.session_id)
             .where(
@@ -1567,7 +1579,7 @@ def build_workday_timelines(
             select(
                 ActivityEvent.session_id,
                 ActivityEvent.event_timestamp,
-                ActivityEvent.payload,
+                heartbeat_evidence_payload(ActivityEvent.payload),
             )
             .join(WorkSession, WorkSession.id == ActivityEvent.session_id)
             .where(

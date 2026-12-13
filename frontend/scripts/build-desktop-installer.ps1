@@ -125,6 +125,13 @@ try {
         throw "Khaliduo installer build failed."
     }
 
+    & node (Join-Path $PSScriptRoot 'verify-desktop-package.mjs') (
+        Join-Path $tempOutput 'win-unpacked/resources/app.asar'
+    )
+    if ($LASTEXITCODE -ne 0) {
+        throw 'The packaged application has missing runtime dependencies or entry points.'
+    }
+
     $embeddedUpdateConfig = Join-Path $tempOutput "win-unpacked\resources\app-update.yml"
     if (-not (Test-Path -LiteralPath $embeddedUpdateConfig)) {
         throw "The packaged app does not contain app-update.yml. Automatic updates would not work."

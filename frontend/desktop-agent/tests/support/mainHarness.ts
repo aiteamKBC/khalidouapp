@@ -157,6 +157,7 @@ export function context(overrides: Record<string, unknown> = {}) {
     syncRetainedHeartbeatHistory: async () => 0,
     heartbeatHistoryRetryAt: new Map(),
     inFlightScreenshotUploads: new Set(),
+    inFlightPendingEventUploads: new Set(),
     recordObservedIdleTick: noop,
     idleObservationSnapshot: () => undefined,
     lastDurationTickAt: FIXED_NOW - 1000,
@@ -176,6 +177,8 @@ export function context(overrides: Record<string, unknown> = {}) {
     // real-DB tests are unaffected.
     enqueuePendingEvent: noop,
     markPendingEventUploaded: noop,
+    markPendingEventFailed: noop,
+    hasPendingEventsForSession: () => false,
     enqueuePendingScreenshot: noop,
     markPendingScreenshotUploaded: noop,
     stageCapturedScreenshot: noop,

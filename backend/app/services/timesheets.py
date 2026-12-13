@@ -1,6 +1,7 @@
 """Attendance-backed timesheet projections shared by HTTP use cases."""
 
 from datetime import UTC, date, datetime, time, timedelta
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
@@ -44,6 +45,25 @@ from app.services.schedules import (
 )
 
 ACTIVE_SESSION_STATUSES = {"active", "idle", "locked", "sleeping"}
+
+
+@dataclass(frozen=True)
+class TimesheetAttendanceProjection:
+    """An exact, transient result supplied by the current read use case.
+
+    This is not a cache: the caller must use the same observation timestamp,
+    company, employee, device, date and timezone. Incompatible inputs fall back
+    to the canonical calculation, including corrections and real zeroes.
+    """
+
+    company_id: UUID
+    employee_id: UUID
+    device_id: UUID | None
+    work_date: date
+    timezone: str
+    observed_at: datetime
+    attendance: DailyAttendance
+    timeline: dict
 
 
 def _empty_timesheet_item(
@@ -100,6 +120,9 @@ def timesheet_rows(
     refresh_current_attendance: bool = True,
     include_screenshot_counts: bool = True,
     include_empty_roster: bool = False,
+    *,
+    now: datetime | None = None,
+    current_projection: TimesheetAttendanceProjection | None = None,
 ):
     # Employees can be up to a calendar day ahead of or behind UTC. Fetch a
     # safe UTC envelope, then assign every row to the employee's local date.
@@ -138,7 +161,7 @@ def timesheet_rows(
         session_statement = session_statement.where(WorkSession.device_id == device_id)
 
     session_rows = db.execute(session_statement).all()
-    calculation_now = datetime.now(UTC)
+    calculation_now = _utc(now or datetime.now(UTC))
     observations_by_session = (
         session_observation_bounds(
             db,
@@ -351,6 +374,7 @@ def timesheet_rows(
     employee_ids = {key[0] for key in result_by_key}
     stored_attendance_by_key: dict[tuple[UUID, date], DailyAttendance] = {}
     correction_keys = set()
+    correction_present_keys = set()
     if employee_ids:
         # Union the keys first so corrections without a cached attendance row
         # are included, while both sources still use one bounded database read.
@@ -376,12 +400,38 @@ def timesheet_rows(
         ).all():
             if attendance is not None:
                 stored_attendance_by_key[(attendance.employee_id, attendance.work_date)] = attendance
+            if correction is not None:
+                correction_present_keys.add((correction.employee_id, correction.work_date))
             if correction is not None and (
                 correction.corrected_start_at or correction.corrected_end_at or correction.excluded_intervals
             ):
                 correction_keys.add((correction.employee_id, correction.work_date))
 
     employees_by_id: dict[UUID, Employee] = {}
+    reused_key = None
+    if current_projection is not None:
+        supplied = current_projection
+        key = (supplied.employee_id, supplied.work_date)
+        item = result_by_key.get(key)
+        row = supplied.attendance
+        if (
+            refresh_current_attendance
+            and supplied.company_id == company_id == row.company_id
+            and supplied.employee_id == employee_id == row.employee_id
+            and supplied.device_id == device_id
+            and supplied.work_date == row.work_date
+            and supplied.work_date == local_today(supplied.timezone, calculation_now)
+            and _utc(supplied.observed_at) == calculation_now
+            and item is not None
+            and supplied.timezone == item["timezone"] == row.timezone
+            # HR may edit correction facts between the two reads even when
+            # they share one observation timestamp. Corrected days deliberately
+            # take the canonical path; a timestamp is not a fact revision.
+            and key not in correction_present_keys
+            and not (row.calculation_sources or {}).get("attendance_correction_id")
+        ):
+            reused_key = key
+            stored_attendance_by_key[key] = row
     # Correction facts outrank a missing/stale projection. Rebuild only these
     # employee-days in one batch; ordinary historical reads retain their cache.
     for key, cached in stored_attendance_by_key.items():
@@ -457,12 +507,13 @@ def timesheet_rows(
     # Broad daily/weekly/monthly reads deliberately reuse materialized
     # attendance so they never rebuild a timeline per employee. Callers that
     # opt into refresh create missing projections and refresh the current day.
-    attendance_now = datetime.now(UTC)
+    attendance_now = calculation_now
     repaired_stale_attendance = False
     for (row_employee_id, work_date), item in result_by_key.items():
         timezone_name = str(item["timezone"])
         attendance = stored_attendance_by_key.get((row_employee_id, work_date))
-        timeline = None
+        reuse_current = (row_employee_id, work_date) == reused_key
+        timeline = current_projection.timeline if reuse_current else None
         employee = employees_by_id.get(row_employee_id)
         profile = profiles_by_employee_id.get(row_employee_id)
         is_explicit_weekly_off = bool(
@@ -470,7 +521,8 @@ def timesheet_rows(
             and work_date.weekday() in set(profile.weekly_off_days or [])
         )
         needs_profile_history_repair = bool(
-            attendance is not None
+            not reuse_current
+            and attendance is not None
             and employee is not None
             and profile is not None
             and not (attendance.calculation_sources or {}).get(
@@ -485,7 +537,8 @@ def timesheet_rows(
             )
         )
         if (
-            attendance is not None
+            not reuse_current
+            and attendance is not None
             and (
                 needs_profile_history_repair
                 or (attendance.scheduled_start_at is not None and is_explicit_weekly_off)
@@ -506,7 +559,7 @@ def timesheet_rows(
             )
             stored_attendance_by_key[(row_employee_id, work_date)] = attendance
             repaired_stale_attendance = True
-        if refresh_current_attendance and (
+        if not reuse_current and refresh_current_attendance and (
             attendance is None
             or work_date == local_today(timezone_name, attendance_now)
         ):

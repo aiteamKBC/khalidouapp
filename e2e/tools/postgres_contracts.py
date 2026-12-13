@@ -119,6 +119,8 @@ try:
                 if "--task-delivery-only" in sys.argv
                 else [
                     str(root / "backend/tests/test_time_http_flow.py"),
+                    str(root / "backend/tests/test_heartbeat_evidence.py"),
+                    str(root / "backend/tests/test_task_history_cache.py"),
                     "-q",
                     str(root / "backend/tests/test_hci_foundation.py"),
                     str(root / "backend/tests/test_hci_profiles.py"),
