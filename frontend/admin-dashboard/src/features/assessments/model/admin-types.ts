@@ -354,6 +354,8 @@ export type SurveyParticipation = {
   response_count: number;
   remaining_count: number;
   can_remind: boolean;
+  /** Total screenshot-pause minutes granted in this window (not per person). */
+  paused_minutes: number;
 };
 
 export type SurveyRemindResult = { window_id: Uuid; reminders_sent: number };

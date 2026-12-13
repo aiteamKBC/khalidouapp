@@ -23,6 +23,7 @@ from app.models import AuditLog, Device, DeviceToken, EmailDelivery, TaskNotific
 from app.models.assessments import (
     AssessmentCapturePause,
     AssessmentSurveyParticipation,
+    AssessmentSurveyPendingResponse,
     AssessmentSurveyResponse,
     AssessmentSurveyWindow,
 )
@@ -272,9 +273,11 @@ def test_anonymous_response_carries_no_identity_and_the_id_is_never_returned(h, 
     assert me(h, "GET", "/survey/current").status_code == 409
     assert data(me(h, "GET", "/open"))["survey"]["answered"] is True
     with h.factory() as db:
+        # While the window is open the answers wait in the holding table.
+        assert db.scalar(select(func.count()).select_from(AssessmentSurveyResponse)) == 0
         rows = db.scalars(
-            select(AssessmentSurveyResponse).options(
-                undefer(AssessmentSurveyResponse.encrypted_answers)
+            select(AssessmentSurveyPendingResponse).options(
+                undefer(AssessmentSurveyPendingResponse.encrypted_answers)
             )
         ).all()
         assert len(rows) == 1
@@ -315,7 +318,7 @@ def test_team_is_optional_and_only_one_of_his_own_teams(h, monkeypatch):
         assert db.scalar(select(func.count()).select_from(AssessmentSurveyParticipation)) == 0
     answer(h, SECOND, key="hidden")
     with h.factory() as db:
-        assert db.scalars(select(AssessmentSurveyResponse.team_id)).all() == [None]
+        assert db.scalars(select(AssessmentSurveyPendingResponse.team_id)).all() == [None]
     bad = me(h, "POST", "/survey/current/responses", json={"answers": {"JS": {"Q1": 11}}})
     assert bad.status_code == 422
     extra = me(
@@ -506,6 +509,10 @@ def test_capture_pause_only_while_his_survey_is_open_and_it_expires(h, monkeypat
         "paused_until": (T + timedelta(seconds=120)).isoformat(),
         "renew_after_seconds": 60,
         "ttl_seconds": 120,
+        # The synthetic desktop has never been seen, so nothing can capture.
+        "capture_confirmed": True,
+        "cap_seconds": 1800,
+        "remaining_seconds": 1680,
     }
     state = agent_state(h, visible_device)
     assert state["paused"] is True and state["paused_until"] == paused["paused_until"]

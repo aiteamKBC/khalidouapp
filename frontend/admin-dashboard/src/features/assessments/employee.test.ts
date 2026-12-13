@@ -220,3 +220,25 @@ test("plan periods read as a month", () => {
   assert.equal(periodText("2026-12-01"), "December 2026");
   assert.equal(periodText(""), "");
 });
+
+// ---- spec 013 review fixes: pause gate -------------------------------------------
+import {
+  capMinutes as reviewCapMinutes,
+  capturePauseGate as reviewPauseGate,
+  mayRenewPause as reviewMayRenew,
+} from "./model/employeeAssessments.ts";
+
+test("questions show only once the pause is confirmed; the cap hides them", () => {
+  assert.equal(reviewPauseGate(null, { confirmed: false, limit: false }), "off");
+  assert.equal(reviewPauseGate("survey", { confirmed: false, limit: false }), "waiting");
+  assert.equal(reviewPauseGate("survey", { confirmed: true, limit: false }), "ready");
+  assert.equal(reviewPauseGate("wellbeing", { confirmed: true, limit: true }), "limit");
+  assert.equal(reviewCapMinutes(1800), 30);
+  assert.equal(reviewCapMinutes(20), 1);
+});
+
+test("the page renews the pause only while visible and focused", () => {
+  assert.equal(reviewMayRenew("visible", true), true);
+  assert.equal(reviewMayRenew("visible", false), false);
+  assert.equal(reviewMayRenew("hidden", true), false);
+});

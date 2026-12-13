@@ -64,6 +64,13 @@ def pause_capture(payload: CapturePauseInput, db: Database, employee: Person):
     return success_response(assessment_survey.start_pause(db, employee, payload.reason))
 
 
+@router.get(f"{PORTAL}/capture-pause")
+def capture_pause_status(
+    db: Database, employee: Person, reason: Literal["survey", "wellbeing"] = Query()
+):
+    return success_response(assessment_survey.pause_status(db, employee, reason))
+
+
 @router.delete(f"{PORTAL}/capture-pause", status_code=204)
 def resume_capture(db: Database, employee: Person):
     assessment_survey.stop_pause(db, employee)

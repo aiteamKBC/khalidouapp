@@ -14,6 +14,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
     ("retention-postgres-migration", "postgres-http.xml", "test_postgres_retention_migration_normalizes_90_days_and_enforces_30", 1),
+    # Spec 013 review fixes.
+    (
+        "survey-unlinkable-postgres",
+        "postgres-http.xml",
+        "test_moved_survey_answers_share_no_xmin_and_no_order_with_participation",
+        1,
+    ),
+    ("survey-pause-cap", "backend.xml", "test_cumulative_pause_is_capped_per_window", 1),
+    ("survey-questions-wait-for-desktop", "backend.xml", "test_questions_wait_until_his_recently_seen_desktop_confirms", 1),
     ("retention-server-boundary", "backend.xml", "test_retention_keeps_exact_thirty_day_boundary", 1),
     ("retention-server-no-recreation", "backend.xml", "test_expired_capture_cannot_be_reuploaded_or_completed", 4),
     ("retention-local-work-preservation", "desktop.xml", "global image expiry removes old previous-account", 1),

@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # Spec 013 employee assessments. Off by default: every /assessments and
     # /exam-station route answers 404 until the environment enables it.
     assessments_enabled: bool = Field(default=False, alias="ASSESSMENTS_ENABLED")
+    # Total screenshot pause per employee per survey window or check-in.
+    assessment_capture_pause_cap_minutes: int = Field(
+        default=30, ge=1, le=240, alias="ASSESSMENT_CAPTURE_PAUSE_CAP_MINUTES"
+    )
     # Backend-only. Never a VITE_* variable, never logged or returned.
     openai_api_key: SecretStr = Field(default=SecretStr(""), alias="OPENAI_API_KEY")
     openai_base_url: str = Field(default="https://api.openai.com/v1", alias="OPENAI_BASE_URL")

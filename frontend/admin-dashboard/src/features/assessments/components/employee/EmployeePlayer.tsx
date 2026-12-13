@@ -37,6 +37,7 @@ import {
   useUnsavedChanges,
 } from "../../queries/employee";
 import { PassagePanel, QuestionBody } from "../station/QuestionBody";
+import { CapturePauseNotice } from "./CapturePauseNotice";
 import { Card, Chip, Failed, Pending } from "./EmployeeParts";
 
 type Props = {
@@ -49,7 +50,7 @@ type Props = {
 };
 
 export default function EmployeePlayer({ token, id, assessment, pause, onClose }: Props) {
-  useCapturePause(token, pause ?? pausesCapture(assessment));
+  const capture = useCapturePause(token, pause ?? pausesCapture(assessment));
   const query = useOwnAssessment(token, id);
   const [reset, setReset] = useState(0);
 
@@ -69,6 +70,18 @@ export default function EmployeePlayer({ token, id, assessment, pause, onClose }
     return (
       <Card title="This assessment didn't open" action={back}>
         <Failed message={errorText(query.error)} onRetry={() => void query.refetch()} />
+      </Card>
+    );
+
+  // Check-in questions show only once his desktop confirms the pause.
+  if (capture.gate === "waiting" || capture.gate === "limit")
+    return (
+      <Card title={query.data.title} action={back}>
+        <CapturePauseNotice
+          gate={capture.gate}
+          capSeconds={capture.capSeconds}
+          saved="Answers already saved are kept."
+        />
       </Card>
     );
 

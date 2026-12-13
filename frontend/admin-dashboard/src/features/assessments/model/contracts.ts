@@ -347,6 +347,8 @@ export type SurveyWindowSummary = {
   status: "scheduled" | "open" | "closed";
   response_count: number;
   participation_count: number;
+  /** Total screenshot-pause minutes granted in the window (never per person). */
+  paused_minutes?: number;
   eligible_count: number;
 };
 

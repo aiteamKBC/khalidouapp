@@ -78,6 +78,19 @@ export function nextPollDelayMs(state: CapturePauseState, nowMs: number): number
   return Math.max(MIN_RETRY_MS, Math.min(CAPTURE_PAUSE_POLL_MS, state.pausedUntilMs - nowMs));
 }
 
+/**
+ * A heartbeat answer may ask for an immediate poll: the employee just opened
+ * the staff survey or a check-in and the page waits for this device to
+ * confirm the pause before showing any question. Anything but `true` = no.
+ */
+export function heartbeatAsksForPausePoll(raw: unknown): boolean {
+  return (
+    typeof raw === "object" &&
+    raw !== null &&
+    (raw as { capture_pause_check?: unknown }).capture_pause_check === true
+  );
+}
+
 type Timer = ReturnType<typeof setTimeout>;
 
 export type CapturePauseMonitorOptions = {
