@@ -1,6 +1,8 @@
 import { readStorageSnapshot, freeDiskBytes } from "./services/storageMonitor.js";
 import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } from "./services/storageBudget.js";
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
+import { TaskNotificationMonitor } from "./services/taskNotifications.js";
+import { getTaskNoticeFeed, getTaskBoard } from "./services/agentApi.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
 import { createScreenshotRetention, type ScreenshotCleanupEvidence } from "./services/screenshotRetention.js";
@@ -553,7 +555,7 @@ const assessmentNotices = createAssessmentNoticeMonitor({
   show: ({ title, body }) => {
     if (!Notification.isSupported()) return;
     const notice = new Notification({ title, body, icon: getAppIconPath() });
-    notice.on("click", () => void openEmployeeDashboard("assessments"));
+    notice.on("click", () => void openEmployeePortal("assessments"));
     notice.show();
   },
 });
@@ -8185,19 +8187,22 @@ ipcMain.handle("window:close", () => {
   mainWindow?.close();
 });
 
-ipcMain.handle("agent:open-employee-dashboard", (_, section?: string) => openEmployeeDashboard(section));
-
-async function openEmployeeDashboard(section?: string) {
+async function openEmployeePortal(section?: string, taskId?: string, notificationId?: string) {
   try {
+    const context = captureSyncContext();
     const { handoff_token: handoffToken } = await createEmployeePortalHandoff();
+    if (!context || !syncContextIsCurrent(context)) throw new Error("The employee account changed while opening the portal.");
     const portalUrl = new URL(
       process.env.KHALIDUO_EMPLOYEE_PORTAL_URL ??
         "http://localhost:5174/employee",
     );
     portalUrl.searchParams.set("handoff", handoffToken);
-    if (section === "screenshots" || section === "assessments") {
+    if (section && ["screenshots", "assessments", "tasks", "auctions", "task-history", "request-task"].includes(section)) {
       portalUrl.searchParams.set("view", section);
     }
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (taskId && uuid.test(taskId)) portalUrl.searchParams.set("task_id", taskId);
+    if (notificationId && uuid.test(notificationId)) portalUrl.searchParams.set("notification_id", notificationId);
     await shell.openExternal(portalUrl.toString());
     return { success: true };
   } catch (error) {
@@ -8211,6 +8216,38 @@ async function openEmployeeDashboard(section?: string) {
     };
   }
 }
+
+ipcMain.handle("agent:open-employee-dashboard", async (_, section?: string, taskId?: string) => openEmployeePortal(section, taskId));
+
+const taskNoticeMonitor = new TaskNotificationMonitor({
+  capture: captureSyncContext,
+  current: syncContextIsCurrent,
+  ownerKey: (context) => syncOwnerKey(context.owner) ?? "",
+  load: getTaskNoticeFeed,
+  now: () => Date.now(),
+  update: (feed) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:task-notifications", feed);
+  },
+  notify: (notice, context) => {
+    if (!Notification.isSupported() || !syncContextIsCurrent(context)) return;
+    const notification = new Notification({ title: notice.title, body: notice.message });
+    notification.on("click", () => {
+      if (!syncContextIsCurrent(context)) return;
+      void openEmployeePortal(notice.type === "auction_invited" ? "auctions" : "tasks", notice.task_id, notice.id);
+    });
+    notification.show();
+  },
+});
+const taskNoticeTimer = setInterval(() => { void taskNoticeMonitor.poll(); }, 30_000);
+taskNoticeTimer.unref();
+ipcMain.handle("agent:get-task-notifications", () => taskNoticeMonitor.poll());
+ipcMain.handle("agent:get-task-board", async (_, view: unknown, page: unknown) => {
+  const context = captureSyncContext();
+  if (!context) throw new Error("Sign in before loading tasks.");
+  if (view !== "tasks" && view !== "auctions") throw new Error("Unsupported task view.");
+  if (!Number.isInteger(page) || Number(page) < 1 || Number(page) > 10000) throw new Error("Invalid task page.");
+  return getTaskBoard(context, view, Number(page));
+});
 
 ipcMain.handle("agent:get-recent-screenshots", async () => {
   try {

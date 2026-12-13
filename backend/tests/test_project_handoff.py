@@ -98,7 +98,7 @@ def test_proposed_path_outside_the_repository_is_reported_without_inspection(tmp
 def test_quality_runner_shows_advisories_and_continues_to_independent_checks(tmp_path):
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    for name in ["check_protected_rules.py", "quality_report.py", "test_khaliduo.py"]:
+    for name in ["check_protected_rules.py", "quality_report.py", "test_khaliduo.py", "e2e_port_config.py"]:
         shutil.copyfile(ROOT / "scripts" / name, scripts / name)
     (scripts / "check_architecture.py").write_text(
         "raise SystemExit('INDEPENDENT_CHECK_FAILED')\n", encoding="utf8",

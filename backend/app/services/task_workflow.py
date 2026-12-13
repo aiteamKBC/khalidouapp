@@ -25,6 +25,7 @@ MAIN_STAGES = {
     "backlog",
     "assigned",
     "in_progress",
+    "testing",
     "ready_for_review",
     "completed",
     "blocked",
@@ -151,6 +152,11 @@ def notify_project_admins(
     *,
     workflow_request_id: UUID | None = None,
 ) -> None:
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        from app.services.task_delivery import notify_reviewers
+        notify_reviewers(db, task, project, notification_type, title, message, event_key, workflow_request_id)
+        return
     company_admin_ids = set(
         db.scalars(
             select(AdminUser.id).where(
@@ -217,6 +223,9 @@ def reconcile_team_leader_self_creation_requests(
 ) -> None:
     """Activate legacy self-created Team Leader tasks without recording self-approval."""
 
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        return
     statement = (
         select(TaskWorkflowRequest, Task, Employee)
         .join(Task, Task.id == TaskWorkflowRequest.task_id)
@@ -298,7 +307,10 @@ def sync_pending_workflow_notifications_for_admin(
 ) -> None:
     """Backfill pending task decisions that became visible after role or policy changes."""
 
-    if not (
+    from app.core.config import settings
+    if settings.task_points_enabled and not has_capability(admin, "tasks.rewards.approve"):
+        return
+    if not settings.task_points_enabled and not (
         has_capability(admin, "tasks.review_all")
         or has_capability(admin, "tasks.review_team")
     ):
@@ -315,13 +327,20 @@ def sync_pending_workflow_notifications_for_admin(
             Project.status == "active",
         )
     )
-    if not has_capability(admin, "tasks.review_all"):
+    if settings.task_points_enabled:
+        from app.services.team_scope import accessible_team_ids_statement
+        statement = statement.where(Project.team_id.in_(accessible_team_ids_statement(admin)))
+    elif not has_capability(admin, "tasks.review_all"):
         statement = statement.where(
             Project.team_id.in_(
                 select(TeamOwner.team_id).where(TeamOwner.admin_user_id == admin.id)
             )
         )
     for workflow_request, task, _project, employee in db.execute(statement).all():
+        if settings.task_points_enabled:
+            from app.services.task_delivery import participant
+            if admin.employee_id and participant(task, admin.employee_id):
+                continue
         if (
             admin.role == "team_owner"
             and admin.employee_id is not None
@@ -337,6 +356,7 @@ def sync_pending_workflow_notifications_for_admin(
         if exists_for_admin is not None:
             continue
         is_creation = workflow_request.request_type == "task_creation"
+        requester_name = employee.name if has_capability(admin, "people.view") else "A team member"
         create_notification(
             db,
             company_id=task.company_id,
@@ -348,9 +368,9 @@ def sync_pending_workflow_notifications_for_admin(
             ),
             title="New task needs approval" if is_creation else "Task ready for review",
             message=(
-                f"{employee.name} requested: {task.name}"
+                f"{requester_name} requested: {task.name}"
                 if is_creation
-                else f"{employee.name} submitted {task.name} for review."
+                else f"{requester_name} submitted {task.name} for review."
             ),
             dedupe_key=(
                 f"admin:{admin.id}:{task.id}:pending-workflow:{workflow_request.id}"
@@ -520,6 +540,13 @@ def ensure_workflow_decision_allowed(
     task: Task,
     project: Project,
 ) -> None:
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        from app.services.task_delivery import ensure_reviewer
+        from app.services.team_scope import ensure_team_access
+        ensure_reviewer(admin, task, "tasks.rewards.approve")
+        ensure_team_access(db, admin, project.team_id)
+        return
     if (
         admin.role == "team_owner"
         and admin.employee_id is not None

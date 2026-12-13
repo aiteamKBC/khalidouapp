@@ -13,8 +13,8 @@ purge_after values; the application stops acting on them.
 from alembic import op
 import sqlalchemy as sa
 
-revision = "20261212_000077"
-down_revision = "20261211_000076"
+revision = "20261214_000079"
+down_revision = "20261212_000078"
 branch_labels = None
 depends_on = None
 

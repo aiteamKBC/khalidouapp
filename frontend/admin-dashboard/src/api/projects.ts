@@ -3,6 +3,7 @@ import { readTaskCollection } from "@/lib/task-collection";
 import { mapTaskTimeMetrics, type TaskTimeMetric } from "@/lib/task-time-metrics";
 import { normalizeAiAcronym } from "@/lib/text";
 import type { Project, Task } from "@/types";
+import type { DeliveryConfig } from "@/features/task-delivery/model/types";
 
 type BackendProject = {
   id: string;
@@ -17,6 +18,9 @@ type BackendProject = {
 };
 
 type BackendTask = {
+  reward_points?: number | null;
+  delivery_mode?: string | null;
+  auction_state?: string | null;
   id: string;
   project_id: string;
   project_name?: string;
@@ -87,6 +91,7 @@ export type TaskUpdateInput = {
 };
 
 export type TaskCreateInput = {
+  delivery?: DeliveryConfig;
   projectId: string;
   name: string;
   description?: string;
@@ -116,6 +121,9 @@ function mapProject(project: BackendProject): Project {
 
 function mapTask(task: BackendTask): Task {
   return {
+    rewardPoints: task.reward_points,
+    deliveryMode: task.delivery_mode,
+    auctionState: task.auction_state,
     id: task.id,
     projectId: task.project_id,
     projectName: task.project_name ?? "",
@@ -284,6 +292,7 @@ export async function createTask(input: TaskCreateInput): Promise<Task> {
   const task = await apiFetch<BackendTask>("/tasks", {
     method: "POST",
     body: JSON.stringify({
+      delivery: input.delivery,
       project_id: input.projectId,
       name: input.name,
       description: input.description || null,

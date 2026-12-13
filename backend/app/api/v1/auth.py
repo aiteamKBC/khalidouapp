@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
@@ -26,7 +26,10 @@ from app.services.email import enqueue_admin_password_reset_link_email, ensure_e
 from app.services.admin_auth import (
     authenticate_admin,
     create_admin_token_pair,
+    find_password_reset_admin,
     logout_admin,
+    lock_admin_for_token_change,
+    lock_password_reset_identity,
     refresh_admin_tokens,
 )
 from app.services.audit import record_audit_log
@@ -110,7 +113,7 @@ def refresh(
     db: Annotated[Session, Depends(get_db)],
 ):
     enforce_rate_limit(request, action="admin-refresh", limit=60, window_seconds=60)
-    return success_response(data=refresh_admin_tokens(db, payload.refresh_token))
+    return success_response(data=refresh_admin_tokens(db, payload.refresh_token, payload.request_id))
 
 
 @router.post("/logout")
@@ -152,6 +155,7 @@ def change_password(
     current_admin: Annotated[AdminUser, Depends(get_current_admin)],
     db: Annotated[Session, Depends(get_db)],
 ):
+    current_admin = lock_admin_for_token_change(db, current_admin, active_only=True)
     if not verify_password(payload.current_password, current_admin.password_hash):
         raise ApiError("CURRENT_PASSWORD_INVALID", "The current password is incorrect.", 400)
     if verify_password(payload.new_password, current_admin.password_hash):
@@ -181,12 +185,7 @@ def forgot_password(
     db: Annotated[Session, Depends(get_db)],
 ):
     enforce_rate_limit(request, action="admin-forgot-password", limit=10, window_seconds=300)
-    matching_admins = db.scalars(
-        select(AdminUser).where(
-            func.lower(AdminUser.email) == payload.email.lower(), AdminUser.status == "active"
-        ).with_for_update()
-    ).all()
-    admin = matching_admins[0] if len(matching_admins) == 1 else None
+    admin = find_password_reset_admin(db, payload.email)
     if admin is not None:
         try:
             ensure_email_allowed(
@@ -241,13 +240,8 @@ def reset_password(
     db: Annotated[Session, Depends(get_db)],
 ):
     enforce_rate_limit(request, action="admin-reset-password", limit=10, window_seconds=900)
+    token, admin = lock_password_reset_identity(db, payload.token)
     now = datetime.now(UTC)
-    token = db.scalar(
-        select(AdminPasswordResetToken).where(
-            AdminPasswordResetToken.token_hash == hash_token(payload.token),
-            AdminPasswordResetToken.used_at.is_(None),
-        ).with_for_update()
-    )
     expires_at = token.expires_at if token else None
     if expires_at is not None and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
@@ -257,7 +251,6 @@ def reset_password(
             "This password reset link is invalid or expired.",
             400,
         )
-    admin = db.get(AdminUser, token.admin_user_id)
     if admin is None or admin.status != "active":
         raise ApiError("PASSWORD_RESET_TOKEN_INVALID", "This account is not available.", 400)
     admin.password_hash = hash_password(payload.new_password)

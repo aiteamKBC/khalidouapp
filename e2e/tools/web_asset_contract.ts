@@ -7,6 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
+import { API_URL } from "../lib/env.ts";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -33,7 +34,7 @@ const env = {
   ...process.env,
   NODE_ENV: "production",
   NITRO_PRESET: "node-server",
-  VITE_API_BASE_URL: "http://127.0.0.1:8010/api/v1",
+  VITE_API_BASE_URL: API_URL,
   KHALIDUO_OUTPUT_DIR: next,
   KHALIDUO_BUILD_DIR: path.join(
     root,

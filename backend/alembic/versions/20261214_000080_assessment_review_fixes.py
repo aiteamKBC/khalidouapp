@@ -20,8 +20,8 @@ Downgrade refuses while answers are still waiting in the holding table.
 from alembic import op
 import sqlalchemy as sa
 
-revision = "20261212_000078"
-down_revision = "20261212_000077"
+revision = "20261214_000080"
+down_revision = "20261214_000079"
 branch_labels = None
 depends_on = None
 

@@ -43,6 +43,7 @@ from app.models.project import Project
 from app.models.screenshot import Screenshot, ScreenshotCaptureEvent
 from app.models.shift_reschedule_request import ShiftRescheduleRequest
 from app.models.task import Task
+from app.models.task_delivery import TaskBid, TaskDelivery, TaskPointEntry
 from app.models.task_checklist_item import TaskChecklistItem
 from app.models.task_collaborator import TaskCollaborator
 from app.models.task_attachment import TaskAttachment

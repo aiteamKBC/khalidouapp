@@ -119,6 +119,9 @@ import {
   type TaskReviewReturnStage,
 } from "@/api/projects";
 import { useAuth } from "@/lib/auth";
+import DeliveryFields from "@/features/task-delivery/components/DeliveryFields";
+import { emptyDelivery } from "@/features/task-delivery/model/types";
+import { useDeliveryStatus } from "@/features/task-delivery/queries";
 import type { Task } from "@/types";
 import { toast } from "sonner";
 import {
@@ -142,12 +145,14 @@ function ProjectsRoute() {
 const ReadOnlyTaskDetails = lazy(
   () => import("@/features/projects/components/ReadOnlyTaskDetails"),
 );
+const ManagerDeliveryPanel = lazy(() => import("@/features/task-delivery/components/ManagerDeliveryPanel"));
 
 const TASK_STAGES = [
   { value: "new_requests", label: "New requests" },
   { value: "backlog", label: "Backlog" },
   { value: "assigned", label: "Assigned" },
   { value: "in_progress", label: "In progress" },
+  { value: "testing", label: "Testing" },
   { value: "ready_for_review", label: "Ready for review" },
   { value: "completed", label: "Completed" },
   { value: "blocked", label: "Blocked" },
@@ -192,6 +197,9 @@ function ProjectsPage() {
   const [newTaskStartDate, setNewTaskStartDate] = useState("");
   const [newTaskDeadline, setNewTaskDeadline] = useState("");
   const [newTaskPriority, setNewTaskPriority] = useState<(typeof PRIORITIES)[number]>("medium");
+  const [newDelivery, setNewDelivery] = useState(emptyDelivery);
+  const deliveryStatus = useDeliveryStatus(`${user?.id}:${scope?.join(",") ?? "company"}`);
+  const pointsEnabled = Boolean(deliveryStatus.data?.enabled);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [reviewReturnStage, setReviewReturnStage] = useState<TaskReviewReturnStage>("in_progress");
   const [newChecklistTitle, setNewChecklistTitle] = useState("");
@@ -252,6 +260,7 @@ function ProjectsPage() {
       setNewTaskStartDate("");
       setNewTaskDeadline("");
       setNewTaskPriority("medium");
+      setNewDelivery(emptyDelivery());
       await invalidate();
     },
     onError: (error) =>
@@ -454,7 +463,7 @@ function ProjectsPage() {
 
   function openTaskDialog(stage: string = DEFAULT_STAGE) {
     if (!canManageWork) return;
-    setNewTaskStage(stage);
+    setNewTaskStage(["backlog", "assigned", "in_progress"].includes(stage) ? stage : DEFAULT_STAGE);
     setNewTaskProjectId(projectId !== "all" ? projectId : "");
     setTaskOpen(true);
   }
@@ -477,6 +486,14 @@ function ProjectsPage() {
 
   function submitTask(event: FormEvent) {
     event.preventDefault();
+    if (deliveryStatus.isPending || deliveryStatus.isError) {
+      toast.error("Task points settings are unavailable. Retry before creating work.");
+      return;
+    }
+    if (pointsEnabled && newDelivery.mode === "direct" && !newTaskAssigneeId) {
+      toast.error("Choose the responsible employee for direct assignment.");
+      return;
+    }
     if (
       user?.role === "team_owner" &&
       Boolean(user.employeeId && newTaskAssigneeId === user.employeeId) &&
@@ -486,11 +503,13 @@ function ProjectsPage() {
       return;
     }
     createTaskMutation.mutate({
+      delivery: pointsEnabled ? newDelivery : undefined,
+      collaboratorEmployeeIds: pointsEnabled && newDelivery.mode === "direct" ? newDelivery.allocations.filter((row) => row.employee_id !== newTaskAssigneeId).map((row) => row.employee_id) : [],
       projectId: newTaskProjectId,
       name: newTaskName,
       description: newTaskDescription,
       stage: newTaskStage,
-      assigneeEmployeeId: newTaskAssigneeId || undefined,
+      assigneeEmployeeId: pointsEnabled && newDelivery.mode !== "direct" ? undefined : newTaskAssigneeId || undefined,
       startDate: newTaskStartDate || undefined,
       deadline: newTaskDeadline || undefined,
       priority: newTaskPriority,
@@ -505,6 +524,10 @@ function ProjectsPage() {
   }
 
   function availableStages(task: Task) {
+    if (task.rewardPoints != null) {
+      const locked = task.auctionState === "open" || ["new_requests", "testing", "ready_for_review", "completed", "rejected", "cancelled"].includes(task.stage);
+      return TASK_STAGES.filter((stage) => stage.value === task.stage || (!locked && ["assigned", "in_progress", "blocked"].includes(stage.value)));
+    }
     if (["new_requests", "ready_for_review"].includes(task.stage)) {
       return TASK_STAGES.filter((stage) => stage.value === task.stage);
     }
@@ -521,6 +544,10 @@ function ProjectsPage() {
 
   async function moveTask(task: Task, stage: string) {
     if (task.stage === stage) return;
+    if (!availableStages(task).some((item) => item.value === stage)) {
+      toast.info("Use the task's auction, testing and approval actions for this transition.");
+      return;
+    }
     if (["new_requests", "ready_for_review"].includes(task.stage)) {
       toast.info("Use the review actions to approve or return this task.");
       return;
@@ -558,6 +585,10 @@ function ProjectsPage() {
     setActiveDragTaskId(null);
     setDragOverStage(null);
     if (!source || !targetStage) return;
+    if (!availableStages(source).some((item) => item.value === targetStage)) {
+      toast.info("Use the task's auction, testing and approval actions for this transition.");
+      return;
+    }
     if (["new_requests", "ready_for_review"].includes(source.stage)) {
       toast.info("Use the review actions to approve or return this task.");
       return;
@@ -867,7 +898,7 @@ function ProjectsPage() {
                             <h2 className="text-xs font-semibold uppercase">{stage.label}</h2>
                             <p className="text-[11px] opacity-80">{stageTasks.length} tasks</p>
                           </div>
-                          {canManageWork && stage.value !== "new_requests" && (
+                          {canManageWork && ["backlog", "assigned", "in_progress"].includes(stage.value) && (
                             <Button
                               variant="ghost"
                               size="icon"
@@ -1357,6 +1388,9 @@ function ProjectsPage() {
           {selectedTask && !canManageWork && (
             <Suspense fallback={<p role="status">Loading task details...</p>}>
               <ReadOnlyTaskDetails task={selectedTask} onOpenTask={setSelectedTaskId} />
+              {pointsEnabled && can("tasks.quality.review") && <ManagerDeliveryPanel key={selectedTask.id}
+                taskId={selectedTask.id} identity={`${user?.id}:${scope?.join(",") ?? "company"}`} stage={selectedTask.stage}
+                ownerId={selectedTask.assigneeEmployeeId} members={[]} canConfigure={false} canTest canApprove={false} />}
             </Suspense>
           )}
           {selectedTask &&
@@ -1375,6 +1409,7 @@ function ProjectsPage() {
                       <Input
                         key={`title-${selectedTask.id}`}
                         defaultValue={selectedTask.name}
+                        disabled={selectedTask.rewardPoints != null}
                         className="h-auto border-transparent px-1 text-lg font-semibold shadow-none focus-visible:border-input"
                         aria-label="Task name"
                         onBlur={(event) => {
@@ -1386,10 +1421,19 @@ function ProjectsPage() {
                     </SheetTitle>
                     <SheetDescription>
                       {selectedTask.teamName} / {selectedTask.projectName}
+                      {selectedTask.rewardPoints != null && " · Published scope and shares are fixed. Create another task for additional work."}
                     </SheetDescription>
                   </SheetHeader>
 
-                  {selectedTask.stage === "new_requests" && (
+                  {pointsEnabled && <Suspense fallback={<p role="status">Loading delivery controls…</p>}><ManagerDeliveryPanel
+                    key={selectedTask.id} taskId={selectedTask.id} identity={`${user?.id}:${scope?.join(",") ?? "company"}`}
+                    stage={selectedTask.stage} ownerId={selectedTask.assigneeEmployeeId}
+                    members={(employees.data ?? []).filter((employee) => employee.teamIds.includes(selectedTask.teamId))}
+                    canConfigure={can("tasks.auctions.manage") && canManageWork}
+                    canTest={can("tasks.quality.review")} canApprove={can("tasks.rewards.approve") && canManageWork}
+                  /></Suspense>}
+
+                  {selectedTask.stage === "new_requests" && !pointsEnabled && (
                     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950">
                       <div className="mr-auto">
                         <p className="font-medium text-amber-950 dark:text-amber-200">
@@ -1439,7 +1483,7 @@ function ProjectsPage() {
                       )}
                     </div>
                   )}
-                  {selectedTask.stage === "ready_for_review" && (
+                  {selectedTask.stage === "ready_for_review" && !pointsEnabled && (
                     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 dark:border-sky-900 dark:bg-sky-950">
                       <div className="mr-auto">
                         <p className="font-medium text-sky-950 dark:text-sky-200">
@@ -1526,6 +1570,7 @@ function ProjectsPage() {
                         <Textarea
                           key={selectedTask.id}
                           defaultValue={selectedTask.description}
+                          disabled={selectedTask.rewardPoints != null}
                           placeholder="Describe the expected outcome..."
                           onBlur={(event) =>
                             moveTaskMutation.mutate({
@@ -1563,6 +1608,7 @@ function ProjectsPage() {
                             <Label>Start date</Label>
                             <DatePicker
                               value={selectedTask.startDate}
+                              disabled={selectedTask.rewardPoints != null}
                               placeholder="Select start date"
                               onChange={(startDate) =>
                                 moveTaskMutation.mutate({
@@ -1581,6 +1627,7 @@ function ProjectsPage() {
                             <Label>Deadline</Label>
                             <DatePicker
                               value={selectedTask.deadline}
+                              disabled={selectedTask.rewardPoints != null}
                               minDate={selectedTask.startDate}
                               placeholder="Select deadline"
                               onChange={(deadline) =>
@@ -1615,6 +1662,7 @@ function ProjectsPage() {
                           <Label>Primary assignee</Label>
                           <Select
                             value={selectedTask.assigneeEmployeeId ?? "team"}
+                            disabled={selectedTask.rewardPoints != null}
                             onValueChange={(value) =>
                               moveTaskMutation.mutate({
                                 id: selectedTask.id,
@@ -1657,7 +1705,7 @@ function ProjectsPage() {
                         </div>
                       </div>
 
-                      <div className="space-y-2">
+                      <fieldset className="space-y-2" disabled={selectedTask.rewardPoints != null}>
                         <Label className="flex items-center gap-2">
                           <Users className="h-4 w-4" /> Collaborators
                         </Label>
@@ -1672,7 +1720,7 @@ function ProjectsPage() {
                             })
                           }
                         />
-                      </div>
+                      </fieldset>
 
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
@@ -1880,7 +1928,7 @@ function ProjectsPage() {
       </Dialog>
 
       <Dialog open={taskOpen} onOpenChange={setTaskOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Create task</DialogTitle>
           </DialogHeader>
@@ -1914,7 +1962,7 @@ function ProjectsPage() {
               <Select
                 value={newTaskAssigneeId || "team"}
                 onValueChange={(value) => setNewTaskAssigneeId(value === "team" ? "" : value)}
-                disabled={!newTaskProjectId}
+                disabled={!newTaskProjectId || (pointsEnabled && newDelivery.mode !== "direct")}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Choose employee" />
@@ -1932,6 +1980,10 @@ function ProjectsPage() {
                 Only members of the project's team can be assigned.
               </p>
             </div>
+            {pointsEnabled && <DeliveryFields value={newDelivery} onChange={(value) => {
+              if (value.mode !== newDelivery.mode) setNewTaskAssigneeId("");
+              setNewDelivery(value);
+            }} members={assigneeCandidates} ownerId={newTaskAssigneeId || undefined} />}
             <div className="space-y-1.5">
               <Label>Stage</Label>
               <Select value={newTaskStage} onValueChange={setNewTaskStage}>
@@ -2608,6 +2660,7 @@ function TaskWorkspacePanel({
         <Label>Recurring</Label>
         <Select
           value={task.recurrenceRule ?? "none"}
+          disabled={task.rewardPoints != null}
           onValueChange={(value) => onUpdate({ recurrenceRule: value === "none" ? null : value })}
         >
           <SelectTrigger>

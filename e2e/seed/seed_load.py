@@ -2,10 +2,14 @@
 
 import json
 import os
+import sys
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from e2e_port_config import port_layout
 
 from sqlalchemy import insert, text
 from sqlalchemy.engine import make_url
@@ -109,7 +113,8 @@ def seed_history(db, *, company, employee, device, task, team, project, now, day
 
 def main():
     url = make_url(settings.database_url)
-    if url.host != "127.0.0.1" or url.database != "khaliduo_e2e" or url.port != 55432:
+    ports = port_layout()
+    if url.host != "127.0.0.1" or url.database != "khaliduo_e2e" or url.port != ports["db"]:
         raise SystemExit("Load seeding requires the isolated loopback E2E database")
     production = os.environ.get("KHALIDUO_LOAD_SCENARIO", "baseline") == "production"
     count = bounded_integer("KHALIDUO_LOAD_USERS", 67 if production else 20, 1, 100)
@@ -173,7 +178,7 @@ def main():
             ))
             db.commit()
         fixture = {
-            "company_id": str(company.id), "api": "http://127.0.0.1:8010/api/v1", "users": users,
+            "company_id": str(company.id), "api": f"http://127.0.0.1:{ports['api']}/api/v1", "users": users,
             "seeded_at": now.isoformat(), "scenario": "production" if production else "baseline",
             "profile": {"devices": count, "history_days": days, "history_hours": hours,
                         "history_rows": seeded_rows, "stats_prepared": production},

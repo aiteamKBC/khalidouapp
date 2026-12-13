@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { performance } from 'node:perf_hooks';
 import { databaseContext, functions, moduleSource, sourceFunctions, cleanupTemporaryDirectories } from '../../frontend/desktop-agent/tests/support/mainHarness.ts';
 import { wireAgentTransport } from '../../frontend/desktop-agent/tests/support/transportHarness.ts';
-import { RUNTIME_DIR, E2E_DIR, PYTHON, backendEnv } from '../lib/env.ts';
+import { API_URL, RUNTIME_DIR, E2E_DIR, PYTHON, backendEnv } from '../lib/env.ts';
 import { loadSecrets } from '../lib/stack.ts';
 import { execFileSync } from 'node:child_process';
 
@@ -15,7 +15,7 @@ const require = createRequire(new URL('../../frontend/desktop-agent/package.json
 const initializeSql = require('sql.js');
 const fixturePath = process.env.KHALIDUO_LOAD_FIXTURE || path.join(RUNTIME_DIR, 'load-fixture.json');
 const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
-assert.equal(fixture.api, 'http://127.0.0.1:8010/api/v1');
+assert.equal(fixture.api, API_URL);
 assert.equal(fixture.scenario, 'production');
 const users = Number(process.env.KHALIDUO_LOAD_USERS || fixture.users.length);
 const seconds = Number(process.env.KHALIDUO_CLIENT_LOAD_SECONDS || 120);

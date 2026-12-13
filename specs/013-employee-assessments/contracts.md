@@ -1,7 +1,7 @@
 # 013 — Contracts (Wave 0)
 
 Agents build against this file. Change it only through the lead. Schema
-(migration `20261212_000077`) is frozen for Wave 1: **agents never create
+(migration `20261214_000079`, numbered 077 before main's task-points migrations took 077–078) is frozen for Wave 1: **agents never create
 Alembic migrations**; if a column is missing, stop and report it to the lead.
 
 All paths are under `/api/v1`. Every route module listed here is already

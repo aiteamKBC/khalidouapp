@@ -14,8 +14,11 @@ from app.core.config import settings
 from app.models import Company, Employee
 
 root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "scripts"))
+from e2e_port_config import port_layout
+
 url = make_url(settings.database_url)
-if url.host != "127.0.0.1" or url.port != 55432 or url.database != "khaliduo_e2e":
+if url.host != "127.0.0.1" or url.port != port_layout()["db"] or url.database != "khaliduo_e2e":
     raise SystemExit(
         "PostgreSQL contract tests require the isolated local test cluster"
     )
@@ -34,6 +37,9 @@ try:
         DATABASE_URL=test_url,
         KHALIDUO_TIME_TEST_DATABASE_URL=test_url,
         APP_ENV="testing",
+        PYTHONPATH=os.pathsep.join(
+            [str(root / "backend"), str(root / "backend/tests")]
+        ),
     )
     for revision in ["20261026_000064", "head"]:
         subprocess.run(
@@ -105,28 +111,40 @@ try:
             sys.executable,
             "-m",
             "pytest",
-            str(root / "backend/tests/test_time_http_flow.py"),
-            str(root / "backend/tests/test_heartbeat_evidence.py"),
-            str(root / "backend/tests/test_task_history_cache.py"),
-            "-q",
-            str(root / "backend/tests/test_hci_foundation.py"),
-            str(root / "backend/tests/test_hci_profiles.py"),
-            str(root / "backend/tests/test_hci_workspace.py"),
-            str(root / "backend/tests/test_hci_content.py"),
-            str(root / "backend/tests/test_hci_delivery.py"),
-            str(root / "backend/tests/test_hci_privacy.py"),
-            str(root / "backend/tests/test_hci_forms.py"),
-            str(root / "backend/tests/test_hci_recurring.py"),
-            str(root / "backend/tests/test_hci_governance.py"),
-            str(root / "backend/tests/test_hci_analytics.py"),
-            str(root / "backend/tests/test_hci_planning.py"),
-            str(root / "backend/tests/test_hci_media.py"),
-            str(root / "backend/tests/test_hci_development.py"),
-            str(root / "backend/tests/test_hci_item_eligibility.py"),
-            str(root / "backend/tests/test_hci_technical_bank.py"),
-            str(root / "e2e/tools/test_hci_postgres_concurrency.py"),
-            str(root / "e2e/tools/test_screenshot_retention_postgres.py"),
-            str(root / "e2e/tools/test_survey_unlinkable_postgres.py"),
+            *(
+                [str(root / "backend/tests/test_admin_refresh_retry.py"),
+                 str(root / "e2e/tools/test_admin_refresh_postgres.py"), "-q"]
+                if "--auth-refresh-only" in sys.argv
+                else [str(root / "e2e/tools/test_task_delivery_postgres.py"), "-q"]
+                if "--task-delivery-only" in sys.argv
+                else [
+                    str(root / "backend/tests/test_time_http_flow.py"),
+                    str(root / "backend/tests/test_heartbeat_evidence.py"),
+                    str(root / "backend/tests/test_task_history_cache.py"),
+                    "-q",
+                    str(root / "backend/tests/test_hci_foundation.py"),
+                    str(root / "backend/tests/test_hci_profiles.py"),
+                    str(root / "backend/tests/test_hci_workspace.py"),
+                    str(root / "backend/tests/test_hci_content.py"),
+                    str(root / "backend/tests/test_hci_delivery.py"),
+                    str(root / "backend/tests/test_hci_privacy.py"),
+                    str(root / "backend/tests/test_hci_forms.py"),
+                    str(root / "backend/tests/test_hci_recurring.py"),
+                    str(root / "backend/tests/test_hci_governance.py"),
+                    str(root / "backend/tests/test_hci_analytics.py"),
+                    str(root / "backend/tests/test_hci_planning.py"),
+                    str(root / "backend/tests/test_hci_media.py"),
+                    str(root / "backend/tests/test_hci_development.py"),
+                    str(root / "backend/tests/test_hci_item_eligibility.py"),
+                    str(root / "backend/tests/test_hci_technical_bank.py"),
+                    str(root / "e2e/tools/test_hci_postgres_concurrency.py"),
+                    str(root / "e2e/tools/test_screenshot_retention_postgres.py"),
+                    str(root / "e2e/tools/test_survey_unlinkable_postgres.py"),
+                    str(root / "e2e/tools/test_task_delivery_postgres.py"),
+                    str(root / "backend/tests/test_admin_refresh_retry.py"),
+                    str(root / "e2e/tools/test_admin_refresh_postgres.py"),
+                ]
+            ),
             "--tb=short",
             "--junitxml="
             + os.environ.get(

@@ -17,7 +17,7 @@ first, and say which checks you ran yourself and whether they passed.
   `docs/hr-only-admin.md`.
 
 ## What was built
-- One migration for the whole feature: `backend/alembic/versions/20261212_000077_employee_assessments.py`;
+- One migration for the whole feature: `backend/alembic/versions/20261214_000079_employee_assessments.py`;
   models in `backend/app/models/assessments.py` plus new columns on HCI tables.
 - Backend services `backend/app/services/assessment_*.py`, routes
   `backend/app/api/v1/assessments_*.py`, `exam_station.py`,

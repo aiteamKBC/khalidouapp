@@ -18,7 +18,7 @@ for (const flag of [
   delete env[flag];
 }
 
-execFileSync(PYTHON, [path.join(E2E_DIR, "tools/postgres_contracts.py")], {
+execFileSync(PYTHON, [path.join(E2E_DIR, "tools/postgres_contracts.py"), ...process.argv.slice(2)], {
   cwd: RUNTIME_DIR,
   env,
   stdio: "inherit", windowsHide: true,

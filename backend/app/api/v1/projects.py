@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.database.session import get_db
+from app.services.permissions import capabilities_for_admin, has_capability
 from app.models import (
     AdminUser,
     Employee,
@@ -252,6 +253,10 @@ def duplicate_project(
         copied_task.collaborators = list(source_task.collaborators)
         db.add(copied_task)
         db.flush()
+        from app.core.config import settings
+        if settings.task_points_enabled:
+            from app.services.task_delivery import queue_derived_task
+            queue_derived_task(db, copied_task)
         for item in source_task.checklist_items:
             db.add(
                 TaskChecklistItem(
@@ -286,10 +291,18 @@ def update_project(
     db: Annotated[Session, Depends(get_db)],
 ):
     project = get_project_or_404(db, current_admin, project_id)
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        from app.services.task_delivery import lock_project
+        project = lock_project(db, project)
     changes = payload.model_dump(exclude_unset=True)
     audit_details = payload.model_dump(mode="json", exclude_unset=True)
     if payload.team_id is not None:
         ensure_team_access(db, current_admin, payload.team_id)
+        from app.models import TaskDelivery
+        if payload.team_id != project.team_id and db.scalar(select(TaskDelivery.id).join(Task, Task.id == TaskDelivery.task_id).where(
+            Task.project_id == project.id, TaskDelivery.company_id == current_admin.company_id).limit(1)):
+            raise ApiError("PROJECT_AGREEMENTS_LOCKED", "Projects with published points agreements must remain in their original team.", 409)
     for key, value in changes.items():
         setattr(project, key, value)
     db.add(project)
@@ -317,6 +330,10 @@ def archive_project(
     db: Annotated[Session, Depends(get_db)],
 ):
     project = get_project_or_404(db, current_admin, project_id)
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        from app.services.task_delivery import lock_project
+        project = lock_project(db, project)
     project.status = "archived"
     db.add(project)
     db.commit()
@@ -433,6 +450,12 @@ def create_task(
     db: Annotated[Session, Depends(get_db)],
 ):
     project = get_project_or_404(db, current_admin, payload.project_id)
+    from app.core.config import settings
+    from app.services import task_delivery as delivery_service
+    if settings.task_points_enabled and payload.delivery is None:
+        raise ApiError("TASK_POINTS_REQUIRED", "Set points and acceptance criteria before assigning new work.", 400)
+    if settings.task_points_enabled:
+        project = delivery_service.lock_project(db, project)
     if payload.stage not in MAIN_STAGES or payload.stage == "new_requests":
         raise ApiError(
             "INVALID_TASK_STAGE",
@@ -460,6 +483,9 @@ def create_task(
     task.collaborators = task_team_employees(db, project, payload.collaborator_employee_ids)
     db.add(task)
     db.flush()
+    if payload.delivery is not None:
+        delivery_service.configure(db, current_admin, task, project, payload.delivery)
+        db.expire(task, ["delivery"])
     record_task_activity(
         db,
         task,
@@ -507,10 +533,27 @@ def approve_employee_task_request(
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
-    workflow_request = workflow_request_for_decision(db, task, "task_creation")
-    ensure_workflow_decision_allowed(db, current_admin, task, project)
+    from app.core.config import settings
+    from app.services import task_delivery as delivery_service
+    if not settings.task_points_enabled and task.delivery is not None:
+        raise ApiError("TASK_POINTS_DISABLED", "Re-enable task points before approving an existing points agreement.", 409)
+    if settings.task_points_enabled:
+        task = delivery_service.lock_task(db, task)
+        delivery_service.ensure_reviewer(current_admin, task, "tasks.rewards.approve")
     if task.stage != "new_requests":
         raise ApiError("TASK_NOT_PENDING", "Only new task requests can be approved.", 409)
+    if settings.task_points_enabled and task.created_by_employee_id is None and task.assignee_employee_id is not None:
+        from app.services.task_workflow import pending_workflow_request, create_workflow_request
+        if pending_workflow_request(db, task.id) is None:
+            create_workflow_request(db, task, requested_by_employee_id=task.assignee_employee_id,
+                request_type="task_creation", from_stage="new_requests", requested_stage="assigned")
+    workflow_request = workflow_request_for_decision(db, task, "task_creation")
+    ensure_workflow_decision_allowed(db, current_admin, task, project)
+    if settings.task_points_enabled:
+        if payload.delivery is not None:
+            delivery_service.configure(db, current_admin, task, project, payload.delivery)
+        if delivery_service.agreement(db, task) is None:
+            raise ApiError("TASK_POINTS_REQUIRED", "Configure points before approving this request.", 400)
     if payload.target_stage == "assigned" and task.assignee_employee_id is None:
         raise ApiError("TASK_ASSIGNEE_REQUIRED", "Assign an employee before approval.", 400)
     resolve_workflow_request(
@@ -556,6 +599,11 @@ def reject_employee_task_request(
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        from app.services.task_delivery import lock_task, ensure_reviewer
+        task = lock_task(db, task)
+        ensure_reviewer(current_admin, task, "tasks.rewards.approve")
     workflow_request = workflow_request_for_decision(db, task, "task_creation")
     ensure_workflow_decision_allowed(db, current_admin, task, project)
     if task.stage != "new_requests":
@@ -608,11 +656,21 @@ def approve_task_review(
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
+    from app.core.config import settings
+    from app.services import task_delivery as delivery_service
+    if not settings.task_points_enabled and task.delivery is not None:
+        raise ApiError("TASK_POINTS_DISABLED", "Re-enable task points before approving this agreement.", 409)
+    if settings.task_points_enabled:
+        task = delivery_service.lock_task(db, task)
     workflow_request = workflow_request_for_decision(db, task, "completion")
     ensure_workflow_decision_allowed(db, current_admin, task, project)
     if task.stage != "ready_for_review":
         raise ApiError("TASK_NOT_IN_REVIEW", "Task is not ready for review.", 409)
     ensure_completion_allowed(task, payload.note)
+    if settings.task_points_enabled:
+        if delivery_service.agreement(db, task) is None:
+            raise ApiError("TASK_POINTS_REQUIRED", "Set this legacy task's points before its final approval.", 400)
+        delivery_service.post_points(db, current_admin, task, bonus_percent=payload.bonus_percent, note=payload.note)
     resolve_workflow_request(
         db,
         workflow_request,
@@ -660,6 +718,11 @@ def return_task_review(
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        from app.services.task_delivery import lock_task, ensure_reviewer
+        task = lock_task(db, task)
+        ensure_reviewer(current_admin, task, "tasks.rewards.approve")
     workflow_request = workflow_request_for_decision(db, task, "completion")
     ensure_workflow_decision_allowed(db, current_admin, task, project)
     if task.stage != "ready_for_review":
@@ -720,6 +783,11 @@ def update_task(
     previous_assignee_id = task.assignee_employee_id
     previous_deadline = task.deadline
     changes = payload.model_dump(exclude_unset=True)
+    from app.services import task_delivery as delivery_service
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        task = delivery_service.lock_task(db, task)
+    delivery_service.guard_changes(db, task, changes)
     collaborator_ids = changes.pop("collaborator_employee_ids", None)
     audit_details = payload.model_dump(mode="json", exclude_unset=True)
     if payload.project_id is not None:
@@ -841,6 +909,7 @@ def task_workspace(
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
+    workspace_capabilities = set(capabilities_for_admin(current_admin))
     comments = db.scalars(
         select(TaskComment)
         .where(TaskComment.task_id == task.id)
@@ -889,6 +958,7 @@ def task_workspace(
     history = db.scalars(
         select(TaskActivity)
         .where(TaskActivity.company_id == current_admin.company_id, TaskActivity.task_id == task.id)
+        .where(True if "tasks.auctions.manage" in workspace_capabilities else TaskActivity.action.not_in(("bid_submitted", "bid_withdrawn", "auction_awarded")))
         .order_by(TaskActivity.created_at.desc())
         .limit(100)
     ).all()
@@ -910,7 +980,7 @@ def task_workspace(
                 )
             ).all()
         )
-        if employee_ids
+        if employee_ids and "people.view" in workspace_capabilities
         else {}
     )
     admin_names = (
@@ -922,7 +992,7 @@ def task_workspace(
                 )
             ).all()
         )
-        if admin_ids
+        if admin_ids and "people.view" in workspace_capabilities
         else {}
     )
 
@@ -1323,6 +1393,10 @@ def archive_task(
     db: Annotated[Session, Depends(get_db)],
 ):
     task, project = get_task_or_404(db, current_admin, task_id)
+    from app.core.config import settings
+    if settings.task_points_enabled or task.delivery is not None:
+        from app.services.task_delivery import lock_task
+        task = lock_task(db, task)
     task.status = "archived"
     db.add(task)
     db.commit()

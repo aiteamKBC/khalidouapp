@@ -6,6 +6,9 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from e2e_port_config import port_layout
+
 from sqlalchemy import create_engine, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
@@ -15,7 +18,7 @@ from app.models import Company, TrackingSettings
 
 def test_postgres_retention_migration_normalizes_90_days_and_enforces_30():
     url = make_url(os.environ["KHALIDUO_TIME_TEST_DATABASE_URL"])
-    assert url.host == "127.0.0.1" and url.port == 55432
+    assert url.host == "127.0.0.1" and url.port == port_layout()["db"]
     assert url.database.startswith("khaliduo_time_test_")
     root = Path(__file__).resolve().parents[2]
     engine = create_engine(url)

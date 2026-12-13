@@ -44,7 +44,10 @@ test("an expired access token is refreshed silently with the refresh token", asy
   await page.goto("/dashboard");
   await expect(page.locator("main").first()).toBeVisible();
   // Break only the access token; the refresh token is still valid.
-  await page.evaluate(() => {
+  // Corrupt only the destination document. Mutating an active dashboard while
+  // its lazy requests still run accidentally tests a lost refresh response;
+  // that recovery has its own explicit chaos contract.
+  await page.addInitScript(() => {
     const raw = JSON.parse(window.localStorage.getItem("khaliduo.auth")!);
     raw.accessToken = `${raw.accessToken.slice(0, -6)}broken`;
     window.localStorage.setItem("khaliduo.auth", JSON.stringify(raw));

@@ -12,8 +12,8 @@ free text, so no change is needed there. No existing row is touched.
 from alembic import op
 import sqlalchemy as sa
 
-revision = "20261213_000079"
-down_revision = "20261212_000078"
+revision = "20261214_000081"
+down_revision = "20261214_000080"
 branch_labels = None
 depends_on = None
 

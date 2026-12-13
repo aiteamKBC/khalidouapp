@@ -19,6 +19,7 @@ from app.models import (
     WorkSession,
 )
 from app.services.work_profiles import get_or_create_work_profile
+from app.services.admin_auth import lock_admin_for_token_change
 
 
 def default_admin_job_title(admin: AdminUser) -> str:
@@ -178,6 +179,7 @@ def enforce_admin_tracking_policy(db: Session, admin: AdminUser) -> Employee:
 
 
 def archive_admin_identity(db: Session, admin: AdminUser, now: datetime) -> None:
+    admin = lock_admin_for_token_change(db, admin)
     if admin.status != "archived":
         admin.status_before_archive = admin.status
     admin.status = "archived"
@@ -299,6 +301,7 @@ def delete_linked_person_identity(
 
     now = now or datetime.now(UTC)
     if admin is not None:
+        admin = lock_admin_for_token_change(db, admin)
         admin.email = f"deleted-admin-{admin.id}@deleted.local"
         admin.name = "Deleted admin"
         admin.status = "deleted"

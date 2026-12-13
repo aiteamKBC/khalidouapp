@@ -12,7 +12,7 @@ Base branch: `feat/014-candidate-assessments` from `feat/013-employee-assessment
 
 | Area | Owner | Files |
 | --- | --- | --- |
-| Migration, models, settings, pure rules, secrets, flag guard, shared TS types | lead (done) | `alembic/versions/20261213_000079_candidate_assessments.py`, `models/assessments.py` (Candidate, CandidateCode, station `candidate_code_id`), `core/config.py`, `domain/assessments/candidates.py`, `core/assessment_secrets.py`, `services/assessment_access.py` (`candidates_enabled`, `require_candidates_enabled`), `features/assessments/model/candidates.ts` |
+| Migration, models, settings, pure rules, secrets, flag guard, shared TS types | lead (done) | `alembic/versions/20261214_000081_candidate_assessments.py`, `models/assessments.py` (Candidate, CandidateCode, station `candidate_code_id`), `core/config.py`, `domain/assessments/candidates.py`, `core/assessment_secrets.py`, `services/assessment_access.py` (`candidates_enabled`, `require_candidates_enabled`), `features/assessments/model/candidates.ts` |
 | Section 6 audit outside the assessment services | lead | every non-`assessment_*` backend file |
 | Backend: candidates, password, code, station candidate flow, outcome, deletion, exclusions inside `assessment_*` services | agent A | new `services/assessment_candidates.py`, new `api/v1/assessments_candidates.py`, `services/assessment_station.py`, `api/v1/exam_station.py`, other `services/assessment_*.py`, `jobs`/`hci_jobs.py` hook, tests `tests/test_candidate_*.py` |
 | HR and team-leader screens | agent B | new `features/assessments/components/candidates/*`, `features/assessments/api/admin-candidates.ts`, `features/assessments/queries/candidates.ts`, small hooks in `routes/_app.people.tsx` and the assessments section |

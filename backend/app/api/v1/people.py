@@ -32,6 +32,7 @@ from app.schemas.admin import PersonArchiveRequest, PersonInvitationCreate, Pers
 from app.schemas.employee_portal import EmployeeInvitationAccept
 from app.services.employee_archive import staff_clause
 from app.services.audit import record_audit_log
+from app.services.admin_auth import lock_admin_for_token_change
 from app.services.email import (
     enqueue_employee_invitation_email,
     ensure_email_allowed,
@@ -548,6 +549,8 @@ def update_person_role(
 ):
     require_capability(current_admin, "access.manage")
     admin, employee = resolve_person(db, current_admin, person_type, person_id)
+    if admin is not None:
+        admin = lock_admin_for_token_change(db, admin)
 
     if admin is not None:
         if admin.id == current_admin.id:
@@ -766,6 +769,8 @@ def archive_person(
 ):
     require_can_archive_employees(current_admin)
     admin, employee = resolve_person(db, current_admin, person_type, person_id)
+    if admin is not None:
+        admin = lock_admin_for_token_change(db, admin)
     if employee is not None:
         # Re-archiving an archived employee corrects the reason / last working
         # day; revocation is idempotent.
@@ -877,6 +882,8 @@ def delete_person(
 ):
     require_capability(current_admin, "people.archive")
     admin, employee = resolve_person(db, current_admin, person_type, person_id)
+    if admin is not None:
+        admin = lock_admin_for_token_change(db, admin)
     if admin is not None and admin.id == current_admin.id:
         raise ApiError("CANNOT_DELETE_SELF", "You cannot delete your own account.", 409)
     if admin is not None:

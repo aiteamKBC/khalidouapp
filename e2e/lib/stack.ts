@@ -2,6 +2,8 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
+import { ownsWorkspaceCommand } from "./port-layout.mjs";
 import {
   API_PORT,
   DB_PORT,
@@ -28,6 +30,9 @@ import {
 } from "./env.ts";
 
 const COMPOSE_FILE = path.join(E2E_DIR, "docker-compose.e2e.yml");
+const COMPOSE_PROJECT = "khaliduo-e2e-" + createHash("sha256").update(REPO_DIR).digest("hex").slice(0, 10) + "-" + DB_PORT;
+const COMPOSE_ARGS = ["compose", "--project-name", COMPOSE_PROJECT, "-f", COMPOSE_FILE];
+const COMPOSE_ENV = { ...process.env, KHALIDUO_E2E_DB_PORT: String(DB_PORT) };
 const LOG_DIR = path.join(RUNTIME_DIR, "logs");
 type RecordedProcess = number | { pid: number; startedAt: string | null };
 
@@ -91,7 +96,8 @@ export function startDatabase() {
     throw new Error("Docker is not running. Start Docker Desktop, then rerun the E2E suite.");
   }
   log("starting throwaway Postgres (docker compose, tmpfs)");
-  execFileSync("docker", ["compose", "-f", COMPOSE_FILE, "up", "-d", "--wait", "--force-recreate"], {
+  execFileSync("docker", [...COMPOSE_ARGS, "up", "-d", "--wait", "--force-recreate"], {
+    env: COMPOSE_ENV,
     stdio: "inherit",
   });
 }
@@ -107,7 +113,8 @@ export function stopDatabase() {
     return;
   }
   try {
-    execFileSync("docker", ["compose", "-f", COMPOSE_FILE, "down", "-v", "--remove-orphans"], {
+    execFileSync("docker", [...COMPOSE_ARGS, "down", "-v", "--remove-orphans"], {
+      env: COMPOSE_ENV,
       stdio: "inherit",
     });
   } catch {
@@ -279,7 +286,6 @@ export async function startWebsite() {
  */
 export function killStrayServers() {
   if (process.platform !== "win32") return;
-  const rootLiteral = `'${REPO_DIR.replaceAll("'", "''")}'`;
   // Native netstat avoids another WMI call for every port after the recorded
   // processes have already stopped. Query command lines only for actual strays.
   const ports = new Set([API_PORT, OPENAI_STUB_PORT, PROXY_PORT, WEB_PORT, TOXIPROXY_API_PORT, TOXIPROXY_PORT]);
@@ -294,10 +300,10 @@ export function killStrayServers() {
   }
   for (const pid of found) {
     if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("Invalid listening PID");
-    const script = `$proc=Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'; if ($proc.CommandLine -and $proc.CommandLine.IndexOf(${rootLiteral}, [StringComparison]::OrdinalIgnoreCase) -ge 0) { 'owned' }`;
-    const owned = execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script],
+    const script = `(Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}').CommandLine`;
+    const commandLine = execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script],
       { encoding: "utf8", windowsHide: true, timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] }).trim();
-    if (owned !== "owned") throw new Error(`Test port is held by a process outside this workspace (PID ${pid}); it was left untouched`);
+    if (!ownsWorkspaceCommand(commandLine, REPO_DIR)) throw new Error(`Test port is held by another workspace (PID ${pid}); it was left untouched. Set KHALIDUO_E2E_PORT_OFFSET.`);
     execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 10_000 });
     log(`stopped stray pid ${pid}`);
   }
@@ -323,14 +329,14 @@ export function killRecorded(only?: string[]) {
           // Compatibility with an old interrupted run's numeric PID file.
           const command = execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", `(Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}').CommandLine`],
             { encoding: "utf8", windowsHide: true, timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] });
-          if (!command.toLowerCase().includes(REPO_DIR.toLowerCase())) { log(`left unowned PID ${pid} untouched`); continue; }
+          if (!ownsWorkspaceCommand(command, REPO_DIR)) { log(`left unowned PID ${pid} untouched`); continue; }
         }
         execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 10_000 });
       } else {
         let command: string;
         try { command = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8"); }
         catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; throw error; }
-        if (!command.includes(REPO_DIR)) { log(`left unowned PID ${pid} untouched`); continue; }
+        if (!ownsWorkspaceCommand(command, REPO_DIR)) { log(`left unowned PID ${pid} untouched`); continue; }
         process.kill(-pid, "SIGTERM");
       }
       log(`stopped ${name} (pid ${pid})`);
