@@ -1,5 +1,6 @@
 import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
 import { sectionForPath, sectionVisible } from "@/features/assessments/model/admin-access";
+import { candidatesEnabled } from "@/features/assessments/model/candidate-view";
 import { showsAssessments, useAssessmentAccess } from "@/features/assessments/queries/access";
 
 // Spec 013. The server enforces every rule; this only hides the section when
@@ -28,6 +29,13 @@ function AssessmentsLayout() {
   // A typed or bookmarked link to a section this admin cannot use: say so calmly
   // instead of mounting the page and showing a failed request.
   const section = sectionForPath(pathname);
+  if (section?.candidates && !candidatesEnabled(access.data)) {
+    return (
+      <p className="p-6 text-sm text-muted-foreground">
+        Candidate assessments are switched off for this company.
+      </p>
+    );
+  }
   if (section && !sectionVisible(access.data, section)) {
     return (
       <div className="p-6">
