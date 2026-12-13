@@ -61,6 +61,12 @@ export interface Assignment {
   disclose_results: boolean;
   items?: ContentItem[];
   instructions?: string;
+  /** Arabic versions of the server texts; empty when the source has none. */
+  instructions_ar?: string;
+  title_ar?: string;
+  purpose_ar?: string;
+  consent_text_ar?: string;
+  privacy_notice_ar?: string;
   answers?: Record<string, string | number | null>;
   result?: DimensionResult;
   language?: "en" | "ar" | null;

@@ -949,6 +949,8 @@ export async function sendHeartbeat(options: {
         update_required?: boolean;
         ignore_reason?: string;
         moved_to_device_name?: string;
+        /** Spec 013: a pause page waits for this device; poll capture-pause now. */
+        capture_pause_check?: boolean;
       }
     >
   >(
@@ -1136,6 +1138,23 @@ export async function reportScreenshotSkip(options: {
       tracking_status: options.trackingStatus,
     },
     { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+// Spec 013 screenshot pause for this device's employee (see capturePause.ts).
+export async function getCapturePause() {
+  const response = await axios.get<
+    ApiSuccess<{ paused: boolean; paused_until: string | null; server_time: string }>
+  >(`${getApiBaseUrl()}/agent/capture-pause`, { headers: getAuthHeaders(), timeout: 10_000 });
+  return response.data.data;
+}
+
+// Spec 013 assessment notices for this device's employee (see assessmentNotifications.ts).
+export async function getAssessmentNotifications(cursor: string | null) {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/assessment-notifications`,
+    { headers: getAuthHeaders(), params: cursor ? { cursor } : undefined, timeout: 10_000 },
   );
   return response.data.data;
 }

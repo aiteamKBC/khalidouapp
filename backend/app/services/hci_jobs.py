@@ -1,10 +1,9 @@
 """Explicit, bounded HCI maintenance. Never imported by tracking ingestion."""
 
-from sqlalchemy import or_, select, true, update
+from sqlalchemy import or_, select, true
 from sqlalchemy.orm import Session
 
 from app.models.hci_delivery import HciAssignment, HciCampaign, HciNotification
-from app.models.hci_governance import HciReportRelease
 from app.services.hci_access import HciContext
 from app.services.hci_delivery import now, utc
 from app.domain.hci.calendar import notification_schedule
@@ -16,6 +15,10 @@ from app.core.config import settings
 def maintain(db: Session, context: HciContext, limit: int = 100):
     context.require("hci.campaigns.manage", company_write=True)
     cycles = create_due(db, context, 1)
+    # Spec 013: staff-survey windows and expired screenshot pauses.
+    from app.services.assessment_open import maintain as maintain_open_track
+
+    open_track = maintain_open_track(db, context.admin.company_id)
     current = now()
     query = (
         select(HciAssignment)
@@ -45,17 +48,8 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
     for row in expired:
         row.next_notification_at = None
         row.status, row.revision = "expired", row.revision + 1
-    db.flush()
-    purged = batch(
-        query.where(HciAssignment.status != "purged", HciCampaign.purge_after <= current)
-    )
-    for row in purged:
-        row.next_notification_at = None
-        from app.services.hci_response_assets import erase
-
-        erase(db, row.id, row.company_id)
-        row.encrypted_answers = row.encrypted_result = None
-        row.status, row.revision = "purged", row.revision + 1
+    # Spec 013: no automatic purge. Answers, results and released reports are kept
+    # until HR or an admin deletes them (assessment_open.delete_attempt).
     db.flush()
     pending = (
         db.execute(
@@ -112,46 +106,49 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
             for identity, value in reminders
         ]
     )
-    # The unique constraint also protects concurrent retries. No external messages.
-    expired_reports = list(
-        db.scalars(
-            select(HciReportRelease.id)
-            .join(HciCampaign, HciCampaign.id == HciReportRelease.campaign_id)
-            .where(
-                HciReportRelease.company_id == context.admin.company_id,
-                HciCampaign.company_id == context.admin.company_id,
-                HciCampaign.purge_after <= current,
-                HciReportRelease.encrypted_payload.is_not(None),
-            )
-            .order_by(HciReportRelease.id)
-            .limit(limit)
-            .with_for_update(of=HciReportRelease, skip_locked=True)
-        )
-    )
-    if expired_reports:
-        db.execute(
-            update(HciReportRelease)
-            .where(
-                HciReportRelease.company_id == context.admin.company_id,
-                HciReportRelease.id.in_(expired_reports),
-            )
-            .values(encrypted_payload=None, encrypted_cohorts=None)
-        )
+    # The unique constraint also protects concurrent retries.
+    # Spec 013: the same events also reach the portal list and email, once each.
+    from app.services.assessment_open import notify_assignment_events
+
+    notified = notify_assignment_events(db, context.admin.company_id, reminders)
+    exam_attempts = _finalize_exam_attempts(db, context, current, limit)
     commit(db)
+    # Spec 014: candidates past their retention date (one transaction each).
+    from app.services.assessment_candidates import delete_due as delete_due_candidates
+
+    candidates_deleted = delete_due_candidates(
+        db, current, min(limit, 20), company_id=context.admin.company_id
+    )
+    # Spec 013 (agent E): monthly and queued AI development plans, bounded.
+    from app.services.assessment_plans import run_monthly
+    from app.services.assessment_survey_reading import run_due as run_survey_readings
+
+    plans = run_monthly(db, context.admin.company_id, current, limit=2)
     return {
+        "development_plans": plans,
+        "survey_readings": run_survey_readings(db, context.admin.company_id),
         "recurrence": cycles,
         "notifications_created": len(reminders),
         "attempts_expired": len(expired),
-        "responses_purged": len(purged),
-        "reports_purged": len(expired_reports),
+        "assessment_notifications": notified,
+        "open_track": open_track,
+        "exam_attempts_submitted": exam_attempts,
+        "candidates_deleted": candidates_deleted,
         "per_operation_limit": limit,
-        "delivery": "in_app_only",
+        "delivery": "in_app_portal_email",
         "more_work_likely": bool(
-            cycles.get("created")
+            plans.get("more_work_likely")
+            or cycles.get("created")
             or cycles.get("missed_windows")
             or len(expired) == limit
-            or len(purged) == limit
             or len(pending) == limit
-            or len(expired_reports) == limit
+            or candidates_deleted == min(limit, 20)
         ),
     }
+
+
+def _finalize_exam_attempts(db: Session, context: HciContext, current, limit: int) -> int:
+    """Spec 013: submit saved answers of exam attempts past their deadline."""
+    from app.services.assessment_station import finalize_expired
+
+    return finalize_expired(db, current, limit, company_id=context.admin.company_id)

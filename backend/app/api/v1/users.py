@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.domain.assessments.candidates import STAFF_EXCLUDED_STATUSES
 from app.api.deps import get_current_admin
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
@@ -83,6 +84,12 @@ def team_owner_employee_identity(
             func.lower(Employee.email) == email.lower(),
         )
     )
+    if employee is not None and employee.status in STAFF_EXCLUDED_STATUSES:
+        raise ApiError(
+            "EMPLOYEE_IS_CANDIDATE",
+            "This email belongs to a candidate. Mark the candidate hired first.",
+            409,
+        )
     if employee is None:
         employee = Employee(
             company_id=company_id,

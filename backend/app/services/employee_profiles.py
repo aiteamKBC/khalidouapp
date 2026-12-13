@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ApiError
 from app.models import AdminUser, Employee, Team, TeamMember
 from app.schemas.employee_profile import EmployeeProfileUpdate
+from app.services.employee_archive import staff_clause
 from app.services.audit import record_audit_log
 from app.services.permissions import has_company_data_scope, require_capability
 from app.services.team_scope import accessible_team_ids_statement, apply_employee_scope
@@ -60,6 +61,8 @@ def profile_source(admin: AdminUser, *, active_only: bool = True):
         .outerjoin(Team, (Team.id == resolved) & (Team.company_id == Employee.company_id))
         .where(
             Employee.company_id == admin.company_id,
+            # Spec 014: a candidate never has a staff professional profile.
+            staff_clause(),
         )
     )
     return statement.where(Employee.status == "active") if active_only else statement

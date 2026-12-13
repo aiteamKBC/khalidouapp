@@ -1,0 +1,1078 @@
+/* Exam station: a quiet exam hall. One sheet of ruled paper on a pale field,
+   an answer-sheet bubble grid, and a large countdown that only changes tone
+   at the 5-minute and 1-minute marks. Tokens match the employee portal. */
+.exam-station {
+  --k-brand: #412c6f;
+  --k-bg: #f5f2fa;
+  --k-bg-2: #ece6f5;
+  --k-card: #fff;
+  --k-ink: #1c1636;
+  --k-ink-2: #3a2f5c;
+  --k-muted: #6f6790;
+  --k-faint: #a497b9;
+  --k-dot: #c8bddc;
+  --k-line: #e4ddf0;
+  --k-line-2: #f0ebf7;
+  --k-plum: #2e2355;
+  --k-plum-2: #412c6f;
+  --k-pink: #9d145e;
+  --k-pink-2: #fbe6f0;
+  --k-green: #17795a;
+  --k-green-2: #e2f3ea;
+  /* darker than the portal's amber so notice text keeps 4.5:1 on --k-amber-2 */
+  --k-amber: #80560c;
+  --k-amber-2: #fbeed6;
+  --k-rose: #a8223f;
+  --k-rose-2: #fbe3e7;
+  /* controls (same rules as employee.css, which the station does not load):
+     every control edge keeps 3:1 against the card and the page */
+  --k-control: color-mix(in srgb, var(--k-ink) 55%, var(--k-card));
+  --k-control-strong: color-mix(in srgb, var(--k-ink) 80%, var(--k-card));
+  --k-selected: var(--k-ink);
+  --k-on-selected: var(--k-card);
+  --k-disabled-ink: color-mix(in srgb, var(--k-ink) 62%, var(--k-card));
+  --k-disabled-bg: var(--k-bg-2);
+  --xs-margin: 34px;
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--k-bg);
+  color: var(--k-ink);
+  font:
+    400 16px/1.5 Inter,
+    system-ui,
+    -apple-system,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.exam-station :is(h1, h2, h3) {
+  font-family: "IBM Plex Sans", Inter, sans-serif;
+  letter-spacing: -0.01em;
+}
+/* Arabic: a font with Arabic glyphs, and no letter spacing (it breaks joined letters) */
+.exam-station[dir="rtl"] {
+  font-family: "IBM Plex Sans Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+}
+.exam-station[dir="rtl"] :is(h1, h2, h3, .xs-brand, .xs-primary, .xs-secondary, .xs-stamp) {
+  font-family: "IBM Plex Sans Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+  letter-spacing: 0;
+}
+/* codes, times and numbers stay Latin and left to right */
+.exam-station [dir="ltr"] {
+  unicode-bidi: isolate;
+}
+.exam-station :is(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--k-pink);
+  outline-offset: 2px;
+}
+.exam-station.is-exam {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.exam-station.is-exam :is(input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.xs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* top line on the non-exam screens */
+.xs-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 28px;
+  color: var(--k-muted);
+  font-size: 14px;
+}
+.xs-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.xs-brand {
+  font:
+    600 15px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-ink-2);
+}
+.xs-device {
+  margin-inline-start: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--k-line);
+  border-radius: 999px;
+  background: var(--k-card);
+}
+/* screen language: two small, always-visible buttons at the end of the top line */
+.xs-ui-lang {
+  display: inline-flex;
+  margin-inline-start: auto;
+  border: 1px solid var(--k-control);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--k-card);
+}
+.xs-device + .xs-ui-lang,
+.xs-steps ~ .xs-ui-lang {
+  margin-inline-start: 0;
+}
+.xs-ui-lang button {
+  min-height: 36px;
+  min-width: 76px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--k-ink-2);
+  font:
+    600 14px "IBM Plex Sans",
+    "Noto Naskh Arabic",
+    "Segoe UI",
+    sans-serif;
+  cursor: pointer;
+}
+.xs-ui-lang button + button {
+  border-inline-start: 1px solid var(--k-control);
+}
+.xs-ui-lang button:hover:not([aria-pressed="true"]) {
+  background: var(--k-bg);
+}
+.xs-ui-lang button[aria-pressed="true"] {
+  background: var(--k-selected);
+  color: var(--k-on-selected);
+}
+.xs-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px 48px;
+}
+.is-exam .xs-main {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 0;
+}
+.xs-quiet {
+  color: var(--k-muted);
+  font-size: 17px;
+}
+
+/* the ruled exam paper: one berry margin rule down the start edge (left, or right in Arabic) */
+.xs-paper,
+.xs-question-paper {
+  position: relative;
+  background: var(--k-card);
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+  box-shadow:
+    0 1px 0 var(--k-line-2),
+    0 18px 40px -28px rgb(46 35 85 / 0.35);
+  padding-block: 40px;
+  padding-inline: calc(var(--xs-margin) + 32px) 44px;
+}
+.xs-paper::before,
+.xs-question-paper::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: var(--xs-margin);
+  width: 1.5px;
+  background: color-mix(in srgb, var(--k-pink) 55%, transparent);
+}
+.xs-narrow {
+  width: min(520px, 100%);
+}
+.xs-wide {
+  width: min(700px, 100%);
+}
+.xs-title {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 2.6vw, 30px);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--k-plum);
+}
+.xs-lead {
+  margin: 0 0 22px;
+  color: var(--k-ink-2);
+  max-width: 56ch;
+}
+.xs-hello {
+  margin: 0 0 6px;
+  color: var(--k-muted);
+  font-size: 15px;
+}
+.xs-help {
+  margin: 0;
+  color: var(--k-muted);
+  font-size: 14px;
+}
+.xs-notice {
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--k-amber-2);
+  color: var(--k-amber);
+  font-weight: 500;
+}
+.xs-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--k-rose-2);
+  color: var(--k-rose);
+  font-weight: 500;
+}
+
+/* forms */
+.xs-form {
+  display: grid;
+  gap: 16px;
+}
+.xs-field {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--k-ink-2);
+}
+.xs-field input {
+  font:
+    400 17px Inter,
+    system-ui,
+    sans-serif;
+  color: var(--k-ink);
+  padding: 12px 14px;
+  border: 1px solid var(--k-control);
+  border-radius: 8px;
+  background: #fff;
+}
+.xs-field input:hover {
+  border-color: var(--k-control-strong);
+}
+.xs-code-input {
+  font:
+    500 26px/1.2 "JetBrains Mono",
+    ui-monospace,
+    monospace !important;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+.xs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.xs-primary,
+.xs-secondary {
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 8px;
+  font:
+    600 16px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  cursor: pointer;
+}
+.xs-primary {
+  border: 0;
+  background: var(--k-plum-2);
+  color: #fff;
+}
+.xs-primary:hover:not(:disabled) {
+  background: var(--k-plum);
+}
+.xs-secondary {
+  border: 1px solid var(--k-control);
+  background: #fff;
+  color: var(--k-ink-2);
+}
+.xs-secondary:hover:not(:disabled) {
+  border-color: var(--k-control-strong);
+}
+/* disabled: flat, dashed edge and lighter ink; still readable, never faded out */
+.xs-primary:disabled,
+.xs-secondary:disabled {
+  border: 1px dashed var(--k-control);
+  background: var(--k-disabled-bg);
+  color: var(--k-disabled-ink);
+  cursor: not-allowed;
+}
+.xs-link {
+  border: 0;
+  background: none;
+  padding: 6px 2px;
+  color: var(--k-ink-2);
+  font: inherit;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* X3 */
+.xs-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 1px;
+  margin: 18px 0 24px;
+  background: var(--k-line);
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.xs-facts div {
+  background: #fff;
+  padding: 12px 14px;
+}
+.xs-facts dt {
+  font-size: 13px;
+  color: var(--k-muted);
+}
+.xs-facts dd {
+  margin: 2px 0 0;
+  font:
+    600 18px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-ink);
+}
+.xs-rules h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  color: var(--k-ink-2);
+}
+.xs-rules ul {
+  margin: 0 0 24px;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 6px;
+  color: var(--k-ink-2);
+}
+.xs-language {
+  border: 0;
+  padding: 0;
+  margin: 0 0 24px;
+}
+.xs-language legend {
+  font-weight: 600;
+  color: var(--k-ink-2);
+  margin-bottom: 10px;
+}
+.xs-language-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.xs-language-option {
+  position: relative;
+  min-width: 150px;
+  padding: 14px 18px;
+  border: 1px solid var(--k-control);
+  background: var(--k-card);
+  color: var(--k-ink-2);
+  border-radius: 8px;
+  font:
+    600 18px "IBM Plex Sans",
+    "Noto Naskh Arabic",
+    "Segoe UI",
+    sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+.xs-language-option input {
+  position: absolute;
+  opacity: 0;
+}
+.xs-language-option:hover:not([data-checked]) {
+  border-color: var(--k-control-strong);
+}
+.xs-language-option[data-checked] {
+  border-color: var(--k-selected);
+  background: var(--k-selected);
+  color: var(--k-on-selected);
+}
+.xs-language .xs-help {
+  margin-top: 8px;
+}
+.xs-language-option:has(input:focus-visible) {
+  outline: 2px solid var(--k-pink);
+  outline-offset: 2px;
+}
+.xs-start {
+  min-width: 200px;
+}
+
+/* X6 */
+.xs-finished {
+  text-align: start;
+}
+.xs-countdown {
+  margin: 0 0 18px;
+  color: var(--k-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- X4 / X5 --------------------------------------------------------------- */
+.xs-exam {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.xs-exam-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 28px;
+  background: color-mix(in srgb, var(--k-bg) 92%, white);
+  border-bottom: 1px solid var(--k-line);
+}
+.xs-exam-name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.xs-exam-name strong {
+  font:
+    600 18px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-plum);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xs-exam-name span {
+  color: var(--k-muted);
+  font-size: 15px;
+}
+.xs-save {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--k-muted);
+}
+.xs-save-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--k-green);
+}
+.xs-save[data-state="saving"] .xs-save-dot,
+.xs-save[data-state="unsaved"] .xs-save-dot {
+  background: var(--k-faint);
+}
+.xs-save[data-state="retrying"],
+.xs-save[data-state="offline"] {
+  color: var(--k-amber);
+  font-weight: 600;
+}
+.xs-save[data-state="retrying"] .xs-save-dot,
+.xs-save[data-state="offline"] .xs-save-dot {
+  background: var(--k-amber);
+}
+.xs-save[data-state="stopped"] {
+  color: var(--k-rose);
+  font-weight: 600;
+}
+.xs-save[data-state="stopped"] .xs-save-dot {
+  background: var(--k-rose);
+}
+
+/* the countdown: the loudest thing on the screen, and still quiet */
+.xs-timer {
+  display: grid;
+  justify-items: end;
+  line-height: 1;
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: var(--k-card);
+  border: 1px solid var(--k-line);
+  min-width: 170px;
+}
+.xs-timer-label {
+  font-size: 13px;
+  color: var(--k-ink-2);
+  margin-bottom: 4px;
+}
+.xs-timer-value {
+  font:
+    600 clamp(34px, 4vw, 50px) "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--k-plum);
+}
+.xs-timer[data-tone="warn"] {
+  background: var(--k-amber-2);
+  border-color: color-mix(in srgb, var(--k-amber) 35%, transparent);
+}
+.xs-timer[data-tone="warn"] .xs-timer-value {
+  color: var(--k-amber);
+}
+.xs-timer:is([data-tone="critical"], [data-tone="over"]) {
+  background: var(--k-rose-2);
+  border-color: color-mix(in srgb, var(--k-rose) 40%, transparent);
+}
+.xs-timer:is([data-tone="critical"], [data-tone="over"]) .xs-timer-value {
+  color: var(--k-rose);
+}
+.xs-fs-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px 20px;
+  background: var(--k-amber-2);
+  color: var(--k-amber);
+  font-weight: 500;
+}
+.xs-fs-banner .xs-secondary {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.xs-exam-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 28px;
+  padding: 28px;
+  align-items: start;
+  max-width: 1500px;
+  width: 100%;
+  margin: 0 auto;
+}
+.xs-exam-body[data-passage] {
+  grid-template-columns: 250px minmax(0, 1fr) minmax(280px, 0.8fr);
+}
+.xs-question-paper {
+  min-height: 60vh;
+  display: grid;
+  align-content: start;
+  gap: 22px;
+  font-size: 17px;
+}
+.xs-q-heading {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--k-muted);
+}
+.xs-q-section {
+  font-weight: 500;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--k-bg-2);
+  color: var(--k-ink-2);
+  font-size: 13px;
+}
+.xs-q-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--k-line-2);
+}
+.xs-flag {
+  min-height: 44px;
+  padding-block: 0;
+  padding-inline: 14px 16px;
+  border: 1px dashed var(--k-control);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--k-ink-2);
+  font:
+    500 15px Inter,
+    sans-serif;
+  cursor: pointer;
+}
+.xs-flag[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--k-pink);
+  background: var(--k-pink-2);
+  color: var(--k-pink);
+  font-weight: 600;
+}
+
+/* answer sheet: bubbles like a paper answer sheet; a flag folds the corner */
+.xs-sheet {
+  position: sticky;
+  top: 108px;
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  background: var(--k-card);
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+}
+.xs-sheet-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--k-ink-2);
+}
+.xs-sheet-count {
+  margin: -6px 0 0;
+  font-size: 14px;
+  color: var(--k-muted);
+}
+.xs-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 36px);
+  /* 5 x 36 + 4 x 6 + padding fits the 250px column with no sideways scroll */
+  gap: 6px;
+  justify-content: start;
+  max-height: 48vh;
+  overflow: auto;
+  padding: 3px;
+}
+.xs-bubble {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1.5px solid var(--k-control);
+  background: #fff;
+  color: var(--k-ink-2);
+  font:
+    600 13px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  padding: 0;
+}
+.xs-bubble:hover:not([data-answered]) {
+  border-color: var(--k-control-strong);
+}
+.xs-bubble[data-answered] {
+  background: var(--k-selected);
+  border-color: var(--k-selected);
+  color: var(--k-on-selected);
+}
+/* flagged: a berry ring and a folded corner, on answered and unanswered cells alike */
+.xs-bubble[data-flagged] {
+  border: 2px solid var(--k-pink);
+}
+.xs-bubble[data-flagged]::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  inset-inline-end: -4px;
+  width: 0;
+  height: 0;
+  border-top: 12px solid var(--k-pink);
+  border-inline-start: 12px solid transparent;
+}
+.xs-bubble[aria-current="step"] {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 5px var(--k-ink-2);
+}
+.xs-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--k-muted);
+}
+.xs-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.xs-mini {
+  width: 16px;
+  height: 16px;
+  cursor: default;
+}
+.xs-mini[data-flagged]::after {
+  border-top-width: 8px;
+  border-inline-start-width: 8px;
+}
+.xs-review-btn {
+  width: 100%;
+}
+
+/* pinned passage */
+.xs-passage-pin {
+  position: sticky;
+  top: 108px;
+  max-height: calc(100vh - 136px);
+  overflow: auto;
+  padding: 22px;
+  background: #fffdf7;
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+  font-size: 16px;
+}
+.xs-passage-inline {
+  display: none;
+}
+
+/* review */
+.xs-review-group h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: var(--k-ink-2);
+}
+.xs-review-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.xs-chip:hover {
+  border-color: var(--k-control-strong);
+}
+.xs-chip {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--k-control);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--k-ink-2);
+  font:
+    500 15px Inter,
+    sans-serif;
+  cursor: pointer;
+}
+.xs-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 18px 20px;
+  border: 1px solid var(--k-plum-2);
+  border-radius: 8px;
+  background: var(--k-bg);
+}
+.xs-confirm p {
+  margin: 0;
+}
+.xs-confirm-q {
+  font:
+    600 18px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-plum);
+}
+.xs-figure-wait,
+.xs-figure-error {
+  display: inline-block;
+  padding: 18px;
+  border: 1px dashed var(--k-dot);
+  border-radius: 8px;
+  color: var(--k-muted);
+  font-size: 14px;
+}
+
+/* "where am I": the four steps, shown on every screen before the exam */
+.xs-steps {
+  display: flex;
+  gap: 18px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--k-muted);
+}
+.xs-steps li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.xs-step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1.5px solid var(--k-control);
+  font:
+    600 12px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.xs-steps li[data-done] {
+  color: var(--k-muted);
+}
+.xs-steps li[data-done] .xs-step-n {
+  border-color: var(--k-selected);
+  background: var(--k-selected);
+  color: var(--k-on-selected);
+}
+.xs-steps li[aria-current="step"] {
+  color: var(--k-plum);
+  font-weight: 600;
+}
+.xs-steps li[aria-current="step"] .xs-step-n {
+  border: 2px solid var(--k-pink);
+  color: var(--k-pink);
+}
+.xs-steps + .xs-device {
+  margin-inline-start: 0;
+}
+
+/* X3: when the code closes */
+.xs-start-by {
+  background: var(--k-bg-2);
+  color: var(--k-ink-2);
+}
+.xs-instructions {
+  margin: 0 0 18px;
+  max-width: 60ch;
+  white-space: pre-wrap;
+  color: var(--k-ink-2);
+}
+
+/* X4: the clock time the exam ends, under the countdown */
+.xs-timer-ends {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--k-ink-2);
+}
+
+/* X4: connection trouble and resume, one full-width line under the bar */
+.xs-offline,
+.xs-welcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 28px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--k-line);
+}
+.xs-offline {
+  background: var(--k-amber-2);
+  color: var(--k-amber);
+}
+.xs-welcome {
+  background: var(--k-green-2);
+  color: var(--k-green);
+}
+.xs-welcome .xs-link {
+  color: inherit;
+}
+
+/* spec 014, candidates: the notice and the exam docket.
+   The docket is the same ruled sheet; each exam is one ruled line with its
+   button at the end. A taken exam gets a berry rubber stamp, the one loud
+   mark on these screens. */
+.xs-cnotice-list {
+  display: grid;
+  gap: 16px;
+  margin: 14px 0 28px;
+}
+.xs-cnotice-list dt {
+  font:
+    600 15px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-plum);
+}
+.xs-cnotice-list dd {
+  margin: 3px 0 0;
+  max-width: 56ch;
+  color: var(--k-ink-2);
+}
+.xs-clist .xs-lead {
+  margin-bottom: 10px;
+}
+.xs-clist-validity {
+  margin: 0 0 20px;
+  color: var(--k-muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.xs-clist-validity[data-expired] {
+  color: var(--k-rose);
+}
+.xs-clist-error {
+  margin-bottom: 18px;
+}
+.xs-docket {
+  margin: 6px 0 26px;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--k-line);
+}
+.xs-docket-line {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 84px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--k-line);
+}
+.xs-docket-text {
+  flex: 1;
+  min-width: 0;
+}
+.xs-docket-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--k-ink);
+}
+.xs-docket-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--k-muted);
+}
+.xs-docket-open {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--k-amber);
+}
+.xs-docket-line .xs-primary,
+.xs-docket-line .xs-secondary {
+  flex: none;
+  min-width: 120px;
+}
+.xs-docket-line[data-state="taken"] .xs-docket-title,
+.xs-docket-line[data-state="taken"] .xs-docket-facts {
+  color: var(--k-muted);
+}
+.xs-stamp {
+  flex: none;
+  min-width: 120px;
+  padding: 6px 14px;
+  border: 2px solid color-mix(in srgb, var(--k-pink) 70%, transparent);
+  border-radius: 6px;
+  color: var(--k-pink);
+  font:
+    700 17px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-align: center;
+  transform: rotate(-4deg);
+}
+.xs-clist-foot {
+  justify-content: space-between;
+}
+@media (max-width: 560px) {
+  .xs-docket-line {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+  .xs-docket-line .xs-primary,
+  .xs-docket-line .xs-secondary {
+    width: 100%;
+  }
+}
+
+@media (max-width: 1100px) {
+  .xs-exam-body,
+  .xs-exam-body[data-passage] {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .xs-passage-pin {
+    display: none;
+  }
+  .xs-passage-inline {
+    display: block;
+    max-height: 34vh;
+    overflow: auto;
+    padding: 16px;
+    background: #fffdf7;
+    border: 1px solid var(--k-line);
+    border-radius: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .exam-station {
+    --xs-margin: 18px;
+  }
+  .xs-top {
+    flex-wrap: wrap;
+    padding: 14px 16px;
+  }
+  .xs-top .xs-ui-lang {
+    margin-inline-start: auto;
+  }
+  .xs-steps {
+    order: 3;
+    width: 100%;
+    gap: 12px;
+    margin: 4px 0 0;
+    overflow-x: auto;
+  }
+  /* on a phone only the current step keeps its words */
+  .xs-steps li:not([aria-current="step"]) {
+    font-size: 0;
+    gap: 0;
+  }
+  .xs-offline,
+  .xs-welcome {
+    padding: 10px 16px;
+  }
+  .xs-paper,
+  .xs-question-paper {
+    padding-block: 28px;
+    padding-inline: calc(var(--xs-margin) + 18px) 20px;
+  }
+  .xs-exam-bar {
+    grid-template-columns: 1fr auto;
+    padding: 10px 16px;
+    gap: 10px;
+  }
+  .xs-save {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .xs-exam-body,
+  .xs-exam-body[data-passage] {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+  .xs-sheet {
+    position: static;
+  }
+  .xs-grid {
+    grid-template-columns: repeat(auto-fill, 36px);
+  }
+}

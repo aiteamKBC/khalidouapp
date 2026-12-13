@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy import Select, exists, select
 from sqlalchemy.orm import Session
 
+from app.domain.assessments.candidates import STAFF_EXCLUDED_STATUSES
 from app.core.exceptions import ApiError
 from app.models import AdminUser, Employee, Team, TeamMember, TeamOwner
 from app.services.permissions import has_company_data_scope, require_capability
@@ -144,7 +145,8 @@ def ensure_employee_access(
     employee = db.scalar(
         select(Employee).where(Employee.id == employee_id, Employee.company_id == admin.company_id)
     )
-    if employee is None:
+    if employee is None or employee.status in STAFF_EXCLUDED_STATUSES:
+        # Spec 014: a candidate is not staff; staff endpoints never see him.
         raise ApiError("EMPLOYEE_NOT_FOUND", "Employee was not found.", 404)
 
     scoped = apply_employee_scope(

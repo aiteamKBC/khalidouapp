@@ -4,9 +4,11 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, undefer
 
+from app.domain.assessments import arabic
 from app.core.exceptions import ApiError
 from app.core.config import settings
 from app.core.hci_private import seal, unseal
+from app.domain.hci import projection
 from app.domain.hci.scoring import score_dimensions, validate_answers
 from app.models import Employee
 from app.models.hci_content import HciContentAsset
@@ -59,7 +61,9 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
         "session_order": campaign.session_order,
         "title": campaign.title,
         "purpose": campaign.purpose,
+        "purpose_ar": arabic.arabic_for(campaign.purpose),
         "consent_text": campaign.consent_text,
+        "consent_text_ar": arabic.arabic_for(campaign.consent_text),
         "opens_at": utc(campaign.opens_at).isoformat(),
         "closes_at": utc(campaign.closes_at).isoformat(),
         "duration_minutes": row.duration_minutes
@@ -74,8 +78,11 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
         "server_time": now().isoformat(),
         "disclose_results": campaign.disclose_results,
         "privacy_notice": campaign.privacy_notice,
+        "privacy_notice_ar": arabic.arabic_for(campaign.privacy_notice),
         "care_support_contact": campaign.care_support_contact,
-        "responses_retained_until": utc(campaign.purge_after).isoformat(),
+        "responses_retained_until": utc(campaign.purge_after).isoformat()
+        if campaign.purge_after
+        else None,
         "capture_notice_accepted": row.capture_notice_acknowledged_at is not None,
         "collection_enabled": settings.hci_collection_enabled
         and (
@@ -167,14 +174,10 @@ def _packet(row: HciAssignment) -> dict:
 
 
 def available_languages(packet: dict) -> list[str]:
-    arabic = packet["code"] != "ENG" and all(
-        item.get("prompt_ar")
-        and all(
-            choice.get("text_ar") or packet["code"] == "NVR" for choice in item.get("choices", [])
-        )
-        for item in packet["items"]
+    # Spec 013: tables, scale anchors and passages must have Arabic too.
+    return projection.available_languages(
+        packet["code"], packet["items"], packet.get("passages", [])
     )
-    return ["en", "ar"] if arabic else ["en"]
 
 
 def own_detail(db: Session, employee: Employee, assignment_id: UUID):
@@ -184,8 +187,12 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     result["language"] = row.language
     result["available_languages"] = available_languages(packet)
     result["instructions"] = packet["instructions"]
+    result["instructions_ar"] = packet.get("instructions_ar", "")
+    result["title_ar"] = packet.get("title_ar", "")
     # Instructions/consent first. Source questions are disclosed only after consent/start.
-    retained = now() < utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+    retained = campaign.retention_days is None or now() < utc(campaign.closes_at) + timedelta(
+        days=campaign.retention_days
+    )
     policy_display_ready = campaign.classification != "restricted" or bool(campaign.privacy_notice)
     if (
         retained
@@ -195,34 +202,12 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     ):
         result["items"] = []
         for item in packet["items"]:
-            allowed = {
-                "original_id",
-                "prompt",
-                "kind",
-                "numeric_format",
-                "dimension",
-                "scale_min",
-                "scale_max",
-                "stimulus_asset_id",
-                "media_required",
-                "audio_asset_id",
-                "audio_required",
-                "stimulus_text",
-                "stimulus_language",
-                "response_format",
-            }
-            public = {key: value for key, value in item.items() if key in allowed}
+            public = projection.employee_item(item, row.language)
             if item.get("transcript_accessible") and row.adjustment_reference:
                 public["audio_transcript"] = item.get("audio_transcript", "")
-            if row.language == "ar":
-                public["prompt"] = item["prompt_ar"]
-            public["choices"] = []
-            for choice in item.get("choices", []):
-                public_choice = {key: value for key, value in choice.items() if key != "text_ar"}
-                if row.language == "ar":
-                    public_choice["text"] = choice.get("text_ar") or choice["text"]
-                public["choices"].append(public_choice)
             result["items"].append(public)
+        if packet.get("passages"):
+            result["passages"] = projection.employee_passages(packet["passages"], row.language)
         result["instructions"] = packet["instructions"]
         result["answers"] = (
             unseal(row.encrypted_answers, row.company_id, row.id, "answers")
@@ -375,7 +360,10 @@ def source_figure(db: Session, employee: Employee, assignment_id: UUID, asset_id
     if (
         not row.consented_at
         or row.status not in {"in_progress", "submitted"}
-        or now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        or (
+            campaign.retention_days is not None
+            and now() >= utc(campaign.closes_at) + timedelta(days=campaign.retention_days)
+        )
     ):
         raise ApiError("HCI_FIGURE_NOT_FOUND", "Source figure was not found.", 404)
     packet = _packet(row)

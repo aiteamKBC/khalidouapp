@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.domain.assessments.candidates import STAFF_EXCLUDED_STATUSES
 from app.core.exceptions import ApiError
 from app.models import (
     AdminPasswordResetToken,
@@ -44,6 +45,14 @@ def ensure_tracked_employee(db: Session, admin: AdminUser) -> Employee:
                 Employee.company_id == admin.company_id,
                 Employee.email == admin.email.lower(),
             )
+        )
+    if employee is not None and employee.status in STAFF_EXCLUDED_STATUSES:
+        # Spec 014: never adopt a candidate row as an admin's tracked identity
+        # (it would make him active staff); he becomes staff only when hired.
+        raise ApiError(
+            "EMPLOYEE_IS_CANDIDATE",
+            "This email belongs to a candidate. Mark the candidate hired first.",
+            409,
         )
     if employee is not None:
         linked_elsewhere = db.scalar(

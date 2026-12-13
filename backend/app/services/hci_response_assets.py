@@ -160,7 +160,7 @@ def _read(db, assignment, campaign, identity):
     if (
         assignment.status not in {"in_progress", "submitted"}
         or not assignment.consented_at
-        or now() >= utc(campaign.purge_after)
+        or (campaign.purge_after is not None and now() >= utc(campaign.purge_after))
     ):
         raise ApiError("HCI_ATTACHMENT_NOT_FOUND", "Response file is unavailable.", 404)
     asset = db.scalar(

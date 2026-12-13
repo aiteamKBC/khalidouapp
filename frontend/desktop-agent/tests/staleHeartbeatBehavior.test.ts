@@ -12,7 +12,10 @@ type Ctx = Record<string, unknown> & {
   runtimeStatus: Record<string, unknown>;
 };
 
-function heartbeatContext(release: { fn?: (value: unknown) => void }) {
+function heartbeatContext(
+  release: { fn?: (value: unknown) => void },
+  overrides: Record<string, unknown> = {},
+) {
   const c = context({
     sendHeartbeat: () =>
       new Promise((resolve) => {
@@ -22,6 +25,7 @@ function heartbeatContext(release: { fn?: (value: unknown) => void }) {
     shouldWaitForInputBeforeRestart: () => false,
     applyPauseState: () => {},
     applyWorkdayState: () => {},
+    applyUpdateRequired: () => {},
     apiResponseStatus: (e: { status?: number }) => e?.status,
     inputIntegrityObservation: () => undefined,
     scheduleAutomaticTrackingRestart: () => {},
@@ -30,6 +34,7 @@ function heartbeatContext(release: { fn?: (value: unknown) => void }) {
     enqueuePendingEvent: () => {},
     beginLocalTrackingSession: () => false,
     resetForDeviceReenrollment: () => {},
+    ...overrides,
   });
   moduleSource(c, "electron/services/dailyCounters.ts");
   moduleSource(c, "electron/services/trackingStatusReconcile.ts");
@@ -89,4 +94,78 @@ test("a heartbeat for the still-current session A is applied normally", async ()
   await pending;
   assert.equal(c.currentSessionId, "A");
   assert.equal(c.runtimeStatus.activeSeconds, 700);
+});
+
+test("a failing screenshot-pause trigger never costs the heartbeat its snapshot or status", async () => {
+  const release: { fn?: (value: unknown) => void } = {};
+  const warnings: string[] = [];
+  const c = heartbeatContext(release, {
+    heartbeatAsksForPausePoll: () => {
+      throw new Error("pause check broke");
+    },
+    log: {
+      info: () => {},
+      warn: (message: string) => warnings.push(message),
+      error: () => {},
+    },
+  });
+  c.runtimeStatus.connectionStatus = "online";
+  const pending = c.heartbeatTick({ refreshMetadata: false });
+  release.fn!({
+    capture_pause_check: true,
+    session: {
+      id: "A",
+      started_at: "2026-09-10T10:00:00Z",
+      ended_at: null,
+      status: "active",
+      active_seconds: 700,
+      idle_seconds: 0,
+    },
+  });
+  await pending;
+  assert.equal(c.currentSessionId, "A");
+  assert.equal(
+    c.runtimeStatus.activeSeconds,
+    700,
+    "the server snapshot is still applied",
+  );
+  assert.equal(
+    c.runtimeStatus.connectionStatus,
+    "online",
+    "connection status is unchanged",
+  );
+  assert.ok(
+    c.runtimeStatus.lastSuccessfulSyncAt,
+    "the heartbeat still counts as a successful sync",
+  );
+  assert.deepEqual(warnings, [
+    "Could not start the screenshot pause check after a heartbeat",
+  ]);
+});
+
+test("a heartbeat that asks for a pause check starts one after applying the snapshot", async () => {
+  const release: { fn?: (value: unknown) => void } = {};
+  const seen: number[] = [];
+  const c = heartbeatContext(release, {
+    capturePause: {
+      poll: async () => {
+        seen.push(c.runtimeStatus.activeSeconds as number);
+      },
+      isPaused: () => false,
+    },
+  });
+  const pending = c.heartbeatTick({ refreshMetadata: false });
+  release.fn!({
+    capture_pause_check: true,
+    session: {
+      id: "A",
+      started_at: "2026-09-10T10:00:00Z",
+      ended_at: null,
+      status: "active",
+      active_seconds: 700,
+      idle_seconds: 0,
+    },
+  });
+  await pending;
+  assert.deepEqual(seen, [700], "one poll, after the snapshot was applied");
 });

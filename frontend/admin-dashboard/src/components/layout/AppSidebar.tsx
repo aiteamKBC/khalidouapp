@@ -22,6 +22,7 @@ import {
   Video,
   CalendarClock,
   Archive,
+  GraduationCap,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -31,6 +32,7 @@ import { cn } from "@/lib/utils";
 import type { Role } from "@/types";
 import type { LucideIcon } from "lucide-react";
 import { hasHrAuthority, permissions, type PermissionKey } from "@/lib/permissions";
+import { showsAssessments, useAssessmentAccess } from "@/features/assessments/queries/access";
 
 interface NavItem {
   to: string;
@@ -40,6 +42,8 @@ interface NavItem {
   permission?: PermissionKey;
   /** Visible only to the Super Admin, HR and General Admins (not team leaders). */
   superAdminOrHr?: boolean;
+  /** Spec 013: visible when the feature is enabled and the admin is HR or a team leader. */
+  assessments?: boolean;
 }
 
 const navGroups: { label: string; items: NavItem[] }[] = [
@@ -135,6 +139,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Manage",
     items: [
       { to: "/payroll", label: "Payroll", icon: Banknote, permission: permissions.payrollView },
+      { to: "/assessments", label: "Assessments", icon: GraduationCap, assessments: true },
       {
         to: "/deductions",
         label: "Deductions",
@@ -174,6 +179,8 @@ const navGroups: { label: string; items: NavItem[] }[] = [
 export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout, can } = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const assessmentAccess = useAssessmentAccess(Boolean(user));
+  const assessmentsVisible = showsAssessments(assessmentAccess.data);
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
@@ -181,6 +188,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         (item) =>
           (!item.roles || (user && item.roles.includes(user.role))) &&
           (!item.superAdminOrHr || hasHrAuthority(user)) &&
+          (!item.assessments || assessmentsVisible) &&
           (!item.permission || can(item.permission)),
       ),
     }))

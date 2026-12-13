@@ -1,0 +1,579 @@
+/* Spec 013 admin screens. Uses the admin tokens from components/admin/admin.css only. */
+
+.admin-ui .asm-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -4px 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--admin-line);
+}
+.admin-ui .asm-nav a {
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  text-decoration: none;
+}
+.admin-ui .asm-nav a:hover {
+  background: var(--admin-hover);
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-nav a[data-status="active"] {
+  background: var(--admin-plum);
+  color: #fff;
+}
+.dark .admin-ui .asm-nav a[data-status="active"],
+.admin-ui.dark .asm-nav a[data-status="active"] {
+  color: var(--admin-bg);
+}
+.admin-ui .asm-nav a:focus-visible,
+.admin-ui .asm-link:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+
+/* ---- work queue (overview) ---- */
+.admin-ui .asm-queue {
+  display: grid;
+  gap: 0;
+}
+.admin-ui .asm-queue-row {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--admin-line-2);
+  color: inherit;
+  text-decoration: none;
+}
+.admin-ui .asm-queue-row:first-child {
+  border-top: 0;
+}
+.admin-ui a.asm-queue-row:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .asm-queue-count {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.admin-ui .asm-queue-count[data-zero="true"] {
+  color: var(--admin-faint);
+}
+.admin-ui .asm-queue-row h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-queue-row p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+
+/* ---- one-time code plate (code reveal, device pairing) ---- */
+.admin-ui .asm-code {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  padding: 8px 0 4px;
+}
+/* One box for the whole code; groups are separated by a thin rule, not boxes.
+   Sized to fit the dialog (no wrapping, no sideways scroll). */
+.admin-ui .asm-code-digits {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 18px 28px;
+  border-radius: 14px;
+  background: var(--admin-soft);
+  border: 1px solid var(--admin-line);
+  font-size: clamp(28px, 5.2vw, 44px);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums slashed-zero;
+  user-select: all;
+}
+.admin-ui .asm-code-digits span {
+  /* Letter-spacing trails the last character; pull it back so groups centre. */
+  margin-right: -0.14em;
+}
+.admin-ui .asm-code-digits span + span {
+  margin-left: 0.5em;
+  padding-left: 0.5em;
+  border-left: 2px solid var(--admin-line);
+}
+.admin-ui .asm-code-copy {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: -2px;
+}
+.admin-ui .asm-code-copy-note {
+  min-height: 1em;
+  font-size: 12px;
+  color: var(--admin-rose);
+}
+.admin-ui .asm-code-copy-note:empty {
+  min-height: 0;
+}
+.admin-ui .asm-code[data-expired="true"] .asm-code-digits {
+  color: var(--admin-faint);
+  text-decoration: line-through;
+  text-decoration-thickness: 3px;
+}
+.admin-ui .asm-timer {
+  width: min(100%, 360px);
+  display: grid;
+  gap: 6px;
+}
+.admin-ui .asm-timer-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--admin-line-2);
+  overflow: hidden;
+}
+.admin-ui .asm-timer-fill {
+  height: 100%;
+  background: var(--admin-plum-2);
+  transition: width 1s linear;
+}
+.admin-ui .asm-timer[data-urgent="true"] .asm-timer-fill {
+  background: var(--admin-rose);
+}
+.admin-ui .asm-timer-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-ui .asm-timer-fill {
+    transition: none;
+  }
+}
+
+/* ---- results grid ---- */
+.admin-ui .asm-grid th[data-group] {
+  text-align: center;
+  border-bottom: 2px solid var(--admin-line);
+}
+.admin-ui .asm-cell {
+  display: inline-flex;
+  min-width: 3.2rem;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-cell[data-tone="passed"] {
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+}
+.admin-ui .asm-cell[data-tone="not_yet"] {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+.admin-ui .asm-cell[data-tone="pending"] {
+  background: var(--admin-soft);
+  color: var(--admin-plum-2);
+}
+.admin-ui .asm-cell[data-tone="none"] {
+  color: var(--admin-faint);
+  font-weight: 400;
+}
+
+/* ---- editor ---- */
+.admin-ui .asm-editor {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .admin-ui .asm-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.admin-ui .asm-item-list {
+  display: grid;
+  gap: 2px;
+  max-height: 70vh;
+  overflow: auto;
+}
+.admin-ui .asm-item-list button {
+  display: grid;
+  grid-template-columns: 2.6rem 1fr;
+  gap: 6px;
+  text-align: left;
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 12.5px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-item-list button:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .asm-item-list button[aria-current="true"] {
+  background: var(--admin-soft);
+  color: var(--admin-plum);
+  font-weight: 600;
+}
+.admin-ui .asm-item-list button[data-problem="true"] b {
+  color: var(--admin-rose);
+}
+.admin-ui .asm-table-editor input {
+  min-width: 7rem;
+}
+.admin-ui .asm-rtl {
+  direction: rtl;
+  text-align: right;
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+
+/* ---- preview (as the employee sees it) ---- */
+.admin-ui .asm-preview {
+  max-width: 46rem;
+  display: grid;
+  gap: 18px;
+}
+.admin-ui .asm-preview-item {
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--admin-line);
+  background: var(--admin-card);
+}
+.admin-ui .asm-preview-item h4 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--admin-ink);
+  white-space: pre-wrap;
+}
+.admin-ui .asm-preview-choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  margin-top: 6px;
+}
+.admin-ui .asm-preview-choice b {
+  color: var(--admin-plum-2);
+}
+.admin-ui .asm-passage {
+  padding: 12px 14px;
+  border-left: 3px solid var(--admin-plum-2);
+  background: var(--admin-soft);
+  border-radius: 0 8px 8px 0;
+  white-space: pre-wrap;
+  font-size: 13.5px;
+}
+.admin-ui .asm-rtl.asm-passage {
+  border-left: 0;
+  border-right: 3px solid var(--admin-plum-2);
+  border-radius: 8px 0 0 8px;
+}
+.admin-ui .asm-scale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.admin-ui .asm-scale span[data-point] {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-small-group {
+  color: var(--admin-amber);
+  font-size: 11.5px;
+}
+.admin-ui .asm-bar {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--admin-line-2);
+  margin-top: 4px;
+  overflow: hidden;
+}
+.admin-ui .asm-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--admin-plum-2);
+}
+
+/* ---- staff survey: live status and the AI reading ---- */
+.admin-ui .asm-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.admin-ui .asm-live-updated {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+/* The one card a person did not compute: marked by a plum rule and a tag. */
+.admin-ui .asm-ai {
+  border-left: 3px solid var(--admin-plum-2);
+}
+.admin-ui .asm-ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--admin-soft);
+  color: var(--admin-plum);
+}
+.admin-ui .asm-ai-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-ai-summary {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ai-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px 32px;
+}
+.admin-ui .asm-ai-heading {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--admin-plum);
+}
+.admin-ui .asm-ai-point {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--admin-line-2);
+}
+.admin-ui .asm-ai-point > div:first-child {
+  flex: 1 1 22rem;
+}
+.admin-ui .asm-ai-point h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ai-point p {
+  margin: 3px 0 0;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ai-point p.asm-ai-evidence {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-ai-point-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---- "Who is this for?" rules (part C) ---- */
+.admin-ui .asm-reach {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-reach b {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-reach[data-stale="true"] b {
+  color: var(--admin-faint);
+}
+.admin-ui .asm-part {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-card);
+}
+.admin-ui .asm-part[data-kind="except"] {
+  border-style: dashed;
+}
+.admin-ui .asm-part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-condition {
+  display: grid;
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+.admin-ui .asm-condition + .asm-condition {
+  padding-top: 10px;
+  border-top: 1px solid var(--admin-line-2);
+}
+@media (max-width: 640px) {
+  .admin-ui .asm-condition {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .admin-ui .asm-condition > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+.admin-ui .asm-or {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--admin-muted);
+  text-align: center;
+}
+.admin-ui .asm-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  max-height: 11rem;
+  overflow: auto;
+  padding: 2px;
+}
+.admin-ui .asm-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.admin-ui .asm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.admin-ui .asm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--admin-soft);
+  color: var(--admin-ink-2);
+  font-size: 12px;
+}
+.admin-ui .asm-chip button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-chip button:hover {
+  background: var(--admin-line);
+}
+.admin-ui .asm-chip button:focus-visible,
+.admin-ui .asm-more:focus-visible,
+.admin-ui .asm-test-chip:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+.admin-ui .asm-matches {
+  display: grid;
+  max-height: 12rem;
+  overflow: auto;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+}
+.admin-ui .asm-matches button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  text-align: left;
+  font-size: 13px;
+}
+.admin-ui .asm-matches button:hover,
+.admin-ui .asm-matches button:focus-visible {
+  background: var(--admin-hover);
+  outline: none;
+}
+.admin-ui .asm-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--admin-plum-2);
+  border-radius: 6px;
+}
+.admin-ui .asm-test-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--admin-ink-2);
+  background: var(--admin-card);
+}
+.admin-ui button.asm-test-chip:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .asm-test-chip small {
+  font-size: 11px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-test-chip[data-status="paused"] {
+  border-style: dashed;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-fixed-row td {
+  background: var(--admin-hover);
+}

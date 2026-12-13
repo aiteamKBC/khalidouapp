@@ -43,6 +43,8 @@ export class ApiClientError extends Error {
     message: string,
     readonly code: string,
     readonly status: number,
+    /** The server's error details, when it sent any (e.g. a count to confirm). */
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -594,6 +596,7 @@ export async function apiFetch<T>(
         apiErrorMessage(res, body),
         body?.error?.code ?? "API_ERROR",
         res.status,
+        body?.error?.details,
       );
     }
     return (body?.data ?? ({} as T)) as T;
@@ -620,6 +623,7 @@ export async function apiFetchWithMeta<T>(
         apiErrorMessage(res, body),
         body?.error?.code ?? "API_ERROR",
         res.status,
+        body?.error?.details,
       );
     }
     return { data: (body?.data ?? ({} as T)) as T, meta: body?.meta ?? {} };

@@ -57,6 +57,8 @@ import {
   endMeeting as apiEndMeeting,
   initiateScreenshot,
   reportScreenshotSkip,
+  getCapturePause,
+  getAssessmentNotifications,
   listTimeAdjustmentRequests,
   sendQueuedRequest,
   sendActivityEvent,
@@ -180,6 +182,11 @@ import {
   shouldAccrueTrackedTime,
 } from "./services/powerTransitionPolicy.js";
 import { captureRemainsEligible } from "./services/screenshotCaptureGuard.js";
+import {
+  createCapturePauseMonitor,
+  heartbeatAsksForPausePoll,
+} from "./services/capturePause.js";
+import { createAssessmentNoticeMonitor, createJsonFileStore } from "./services/assessmentNotifications.js";
 import { sessionSnapshotIsApplicable } from "./services/sessionSnapshotGuard.js";
 import {
   mergeRecoveredCounters,
@@ -536,6 +543,22 @@ let screenshotWindowEndsAt: number | null = null;
 // aborts if it changes across an await, so a Pause that lands mid-capture — even
 // a full pause→resume cycle within one await — cannot yield a new image.
 let screenshotCaptureGeneration = 0;
+// Spec 013 (R09): server-driven screenshot pause during the survey / wellbeing check-in.
+const capturePause = createCapturePauseMonitor({
+  fetchState: () => (runtimeStatus.enrolled ? getCapturePause() : Promise.resolve(null)),
+});
+// Spec 013: assessment notices as desktop notifications (polls at most every 5 min).
+const assessmentNotices = createAssessmentNoticeMonitor({
+  identity: () => (runtimeStatus.enrolled && runtimeStatus.deviceId ? `${runtimeStatus.deviceId}|${runtimeStatus.employeeEmail ?? ""}` : null),
+  fetchFeed: getAssessmentNotifications,
+  store: createJsonFileStore(() => path.join(app.getPath("userData"), "assessment-notifications.json")),
+  show: ({ title, body }) => {
+    if (!Notification.isSupported()) return;
+    const notice = new Notification({ title, body, icon: getAppIconPath() });
+    notice.on("click", () => void openEmployeePortal("assessments"));
+    notice.show();
+  },
+});
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 let pendingQueueSyncPromise: Promise<number | undefined> | null = null;
 let immediateQueueSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -4538,6 +4561,15 @@ async function heartbeatTickOnce(options: { refreshMetadata?: boolean } = {}) {
     }
     runtimeStatus.connectionStatus = "online";
     runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
+    // Spec 013: a survey/check-in page is waiting for this device to pause
+    // screenshots; fetch the pause now instead of at the next 30 s poll. Only
+    // after the snapshot and status are applied, and isolated: a pause problem
+    // must never cost this heartbeat's time update or change connection status.
+    try {
+      if (heartbeatAsksForPausePoll(result)) void capturePause.poll();
+    } catch (error) {
+      log.warn("Could not start the screenshot pause check after a heartbeat", safeErrorForLog(error));
+    }
     if (!currentSessionId) {
       if (serverClosedDuringNonWorking) {
         log.info(
@@ -4869,6 +4901,8 @@ async function refreshTrackingConfig() {
 }
 
 async function captureAndUploadScreenshot() {
+  // Skipped, not blurred or queued; not reported, so the skip cannot show who is answering.
+  if (capturePause.isPaused()) return log.info("Screenshot skipped", { reason: "privacy_pause" });
   await refreshStorageBudget();
   const storage = currentStorageHealth();
   const blockReason = screenshotCaptureBlockReason() ??
@@ -4913,6 +4947,7 @@ async function captureAndUploadScreenshot() {
     ? null
     : localTrackingSessionId;
   const captureRemainsAllowed = () =>
+    !capturePause.isPaused() &&
     enrollmentGeneration === captureEnrollmentGeneration &&
     syncContextIsCurrent(captureContext) &&
     captureRemainsEligible({
@@ -7717,6 +7752,8 @@ app.whenReady().then(async () => {
   }
   log.initialize();
   log.info("Khaliduo agent starting");
+  capturePause.start();
+  assessmentNotices.start();
   try {
     const recoveryAttempt = crashRecoveryAttempt(process.argv);
     const launchedForCrashRecovery = isCrashRecoveryLaunch(process.argv);
@@ -8166,7 +8203,7 @@ async function openEmployeePortal(section?: string, taskId?: string, notificatio
         "http://localhost:5174/employee",
     );
     portalUrl.searchParams.set("handoff", handoffToken);
-    if (section && ["screenshots", "tasks", "auctions", "task-history", "request-task"].includes(section)) {
+    if (section && ["screenshots", "assessments", "tasks", "auctions", "task-history", "request-task"].includes(section)) {
       portalUrl.searchParams.set("view", section);
     }
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

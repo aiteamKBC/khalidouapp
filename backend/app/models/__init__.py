@@ -134,3 +134,27 @@ from app.models.hci_governance import (
 )
 from app.models.hci_response_asset import HciResponseAsset
 from app.models.hci_demonstration import HciDemonstration
+from app.models.assessments import (  # noqa: E402
+    AssessmentAssignmentRule,
+    AssessmentAttemptReset,
+    AssessmentAudience,
+    AssessmentCandidate,
+    AssessmentCandidateCode,
+    AssessmentCapturePause,
+    AssessmentCapturePauseUsage,
+    AssessmentDevCriteria,
+    AssessmentDevPlan,
+    AssessmentEmployeeSetting,
+    AssessmentExamCode,
+    AssessmentExamCodeFailure,
+    AssessmentExamDevice,
+    AssessmentExamRequest,
+    AssessmentExamStationSession,
+    AssessmentRuleGrant,
+    AssessmentSubject,
+    AssessmentSurveyAction,
+    AssessmentSurveyParticipation,
+    AssessmentSurveyReading,
+    AssessmentSurveyResponse,
+    AssessmentSurveyWindow,
+)

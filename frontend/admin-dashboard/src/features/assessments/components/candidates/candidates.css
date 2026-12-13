@@ -1,0 +1,335 @@
+/* Spec 014 candidate screens. Admin tokens only (components/admin/admin.css),
+   matching the spec 013 assessment screens. The one-time slip is the single
+   loud element; everything else stays quiet. */
+
+/* ---- list toolbar ---- */
+.admin-ui .cand-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--admin-line);
+}
+.admin-ui .cand-search {
+  width: min(100%, 280px);
+}
+.admin-ui .cand-name-link {
+  color: var(--admin-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.admin-ui .cand-name-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-ui .cand-name-link:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---- days left: a short fuse that burns down over the account's 14 days ---- */
+.admin-ui .cand-fuse {
+  display: inline-grid;
+  gap: 4px;
+  min-width: 4.5rem;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-ink-2);
+}
+.admin-ui .cand-fuse-track {
+  height: 3px;
+  width: 4.5rem;
+  border-radius: 999px;
+  background: var(--admin-line-2);
+  overflow: hidden;
+}
+.admin-ui .cand-fuse-track > span {
+  display: block;
+  height: 100%;
+  background: var(--admin-plum-2);
+}
+.admin-ui .cand-fuse[data-tone="soon"] {
+  color: var(--admin-amber);
+}
+.admin-ui .cand-fuse[data-tone="soon"] .cand-fuse-track > span {
+  background: var(--admin-amber);
+}
+.admin-ui .cand-fuse[data-tone="over"],
+.admin-ui .cand-fuse[data-tone="none"] {
+  color: var(--admin-faint);
+}
+
+/* ---- the one-time slip: password or candidate code, shown once ---- */
+.admin-ui .cand-slip {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  margin-top: 4px;
+  padding: 22px 16px 18px;
+  border-radius: 12px;
+  background: var(--admin-soft);
+  border: 1px solid var(--admin-line);
+}
+/* Perforated top edge: the slip is handed over, then torn off. */
+.admin-ui .cand-slip::before {
+  content: "";
+  position: absolute;
+  inset: 0 14px auto;
+  height: 1px;
+  background-image: linear-gradient(to right, var(--admin-faint) 0 6px, transparent 6px 12px);
+  background-size: 12px 1px;
+}
+.admin-ui .cand-slip-for {
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+/* The whole password or code in one field; groups split by a thin rule. */
+.admin-ui .cand-slip-value {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 14px 24px;
+  border-radius: 12px;
+  background: var(--admin-card);
+  border: 1px solid var(--admin-line);
+  font-size: clamp(24px, 4.6vw, 38px);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums slashed-zero;
+  user-select: all;
+}
+.admin-ui .cand-slip-value span {
+  margin-right: -0.12em;
+}
+/* Long values (the 12-character password) use a smaller size to stay inside the dialog. */
+.admin-ui .cand-slip-value[data-long="true"] {
+  font-size: clamp(20px, 3.6vw, 30px);
+  padding: 14px 20px;
+}
+.admin-ui .cand-slip-value span + span {
+  margin-left: 0.45em;
+  padding-left: 0.45em;
+  border-left: 2px solid var(--admin-line);
+}
+.admin-ui .cand-slip-meta {
+  font-size: 12.5px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .cand-slip[data-expired="true"] .cand-slip-value {
+  color: var(--admin-faint);
+  text-decoration: line-through;
+}
+.admin-ui .cand-once {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.admin-ui .cand-once svg {
+  flex: none;
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+}
+.admin-ui .cand-once b {
+  color: inherit;
+}
+
+/* ---- detail page ---- */
+.admin-ui .cand-detail {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .admin-ui .cand-detail {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+.admin-ui .cand-rail {
+  display: grid;
+  gap: 16px;
+}
+.admin-ui .cand-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--admin-line);
+}
+.admin-ui .cand-section-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .cand-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 13px;
+}
+.admin-ui .cand-facts dt {
+  color: var(--admin-muted);
+}
+.admin-ui .cand-facts dd {
+  margin: 0;
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+}
+.admin-ui .cand-rail-body {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .cand-rail-body p {
+  margin: 0;
+}
+.admin-ui .cand-rail-body .cand-quiet {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+}
+
+/* ---- one exam: title and state on the left, the result on the right ---- */
+.admin-ui .cand-exam {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--admin-line-2);
+}
+.admin-ui .cand-exam:first-child {
+  border-top: 0;
+}
+.admin-ui .cand-exam h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .cand-exam-meta {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .cand-score {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  text-align: right;
+}
+.admin-ui .cand-score-value {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .cand-score-value small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--admin-muted);
+}
+.admin-ui .cand-pass {
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.admin-ui .cand-pass[data-tone="passed"] {
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+}
+.admin-ui .cand-pass[data-tone="not_yet"] {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+.admin-ui .cand-sections {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .cand-sections li {
+  display: grid;
+  gap: 3px;
+}
+.admin-ui .cand-sections .cand-section-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .cand-exam-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- exam picker (add dialog, add exam) ---- */
+.admin-ui .cand-picker {
+  display: grid;
+  gap: 8px;
+}
+.admin-ui .cand-picker-list {
+  max-height: 15rem;
+  overflow-y: auto;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+}
+.admin-ui .cand-picker-list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 9px 12px;
+  border-top: 1px solid var(--admin-line-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+.admin-ui .cand-picker-list label:first-child {
+  border-top: 0;
+}
+.admin-ui .cand-picker-list label:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .cand-picker-list small {
+  display: block;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+/* ---- decision consequences ---- */
+.admin-ui .cand-consequences {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}

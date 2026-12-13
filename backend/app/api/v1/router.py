@@ -3,6 +3,16 @@ from fastapi import APIRouter
 from app.api.v1 import (
     activity,
     agent,
+    agent_assessment_notifications,
+    agent_capture_pause,
+    assessments_access,
+    assessments_candidates,
+    assessments_content,
+    assessments_exam,
+    assessments_open,
+    assessments_plans,
+    assessments_rules,
+    exam_station,
     attendance,
     audit,
     auth,
@@ -49,6 +59,19 @@ api_router.include_router(hci_delivery.router)
 api_router.include_router(hci_governance.router)
 api_router.include_router(hci_media.router)
 api_router.include_router(hci_workspace.router)
+# Spec 013 employee assessments (feature-flagged; see contracts.md).
+api_router.include_router(assessments_access.router)
+api_router.include_router(assessments_exam.router)
+api_router.include_router(exam_station.router)
+api_router.include_router(assessments_open.router)
+api_router.include_router(agent_capture_pause.router)
+api_router.include_router(agent_assessment_notifications.router)
+api_router.include_router(assessments_content.router)
+api_router.include_router(assessments_plans.router)
+# Owner request 13 Dec, part C: "Who is this for?" assignment rules.
+api_router.include_router(assessments_rules.router)
+# Spec 014 candidate assessments (CANDIDATES_ENABLED; see its contracts.md).
+api_router.include_router(assessments_candidates.router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)

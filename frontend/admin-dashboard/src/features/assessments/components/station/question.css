@@ -1,0 +1,327 @@
+/* Shared question renderer (station, portal player, survey). Uses the
+   portal's --k-* tokens, which both .employee-workspace and .exam-station set. */
+.aq {
+  --aq-gap: 14px;
+  display: grid;
+  gap: var(--aq-gap);
+  color: var(--k-ink);
+}
+.aq [dir="rtl"],
+.aq[data-dir="rtl"] .aq-prompt {
+  font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, "IBM Plex Sans", sans-serif;
+  line-height: 1.9;
+}
+.aq-prompt {
+  font-family: "IBM Plex Sans", Inter, system-ui, sans-serif;
+  font-size: 1.125em;
+  font-weight: 500;
+  line-height: 1.55;
+  max-width: 68ch;
+  white-space: pre-wrap;
+}
+.aq-stimulus {
+  max-width: 68ch;
+  white-space: pre-wrap;
+  color: var(--k-ink-2);
+  border-inline-start: 3px solid var(--k-line);
+  padding-inline-start: 12px;
+  margin: 0;
+}
+.aq-figure {
+  margin: 0;
+}
+.aq-figure img,
+.aq-choice-figure img {
+  display: block;
+  max-width: 100%;
+  max-height: 46vh;
+  height: auto;
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+  background: #fff;
+}
+.aq-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* tables */
+.aq-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+}
+.aq-table {
+  border-collapse: collapse;
+  font-size: 0.93em;
+  min-width: 100%;
+}
+.aq-table th,
+.aq-table td {
+  padding: 7px 12px;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--k-line-2);
+  font-variant-numeric: tabular-nums;
+}
+.aq-table th {
+  background: var(--k-bg-2);
+  color: var(--k-ink-2);
+  font-weight: 600;
+}
+.aq-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* choices */
+.aq-choices {
+  display: grid;
+  gap: 8px;
+}
+.aq-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--k-control, var(--k-line));
+  border-radius: 10px;
+  background: var(--k-card);
+  cursor: pointer;
+  transition:
+    border-color 120ms,
+    background-color 120ms;
+}
+.aq-choice:hover {
+  border-color: var(--k-control-strong, var(--k-dot));
+}
+.aq-choice[data-checked] {
+  border-color: var(--k-selected, var(--k-plum-2));
+  background: var(--k-bg);
+  box-shadow: inset 0 0 0 1px var(--k-selected, var(--k-plum-2));
+}
+.aq-choice input,
+.aq-scale-point input,
+.aq-na input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.aq-choice:has(input:focus-visible),
+.aq-scale-point:has(input:focus-visible),
+.aq-na:has(input:focus-visible) {
+  outline: 2px solid var(--k-pink);
+  outline-offset: 2px;
+}
+.aq-choice-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1.5px solid var(--k-control, var(--k-dot));
+  font:
+    600 13px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-muted);
+}
+.aq-choice[data-checked] .aq-choice-mark {
+  background: var(--k-selected, var(--k-plum-2));
+  border-color: var(--k-selected, var(--k-plum-2));
+  color: var(--k-on-selected, #fff);
+}
+.aq-choice-body {
+  display: grid;
+  gap: 8px;
+  padding-top: 3px;
+  min-width: 0;
+}
+.aq-choice[aria-disabled="true"],
+.aq-choice:has(input:disabled) {
+  cursor: default;
+  opacity: 0.75;
+}
+
+/* numeric and text */
+.aq-field {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--k-ink-2);
+  font-size: 0.93em;
+}
+.aq-field input,
+.aq-field textarea {
+  font:
+    400 1.05rem Inter,
+    system-ui,
+    sans-serif;
+  color: var(--k-ink);
+  background: var(--k-card);
+  border: 1px solid var(--k-dot);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.aq-numeric {
+  width: min(240px, 100%);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.25rem !important;
+}
+.aq-field textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 9em;
+}
+.aq-field :is(input, textarea):focus-visible {
+  outline: 2px solid var(--k-pink);
+  outline-offset: 1px;
+}
+
+/* 1–10 scale: a ruler with its worded ends printed at each end, and the
+   chosen value read back in words. In Arabic the row runs right to left. */
+.aq-scale {
+  display: grid;
+  gap: 10px;
+  max-width: 660px;
+}
+.aq-scale-anchors {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--k-ink-2);
+}
+.aq-anchor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 48%;
+}
+.aq-anchor[data-end="max"] {
+  text-align: end;
+  flex-direction: row-reverse;
+}
+.aq-anchor b {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--k-bg-2);
+  color: var(--k-ink);
+  font:
+    600 12px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+}
+.aq-scale-row {
+  display: grid;
+  grid-template-columns: repeat(var(--aq-points, 10), minmax(0, 1fr));
+  gap: 6px;
+}
+.aq-scale-point {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 46px;
+  border: 1px solid var(--k-control, var(--k-dot));
+  border-radius: 8px;
+  background: var(--k-card);
+  font:
+    600 15px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--k-ink);
+  cursor: pointer;
+  transition:
+    background 120ms,
+    border-color 120ms;
+}
+.aq-scale-point:hover {
+  border-color: var(--k-control-strong, var(--k-ink-2));
+  background: var(--k-bg-2);
+}
+.aq-scale-point[data-checked] {
+  background: var(--k-selected, var(--k-ink));
+  border-color: var(--k-selected, var(--k-ink));
+  color: var(--k-on-selected, var(--k-card));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--k-pink) 45%, transparent);
+}
+.aq-scale-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.aq-scale-chosen {
+  font-size: 13px;
+  color: var(--k-muted);
+}
+.aq-scale[data-answered] .aq-scale-chosen {
+  color: var(--k-ink);
+  font-weight: 600;
+}
+.aq-na {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px dashed var(--k-control, var(--k-dot));
+  border-radius: 999px;
+  color: var(--k-ink-2);
+  cursor: pointer;
+  font-size: 13px;
+}
+.aq-na:hover {
+  border-style: solid;
+}
+.aq-na[data-checked] {
+  border-style: solid;
+  border-color: var(--k-selected, var(--k-ink));
+  background: var(--k-selected, var(--k-ink));
+  color: var(--k-on-selected, var(--k-card));
+}
+@media (max-width: 560px) {
+  .aq-scale-row {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* passage */
+.aq-passage {
+  display: grid;
+  gap: 8px;
+}
+.aq-passage-title {
+  margin: 0;
+  font:
+    600 13px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-muted);
+}
+.aq-passage-text {
+  white-space: pre-wrap;
+  line-height: 1.7;
+  max-width: 70ch;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aq-choice {
+    transition: none;
+  }
+}

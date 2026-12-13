@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import Employee, Team
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
+from app.services.employee_archive import staff_clause
 from app.services.employee_profiles import profile_source, resolved_team_expression
 from app.services.hci_access import HciContext
 from app.services.hci_content import instrument_or_404
@@ -78,7 +79,9 @@ def overview(db: Session, context: HciContext, department_id=None, instrument_id
     statement = assignment_source(db, context, department_id, instrument_id)
     summary = summary_for(db, statement, current)
     roster = apply_employee_scope(
-        select(func.count(Employee.id)).where(Employee.company_id == context.admin.company_id),
+        select(func.count(Employee.id)).where(
+            Employee.company_id == context.admin.company_id, staff_clause()
+        ),
         db,
         context.admin,
         Employee.id,

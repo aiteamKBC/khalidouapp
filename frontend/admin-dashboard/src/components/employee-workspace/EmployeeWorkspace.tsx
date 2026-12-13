@@ -49,8 +49,8 @@ import {
 import type { SummaryKey, TaskStatus } from "./model";
 
 const DayDetails = lazy(() => import("./DayDetails"));
-const ParticipantAssessments = lazy(
-  () => import("@/features/hci/components/ParticipantAssessments"),
+const EmployeeAssessments = lazy(
+  () => import("@/features/assessments/components/employee/EmployeeAssessments"),
 );
 const DayRibbon = lazy(() => import("@/features/employee-workspace/components/DayRibbon"));
 const ActivityCard = lazy(() => import("./ActivityCard"));
@@ -107,7 +107,8 @@ export default function EmployeeWorkspace({
   const entry = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
   const entryView = entry.get("view");
   const entryTask = /^[0-9a-f-]{36}$/i.test(entry.get("task_id") ?? "") ? entry.get("task_id") : null;
-  const [tab, setTab] = useState<TabKey>(() => entryView === "screenshots" ? "screenshots" : ["tasks", "auctions", "request-task"].includes(entryView ?? "") ? "tasks" : "overview");
+  // The desktop app opens ?view=assessments from an assessment notification.
+  const [tab, setTab] = useState<TabKey>(() => entryView === "screenshots" || entryView === "assessments" ? entryView : ["tasks", "auctions", "request-task"].includes(entryView ?? "") ? "tasks" : "overview");
   const [drawer, setDrawer] = useState<WorkspaceDrawer>(() => entryView === "task-history" ? "profile" : entryView === "request-task" ? "add-task" : entryView === "tasks" && entryTask ? "task" : "none");
   const [auctionTaskId, setAuctionTaskId] = useState<string | undefined>(() => entryView === "auctions" ? entryTask ?? undefined : undefined);
   const [quotesOpen, setQuotesOpen] = useState(false);
@@ -428,7 +429,11 @@ export default function EmployeeWorkspace({
             panels={{
               screenshots: (
                 <Suspense fallback={<SectionLoading />}>
-                  <ScreenshotsPanel key={jwtSubjectScopeKey(token)} token={token} summary={summaryQuery.data} />
+                  <ScreenshotsPanel
+                    key={jwtSubjectScopeKey(token)}
+                    token={token}
+                    summary={summaryQuery.data}
+                  />
                 </Suspense>
               ),
               deductions: (
@@ -612,7 +617,7 @@ export default function EmployeeWorkspace({
             <Suspense fallback={<SectionLoading />}>
               {tab === "assessments" && (
                 <div role="tabpanel" id="panel-assessments" aria-labelledby="tab-assessments">
-                  <ParticipantAssessments key={me.data.id} token={token} />
+                  <EmployeeAssessments key={me.data.id} token={token} />
                 </div>
               )}
               {tab === "deductions" && (
@@ -989,7 +994,11 @@ export default function EmployeeWorkspace({
                   aria-labelledby="tab-screenshots"
                   className="k-enter mt-3"
                 >
-                  <ScreenshotsPanel key={jwtSubjectScopeKey(token)} token={token} summary={summaryQuery.data} />
+                  <ScreenshotsPanel
+                    key={jwtSubjectScopeKey(token)}
+                    token={token}
+                    summary={summaryQuery.data}
+                  />
                 </div>
               ) : null}
             </Suspense>

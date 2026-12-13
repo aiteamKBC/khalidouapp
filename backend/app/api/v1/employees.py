@@ -70,7 +70,7 @@ from app.services.permissions import (
     require_capability,
 )
 from app.services.person_access import disable_employee_tracking
-from app.services.employee_archive import current_employee_clause
+from app.services.employee_archive import current_employee_clause, staff_clause
 from app.services.employee_queries import employee_task_preview
 from app.services.request_notifications import employee_manager_summaries
 from app.services.input_integrity import summarize_input_integrity
@@ -136,6 +136,7 @@ def list_employees(
     statement = select(Employee).where(
         Employee.company_id == current_admin.company_id,
         Employee.status != "deleted",
+        staff_clause(),
     )
     statement = apply_employee_scope(statement, db, current_admin, Employee.id, team_id)
     if search:
@@ -406,6 +407,7 @@ def list_employee_overviews(
     ).where(
         Employee.company_id == current_admin.company_id,
         Employee.status != "deleted",
+        staff_clause(),
     )
     statement = apply_employee_scope(statement, db, current_admin, Employee.id, team_id)
     if employee_id is not None:

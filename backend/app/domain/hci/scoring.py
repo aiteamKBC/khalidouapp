@@ -3,6 +3,9 @@
 from decimal import Decimal, ROUND_HALF_UP
 from math import ceil, gcd
 
+# Answer value for "not applicable" on a scale item that allows it (spec 013).
+NOT_APPLICABLE = "na"
+
 
 def numeric_value(value) -> tuple[int, int]:
     if type(value) not in (str, int) or len(str(value)) > 120:
@@ -52,6 +55,9 @@ def score_dimensions(items: list[dict], answers: dict, rules: dict) -> dict:
             if raw is None:
                 continue
             item = by_id[key]
+            if item["kind"] == "scale" and raw == NOT_APPLICABLE and item.get("allow_na"):
+                # N/A is a deliberate answer that is excluded from the mean.
+                continue
             if item["kind"] == "scale":
                 # bool is deliberately not accepted as an integer answer.
                 if type(raw) is not int or not 1 <= raw <= 10:
@@ -162,6 +168,8 @@ def validate_answers(items: list[dict], answers: dict) -> None:
         if value is None:
             continue
         item = by_id[key]
+        if item["kind"] == "scale" and value == NOT_APPLICABLE and item.get("allow_na"):
+            continue
         if item["kind"] == "scale":
             if type(value) is not int or not item["scale_min"] <= value <= item["scale_max"]:
                 raise ValueError("Choose an integer inside the source scale.")

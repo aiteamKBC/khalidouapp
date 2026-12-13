@@ -29,6 +29,7 @@ import {
   Clock3,
   Eye,
   EyeOff,
+  UserSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -126,6 +127,12 @@ import type {
 import { LiveActivityPage } from "./_app.live-activity";
 import { ArchiveEmployeeDialog } from "@/components/people/archive-employee-dialog";
 import { canArchiveEmployees } from "@/lib/employee-archive";
+import { AddCandidateButton } from "@/features/assessments/components/candidates/AddCandidateDialog";
+import { PeopleCandidatesTab } from "@/features/assessments/components/candidates/PeopleCandidatesTab";
+import { useCandidatesTab } from "@/features/assessments/queries/candidates";
+import { AssignTestsBar } from "@/features/assessments/components/admin/AssignTestsBar";
+import { canAssignTests } from "@/features/assessments/model/assignments";
+import { useAssessmentAccess } from "@/features/assessments/queries/access";
 
 type WizardBreak = {
   name: string;
@@ -152,7 +159,9 @@ export const Route = createFileRoute("/_app/people")({
           ? "archived"
           : search.tab === "live" || search.tab === "employees"
             ? "live"
-            : "directory",
+            : search.tab === "candidates"
+              ? "candidates"
+              : "directory",
   }),
   component: PeopleHubPage,
 });
@@ -269,8 +278,13 @@ function PeopleHubPage() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const search = Route.useSearch();
+  // Spec 014: HR only, and only while the candidates switch is on.
+  const candidatesTab = useCandidatesTab();
   const tab =
-    search.tab === "live" && !can(permissions.liveActivityView) ? "directory" : search.tab;
+    (search.tab === "live" && !can(permissions.liveActivityView)) ||
+    (search.tab === "candidates" && !candidatesTab)
+      ? "directory"
+      : search.tab;
 
   return (
     <div className="studio-page">
@@ -305,11 +319,25 @@ function PeopleHubPage() {
             <Activity className="mr-2 h-4 w-4" /> Live activity
           </Button>
         )}
+        {candidatesTab && (
+          <Button
+            variant="ghost"
+            aria-pressed={tab === "candidates"}
+            className={`rounded-lg border-0 px-4 ${tab === "candidates" ? "bg-[#fce3ec] text-[#e5185d] dark:bg-[#38142b] dark:text-[#f0538b]" : "text-muted-foreground"}`}
+            onClick={() =>
+              navigate({ to: "/people", search: { tab: "candidates" }, replace: true })
+            }
+          >
+            <UserSearch className="mr-2 h-4 w-4" /> Candidates
+          </Button>
+        )}
       </div>
       {tab === "directory" ? (
         <PeopleDirectory embedded />
       ) : tab === "archived" ? (
         <PeopleDirectory embedded archiveOnly />
+      ) : tab === "candidates" ? (
+        <PeopleCandidatesTab />
       ) : (
         <LiveActivityPage embedded />
       )}
@@ -361,6 +389,10 @@ function PeopleDirectory({
   const [wizardOpen, setWizardOpen] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<PersonRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PersonRow | null>(null);
+  // Assessments part C: tick employees (or use the filters) to assign a test.
+  const assessmentAccess = useAssessmentAccess();
+  const canAssignAssessments = !archiveOnly && canAssignTests(assessmentAccess.data);
+  const [assignIds, setAssignIds] = useState<string[]>([]);
 
   // Admin edit ("manage access") state.
   const [editPersonRow, setEditPersonRow] = useState<PersonRow | null>(null);
@@ -592,6 +624,17 @@ function PeopleDirectory({
     archiveOnly,
     q,
   ]);
+
+  const assignableIds = useMemo(
+    () => [
+      ...new Set(
+        rows
+          .filter((row) => row.dashboardEmployeeId && row.status !== "archived")
+          .map((row) => row.dashboardEmployeeId!),
+      ),
+    ],
+    [rows],
+  );
 
   const directoryPage = useAdminPagination(
     rows,
@@ -985,9 +1028,12 @@ function PeopleDirectory({
             </span>
           )}
           {!archiveOnly && (
-            <Button onClick={() => setWizardOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" /> Add person
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <AddCandidateButton />
+              <Button onClick={() => setWizardOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" /> Add person
+              </Button>
+            </div>
           )}
         </div>
       )}
@@ -1088,10 +1134,48 @@ function PeopleDirectory({
         )}
       </Card>
 
+      {canAssignAssessments && (
+        <AssignTestsBar
+          selectedIds={assignIds}
+          filteredIds={assignableIds}
+          filtered={Boolean(
+            q ||
+            typeFilter !== "all" ||
+            roleFilter !== "all" ||
+            teamFilter !== "all" ||
+            statusFilter !== "all",
+          )}
+          clear={() => setAssignIds([])}
+        />
+      )}
+
       <Card className="admin-people-table overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
+              {canAssignAssessments && (
+                <TableHead className="w-10">
+                  <Checkbox
+                    aria-label="Tick everyone on this page"
+                    checked={(() => {
+                      const ids = directoryPage.items
+                        .map((row) => row.dashboardEmployeeId)
+                        .filter((id): id is string => Boolean(id));
+                      return ids.length > 0 && ids.every((id) => assignIds.includes(id));
+                    })()}
+                    onCheckedChange={(checked) => {
+                      const ids = directoryPage.items
+                        .filter((row) => row.dashboardEmployeeId && row.status !== "archived")
+                        .map((row) => row.dashboardEmployeeId!);
+                      setAssignIds((current) =>
+                        checked
+                          ? [...new Set([...current, ...ids])]
+                          : current.filter((id) => !ids.includes(id)),
+                      );
+                    }}
+                  />
+                </TableHead>
+              )}
               <TableHead>Name</TableHead>
               <TableHead>Email</TableHead>
               <TableHead>Type / role</TableHead>
@@ -1105,6 +1189,7 @@ function PeopleDirectory({
             {directoryLoading
               ? Array.from({ length: 6 }).map((_, index) => (
                   <TableRow key={`people-loading-${index}`}>
+                    {canAssignAssessments && <TableCell />}
                     <TableCell>
                       <Skeleton className="h-4 w-32" />
                     </TableCell>
@@ -1133,6 +1218,23 @@ function PeopleDirectory({
                 ))
               : directoryPage.items.map((row) => (
                   <TableRow key={`${row.kind}-${row.id}`}>
+                    {canAssignAssessments && (
+                      <TableCell className="w-10">
+                        {row.dashboardEmployeeId && row.status !== "archived" ? (
+                          <Checkbox
+                            aria-label={`Tick ${row.name}`}
+                            checked={assignIds.includes(row.dashboardEmployeeId)}
+                            onCheckedChange={(checked) =>
+                              setAssignIds((current) =>
+                                checked
+                                  ? [...new Set([...current, row.dashboardEmployeeId!])]
+                                  : current.filter((id) => id !== row.dashboardEmployeeId),
+                              )
+                            }
+                          />
+                        ) : null}
+                      </TableCell>
+                    )}
                     <TableCell className="font-medium">{row.name}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{row.email}</TableCell>
                     <TableCell className="text-sm">
@@ -1312,7 +1414,10 @@ function PeopleDirectory({
                 ))}
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+                <TableCell
+                  colSpan={canAssignAssessments ? 8 : 7}
+                  className="py-10 text-center text-sm text-muted-foreground"
+                >
                   No people match your filters.
                 </TableCell>
               </TableRow>

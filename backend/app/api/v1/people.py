@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.domain.assessments.candidates import STAFF_EXCLUDED_STATUSES
 from app.api.deps import get_current_admin
 from app.api.v1.admin_utils import serialize_employee
 from app.api.v1.team_auth import apply_employee_scope
@@ -29,6 +30,7 @@ from app.models import (
 )
 from app.schemas.admin import PersonArchiveRequest, PersonInvitationCreate, PersonRoleUpdate
 from app.schemas.employee_portal import EmployeeInvitationAccept
+from app.services.employee_archive import staff_clause
 from app.services.audit import record_audit_log
 from app.services.admin_auth import lock_admin_for_token_change
 from app.services.email import (
@@ -80,11 +82,25 @@ def invite_person(
 ):
     require_capability(current_admin, "people.manage")
     email = payload.email.lower()
-    if payload.kind in {"employee", "team_manager"} and not payload.team_ids:
-        raise ApiError("TEAM_REQUIRED", "Employees and team managers need at least one team.", 400)
     if payload.kind in {"team_manager", "general_admin", "hr"}:
         role_to_assign = "team_owner" if payload.kind == "team_manager" else payload.kind
         require_can_assign_role(current_admin, role_to_assign)
+    employee = db.scalar(
+        select(Employee).where(
+            Employee.company_id == current_admin.company_id,
+            Employee.email == email,
+        )
+    )
+    if employee is not None and employee.status in STAFF_EXCLUDED_STATUSES:
+        # Spec 014: a candidate becomes staff only through "Mark hired". Checked
+        # before the form's own requirements so HR sees the real reason.
+        raise ApiError(
+            "CANDIDATE_EMAIL_EXISTS",
+            "This email belongs to a candidate. Use Mark hired on the candidate instead.",
+            409,
+        )
+    if payload.kind in {"employee", "team_manager"} and not payload.team_ids:
+        raise ApiError("TEAM_REQUIRED", "Employees and team managers need at least one team.", 400)
 
     teams = list(
         db.scalars(
@@ -98,12 +114,6 @@ def invite_person(
     if len(teams) != len(set(payload.team_ids)):
         raise ApiError("INVALID_TEAM", "One or more selected teams are not available.", 400)
 
-    employee = db.scalar(
-        select(Employee).where(
-            Employee.company_id == current_admin.company_id,
-            Employee.email == email,
-        )
-    )
     admin = db.scalar(
         select(AdminUser).where(
             AdminUser.company_id == current_admin.company_id,
@@ -473,6 +483,7 @@ def resolve_person(
         select(Employee).where(
             Employee.id == person_id,
             Employee.company_id == current_admin.company_id,
+            staff_clause(),
         )
     )
     if employee is None:

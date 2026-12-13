@@ -84,6 +84,15 @@ import { retryTransientRequest } from "@/api/client";
 import { employeePeriodTotals } from "@/lib/employee-period-summary";
 import { EmployeeMetricCard } from "@/features/employee-detail/components/EmployeeMetricCard";
 import { ProfessionalProfile } from "@/features/employee-detail/components/ProfessionalProfile";
+import { useAssessmentAccess } from "@/features/assessments/queries/access";
+import { profileTabVisible } from "@/features/assessments/model/admin-access";
+
+// Spec 013: the Assessments tab loads only when opened and only for HR or the employee's leader.
+const EmployeeAssessmentsTab = lazy(() =>
+  import("@/features/assessments/components/admin/EmployeeAssessmentsTab").then((module) => ({
+    default: module.EmployeeAssessmentsTab,
+  })),
+);
 
 export const Route = createFileRoute("/_app/employees/$employeeId")({
   component: EmployeeDetailPage,
@@ -94,6 +103,7 @@ function EmployeeDetailPage() {
   const { employeeId } = Route.useParams();
   const { can, scopedTeamIds, user: currentUser } = useAuth();
   const queryClient = useQueryClient();
+  const assessmentAccess = useAssessmentAccess();
   const [activeTab, setActiveTab] = useState("profile");
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [previewScreenshotId, setPreviewScreenshotId] = useState<string | null>(null);
@@ -211,6 +221,7 @@ function EmployeeDetailPage() {
     );
 
   const e = emp.data;
+  const showAssessments = profileTabVisible(assessmentAccess.data, e.teamIds);
   const canArchive = canArchiveEmployees(currentUser);
   const isOwnProfile = currentUser?.employeeId === e.id || currentUser?.trackedEmployeeId === e.id;
   const device = (devs.data ?? []).find((item) => item.id === e.currentDeviceId);
@@ -315,6 +326,7 @@ function EmployeeDetailPage() {
           <TabsTrigger value="devices">Devices</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="history">Change history</TabsTrigger>
+          {showAssessments && <TabsTrigger value="assessments">Assessments</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="professional">
@@ -962,6 +974,17 @@ function EmployeeDetailPage() {
             </CardContent>
           </Card>
         </TabsContent>
+        {showAssessments && (
+          <TabsContent value="assessments">
+            {activeTab === "assessments" && (
+              <Suspense
+                fallback={<p className="text-sm text-muted-foreground">Loading assessments…</p>}
+              >
+                <EmployeeAssessmentsTab key={employeeId} employeeId={employeeId} />
+              </Suspense>
+            )}
+          </TabsContent>
+        )}
       </Tabs>
       <Dialog
         open={Boolean(selectedAttendanceDay)}
