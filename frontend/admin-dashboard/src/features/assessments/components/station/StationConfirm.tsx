@@ -24,6 +24,8 @@ export function StationConfirm({
   onDevice,
   onTimeUp,
   onVoided,
+  candidate = false,
+  onBackToList,
 }: {
   intro: StationIntroView;
   /** Reached by signing in again, not by entering the code just now. */
@@ -34,6 +36,10 @@ export function StationConfirm({
   onDevice: (action: "pairing" | "disabled") => void;
   onTimeUp: () => void;
   onVoided: () => void;
+  /** Spec 014: a candidate chose this exam from his list (one code for all exams). */
+  candidate?: boolean;
+  /** Spec 014: back to the candidate's exam list without starting. */
+  onBackToList?: () => void;
 }) {
   const start = useStartAttempt();
   const [intro, setIntro] = useState(firstIntro);
@@ -111,7 +117,14 @@ export function StationConfirm({
         </div>
       </dl>
 
-      {startBy && (
+      {startBy && candidate && (
+        <p className="xs-notice xs-start-by" role="note">
+          Press Start before {startBy}. After that this exam closes and goes back to your list. This
+          screen signs out by itself after {idleMinutes} minutes without a tap; sign in again with
+          your candidate code to come back.
+        </p>
+      )}
+      {startBy && !candidate && (
         <p className="xs-notice xs-start-by" role="note">
           Press Start before {startBy}. After that this code closes and HR gives you a new one. This
           screen signs out by itself after {idleMinutes} minutes without a tap; sign in again before{" "}
@@ -170,6 +183,11 @@ export function StationConfirm({
         >
           {start.isPending ? "Starting…" : "Start exam"}
         </button>
+        {candidate && onBackToList && (
+          <button type="button" className="xs-secondary" onClick={onBackToList}>
+            Back to my exams
+          </button>
+        )}
         <button type="button" className="xs-link" onClick={onSignOut}>
           This isn't me, sign out
         </button>
