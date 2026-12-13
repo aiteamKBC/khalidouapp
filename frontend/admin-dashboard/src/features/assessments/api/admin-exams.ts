@@ -12,7 +12,6 @@ import type {
   PairingCode,
   ResultsGrid,
   RevealedCode,
-  TeamPaper,
 } from "../model/contracts";
 import type {
   AnswerSheet,
@@ -22,7 +21,6 @@ import type {
   ExamDeviceUpdateInput,
   ExamDirectAssignInput,
   HumanMarksInput,
-  PaperRole,
   RequestStage,
 } from "../model/admin-types";
 import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
@@ -133,13 +131,3 @@ export const listMarking = (page: number, signal?: AbortSignal) =>
 
 export const submitMarks = (attemptId: string, body: HumanMarksInput) =>
   apiFetch<AttemptResult>(`${base}/attempts/${attemptId}/marks`, jsonBody("POST", body));
-
-// ---- team to paper mapping ------------------------------------------------------
-
-export const listTeamPapers = (teamId: string, signal?: AbortSignal) =>
-  apiFetch<TeamPaper[]>(withQuery(`${base}/team-papers`, { team_id: teamId }), { signal });
-
-export const replaceTeamPapers = (
-  teamId: string,
-  papers: { instrument_id: string; role: PaperRole }[],
-) => apiFetch<TeamPaper[]>(`${base}/team-papers/${teamId}`, jsonBody("PUT", { papers }));

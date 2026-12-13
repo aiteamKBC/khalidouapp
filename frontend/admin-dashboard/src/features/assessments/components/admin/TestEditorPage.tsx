@@ -37,6 +37,7 @@ import {
 } from "../../model/admin-labels";
 import { useAssessmentAccess } from "../../queries/access";
 import { TestPeopleTab } from "./TestPeopleTab";
+import { TestAudienceTab } from "./TestAudienceTab";
 import { errorCode, errorMessage, useTeamOptions } from "../../queries/admin-common";
 import { useMarkers, useSubjects, useTest, useTestActions } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Field, QueryState } from "./AdminParts";
@@ -274,8 +275,14 @@ function Editor({
           {withheld ? null : <TabsTrigger value="preview">Preview as employee</TabsTrigger>}
           {showKeys && current ? <TabsTrigger value="keys">Answer keys</TabsTrigger> : null}
           <TabsTrigger value="versions">Versions</TabsTrigger>
+          {withheld ? null : <TabsTrigger value="audience">Audience and delivery</TabsTrigger>}
           {showPeople ? <TabsTrigger value="people">People</TabsTrigger> : null}
         </TabsList>
+        {withheld ? null : (
+          <TabsContent value="audience">
+            {activeTab === "audience" ? <TestAudienceTab detail={detail} /> : null}
+          </TabsContent>
+        )}
         {showPeople ? (
           <TabsContent value="people">
             {activeTab === "people" ? (
@@ -684,7 +691,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
           <div className="md:col-span-3">
             <Field
               label="Target teams"
-              hint="Which teams this test is meant for. Who may request it is set in Access & mapping."
+              hint="Which teams this test is meant for. Who gets it is set under Audience and delivery."
             >
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {teams.isPending ? (

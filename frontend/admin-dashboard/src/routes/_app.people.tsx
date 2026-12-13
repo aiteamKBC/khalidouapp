@@ -130,6 +130,9 @@ import { canArchiveEmployees } from "@/lib/employee-archive";
 import { AddCandidateButton } from "@/features/assessments/components/candidates/AddCandidateDialog";
 import { PeopleCandidatesTab } from "@/features/assessments/components/candidates/PeopleCandidatesTab";
 import { useCandidatesTab } from "@/features/assessments/queries/candidates";
+import { AssignTestsBar } from "@/features/assessments/components/admin/AssignTestsBar";
+import { canAssignTests } from "@/features/assessments/model/assignments";
+import { useAssessmentAccess } from "@/features/assessments/queries/access";
 
 type WizardBreak = {
   name: string;
@@ -386,6 +389,10 @@ function PeopleDirectory({
   const [wizardOpen, setWizardOpen] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<PersonRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PersonRow | null>(null);
+  // Assessments part C: tick employees (or use the filters) to assign a test.
+  const assessmentAccess = useAssessmentAccess();
+  const canAssignAssessments = !archiveOnly && canAssignTests(assessmentAccess.data);
+  const [assignIds, setAssignIds] = useState<string[]>([]);
 
   // Admin edit ("manage access") state.
   const [editPersonRow, setEditPersonRow] = useState<PersonRow | null>(null);
@@ -617,6 +624,17 @@ function PeopleDirectory({
     archiveOnly,
     q,
   ]);
+
+  const assignableIds = useMemo(
+    () => [
+      ...new Set(
+        rows
+          .filter((row) => row.dashboardEmployeeId && row.status !== "archived")
+          .map((row) => row.dashboardEmployeeId!),
+      ),
+    ],
+    [rows],
+  );
 
   const directoryPage = useAdminPagination(
     rows,
@@ -1116,10 +1134,48 @@ function PeopleDirectory({
         )}
       </Card>
 
+      {canAssignAssessments && (
+        <AssignTestsBar
+          selectedIds={assignIds}
+          filteredIds={assignableIds}
+          filtered={Boolean(
+            q ||
+            typeFilter !== "all" ||
+            roleFilter !== "all" ||
+            teamFilter !== "all" ||
+            statusFilter !== "all",
+          )}
+          clear={() => setAssignIds([])}
+        />
+      )}
+
       <Card className="admin-people-table overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
+              {canAssignAssessments && (
+                <TableHead className="w-10">
+                  <Checkbox
+                    aria-label="Tick everyone on this page"
+                    checked={(() => {
+                      const ids = directoryPage.items
+                        .map((row) => row.dashboardEmployeeId)
+                        .filter((id): id is string => Boolean(id));
+                      return ids.length > 0 && ids.every((id) => assignIds.includes(id));
+                    })()}
+                    onCheckedChange={(checked) => {
+                      const ids = directoryPage.items
+                        .filter((row) => row.dashboardEmployeeId && row.status !== "archived")
+                        .map((row) => row.dashboardEmployeeId!);
+                      setAssignIds((current) =>
+                        checked
+                          ? [...new Set([...current, ...ids])]
+                          : current.filter((id) => !ids.includes(id)),
+                      );
+                    }}
+                  />
+                </TableHead>
+              )}
               <TableHead>Name</TableHead>
               <TableHead>Email</TableHead>
               <TableHead>Type / role</TableHead>
@@ -1133,6 +1189,7 @@ function PeopleDirectory({
             {directoryLoading
               ? Array.from({ length: 6 }).map((_, index) => (
                   <TableRow key={`people-loading-${index}`}>
+                    {canAssignAssessments && <TableCell />}
                     <TableCell>
                       <Skeleton className="h-4 w-32" />
                     </TableCell>
@@ -1161,6 +1218,23 @@ function PeopleDirectory({
                 ))
               : directoryPage.items.map((row) => (
                   <TableRow key={`${row.kind}-${row.id}`}>
+                    {canAssignAssessments && (
+                      <TableCell className="w-10">
+                        {row.dashboardEmployeeId && row.status !== "archived" ? (
+                          <Checkbox
+                            aria-label={`Tick ${row.name}`}
+                            checked={assignIds.includes(row.dashboardEmployeeId)}
+                            onCheckedChange={(checked) =>
+                              setAssignIds((current) =>
+                                checked
+                                  ? [...new Set([...current, row.dashboardEmployeeId!])]
+                                  : current.filter((id) => id !== row.dashboardEmployeeId),
+                              )
+                            }
+                          />
+                        ) : null}
+                      </TableCell>
+                    )}
                     <TableCell className="font-medium">{row.name}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{row.email}</TableCell>
                     <TableCell className="text-sm">
@@ -1340,7 +1414,10 @@ function PeopleDirectory({
                 ))}
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+                <TableCell
+                  colSpan={canAssignAssessments ? 8 : 7}
+                  className="py-10 text-center text-sm text-muted-foreground"
+                >
                   No people match your filters.
                 </TableCell>
               </TableRow>

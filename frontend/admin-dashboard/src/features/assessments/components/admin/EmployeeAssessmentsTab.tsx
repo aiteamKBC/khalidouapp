@@ -21,6 +21,7 @@ import { useDeleteAttempt, useEmployeeAssessments } from "../../queries/admin-ex
 import { Badge, Empty, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { PersonAssessmentsTable } from "./PersonAssessmentsTable";
+import { PersonRulesCard } from "./PersonRulesCard";
 import "./assessments-admin.css";
 
 /**
@@ -116,6 +117,8 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
               </div>
             )}
           </Card>
+
+          <PersonRulesCard employeeId={employeeId} name={detail.employee.name} />
 
           {detail.plan ? (
             <Card>
