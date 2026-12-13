@@ -110,6 +110,9 @@ function Editor({
   );
   const [draft, setDraftState] = useState<DraftState>(initial);
   const [instructions, setInstructions] = useState(detail.current_version?.instructions ?? "");
+  const [instructionsAr, setInstructionsAr] = useState(
+    detail.current_version?.instructions_ar ?? "",
+  );
   const [dirty, setDirty] = useState(false);
   const [confirm, setConfirm] = useState<"publish" | "retire" | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -145,6 +148,7 @@ function Editor({
       {
         expected_revision: latest?.revision ?? 0,
         instructions,
+        ...(detail.languages.includes("ar") ? { instructions_ar: instructionsAr } : {}),
         items: draft.items,
         passages: draft.passages,
       },
@@ -300,11 +304,12 @@ function Editor({
             <Card className="mb-3 p-4">
               <label className="grid gap-1.5 text-sm" htmlFor="test-instructions">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Instructions shown before the first question
+                  Instructions shown before the first question: what this is, how to answer and how
+                  long it takes
                 </span>
                 <Textarea
                   id="test-instructions"
-                  rows={2}
+                  rows={3}
                   maxLength={20000}
                   disabled={readOnly}
                   value={instructions}
@@ -314,6 +319,26 @@ function Editor({
                   }}
                 />
               </label>
+              {detail.languages.includes("ar") && (
+                <label className="mt-3 grid gap-1.5 text-sm" htmlFor="test-instructions-ar">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Arabic instructions (shown when the person picks Arabic)
+                  </span>
+                  <Textarea
+                    id="test-instructions-ar"
+                    rows={3}
+                    dir="rtl"
+                    lang="ar"
+                    maxLength={20000}
+                    disabled={readOnly}
+                    value={instructionsAr}
+                    onChange={(event) => {
+                      setInstructionsAr(event.target.value);
+                      setDirty(true);
+                    }}
+                  />
+                </label>
+              )}
             </Card>
             <TestItemsEditor
               draft={draft}

@@ -2,9 +2,13 @@
 // memory until sent; nothing is saved as a draft and no response id comes
 // back. Tracker screenshots pause while this is open. Its images are fetched
 // all at once when the form loads, never when an answer is chosen.
+//
+// The language switch changes the whole page (direction, every label, the
+// questions and the notice). Strings come from i18n/en.ts and ar.ts.
 import { useMemo, useState } from "react";
+import { pick, stringsFor, type Strings } from "../../i18n";
 import type { Language } from "../../model/contracts";
-import { surveyBody, type SurveyAnswers } from "../../model/employeeAssessments";
+import { capMinutes, surveyBody, type SurveyAnswers } from "../../model/employeeAssessments";
 import { languageName } from "../../model/employeeLanguage";
 import { sheetSummary } from "../../model/stationAnswers";
 import {
@@ -17,12 +21,41 @@ import {
 } from "../../queries/employee";
 import { QuestionBody } from "../station/QuestionBody";
 import { CapturePauseNotice } from "./CapturePauseNotice";
-import { Card, Failed, Pending } from "./EmployeeParts";
+import { Localized, PlayerFrame } from "./PlayerFrame";
 
 const NO_FIGURES: string[] = [];
 
+function LanguageSwitch({
+  t,
+  language,
+  onChange,
+}: {
+  t: Strings;
+  language: Language;
+  onChange: (language: Language) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={t.languageLabel} className="ea-toggle">
+      {(["en", "ar"] as Language[]).map((option) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={language === option}
+          lang={option}
+          dir={option === "ar" ? "rtl" : "ltr"}
+          onClick={() => onChange(option)}
+        >
+          {languageName(option)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function EmployeeSurvey({ token, onClose }: { token: string; onClose: () => void }) {
   const [language, setLanguage] = useState<Language>("en");
+  const t = stringsFor(language);
   const survey = useEmployeeSurvey(token, language);
   const figures = useSurveyFigures(token, survey.data?.figures ?? NO_FIGURES);
   const submit = useSurveySubmit(token);
@@ -61,85 +94,72 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
     if (figure?.url) return <img src={figure.url} alt={alt} />;
     if (figure?.failed)
       return (
-        <span role="alert" className="text-[12px] text-ew-bad">
-          The image didn't load.{" "}
+        <span role="alert" className="ea-line ea-bad">
+          {t.imageFailed}{" "}
           <button type="button" className="ea-inline-link" onClick={figure.retry}>
-            Try again
+            {t.tryAgain}
           </button>
         </span>
       );
     return (
-      <span role="status" className="text-[12px] text-ew-muted">
-        Loading image…
+      <span role="status" className="ea-quiet">
+        {t.imageLoading}
       </span>
     );
   };
 
-  const languageToggle = (
-    <div role="radiogroup" aria-label="Survey language" className="ea-toggle">
-      {(["en", "ar"] as Language[]).map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={language === option}
-          lang={option}
-          onClick={() => setLanguage(option)}
-        >
-          {languageName(option)}
-        </button>
-      ))}
-    </div>
-  );
-
-  const back = (
-    <button type="button" className="ea-button-ghost" onClick={onClose}>
-      Back to my assessments
-    </button>
-  );
+  const toggle = <LanguageSwitch t={t} language={language} onChange={setLanguage} />;
+  const frame = {
+    t,
+    title: t.surveyTitle,
+    purpose: t.purpose.staff_survey,
+    onBack: onClose,
+    labelledBy: "ea-survey-title",
+    status: toggle,
+  };
 
   if (survey.isPending)
     return (
-      <Card title="Monthly staff survey" action={back}>
-        <Pending label="Loading the survey…" />
-      </Card>
+      <PlayerFrame {...frame}>
+        <p role="status" className="ea-quiet">
+          {t.surveyLoading}
+        </p>
+      </PlayerFrame>
     );
   if (survey.isError)
     return (
-      <Card title="Monthly staff survey" action={back}>
-        <Failed message={errorText(survey.error)} onRetry={() => void survey.refetch()} />
-      </Card>
+      <PlayerFrame {...frame}>
+        <div role="alert" className="ea-failed">
+          <span>{language === "ar" ? t.actionFailed : errorText(survey.error)}</span>
+          <button type="button" className="ea-button-ghost" onClick={() => void survey.refetch()}>
+            {t.tryAgain}
+          </button>
+        </div>
+      </PlayerFrame>
     );
   if (!survey.data)
     return (
-      <Card title="Monthly staff survey" action={back}>
-        <p className="px-3.5 py-5 text-[12.5px] text-ew-ink-2">
-          The survey is closed. It opens again on the 10th of next month.
-        </p>
-      </Card>
+      <PlayerFrame {...frame}>
+        <p className="ea-quiet">{t.surveyClosed}</p>
+      </PlayerFrame>
     );
 
   if (sent || already)
     return (
-      <Card title="Monthly staff survey" action={back}>
-        <div className="px-3.5 py-6" role="status">
-          <p className="text-[14px] font-semibold text-ew-plum">
-            {already
-              ? "You've already answered this month's survey."
-              : "Thank you. Your answers were sent."}
-          </p>
-          <p className="mt-1 text-[12.5px] text-ew-muted">
-            {already
-              ? "Only one response per month is counted."
-              : "No name or employee ID was stored with them."}
-          </p>
+      <PlayerFrame {...frame} status={null}>
+        <div className="ea-done" role="status">
+          <h3>{already ? t.surveyAlready : t.surveyThanks}</h3>
+          <p>{already ? t.surveyAlreadyBody : t.surveyThanksBody}</p>
         </div>
-      </Card>
+      </PlayerFrame>
     );
 
   const form = survey.data;
   const section = sections[step];
   const last = step >= sections.length - 1 || pause.gate === "limit";
+  const notice = pick(form.notice, form.notice_ar, language);
+  const sectionTitle = section ? pick(section.title, section.title_ar, language) : null;
+  const hidden = pause.gate === "waiting" || pause.gate === "limit";
 
   const send = () => {
     submit.mutate(surveyBody(answers, team || null), {
@@ -156,105 +176,113 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
     });
   };
 
-  return (
-    <div className="space-y-3">
-      <Card
-        title="Monthly staff survey"
-        labelledBy="ea-survey-title"
-        description={`Part ${step + 1} of ${sections.length}. ${summary.answered} of ${summary.total} answered.`}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            {languageToggle}
-            {back}
-          </div>
-        }
+  const footer = (
+    <>
+      <button
+        type="button"
+        className="ea-button-ghost"
+        disabled={step === 0}
+        onClick={() => setStep(step - 1)}
       >
-        {/* The server's notice, word for word. */}
-        <p className="ea-notice">{form.notice}</p>
-        {step === 0 && form.teams.length > 0 && (
-          <label className="block px-3.5 pb-3 text-[12px] font-semibold text-ew-ink-2">
-            Your team (optional)
-            <select
-              className="ea-select mt-1"
-              value={team}
-              onChange={(event) => setTeam(event.target.value)}
-            >
-              <option value="">I'd rather not say (counts company-wide only)</option>
-              {form.teams.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </Card>
+        {t.previousPart}
+      </button>
+      <span className="ea-foot-count">{t.answeredOf(summary.answered, summary.total)}</span>
+      {last ? (
+        <button type="button" className="ea-button" disabled={submit.isPending} onClick={send}>
+          {submit.isPending ? t.sending : t.send}
+        </button>
+      ) : (
+        <button type="button" className="ea-button" onClick={() => setStep(step + 1)}>
+          {t.nextPart}
+        </button>
+      )}
+    </>
+  );
 
-      {pause.gate === "waiting" || pause.gate === "limit" ? (
-        <Card title="Questions">
-          <CapturePauseNotice
-            gate={pause.gate}
-            capSeconds={pause.capSeconds}
-            saved={
-              summary.answered > 0
-                ? "Your answers so far are still on this page; you can send them now."
-                : "You can come back to the survey next month."
-            }
-          />
-        </Card>
-      ) : section && (
-        <Card title={section.title} labelledBy={`ea-survey-${section.instrument_code}`}>
-          <ol className="ea-question-list">
-            {section.items.map((item, index) => (
-              <li key={item.original_id}>
-                <QuestionBody
-                  item={item}
-                  value={answers[section.instrument_code]?.[item.original_id]}
-                  onChange={(value) =>
-                    setAnswers((old) => ({
-                      ...old,
-                      [section.instrument_code]: {
-                        ...old[section.instrument_code],
-                        [item.original_id]: value,
-                      },
-                    }))
-                  }
-                  language={language}
-                  renderFigure={renderFigure}
-                  heading={<p className="ea-q-number">{index + 1}</p>}
-                />
-              </li>
-            ))}
-          </ol>
-        </Card>
+  return (
+    <PlayerFrame
+      {...frame}
+      progress={{
+        value: step + 1,
+        max: Math.max(1, sections.length),
+        label: t.partOf(step + 1, sections.length),
+      }}
+      footer={footer}
+    >
+      {step === 0 && (
+        <section className="ea-block" aria-label={t.privacy}>
+          {/* The server's notice, word for word, in the chosen language. */}
+          <Localized t={t} text={notice.text} fallback={notice.fallback} className="ea-notice" />
+          {form.teams.length > 0 && (
+            <label className="ea-team">
+              <span>{t.yourTeam}</span>
+              <select
+                className="ea-select"
+                value={team}
+                onChange={(event) => setTeam(event.target.value)}
+              >
+                <option value="">{t.teamNone}</option>
+                {form.teams.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </section>
+      )}
+
+      {hidden ? (
+        <CapturePauseNotice
+          t={t}
+          gate={pause.gate as "waiting" | "limit"}
+          minutes={pause.capSeconds ? capMinutes(pause.capSeconds) : null}
+          saved={summary.answered > 0 ? t.surveyKeptOnPage : t.surveyComeBack}
+        />
+      ) : (
+        section &&
+        sectionTitle && (
+          <section aria-labelledby={`ea-survey-${section.instrument_code}`}>
+            <h3
+              id={`ea-survey-${section.instrument_code}`}
+              className="ea-section-title"
+              lang={sectionTitle.lang}
+            >
+              {sectionTitle.text}
+            </h3>
+            <ol className="ea-question-list">
+              {section.items.map((item, index) => (
+                <li key={item.original_id}>
+                  <QuestionBody
+                    t={t}
+                    item={item}
+                    value={answers[section.instrument_code]?.[item.original_id]}
+                    onChange={(value) =>
+                      setAnswers((old) => ({
+                        ...old,
+                        [section.instrument_code]: {
+                          ...old[section.instrument_code],
+                          [item.original_id]: value,
+                        },
+                      }))
+                    }
+                    language={language}
+                    renderFigure={renderFigure}
+                    heading={<p className="ea-q-number">{t.questionN(index + 1)}</p>}
+                  />
+                </li>
+              ))}
+            </ol>
+          </section>
+        )
       )}
 
       {submit.isError && errorCode(submit.error) !== "SURVEY_ALREADY_ANSWERED" && (
-        <p role="alert" className="rounded-md bg-ew-bad-2 px-3 py-2 text-[12px] text-ew-bad">
-          Your answers weren't sent. {errorText(submit.error)} They are still on this page; try
-          again.
+        <p role="alert" className="ea-line ea-bad">
+          {t.surveyNotSent(language === "ar" ? "" : errorText(submit.error))}
         </p>
       )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          className="ea-button-ghost"
-          disabled={step === 0}
-          onClick={() => setStep(step - 1)}
-        >
-          Previous part
-        </button>
-        {last ? (
-          <button type="button" className="ea-button" disabled={submit.isPending} onClick={send}>
-            {submit.isPending ? "Sending…" : "Send my answers"}
-          </button>
-        ) : (
-          <button type="button" className="ea-button" onClick={() => setStep(step + 1)}>
-            Next part
-          </button>
-        )}
-      </div>
-    </div>
+    </PlayerFrame>
   );
 }

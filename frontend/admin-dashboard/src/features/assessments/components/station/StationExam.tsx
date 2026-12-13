@@ -3,26 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   clockText,
-  examLine,
   type StationAttemptView,
   type StationExamHeader,
 } from "../../model/stationView";
 import {
   crossedMilestone,
   formatCountdown,
-  milestoneMessage,
   remainingMs,
-  spokenRemaining,
   timerTone,
 } from "../../model/stationClock";
-import {
-  cellLabel,
-  cellStates,
-  gridColumnCount,
-  gridMove,
-  sheetSummary,
-} from "../../model/stationAnswers";
-import { saveLabel, saveMessage } from "../../model/stationAutosave";
+import { cellStates, gridColumnCount, gridMove, sheetSummary } from "../../model/stationAnswers";
+import { saveLabel, type AutosaveState } from "../../model/stationAutosave";
+import type { Language } from "../../model/contracts";
+import { pick, spokenFor, stringsFor, type Strings } from "../../i18n";
+import { stationMessage, useStationLanguage } from "./useStationLanguage";
 import {
   stationOutcome,
   useExamSession,
@@ -39,7 +33,32 @@ type Handlers = {
   onTimeUp: () => void;
   onSessionEnded: (notice?: string) => void;
   onDevice: (action: "pairing" | "disabled") => void;
+  /** The screen follows the attempt's language during the exam. */
+  onLanguage?: (language: Language) => void;
 };
+
+/** The exam header; newer servers also send the Arabic title. */
+type ExamHeader = StationExamHeader & { title_ar?: string };
+
+/** What the save line says, in the attempt language (saveMessage's words are English). */
+function saveText(t: Strings, state: AutosaveState) {
+  switch (saveLabel(state)) {
+    case "saved":
+      return state.lastSavedAt === null
+        ? t.station.saveAuto
+        : t.station.savedAt(clockTime(state.lastSavedAt));
+    case "saving":
+      return t.station.saving;
+    case "unsaved":
+      return t.station.notSaved;
+    case "retrying":
+      return t.station.retrying;
+    case "offline":
+      return t.station.offlineSave;
+    case "stopped":
+      return state.stopped === "conflict" ? t.station.stoppedConflict : t.station.stoppedEnded;
+  }
+}
 
 type Context = {
   /** The exam as named before the attempt loaded (code or resume). */
@@ -50,8 +69,15 @@ type Context = {
 
 export function StationExam(props: Handlers & Context) {
   const attempt = useStationAttempt();
-  const { onSessionEnded, onDevice, onTimeUp, onSubmitted } = props;
+  const { t } = useStationLanguage();
+  const { onSessionEnded, onDevice, onTimeUp, onSubmitted, onLanguage } = props;
   const failure = attempt.error;
+
+  // During the exam the whole screen is in the attempt's language.
+  const attemptLanguage = attempt.data?.language;
+  useEffect(() => {
+    if (attemptLanguage) onLanguage?.(attemptLanguage);
+  }, [attemptLanguage, onLanguage]);
 
   useEffect(() => {
     if (!failure) return;
@@ -69,34 +95,34 @@ export function StationExam(props: Handlers & Context) {
   if (attempt.isPending)
     return (
       <p className="xs-quiet" role="status">
-        Loading your exam…
+        {t.station.loadingExam}
       </p>
     );
   if (attempt.isError || !attempt.data)
     return (
       <section className="xs-paper xs-narrow" aria-labelledby="xs-load-title">
         <h1 id="xs-load-title" className="xs-title">
-          Your exam didn't load
+          {t.station.examDidntLoad}
         </h1>
         <p className="xs-lead">
-          {stationOutcome(failure, "exam").message} Your saved answers are safe on the server and
-          the timer keeps running, so try again now.
+          {stationMessage(t, stationOutcome(failure, "exam").message)} {t.station.examDidntLoadSafe}
         </p>
         <button type="button" className="xs-primary" onClick={() => void attempt.refetch()}>
-          Try again
+          {t.station.tryAgain}
         </button>
       </section>
     );
   if (attempt.data.status !== "in_progress")
     return (
       <p className="xs-quiet" role="status">
-        One moment…
+        {t.station.oneMoment}
       </p>
     );
   return <ExamScreen key={attempt.data.attempt_id} attempt={attempt.data} {...props} />;
 }
 
 function StationFigure({ assetId, alt }: { assetId: string; alt: string }) {
+  const { t } = useStationLanguage();
   const figure = useStationFigure(assetId);
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -108,16 +134,16 @@ function StationFigure({ assetId, alt }: { assetId: string; alt: string }) {
   if (figure.isError)
     return (
       <span className="xs-figure-error" role="alert">
-        The image didn't load.{" "}
+        {t.imageFailed}{" "}
         <button type="button" className="xs-link" onClick={() => void figure.refetch()}>
-          Try again
+          {t.station.tryAgain}
         </button>
       </span>
     );
   if (!url)
     return (
       <span className="xs-figure-wait" role="status">
-        Loading image…
+        {t.imageLoading}
       </span>
     );
   return <img src={url} alt={alt} draggable={false} />;
@@ -179,7 +205,9 @@ function ExamScreen({
   exam,
   resumed,
 }: Handlers & Context & { attempt: StationAttemptView }) {
-  const header = attempt.exam ?? exam;
+  const t = stringsFor(attempt.language);
+  const header: ExamHeader | null = attempt.exam ?? exam;
+  const title = header ? pick(header.title, header.title_ar, attempt.language) : null;
   const ended = useCallback(
     (error: unknown) => {
       const outcome = stationOutcome(error, "exam");
@@ -223,8 +251,8 @@ function ExamScreen({
   useEffect(() => {
     const crossed = crossedMilestone(previous.current, remaining);
     previous.current = remaining;
-    if (crossed && crossed !== "over") setAnnouncement(milestoneMessage(crossed));
-  }, [remaining]);
+    if (crossed && crossed !== "over") setAnnouncement(t.milestone[crossed] ?? "");
+  }, [remaining, t]);
 
   const timeUpStarted = useRef(false);
   useEffect(() => {
@@ -241,10 +269,10 @@ function ExamScreen({
     lastLabel.current = label;
     if (label === before) return;
     if (label === "offline" || label === "retrying" || label === "stopped")
-      setAnnouncement(saveMessage(session.autosave, clockTime));
+      setAnnouncement(saveText(t, session.autosave));
     else if (label === "saved" && (before === "offline" || before === "retrying"))
-      setAnnouncement("Your answers are saved again.");
-  }, [label, session.autosave]);
+      setAnnouncement(t.station.savedAgain);
+  }, [label, session.autosave, t]);
 
   const go = (next: number) => {
     session.flush();
@@ -263,7 +291,14 @@ function ExamScreen({
       ? window.getComputedStyle(gridRef.current).gridTemplateColumns
       : null;
     const columns = gridColumnCount(template, GRID_COLUMNS);
-    const next = gridMove(focusIndex, event.key, items.length, columns);
+    // Right to left: the next question is to the left.
+    const key =
+      t.dir === "rtl" && event.key === "ArrowLeft"
+        ? "ArrowRight"
+        : t.dir === "rtl" && event.key === "ArrowRight"
+          ? "ArrowLeft"
+          : event.key;
+    const next = gridMove(focusIndex, key, items.length, columns);
     if (next === null) return;
     event.preventDefault();
     setFocusIndex(next);
@@ -285,10 +320,7 @@ function ExamScreen({
       else if (outcome.action === "signIn") onSessionEnded(outcome.message);
       else if (outcome.action === "pairing" || outcome.action === "disabled")
         onDevice(outcome.action);
-      else
-        setSubmitError(
-          `Your exam isn't submitted yet. ${outcome.message} Your answers are still on this screen.`,
-        );
+      else setSubmitError(t.station.submitFailed(stationMessage(t, outcome.message)));
       setSubmitting(false);
     }
   };
@@ -304,53 +336,55 @@ function ExamScreen({
     <div className="xs-exam" data-tone={tone}>
       <header className="xs-exam-bar">
         <div className="xs-exam-name">
-          <strong title={header ? examLine(header) : undefined}>
-            {header?.title || "Your exam"}
+          <strong
+            title={title?.text || undefined}
+            lang={title?.lang}
+            dir={title ? (title.lang === "ar" ? "rtl" : "ltr") : undefined}
+          >
+            {title?.text || t.station.yourExam}
           </strong>
           <span>
-            {header?.level ? `Level ${header.level}, ` : ""}
-            {reviewing ? "reviewing answers" : `question ${index + 1} of ${items.length}`}
+            {header?.level ? `${t.station.level(header.level)}${t.station.listSeparator}` : ""}
+            {reviewing ? t.station.reviewingAnswers : t.station.questionOf(index + 1, items.length)}
           </span>
         </div>
         <p className="xs-save" data-state={label}>
           <span className="xs-save-dot" aria-hidden="true" />
-          {saveMessage(session.autosave, clockTime)}
+          {saveText(t, session.autosave)}
         </p>
         <div
           className="xs-timer"
           role="timer"
-          aria-label={spokenRemaining(remaining)}
+          aria-label={spokenFor(t, remaining)}
           data-tone={tone}
         >
-          <span className="xs-timer-label">Time left</span>
-          <span className="xs-timer-value">{formatCountdown(remaining)}</span>
-          {ends && <span className="xs-timer-ends">Ends at {ends}</span>}
+          <span className="xs-timer-label">{t.station.timeLeft}</span>
+          <span className="xs-timer-value" dir="ltr">
+            {formatCountdown(remaining)}
+          </span>
+          {ends && <span className="xs-timer-ends">{t.station.endsAt(ends)}</span>}
         </div>
       </header>
 
       {offline && (
         <div className="xs-offline" role="alert">
-          <strong>Your latest answers aren't saved yet.</strong> Keep going: they stay on this
-          screen and save as soon as the connection is back. The timer keeps running either way.
+          <strong>{t.station.offlineStrong}</strong> {t.station.offlineBody}
         </div>
       )}
       {welcome && !offline && (
         <div className="xs-welcome" role="status">
-          <span>
-            Welcome back. Your exam kept running while you were away. {savedOnResume} of{" "}
-            {summary.total} answers were saved.
-          </span>
+          <span>{t.station.welcomeBack(savedOnResume, summary.total)}</span>
           <button type="button" className="xs-link" onClick={() => setWelcome(false)}>
-            Continue
+            {t.station.continue}
           </button>
         </div>
       )}
 
       {fullscreen.supported && !fullscreen.on && (
         <div className="xs-fs-banner">
-          <span>The exam works best in full screen.</span>
+          <span>{t.station.fullscreenBest}</span>
           <button type="button" className="xs-secondary" onClick={fullscreen.enter}>
-            Return to full screen
+            {t.station.fullscreenReturn}
           </button>
         </div>
       )}
@@ -360,17 +394,16 @@ function ExamScreen({
       </div>
 
       <div className="xs-exam-body" data-passage={passage ? "yes" : undefined}>
-        <nav className="xs-sheet" aria-label="Questions">
-          <h2 className="xs-sheet-title">Answer sheet</h2>
+        <nav className="xs-sheet" aria-label={t.station.questionsNav}>
+          <h2 className="xs-sheet-title">{t.station.answerSheet}</h2>
           <p className="xs-sheet-count">
-            {summary.answered} of {summary.total} answered
-            {summary.flagged ? `, ${summary.flagged} flagged` : ""}
+            {t.station.sheetCount(summary.answered, summary.total, summary.flagged)}
           </p>
           <div
             ref={gridRef}
             className="xs-grid"
             role="group"
-            aria-label="Question grid"
+            aria-label={t.station.questionGrid}
             onKeyDown={onGridKey}
           >
             {cells.map((cell, position) => (
@@ -384,7 +417,7 @@ function ExamScreen({
                 data-answered={cell.answered || undefined}
                 data-flagged={cell.flagged || undefined}
                 aria-current={position === index && !reviewing ? "step" : undefined}
-                aria-label={cellLabel(position, cell)}
+                aria-label={t.station.cell(position + 1, cell.answered, cell.flagged)}
                 tabIndex={position === focusIndex ? 0 : -1}
                 onClick={() => go(position)}
               >
@@ -394,13 +427,13 @@ function ExamScreen({
           </div>
           <ul className="xs-legend" aria-hidden="true">
             <li>
-              <span className="xs-bubble xs-mini" data-answered /> Answered
+              <span className="xs-bubble xs-mini" data-answered /> {t.station.legendAnswered}
             </li>
             <li>
-              <span className="xs-bubble xs-mini" /> Not answered
+              <span className="xs-bubble xs-mini" /> {t.station.legendNotAnswered}
             </li>
             <li>
-              <span className="xs-bubble xs-mini" data-flagged /> Flagged
+              <span className="xs-bubble xs-mini" data-flagged /> {t.station.legendFlagged}
             </li>
           </ul>
           {!reviewing && (
@@ -412,7 +445,7 @@ function ExamScreen({
                 onReview();
               }}
             >
-              Review and submit
+              {t.station.reviewAndSubmit}
             </button>
           )}
         </nav>
@@ -420,16 +453,17 @@ function ExamScreen({
         {reviewing ? (
           <section className="xs-question-paper" aria-labelledby="xs-review-title">
             <h1 id="xs-review-title" className="xs-title">
-              Review and submit
+              {t.station.reviewAndSubmit}
             </h1>
             <p className="xs-lead">
               {summary.unanswered === 0
-                ? "You have answered every question."
-                : `${summary.unanswered} ${summary.unanswered === 1 ? "question is" : "questions are"} not answered. Unanswered questions score nothing.`}
+                ? t.station.allAnswered
+                : t.station.unanswered(summary.unanswered)}
             </p>
             {summary.unanswered > 0 && (
               <ReviewList
-                title="Not answered"
+                t={t}
+                title={t.station.notAnswered}
                 ids={summary.unansweredIds}
                 order={ids}
                 onOpen={go}
@@ -437,7 +471,8 @@ function ExamScreen({
             )}
             {summary.flagged > 0 && (
               <ReviewList
-                title="Flagged for review"
+                t={t}
+                title={t.station.flaggedForReview}
                 ids={summary.flaggedIds}
                 order={ids}
                 onOpen={go}
@@ -456,9 +491,9 @@ function ExamScreen({
                 aria-describedby="xs-confirm-d"
               >
                 <p id="xs-confirm-q" className="xs-confirm-q">
-                  Submit your exam now?
+                  {t.station.submitNow}
                 </p>
-                <p id="xs-confirm-d">You can't change your answers after this.</p>
+                <p id="xs-confirm-d">{t.station.cantChange}</p>
                 <div className="xs-row">
                   <button
                     type="button"
@@ -467,7 +502,7 @@ function ExamScreen({
                     onClick={() => void submit()}
                     autoFocus
                   >
-                    {submitting ? "Submitting…" : "Yes, submit"}
+                    {submitting ? t.station.submitting : t.station.yesSubmit}
                   </button>
                   <button
                     type="button"
@@ -475,17 +510,17 @@ function ExamScreen({
                     disabled={submitting}
                     onClick={() => setConfirming(false)}
                   >
-                    Not yet
+                    {t.station.notYet}
                   </button>
                 </div>
               </div>
             ) : (
               <div className="xs-row">
                 <button type="button" className="xs-primary" onClick={() => setConfirming(true)}>
-                  Submit exam
+                  {t.station.submitExam}
                 </button>
                 <button type="button" className="xs-secondary" onClick={onBack}>
-                  Back to questions
+                  {t.station.backToQuestions}
                 </button>
               </div>
             )}
@@ -494,7 +529,11 @@ function ExamScreen({
           <section className="xs-question-paper" aria-labelledby="xs-q-heading">
             {passage && (
               <div className="xs-passage-inline">
-                <PassagePanel text={passage.text} language={attempt.language} />
+                <PassagePanel
+                  text={passage.text}
+                  language={attempt.language}
+                  title={t.readingPassage}
+                />
               </div>
             )}
             <QuestionBody
@@ -503,11 +542,16 @@ function ExamScreen({
               value={session.answers[item.original_id] as string | number | null | undefined}
               onChange={(value) => session.answer(item.original_id, value)}
               language={attempt.language}
+              t={t}
               renderFigure={renderFigure}
               heading={
                 <h1 id="xs-q-heading" className="xs-q-heading">
-                  Question {index + 1} of {items.length}
-                  {item.section ? <span className="xs-q-section">{item.section}</span> : null}
+                  {t.station.questionOf(index + 1, items.length)}
+                  {item.section ? (
+                    <span className="xs-q-section" dir="auto">
+                      {item.section}
+                    </span>
+                  ) : null}
                 </h1>
               }
             />
@@ -518,7 +562,7 @@ function ExamScreen({
                 aria-pressed={flagged}
                 onClick={() => session.flag(item.original_id)}
               >
-                {flagged ? "Flagged for review" : "Flag for review"}
+                {flagged ? t.station.flaggedForReview : t.station.flagForReview}
               </button>
               <div className="xs-row">
                 <button
@@ -527,11 +571,11 @@ function ExamScreen({
                   disabled={index === 0}
                   onClick={() => go(index - 1)}
                 >
-                  Previous
+                  {t.station.previous}
                 </button>
                 {index < items.length - 1 ? (
                   <button type="button" className="xs-primary" onClick={() => go(index + 1)}>
-                    Next
+                    {t.station.next}
                   </button>
                 ) : (
                   <button
@@ -542,19 +586,23 @@ function ExamScreen({
                       onReview();
                     }}
                   >
-                    Review and submit
+                    {t.station.reviewAndSubmit}
                   </button>
                 )}
               </div>
             </div>
           </section>
         ) : (
-          <p className="xs-quiet">This exam has no questions. Ask HR for help.</p>
+          <p className="xs-quiet">{t.station.noQuestions}</p>
         )}
 
         {passage && !reviewing && (
           <aside className="xs-passage-pin">
-            <PassagePanel text={passage.text} language={attempt.language} />
+            <PassagePanel
+              text={passage.text}
+              language={attempt.language}
+              title={t.readingPassage}
+            />
           </aside>
         )}
       </div>
@@ -563,11 +611,13 @@ function ExamScreen({
 }
 
 function ReviewList({
+  t,
   title,
   ids,
   order,
   onOpen,
 }: {
+  t: Strings;
   title: string;
   ids: string[];
   order: string[];
@@ -582,7 +632,7 @@ function ReviewList({
           return (
             <li key={id}>
               <button type="button" className="xs-chip" onClick={() => onOpen(position)}>
-                Question {position + 1}
+                {t.station.questionN(position + 1)}
               </button>
             </li>
           );

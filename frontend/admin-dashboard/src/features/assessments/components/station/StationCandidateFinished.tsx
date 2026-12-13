@@ -1,10 +1,10 @@
 import { useEffect } from "react";
-import { candidateFinishedView } from "../../model/stationCandidate";
 import type { FinishReason } from "../../model/stationMachine";
 import { useForgetCandidateExams } from "../../queries/stationCandidate";
+import { useStationLanguage } from "./useStationLanguage";
 
 /**
- * Spec 014: a candidate's thank-you screen. One sentence and the way back to
+ * A candidate's thank-you screen. One sentence and the way back to
  * his exam list; never a score, pass mark or feedback. Unlike the employee's
  * X6 it keeps the session, because the next exam is on the same code.
  */
@@ -17,7 +17,8 @@ export function StationCandidateFinished({
   onBack: () => void;
   onSignOut: () => void;
 }) {
-  const view = candidateFinishedView(reason);
+  // Same content as candidateFinishedView, in the screen language.
+  const { t } = useStationLanguage();
   const forget = useForgetCandidateExams();
 
   useEffect(() => {
@@ -33,15 +34,15 @@ export function StationCandidateFinished({
   return (
     <section className="xs-paper xs-narrow xs-finished" aria-labelledby="xs-cdone-title">
       <h1 id="xs-cdone-title" className="xs-title">
-        {view.title}
+        {t.station.candidateThanks}
       </h1>
-      {view.lead && <p className="xs-lead">{view.lead}</p>}
+      {reason === "time_up" && <p className="xs-lead">{t.station.candidateTimeUp}</p>}
       <div className="xs-row">
         <button type="button" className="xs-primary" autoFocus onClick={back}>
-          {view.action}
+          {t.station.backToExams}
         </button>
         <button type="button" className="xs-link" onClick={onSignOut}>
-          Sign out
+          {t.station.signOut}
         </button>
       </div>
     </section>

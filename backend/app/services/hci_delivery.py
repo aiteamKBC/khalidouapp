@@ -587,6 +587,8 @@ def allocate(
             "code": instrument.code,
             "instructions": campaign.administration_instructions
             or version.source_metadata.get("instructions", ""),
+            "instructions_ar": version.source_metadata.get("instructions_ar", ""),
+            "title_ar": version.source_metadata.get("title_ar", ""),
             "version_id": str(version.id),
             "source_sha256": version.content_sha256,
         }

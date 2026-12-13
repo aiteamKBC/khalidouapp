@@ -1,6 +1,7 @@
 // One question, rendered the same way in the exam station, the portal player
 // and the staff survey. It never receives answer keys or rationale.
 import { useId, type ReactNode } from "react";
+import { stringsFor, type Strings } from "../../i18n";
 import type { Language, TableBlock } from "../../model/contracts";
 import { NA_ANSWER, type PlayerItem } from "../../model/employeeAssessments";
 import { langAttr, scaleAnchors, textDirection } from "../../model/employeeLanguage";
@@ -18,6 +19,8 @@ type Props = {
   disabled?: boolean;
   /** Visible heading above the prompt, e.g. "Question 4 of 30". */
   heading?: ReactNode;
+  /** Interface strings; defaults to the question's language. */
+  t?: Strings;
 };
 
 function Bidi({
@@ -88,7 +91,9 @@ export function QuestionBody({
   renderFigure,
   disabled,
   heading,
+  t: strings,
 }: Props) {
+  const t = strings ?? stringsFor(language);
   const id = useId();
   const prompt = (language === "ar" && item.prompt_ar) || item.prompt;
   const table = (language === "ar" && item.table_ar) || item.table;
@@ -110,10 +115,10 @@ export function QuestionBody({
       )}
       {item.stimulus_asset_id && (
         <figure className="aq-figure">
-          {renderFigure(item.stimulus_asset_id, "Image for this question")}
+          {renderFigure(item.stimulus_asset_id, t.imageForQuestion)}
         </figure>
       )}
-      {table && <QuestionTable table={table} language={language} label="Table for this question" />}
+      {table && <QuestionTable table={table} language={language} label={t.tableForQuestion} />}
 
       <div className="aq-answer">
         {item.kind === "single_choice" && (
@@ -140,7 +145,7 @@ export function QuestionBody({
                       <span className="aq-choice-figure">
                         {renderFigure(
                           choice.stimulus_asset_id,
-                          `Image for choice ${String.fromCharCode(65 + index)}`,
+                          t.imageForChoice(String.fromCharCode(65 + index)),
                         )}
                       </span>
                     )}
@@ -154,8 +159,8 @@ export function QuestionBody({
         {item.kind === "numeric_entry" && (
           <label className="aq-field">
             <span>
-              Your answer
-              {item.numeric_format === "two_decimal" ? " (to two decimal places)" : " (a number)"}
+              {t.yourAnswer}
+              {item.numeric_format === "two_decimal" ? t.twoDecimals : t.aNumber}
             </span>
             <input
               type="text"
@@ -176,7 +181,7 @@ export function QuestionBody({
 
         {item.kind === "free_text" && (
           <label className="aq-field">
-            <span>Your answer</span>
+            <span>{t.yourAnswer}</span>
             <textarea
               rows={7}
               maxLength={10_000}
@@ -190,6 +195,7 @@ export function QuestionBody({
 
         {item.kind === "scale" && (
           <ScaleInput
+            t={t}
             item={item}
             value={value}
             onChange={onChange}
@@ -204,6 +210,7 @@ export function QuestionBody({
 }
 
 function ScaleInput({
+  t,
   item,
   value,
   onChange,
@@ -211,6 +218,7 @@ function ScaleInput({
   disabled,
   labelledBy,
 }: {
+  t: Strings;
   item: PlayerItem;
   value: string | number | null | undefined;
   onChange: (value: string | number | null) => void;
@@ -223,9 +231,37 @@ function ScaleInput({
   const max = item.scale_max ?? 10;
   const points = Array.from({ length: Math.max(0, max - min + 1) }, (_, index) => min + index);
   const anchors = scaleAnchors(item.scale_labels, language);
+  // In Arabic the row runs right to left, so 1 sits on the right.
   const dir = language === "ar" ? "rtl" : "ltr";
+  const na = value === NA_ANSWER;
+  const chosen = na
+    ? null
+    : value === null || value === undefined || value === ""
+      ? null
+      : Number(value);
+  const chosenText = na
+    ? t.notApplicable
+    : chosen === null
+      ? null
+      : chosen === min && anchors?.min
+        ? `${chosen} (${anchors.min})`
+        : chosen === max && anchors?.max
+          ? `${chosen} (${anchors.max})`
+          : String(chosen);
   return (
-    <div className="aq-scale" dir={dir}>
+    <div className="aq-scale" dir={dir} data-answered={chosenText ? true : undefined}>
+      {anchors && (
+        <div className="aq-scale-anchors">
+          <span className="aq-anchor" data-end="min">
+            <b dir="ltr">{min}</b>
+            {anchors.min}
+          </span>
+          <span className="aq-anchor" data-end="max">
+            <b dir="ltr">{max}</b>
+            {anchors.max}
+          </span>
+        </div>
+      )}
       <div
         role="radiogroup"
         aria-labelledby={labelledBy}
@@ -233,24 +269,17 @@ function ScaleInput({
         style={{ ["--aq-points" as string]: points.length }}
       >
         {points.map((point) => {
-          const label =
-            point === min && anchors?.min
-              ? `${point}, ${anchors.min}`
-              : point === max && anchors?.max
-                ? `${point}, ${anchors.max}`
-                : String(point);
+          const anchor =
+            point === min ? (anchors?.min ?? "") : point === max ? (anchors?.max ?? "") : "";
+          const checked = chosen === point;
           return (
-            <label
-              key={point}
-              className="aq-scale-point"
-              data-checked={Number(value) === point && value !== NA_ANSWER ? true : undefined}
-            >
+            <label key={point} className="aq-scale-point" data-checked={checked || undefined}>
               <input
                 type="radio"
                 name={name}
                 value={point}
-                aria-label={label}
-                checked={Number(value) === point && value !== NA_ANSWER}
+                aria-label={t.scalePoint(point, anchor)}
+                checked={checked}
                 disabled={disabled}
                 onChange={() => onChange(point)}
               />
@@ -259,25 +288,24 @@ function ScaleInput({
           );
         })}
       </div>
-      {anchors && (
-        <div className="aq-scale-anchors" aria-hidden="true">
-          <span lang={langAttr(textDirection(anchors.min, language))}>{anchors.min}</span>
-          <span lang={langAttr(textDirection(anchors.max, language))}>{anchors.max}</span>
-        </div>
-      )}
-      {item.allow_na && (
-        <label className="aq-na" data-checked={value === NA_ANSWER || undefined}>
-          <input
-            type="radio"
-            name={name}
-            value={NA_ANSWER}
-            checked={value === NA_ANSWER}
-            disabled={disabled}
-            onChange={() => onChange(NA_ANSWER)}
-          />
-          <span>{language === "ar" ? "لا ينطبق" : "Not applicable"}</span>
-        </label>
-      )}
+      <div className="aq-scale-foot">
+        <span className="aq-scale-chosen" aria-live="polite">
+          {chosenText ? t.scaleChosen(chosenText) : t.scaleNoAnswer}
+        </span>
+        {item.allow_na && (
+          <label className="aq-na" data-checked={na || undefined}>
+            <input
+              type="radio"
+              name={name}
+              value={NA_ANSWER}
+              checked={na}
+              disabled={disabled}
+              onChange={() => onChange(NA_ANSWER)}
+            />
+            <span>{t.notApplicable}</span>
+          </label>
+        )}
+      </div>
     </div>
   );
 }

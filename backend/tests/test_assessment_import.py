@@ -288,7 +288,10 @@ def test_word_import_reads_the_kbc_layout_with_a_separate_key_document(bank_api)
     first = test["current_version"]["items"][0]
     assert first["prompt"] == "Synthetic question 1" and first["prompt_ar"] == "سؤال تجريبي 1"
     assert [c["text_ar"] for c in first["choices"]] == ["واحد", "اثنان", "ثلاثة", "أربعة"]
-    assert test["current_version"]["instructions"].startswith("Synthetic logic paper")
+    # Clean generated instructions replace the paper's opening text (spec 013 design pass).
+    assert test["current_version"]["instructions"].startswith("This is the Synthetic logic test.")
+    assert "Synthetic logic paper" not in test["current_version"]["instructions"]
+    assert "A إلى D" in test["current_version"]["instructions_ar"]
 
 
 def compiler():

@@ -58,7 +58,13 @@ def employee_item(item: dict, language: str) -> dict:
         if language == "ar":
             shown["text"] = choice.get("text_ar") or choice.get("text", "")
         public["choices"].append(shown)
+    if language == "ar" and item.get("section_ar"):
+        public["section"] = item["section_ar"]
+        # Results are keyed by the English section name; this maps them back.
+        public["section_en"] = item.get("section", "")
     for key in OPTIONAL_DISPLAY_FIELDS:
+        if key == "section" and "section" in public:
+            continue
         if item.get(key):
             public[key] = item[key]
     table = _table(item, language)

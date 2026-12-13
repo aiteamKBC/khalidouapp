@@ -271,11 +271,22 @@ export type StationDevice = { device_id: Uuid; device_name: string };
 export type StationIntro = {
   attempt_id: Uuid;
   employee_name: string;
-  exam: { title: string; code: string; subject: string | null; level: number | null };
+  exam: {
+    title: string;
+    /** Arabic title; empty or absent when the exam has none. */
+    title_ar?: string;
+    code: string;
+    subject: string | null;
+    level: number | null;
+  };
   time_limit_minutes: number;
   item_count: number;
   languages: Language[];
   rules: string[];
+  /** Arabic rules, same order as `rules`; absent from older servers. */
+  rules_ar?: string[];
+  /** Arabic exam instructions; empty or absent when none were written. */
+  instructions_ar?: string;
   revision: number;
 };
 
@@ -338,8 +349,10 @@ export type SurveyForm = {
   window_id: Uuid;
   closes_at: Iso;
   notice: string;
+  /** Arabic notice; empty when HR wrote their own notice (no translation). */
+  notice_ar?: string;
   teams: { id: Uuid; name: string }[];
-  sections: { instrument_code: string; title: string; items: StationItem[] }[];
+  sections: { instrument_code: string; title: string; title_ar?: string; items: StationItem[] }[];
 };
 
 export type SurveyWindowSummary = {

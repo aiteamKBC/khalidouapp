@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { endStationSession } from "../../queries/station";
 import { FINISHED_SIGN_OUT_SECONDS, type FinishReason } from "../../model/stationMachine";
+import { useStationLanguage } from "./useStationLanguage";
 
 /** X6: finished. No score is ever shown here; signs out by itself. */
 export function StationFinished({
@@ -12,6 +13,7 @@ export function StationFinished({
   employeeName: string | null;
   onDone: () => void;
 }) {
+  const { t } = useStationLanguage();
   const [left, setLeft] = useState(FINISHED_SIGN_OUT_SECONDS);
 
   useEffect(() => {
@@ -32,19 +34,17 @@ export function StationFinished({
   return (
     <section className="xs-paper xs-narrow xs-finished" aria-labelledby="xs-done-title">
       <h1 id="xs-done-title" className="xs-title">
-        {reason === "time_up"
-          ? "Time is up — your saved answers were submitted"
-          : "Your exam is submitted"}
+        {reason === "time_up" ? t.station.timeUpTitle : t.station.submittedTitle}
       </h1>
       <p className="xs-lead">
-        {employeeName ? `Thank you, ${employeeName}. ` : ""}
-        Your result will appear in Khaliduo under My assessments when it is ready.
+        {employeeName ? `${t.station.thanks(employeeName)} ` : ""}
+        {t.station.resultLater}
       </p>
       <p className="xs-countdown" role="timer" aria-live="off">
-        Signing out in {left} s
+        {t.station.signingOutIn(left)}
       </p>
       <button type="button" className="xs-primary" onClick={onDone}>
-        Sign out now
+        {t.station.signOutNow}
       </button>
     </section>
   );

@@ -4,6 +4,12 @@ import { initialLanguage, languageName } from "../../model/employeeLanguage";
 import { IDLE_SIGN_OUT_MS } from "../../model/stationMachine";
 import { clockText, type StationIntroView } from "../../model/stationView";
 import { loadStationIntro, stationOutcome, useStartAttempt } from "../../queries/station";
+import { pick } from "../../i18n";
+import { stationMessage, useStationLanguage } from "./useStationLanguage";
+
+/** Attributes for server text: English shown on an Arabic screen is marked as such. */
+const textAttrs = (shown: ReturnType<typeof pick>) =>
+  shown.lang === "en" ? { lang: "en", dir: "ltr" as const } : { lang: "ar", dir: "rtl" as const };
 
 async function enterFullscreen() {
   try {
@@ -36,15 +42,18 @@ export function StationConfirm({
   onDevice: (action: "pairing" | "disabled") => void;
   onTimeUp: () => void;
   onVoided: () => void;
-  /** Spec 014: a candidate chose this exam from his list (one code for all exams). */
+  /** A candidate chose this exam from his list (one code for all exams). */
   candidate?: boolean;
-  /** Spec 014: back to the candidate's exam list without starting. */
+  /** Back to the candidate's exam list without starting. */
   onBackToList?: () => void;
 }) {
+  const { t, language: screen, setLanguage: setScreen } = useStationLanguage();
   const start = useStartAttempt();
   const [intro, setIntro] = useState(firstIntro);
   const languages: Language[] = intro.languages.length ? intro.languages : ["en"];
-  const [language, setLanguage] = useState<Language | null>(() => initialLanguage(languages, null));
+  // The exam language follows the screen language when the exam offers it;
+  // choosing an exam language switches the screen to it as well.
+  const language = initialLanguage(languages, screen);
   const [error, setError] = useState<string | null>(null);
 
   const begin = async () => {
@@ -76,76 +85,76 @@ export function StationConfirm({
     );
   };
 
-  const level = intro.exam.level ? `Level ${intro.exam.level}` : null;
+  const level = intro.exam.level ? t.station.level(intro.exam.level) : null;
   const startBy = clockText(intro.start_by);
   const idleMinutes = Math.round(IDLE_SIGN_OUT_MS / 60_000);
+  const title = pick(intro.exam.title, intro.exam.title_ar, screen);
+  const instructions = pick(intro.instructions, intro.instructions_ar, screen);
+  const rules = intro.rules.map((rule, index) => pick(rule, intro.rules_ar?.[index], screen));
 
   return (
     <section className="xs-paper xs-wide" aria-labelledby="xs-confirm-title">
       <p className="xs-hello">
-        {resumed
-          ? "Welcome back. Your exam hasn't started yet"
-          : "Check these details before you start"}
+        {resumed ? t.station.welcomeBackNotStarted : t.station.checkDetails}
       </p>
-      <h1 id="xs-confirm-title" className="xs-title">
-        {intro.exam.title}
+      <h1 id="xs-confirm-title" className="xs-title" {...textAttrs(title)}>
+        {title.text}
       </h1>
       <dl className="xs-facts">
         <div>
-          <dt>Candidate</dt>
-          <dd>{intro.employee_name}</dd>
+          <dt>{t.station.candidate}</dt>
+          <dd dir="auto">{intro.employee_name}</dd>
         </div>
         {intro.exam.subject && (
           <div>
-            <dt>Subject</dt>
-            <dd>{intro.exam.subject}</dd>
+            <dt>{t.station.subject}</dt>
+            <dd dir="auto">{intro.exam.subject}</dd>
           </div>
         )}
         {level && (
           <div>
-            <dt>Level</dt>
+            <dt>{t.station.levelLabel}</dt>
             <dd>{level}</dd>
           </div>
         )}
         <div>
-          <dt>Time</dt>
-          <dd>{intro.time_limit_minutes} minutes</dd>
+          <dt>{t.station.time}</dt>
+          <dd>{t.station.minutes(intro.time_limit_minutes)}</dd>
         </div>
         <div>
-          <dt>Questions</dt>
+          <dt>{t.station.questions}</dt>
           <dd>{intro.item_count}</dd>
         </div>
       </dl>
 
-      {startBy && candidate && (
+      {startBy && (
         <p className="xs-notice xs-start-by" role="note">
-          Press Start before {startBy}. After that this exam closes and goes back to your list. This
-          screen signs out by itself after {idleMinutes} minutes without a tap; sign in again with
-          your candidate code to come back.
-        </p>
-      )}
-      {startBy && !candidate && (
-        <p className="xs-notice xs-start-by" role="note">
-          Press Start before {startBy}. After that this code closes and HR gives you a new one. This
-          screen signs out by itself after {idleMinutes} minutes without a tap; sign in again before{" "}
-          {startBy} to come back here.
+          {candidate
+            ? t.station.startByCandidate(startBy, idleMinutes)
+            : t.station.startByEmployee(startBy, idleMinutes)}
         </p>
       )}
 
-      {intro.instructions && <p className="xs-instructions">{intro.instructions}</p>}
+      {instructions.text && (
+        <p className="xs-instructions" {...textAttrs(instructions)}>
+          {instructions.text}
+        </p>
+      )}
 
       <div className="xs-rules">
-        <h2>Before you start</h2>
+        <h2>{t.station.rulesTitle}</h2>
         <ul>
-          {intro.rules.map((rule, index) => (
-            <li key={index}>{rule}</li>
+          {rules.map((rule, index) => (
+            <li key={index} {...textAttrs(rule)}>
+              {rule.text}
+            </li>
           ))}
         </ul>
       </div>
 
       {languages.length > 1 && (
-        <fieldset className="xs-language">
-          <legend>Exam language (you can't change it after you start)</legend>
+        <fieldset className="xs-language" aria-describedby="xs-language-hint">
+          <legend>{t.station.examLanguage}</legend>
           <div className="xs-language-options">
             {languages.map((option) => (
               <label
@@ -158,7 +167,7 @@ export function StationConfirm({
                   name="xs-language"
                   value={option}
                   checked={language === option}
-                  onChange={() => setLanguage(option)}
+                  onChange={() => setScreen(option)}
                 />
                 <span lang={option} dir={option === "ar" ? "rtl" : "ltr"}>
                   {languageName(option)}
@@ -166,12 +175,15 @@ export function StationConfirm({
               </label>
             ))}
           </div>
+          <p id="xs-language-hint" className="xs-help">
+            {t.station.examLanguageHint}
+          </p>
         </fieldset>
       )}
 
       {error && (
         <p className="xs-error" role="alert">
-          {error}
+          {stationMessage(t, error)}
         </p>
       )}
       <div className="xs-row">
@@ -181,18 +193,18 @@ export function StationConfirm({
           disabled={!language || start.isPending}
           onClick={() => void begin()}
         >
-          {start.isPending ? "Starting…" : "Start exam"}
+          {start.isPending ? t.station.starting : t.station.startExam}
         </button>
         {candidate && onBackToList && (
           <button type="button" className="xs-secondary" onClick={onBackToList}>
-            Back to my exams
+            {t.station.backToExams}
           </button>
         )}
         <button type="button" className="xs-link" onClick={onSignOut}>
-          This isn't me, sign out
+          {t.station.notMe}
         </button>
       </div>
-      {!language && <p className="xs-help">Choose a language to start.</p>}
+      {!language && <p className="xs-help">{t.station.chooseLanguage}</p>}
     </section>
   );
 }

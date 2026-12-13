@@ -20,6 +20,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.domain.assessments import arabic
 from app.core.exceptions import ApiError
 from app.domain.assessments import open_schedule
 from app.domain.hci.privacy import CHECKIN_NOTICE, IDENTITY_LINKED_NOTICE
@@ -291,7 +292,7 @@ def rollout(db: Session, access: AssessmentAccess, payload: OpenRolloutRequest) 
         body = CampaignInput(
             version_id=version.id,
             title=payload.title,
-            purpose="Employee development (spec 013 open assessment).",
+            purpose=arabic.purpose_for(instrument.assessment_kind)[0],
             consent_text=DEFAULT_CONSENT,
             opens_at=opens,
             closes_at=closes,

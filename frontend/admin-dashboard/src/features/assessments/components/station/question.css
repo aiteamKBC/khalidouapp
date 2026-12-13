@@ -88,7 +88,7 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--k-line);
+  border: 1px solid var(--k-control, var(--k-line));
   border-radius: 10px;
   background: var(--k-card);
   cursor: pointer;
@@ -97,12 +97,12 @@
     background-color 120ms;
 }
 .aq-choice:hover {
-  border-color: var(--k-dot);
+  border-color: var(--k-control-strong, var(--k-dot));
 }
 .aq-choice[data-checked] {
-  border-color: var(--k-plum-2);
+  border-color: var(--k-selected, var(--k-plum-2));
   background: var(--k-bg);
-  box-shadow: inset 0 0 0 1px var(--k-plum-2);
+  box-shadow: inset 0 0 0 1px var(--k-selected, var(--k-plum-2));
 }
 .aq-choice input,
 .aq-scale-point input,
@@ -125,7 +125,7 @@
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  border: 1.5px solid var(--k-dot);
+  border: 1.5px solid var(--k-control, var(--k-dot));
   font:
     600 13px "IBM Plex Sans",
     Inter,
@@ -133,9 +133,9 @@
   color: var(--k-muted);
 }
 .aq-choice[data-checked] .aq-choice-mark {
-  background: var(--k-plum-2);
-  border-color: var(--k-plum-2);
-  color: #fff;
+  background: var(--k-selected, var(--k-plum-2));
+  border-color: var(--k-selected, var(--k-plum-2));
+  color: var(--k-on-selected, #fff);
 }
 .aq-choice-body {
   display: grid;
@@ -184,11 +184,46 @@
   outline-offset: 1px;
 }
 
-/* 1–10 scale with worded anchors */
+/* 1–10 scale: a ruler with its worded ends printed at each end, and the
+   chosen value read back in words. In Arabic the row runs right to left. */
 .aq-scale {
   display: grid;
-  gap: 8px;
-  max-width: 640px;
+  gap: 10px;
+  max-width: 660px;
+}
+.aq-scale-anchors {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--k-ink-2);
+}
+.aq-anchor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 48%;
+}
+.aq-anchor[data-end="max"] {
+  text-align: end;
+  flex-direction: row-reverse;
+}
+.aq-anchor b {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--k-bg-2);
+  color: var(--k-ink);
+  font:
+    600 12px "IBM Plex Sans",
+    Inter,
+    sans-serif;
 }
 .aq-scale-row {
   display: grid;
@@ -199,8 +234,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: 44px;
-  border: 1px solid var(--k-line);
+  height: 46px;
+  border: 1px solid var(--k-control, var(--k-dot));
   border-radius: 8px;
   background: var(--k-card);
   font:
@@ -208,42 +243,58 @@
     Inter,
     sans-serif;
   font-variant-numeric: tabular-nums;
-  color: var(--k-ink-2);
+  color: var(--k-ink);
   cursor: pointer;
+  transition:
+    background 120ms,
+    border-color 120ms;
 }
 .aq-scale-point:hover {
-  border-color: var(--k-dot);
+  border-color: var(--k-control-strong, var(--k-ink-2));
+  background: var(--k-bg-2);
 }
 .aq-scale-point[data-checked] {
-  background: var(--k-plum-2);
-  border-color: var(--k-plum-2);
-  color: #fff;
+  background: var(--k-selected, var(--k-ink));
+  border-color: var(--k-selected, var(--k-ink));
+  color: var(--k-on-selected, var(--k-card));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--k-pink) 45%, transparent);
 }
-.aq-scale-anchors {
+.aq-scale-foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  font-size: 0.85em;
+  gap: 10px;
+}
+.aq-scale-chosen {
+  font-size: 13px;
   color: var(--k-muted);
+}
+.aq-scale[data-answered] .aq-scale-chosen {
+  color: var(--k-ink);
+  font-weight: 600;
 }
 .aq-na {
   position: relative;
-  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 12px;
-  border: 1px dashed var(--k-dot);
-  border-radius: 8px;
-  color: var(--k-muted);
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px dashed var(--k-control, var(--k-dot));
+  border-radius: 999px;
+  color: var(--k-ink-2);
   cursor: pointer;
-  font-size: 0.9em;
+  font-size: 13px;
+}
+.aq-na:hover {
+  border-style: solid;
 }
 .aq-na[data-checked] {
   border-style: solid;
-  border-color: var(--k-ink-2);
-  color: var(--k-ink);
-  background: var(--k-bg-2);
+  border-color: var(--k-selected, var(--k-ink));
+  background: var(--k-selected, var(--k-ink));
+  color: var(--k-on-selected, var(--k-card));
 }
 @media (max-width: 560px) {
   .aq-scale-row {

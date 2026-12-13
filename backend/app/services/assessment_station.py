@@ -34,6 +34,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
+from app.domain.assessments import arabic
 from app.core.assessment_secrets import (
     candidate_code_hash,
     exam_code_hash,
@@ -84,9 +85,7 @@ CANDIDATE_STATION_RULES = [
     STATION_RULES[4],
 ]
 _RETENTION_WORDS = dict(
-    enumerate(
-        "one two three four five six seven eight nine ten eleven twelve".split(), start=1
-    )
+    enumerate("one two three four five six seven eight nine ten eleven twelve".split(), start=1)
 )
 # ---- wrong-code counter --------------------------------------------------------
 # The decision uses a per-employee count: one assessment_exam_code_failures row
@@ -245,9 +244,7 @@ def authenticate_session(
     raise _session_ended()
 
 
-def _candidate_may_sign_in(
-    db: Session, company_id: UUID, employee_id: UUID, now: datetime
-) -> bool:
+def _candidate_may_sign_in(db: Session, company_id: UUID, employee_id: UUID, now: datetime) -> bool:
     if not candidates_enabled():
         return False
     candidate = db.scalar(
@@ -604,6 +601,7 @@ def _subject_name(db: Session, company_id: UUID, packet: dict) -> str | None:
 def _exam_header(db: Session, attempt: HciAssignment, packet: dict) -> dict:
     return {
         "title": packet["title"],
+        "title_ar": packet.get("title_ar", ""),
         "code": packet["code"],
         "subject": _subject_name(db, attempt.company_id, packet),
         "level": packet.get("level"),
@@ -662,7 +660,9 @@ def _intro(
         "item_count": len(packet["items"]),
         "languages": _languages(packet),
         "rules": CANDIDATE_STATION_RULES if candidate else STATION_RULES,
+        "rules_ar": arabic.CANDIDATE_STATION_RULES_AR if candidate else arabic.STATION_RULES_AR,
         "instructions": packet.get("instructions", ""),
+        "instructions_ar": packet.get("instructions_ar", ""),
         "revision": attempt.revision,
     }
 
@@ -670,9 +670,7 @@ def _intro(
 # ---- redeem, start, resume ---------------------------------------------------------
 
 
-def _code_locked(
-    db: Session, session: AssessmentExamStationSession, current: datetime
-) -> ApiError:
+def _code_locked(db: Session, session: AssessmentExamStationSession, current: datetime) -> ApiError:
     """End the session; the employee's count keeps the lock for the window."""
     session.ended_at, session.end_reason = current, "code_locked"
     _reset_session_counter(session)
@@ -689,9 +687,7 @@ def _fail_code(db: Session, session: AssessmentExamStationSession, current: date
     return _code_invalid()
 
 
-def _guard_bound_attempt(
-    db: Session, company: UUID, session: AssessmentExamStationSession
-) -> None:
+def _guard_bound_attempt(db: Session, company: UUID, session: AssessmentExamStationSession) -> None:
     """Refuse a new exam while the session holds an open (not submitted) one."""
     if session.attempt_id is None:
         return
@@ -804,6 +800,8 @@ def _open_attempt(
         "title": instrument.title,
         "code": instrument.code,
         "instructions": version.source_metadata.get("instructions", ""),
+        "instructions_ar": version.source_metadata.get("instructions_ar", ""),
+        "title_ar": version.source_metadata.get("title_ar", ""),
         "passages": version.source_metadata.get("passages", []),
         "version_id": str(version.id),
         "source_sha256": version.content_sha256,
@@ -1023,9 +1021,7 @@ def figure(db: Session, session: AssessmentExamStationSession, asset_id: UUID):
 
 
 def _code_required() -> ApiError:
-    return ApiError(
-        "CANDIDATE_CODE_REQUIRED", "Enter your candidate code to see your exams.", 403
-    )
+    return ApiError("CANDIDATE_CODE_REQUIRED", "Enter your candidate code to see your exams.", 403)
 
 
 def _valid_candidate_code(
@@ -1039,15 +1035,19 @@ def _valid_candidate_code(
             AssessmentCandidateCode.company_id == session.company_id,
         )
     )
-    if code is None or candidate_rules.code_outcome(
-        candidate_rules.CandidateCodeState(
-            employee_id=code.employee_id,
-            expires_at=core.utc(code.expires_at),
-            revoked_at=code.revoked_at,
-        ),
-        employee_id=session.employee_id,
-        now=core.now(),
-    ) != "ok":
+    if (
+        code is None
+        or candidate_rules.code_outcome(
+            candidate_rules.CandidateCodeState(
+                employee_id=code.employee_id,
+                expires_at=core.utc(code.expires_at),
+                revoked_at=code.revoked_at,
+            ),
+            employee_id=session.employee_id,
+            now=core.now(),
+        )
+        != "ok"
+    ):
         db.commit()
         raise _code_required()
     return code
@@ -1058,6 +1058,16 @@ def _months_text(months: int) -> str:
     return f"{word} month" if months == 1 else f"{word} months"
 
 
+def _months_ar(months: int) -> str:
+    if months == 1:
+        return "شهر واحد"
+    if months == 2:
+        return "شهرين"
+    if 3 <= months <= 10:
+        return f"{months} أشهر"
+    return f"{months} شهراً"
+
+
 def candidate_notice() -> dict:
     from app.core.config import settings
 
@@ -1065,13 +1075,18 @@ def candidate_notice() -> dict:
     return {
         "heading": "Before you start",
         "collected": "We collect your answers to these exams and the scores they receive.",
-        "who_sees": (
-            "HR and the leader of the team you applied to can see them. "
-            "Your score is not shown to you."
-        ),
+        # Candidates are HR only (owner decision 2026-12-13): no team leader sees them.
+        "who_sees": "Only HR can see them. Your score is not shown to you.",
         "deletion": (
             "If you are not hired, your details, answers and scores are deleted "
             f"{months} after that decision."
+        ),
+        "heading_ar": "قبل أن تبدأ",
+        "collected_ar": "نحفظ إجاباتك عن هذه الاختبارات والدرجات التي تحصل عليها.",
+        "who_sees_ar": "لا يطّلع عليها إلا فريق الموارد البشرية. لن تُعرض عليك درجتك.",
+        "deletion_ar": (
+            "إذا لم يتم تعيينك، تُحذف بياناتك وإجاباتك ودرجاتك بعد "
+            f"{_months_ar(settings.candidate_retention_months)} من ذلك القرار."
         ),
     }
 
@@ -1171,6 +1186,9 @@ def _candidate_list(
             {
                 "request_id": str(request.id),
                 "title": instrument.title,
+                "title_ar": (version.source_metadata or {}).get("title_ar", "")
+                if version is not None
+                else "",
                 "subject": subject.name if subject else None,
                 "level": instrument.level,
                 "time_limit_minutes": instrument.time_limit_minutes or 0,
@@ -1192,9 +1210,7 @@ def _candidate_list(
     }
 
 
-def candidate_unlock(
-    db: Session, session: AssessmentExamStationSession, code: str
-) -> dict:
+def candidate_unlock(db: Session, session: AssessmentExamStationSession, code: str) -> dict:
     """Enter the candidate code. Reusable while valid; wrong codes count toward
     the same per-employee 15-minute limit as exam codes (EXAM_CODE_LOCKED)."""
     _require_candidate_session(db, session)
@@ -1216,21 +1232,23 @@ def candidate_unlock(
             AssessmentCandidateCode.code_hash == hashed,
         )
     )
-    if row is None or candidate_rules.code_outcome(
-        candidate_rules.CandidateCodeState(
-            employee_id=row.employee_id,
-            expires_at=core.utc(row.expires_at),
-            revoked_at=row.revoked_at,
-        ),
-        employee_id=session.employee_id,
-        now=current,
-    ) != "ok":
+    if (
+        row is None
+        or candidate_rules.code_outcome(
+            candidate_rules.CandidateCodeState(
+                employee_id=row.employee_id,
+                expires_at=core.utc(row.expires_at),
+                revoked_at=row.revoked_at,
+            ),
+            employee_id=session.employee_id,
+            now=current,
+        )
+        != "ok"
+    ):
         raise _fail_code(db, session, current)
     session.candidate_code_id = row.id
     _clear_employee_failures(db, session)
-    core.void_unstarted_attempts(
-        db, company, employee_id=session.employee_id, commit_changes=False
-    )
+    core.void_unstarted_attempts(db, company, employee_id=session.employee_id, commit_changes=False)
     data = _candidate_list(db, session, row)
     db.commit()
     return data
@@ -1262,9 +1280,7 @@ def open_candidate_exam(
     _require_candidate_session(db, session)
     _valid_candidate_code(db, session)
     company = device.company_id
-    core.void_unstarted_attempts(
-        db, company, employee_id=session.employee_id, commit_changes=False
-    )
+    core.void_unstarted_attempts(db, company, employee_id=session.employee_id, commit_changes=False)
     request = db.scalar(
         select(AssessmentExamRequest)
         .where(
@@ -1297,9 +1313,7 @@ def open_candidate_exam(
             .execution_options(populate_existing=True)
         )
         packet = results.packet_of(live)
-        employee_name = db.scalar(
-            select(Employee.name).where(Employee.id == session.employee_id)
-        )
+        employee_name = db.scalar(select(Employee.name).where(Employee.id == session.employee_id))
         db.commit()
         return _intro(db, live, packet, employee_name or "", candidate=True)
     _guard_bound_attempt(db, company, session)

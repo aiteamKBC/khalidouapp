@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { VOIDED_MESSAGE } from "../../model/stationErrors";
 import type { StationExamHeader, StationIntroView } from "../../model/stationView";
 import { stationOutcome, useOpenAttempt, useRedeemCode } from "../../queries/station";
+import { en } from "../../i18n/en";
+import { stationMessage, useStationLanguage } from "./useStationLanguage";
 
 /**
  * X2: the one-use code HR gave the employee. When sign-in said an attempt is
@@ -31,6 +33,7 @@ export function StationCode({
   onSessionEnded: (notice?: string) => void;
   onDevice: (action: "pairing" | "disabled") => void;
 }) {
+  const { t } = useStationLanguage();
   const [checking, setChecking] = useState(resumeAttempt);
   const open = useOpenAttempt(checking);
   const redeem = useRedeemCode();
@@ -44,10 +47,7 @@ export function StationCode({
     if (result.kind === "exam") onResumed(result.attempt.exam);
     else if (result.kind === "ready") onReady(result.intro);
     else if (result.kind === "voided") setMessage(VOIDED_MESSAGE);
-    else if (result.kind === "expired")
-      setMessage(
-        "Time ran out on your exam while you were away. Your saved answers were submitted.",
-      );
+    else if (result.kind === "expired") setMessage(en.station.expiredAway);
   }, [result, onResumed, onReady]);
 
   const failure = open.error;
@@ -87,27 +87,26 @@ export function StationCode({
   if (busy)
     return (
       <p className="xs-quiet" role="status">
-        Finding your exam…
+        {t.station.findingExam}
       </p>
     );
 
   if (checking && open.isError && stationOutcome(open.error, "code").action === "stay")
     return (
       <section className="xs-paper xs-narrow" aria-labelledby="xs-resume-title">
-        <p className="xs-hello">Signed in as {employeeName}</p>
+        <p className="xs-hello">{t.station.signedInAs(employeeName)}</p>
         <h1 id="xs-resume-title" className="xs-title">
-          Your exam is still open
+          {t.station.stillOpenTitle}
         </h1>
         <p className="xs-lead">
-          {stationOutcome(open.error, "code").message} Your saved answers are safe on the server,
-          and the timer keeps running.
+          {stationMessage(t, stationOutcome(open.error, "code").message)} {t.station.stillOpenSafe}
         </p>
         <div className="xs-row">
           <button type="button" className="xs-primary" onClick={() => void open.refetch()}>
-            Try again
+            {t.station.tryAgain}
           </button>
           <button type="button" className="xs-link" onClick={onSignOut}>
-            Sign out
+            {t.station.signOut}
           </button>
         </div>
       </section>
@@ -115,21 +114,22 @@ export function StationCode({
 
   return (
     <section className="xs-paper xs-narrow" aria-labelledby="xs-code-title">
-      <p className="xs-hello">Signed in as {employeeName}</p>
+      <p className="xs-hello">{t.station.signedInAs(employeeName)}</p>
       <h1 id="xs-code-title" className="xs-title">
-        Enter your exam code
+        {t.station.codeTitle}
       </h1>
-      <p className="xs-lead">HR gives you this code when you sit down. It works once.</p>
+      <p className="xs-lead">{t.station.codeLead}</p>
       {message && (
         <p className="xs-notice" role="status">
-          {message}
+          {stationMessage(t, message)}
         </p>
       )}
       <form className="xs-form" onSubmit={submit} noValidate>
         <label className="xs-field">
-          <span>Exam code</span>
+          <span>{t.station.codeLabel}</span>
           <input
             className="xs-code-input"
+            dir="ltr"
             value={code}
             onChange={(event) =>
               setCode(
@@ -149,15 +149,15 @@ export function StationCode({
         </label>
         {error && (
           <p id="xs-code-error" className="xs-error" role="alert">
-            {error}
+            {stationMessage(t, error)}
           </p>
         )}
         <div className="xs-row">
           <button type="submit" className="xs-primary" disabled={!code.trim() || redeem.isPending}>
-            {redeem.isPending ? "Checking…" : "Continue"}
+            {redeem.isPending ? t.station.checking : t.station.continue}
           </button>
           <button type="button" className="xs-link" onClick={onSignOut}>
-            Not {employeeName || "you"}? Sign out
+            {t.station.notYou(employeeName)}
           </button>
         </div>
       </form>

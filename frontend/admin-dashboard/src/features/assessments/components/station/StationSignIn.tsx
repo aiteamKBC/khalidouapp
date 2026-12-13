@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { StationPerson } from "../../model/candidates";
 import { stationOutcome, useStationSignIn } from "../../queries/station";
+import { stationMessage, useStationLanguage } from "./useStationLanguage";
 
 /** X1: the employee signs in with his own Khaliduo email and password. */
 export function StationSignIn({
@@ -11,11 +12,12 @@ export function StationSignIn({
   notice: string | null;
   /**
    * `attemptId` names an exam this person already has open (resume). `person`
-   * is "candidate" for a spec 014 candidate, otherwise "employee".
+   * is "candidate" for a job candidate, otherwise "employee".
    */
   onSignedIn: (employeeName: string, attemptId: string | null, person: StationPerson) => void;
   onDevice: (action: "pairing" | "disabled") => void;
 }) {
+  const { t } = useStationLanguage();
   const signIn = useStationSignIn();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,19 +48,20 @@ export function StationSignIn({
   return (
     <section className="xs-paper xs-narrow" aria-labelledby="xs-signin-title">
       <h1 id="xs-signin-title" className="xs-title">
-        Sign in to your exam
+        {t.station.signInTitle}
       </h1>
-      <p className="xs-lead">Sign in with your email and password.</p>
+      <p className="xs-lead">{t.station.signInLead}</p>
       {notice && (
         <p className="xs-notice" role="status">
-          {notice}
+          {stationMessage(t, notice)}
         </p>
       )}
       <form className="xs-form" onSubmit={submit} noValidate>
         <label className="xs-field">
-          <span>Email</span>
+          <span>{t.station.email}</span>
           <input
             type="email"
+            dir="ltr"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             autoComplete="off"
@@ -69,9 +72,10 @@ export function StationSignIn({
           />
         </label>
         <label className="xs-field">
-          <span>Password</span>
+          <span>{t.station.password}</span>
           <input
             type="password"
+            dir="ltr"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             // Shared device: never offer to remember the password.
@@ -81,7 +85,7 @@ export function StationSignIn({
         </label>
         {error && (
           <p className="xs-error" role="alert">
-            {error}
+            {stationMessage(t, error)}
           </p>
         )}
         <button
@@ -89,7 +93,7 @@ export function StationSignIn({
           className="xs-primary"
           disabled={!email.trim() || !password || signIn.isPending}
         >
-          {signIn.isPending ? "Signing in…" : "Sign in"}
+          {signIn.isPending ? t.station.signingIn : t.station.signIn}
         </button>
       </form>
     </section>

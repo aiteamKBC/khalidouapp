@@ -17,8 +17,8 @@
     "lint": "eslint src",
     "format": "prettier --write .",
     "test:employee-workspace": "node --experimental-strip-types --test src/components/employee-workspace/adapters.test.ts",
-    "test:assessments-station": "node --experimental-strip-types --test src/features/assessments/station.test.ts",
-    "test:assessments-employee": "node --experimental-strip-types --test src/features/assessments/employee.test.ts",
+    "test:assessments-station": "node --experimental-strip-types --test src/features/assessments/station.test.ts src/features/assessments/station-i18n.test.ts",
+    "test:assessments-employee": "node --experimental-strip-types --test src/features/assessments/employee.test.ts src/features/assessments/employee-i18n.test.ts",
     "test:assessments-admin": "node --experimental-strip-types --test src/features/assessments/admin-models.test.ts src/features/assessments/answer-sheet.test.ts src/features/assessments/person-assessments.test.ts src/features/assessments/import-prompts.test.ts"
   },
   "engines": {

@@ -346,7 +346,9 @@ def test_two_exams_with_one_code_and_never_a_result(cand):
     assert listed["candidate_name"] == candidate["name"]
     notice = listed["notice"]
     assert "answers" in notice["collected"] and "scores" in notice["collected"]
-    assert "HR" in notice["who_sees"] and "team you applied to" in notice["who_sees"]
+    # Candidates are HR only (owner decision 2026-12-13); the notice says so, in both languages.
+    assert "Only HR" in notice["who_sees"] and "team" not in notice["who_sees"]
+    assert notice["who_sees_ar"] and notice["collected_ar"] and "6 أشهر" in notice["deletion_ar"]
     assert "six months" in notice["deletion"] and "not hired" in notice["deletion"]
     exams = {row["title"]: row for row in listed["exams"]}
     assert {row["state"] for row in exams.values()} == {"available"}

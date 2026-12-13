@@ -19,10 +19,19 @@
   --k-pink-2: #fbe6f0;
   --k-green: #17795a;
   --k-green-2: #e2f3ea;
-  --k-amber: #96660f;
+  /* darker than the portal's amber so notice text keeps 4.5:1 on --k-amber-2 */
+  --k-amber: #80560c;
   --k-amber-2: #fbeed6;
   --k-rose: #a8223f;
   --k-rose-2: #fbe3e7;
+  /* controls (same rules as employee.css, which the station does not load):
+     every control edge keeps 3:1 against the card and the page */
+  --k-control: color-mix(in srgb, var(--k-ink) 55%, var(--k-card));
+  --k-control-strong: color-mix(in srgb, var(--k-ink) 80%, var(--k-card));
+  --k-selected: var(--k-ink);
+  --k-on-selected: var(--k-card);
+  --k-disabled-ink: color-mix(in srgb, var(--k-ink) 62%, var(--k-card));
+  --k-disabled-bg: var(--k-bg-2);
   --xs-margin: 34px;
   position: fixed;
   inset: 0;
@@ -41,6 +50,18 @@
 .exam-station :is(h1, h2, h3) {
   font-family: "IBM Plex Sans", Inter, sans-serif;
   letter-spacing: -0.01em;
+}
+/* Arabic: a font with Arabic glyphs, and no letter spacing (it breaks joined letters) */
+.exam-station[dir="rtl"] {
+  font-family: "IBM Plex Sans Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+}
+.exam-station[dir="rtl"] :is(h1, h2, h3, .xs-brand, .xs-primary, .xs-secondary, .xs-stamp) {
+  font-family: "IBM Plex Sans Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+  letter-spacing: 0;
+}
+/* codes, times and numbers stay Latin and left to right */
+.exam-station [dir="ltr"] {
+  unicode-bidi: isolate;
 }
 .exam-station :is(button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--k-pink);
@@ -91,6 +112,43 @@
   border-radius: 999px;
   background: var(--k-card);
 }
+/* screen language: two small, always-visible buttons at the end of the top line */
+.xs-ui-lang {
+  display: inline-flex;
+  margin-inline-start: auto;
+  border: 1px solid var(--k-control);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--k-card);
+}
+.xs-device + .xs-ui-lang,
+.xs-steps ~ .xs-ui-lang {
+  margin-inline-start: 0;
+}
+.xs-ui-lang button {
+  min-height: 36px;
+  min-width: 76px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--k-ink-2);
+  font:
+    600 14px "IBM Plex Sans",
+    "Noto Naskh Arabic",
+    "Segoe UI",
+    sans-serif;
+  cursor: pointer;
+}
+.xs-ui-lang button + button {
+  border-inline-start: 1px solid var(--k-control);
+}
+.xs-ui-lang button:hover:not([aria-pressed="true"]) {
+  background: var(--k-bg);
+}
+.xs-ui-lang button[aria-pressed="true"] {
+  background: var(--k-selected);
+  color: var(--k-on-selected);
+}
 .xs-main {
   flex: 1;
   display: flex;
@@ -109,7 +167,7 @@
   font-size: 17px;
 }
 
-/* the ruled exam paper: one berry margin rule down the left edge */
+/* the ruled exam paper: one berry margin rule down the start edge (left, or right in Arabic) */
 .xs-paper,
 .xs-question-paper {
   position: relative;
@@ -119,7 +177,8 @@
   box-shadow:
     0 1px 0 var(--k-line-2),
     0 18px 40px -28px rgb(46 35 85 / 0.35);
-  padding: 40px 44px 40px calc(var(--xs-margin) + 32px);
+  padding-block: 40px;
+  padding-inline: calc(var(--xs-margin) + 32px) 44px;
 }
 .xs-paper::before,
 .xs-question-paper::before {
@@ -127,7 +186,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--xs-margin);
+  inset-inline-start: var(--xs-margin);
   width: 1.5px;
   background: color-mix(in srgb, var(--k-pink) 55%, transparent);
 }
@@ -195,9 +254,12 @@
     sans-serif;
   color: var(--k-ink);
   padding: 12px 14px;
-  border: 1px solid var(--k-dot);
+  border: 1px solid var(--k-control);
   border-radius: 8px;
   background: #fff;
+}
+.xs-field input:hover {
+  border-color: var(--k-control-strong);
 }
 .xs-code-input {
   font:
@@ -233,23 +295,26 @@
   background: var(--k-plum);
 }
 .xs-secondary {
-  border: 1px solid var(--k-dot);
+  border: 1px solid var(--k-control);
   background: #fff;
   color: var(--k-ink-2);
 }
 .xs-secondary:hover:not(:disabled) {
-  border-color: var(--k-plum-2);
+  border-color: var(--k-control-strong);
 }
+/* disabled: flat, dashed edge and lighter ink; still readable, never faded out */
 .xs-primary:disabled,
 .xs-secondary:disabled {
-  opacity: 0.5;
+  border: 1px dashed var(--k-control);
+  background: var(--k-disabled-bg);
+  color: var(--k-disabled-ink);
   cursor: not-allowed;
 }
 .xs-link {
   border: 0;
   background: none;
   padding: 6px 2px;
-  color: var(--k-muted);
+  color: var(--k-ink-2);
   font: inherit;
   font-size: 15px;
   text-decoration: underline;
@@ -315,7 +380,9 @@
   position: relative;
   min-width: 150px;
   padding: 14px 18px;
-  border: 1px solid var(--k-dot);
+  border: 1px solid var(--k-control);
+  background: var(--k-card);
+  color: var(--k-ink-2);
   border-radius: 8px;
   font:
     600 18px "IBM Plex Sans",
@@ -329,10 +396,16 @@
   position: absolute;
   opacity: 0;
 }
+.xs-language-option:hover:not([data-checked]) {
+  border-color: var(--k-control-strong);
+}
 .xs-language-option[data-checked] {
-  border-color: var(--k-plum-2);
-  box-shadow: inset 0 0 0 1px var(--k-plum-2);
-  background: var(--k-bg);
+  border-color: var(--k-selected);
+  background: var(--k-selected);
+  color: var(--k-on-selected);
+}
+.xs-language .xs-help {
+  margin-top: 8px;
 }
 .xs-language-option:has(input:focus-visible) {
   outline: 2px solid var(--k-pink);
@@ -438,7 +511,7 @@
 }
 .xs-timer-label {
   font-size: 13px;
-  color: var(--k-muted);
+  color: var(--k-ink-2);
   margin-bottom: 4px;
 }
 .xs-timer-value {
@@ -530,8 +603,9 @@
 }
 .xs-flag {
   min-height: 44px;
-  padding: 0 16px 0 14px;
-  border: 1px dashed var(--k-dot);
+  padding-block: 0;
+  padding-inline: 14px 16px;
+  border: 1px dashed var(--k-control);
   border-radius: 8px;
   background: #fff;
   color: var(--k-ink-2);
@@ -573,7 +647,9 @@
 .xs-grid {
   display: grid;
   grid-template-columns: repeat(5, 36px);
-  gap: 8px;
+  /* 5 x 36 + 4 x 6 + padding fits the 250px column with no sideways scroll */
+  gap: 6px;
+  justify-content: start;
   max-height: 48vh;
   overflow: auto;
   padding: 3px;
@@ -585,7 +661,7 @@
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  border: 1.5px solid var(--k-dot);
+  border: 1.5px solid var(--k-control);
   background: #fff;
   color: var(--k-ink-2);
   font:
@@ -596,20 +672,27 @@
   cursor: pointer;
   padding: 0;
 }
+.xs-bubble:hover:not([data-answered]) {
+  border-color: var(--k-control-strong);
+}
 .xs-bubble[data-answered] {
-  background: var(--k-plum-2);
-  border-color: var(--k-plum-2);
-  color: #fff;
+  background: var(--k-selected);
+  border-color: var(--k-selected);
+  color: var(--k-on-selected);
+}
+/* flagged: a berry ring and a folded corner, on answered and unanswered cells alike */
+.xs-bubble[data-flagged] {
+  border: 2px solid var(--k-pink);
 }
 .xs-bubble[data-flagged]::after {
   content: "";
   position: absolute;
-  top: -3px;
-  right: -3px;
+  top: -4px;
+  inset-inline-end: -4px;
   width: 0;
   height: 0;
   border-top: 12px solid var(--k-pink);
-  border-left: 12px solid transparent;
+  border-inline-start: 12px solid transparent;
 }
 .xs-bubble[aria-current="step"] {
   box-shadow:
@@ -637,7 +720,7 @@
 }
 .xs-mini[data-flagged]::after {
   border-top-width: 8px;
-  border-left-width: 8px;
+  border-inline-start-width: 8px;
 }
 .xs-review-btn {
   width: 100%;
@@ -673,10 +756,13 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.xs-chip:hover {
+  border-color: var(--k-control-strong);
+}
 .xs-chip {
   min-height: 40px;
   padding: 0 14px;
-  border: 1px solid var(--k-dot);
+  border: 1px solid var(--k-control);
   border-radius: 999px;
   background: #fff;
   color: var(--k-ink-2);
@@ -721,7 +807,7 @@
   padding: 0;
   list-style: none;
   font-size: 14px;
-  color: var(--k-faint);
+  color: var(--k-muted);
 }
 .xs-steps li {
   display: flex;
@@ -735,7 +821,7 @@
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  border: 1.5px solid var(--k-dot);
+  border: 1.5px solid var(--k-control);
   font:
     600 12px "IBM Plex Sans",
     Inter,
@@ -746,16 +832,16 @@
   color: var(--k-muted);
 }
 .xs-steps li[data-done] .xs-step-n {
-  border-color: var(--k-plum-2);
-  background: var(--k-plum-2);
-  color: #fff;
+  border-color: var(--k-selected);
+  background: var(--k-selected);
+  color: var(--k-on-selected);
 }
 .xs-steps li[aria-current="step"] {
   color: var(--k-plum);
   font-weight: 600;
 }
 .xs-steps li[aria-current="step"] .xs-step-n {
-  border-color: var(--k-pink);
+  border: 2px solid var(--k-pink);
   color: var(--k-pink);
 }
 .xs-steps + .xs-device {
@@ -778,7 +864,7 @@
 .xs-timer-ends {
   margin-top: 5px;
   font-size: 13px;
-  color: var(--k-muted);
+  color: var(--k-ink-2);
 }
 
 /* X4: connection trouble and resume, one full-width line under the bar */
@@ -799,6 +885,9 @@
 .xs-welcome {
   background: var(--k-green-2);
   color: var(--k-green);
+}
+.xs-welcome .xs-link {
+  color: inherit;
 }
 
 /* spec 014, candidates: the notice and the exam docket.
@@ -885,7 +974,7 @@
 }
 .xs-docket-line[data-state="taken"] .xs-docket-title,
 .xs-docket-line[data-state="taken"] .xs-docket-facts {
-  color: var(--k-faint);
+  color: var(--k-muted);
 }
 .xs-stamp {
   flex: none;
@@ -901,7 +990,6 @@
   letter-spacing: 0.04em;
   text-align: center;
   transform: rotate(-4deg);
-  opacity: 0.85;
 }
 .xs-clist-foot {
   justify-content: space-between;
@@ -943,6 +1031,9 @@
     flex-wrap: wrap;
     padding: 14px 16px;
   }
+  .xs-top .xs-ui-lang {
+    margin-inline-start: auto;
+  }
   .xs-steps {
     order: 3;
     width: 100%;
@@ -961,7 +1052,8 @@
   }
   .xs-paper,
   .xs-question-paper {
-    padding: 28px 20px 28px calc(var(--xs-margin) + 18px);
+    padding-block: 28px;
+    padding-inline: calc(var(--xs-margin) + 18px) 20px;
   }
   .xs-exam-bar {
     grid-template-columns: 1fr auto;

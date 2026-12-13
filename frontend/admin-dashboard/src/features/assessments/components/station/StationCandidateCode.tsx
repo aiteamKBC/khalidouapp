@@ -2,9 +2,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { StationExamHeader } from "../../model/stationView";
 import { stationOutcome, useOpenAttempt } from "../../queries/station";
 import { useCandidateUnlock } from "../../queries/stationCandidate";
+import { en } from "../../i18n/en";
+import { stationMessage, useStationLanguage } from "./useStationLanguage";
 
 /**
- * Spec 014, after X1 for a candidate: the one code HR gave him for all his
+ * After sign-in, for a candidate: the one code HR gave him for all his
  * exams. If sign-in said an exam of his is already running, it goes straight
  * back to that exam (its timer kept going) instead of asking for the code.
  */
@@ -28,6 +30,7 @@ export function StationCandidateCode({
   onSessionEnded: (notice?: string) => void;
   onDevice: (action: "pairing" | "disabled") => void;
 }) {
+  const { t } = useStationLanguage();
   const open = useOpenAttempt(resumeAttempt);
   const unlock = useCandidateUnlock();
   const [code, setCode] = useState("");
@@ -38,10 +41,7 @@ export function StationCandidateCode({
   useEffect(() => {
     // Only a running exam skips the code; anything else is chosen from the list.
     if (result?.kind === "exam") onResumed(result.attempt.exam);
-    else if (result?.kind === "expired")
-      setMessage(
-        "Time ran out on your exam while you were away. Your saved answers were submitted.",
-      );
+    else if (result?.kind === "expired") setMessage(en.station.expiredAway);
   }, [result, onResumed]);
 
   const failure = open.error;
@@ -79,29 +79,28 @@ export function StationCandidateCode({
   if (resumeAttempt && (open.isFetching || result?.kind === "exam"))
     return (
       <p className="xs-quiet" role="status">
-        Finding your exam…
+        {t.station.findingExam}
       </p>
     );
 
   return (
     <section className="xs-paper xs-narrow" aria-labelledby="xs-ccode-title">
-      <p className="xs-hello">Signed in as {candidateName}</p>
+      <p className="xs-hello">{t.station.signedInAs(candidateName)}</p>
       <h1 id="xs-ccode-title" className="xs-title">
-        Enter your candidate code
+        {t.station.candidateCodeTitle}
       </h1>
-      <p className="xs-lead">
-        HR gives you one code for all your exams today. Enter it to see the exams you can take.
-      </p>
+      <p className="xs-lead">{t.station.candidateCodeLead}</p>
       {message && (
         <p className="xs-notice" role="status">
-          {message}
+          {stationMessage(t, message)}
         </p>
       )}
       <form className="xs-form" onSubmit={submit} noValidate>
         <label className="xs-field">
-          <span>Candidate code</span>
+          <span>{t.station.candidateCodeLabel}</span>
           <input
             className="xs-code-input"
+            dir="ltr"
             value={code}
             onChange={(event) =>
               setCode(
@@ -121,15 +120,15 @@ export function StationCandidateCode({
         </label>
         {error && (
           <p id="xs-ccode-error" className="xs-error" role="alert">
-            {error}
+            {stationMessage(t, error)}
           </p>
         )}
         <div className="xs-row">
           <button type="submit" className="xs-primary" disabled={!code.trim() || unlock.isPending}>
-            {unlock.isPending ? "Checking…" : "Show my exams"}
+            {unlock.isPending ? t.station.checking : t.station.showExams}
           </button>
           <button type="button" className="xs-link" onClick={onSignOut}>
-            Not {candidateName || "you"}? Sign out
+            {t.station.notYou(candidateName)}
           </button>
         </div>
       </form>

@@ -85,6 +85,9 @@ class SourceMetadata(HciInput):
     ] = Field(default_factory=list, max_length=60)
     validation_note: str = Field(default="", max_length=4000)
     instructions: str = Field(default="", max_length=20000)
+    # Arabic participant instructions and title, shown when Arabic is chosen.
+    instructions_ar: str = Field(default="", max_length=20000)
+    title_ar: str = Field(default="", max_length=240)
     bank_type: Literal["original", "expanded_technical"] = "original"
     role_form_reference: str = Field(default="", max_length=1000)
     # Spec 013: shared passages (items refer to them with passage_id).
@@ -140,6 +143,7 @@ class ContentItem(HciInput):
     response_format: Literal["text", "speaking_audio", "work_sample"] = "text"
     # Spec 013 additions. Display only: scoring still follows the version rules.
     section: str = Field(default="", max_length=240)
+    section_ar: str = Field(default="", max_length=240)
     passage_id: ItemId | None = None
     table: TableBlock | None = None
     table_ar: TableBlock | None = None

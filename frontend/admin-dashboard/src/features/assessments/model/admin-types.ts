@@ -102,6 +102,8 @@ export type TestVersion = {
 /** What the editor shows: the latest draft, else the published version. */
 export type CurrentVersion = TestVersion & {
   instructions: string;
+  /** Arabic instructions shown when the person picks Arabic; "" when none. */
+  instructions_ar?: string;
   passages: Passage[];
   items: EditorItem[];
   /** Publish problems, computed only for a draft the caller may edit. */
@@ -175,6 +177,8 @@ export type DraftSaveInput = {
   expected_revision: number;
   label?: string;
   instructions: string;
+  /** Left out: the stored Arabic instructions are kept. */
+  instructions_ar?: string;
   passages: Passage[];
   items: EditorItem[];
 };

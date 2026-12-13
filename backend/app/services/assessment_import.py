@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal
 from app.domain.assessments import bank_rules
+from app.domain.assessments import instructions as clean
 from app.models.hci_delivery import HciScoringDefinition
 from app.schemas.hci_content import ContentItem, Passage, SourceMetadata, VersionDraft
 from app.services import assessment_bank as bank
@@ -109,6 +110,8 @@ class Parsed:
     keys: dict[str, dict] = field(default_factory=dict)
     passages: list[dict] = field(default_factory=list)
     instructions: str = ""
+    instructions_ar: str = ""
+    title_ar: str = ""
     problems: list[dict] = field(default_factory=list)
     rules: dict | None = None
     code: str = ""
@@ -427,7 +430,7 @@ def _code_title(filename: str) -> tuple[str, str]:
     if " - " in stem:
         code, title = stem.split(" - ", 1)
         if re.fullmatch(r"[A-Z][A-Z0-9_-]*", code.strip()):
-            return code.strip(), title.strip()
+            return code.strip(), re.sub(r"\s+EN-AR$", "", title.strip())
     return "", stem.strip()
 
 
@@ -438,6 +441,143 @@ def _members(code: str, expression: str) -> set[str]:
     ):
         members.update(f"{code}{n:02}" for n in range(int(first), int(last) + 1))
     return members
+
+
+def _anchors(tables: list[list[list[str]]]) -> dict | None:
+    """Worded ends of the scale from a "Score | English anchor | Arabic" table."""
+    for table in tables:
+        if not table or not table[0] or table[0][0].strip().lower() != "score":
+            continue
+        rows = [row for row in table[1:] if len(row) >= 2 and row[0].strip().isdigit()]
+        if len(rows) < 2:
+            continue
+        rows.sort(key=lambda row: int(row[0].strip()))
+        low, high = rows[0], rows[-1]
+
+        def arabic(row: list[str]) -> str:
+            return row[2].strip() if len(row) >= 3 and clean.is_arabic(row[2]) else ""
+
+        return {
+            "min": low[1].strip()[:240],
+            "max": high[1].strip()[:240],
+            "min_ar": arabic(low)[:240],
+            "max_ar": arabic(high)[:240],
+        }
+    return None
+
+
+_INLINE_EN = (
+    re.compile(r"\b1\s*\(([^)]+)\)\s*to\s*10\s*\(([^)]+)\)", re.IGNORECASE),
+    re.compile(r"\b1\s*=\s*([^;,.]+)[;,]\s*10\s*=\s*([^;,.]+)", re.IGNORECASE),
+)
+_INLINE_AR = (
+    re.compile(r"1\s*\(([^)]+)\)\s*إلى\s*10\s*\(([^)]+)\)"),
+    re.compile(r"(?<!\d)1\s+([^،,؛;]+)[،,؛;]\s*10\s+([^،,؛;]+)"),
+)
+
+
+def _inline_anchors(paragraphs: list[str]) -> dict | None:
+    """Worded scale ends written in the instructions, e.g. "1 (not at all) to 10 (fully)"."""
+
+    def first(patterns, texts):
+        for text in texts:
+            for pattern in patterns:
+                if found := pattern.search(text):
+                    return found.group(1).strip(), found.group(2).strip()
+        return None
+
+    english = first(_INLINE_EN, [p for p in paragraphs if not clean.is_arabic(p)])
+    if english is None:
+        return None
+    arabic = first(_INLINE_AR, [p for p in paragraphs if clean.is_arabic(p)]) or ("", "")
+
+    def sentence(text: str) -> str:
+        return (text[:1].upper() + text[1:])[:240]
+
+    return {
+        "min": sentence(english[0]),
+        "max": sentence(english[1]),
+        "min_ar": arabic[0][:240],
+        "max_ar": arabic[1][:240],
+    }
+
+
+def _allows_na(paragraphs: list[str]) -> bool:
+    text = " ".join(paragraphs)
+    return "N/A" in text or "not applicable" in text.lower() or "عدم الانطباق" in text
+
+
+def _table_headings(document) -> dict[str, tuple[str, str]]:
+    """First item ID of each top-level table -> the English and Arabic heading above it."""
+    body = document.find("w:body", NS)
+    headings: dict[str, tuple[str, str]] = {}
+    recent: list[str] = []
+    for child in list(body) if body is not None else []:
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            text = _text(child).strip()
+            if text:
+                recent = (recent + [text])[-2:]
+        elif tag == "tbl":
+            rows = child.findall("w:tr", NS)
+            if len(rows) >= 2:
+                first = [_text(cell).strip() for cell in rows[1].findall("w:tc", NS)]
+                if first:
+                    english = next((t for t in recent if not clean.is_arabic(t)), "")
+                    arabic = next((t for t in recent if clean.is_arabic(t)), "")
+                    headings[first[0]] = (english, arabic)
+            recent = []
+    return headings
+
+
+def _arabic_title(paragraphs: list[str], title: str) -> str:
+    """The Arabic title printed under the English one, if the paper has it."""
+    for position, paragraph in enumerate(paragraphs[:6]):
+        following = paragraphs[position + 1] if position + 1 < len(paragraphs) else ""
+        if (
+            not clean.is_arabic(paragraph)
+            and clean.is_arabic(following)
+            and len(following) <= 120
+            and (paragraph.strip() == title.strip() or position <= 2)
+        ):
+            return following.strip()[:240]
+    return ""
+
+
+def _write_instructions(parsed: Parsed, participant: list[str]) -> None:
+    """Short clean instructions per language; the paper's front matter is dropped."""
+    if not parsed.items:
+        return
+    first = parsed.items[0]
+    if first["kind"] == "scale":
+        stem = stem_ar = ""
+        for position, paragraph in enumerate(participant):
+            if clean.is_arabic(paragraph) or not (found := clean.question_stem(paragraph, "?")):
+                continue
+            stem = found
+            for following in participant[position + 1 : position + 4]:
+                if clean.is_arabic(following):
+                    stem_ar = clean.question_stem(following, "؟") or following.strip()
+                    break
+            break
+        labels = first.get("scale_labels") or {}
+        english, arabic = clean.rating_instructions(
+            title=parsed.title,
+            title_ar=parsed.title_ar,
+            stem=stem,
+            stem_ar=stem_ar,
+            scale_min=first.get("scale_min") or 1,
+            scale_max=first.get("scale_max") or 10,
+            anchors=labels,
+            allow_na=any(item.get("allow_na") for item in parsed.items),
+            item_count=len(parsed.items),
+        )
+    else:
+        english, arabic = clean.choice_instructions(
+            title=parsed.title, title_ar=parsed.title_ar, item_count=len(parsed.items)
+        )
+    parsed.instructions = english[:20000]
+    parsed.instructions_ar = arabic[:20000]
 
 
 def parse_word(filename: str, content: bytes, keys_content: bytes | None = None) -> Parsed:
@@ -469,26 +609,45 @@ def parse_word(filename: str, content: bytes, keys_content: bytes | None = None)
         )
     pattern = re.compile(re.escape(code) + r"\d{2}")
     dimensions = []
+    intro_text = paragraphs[:40]
+    anchors = _anchors(tables) or _inline_anchors(intro_text)
+    headings = _table_headings(document)
     for table in tables:
         if table and table[0] and table[0][0] == "ID":
+            # "1-10 / N/A" in the header, or N/A in the instructions: a
+            # not-applicable answer is allowed.
+            allow_na = any("N/A" in cell for cell in table[0][3:]) or _allows_na(intro_text)
+            heading = headings.get(table[1][0].strip(), ("", "")) if len(table) > 1 else ("", "")
             for number, cells in enumerate(table[1:], start=2):
                 if len(cells) < 3 or not pattern.fullmatch(cells[0]):
                     _problem(parsed, "A question table row was not recognised.", row=number)
                     continue
-                parsed.items.append(
-                    {
-                        "original_id": cells[0],
-                        "prompt": cells[1],
-                        "prompt_ar": cells[2],
-                        "kind": "scale",
-                        "scale_min": 1,
-                        "scale_max": 10,
-                    }
-                )
+                item = {
+                    "original_id": cells[0],
+                    "prompt": cells[1],
+                    "prompt_ar": cells[2],
+                    "kind": "scale",
+                    "scale_min": 1,
+                    "scale_max": 10,
+                    "allow_na": allow_na,
+                }
+                if anchors:
+                    item["scale_labels"] = anchors
+                if heading[0]:
+                    item["section"] = heading[0][:240]
+                if heading[1]:
+                    item["section_ar"] = heading[1][:240]
+                parsed.items.append(item)
         if table and table[0] and table[0][0] == "Dimension":
             for cells in table[1:]:
                 if len(cells) >= 3:
-                    dimensions.append({"name": cells[0], "range": cells[2]})
+                    dimensions.append(
+                        {
+                            "name": cells[0],
+                            "name_ar": cells[1] if clean.is_arabic(cells[1]) else "",
+                            "range": cells[2],
+                        }
+                    )
     stop = next(
         (i for i, p in enumerate(paragraphs) if p.startswith(STOP_HEADINGS)), len(paragraphs)
     )
@@ -526,12 +685,8 @@ def parse_word(filename: str, content: bytes, keys_content: bytes | None = None)
                 parsed,
                 "Check passages, figures and instructions against the source before publishing.",
             )
-    intro = []
-    for paragraph in participant:
-        if pattern.match(paragraph):
-            break
-        intro.append(paragraph)
-    parsed.instructions = "\n".join(line for line in intro if line.strip())[:20000]
+    parsed.title_ar = _arabic_title(participant, parsed.title)
+    _write_instructions(parsed, participant)
     if media:
         _problem(parsed, "The document has images; attach them to the questions in the editor.")
     # Sections from the dimension table (rating papers).
@@ -540,6 +695,8 @@ def parse_word(filename: str, content: bytes, keys_content: bytes | None = None)
         for member in _members(code, dimension["range"]):
             if member in by_id:
                 by_id[member]["section"] = dimension["name"][:240]
+                if dimension["name_ar"]:
+                    by_id[member]["section_ar"] = dimension["name_ar"][:240]
     reversal = next((line for line in paragraphs if line.startswith("Reverse scoring:")), "")
     if dimensions and parsed.items and parsed.items[0]["kind"] == "scale":
         reverse = set(re.findall(re.escape(code) + r"\d{2}", reversal.split("Dimension score")[0]))
@@ -622,6 +779,8 @@ def save_import(
         source = SourceMetadata(
             document_name=source_name[:500],
             instructions=parsed.instructions,
+            instructions_ar=parsed.instructions_ar,
+            title_ar=parsed.title_ar,
             passages=[Passage.model_validate(p) for p in parsed.passages],
         ).model_dump(mode="json")
         draft = VersionDraft.model_validate(

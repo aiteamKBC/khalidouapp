@@ -71,6 +71,9 @@ class DraftSave(HciInput):
     expected_revision: int = Field(ge=0)
     label: str = Field(default="", max_length=80)
     instructions: str = Field(default="", max_length=20000)
+    # None keeps the stored Arabic text: an editor that does not send it never erases it.
+    instructions_ar: str | None = Field(default=None, max_length=20000)
+    title_ar: str | None = Field(default=None, max_length=240)
     passages: list[Passage] = Field(default_factory=list, max_length=50)
     items: list[ContentItem] = Field(default_factory=list, max_length=400)
 
@@ -854,6 +857,8 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
         detail["current_version"] = {
             **_version_row(loaded),
             "instructions": source.get("instructions", ""),
+            "instructions_ar": source.get("instructions_ar", ""),
+            "title_ar": source.get("title_ar", ""),
             "passages": source.get("passages", []),
             "items": loaded.items,
             "problems": problems,
@@ -963,6 +968,10 @@ def save_draft(
     # Keep source fields the editor does not show (document name, hash, references).
     source = dict(latest.source_metadata or {}) if latest is not None else {}
     source["instructions"] = payload.instructions
+    if payload.instructions_ar is not None:
+        source["instructions_ar"] = payload.instructions_ar
+    if payload.title_ar is not None:
+        source["title_ar"] = payload.title_ar
     source["passages"] = [passage.model_dump(mode="json") for passage in payload.passages]
     draft = validated_draft(
         payload.label or (latest.label if latest else ""), source, payload.items
@@ -1065,7 +1074,10 @@ def preview(
         "time_limit_minutes": instrument.time_limit_minutes,
         "language": language,
         "available_languages": offered,
-        "instructions": (version.source_metadata or {}).get("instructions", ""),
+        "instructions": (version.source_metadata or {}).get(
+            "instructions_ar" if language == "ar" else "instructions", ""
+        )
+        or (version.source_metadata or {}).get("instructions", ""),
         "passages": projection.employee_passages(passages, language),
         "items": [projection.employee_item(item, language) for item in version.items],
         "content_withheld": False,

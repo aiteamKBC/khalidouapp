@@ -106,6 +106,8 @@ export type PlayerItem = {
   prompt: string;
   prompt_ar?: string;
   section?: string | null;
+  /** English section name when ``section`` was sent in Arabic (results are keyed in English). */
+  section_en?: string | null;
   dimension?: string | null;
   numeric_format?: "exact" | "two_decimal";
   choices: { id: string; text: string; text_ar?: string; stimulus_asset_id?: Uuid | null }[];

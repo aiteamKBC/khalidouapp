@@ -27,6 +27,7 @@ from sqlalchemy import delete, func, insert, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
+from app.domain.assessments import arabic as arabic_texts
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.domain.assessments import open_schedule, survey_anonymity
@@ -627,6 +628,8 @@ def _public_item(item: dict, language: str) -> dict:
     arabic = language == "ar"
     if arabic and item.get("prompt_ar"):
         public["prompt"] = item["prompt_ar"]
+    if arabic and item.get("section_ar"):
+        public["section"] = item["section_ar"]
     if arabic and item.get("table_ar"):
         public["table"] = item["table_ar"]
     labels = item.get("scale_labels")
@@ -652,11 +655,16 @@ def survey_form(db: Session, employee: Employee, language: str = "en") -> dict:
         "window_id": str(row.id),
         "closes_at": _iso(row.closes_at),
         "notice": row.notice_text or survey_anonymity.SURVEY_NOTICE_DEFAULT,
+        # Arabic only for the default notice; HR's own text has no translation.
+        "notice_ar": arabic_texts.arabic_for(
+            row.notice_text or survey_anonymity.SURVEY_NOTICE_DEFAULT
+        ),
         "teams": [{"id": str(identity), "name": name} for identity, name in teams],
         "sections": [
             {
                 "instrument_code": entry["instrument_code"],
                 "title": entry.get("title", entry["instrument_code"]),
+                "title_ar": (version.source_metadata or {}).get("title_ar", ""),
                 "items": [_public_item(item, language) for item in version.items],
             }
             for entry, version in _versions(db, row)
@@ -821,9 +829,7 @@ def insights(
         )
     # Closed outside the job (or before its next run): move waiting answers now.
     locked = db.scalar(
-        select(AssessmentSurveyWindow)
-        .where(AssessmentSurveyWindow.id == row.id)
-        .with_for_update()
+        select(AssessmentSurveyWindow).where(AssessmentSurveyWindow.id == row.id).with_for_update()
     )
     if move_pending(db, locked):
         commit(db)

@@ -104,6 +104,8 @@ export type StationPerson = "employee" | "candidate";
 export type CandidateStationExam = {
   request_id: Uuid;
   title: string;
+  /** Arabic title from the paper; "" when it has none. */
+  title_ar?: string;
   subject: string | null;
   level: number | null;
   time_limit_minutes: number;
@@ -117,6 +119,10 @@ export type CandidateNotice = {
   collected: string;
   who_sees: string;
   deletion: string;
+  heading_ar?: string;
+  collected_ar?: string;
+  who_sees_ar?: string;
+  deletion_ar?: string;
 };
 
 export type CandidateExamList = {

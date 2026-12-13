@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, undefer
 
+from app.domain.assessments import arabic
 from app.core.exceptions import ApiError
 from app.core.config import settings
 from app.core.hci_private import seal, unseal
@@ -60,7 +61,9 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
         "session_order": campaign.session_order,
         "title": campaign.title,
         "purpose": campaign.purpose,
+        "purpose_ar": arabic.arabic_for(campaign.purpose),
         "consent_text": campaign.consent_text,
+        "consent_text_ar": arabic.arabic_for(campaign.consent_text),
         "opens_at": utc(campaign.opens_at).isoformat(),
         "closes_at": utc(campaign.closes_at).isoformat(),
         "duration_minutes": row.duration_minutes
@@ -75,6 +78,7 @@ def assignment_data(row: HciAssignment, campaign: HciCampaign) -> dict:
         "server_time": now().isoformat(),
         "disclose_results": campaign.disclose_results,
         "privacy_notice": campaign.privacy_notice,
+        "privacy_notice_ar": arabic.arabic_for(campaign.privacy_notice),
         "care_support_contact": campaign.care_support_contact,
         "responses_retained_until": utc(campaign.purge_after).isoformat()
         if campaign.purge_after
@@ -183,6 +187,8 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     result["language"] = row.language
     result["available_languages"] = available_languages(packet)
     result["instructions"] = packet["instructions"]
+    result["instructions_ar"] = packet.get("instructions_ar", "")
+    result["title_ar"] = packet.get("title_ar", "")
     # Instructions/consent first. Source questions are disclosed only after consent/start.
     retained = campaign.retention_days is None or now() < utc(campaign.closes_at) + timedelta(
         days=campaign.retention_days

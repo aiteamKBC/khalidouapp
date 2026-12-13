@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { stationOutcome, usePairDevice } from "../../queries/station";
+import { stationMessage, useStationLanguage } from "./useStationLanguage";
 
 /** First run: the only thing an unregistered device ever shows. */
 export function StationPairing({
@@ -9,6 +10,7 @@ export function StationPairing({
   notice: string | null;
   onPaired: (deviceName: string) => void;
 }) {
+  const { t } = useStationLanguage();
   const pair = usePairDevice();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,14 +28,17 @@ export function StationPairing({
   return (
     <section className="xs-paper xs-narrow" aria-labelledby="xs-pair-title">
       <h1 id="xs-pair-title" className="xs-title">
-        This device is not registered
+        {t.station.pairTitle}
       </h1>
-      <p className="xs-lead">Exams open only on devices HR has registered. {notice ?? ""}</p>
+      <p className="xs-lead">
+        {t.station.pairLead} {stationMessage(t, notice)}
+      </p>
       <form className="xs-form" onSubmit={submit} noValidate>
         <label className="xs-field">
-          <span>Pairing code (for HR)</span>
+          <span>{t.station.pairCode}</span>
           <input
             className="xs-code-input"
+            dir="ltr"
             value={code}
             onChange={(event) =>
               setCode(event.target.value.toUpperCase().replace(/\s+/g, "").slice(0, 24))
@@ -46,16 +51,15 @@ export function StationPairing({
           />
         </label>
         <p id="xs-pair-help" className="xs-help">
-          Create the code in Khaliduo under Assessments, Exam devices. It works once, for 10
-          minutes.
+          {t.station.pairHelp}
         </p>
         {error && (
           <p className="xs-error" role="alert">
-            {error}
+            {stationMessage(t, error)}
           </p>
         )}
         <button type="submit" className="xs-primary" disabled={!code.trim() || pair.isPending}>
-          {pair.isPending ? "Registering…" : "Register this device"}
+          {pair.isPending ? t.station.registering : t.station.register}
         </button>
       </form>
     </section>
@@ -63,14 +67,15 @@ export function StationPairing({
 }
 
 export function StationDisabled({ onRetry }: { onRetry: () => void }) {
+  const { t } = useStationLanguage();
   return (
     <section className="xs-paper xs-narrow" aria-labelledby="xs-off-title">
       <h1 id="xs-off-title" className="xs-title">
-        This exam device is switched off
+        {t.station.offTitle}
       </h1>
-      <p className="xs-lead">HR has switched this device off. Ask HR to switch it back on.</p>
+      <p className="xs-lead">{t.station.offLead}</p>
       <button type="button" className="xs-secondary" onClick={onRetry}>
-        Check again
+        {t.station.checkAgain}
       </button>
     </section>
   );

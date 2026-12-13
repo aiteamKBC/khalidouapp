@@ -20,6 +20,7 @@ export const stationPersonOf = (value: unknown): StationPerson =>
 export type CandidateExamCard = {
   requestId: string;
   title: string;
+  titleAr: string;
   /** "Python, Level 2, 40 minutes, 30 questions" split into short facts. */
   facts: string[];
   state: CandidateStationExam["state"];
@@ -44,6 +45,7 @@ export function candidateExamCard(exam: CandidateStationExam): CandidateExamCard
   return {
     requestId: exam.request_id,
     title: exam.title,
+    titleAr: exam.title_ar ?? "",
     facts,
     state,
     action: state === "available" ? "Start" : state === "in_progress" ? "Resume" : null,
@@ -92,6 +94,12 @@ export const candidateNoticeView = (notice: CandidateNotice | null | undefined) 
         collected: notice.collected,
         whoSees: notice.who_sees,
         deletion: notice.deletion,
+        ar: {
+          heading: notice.heading_ar ?? "",
+          collected: notice.collected_ar ?? "",
+          whoSees: notice.who_sees_ar ?? "",
+          deletion: notice.deletion_ar ?? "",
+        },
       }
     : null;
 
