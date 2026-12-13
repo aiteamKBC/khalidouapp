@@ -750,6 +750,12 @@ def test_human_part_waits_for_marker_then_releases(exam):
             "response": "My design answer",
             "mark_min": 0.0,
             "mark_max": 4.0,
+            # Owner request 14 Dec: weight, marking guide and AI suggestion.
+            "kind": "free_text",
+            "weight": 1,
+            "marking_guide": "",
+            "can_suggest": True,
+            "suggestion": None,
         }
     ]
     assert_no_keys(queue)

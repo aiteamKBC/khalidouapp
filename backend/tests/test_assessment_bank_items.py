@@ -225,7 +225,10 @@ def test_publish_problems_and_default_rules():
     assert (None, "An exam needs a time limit.") in messages
     assert ("Q1", "The key must be one of the question's option letters.") in messages
     assert ("Q2", "This question has no answer key.") in messages
-    assert ("Q3", "A free-text question needs a human marker for this exam.") in messages
+    assert (
+        "Q3",
+        "A written question needs a person to mark it: choose mixed or human marking.",
+    ) in messages
     ok = bank_rules.publish_problems(
         items=items,
         passages=[],

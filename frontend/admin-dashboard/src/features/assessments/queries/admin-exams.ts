@@ -242,6 +242,16 @@ export function useMarkingCount(enabled: boolean) {
   });
 }
 
+/** Ask for one suggestion. The queue refreshes so the suggestion survives a reload. */
+export function useSuggestMark() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { attemptId: string; itemId: string }) =>
+      api.suggestMark(input.attemptId, input.itemId),
+    onSuccess: () => invalidate(keys.marking),
+  });
+}
+
 export function useSubmitMarks() {
   const invalidate = useInvalidate();
   return useMutation({

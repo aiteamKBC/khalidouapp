@@ -809,6 +809,9 @@ def _open_attempt(
         "subject_id": str(instrument.subject_id) if instrument.subject_id else None,
         "level": instrument.level,
         "pass_mark": str(instrument.pass_mark),
+        # Frozen like the pass mark: switching the test's marking later never
+        # changes which questions of an attempt already taken a person marks.
+        "marker_mode": instrument.marker_mode,
     }
     # Public integrity values must not become an oracle for the sealed keys.
     public_packet = {key: value for key, value in packet.items() if key != "rules"}

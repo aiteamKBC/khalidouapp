@@ -5,11 +5,16 @@ Owner: agent A. Contract: specs/013-employee-assessments/contracts.md section 3.
 Scoring (independent of who reads it):
 - Auto-scored items (single choice, numeric entry) are 1 point when they match
   the sealed key, else 0. A blank answer on a submitted exam is wrong.
-- Human-marked items: every ``free_text`` item, and when the instrument's
-  ``marker_mode`` is ``human`` every auto-scorable item too (rubric 0-1). A
-  mark counts as its share of the rubric range.
-- Total = 10 x (sum of item shares) / (scored items), one decimal half up
-  (``levels.weighted_total``; equals ``levels.exam_total`` for auto-only).
+- Human-marked items: every ``free_text`` item, and when the marking is
+  ``human`` every auto-scorable item too (rubric 0-1). ``mixed`` (owner
+  request 14 Dec) scores choices and numbers from the keys and queues only
+  the written items. The marking is frozen in the attempt's packet when it
+  starts (older attempts fall back to the test's current setting). A mark
+  counts as its share of the rubric range.
+- Total = 10 x (sum of weight x item share) / (sum of weights), one decimal
+  half up (``levels.weighted_total``). Weights are per question (default 1,
+  sealed in the rules); with every weight 1 and auto-only items this equals
+  ``levels.exam_total``.
 - Scale items never count toward the total; their sections use the source mean.
 - Released results show total, sections, pass / not yet and feedback. Keys and
   correct answers are never part of any result payload.
@@ -26,6 +31,7 @@ never see a result anyway).
 """
 
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
@@ -36,7 +42,11 @@ from app.core.hci_private import seal, unseal
 from app.domain.assessments import levels
 from app.domain.hci.scoring import score_dimensions
 from app.models import Employee, Team, TeamMember
-from app.models.assessments import AssessmentDevPlan, AssessmentExamRequest
+from app.models.assessments import (
+    AssessmentDevPlan,
+    AssessmentExamRequest,
+    AssessmentMarkSuggestion,
+)
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import HumanMarks
@@ -79,17 +89,50 @@ def _human_bounds(rules: dict) -> dict[str, tuple]:
     return bounds
 
 
+def marking_of(packet: dict, marker_mode: str) -> str:
+    """The attempt's frozen marking, else the test's current one (older attempts)."""
+    return packet.get("marker_mode") or marker_mode
+
+
 def human_items(packet: dict, marker_mode: str) -> list[tuple[dict, object, object]]:
-    """(item, mark_min, mark_max) for each item a person must mark."""
+    """(item, mark_min, mark_max) for each item a person must mark.
+
+    Written items always; choices and numbers only when the marking is
+    ``human`` (``mixed`` and ``auto`` score them from the sealed keys).
+    """
     bounds = _human_bounds(packet["rules"])
+    mode = marking_of(packet, marker_mode)
     output = []
     for item in packet["items"]:
         if item["kind"] == "free_text":
             low, high = bounds.get(item["original_id"], (0, 10))
             output.append((item, low, high))
-        elif marker_mode == "human" and item["kind"] in AUTO_KINDS:
+        elif mode == "human" and item["kind"] in AUTO_KINDS:
             output.append((item, 0, 1))
     return output
+
+
+def mark_step(packet: dict, item_id: str):
+    for dimension in packet["rules"].get("dimensions", []):
+        if dimension.get("method") == "human" and item_id in dimension["item_ids"]:
+            return dimension.get("mark_step", 1)
+    return 1
+
+
+def weight_of(packet: dict, item_id: str) -> int:
+    """A question's weight (default 1), sealed in the rules at publish."""
+    return int(packet["rules"].get("weights", {}).get(item_id, 1) or 1)
+
+
+def guide_of(packet: dict, item_id: str) -> str:
+    return packet["rules"].get("guides", {}).get(item_id, "")
+
+
+def _total(packet: dict, shares: dict):
+    keys = list(shares)
+    return levels.weighted_total(
+        [shares[key] for key in keys], [weight_of(packet, key) for key in keys]
+    )
 
 
 def _shares(packet: dict, answers: dict, marker_mode: str, marks: dict) -> dict[str, object]:
@@ -121,7 +164,7 @@ def _sections(packet: dict, dimensions: dict, shares: dict) -> list[dict]:
             )
             continue
         ids = [key for key in dimension["item_ids"] if key in shares]
-        score = float(levels.weighted_total([shares[key] for key in ids])) if ids else None
+        score = float(_total(packet, {key: shares[key] for key in ids})) if ids else None
         output.append({"name": name, "score": score, "state": "complete"})
     return output
 
@@ -173,9 +216,10 @@ def release(
     item_feedback: dict,
     feedback: str,
     released_at: datetime,
+    mark_review: dict | None = None,
 ) -> None:
     shares = _shares(packet, answers, instrument.marker_mode, marks)
-    total = levels.weighted_total(shares.values()) if shares else None
+    total = _total(packet, shares) if shares else None
     attempt.encrypted_result = seal(
         {
             "state": "released",
@@ -185,6 +229,9 @@ def release(
             "feedback": feedback,
             "item_feedback": item_feedback,
             "marks": {key: str(value) for key, value in marks.items()},
+            # Which marks a person confirmed from an AI suggestion, and whether
+            # they changed it (owner request 14 Dec). Empty without suggestions.
+            "mark_review": mark_review or {},
         },
         attempt.company_id,
         attempt.id,
@@ -834,10 +881,16 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
         if rows
         else {}
     )
+    suggestions = _suggestions(db, company, [row[0].id for row in rows])
+    withheld = withheld_instrument_ids(db, access, [row[2] for row in rows]) if rows else set()
+    ai_set_up = marking_ai_configured()
     output = []
     for attempt, _, instrument in rows:
         packet = packet_of(attempt)
         answers, _ = answers_of(attempt)
+        # The marking guide is sealed like the keys: a leader who could be
+        # given this test never sees it, nor a suggestion built from it.
+        guide_visible = instrument.id not in withheld
         output.append(
             {
                 "attempt_id": str(attempt.id),
@@ -857,13 +910,57 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
                         ),
                         "mark_min": float(low),
                         "mark_max": float(high),
+                        "kind": item["kind"],
+                        "weight": weight_of(packet, item["original_id"]),
+                        "marking_guide": guide_of(packet, item["original_id"])
+                        if guide_visible
+                        else None,
+                        "can_suggest": guide_visible and item["kind"] == "free_text",
+                        "suggestion": _suggestion_view(
+                            attempt, suggestions.get((attempt.id, item["original_id"]))
+                        )
+                        if guide_visible
+                        else None,
                     }
                     for item, low, high in human_items(packet, instrument.marker_mode)
                 ],
+                "marking": marking_of(packet, instrument.marker_mode),
+                "ai_set_up": ai_set_up,
                 "revision": attempt.revision,
             }
         )
     return output, meta
+
+
+def marking_ai_configured() -> bool:
+    from app.core.config import settings
+    from app.services import assessment_openai
+
+    return assessment_openai.configured(settings.openai_marking_model)
+
+
+def _suggestions(db: Session, company, attempt_ids: list) -> dict:
+    if not attempt_ids:
+        return {}
+    rows = db.scalars(
+        select(AssessmentMarkSuggestion).where(
+            AssessmentMarkSuggestion.company_id == company,
+            AssessmentMarkSuggestion.attempt_id.in_(attempt_ids),
+        )
+    ).all()
+    return {(row.attempt_id, row.item_id): row for row in rows}
+
+
+def _suggestion_view(attempt: HciAssignment, row: AssessmentMarkSuggestion | None):
+    if row is None:
+        return None
+    reason = unseal(row.encrypted_reason, attempt.company_id, attempt.id, "mark_suggestion")
+    return {
+        "mark": float(row.suggested_mark),
+        "reason": reason.get("reason", ""),
+        "model": row.model,
+        "created_at": core.iso(row.created_at),
+    }
 
 
 def save_marks(
@@ -930,6 +1027,21 @@ def save_marks(
     )
     current = core.now()
     attempt.marked_by_admin_user_id, attempt.marked_at = access.admin.id, current
+    # Every mark is the person's own entry. Where AI suggested one, record that
+    # this person confirmed it and whether they changed it.
+    suggested = {
+        key: row.suggested_mark
+        for (_, key), row in _suggestions(db, company, [attempt.id]).items()
+        if key in given
+    }
+    mark_review = {
+        key: {
+            "suggested": str(value),
+            "changed": Decimal(str(given[key].mark)) != Decimal(value),
+            "confirmed_by": str(access.admin.id),
+        }
+        for key, value in suggested.items()
+    }
     release(
         db,
         attempt,
@@ -942,6 +1054,7 @@ def save_marks(
         {key: mark.feedback for key, mark in given.items() if mark.feedback},
         payload.feedback.strip(),
         current,
+        mark_review,
     )
     record_audit_log(
         db,
@@ -949,7 +1062,11 @@ def save_marks(
         "assessment_exam_marked",
         "hci_assignment",
         entity_id=attempt.id,
-        details={"request_id": str(request.id)},
+        details={
+            "request_id": str(request.id),
+            "ai_suggested": len(mark_review),
+            "ai_changed": sum(1 for entry in mark_review.values() if entry["changed"]),
+        },
     )
     commit(db)
     return attempt_results(db, company, [(attempt, request)], show_held=access.is_hr)[0]

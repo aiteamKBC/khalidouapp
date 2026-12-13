@@ -6,9 +6,39 @@ import { Card } from "@/components/admin/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { AnswerKeyRow, AnswerKeys, EditorItem } from "../../model/admin-types";
+import { itemSettings } from "../../model/admin-results";
 import { errorCode, errorMessage } from "../../queries/admin-common";
 import { useAnswerKeys, useTestActions } from "../../queries/admin-bank";
 import { ErrorNote } from "./AdminParts";
+
+const MAX_WEIGHT = 20;
+const MAX_GUIDE = 4000;
+
+function WeightInput({
+  itemId,
+  value,
+  problem,
+  onChange,
+}: {
+  itemId: string;
+  value: string;
+  problem: string | null;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="grid gap-1">
+      <Input
+        aria-label={`Weight for ${itemId}`}
+        aria-invalid={problem !== null}
+        title="Counts as this many questions"
+        inputMode="numeric"
+        value={value}
+        onChange={(event) => onChange(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
+      />
+      {problem ? <span className="text-xs text-destructive">{problem}</span> : null}
+    </div>
+  );
+}
 
 export function AnswerKeysPanel({
   instrumentId,
@@ -71,6 +101,30 @@ function KeysForm({
     Object.fromEntries(data.answer_keys.map((row) => [row.item_id, row])),
   );
   const [rubric, setRubric] = useState(data.rubric);
+  const [settings, setSettings] = useState<Record<string, { weight: string; guide: string }>>(() =>
+    Object.fromEntries(
+      data.item_settings.map((row) => [
+        row.item_id,
+        { weight: String(row.weight), guide: row.marking_guide },
+      ]),
+    ),
+  );
+  const written = items.filter((item) => item.kind === "free_text");
+  const weightOf = (itemId: string) => settings[itemId]?.weight ?? "1";
+  const weightProblem = (itemId: string) => {
+    const value = Number(weightOf(itemId));
+    return Number.isInteger(value) && value >= 1 && value <= MAX_WEIGHT
+      ? null
+      : `Use a whole number from 1 to ${MAX_WEIGHT}.`;
+  };
+  const setSetting = (itemId: string, patch: Partial<{ weight: string; guide: string }>) =>
+    setSettings((current) => ({
+      ...current,
+      [itemId]: { ...(current[itemId] ?? { weight: "1", guide: "" }), ...patch },
+    }));
+  const weightsValid = [...items]
+    .filter((item) => item.kind !== "scale")
+    .every((item) => weightProblem(item.original_id) === null);
   // Keys change only on a draft version; a published version's keys are read-only.
   const editable = canEdit && data.version_status === "draft";
   const scored = items.filter((item) => item.kind !== "free_text" && item.kind !== "scale");
@@ -93,6 +147,7 @@ function KeysForm({
             .map((row) => ({ ...row, answer: row.answer.trim() })),
           scoring_methodology: data.scoring_methodology,
           rubric,
+          item_settings: itemSettings(settings, written),
         },
       },
       {
@@ -104,20 +159,23 @@ function KeysForm({
     <Card className="p-5">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold">Answer keys</h3>
+          <h3 className="text-sm font-semibold">Answer keys, weights and marking guides</h3>
           <p className="max-w-xl text-xs text-muted-foreground">
             Never shown to employees. Choice questions take a letter (A-D); typed numbers take the
-            exact value, such as 3/4 or 12.50. Free-text and scale questions have no key.
+            exact value, such as 3/4 or 12.50. A weight says how many questions this one counts as
+            (1 unless you change it). Written questions take a marking guide instead of a key.
           </p>
         </div>
         {editable ? (
           <Button
             loading={actions.keys.isPending}
-            disabled={dirty}
+            disabled={dirty || !weightsValid}
             onClick={save}
-            title={dirty ? "Save the questions first" : undefined}
+            title={
+              dirty ? "Save the questions first" : !weightsValid ? "Fix the weights" : undefined
+            }
           >
-            Save answer keys
+            Save keys and guides
           </Button>
         ) : null}
       </div>
@@ -138,10 +196,22 @@ function KeysForm({
         {scored.length === 0 ? (
           <p className="text-sm text-muted-foreground">No auto-marked questions in this version.</p>
         ) : null}
+        {scored.length > 0 ? (
+          <div
+            aria-hidden="true"
+            className="hidden gap-2 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[4rem_1fr_9rem_5.5rem_1fr]"
+          >
+            <span>Question</span>
+            <span />
+            <span>Key</span>
+            <span>Weight</span>
+            <span>Why (HR only)</span>
+          </div>
+        ) : null}
         {scored.map((item) => (
           <div
             key={item.original_id}
-            className="grid items-start gap-2 md:grid-cols-[4rem_1fr_9rem_1fr]"
+            className="grid items-start gap-2 md:grid-cols-[4rem_1fr_9rem_5.5rem_1fr]"
           >
             <b className="pt-2 text-sm">{item.original_id}</b>
             <span className="truncate pt-2 text-sm text-muted-foreground">{item.prompt}</span>
@@ -158,6 +228,12 @@ function KeysForm({
                 })
               }
             />
+            <WeightInput
+              itemId={item.original_id}
+              value={weightOf(item.original_id)}
+              problem={weightProblem(item.original_id)}
+              onChange={(weight) => setSetting(item.original_id, { weight })}
+            />
             <Textarea
               aria-label={`Rationale for ${item.original_id}`}
               rows={1}
@@ -167,13 +243,57 @@ function KeysForm({
             />
           </div>
         ))}
-        {items.some((item) => item.kind === "free_text") ? (
-          <label className="mt-3 grid gap-1.5 text-sm">
-            <span className="text-xs font-medium text-muted-foreground">
-              Marking guide for written answers (never shown to employees)
-            </span>
-            <Textarea rows={4} value={rubric} onChange={(event) => setRubric(event.target.value)} />
-          </label>
+        {written.length > 0 ? (
+          <section aria-labelledby="written-guides" className="mt-4 grid gap-3">
+            <div>
+              <h4 id="written-guides" className="text-sm font-semibold">
+                Written questions
+              </h4>
+              <p className="max-w-xl text-xs text-muted-foreground">
+                A person marks these. The guide says what a good answer contains and how the marks
+                are split. The marker sees it, and AI uses it when asked to suggest a mark.
+              </p>
+            </div>
+            {written.map((item) => (
+              <div
+                key={item.original_id}
+                className="grid items-start gap-2 rounded-md border border-border p-3 md:grid-cols-[4rem_1fr_5.5rem]"
+              >
+                <b className="pt-2 text-sm">{item.original_id}</b>
+                <span className="pt-2 text-sm text-muted-foreground">{item.prompt}</span>
+                <WeightInput
+                  itemId={item.original_id}
+                  value={weightOf(item.original_id)}
+                  problem={weightProblem(item.original_id)}
+                  onChange={(weight) => setSetting(item.original_id, { weight })}
+                />
+                <label className="grid gap-1 text-sm md:col-span-3">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Marking guide for {item.original_id}
+                  </span>
+                  <Textarea
+                    rows={3}
+                    maxLength={MAX_GUIDE}
+                    placeholder="For example: names two trade-offs (2 marks each); one example earns the last mark."
+                    value={settings[item.original_id]?.guide ?? ""}
+                    onChange={(event) =>
+                      setSetting(item.original_id, { guide: event.target.value })
+                    }
+                  />
+                </label>
+              </div>
+            ))}
+            <label className="grid gap-1.5 text-sm">
+              <span className="text-xs font-medium text-muted-foreground">
+                Notes for markers on the whole test (optional)
+              </span>
+              <Textarea
+                rows={3}
+                value={rubric}
+                onChange={(event) => setRubric(event.target.value)}
+              />
+            </label>
+          </section>
         ) : null}
       </fieldset>
     </Card>

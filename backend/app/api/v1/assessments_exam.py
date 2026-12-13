@@ -25,6 +25,7 @@ from app.schemas.assessments import (
 from app.services import (
     assessment_devices,
     assessment_exams,
+    assessment_marking_ai,
     assessment_results,
 )
 from app.services.assessment_access import require_assessments_enabled
@@ -195,3 +196,11 @@ def marking_queue(db: Database, access: Access, page: int = Page, page_size: int
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/marks")
 def save_marks(attempt_id: UUID, payload: HumanMarks, db: Database, access: Access):
     return success_response(assessment_results.save_marks(db, access, attempt_id, payload))
+
+
+@router.post(f"{ADMIN}/attempts/{{attempt_id}}/items/{{item_id}}/suggest-mark")
+def suggest_mark(attempt_id: UUID, item_id: str, db: Database, access: Access):
+    """AI-suggested mark for one written answer. Advice only, never saved as a mark."""
+    return success_response(
+        assessment_marking_ai.suggest_mark(db, access, attempt_id, item_id[:120])
+    )

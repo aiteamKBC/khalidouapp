@@ -256,8 +256,30 @@ export type MarkingItem = {
     response: string;
     mark_min: number;
     mark_max: number;
+    kind: "free_text" | "single_choice" | "numeric_entry";
+    /** How much this question counts toward the total (default 1). */
+    weight: number;
+    /** Sealed like the keys: null when the viewer may not see it. */
+    marking_guide: string | null;
+    /** A written answer whose mark AI may suggest. */
+    can_suggest: boolean;
+    suggestion: MarkSuggestion | null;
   }[];
+  /** auto | mixed | human, frozen when the attempt started. */
+  marking: MarkerMode;
+  /** OPENAI_MARKING_MODEL is set on the server. */
+  ai_set_up: boolean;
   revision: number;
+};
+
+export type MarkerMode = "auto" | "mixed" | "human";
+
+/** POST …/attempts/{id}/items/{item}/suggest-mark. Advice only, never a mark. */
+export type MarkSuggestion = {
+  mark: number;
+  reason: string;
+  model: string;
+  created_at: Iso;
 };
 
 // ---- exam station (agent A API, agent C UI) --------------------------------

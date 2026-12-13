@@ -86,14 +86,20 @@ def mark_fraction(mark, mark_min, mark_max) -> Decimal:
     return (value - low) / (high - low)
 
 
-def weighted_total(fractions: Iterable) -> Decimal:
-    """0-10 total where every scored item weighs the same (1 point each).
+def weighted_total(fractions: Iterable, weights: Iterable | None = None) -> Decimal:
+    """0-10 total: 10 x (sum of weight x share) / (sum of weights).
 
-    With only auto-scored items this equals ``exam_total(correct, scored)``.
+    Without ``weights`` every scored item weighs 1, and with only auto-scored
+    items this equals ``exam_total(correct, scored)``. Weights are positive
+    whole numbers set per question (default 1).
     """
     values = [Decimal(str(value)) for value in fractions]
     if not values:
         raise ValueError("An exam needs at least one scored item.")
     if any(not Decimal(0) <= value <= Decimal(1) for value in values):
         raise ValueError("Item shares must be between 0 and 1.")
-    return round_score(Decimal(10) * sum(values) / Decimal(len(values)))
+    counts = [Decimal(1)] * len(values) if weights is None else [Decimal(str(w)) for w in weights]
+    if len(counts) != len(values) or any(count <= 0 for count in counts):
+        raise ValueError("Every scored item needs a positive weight.")
+    earned = sum(value * count for value, count in zip(values, counts, strict=True))
+    return round_score(Decimal(10) * earned / sum(counts))

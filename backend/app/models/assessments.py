@@ -10,6 +10,7 @@ response reference and no timestamp. Do not add either without the lead.
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -21,6 +22,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -586,3 +588,27 @@ class AssessmentRuleGrant(UUIDPrimaryKeyMixin, Base):
     overdue_notified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class AssessmentMarkSuggestion(UUIDPrimaryKeyMixin, Base):
+    """An AI-suggested mark for one written answer (owner request 14 Dec).
+
+    Advice only: never a mark. The person who saves the marks confirms or
+    changes it, and ``save_marks`` records which. The reason is sealed because
+    it may paraphrase the answer or the marking guide.
+    """
+
+    __tablename__ = "assessment_mark_suggestions"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "item_id", name="uq_assessment_mark_suggestion"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    attempt_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hci_assignments.id", ondelete="CASCADE"), index=True
+    )
+    item_id: Mapped[str] = mapped_column(String(120))
+    suggested_mark: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    encrypted_reason: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(80))
+    requested_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

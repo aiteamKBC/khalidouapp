@@ -122,7 +122,9 @@ export type TestDetail = {
   kind: AssessmentKind;
   time_limit_minutes: number | null;
   languages: Language[];
-  marker_mode: "auto" | "human";
+  marker_mode: "auto" | "mixed" | "human";
+  /** HR only: a "human" test whose choice questions have keys could be mixed. */
+  could_be_mixed?: boolean;
   marker: { id: Uuid; name: string } | null;
   author: { id: Uuid; name: string } | null;
   copied_from_instrument_id: Uuid | null;
@@ -153,7 +155,7 @@ export type TestMetadataInput = {
   assessment_kind?: AssessmentKind;
   time_limit_minutes?: number | null;
   languages?: Language[];
-  marker_mode?: "auto" | "human";
+  marker_mode?: "auto" | "mixed" | "human";
   marker_admin_user_id?: Uuid | null;
   target_team_ids?: Uuid[];
   expected_revision: number;
@@ -206,6 +208,9 @@ export type TestPreview = {
 
 export type AnswerKeyRow = { item_id: string; answer: string; rationale: string };
 
+/** Per-question weight (default 1) and, for a written question, its marking guide. */
+export type ItemSetting = { item_id: string; weight: number; marking_guide: string };
+
 /** GET /assessments/bank/{id}/versions/{vid}/keys */
 export type AnswerKeys = {
   version_id: Uuid;
@@ -216,6 +221,7 @@ export type AnswerKeys = {
   scoring_methodology: string;
   rubric: string;
   answer_keys: AnswerKeyRow[];
+  item_settings: ItemSetting[];
 };
 
 /** PUT …/keys body. Keys change only on a draft version. */
@@ -224,6 +230,8 @@ export type AnswerKeysInput = {
   answer_keys: AnswerKeyRow[];
   scoring_methodology: string;
   rubric: string;
+  /** Omit to keep the stored weights and guides. */
+  item_settings?: ItemSetting[];
 };
 
 export type AnswerKeysSaved = { version_id: Uuid; revision: number; keys_ready: boolean };

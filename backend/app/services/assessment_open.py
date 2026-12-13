@@ -19,14 +19,14 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
 from app.domain.assessments import audience as audience_rules
 from app.domain.assessments import open_schedule
 from app.models import Employee
-from app.models.assessments import AssessmentAssignmentRule
+from app.models.assessments import AssessmentAssignmentRule, AssessmentMarkSuggestion
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import OpenRollout
@@ -432,6 +432,13 @@ def delete_attempt(db: Session, access: AssessmentAccess, attempt_id: UUID) -> d
     if row.status == "purged":
         return {"id": str(row.id), "status": row.status, "revision": row.revision}
     erase(db, row.id, company_id)
+    # AI mark suggestions may paraphrase the answer: they go with it.
+    db.execute(
+        delete(AssessmentMarkSuggestion).where(
+            AssessmentMarkSuggestion.company_id == company_id,
+            AssessmentMarkSuggestion.attempt_id == row.id,
+        )
+    )
     row.encrypted_answers = row.encrypted_result = None
     row.score_total = row.passed = row.result_released_at = None
     row.next_notification_at = None

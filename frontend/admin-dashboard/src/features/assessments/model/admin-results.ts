@@ -1,5 +1,6 @@
 // Pure shaping for results, the team grid and survey insights.
 
+import type { ItemSetting } from "./admin-types";
 import type { ResultsGrid, ResultsGridCell, SurveyInsights } from "./contracts";
 
 export const formatScore = (score: number | null | undefined) =>
@@ -163,4 +164,19 @@ export function markProblem(value: string, min: number, max: number): string | n
   if (mark < min || mark > max) return `Use a mark from ${min} to ${max}.`;
   if (Math.round(mark * 10) !== mark * 10) return "Use at most one decimal place.";
   return null;
+}
+
+/** What the server stores: only weights other than 1 and non-empty guides. */
+export function itemSettings(
+  settings: Record<string, { weight: string; guide: string }>,
+  written: { original_id: string }[],
+): ItemSetting[] {
+  const writtenIds = new Set(written.map((item) => item.original_id));
+  return Object.entries(settings)
+    .map(([itemId, value]) => ({
+      item_id: itemId,
+      weight: Number(value.weight),
+      marking_guide: writtenIds.has(itemId) ? value.guide.trim() : "",
+    }))
+    .filter((row) => row.weight !== 1 || row.marking_guide);
 }

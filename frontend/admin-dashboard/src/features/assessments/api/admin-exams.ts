@@ -7,6 +7,7 @@ import type {
   ExamRequest,
   ExamSession,
   MarkingItem,
+  MarkSuggestion,
   PageMeta,
   Paged,
   PairingCode,
@@ -138,3 +139,10 @@ export const listMarking = (page: number, signal?: AbortSignal) =>
 
 export const submitMarks = (attemptId: string, body: HumanMarksInput) =>
   apiFetch<AttemptResult>(`${base}/attempts/${attemptId}/marks`, jsonBody("POST", body));
+
+/** AI-suggested mark for one written answer. Advice only; never saved as a mark. */
+export const suggestMark = (attemptId: string, itemId: string) =>
+  apiFetch<MarkSuggestion>(
+    `${base}/attempts/${attemptId}/items/${encodeURIComponent(itemId)}/suggest-mark`,
+    { method: "POST" },
+  );

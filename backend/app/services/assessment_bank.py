@@ -78,17 +78,43 @@ class DraftSave(HciInput):
     items: list[ContentItem] = Field(default_factory=list, max_length=400)
 
 
+class ItemSetting(HciInput):
+    """Per-question scoring, sealed with the keys: weight (default 1) and, for a
+    written question, the marking guide (what a good answer contains)."""
+
+    item_id: str = Field(min_length=1, max_length=120)
+    weight: int = Field(default=1, ge=1, le=bank_rules.MAX_WEIGHT)
+    marking_guide: str = Field(default="", max_length=bank_rules.MAX_GUIDE_LENGTH)
+
+
 class KeysSave(HciInput):
     expected_revision: int = Field(ge=1)
     answer_keys: list[AnswerKey] = Field(default_factory=list, max_length=400)
     scoring_methodology: str = Field(default="", max_length=100000)
     rubric: str = Field(default="", max_length=100000)
+    # None keeps the stored weights and guides: an older editor never erases them.
+    item_settings: list[ItemSetting] | None = Field(default=None, max_length=400)
 
     @model_validator(mode="after")
     def unique(self):
         if len({key.item_id for key in self.answer_keys}) != len(self.answer_keys):
             raise ValueError("Each question has at most one answer key.")
+        if self.item_settings is not None and len(
+            {entry.item_id for entry in self.item_settings}
+        ) != len(self.item_settings):
+            raise ValueError("Each question has at most one weight and marking guide.")
         return self
+
+
+def item_settings_of(package: dict) -> dict[str, dict]:
+    """``{item_id: {"weight": int, "marking_guide": str}}`` from a key package."""
+    return {
+        entry["item_id"]: {
+            "weight": int(entry.get("weight", 1) or 1),
+            "marking_guide": entry.get("marking_guide", ""),
+        }
+        for entry in package.get("item_settings", [])
+    }
 
 
 class CopyInput(HciInput):
@@ -801,6 +827,12 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
         "time_limit_minutes": instrument.time_limit_minutes,
         "languages": list(instrument.languages or ["en"]),
         "marker_mode": instrument.marker_mode,
+        # Owner request 14 Dec: a "human" test whose choice questions have keys
+        # could score those automatically. Shown to HR as a hint to switch.
+        "could_be_mixed": access.is_hr
+        and instrument.marker_mode == "human"
+        and bool(current)
+        and _has_keyed_items(db, company, current.id),
         "marker": {
             "id": str(instrument.marker_admin_user_id),
             "name": names.get(instrument.marker_admin_user_id, ""),
@@ -989,6 +1021,11 @@ def save_draft(
             if package.get("answer_keys") or package.get("scoring_methodology"):
                 write_key_package(db, access, version, package)
     _prune_keys(db, access, version, items)
+    # A test that gains written questions defaults to the marking it needs; a
+    # choice set by hand (mixed or human) is never overridden.
+    suggested = bank_rules.suggested_marker_mode(items, instrument.track)
+    if suggested and instrument.marker_mode == "auto":
+        instrument.marker_mode = suggested
     _audit(db, access, "draft_saved", version.id, revision=version.revision, new_version=created)
     commit(db)
     return read_test(db, access, instrument.id)
@@ -1005,8 +1042,14 @@ def _prune_keys(
     package = read_key_package(db, version.company_id, version.id)
     present = {item["original_id"] for item in items}
     kept = [entry for entry in package.get("answer_keys", []) if entry["item_id"] in present]
-    if len(kept) != len(package.get("answer_keys", [])):
+    settings_kept = [
+        entry for entry in package.get("item_settings", []) if entry["item_id"] in present
+    ]
+    if len(kept) != len(package.get("answer_keys", [])) or len(settings_kept) != len(
+        package.get("item_settings", [])
+    ):
         package["answer_keys"] = kept
+        package["item_settings"] = settings_kept
         write_key_package(db, access, version, package)
     version.assessor_ready = bool(items) and keys_complete(items, _key_map(package))
 
@@ -1103,7 +1146,14 @@ def read_keys(db: Session, access: AssessmentAccess, instrument_id: UUID, versio
             }
             for entry in package.get("answer_keys", [])
         ],
+        "item_settings": [
+            {"item_id": key, **value} for key, value in item_settings_of(package).items()
+        ],
     }
+
+
+def _has_keyed_items(db: Session, company: UUID, version_id: UUID) -> bool:
+    return bool(read_key_package(db, company, version_id).get("answer_keys"))
 
 
 def save_keys(
@@ -1129,6 +1179,12 @@ def save_keys(
         reason = bank_rules.key_problem(by_id.get(entry.item_id), entry.answer.strip())
         if reason:
             problems.append({"item_id": entry.item_id, "message": reason})
+    for setting in payload.item_settings or []:
+        reason = bank_rules.item_setting_problem(
+            by_id.get(setting.item_id), setting.weight, setting.marking_guide.strip()
+        )
+        if reason:
+            problems.append({"item_id": setting.item_id, "message": reason})
     if problems:
         raise ApiError(
             "ASSESSMENT_INVALID_KEYS",
@@ -1145,6 +1201,18 @@ def save_keys(
         "answer_keys": [
             {"item_id": e.item_id, "answer": e.answer.strip(), "rationale": e.rationale}
             for e in payload.answer_keys
+        ],
+        "item_settings": previous.get("item_settings", [])
+        if payload.item_settings is None
+        else [
+            {
+                "item_id": s.item_id,
+                "weight": s.weight,
+                "marking_guide": s.marking_guide.strip(),
+            }
+            for s in payload.item_settings
+            # Only what differs from the default is kept.
+            if s.weight != 1 or s.marking_guide.strip()
         ],
     }
     write_key_package(db, access, version, package)
@@ -1234,6 +1302,20 @@ def publish(
             validate_rules(version.items, rules)
         except ValueError as error:
             problems.append({"message": "Scoring cannot be built: " + str(error)})
+        else:
+            # Sealed with the rules, never in the employee's copy of the test.
+            settings = item_settings_of(package)
+            present = {item["original_id"] for item in version.items}
+            rules["weights"] = {
+                key: value["weight"]
+                for key, value in settings.items()
+                if key in present and value["weight"] != 1
+            }
+            rules["guides"] = {
+                key: value["marking_guide"]
+                for key, value in settings.items()
+                if key in present and value["marking_guide"]
+            }
     if problems:
         raise ApiError(
             "ASSESSMENT_PUBLISH_PROBLEMS",

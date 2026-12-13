@@ -155,7 +155,7 @@ class TestMetadata(HciInput):
     assessment_kind: AssessmentKind | None = None
     time_limit_minutes: int | None = Field(default=None, ge=1, le=600)
     languages: list[Language] | None = Field(default=None, min_length=1, max_length=2)
-    marker_mode: Literal["auto", "human"] | None = None
+    marker_mode: Literal["auto", "mixed", "human"] | None = None
     marker_admin_user_id: UUID | None = None
     target_team_ids: list[UUID] | None = Field(default=None, max_length=100)
 

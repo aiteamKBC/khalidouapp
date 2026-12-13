@@ -150,6 +150,7 @@ from app.models.assessments import (  # noqa: E402
     AssessmentExamDevice,
     AssessmentExamRequest,
     AssessmentExamStationSession,
+    AssessmentMarkSuggestion,
     AssessmentRuleGrant,
     AssessmentSubject,
     AssessmentSurveyAction,

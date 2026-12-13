@@ -484,7 +484,9 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
       : form.track === "exam" && timeLimit === null
         ? "Exams on an exam device need a time limit."
         : null;
-  const markerOptions = useMarkers(form.marker_mode === "human" && !readOnly);
+  // Someone marks written answers in mixed mode too, so both pick a marker.
+  const personMarks = form.marker_mode !== "auto";
+  const markerOptions = useMarkers(personMarks && !readOnly);
   const markers = useMemo(() => {
     const rows = [...(markerOptions.data ?? [])];
     // Keep the saved marker selectable even if he is no longer in the list.
@@ -504,7 +506,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
       pass_mark: Math.round(passMark * 10) / 10,
       languages: form.languages,
       marker_mode: form.marker_mode,
-      marker_admin_user_id: form.marker_mode === "human" ? form.marker || null : null,
+      marker_admin_user_id: personMarks ? form.marker || null : null,
       expected_revision: detail.revision,
       ...(isHr ? { target_team_ids: form.target_team_ids } : {}),
     };
@@ -643,17 +645,10 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
             </SelectContent>
           </Select>
         </Field>
-        <Field
-          label="Marking"
-          hint={
-            form.marker_mode === "human"
-              ? "Free-text answers are always marked by a person."
-              : undefined
-          }
-        >
+        <Field label="Marking" hint={markingHint(form.marker_mode, detail.could_be_mixed)}>
           <Select
             value={form.marker_mode}
-            onValueChange={(value) => set({ marker_mode: value as "auto" | "human" })}
+            onValueChange={(value) => set({ marker_mode: value as MarkerMode })}
             disabled={readOnly}
           >
             <SelectTrigger aria-label="Marking">
@@ -661,11 +656,14 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="auto">Automatic from answer keys</SelectItem>
-              <SelectItem value="human">A person marks it</SelectItem>
+              <SelectItem value="mixed">
+                Automatic for choices, a person marks written answers
+              </SelectItem>
+              <SelectItem value="human">A person marks every question</SelectItem>
             </SelectContent>
           </Select>
         </Field>
-        {form.marker_mode === "human" ? (
+        {personMarks ? (
           <Field label="Marker">
             <Select
               value={form.marker || NONE}
@@ -730,4 +728,16 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
       ) : null}
     </Card>
   );
+}
+
+type MarkerMode = "auto" | "mixed" | "human";
+
+/** One line under the Marking field. */
+function markingHint(mode: MarkerMode, couldBeMixed?: boolean): string | undefined {
+  if (mode === "human" && couldBeMixed)
+    return "Choice questions here have answer keys. Switch to mixed so only written answers wait for a person.";
+  if (mode === "human") return "A person marks every question, choices included.";
+  if (mode === "mixed")
+    return "Choices and numbers are scored from the keys. The result waits until written answers are marked.";
+  return undefined;
 }

@@ -12,10 +12,11 @@ import {
 } from "@/components/admin/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { MarkingItem } from "../../model/contracts";
+import { Sparkles } from "lucide-react";
+import type { MarkingItem, MarkSuggestion } from "../../model/contracts";
 import { formatScore, markProblem } from "../../model/admin-results";
 import { errorMessage } from "../../queries/admin-common";
-import { useMarkingQueue, useSubmitMarks } from "../../queries/admin-exams";
+import { useMarkingQueue, useSubmitMarks, useSuggestMark } from "../../queries/admin-exams";
 import { AssessmentsPage, Empty, Field, Pager, QueryState } from "./AdminParts";
 import { formatWhen } from "./admin-ui";
 
@@ -26,7 +27,7 @@ export function MarkingPage() {
   return (
     <AssessmentsPage
       title="Marking and release"
-      description="Written answers wait here for a person's mark. Saving the marks releases the result to the employee."
+      description="Written answers wait here for a person's mark. On tests a person marks entirely, every answer waits here. Saving the marks releases the result to the employee."
     >
       <QueryState query={queue} subject="the marking queue">
         {(result) => {
@@ -129,15 +130,41 @@ function MarkForm({ entry, done }: { entry: MarkingItem; done: () => void }) {
             key={item.item_id}
             className="grid gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0"
           >
-            <p className="text-sm font-medium">
-              {index + 1}. {item.prompt}
-            </p>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-medium">
+                {index + 1}. {item.prompt}
+              </p>
+              {item.weight > 1 ? (
+                <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                  Counts as {item.weight} questions
+                </span>
+              ) : null}
+            </div>
+            {item.marking_guide ? (
+              <details className="rounded-md border border-border px-3 py-2 text-sm">
+                <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                  Marking guide
+                </summary>
+                <p className="mt-2 whitespace-pre-wrap">{item.marking_guide}</p>
+              </details>
+            ) : null}
             <blockquote
               className="whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-sm"
               dir="auto"
             >
               {item.response || <span className="text-muted-foreground">No answer given.</span>}
             </blockquote>
+            {item.can_suggest && item.response ? (
+              <SuggestMark
+                attemptId={entry.attempt_id}
+                itemId={item.item_id}
+                aiSetUp={entry.ai_set_up}
+                hasGuide={Boolean(item.marking_guide)}
+                markMax={item.mark_max}
+                suggestion={item.suggestion}
+                onUse={(mark) => set(item.item_id, { mark: String(mark) })}
+              />
+            ) : null}
             <div className="grid gap-3 md:grid-cols-[10rem_1fr]">
               <Field
                 label={`Mark (${item.mark_min} to ${item.mark_max})`}
@@ -199,6 +226,9 @@ function MarkForm({ entry, done }: { entry: MarkingItem; done: () => void }) {
               <DialogDescription>
                 The score, section scores and your feedback become visible to the employee, and they
                 are notified.
+                {entry.items.some((item) => item.suggestion)
+                  ? " Marks that AI suggested are recorded as checked by you, with whether you changed them."
+                  : ""}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -213,5 +243,84 @@ function MarkForm({ entry, done }: { entry: MarkingItem; done: () => void }) {
         </Dialog>
       ) : null}
     </Card>
+  );
+}
+
+/** "Suggest a mark": advice shown next to the answer. Never fills the mark by itself. */
+function SuggestMark({
+  attemptId,
+  itemId,
+  aiSetUp,
+  hasGuide,
+  markMax,
+  suggestion,
+  onUse,
+}: {
+  attemptId: string;
+  itemId: string;
+  aiSetUp: boolean;
+  hasGuide: boolean;
+  markMax: number;
+  suggestion: MarkSuggestion | null;
+  onUse: (mark: number) => void;
+}) {
+  const suggest = useSuggestMark();
+  const shown = suggest.data ?? suggestion;
+  if (!aiSetUp)
+    return (
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+        Suggested marks are not set up. Mark this answer yourself.
+      </p>
+    );
+  return (
+    <div className="grid gap-2 rounded-md border border-dashed border-border p-3">
+      {shown ? (
+        <div className="grid gap-1" aria-live="polite">
+          <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            Suggested by AI
+          </p>
+          <p className="text-sm">
+            <b>
+              {shown.mark} of {markMax}
+            </b>
+            <span className="text-muted-foreground">. {shown.reason}</span>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            A suggestion only. You decide the mark; nothing is saved until you save the marks.
+          </p>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {hasGuide
+            ? "AI can suggest a mark from the question, its marking guide and this answer. Nothing about the person is sent."
+            : "This question has no marking guide, so a suggestion can only judge the answer against the question."}
+        </p>
+      )}
+      {suggest.isError ? (
+        <p role="alert" className="text-xs text-destructive">
+          {errorMessage(
+            suggest.error,
+            "The suggestion could not be made. Mark this answer yourself.",
+          )}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          loading={suggest.isPending}
+          onClick={() => suggest.mutate({ attemptId, itemId })}
+        >
+          {shown ? "Suggest again" : "Suggest a mark"}
+        </Button>
+        {shown ? (
+          <Button size="sm" variant="outline" onClick={() => onUse(shown.mark)}>
+            Use {shown.mark} as my mark
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 }
