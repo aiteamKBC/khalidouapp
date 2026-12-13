@@ -4494,9 +4494,6 @@ async function heartbeatTickOnce(options: { refreshMetadata?: boolean } = {}) {
       syncHealth,
       observation,
     });
-    // Spec 013: a survey/check-in page is waiting for this device to pause
-    // screenshots; fetch the pause now instead of at the next 30 s poll.
-    if (heartbeatAsksForPausePoll(result)) void capturePause.poll();
     if (
       !sessionSnapshotIsApplicable({
         requestSessionId: sessionId,
@@ -4564,6 +4561,15 @@ async function heartbeatTickOnce(options: { refreshMetadata?: boolean } = {}) {
     }
     runtimeStatus.connectionStatus = "online";
     runtimeStatus.lastSuccessfulSyncAt = trackingNowDate().toISOString();
+    // Spec 013: a survey/check-in page is waiting for this device to pause
+    // screenshots; fetch the pause now instead of at the next 30 s poll. Only
+    // after the snapshot and status are applied, and isolated: a pause problem
+    // must never cost this heartbeat's time update or change connection status.
+    try {
+      if (heartbeatAsksForPausePoll(result)) void capturePause.poll();
+    } catch (error) {
+      log.warn("Could not start the screenshot pause check after a heartbeat", safeErrorForLog(error));
+    }
     if (!currentSessionId) {
       if (serverClosedDuringNonWorking) {
         log.info(

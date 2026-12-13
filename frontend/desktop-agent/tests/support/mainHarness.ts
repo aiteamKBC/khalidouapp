@@ -220,6 +220,19 @@ export function context(overrides: Record<string, unknown> = {}) {
     scheduleAutomaticTrackingRestart: noop,
     waitForInputAfterIdleSessionClose: noop,
     syncClosedLocalSessions: async () => {},
+    // Spec 013 screenshot pause (electron/services/capturePause.ts): the
+    // heartbeat may ask for an immediate pause check, and screenshots skip
+    // while a pause is active. Not paused unless a test says otherwise.
+    heartbeatAsksForPausePoll: (raw: unknown) =>
+      typeof raw === "object" && raw !== null &&
+      (raw as { capture_pause_check?: unknown }).capture_pause_check === true,
+    capturePause: {
+      poll: async () => {},
+      isPaused: () => false,
+      start: noop,
+      stop: noop,
+      reset: noop,
+    },
     ...overrides,
   });
   moduleSource(c, "electron/services/trackingStateSnapshot.ts");

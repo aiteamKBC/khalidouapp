@@ -90,7 +90,9 @@ async function takeFromList(station: Page, title: string) {
   await station.getByRole("button", { name: `Start ${title}`, exact: true }).click();
   await expect(station.getByText(title).first()).toBeVisible();
   await expectNoResult(station);
-  await station.getByRole("button", { name: /^Start/ }).click();
+  // Wait for the confirm screen: while the list says "Opening…", its own Start buttons still match.
+  await expect(station.getByRole("heading", { name: title })).toBeVisible();
+  await station.getByRole("button", { name: "Start exam", exact: true }).click();
   for (const [index, answer] of Object.values(KEYS).entries()) {
     await expect(station.getByText(`Synthetic question Q${index + 1}`)).toBeVisible();
     await station.getByRole("radio", { name: new RegExp(`Option ${answer}`) }).check();
@@ -176,7 +178,8 @@ test("candidate: HR adds him, reveals one code, he takes two exams and sees only
   await codePanel.getByRole("button", { name: "Done, hide the code", exact: true }).click();
 
   // Code -> notice -> list.
-  await station.getByLabel("Candidate code").fill(code);
+  // The page is a section named "Enter your candidate code"; target the field itself.
+  await station.getByRole("textbox", { name: "Candidate code", exact: true }).fill(code);
   await station.getByRole("button", { name: "Show my exams", exact: true }).click();
   await expect(station.getByText("Who sees it", { exact: true })).toBeVisible();
   await expect(station.getByText(/six months/)).toBeVisible();
@@ -210,7 +213,9 @@ test("candidate: HR adds him, reveals one code, he takes two exams and sees only
 
   await station.getByRole("button", { name: "Sign out", exact: true }).first().click();
   await stationSignIn(station, email, password);
-  await expect(station.getByRole("alert")).toContainText(/incorrect/i);
+  // The same generic refusal as a wrong password (nothing reveals the outcome); the
+  // device shows its own wording for UNAUTHORIZED.
+  await expect(station.getByRole("alert")).toHaveText("That email or password is not right.");
   await expect(station.getByText("Candidate code", { exact: true })).toHaveCount(0);
 
   await watch.assertClean();

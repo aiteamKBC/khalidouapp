@@ -476,31 +476,30 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
     setBodies(next);
     setDirty(true);
   };
+  // The editor is keyed by the plan's revision, so the refetch after a save or
+  // publish can remount it before a per-call mutate callback runs (React Query then
+  // skips that callback: no toast, dialog left open). Promises still settle.
   const save = (then?: () => void) =>
-    actions.update.mutate(
-      {
+    actions.update
+      .mutateAsync({
         id: plan.id,
         body: { plan: bodies, note_for_team_leader: note, expected_revision: plan.revision },
-      },
-      {
-        onSuccess: () => {
+      })
+      .then(
+        () => {
           setDirty(false);
           if (then) then();
           else toast.success("Plan saved.");
         },
-        onError: (error) => toast.error(planError(error, "Couldn't save the plan.")),
-      },
-    );
+        (error) => toast.error(planError(error, "Couldn't save the plan.")),
+      );
   const publish = () =>
-    actions.publish.mutate(
-      { id: plan.id, revision: plan.revision },
-      {
-        onSuccess: () => {
-          toast.success(`Published. ${plan.employee.name} and HR can see it now.`);
-          close();
-        },
-        onError: (error) => toast.error(planError(error, "Couldn't publish the plan.")),
+    actions.publish.mutateAsync({ id: plan.id, revision: plan.revision }).then(
+      () => {
+        toast.success(`Published. ${plan.employee.name} and HR can see it now.`);
+        close();
       },
+      (error) => toast.error(planError(error, "Couldn't publish the plan.")),
     );
   return (
     <>

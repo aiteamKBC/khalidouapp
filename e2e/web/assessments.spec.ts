@@ -77,12 +77,18 @@ test("exam journey: request, leader then HR approval, one-use code, exam device,
   const subject = await hr.post("/assessments/subjects", { code: `PY${suffix}`, name: `Python ${suffix}` });
   const one = await publishExam(hr, `PY${suffix}-1`, 1, subject.id);
   const two = await publishExam(hr, `PY${suffix}-2`, 2, subject.id);
-  await hr.put(`/assessments/team-papers/${seed().teams.a.id}`, {
-    papers: [
-      { instrument_id: one.instrument_id, role: "specialist" },
-      { instrument_id: two.instrument_id, role: "specialist" },
-    ],
-  });
+  // Part C: who gets a test is an assignment rule; both levels are on request for team A.
+  for (const exam of [one, two]) {
+    await hr.post("/assessments/rules", {
+      instrument_id: exam.instrument_id,
+      audience: {
+        include: [{ conditions: [{ type: "teams", team_ids: [seed().teams.a.id] }] }],
+        exclude: [],
+      },
+      delivery: "on_request",
+      request_key: `e2e-rule-${suffix}-${exam.instrument_id}`.slice(0, 80),
+    });
+  }
 
   // E: the employee asks for level 1; level 2 is locked behind it.
   const employee = await employeePage(browser, "day");
@@ -143,7 +149,8 @@ test("exam journey: request, leader then HR approval, one-use code, exam device,
   expect(code).toMatch(/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/);
 
   // X2-X3: code, then confirm details and start.
-  await station.getByLabel(/Exam code/).fill(code);
+  // The page is a section named "Enter your exam code"; target the field itself.
+  await station.getByRole("textbox", { name: "Exam code", exact: true }).fill(code);
   await station.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(station.getByText(one.title).first()).toBeVisible();
   await station.getByRole("button", { name: /^Start/ }).click();
@@ -425,8 +432,13 @@ test("development plan: the leader generates, edits and publishes; the employee 
   await editor.getByLabel("Summary").fill("Edited summary for this month.");
   await editor.getByRole("button", { name: "Save changes", exact: true }).click();
   await editor.getByRole("button", { name: "Publish to employee", exact: true }).click();
-  // The toast is brief; the dialog's read-only state is the lasting signal.
-  await expect(editor.getByText("Published plans are read-only", { exact: false })).toBeVisible();
+  // Publishing closes the editor (with a brief toast); the row then shows the plan as
+  // published, and reopening it shows the read-only state.
+  await expect(editor).toHaveCount(0);
+  await expect(row.getByText("Published", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "View", exact: true }).click();
+  await expect(page.getByRole("dialog").getByText("Published plans are read-only", { exact: false })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Publish to employee" })).toHaveCount(0);
 
   const employee = await employeePage(browser, "late");
   await openMyAssessments(employee);
