@@ -87,24 +87,36 @@
   font-size: 12.5px;
   color: var(--admin-muted);
 }
+/* The whole password or code in one field; groups split by a thin rule. */
 .admin-ui .cand-slip-value {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  font-size: clamp(28px, 6vw, 42px);
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 14px 24px;
+  border-radius: 12px;
+  background: var(--admin-card);
+  border: 1px solid var(--admin-line);
+  font-size: clamp(24px, 4.6vw, 38px);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.12em;
   line-height: 1;
+  white-space: nowrap;
   color: var(--admin-plum);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
   user-select: all;
 }
 .admin-ui .cand-slip-value span {
-  padding: 10px 12px 9px;
-  border-radius: 10px;
-  background: var(--admin-card);
-  border: 1px solid var(--admin-line);
+  margin-right: -0.12em;
+}
+/* Long values (the 12-character password) use a smaller size to stay inside the dialog. */
+.admin-ui .cand-slip-value[data-long="true"] {
+  font-size: clamp(20px, 3.6vw, 30px);
+  padding: 14px 20px;
+}
+.admin-ui .cand-slip-value span + span {
+  margin-left: 0.45em;
+  padding-left: 0.45em;
+  border-left: 2px solid var(--admin-line);
 }
 .admin-ui .cand-slip-meta {
   font-size: 12.5px;

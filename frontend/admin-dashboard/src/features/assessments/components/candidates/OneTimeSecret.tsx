@@ -38,6 +38,7 @@ function Slip({
         className="cand-slip-value"
         aria-label={`${label}: ${spokenSecret(value)}`}
         data-testid="one-time-secret"
+        data-long={value.replace(/[-\s]/g, "").length > 8}
       >
         {secretGroups(value).map((group, index) => (
           <span key={index} aria-hidden="true">
@@ -166,7 +167,8 @@ export function CodePanel({
           <b>Shown once.</b> Any code revealed before this one has stopped working. If this one is
           lost or runs out, reveal a new one.
         </ShownOnce>
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:justify-between">
+          <CopyButton value={code} what="code" />
           <Button onClick={onClose}>Done, hide the code</Button>
         </DialogFooter>
       </DialogContent>
