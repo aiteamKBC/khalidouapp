@@ -350,6 +350,8 @@ export type SurveyWindowSummary = {
   status: "scheduled" | "open" | "closed";
   response_count: number;
   participation_count: number;
+  /** Total screenshot-pause minutes granted in the window (never per person). */
+  paused_minutes?: number;
   eligible_count: number;
 };
 
@@ -409,6 +411,8 @@ export type BankRow = {
   has_draft: boolean;
   author: { id: Uuid; name: string } | null;
   can_edit: boolean;
+  /** The caller can be given this test: its questions are hidden and it can't be copied. */
+  content_withheld: boolean;
   item_count: number;
   updated_at: Iso;
   revision: number;

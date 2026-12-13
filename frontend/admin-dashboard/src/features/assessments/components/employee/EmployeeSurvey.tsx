@@ -16,6 +16,7 @@ import {
   useSurveySubmit,
 } from "../../queries/employee";
 import { QuestionBody } from "../station/QuestionBody";
+import { CapturePauseNotice } from "./CapturePauseNotice";
 import { Card, Failed, Pending } from "./EmployeeParts";
 
 const NO_FIGURES: string[] = [];
@@ -33,7 +34,8 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
   const [already, setAlready] = useState(false);
   // Screenshots pause only while answers can be on screen: the pause ends once
   // the answers are accepted (or were already sent this month).
-  useCapturePause(token, sent || already ? null : "survey");
+  // Questions show only once his desktop confirms the pause (gate "ready").
+  const pause = useCapturePause(token, sent || already ? null : "survey");
 
   const sections = useMemo(() => survey.data?.sections ?? [], [survey.data]);
   const ids = useMemo(
@@ -137,7 +139,7 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
 
   const form = survey.data;
   const section = sections[step];
-  const last = step >= sections.length - 1;
+  const last = step >= sections.length - 1 || pause.gate === "limit";
 
   const send = () => {
     submit.mutate(surveyBody(answers, team || null), {
@@ -188,7 +190,19 @@ export default function EmployeeSurvey({ token, onClose }: { token: string; onCl
         )}
       </Card>
 
-      {section && (
+      {pause.gate === "waiting" || pause.gate === "limit" ? (
+        <Card title="Questions">
+          <CapturePauseNotice
+            gate={pause.gate}
+            capSeconds={pause.capSeconds}
+            saved={
+              summary.answered > 0
+                ? "Your answers so far are still on this page; you can send them now."
+                : "You can come back to the survey next month."
+            }
+          />
+        </Card>
+      ) : section && (
         <Card title={section.title} labelledBy={`ea-survey-${section.instrument_code}`}>
           <ol className="ea-question-list">
             {section.items.map((item, index) => (

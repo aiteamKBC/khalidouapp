@@ -28,6 +28,7 @@ import type { TestDetail, TestMetadataInput } from "../../model/admin-types";
 import { has } from "../../model/admin-access";
 import { blocking, draftProblems, normalizeItem } from "../../model/admin-editor";
 import {
+  CONTENT_WITHHELD_TEXT,
   KIND_TEXT,
   LEVELS,
   TEST_STATE_TEXT,
@@ -117,6 +118,9 @@ function Editor({
   };
   const problems = draftProblems(draft.items, draft.passages, detail.languages);
   const readOnly = !detail.can_edit;
+  // A leader who can be given this test sees its details and versions only.
+  const withheld = detail.content_withheld;
+  const activeTab = withheld && !["details", "versions"].includes(tab) ? "details" : tab;
   const current = detail.current_version;
   const editingPublished = current !== null && current.status !== "draft";
   // versions come newest first; the draft save expects the latest version's revision.
@@ -126,7 +130,7 @@ function Editor({
   );
   const nextVersion = (latest?.sequence ?? 0) + 1;
   const published = detail.versions.find((version) => version.status === "published");
-  const showKeys = detail.can_view_keys || has(access, "assessments.keys.view_all");
+  const showKeys = !withheld && (detail.can_view_keys || has(access, "assessments.keys.view_all"));
   const serverProblems = current?.status === "draft" ? current.problems : [];
 
   const save = () =>
@@ -186,7 +190,9 @@ function Editor({
               {current.status === "draft" && !current.keys_ready ? ", answer keys incomplete" : ""})
             </span>
           ) : null}
-          {readOnly ? (
+          {withheld ? (
+            <span className="text-muted-foreground">{CONTENT_WITHHELD_TEXT}</span>
+          ) : readOnly ? (
             <span className="text-muted-foreground">
               View only. Copy it from the bank to make your own version.
             </span>
@@ -246,57 +252,71 @@ function Editor({
         </div>
       ) : null}
 
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={activeTab} onValueChange={setTab}>
         <TabsList className="mb-3">
           <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="questions">
-            Questions ({draft.items.length}){dirty ? " *" : ""}
-          </TabsTrigger>
-          <TabsTrigger value="preview">Preview as employee</TabsTrigger>
+          {withheld ? null : (
+            <TabsTrigger value="questions">
+              Questions ({draft.items.length}){dirty ? " *" : ""}
+            </TabsTrigger>
+          )}
+          {withheld ? null : <TabsTrigger value="preview">Preview as employee</TabsTrigger>}
           {showKeys && current ? <TabsTrigger value="keys">Answer keys</TabsTrigger> : null}
           <TabsTrigger value="versions">Versions</TabsTrigger>
         </TabsList>
         <TabsContent value="details">
+          {withheld ? (
+            <Card className="mb-3 p-4 text-sm">
+              <p className="font-medium">Questions hidden</p>
+              <p className="mt-1 text-muted-foreground">
+                {CONTENT_WITHHELD_TEXT} You can still see its title, subject, level and status.
+              </p>
+            </Card>
+          ) : null}
           <MetadataForm detail={detail} readOnly={readOnly} />
         </TabsContent>
-        <TabsContent value="questions">
-          <Card className="mb-3 p-4">
-            <label className="grid gap-1.5 text-sm" htmlFor="test-instructions">
-              <span className="text-xs font-medium text-muted-foreground">
-                Instructions shown before the first question
-              </span>
-              <Textarea
-                id="test-instructions"
-                rows={2}
-                maxLength={20000}
-                disabled={readOnly}
-                value={instructions}
-                onChange={(event) => {
-                  setInstructions(event.target.value);
-                  setDirty(true);
-                }}
-              />
-            </label>
-          </Card>
-          <TestItemsEditor
-            draft={draft}
-            setDraft={setDraft}
-            readOnly={readOnly}
-            arabic={detail.languages.includes("ar")}
-            problems={problems}
-            upload={(file) => actions.upload.mutateAsync(file)}
-          />
-          <div className="mt-3">
-            <ProblemList problems={problems.filter((problem) => problem.item_id === null)} />
-          </div>
-        </TabsContent>
-        <TabsContent value="preview">
-          <PreviewPanel
-            instrumentId={detail.instrument_id}
-            arabic={detail.languages.includes("ar")}
-            dirty={dirty}
-          />
-        </TabsContent>
+        {withheld ? null : (
+          <TabsContent value="questions">
+            <Card className="mb-3 p-4">
+              <label className="grid gap-1.5 text-sm" htmlFor="test-instructions">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Instructions shown before the first question
+                </span>
+                <Textarea
+                  id="test-instructions"
+                  rows={2}
+                  maxLength={20000}
+                  disabled={readOnly}
+                  value={instructions}
+                  onChange={(event) => {
+                    setInstructions(event.target.value);
+                    setDirty(true);
+                  }}
+                />
+              </label>
+            </Card>
+            <TestItemsEditor
+              draft={draft}
+              setDraft={setDraft}
+              readOnly={readOnly}
+              arabic={detail.languages.includes("ar")}
+              problems={problems}
+              upload={(file) => actions.upload.mutateAsync(file)}
+            />
+            <div className="mt-3">
+              <ProblemList problems={problems.filter((problem) => problem.item_id === null)} />
+            </div>
+          </TabsContent>
+        )}
+        {withheld ? null : (
+          <TabsContent value="preview">
+            <PreviewPanel
+              instrumentId={detail.instrument_id}
+              arabic={detail.languages.includes("ar")}
+              dirty={dirty}
+            />
+          </TabsContent>
+        )}
         {showKeys && current ? (
           <TabsContent value="keys">
             <AnswerKeysPanel

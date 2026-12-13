@@ -37,7 +37,12 @@ from app.models.hci_delivery import HciScoringDefinition
 from app.schemas.assessments import SubjectInput, SubjectUpdate, TestCreate, TestMetadata
 from app.schemas.hci_content import AnswerKey, ContentItem, Passage, VersionDraft
 from app.schemas.hci_foundation import HciInput
-from app.services.assessment_access import AssessmentAccess
+from app.services.assessment_access import (
+    AssessmentAccess,
+    content_withheld,
+    require_content_visible,
+    withheld_instrument_ids,
+)
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, revision_matches
 from app.services.permissions import HR_AUTHORITY_ROLES, TEAM_MANAGER
@@ -516,6 +521,7 @@ def list_bank(
         "total": total,
         "total_pages": (total + page_size - 1) // page_size,
     }
+    withheld = withheld_instrument_ids(db, access, [row[0] for row in rows])
     result = []
     for row in rows:
         instrument = row[0]
@@ -542,6 +548,7 @@ def list_bank(
                 if instrument.author_admin_user_id
                 else None,
                 "can_edit": access.can_edit(instrument),
+                "content_withheld": instrument.id in withheld,
                 "item_count": row.item_count or 0,
                 "updated_at": _iso(instrument.updated_at),
                 "revision": instrument.revision,
@@ -771,6 +778,7 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
     instrument = instrument_or_404(db, company, instrument_id)
     versions = _versions(db, company, instrument.id)
     current = _current(versions)
+    withheld = content_withheld(db, access, instrument)
     names = _names(db, company, {instrument.author_admin_user_id, instrument.marker_admin_user_id})
     subject = _subject_ref(db, company, instrument.subject_id) if instrument.subject_id else None
     detail: dict[str, Any] = {
@@ -804,13 +812,24 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
         "state": _state(versions),
         "can_edit": access.can_edit(instrument),
         "can_view_keys": bool(current)
+        and not withheld
         and access.can_view_keys(instrument, _public_status(current.status)),
+        # A leader who can be given this test sees its metadata only.
+        "content_withheld": withheld,
         "updated_at": _iso(instrument.updated_at),
         "revision": instrument.revision,
         "versions": [_version_row(version) for version in versions],
         "current_version": None,
     }
-    if current is not None:
+    if current is not None and withheld:
+        detail["current_version"] = {
+            **_version_row(current),
+            "instructions": "",
+            "passages": [],
+            "items": [],
+            "problems": [],
+        }
+    elif current is not None:
         loaded = _version(db, company, instrument.id, current.id, items=True)
         source = loaded.source_metadata or {}
         problems = []
@@ -994,6 +1013,24 @@ def preview(
         if current is None:
             raise ApiError("ASSESSMENT_VERSION_NOT_FOUND", "This test has no questions yet.", 404)
         version_id = current.id
+    if content_withheld(db, access, instrument):
+        # Metadata only: no items, passages, instructions or image references.
+        version = _version(db, company, instrument.id, version_id)
+        return {
+            "instrument_id": str(instrument.id),
+            "version_id": str(version.id),
+            "version_status": _public_status(version.status),
+            "code": instrument.code,
+            "title": instrument.title,
+            "track": instrument.track,
+            "time_limit_minutes": instrument.time_limit_minutes,
+            "language": "en",
+            "available_languages": ["en"],
+            "instructions": "",
+            "passages": [],
+            "items": [],
+            "content_withheld": True,
+        }
     version = _version(db, company, instrument.id, version_id, items=True)
     passages = (version.source_metadata or {}).get("passages", [])
     content_languages = projection.available_languages(instrument.code, version.items, passages)
@@ -1015,6 +1052,7 @@ def preview(
         "instructions": (version.source_metadata or {}).get("instructions", ""),
         "passages": projection.employee_passages(passages, language),
         "items": [projection.employee_item(item, language) for item in version.items],
+        "content_withheld": False,
     }
 
 
@@ -1287,6 +1325,8 @@ def copy_test(
     access.require_leader_or_hr()
     company = access.admin.company_id
     source = instrument_or_404(db, company, instrument_id)
+    # A copy would carry the questions, so it is refused like the questions are.
+    require_content_visible(db, access, source)
     versions = _versions(db, company, source.id)
     origin = next((v for v in versions if v.status == "published"), None) or _current(versions)
     origin_full = _version(db, company, source.id, origin.id, items=True) if origin else None
@@ -1347,6 +1387,10 @@ def read_image(db: Session, access: AssessmentAccess, instrument_id: UUID, asset
     )
     if asset is None:
         raise ApiError("ASSESSMENT_IMAGE_NOT_FOUND", "Image was not found.", 404)
+    if not access.is_hr:
+        require_content_visible(
+            db, access, instrument_or_404(db, access.admin.company_id, instrument_id)
+        )
     path = hci_assets.asset_path(asset)
     if not path.is_file() or path.stat().st_size != asset.byte_size:
         raise ApiError("ASSESSMENT_IMAGE_UNAVAILABLE", "Image is unavailable.", 503)

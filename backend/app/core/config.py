@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     candidate_retention_months: int = Field(
         default=6, ge=1, le=36, alias="CANDIDATE_RETENTION_MONTHS"
     )
+    # Total screenshot pause per employee per survey window or check-in.
+    assessment_capture_pause_cap_minutes: int = Field(
+        default=30, ge=1, le=240, alias="ASSESSMENT_CAPTURE_PAUSE_CAP_MINUTES"
+    )
     # Backend-only. Never a VITE_* variable, never logged or returned.
     openai_api_key: SecretStr = Field(default=SecretStr(""), alias="OPENAI_API_KEY")
     openai_base_url: str = Field(default="https://api.openai.com/v1", alias="OPENAI_BASE_URL")

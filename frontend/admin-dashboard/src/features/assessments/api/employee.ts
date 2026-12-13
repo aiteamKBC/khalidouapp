@@ -73,6 +73,9 @@ export const employeeSurveySubmit = (token: string, body: SurveySubmit) =>
 export const employeeCapturePause = (token: string, reason: CapturePauseReason) =>
   apiFetch<CapturePause>(`${BASE}/capture-pause`, jsonBody("POST", { reason }), token);
 
+export const employeeCapturePauseStatus = (token: string, reason: CapturePauseReason) =>
+  apiFetch<CapturePause>(`${BASE}/capture-pause?reason=${encodeURIComponent(reason)}`, {}, token);
+
 /** `keepalive` lets the request finish while the page is being hidden or closed. */
 export const employeeCaptureResume = (token: string, keepalive = false) =>
   apiFetch<void>(`${BASE}/capture-pause`, { method: "DELETE", keepalive }, token);

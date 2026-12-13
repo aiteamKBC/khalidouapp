@@ -339,9 +339,11 @@ def test_code_is_bound_single_use_expiring_revocable_and_locks_out(exam, monkeyp
         422,
         "EXAM_CODE_INVALID",
     )
-    # Five wrong codes in one session: locked and signed out.
+    # Five wrong codes per employee within 15 minutes: locked and signed out.
+    # "hidden" already entered one wrong code above (visible's code), so three
+    # more are refused as invalid and the fifth locks.
     token = sign_in(h, credential, "hidden")
-    for attempt in range(4):
+    for attempt in range(3):
         wrong = station(h, credential, "POST", "/redeem", token, json={"code": "ABCD-EFGH"})
         assert error(wrong) == (422, "EXAM_CODE_INVALID"), attempt
     locked = station(h, credential, "POST", "/redeem", token, json={"code": their_code + "X"})
@@ -350,9 +352,14 @@ def test_code_is_bound_single_use_expiring_revocable_and_locks_out(exam, monkeyp
         401,
         "EXAM_SESSION_ENDED",
     )
-    # After signing in again his own code still works.
+    # Signing in again does not reset the count: within 15 minutes even his own
+    # code is refused at once (the per-employee window is covered in
+    # test_assessment_review_fixes_lock_scope.py).
     token = sign_in(h, credential, "hidden")
-    assert data(station(h, credential, "POST", "/redeem", token, json={"code": their_code}))
+    assert error(station(h, credential, "POST", "/redeem", token, json={"code": their_code})) == (
+        429,
+        "EXAM_CODE_LOCKED",
+    )
 
 
 # ---- full journey ---------------------------------------------------------------------

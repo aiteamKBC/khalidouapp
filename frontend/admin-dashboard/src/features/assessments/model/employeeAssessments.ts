@@ -63,7 +63,16 @@ export function surveyBody(
 }
 
 export type CapturePauseReason = "survey" | "wellbeing";
-export type CapturePause = { paused_until: Iso; renew_after_seconds: number; ttl_seconds: number };
+/** POST/GET /employee-portal/assessments/capture-pause. */
+export type CapturePause = {
+  paused_until: Iso | null;
+  renew_after_seconds: number;
+  ttl_seconds: number;
+  /** His desktop has picked up the pause (or he has no desktop capturing now). */
+  capture_confirmed: boolean;
+  cap_seconds: number;
+  remaining_seconds: number;
+};
 
 /** The employee's plan view: no leader note, no internal status fields. */
 export type EmployeePlanView = Pick<
@@ -315,6 +324,31 @@ export function pauseReason(
 }
 
 export const CAPTURE_PAUSE_RENEW_MS = 60_000;
+/** While questions wait for the desktop, ask the server this often. */
+export const CAPTURE_PAUSE_CONFIRM_POLL_MS = 2_000;
+
+/**
+ * What the page may show. Questions appear only in "ready": the pause is in
+ * force and his desktop has confirmed it.
+ */
+export type CapturePauseGate = "off" | "waiting" | "ready" | "limit";
+
+export function capturePauseGate(
+  reason: CapturePauseReason | null,
+  state: { confirmed: boolean; limit: boolean },
+): CapturePauseGate {
+  if (!reason) return "off";
+  if (state.limit) return "limit";
+  return state.confirmed ? "ready" : "waiting";
+}
+
+/** The page renews the pause only while it is on screen and in focus. */
+export function mayRenewPause(visibility: DocumentVisibilityState | string, focused: boolean) {
+  return visibility === "visible" && focused;
+}
+
+/** Whole minutes for the cap message (at least 1). */
+export const capMinutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 
 export function shortDate(iso: Iso | null | undefined) {
   if (!iso) return "";

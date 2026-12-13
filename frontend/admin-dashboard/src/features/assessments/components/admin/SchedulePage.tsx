@@ -134,6 +134,7 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
               <TableHead>Status</TableHead>
               <TableHead>Took part</TableHead>
               <TableHead>Responses</TableHead>
+              <TableHead>Screenshots paused</TableHead>
               <TableHead className="text-right">Action</TableHead>
             </TableRow>
           </TableHeader>
@@ -155,6 +156,9 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
                   />
                 </TableCell>
                 <TableCell className="font-mono-numeric text-sm">{window.response_count}</TableCell>
+                <TableCell className="font-mono-numeric text-sm">
+                  {window.paused_minutes ?? 0} min
+                </TableCell>
                 <TableCell className="text-right">
                   {window.status === "open" ? (
                     <Button size="sm" variant="outline" onClick={() => setReminding(window)}>

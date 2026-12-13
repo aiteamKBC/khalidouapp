@@ -1,15 +1,20 @@
 // Query and action adapters for the employee "My assessments" tab. Keys are
 // scoped to the portal token's subject, so a different employee on the same
 // browser never sees another employee's cached rows.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/api/client";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import * as api from "../api/employee";
 import type { Language, PlanLanguage } from "../model/contracts";
 import {
+  CAPTURE_PAUSE_CONFIRM_POLL_MS,
   CAPTURE_PAUSE_RENEW_MS,
+  capturePauseGate,
+  mayRenewPause,
   pageCount,
+  type CapturePause,
+  type CapturePauseGate,
   type CapturePauseReason,
   type ExamRequestCreate,
   type SurveySubmit,
@@ -211,31 +216,84 @@ export function usePlanLanguage(token: string) {
  * pagehide. A failed renewal is retried on the next tick; capture resumes by
  * itself on the server when renewals stop.
  */
-export function useCapturePause(token: string, reason: CapturePauseReason | null) {
+/**
+ * Pause tracker screenshots while survey or check-in questions can be shown.
+ *
+ * - Renews only while the page is visible and focused; the server caps the
+ *   total per survey window / check-in and refuses past it ("limit").
+ * - Questions stay hidden ("waiting") until his desktop has confirmed the
+ *   pause; until then the page asks the server every 2 s.
+ */
+export function useCapturePause(
+  token: string,
+  reason: CapturePauseReason | null,
+): { gate: CapturePauseGate; capSeconds: number | null } {
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  const [state, setState] = useState({ confirmed: false, limit: false });
+  const [capSeconds, setCapSeconds] = useState<number | null>(null);
+  const confirmedRef = useRef(false);
   useEffect(() => {
+    setState({ confirmed: false, limit: false });
     if (!reason) return;
     let active = true;
+    // Past the cap nothing is renewed or polled again on this page.
+    let limited = false;
+    const apply = (value: CapturePause) => {
+      if (!active) return;
+      const confirmed = Boolean(value.paused_until) && value.capture_confirmed;
+      confirmedRef.current = confirmed;
+      setCapSeconds(value.cap_seconds);
+      setState({ confirmed, limit: false });
+    };
+    const failed = (failure: unknown) => {
+      if (!active) return;
+      if (errorCode(failure) === "CAPTURE_PAUSE_LIMIT") {
+        limited = true;
+        confirmedRef.current = false;
+        setState({ confirmed: false, limit: true });
+      }
+    };
+    const onScreen = () => mayRenewPause(document.visibilityState, document.hasFocus());
     const pause = () => {
-      if (active) void api.employeeCapturePause(tokenRef.current, reason).catch(() => undefined);
+      if (!active || limited || !onScreen()) return;
+      void api.employeeCapturePause(tokenRef.current, reason).then(apply, failed);
     };
     const resume = (keepalive: boolean) =>
       void api.employeeCaptureResume(tokenRef.current, keepalive).catch(() => undefined);
+    confirmedRef.current = false;
+    const check = () => {
+      if (!active || limited || confirmedRef.current || !onScreen()) return;
+      void api.employeeCapturePauseStatus(tokenRef.current, reason).then((value) => {
+        if (!active) return;
+        if (!value.paused_until) return pause();
+        apply(value);
+      }, failed);
+    };
     pause();
-    const timer = window.setInterval(pause, CAPTURE_PAUSE_RENEW_MS);
+    const renew = window.setInterval(pause, CAPTURE_PAUSE_RENEW_MS);
+    const confirm = window.setInterval(check, CAPTURE_PAUSE_CONFIRM_POLL_MS);
+    const onBack = () => {
+      if (onScreen()) pause();
+    };
     const onHide = () => resume(true);
     const onShow = (event: PageTransitionEvent) => {
       if (event.persisted) pause();
     };
+    window.addEventListener("focus", onBack);
+    document.addEventListener("visibilitychange", onBack);
     window.addEventListener("pagehide", onHide);
     window.addEventListener("pageshow", onShow);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.clearInterval(renew);
+      window.clearInterval(confirm);
+      window.removeEventListener("focus", onBack);
+      document.removeEventListener("visibilitychange", onBack);
       window.removeEventListener("pagehide", onHide);
       window.removeEventListener("pageshow", onShow);
       resume(false);
     };
   }, [reason, token]);
+  return { gate: capturePauseGate(reason, state), capSeconds };
 }

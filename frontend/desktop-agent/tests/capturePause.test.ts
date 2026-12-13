@@ -7,6 +7,7 @@ import {
   applyFetchFailure,
   applyServerState,
   createCapturePauseMonitor,
+  heartbeatAsksForPausePoll,
   isCapturePaused,
   nextPollDelayMs,
 } from "../electron/services/capturePause.ts";
@@ -168,4 +169,45 @@ test("a server answer that ends the pause resumes capture immediately", async ()
   await fake.monitor.poll();
   assert.equal(fake.monitor.isPaused(), false);
   fake.monitor.stop();
+});
+
+test("only an explicit capture_pause_check: true in a heartbeat asks for an immediate poll", () => {
+  assert.equal(heartbeatAsksForPausePoll({ capture_pause_check: true }), true);
+  for (const raw of [
+    null,
+    undefined,
+    {},
+    { capture_pause_check: false },
+    { capture_pause_check: "true" },
+    { capture_pause_check: 1 },
+    "capture_pause_check",
+  ]) {
+    assert.equal(heartbeatAsksForPausePoll(raw), false);
+  }
+});
+
+test("an immediate poll picks up a new pause without waiting for the 30 s timer", async () => {
+  let now = 0;
+  const timers: Array<{ callback: () => void; delay: number }> = [];
+  let answer: Record<string, unknown> | null = { paused: false, paused_until: null, server_time: SERVER };
+  const monitor = createCapturePauseMonitor({
+    fetchState: async () => answer,
+    now: () => now,
+    wallClock: () => WALL,
+    setTimer: (callback, delay) => {
+      timers.push({ callback, delay });
+      return timers.length as unknown as ReturnType<typeof setTimeout>;
+    },
+    clearTimer: () => undefined,
+  });
+  monitor.start();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(monitor.isPaused(), false);
+  // The page opens; the next heartbeat says "poll now".
+  now = 5_000;
+  answer = { paused: true, paused_until: plus(120), server_time: SERVER };
+  await monitor.poll();
+  assert.equal(monitor.isPaused(), true);
+  monitor.stop();
 });

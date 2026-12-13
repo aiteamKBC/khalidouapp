@@ -936,6 +936,8 @@ export async function sendHeartbeat(options: {
         update_required?: boolean;
         ignore_reason?: string;
         moved_to_device_name?: string;
+        /** Spec 013: a pause page waits for this device; poll capture-pause now. */
+        capture_pause_check?: boolean;
       }
     >
   >(

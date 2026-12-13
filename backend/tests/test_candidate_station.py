@@ -311,6 +311,12 @@ def test_wrong_candidate_codes_lock_the_session(cand):
         401,
         "EXAM_SESSION_ENDED",
     )
+    # Spec 013 review fix: the count is per person for 15 minutes, so signing
+    # in again does not reset it; even the right code is refused for now.
+    right = reveal_candidate_code(h, candidate["id"])["code"]
+    again = candidate_sign_in(h, credential, candidate["email"], password)
+    refused = station(h, credential, "POST", "/candidate/unlock", again, json={"code": right})
+    assert error(refused) == (429, "EXAM_CODE_LOCKED")
 
 
 def test_reveal_needs_an_open_exam_and_an_open_account(cand):

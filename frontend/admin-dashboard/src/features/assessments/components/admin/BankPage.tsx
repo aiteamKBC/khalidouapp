@@ -245,7 +245,7 @@ export function BankPage() {
                                     <Pencil className="h-4 w-4" /> {row.can_edit ? "Edit" : "View"}
                                   </Link>
                                 </Button>
-                                {canCopy ? (
+                                {canCopy && !row.content_withheld ? (
                                   <Button
                                     size="sm"
                                     variant="outline"

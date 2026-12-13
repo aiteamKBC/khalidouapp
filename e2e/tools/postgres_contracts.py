@@ -126,6 +126,7 @@ try:
             str(root / "backend/tests/test_hci_technical_bank.py"),
             str(root / "e2e/tools/test_hci_postgres_concurrency.py"),
             str(root / "e2e/tools/test_screenshot_retention_postgres.py"),
+            str(root / "e2e/tools/test_survey_unlinkable_postgres.py"),
             "--tb=short",
             "--junitxml="
             + os.environ.get(

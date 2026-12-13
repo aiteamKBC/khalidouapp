@@ -6,8 +6,12 @@ Anonymity (spec 013 section 1, plan section 4):
 - ``assessment_survey_responses`` holds window, optional respondent-chosen team
   and sealed answers keyed by the response's random id. No employee, device,
   IP, session or timestamp. The response id never leaves this module.
-- ``assessment_survey_participation`` is the yes/no flag. It is written in the
-  same transaction as the response; neither row carries a time.
+- ``assessment_survey_participation`` is the yes/no flag. While the window is
+  open the answers wait in ``assessment_survey_pending_responses`` (written
+  with the flag). When the window closes they are moved, shuffled and
+  re-sealed under new ids, into ``assessment_survey_responses`` in one
+  transaction and the holding rows are deleted, so a response never shares a
+  transaction id (PostgreSQL xmin) or an insertion order with a flag.
 - Nothing here logs answers, writes audit rows for a submission, or returns
   who has or has not answered. HR sees counts only.
 - No minimum group size for this survey (owner decision); insights are
@@ -15,10 +19,11 @@ Anonymity (spec 013 section 1, plan section 4):
   against the moment one person submits.
 """
 
-from datetime import UTC, date, datetime
+import secrets
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, insert, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
@@ -26,11 +31,14 @@ from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.domain.assessments import open_schedule, survey_anonymity
 from app.domain.hci.scoring import score_dimensions, validate_answers
-from app.models import AdminUser, Employee, Team, TeamMember
+from app.core.config import settings
+from app.models import AdminUser, Device, Employee, Team, TeamMember
 from app.models.assessments import (
     AssessmentCapturePause,
+    AssessmentCapturePauseUsage,
     AssessmentSurveyAction,
     AssessmentSurveyParticipation,
+    AssessmentSurveyPendingResponse,
     AssessmentSurveyResponse,
     AssessmentSurveyWindow,
 )
@@ -66,6 +74,10 @@ ITEM_KEYS = {
     "allow_na",
     "section",
 }
+# A desktop seen this recently may be capturing: wait for it to confirm a pause.
+CAPTURE_DEVICE_RECENT_SECONDS = 300
+# Usage rows outlive their window a little, for HR's paused-minutes count.
+PAUSE_USAGE_KEEP_DAYS = 90
 ALREADY_ANSWERED = ("SURVEY_ALREADY_ANSWERED", "You have already answered this month's survey.")
 
 
@@ -154,6 +166,15 @@ def _counts(db: Session, company_id: UUID, window_ids: list[UUID]) -> dict:
             .group_by(AssessmentSurveyResponse.window_id)
         ).all()
     )
+    for window_id, count in db.execute(
+        select(AssessmentSurveyPendingResponse.window_id, func.count())
+        .where(
+            AssessmentSurveyPendingResponse.company_id == company_id,
+            AssessmentSurveyPendingResponse.window_id.in_(window_ids),
+        )
+        .group_by(AssessmentSurveyPendingResponse.window_id)
+    ).all():
+        responses[window_id] = responses.get(window_id, 0) + count
     flags = dict(
         db.execute(
             select(AssessmentSurveyParticipation.window_id, func.count())
@@ -183,7 +204,32 @@ def window_summary(row: AssessmentSurveyWindow, counts: tuple[int, int], eligibl
 def summaries(db: Session, company_id: UUID, rows: list) -> list[dict]:
     counts = _counts(db, company_id, [row.id for row in rows])
     eligible = eligible_count(db, company_id) if rows else 0
-    return [window_summary(row, counts[row.id], eligible) for row in rows]
+    paused = (
+        dict(
+            db.execute(
+                select(
+                    AssessmentCapturePauseUsage.scope_id,
+                    func.sum(AssessmentCapturePauseUsage.granted_seconds),
+                )
+                .where(
+                    AssessmentCapturePauseUsage.company_id == company_id,
+                    AssessmentCapturePauseUsage.reason == "survey",
+                    AssessmentCapturePauseUsage.scope_id.in_([row.id for row in rows]),
+                )
+                .group_by(AssessmentCapturePauseUsage.scope_id)
+            ).all()
+        )
+        if rows
+        else {}
+    )
+    return [
+        {
+            **window_summary(row, counts[row.id], eligible),
+            # A total for the window, never per employee.
+            "paused_minutes": int(paused.get(row.id) or 0) // 60,
+        }
+        for row in rows
+    ]
 
 
 def recent_windows(db: Session, company_id: UUID, limit: int = 24) -> list[dict]:
@@ -362,7 +408,7 @@ def _closing_text(row: AssessmentSurveyWindow) -> str:
 def tick(db: Session, company_id: UUID, current: datetime | None = None) -> dict:
     """Job step: close, open and create monthly windows. Flushes; the caller commits."""
     current = current or now()
-    result = {"opened": 0, "closed": 0, "created": 0, "notified": 0, "attention": 0}
+    result = {"opened": 0, "closed": 0, "created": 0, "notified": 0, "attention": 0, "moved": 0}
     for row in db.scalars(
         _windows(company_id)
         .where(
@@ -375,6 +421,23 @@ def tick(db: Session, company_id: UUID, current: datetime | None = None) -> dict
     ):
         row.status = "closed"
         result["closed"] += 1
+        result["moved"] += move_pending(db, row)
+    # A window closed some other way (or by an interrupted run) still has its
+    # answers waiting: move them now.
+    for row in db.scalars(
+        _windows(company_id)
+        .where(
+            AssessmentSurveyWindow.status == "closed",
+            AssessmentSurveyWindow.id.in_(
+                select(AssessmentSurveyPendingResponse.window_id).where(
+                    AssessmentSurveyPendingResponse.company_id == company_id
+                )
+            ),
+        )
+        .limit(24)
+        .with_for_update(skip_locked=True)
+    ):
+        result["moved"] += move_pending(db, row)
     due = list(
         db.scalars(
             _windows(company_id)
@@ -436,6 +499,53 @@ def tick(db: Session, company_id: UUID, current: datetime | None = None) -> dict
         except IntegrityError:
             pass  # a concurrent run created it
     return result
+
+
+def move_pending(db: Session, row: AssessmentSurveyWindow) -> int:
+    """Move a closed window's waiting answers into the response table.
+
+    The caller holds the window row FOR UPDATE (submit holds it FOR SHARE, so
+    no answer can be added meanwhile) and commits. Every answer is re-sealed
+    under a new random id and all are inserted in one statement in a shuffled
+    order, so the stored rows share one transaction id and their order says
+    nothing about who answered when. The holding rows are then deleted.
+    """
+    pending = list(
+        db.scalars(
+            select(AssessmentSurveyPendingResponse)
+            .options(undefer(AssessmentSurveyPendingResponse.encrypted_answers))
+            .where(
+                AssessmentSurveyPendingResponse.company_id == row.company_id,
+                AssessmentSurveyPendingResponse.window_id == row.id,
+            )
+            .with_for_update()
+        )
+    )
+    if not pending:
+        return 0
+    moved = []
+    for waiting in pending:
+        value = unseal(waiting.encrypted_answers, row.company_id, waiting.id, SEALED_PURPOSE)
+        response_id = uuid4()
+        moved.append(
+            {
+                "id": response_id,
+                "company_id": row.company_id,
+                "window_id": row.id,
+                "team_id": waiting.team_id,
+                "encrypted_answers": seal(value, row.company_id, response_id, SEALED_PURPOSE),
+            }
+        )
+    secrets.SystemRandom().shuffle(moved)
+    db.execute(insert(AssessmentSurveyResponse), moved)
+    db.execute(
+        delete(AssessmentSurveyPendingResponse).where(
+            AssessmentSurveyPendingResponse.company_id == row.company_id,
+            AssessmentSurveyPendingResponse.window_id == row.id,
+        )
+    )
+    db.flush()
+    return len(moved)
 
 
 # ---- employee: form and anonymous response -----------------------------------
@@ -555,11 +665,27 @@ def survey_form(db: Session, employee: Employee, language: str = "en") -> dict:
 
 
 def submit(db: Session, employee: Employee, payload: SurveySubmit) -> dict:
-    """One transaction: anonymous response + participation flag. Never returns the id."""
+    """One transaction: participation flag + the answers in the holding table.
+
+    The answers move to the response table only when the window closes (see
+    ``move_pending``). Never returns an id.
+    """
     from app.services.hci_configuration import source_rules
 
     survey_anonymity.assert_anonymous_payload(payload.model_dump())
     row = _unanswered_window(db, employee)
+    # Hold the window open (FOR SHARE) until commit: closing takes FOR UPDATE,
+    # so an answer can never be left behind in the holding table.
+    locked = db.scalar(
+        select(AssessmentSurveyWindow)
+        .where(
+            AssessmentSurveyWindow.id == row.id,
+            AssessmentSurveyWindow.company_id == employee.company_id,
+        )
+        .with_for_update(read=True)
+    )
+    if locked is None or locked.status != "open" or utc(locked.closes_at) <= now():
+        raise ApiError("SURVEY_CLOSED", "The staff survey is not open.", 404)
     team_id = payload.team_id
     if team_id is not None and team_id not in {i for i, _ in employee_teams(db, employee)}:
         raise ApiError("SURVEY_TEAM_INVALID", "Choose one of your own teams, or none.", 422)
@@ -592,7 +718,7 @@ def submit(db: Session, employee: Employee, payload: SurveySubmit) -> dict:
         raise ApiError(*ALREADY_ANSWERED, 409) from None
     response_id = uuid4()
     db.add(
-        AssessmentSurveyResponse(
+        AssessmentSurveyPendingResponse(
             id=response_id,
             company_id=employee.company_id,
             window_id=row.id,
@@ -626,6 +752,7 @@ def participation(db: Session, access: AssessmentAccess, window_id: UUID) -> dic
         "response_count": responses,
         "remaining_count": max(0, eligible - flags),
         "can_remind": row.status == "open" and utc(row.closes_at) > now(),
+        "paused_minutes": paused_minutes(db, company_id, row.id),
     }
 
 
@@ -688,10 +815,18 @@ def insights(
             raise ApiError("SURVEY_NOT_FOUND", "No closed survey window yet.", 404)
     else:
         row = window_or_404(db, company_id, window_id)
-    if row.status != "closed" and utc(row.closes_at) > now():
+    if row.status != "closed":
         raise ApiError(
             "SURVEY_WINDOW_OPEN", "Insights are shown once the survey window has closed.", 409
         )
+    # Closed outside the job (or before its next run): move waiting answers now.
+    locked = db.scalar(
+        select(AssessmentSurveyWindow)
+        .where(AssessmentSurveyWindow.id == row.id)
+        .with_for_update()
+    )
+    if move_pending(db, locked):
+        commit(db)
     responses = list(
         db.scalars(
             select(AssessmentSurveyResponse)
@@ -876,48 +1011,198 @@ def open_checkin_ids(db: Session, employee: Employee, current: datetime | None =
     )
 
 
-def start_pause(db: Session, employee: Employee, reason: str) -> dict:
-    """Pause or renew (TTL 120 s) only while his survey or check-in is really open."""
-    current = now()
+def _pause_scope(db: Session, employee: Employee, reason: str, current: datetime) -> UUID:
+    """The window the cap counts in: the open survey window, or his check-in."""
     if reason == "survey":
         row = open_window(db, employee.company_id, current)
-        allowed = row is not None and not _answered(db, row.id, employee)
+        if row is not None and not _answered(db, row.id, employee):
+            return row.id
     else:
-        allowed = bool(open_checkin_ids(db, employee, current))
-    if not allowed:
+        ids = open_checkin_ids(db, employee, current)
+        if ids:
+            return ids[0]
+    raise ApiError(
+        "CAPTURE_PAUSE_NOT_ALLOWED",
+        "Screenshots pause only while the staff survey or your check-in is open.",
+        409,
+    )
+
+
+def cap_seconds() -> int:
+    return int(settings.assessment_capture_pause_cap_minutes) * 60
+
+
+def _has_capturing_device(db: Session, employee: Employee, current: datetime) -> bool:
+    """An active desktop seen recently could be taking screenshots right now."""
+    return (
+        db.scalar(
+            select(Device.id)
+            .where(
+                Device.company_id == employee.company_id,
+                Device.employee_id == employee.id,
+                Device.status == "active",
+                Device.revoked_at.is_(None),
+                Device.last_seen_at.is_not(None),
+                Device.last_seen_at > current - timedelta(seconds=CAPTURE_DEVICE_RECENT_SECONDS),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _pause_view(
+    db: Session,
+    employee: Employee,
+    pause: AssessmentCapturePause | None,
+    usage: AssessmentCapturePauseUsage | None,
+    current: datetime,
+) -> dict:
+    granted = usage.granted_seconds if usage is not None else 0
+    active = pause is not None and utc(pause.expires_at) > current
+    confirmed = active and (
+        pause.device_confirmed_at is not None or not _has_capturing_device(db, employee, current)
+    )
+    return {
+        "paused_until": _iso(pause.expires_at) if active else None,
+        "renew_after_seconds": open_schedule.PAUSE_RENEW_SECONDS,
+        "ttl_seconds": open_schedule.PAUSE_TTL_SECONDS,
+        "capture_confirmed": bool(confirmed),
+        "cap_seconds": cap_seconds(),
+        "remaining_seconds": max(0, cap_seconds() - granted),
+    }
+
+
+def start_pause(db: Session, employee: Employee, reason: str) -> dict:
+    """Pause or renew (TTL 120 s) only while his survey or check-in is really open.
+
+    Pause time is capped per employee per survey window / check-in
+    (``ASSESSMENT_CAPTURE_PAUSE_CAP_MINUTES``, default 30). Only time not
+    already covered is charged; past the cap a renewal is refused.
+    """
+    current = now()
+    scope = _pause_scope(db, employee, reason, current)
+    usage = db.scalar(
+        select(AssessmentCapturePauseUsage)
+        .where(
+            AssessmentCapturePauseUsage.company_id == employee.company_id,
+            AssessmentCapturePauseUsage.employee_id == employee.id,
+            AssessmentCapturePauseUsage.reason == reason,
+            AssessmentCapturePauseUsage.scope_id == scope,
+        )
+        .with_for_update()
+    )
+    if usage is None:
+        try:
+            with db.begin_nested():
+                usage = AssessmentCapturePauseUsage(
+                    company_id=employee.company_id,
+                    employee_id=employee.id,
+                    reason=reason,
+                    scope_id=scope,
+                    granted_seconds=0,
+                )
+                db.add(usage)
+                db.flush()
+        except IntegrityError:
+            usage = db.scalar(
+                select(AssessmentCapturePauseUsage)
+                .where(
+                    AssessmentCapturePauseUsage.company_id == employee.company_id,
+                    AssessmentCapturePauseUsage.employee_id == employee.id,
+                    AssessmentCapturePauseUsage.reason == reason,
+                    AssessmentCapturePauseUsage.scope_id == scope,
+                )
+                .with_for_update()
+            )
+    grant = open_schedule.pause_grant(
+        current,
+        utc(usage.last_until) if usage.last_until else None,
+        usage.granted_seconds,
+        cap_seconds(),
+    )
+    if grant is None:
         raise ApiError(
-            "CAPTURE_PAUSE_NOT_ALLOWED",
-            "Screenshots pause only while the staff survey or your check-in is open.",
+            "CAPTURE_PAUSE_LIMIT",
+            "The screenshot pause for this has reached its time limit.",
             409,
         )
-    until = open_schedule.pause_until(current)
+    until, charged = grant
+    usage.granted_seconds += charged
+    usage.last_until = until
     db.execute(
         delete(AssessmentCapturePause).where(
             AssessmentCapturePause.company_id == employee.company_id,
             AssessmentCapturePause.employee_id == employee.id,
-            or_(
-                AssessmentCapturePause.reason == reason,
-                AssessmentCapturePause.expires_at <= current,
-            ),
+            AssessmentCapturePause.expires_at <= current,
         )
     )
-    db.add(
-        AssessmentCapturePause(
+    pause = db.scalar(
+        select(AssessmentCapturePause).where(
+            AssessmentCapturePause.company_id == employee.company_id,
+            AssessmentCapturePause.employee_id == employee.id,
+            AssessmentCapturePause.reason == reason,
+        )
+    )
+    if pause is None:
+        # A new pause: the desktop has not seen it yet.
+        pause = AssessmentCapturePause(
             company_id=employee.company_id,
             employee_id=employee.id,
             reason=reason,
             expires_at=until,
         )
-    )
+        db.add(pause)
+    else:
+        # Renewal keeps the device confirmation (the pause never lapsed).
+        pause.expires_at = max(utc(pause.expires_at), until)
+    db.flush()
+    view = _pause_view(db, employee, pause, usage, current)
     commit(db)
-    return {
-        "paused_until": until.isoformat(),
-        "renew_after_seconds": open_schedule.PAUSE_RENEW_SECONDS,
-        "ttl_seconds": open_schedule.PAUSE_TTL_SECONDS,
-    }
+    return view
+
+
+def pause_status(db: Session, employee: Employee, reason: str) -> dict:
+    """For the page: is his pause in force and confirmed by his desktop?"""
+    current = now()
+    pause = db.scalar(
+        select(AssessmentCapturePause).where(
+            AssessmentCapturePause.company_id == employee.company_id,
+            AssessmentCapturePause.employee_id == employee.id,
+            AssessmentCapturePause.reason == reason,
+            AssessmentCapturePause.expires_at > current,
+        )
+    )
+    usage = None
+    if pause is not None:
+        usage = db.scalar(
+            select(AssessmentCapturePauseUsage)
+            .where(
+                AssessmentCapturePauseUsage.company_id == employee.company_id,
+                AssessmentCapturePauseUsage.employee_id == employee.id,
+                AssessmentCapturePauseUsage.reason == reason,
+            )
+            .order_by(AssessmentCapturePauseUsage.last_until.desc())
+            .limit(1)
+        )
+    return _pause_view(db, employee, pause, usage, current)
 
 
 def stop_pause(db: Session, employee: Employee) -> None:
+    """End his pauses now and give back the unused part of the cap."""
+    current = now()
+    for usage in db.scalars(
+        select(AssessmentCapturePauseUsage)
+        .where(
+            AssessmentCapturePauseUsage.company_id == employee.company_id,
+            AssessmentCapturePauseUsage.employee_id == employee.id,
+            AssessmentCapturePauseUsage.last_until > current,
+        )
+        .with_for_update()
+    ):
+        unused = int((utc(usage.last_until) - current).total_seconds())
+        usage.granted_seconds = max(0, usage.granted_seconds - unused)
+        usage.last_until = current
     db.execute(
         delete(AssessmentCapturePause).where(
             AssessmentCapturePause.company_id == employee.company_id,
@@ -927,8 +1212,30 @@ def stop_pause(db: Session, employee: Employee) -> None:
     db.commit()
 
 
+def pause_needs_device(db: Session, company_id: UUID, employee_id: UUID | None) -> bool:
+    """Heartbeat hint: a pause his desktop has not fetched yet (poll now)."""
+    if employee_id is None:
+        return False
+    return (
+        db.scalar(
+            select(AssessmentCapturePause.id)
+            .where(
+                AssessmentCapturePause.company_id == company_id,
+                AssessmentCapturePause.employee_id == employee_id,
+                AssessmentCapturePause.expires_at > now(),
+                AssessmentCapturePause.device_confirmed_at.is_(None),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def device_pause_state(db: Session, company_id: UUID, employee_id: UUID | None) -> dict:
-    """What this employee's desktop should do. The reason is never returned."""
+    """What this employee's desktop should do. The reason is never returned.
+
+    Fetching a pause confirms it: the page shows the questions only after this.
+    """
     current = now()
     until = (
         db.scalar(
@@ -941,6 +1248,18 @@ def device_pause_state(db: Session, company_id: UUID, employee_id: UUID | None) 
         if employee_id is not None
         else None
     )
+    if until is not None:
+        db.execute(
+            AssessmentCapturePause.__table__.update()
+            .where(
+                AssessmentCapturePause.company_id == company_id,
+                AssessmentCapturePause.employee_id == employee_id,
+                AssessmentCapturePause.expires_at > current,
+                AssessmentCapturePause.device_confirmed_at.is_(None),
+            )
+            .values(device_confirmed_at=current)
+        )
+        db.commit()
     return {
         "paused": until is not None,
         "paused_until": _iso(until),
@@ -948,11 +1267,32 @@ def device_pause_state(db: Session, company_id: UUID, employee_id: UUID | None) 
     }
 
 
+def paused_minutes(db: Session, company_id: UUID, window_id: UUID) -> int:
+    """HR: total screenshot-pause minutes granted in this survey window (a count)."""
+    total = db.scalar(
+        select(func.coalesce(func.sum(AssessmentCapturePauseUsage.granted_seconds), 0)).where(
+            AssessmentCapturePauseUsage.company_id == company_id,
+            AssessmentCapturePauseUsage.reason == "survey",
+            AssessmentCapturePauseUsage.scope_id == window_id,
+        )
+    )
+    return int(total or 0) // 60
+
+
 def cleanup_pauses(db: Session, company_id: UUID, current: datetime | None = None) -> int:
+    current = current or now()
+    db.execute(
+        delete(AssessmentCapturePauseUsage).where(
+            AssessmentCapturePauseUsage.company_id == company_id,
+            AssessmentCapturePauseUsage.last_until.is_not(None),
+            AssessmentCapturePauseUsage.last_until
+            <= current - timedelta(days=PAUSE_USAGE_KEEP_DAYS),
+        )
+    )
     result = db.execute(
         delete(AssessmentCapturePause).where(
             AssessmentCapturePause.company_id == company_id,
-            AssessmentCapturePause.expires_at <= (current or now()),
+            AssessmentCapturePause.expires_at <= current,
         )
     )
     return result.rowcount or 0

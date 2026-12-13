@@ -180,7 +180,10 @@ import {
   shouldAccrueTrackedTime,
 } from "./services/powerTransitionPolicy.js";
 import { captureRemainsEligible } from "./services/screenshotCaptureGuard.js";
-import { createCapturePauseMonitor } from "./services/capturePause.js";
+import {
+  createCapturePauseMonitor,
+  heartbeatAsksForPausePoll,
+} from "./services/capturePause.js";
 import { createAssessmentNoticeMonitor, createJsonFileStore } from "./services/assessmentNotifications.js";
 import { sessionSnapshotIsApplicable } from "./services/sessionSnapshotGuard.js";
 import {
@@ -4489,6 +4492,9 @@ async function heartbeatTickOnce(options: { refreshMetadata?: boolean } = {}) {
       syncHealth,
       observation,
     });
+    // Spec 013: a survey/check-in page is waiting for this device to pause
+    // screenshots; fetch the pause now instead of at the next 30 s poll.
+    if (heartbeatAsksForPausePoll(result)) void capturePause.poll();
     if (
       !sessionSnapshotIsApplicable({
         requestSessionId: sessionId,

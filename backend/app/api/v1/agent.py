@@ -55,6 +55,7 @@ from app.schemas.agent import (
     RefreshDeviceTokenRequest,
 )
 from app.services.audit import request_ip
+from app.services import assessment_survey
 from app.services.meetings import (
     auto_end_due_meetings,
     end_meeting,
@@ -1151,6 +1152,15 @@ def heartbeat(
     # DailyAttendance is a derived read model. Attendance/payroll reads refresh
     # it when needed; doing a full-day rebuild in every agent heartbeat caused
     # reconnect bursts to starve the interactive admin API.
+    if settings.assessments_enabled:
+        # Spec 013: a survey/check-in page is waiting for this desktop to pause
+        # screenshots; the agent polls /agent/capture-pause at once.
+        response = {
+            **response,
+            "capture_pause_check": assessment_survey.pause_needs_device(
+                db, context.device.company_id, context.device.employee_id
+            ),
+        }
     return success_response(data=response)
 
 

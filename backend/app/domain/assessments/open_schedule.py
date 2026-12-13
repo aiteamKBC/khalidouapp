@@ -74,3 +74,28 @@ def end_of_local_day(value: date, timezone: str) -> datetime:
 
 def pause_until(current: datetime) -> datetime:
     return current + timedelta(seconds=PAUSE_TTL_SECONDS)
+
+
+def pause_grant(
+    current: datetime,
+    last_until: datetime | None,
+    granted_seconds: int,
+    cap_seconds: int,
+) -> tuple[datetime, int] | None:
+    """Extend a capped screenshot pause to ``current + TTL``.
+
+    Only the time not already covered by the previous grant is charged, and
+    never past the cap. Returns ``(until, charged_seconds)``, or None when the
+    cap is used up and nothing is still covered.
+    """
+    if current.tzinfo is None:
+        raise ValueError("Use an aware reference time.")
+    start = max(current, last_until) if last_until is not None else current
+    wanted = current + timedelta(seconds=PAUSE_TTL_SECONDS)
+    if wanted <= start:
+        return start, 0
+    remaining = max(0, cap_seconds - max(0, granted_seconds))
+    if remaining <= 0:
+        return (start, 0) if start > current else None
+    until = min(wanted, start + timedelta(seconds=remaining))
+    return until, int((until - start).total_seconds())
