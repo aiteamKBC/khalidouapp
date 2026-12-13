@@ -331,3 +331,21 @@ def test_direct_assignment_is_recorded_as_a_rule_and_replays(exam):
     rules = data(h.api("GET", "/assessments/rules?source=direct"))["items"]
     assert len(rules) == 1 and rules[0]["delivery"] == "assigned"
     assert rules[0]["reached_count"] == 2
+
+
+def test_worker_refreshes_reach_of_on_request_rules_it_does_not_otherwise_visit(exam):
+    """Lead integration: rules converted by the migration start with no count."""
+    from app.models.assessments import AssessmentAssignmentRule
+
+    h = exam
+    test = paper(h, "PY-REACH", level=1, team=None)
+    rule = create_rule(h, test, teams(h.team_id), "hr", delivery="on_request")
+    with h.factory() as db:
+        row = db.get(AssessmentAssignmentRule, UUID(rule["id"]))
+        row.reached_count, row.last_evaluated_at = 0, None
+        db.commit()
+    result = run_worker(h, assessment_delivery.now())
+    assert result["counts_refreshed"] >= 1
+    with h.factory() as db:
+        row = db.get(AssessmentAssignmentRule, UUID(rule["id"]))
+        assert row.reached_count == 2 and row.last_evaluated_at is not None

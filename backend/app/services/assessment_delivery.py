@@ -1339,6 +1339,48 @@ def _remind(db: Session, company_id: UUID, current: datetime, limit: int) -> dic
     return {"reminders": reminded, "overdue_notices": overdue, "scanned": len(rows)}
 
 
+STALE_COUNT_AFTER = timedelta(hours=1)
+STALE_COUNT_LIMIT = 20
+
+
+def _refresh_stale_counts(db: Session, company_id: UUID, current: datetime, done) -> int:
+    """Keep "reached" honest for rules the worker does not otherwise visit (on request,
+    or assigned with nothing due): at most ``STALE_COUNT_LIMIT`` per run, oldest first,
+    one count query each."""
+    rules = [
+        rule
+        for rule in db.scalars(
+            select(Rule)
+            .where(
+                Rule.company_id == company_id,
+                Rule.status.in_(["active", "paused"]),
+                or_(
+                    Rule.last_evaluated_at.is_(None),
+                    Rule.last_evaluated_at <= current - STALE_COUNT_AFTER,
+                ),
+            )
+            .order_by(Rule.last_evaluated_at.is_not(None), Rule.last_evaluated_at, Rule.id)
+            .limit(STALE_COUNT_LIMIT)
+            .with_for_update(skip_locked=True)
+        )
+        if rule.id not in done
+    ]
+    instruments = _instruments(db, company_id, {rule.instrument_id for rule in rules})
+    counted = 0
+    for rule in rules:
+        instrument = instruments.get(rule.instrument_id)
+        if instrument is None:
+            continue
+        try:
+            with db.begin_nested():
+                refresh_reached(db, rule, instrument, current)
+        except (ApiError, ValueError):
+            rule.last_evaluated_at = current
+            continue
+        counted += 1
+    return counted
+
+
 def maintain(
     db: Session,
     company_id: UUID,
@@ -1388,10 +1430,12 @@ def maintain(
         more = more or outcome.more
         schedule_next(rule, current, outcome)
     reminders = _remind(db, company_id, current, REMINDER_LIMIT)
+    counted = _refresh_stale_counts(db, company_id, current, {rule.id for rule in rules})
     db.flush()
     return {
         "enabled": True,
         "rules_processed": len(rules),
+        "counts_refreshed": counted,
         "granted": granted,
         "attention_required": attention,
         **reminders,
