@@ -23,6 +23,7 @@ export type TaskComment = {
 export type TaskAttachment = { id: string; name: string; size: string; kind: string };
 
 export type Task = {
+  rewardPoints?: number | null;
   id: string;
   name: string;
   project: string;

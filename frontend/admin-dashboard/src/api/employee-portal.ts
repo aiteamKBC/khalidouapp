@@ -95,6 +95,8 @@ export type PortalWorkProfile = {
 };
 
 export type PortalTask = {
+  reward_points?: number | null;
+  delivery_mode?: string | null;
   id: string;
   name: string;
   project_name: string;

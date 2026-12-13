@@ -1,7 +1,7 @@
 import { reportingPeriod, reportingMonth, reportingMonthBounds } from "@/lib/reporting-period";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Activity,
   Archive,
@@ -88,6 +88,7 @@ import { ProfessionalProfile } from "@/features/employee-detail/components/Profe
 export const Route = createFileRoute("/_app/employees/$employeeId")({
   component: EmployeeDetailPage,
 });
+const TaskPointHistory = lazy(() => import("@/features/task-delivery/components/TaskHistory"));
 
 function EmployeeDetailPage() {
   const { employeeId } = Route.useParams();
@@ -359,6 +360,8 @@ function EmployeeDetailPage() {
               </CardContent>
             </Card>
 
+            {can("projects.view") && <Suspense fallback={<p role="status">Loading task history…</p>}><TaskPointHistory key={employeeId}
+              employeeId={employeeId} identity={`${currentUser?.id}:${scope?.join(",") ?? "company"}`} /></Suspense>}
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
               <Card>
                 <CardHeader>

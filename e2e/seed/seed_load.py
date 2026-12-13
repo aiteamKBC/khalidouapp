@@ -2,8 +2,12 @@
 
 import json
 import os
+import sys
 from pathlib import Path
 from uuid import uuid4
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from e2e_port_config import port_layout
 
 from sqlalchemy.engine import make_url
 
@@ -15,7 +19,8 @@ from app.models import Company, Device, DeviceToken, Employee, TrackingSettings
 
 def main():
     url = make_url(settings.database_url)
-    if url.host != "127.0.0.1" or url.database != "khaliduo_e2e" or url.port != 55432:
+    ports = port_layout()
+    if url.host != "127.0.0.1" or url.database != "khaliduo_e2e" or url.port != ports["db"]:
         raise SystemExit("Load seeding requires the isolated loopback E2E database")
     count = int(os.environ.get("KHALIDUO_LOAD_USERS", "20"))
     if not 1 <= count <= 100:
@@ -41,7 +46,7 @@ def main():
             users.append({"device_id": str(device.id), "token": token})
         db.commit()
         Path(os.environ["KHALIDUO_LOAD_FIXTURE"]).write_text(json.dumps({
-            "company_id": str(company.id), "api": "http://127.0.0.1:8010/api/v1", "users": users,
+            "company_id": str(company.id), "api": f"http://127.0.0.1:{ports['api']}/api/v1", "users": users,
         }), encoding="utf-8")
     print(f"Created {count} disposable load-test identities")
 

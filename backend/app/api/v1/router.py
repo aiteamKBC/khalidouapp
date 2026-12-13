@@ -27,6 +27,7 @@ from app.api.v1 import (
     people,
     payroll,
     projects,
+    task_delivery,
     reports,
     screenshots,
     sessions,
@@ -68,6 +69,7 @@ api_router.include_router(employees.router)
 api_router.include_router(screenshots.router)
 api_router.include_router(devices.router)
 api_router.include_router(projects.router)
+api_router.include_router(task_delivery.router)
 api_router.include_router(time_adjustments.router)
 api_router.include_router(meetings.router)
 api_router.include_router(leave_requests.router)

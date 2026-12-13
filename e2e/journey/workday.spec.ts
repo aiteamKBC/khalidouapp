@@ -12,6 +12,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { asAdmin, companyClock, companyToday, poll, seed, type AdminApi } from "../fixtures/api.ts";
 import { launchDesktop, newDesktopProfile, nav, setNetwork, signIn, swal, type Desktop, type DesktopProfile } from "../fixtures/desktop.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
+import { WEB_URL } from "../lib/env.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -38,7 +39,7 @@ async function sessionEvents(sessionId: string) {
 }
 
 async function webPage(browser: Browser, who: Parameters<typeof signInAs>[1], url: string) {
-  const context = await browser.newContext({ baseURL: `http://127.0.0.1:5175` });
+  const context = await browser.newContext({ baseURL: WEB_URL });
   const page = await context.newPage();
   const watch = watchPage(page);
   await signInAs(page, who);
@@ -483,7 +484,7 @@ test("16 · 'Dashboard' opens the employee portal already signed in", async ({ b
   await desktop.window.getByRole("button", { name: "Dashboard", exact: true }).click();
   const urls = await poll("portal link opened", () => desktop.openedUrls(), (list) => list.some((u) => u.includes("handoff=")));
   const url = urls.find((u) => u.includes("handoff="))!;
-  expect(url.startsWith("http://127.0.0.1:5175/employee")).toBe(true);
+  expect(url.startsWith(`${WEB_URL}/employee`)).toBe(true);
 
   const context = await browser.newContext();
   const page = await context.newPage();

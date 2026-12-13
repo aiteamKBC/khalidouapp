@@ -2,9 +2,10 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
 import { Counter, Rate, Trend } from 'k6/metrics';
+import { portLayout } from '../lib/port-layout.mjs';
 
 const fixture = JSON.parse(open(__ENV.KHALIDUO_LOAD_FIXTURE));
-if (fixture.api !== 'http://127.0.0.1:8010/api/v1') throw new Error('Load tests require the isolated E2E API');
+if (fixture.api !== `http://127.0.0.1:${portLayout(__ENV.KHALIDUO_E2E_PORT_OFFSET).api}/api/v1`) throw new Error('Load tests require the isolated E2E API');
 const users = new SharedArray('isolated users', () => fixture.users);
 http.setResponseCallback(http.expectedStatuses(200, 429));
 const nightly = __ENV.KHALIDUO_TEST_PROFILE === 'nightly';

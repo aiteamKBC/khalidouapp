@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
+from app.schemas.task_delivery import DeliveryConfig
+
 
 class EmployeeCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
@@ -169,7 +171,10 @@ class ProjectUpdate(BaseModel):
     status: str | None = Field(default=None, max_length=50)
 
 
+
+
 class TaskCreate(BaseModel):
+    delivery: DeliveryConfig | None = None
     project_id: UUID
     assignee_employee_id: UUID | None = None
     collaborator_employee_ids: list[UUID] = Field(default_factory=list)
@@ -219,10 +224,12 @@ class TaskUpdate(BaseModel):
 
 
 class TaskApprovalRequest(BaseModel):
+    delivery: DeliveryConfig | None = None
     target_stage: Literal["assigned"] = "assigned"
 
 
 class TaskDecisionRequest(BaseModel):
+    bonus_percent: int = Field(default=0, ge=0, le=20)
     note: str | None = Field(default=None, max_length=1000)
 
 

@@ -1,4 +1,5 @@
 import type { TrackingHealth } from "../../electron/services/trackingHealth";
+import type { EmployeePortalSection, TaskBoardPage, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
 
 export type AgentStatus = {
   trackingHealth?: TrackingHealth;
@@ -483,7 +484,10 @@ declare global {
         message?: string;
       }>;
       logout: () => Promise<{ success: boolean; message?: string }>;
-      openEmployeeDashboard: (section?: "screenshots") => Promise<{
+      getTaskNotifications: () => Promise<TaskNoticeFeed>;
+      getTaskBoard: (view: "tasks" | "auctions", page: number) => Promise<TaskBoardPage>;
+      onTaskNotifications: (callback: (feed: TaskNoticeFeed) => void) => () => void;
+      openEmployeeDashboard: (section?: EmployeePortalSection, taskId?: string) => Promise<{
         success: boolean;
         message?: string;
       }>;

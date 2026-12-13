@@ -71,6 +71,10 @@ import {
 } from "./timerDisplay";
 import "sweetalert2/dist/sweetalert2.min.css";
 import "./App.css";
+import { initialThemePreference } from "./themePreference";
+import { TaskInbox } from "./ui/pages/TaskInbox";
+import type { EmployeePortalSection, TaskNoticeFeed } from "../electron/services/taskDeliveryTypes";
+import "./ui/pages/task-inbox.css";
 
 const fallbackStatus: AgentStatus = {
   enrolled: false,
@@ -130,7 +134,6 @@ const fallbackStatus: AgentStatus = {
 
 const TRACKABLE_TASK_STAGES = new Set(["backlog", "assigned", "in_progress"]);
 const THEME_STORAGE_KEY = "khaliduo-theme";
-const DARK_DEFAULT_RESET_KEY = "khaliduo-desktop-dark-default-applied";
 const TRACKING_CONTROL_TIMEOUT_MS = 20_000;
 
 type IdleRequestOption = {
@@ -145,14 +148,7 @@ type IdleRequestOption = {
 };
 
 function initialTheme(): "light" | "dark" {
-  if (window.localStorage.getItem(DARK_DEFAULT_RESET_KEY) !== "1") {
-    window.localStorage.removeItem(THEME_STORAGE_KEY);
-    window.localStorage.setItem(DARK_DEFAULT_RESET_KEY, "1");
-    return "dark";
-  }
-  return window.localStorage.getItem(THEME_STORAGE_KEY) === "light"
-    ? "light"
-    : "dark";
+  return initialThemePreference(window.localStorage);
 }
 
 /** "12m" or "1h 05m" for the saved-break counter. */
@@ -541,6 +537,15 @@ function initials(name: string) {
 
 function App() {
   const [statusSnapshot, setStatus] = useState<AgentStatus>(fallbackStatus);
+  const [taskNoticeFeed, setTaskNoticeFeed] = useState<TaskNoticeFeed>({ enabled: false, unread_count: 0, items: [] });
+  useEffect(() => {
+    let cancelled = false;
+    setTaskNoticeFeed({ enabled: false, unread_count: 0, items: [] });
+    if (!statusSnapshot.enrolled) return;
+    const unsubscribe = window.khaliduo?.onTaskNotifications?.((feed) => { if (!cancelled) setTaskNoticeFeed(feed); });
+    void window.khaliduo?.getTaskNotifications?.().then((feed) => { if (!cancelled) setTaskNoticeFeed(feed); }).catch(() => {});
+    return () => { cancelled = true; unsubscribe?.(); };
+  }, [statusSnapshot.enrolled, statusSnapshot.deviceId, statusSnapshot.employeeEmail]);
   const [runtimeUnresponsive, setRuntimeUnresponsive] = useState(false);
   const status = runtimeUnresponsive && statusSnapshot.enrolled && statusSnapshot.trackingHealth
     ? { ...statusSnapshot, trackingHealth: unconfirmedTrackingHealth(statusSnapshot.trackingHealth) }
@@ -1553,11 +1558,11 @@ function App() {
     }
   }
 
-  async function handleOpenDashboard(section?: "screenshots") {
+  async function handleOpenDashboard(section?: EmployeePortalSection, taskId?: string) {
     setDashboardError(null);
     setIsOpeningDashboard(true);
     try {
-      const result = await window.khaliduo?.openEmployeeDashboard(section);
+      const result = await window.khaliduo?.openEmployeeDashboard(section, taskId);
       if (!result?.success) {
         setDashboardError(
           result?.message ?? "The employee dashboard could not be opened.",
@@ -1928,6 +1933,8 @@ function App() {
             : "Offline"
         }
         presenceOk={status.connectionStatus === "online" || isTracking}
+        unreadTaskCount={taskNoticeFeed.unread_count}
+        onOpenHistory={() => void handleOpenDashboard("task-history")}
       />
 
       <div className="app-notices">
@@ -2042,7 +2049,11 @@ function App() {
             />
           )}
           {activeView === "tasks" && (
-            <TasksView
+            taskNoticeFeed.enabled ? <TaskInbox key={taskNoticeFeed.ownerKey ?? status.deviceId ?? "tasks"}
+              identity={taskNoticeFeed.ownerKey ?? `${status.deviceId}:${status.employeeEmail}`}
+              onOpen={(section, id) => void handleOpenDashboard(section, id)}
+              onTrack={(id) => { void handleTaskChange(id); setActiveView("home"); }}
+            /> : <TasksView
               status={status}
               taskTeams={taskTeams}
               trackableTasks={trackableTasks}

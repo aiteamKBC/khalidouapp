@@ -25,6 +25,7 @@ import {
 } from "@/api/client";
 import { advanceAuthGeneration } from "@/lib/auth-lifecycle";
 import { shouldClearSavedSession } from "@/lib/auth-restore-policy";
+import { AUTH_REFRESH_ATTEMPT_KEY } from "@/lib/auth-refresh-attempt";
 
 /**
  * Startup session-restore status, distinct from `loading`.
@@ -64,10 +65,22 @@ interface Persisted {
   refreshToken: string;
 }
 
-function persistUser(user: User, accessToken: string, refreshToken: string) {
+function persistUser(user: User, accessToken: string, refreshToken: string): Persisted | null {
   const storage = localStorage.getItem(STORAGE_KEY) ? localStorage : sessionStorage;
-  storage.setItem(STORAGE_KEY, JSON.stringify({ user, accessToken, refreshToken }));
+  const raw = storage.getItem(STORAGE_KEY);
+  if (!raw) return null;
+  let current: Persisted;
+  try { current = JSON.parse(raw) as Persisted; } catch { return null; }
+  if (current.user?.id && current.user.id !== user.id) return null;
+  // A delayed same-account profile response must keep the latest token pair.
+  if (current.accessToken && current.refreshToken) {
+    accessToken = current.accessToken;
+    refreshToken = current.refreshToken;
+  }
+  const next = { user, accessToken, refreshToken };
+  storage.setItem(STORAGE_KEY, JSON.stringify(next));
   rememberAuthTokens({ accessToken, refreshToken }, storage);
+  return next;
 }
 
 function readPersisted(): Persisted | null {
@@ -148,12 +161,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               setRestoreStatus("ready");
               return;
             }
-            persistUser(user, current.accessToken, current.refreshToken);
-            setState({
-              user,
-              accessToken: current.accessToken,
-              refreshToken: current.refreshToken,
-            });
+            const persisted = persistUser(user, current.accessToken, current.refreshToken);
+            if (persisted) setState(persisted);
           }
         }
         if (!cancelled && !isAuthGenerationStale(generation)) setRestoreStatus("ready");
@@ -245,8 +254,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // never recreate a store that a logout emptied (W6).
         const currentId = readPersisted()?.user?.id ?? null;
         if (currentId === null || currentId !== user.id) return;
-        persistUser(user, accessToken, refreshToken);
-        setState((current) => ({ ...current, user, accessToken, refreshToken }));
+        const persisted = persistUser(user, accessToken, refreshToken);
+        if (persisted) setState(persisted);
       });
     };
     const onSessionExpired = () => {
@@ -322,47 +331,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    try {
-      await apiLogout(state.refreshToken);
-    } finally {
-      forgetAuthTokens();
-      localStorage.removeItem(STORAGE_KEY);
-      sessionStorage.removeItem(STORAGE_KEY);
-      queryClient.getQueryCache().clear();
-      setState({ user: null, accessToken: null, refreshToken: null });
-    }
+    const token = readPersisted()?.refreshToken ?? state.refreshToken;
+    // Invalidate immediately. A slow logout response must neither retain the
+    // private view nor later clear a new login that replaced this one.
+    forgetAuthTokens();
+    localStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(AUTH_REFRESH_ATTEMPT_KEY);
+    sessionStorage.removeItem(AUTH_REFRESH_ATTEMPT_KEY);
+    queryClient.getQueryCache().clear();
+    setState({ user: null, accessToken: null, refreshToken: null });
+    setRestoreStatus("ready");
+    await apiLogout(token);
   }, [queryClient, state.refreshToken]);
 
   const refreshUser = useCallback(async () => {
+    const generation = currentAuthGeneration();
     const user = await apiMe();
-    setState((current) => {
-      if (current.accessToken && current.refreshToken) {
-        persistUser(user, current.accessToken, current.refreshToken);
+    if (!isAuthGenerationStale(generation)) {
+      const current = readPersisted();
+      if (current) {
+        const persisted = persistUser(user, current.accessToken, current.refreshToken);
+        if (persisted) setState(persisted);
       }
-      return { ...current, user };
-    });
+    }
     return user;
   }, []);
 
   const updateProfile = useCallback(
     async (input: { name?: string; avatarUrl?: string | null }) => {
       if (!state.accessToken) throw new Error("You are not signed in.");
+      const generation = currentAuthGeneration();
       const user = await apiUpdateProfile(state.accessToken, input);
-      setState((current) => {
-        const next = { ...current, user };
-        const storage = localStorage.getItem(STORAGE_KEY) ? localStorage : sessionStorage;
-        if (next.accessToken && next.refreshToken) {
-          storage.setItem(
-            STORAGE_KEY,
-            JSON.stringify({
-              user,
-              accessToken: next.accessToken,
-              refreshToken: next.refreshToken,
-            }),
-          );
+      if (!isAuthGenerationStale(generation)) {
+        const current = readPersisted();
+        if (current) {
+          const persisted = persistUser(user, current.accessToken, current.refreshToken);
+          if (persisted) setState(persisted);
         }
-        return next;
-      });
+      }
       return user;
     },
     [state.accessToken],
