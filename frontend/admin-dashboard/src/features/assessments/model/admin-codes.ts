@@ -34,6 +34,8 @@ export function countdown(expiresAt: string, nowMs: number, ttlMs: number): Coun
 /** Splits a code into readable groups ("48217730" -> ["4821", "7730"]). */
 export function codeGroups(code: string): string[] {
   const clean = code.replace(/\s+/g, "");
+  // Codes the server already groups (e.g. pairing "ABCD-EF23") keep their groups.
+  if (clean.includes("-")) return clean.split("-").filter(Boolean);
   if (clean.length <= 4) return [clean];
   const size = clean.length % 4 === 0 ? 4 : clean.length % 3 === 0 ? 3 : 4;
   const groups: string[] = [];

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Copy, RefreshCw } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/admin/button";
 import { StatusBadge, type AnyStatus } from "@/components/admin/status-badge";
@@ -217,6 +217,7 @@ export function CodePlate({
           </span>
         ))}
       </div>
+      <CopyCode code={code} disabled={state.expired} />
       <div className="asm-timer" data-urgent={state.urgent}>
         <div className="asm-timer-track" aria-hidden="true">
           <div className="asm-timer-fill" style={{ width: `${state.fraction * 100}%` }} />
@@ -228,6 +229,35 @@ export function CodePlate({
           </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Copies the code exactly as the server issued it (the device accepts it as is). */
+function CopyCode({ code, disabled }: { code: string; disabled: boolean }) {
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied("yes");
+    } catch {
+      setCopied("failed");
+    }
+  };
+  return (
+    <div className="asm-code-copy">
+      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => void copy()}>
+        {copied === "yes" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+        {copied === "yes" ? "Copied" : "Copy code"}
+      </Button>
+      <span className="asm-code-copy-note" aria-live="polite">
+        {copied === "failed" ? "Couldn't copy. Select the code and copy it by hand." : ""}
+      </span>
     </div>
   );
 }

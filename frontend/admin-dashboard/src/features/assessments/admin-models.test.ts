@@ -209,6 +209,9 @@ test("codes are grouped for reading aloud", () => {
   assert.deepEqual(codeGroups("482177"), ["482", "177"]);
   assert.deepEqual(codeGroups("AB12"), ["AB12"]);
   assert.equal(spokenCode("482177"), "4 8 2, 1 7 7");
+  // A dashed code keeps its own groups; the dash is never shown as a character.
+  assert.deepEqual(codeGroups("UMBZ-B865"), ["UMBZ", "B865"]);
+  assert.equal(spokenCode("AB2C-D3EF"), "A B 2 C, D 3 E F");
 });
 
 const item = (patch: Partial<EditorItem>): EditorItem => ({

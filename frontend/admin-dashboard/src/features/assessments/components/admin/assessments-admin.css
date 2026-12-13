@@ -84,22 +84,47 @@
   justify-items: center;
   padding: 8px 0 4px;
 }
+/* One box for the whole code; groups are separated by a thin rule, not boxes.
+   Sized to fit the dialog (no wrapping, no sideways scroll). */
 .admin-ui .asm-code-digits {
-  display: flex;
-  gap: 14px;
-  font-size: clamp(40px, 9vw, 64px);
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 18px 28px;
+  border-radius: 14px;
+  background: var(--admin-soft);
+  border: 1px solid var(--admin-line);
+  font-size: clamp(28px, 5.2vw, 44px);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.14em;
   line-height: 1;
+  white-space: nowrap;
   color: var(--admin-plum);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
   user-select: all;
 }
 .admin-ui .asm-code-digits span {
-  padding: 14px 18px 12px;
-  border-radius: 12px;
-  background: var(--admin-soft);
-  border: 1px solid var(--admin-line);
+  /* Letter-spacing trails the last character; pull it back so groups centre. */
+  margin-right: -0.14em;
+}
+.admin-ui .asm-code-digits span + span {
+  margin-left: 0.5em;
+  padding-left: 0.5em;
+  border-left: 2px solid var(--admin-line);
+}
+.admin-ui .asm-code-copy {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: -2px;
+}
+.admin-ui .asm-code-copy-note {
+  min-height: 1em;
+  font-size: 12px;
+  color: var(--admin-rose);
+}
+.admin-ui .asm-code-copy-note:empty {
+  min-height: 0;
 }
 .admin-ui .asm-code[data-expired="true"] .asm-code-digits {
   color: var(--admin-faint);
