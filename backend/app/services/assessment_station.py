@@ -16,6 +16,12 @@ Timer: ``deadline = started_at + time_limit_minutes`` and never pauses. After
 the deadline only the saved answers count: the next station call submits them,
 and ``finalize_expired`` does the same from the HCI maintenance job.
 
+Spec 014 candidates: a candidate signs in here with his temporary password
+(hash on ``assessment_candidates``), enters one candidate code that covers all
+his untaken exams, picks an exam from his list and takes it with the same
+screens. He never receives a result: no response he can reach carries a score,
+pass / not yet, section scores, pass mark, feedback or keys.
+
 Never log codes, credentials, tokens, answers or keys.
 """
 
@@ -28,16 +34,24 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
-from app.core.assessment_secrets import exam_code_hash, new_secret_token, token_hash
+from app.core.assessment_secrets import (
+    candidate_code_hash,
+    exam_code_hash,
+    new_secret_token,
+    token_hash,
+)
 from app.core.exceptions import ApiError
 from app.core.hci_content_identity import question_set_fingerprint
 from app.core.hci_private import seal
 from app.core.security import verify_password
+from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import exam_codes
 from app.domain.hci.projection import employee_item
 from app.domain.hci.scoring import validate_answers, validate_rules
 from app.models import AdminUser, Employee
 from app.models.assessments import (
+    AssessmentCandidate,
+    AssessmentCandidateCode,
     AssessmentExamCode,
     AssessmentExamDevice,
     AssessmentExamRequest,
@@ -49,7 +63,7 @@ from app.models.hci_delivery import HciAssignment
 from app.schemas.assessments import StationAnswers, StationStart
 from app.services import assessment_exams as core
 from app.services import assessment_results as results
-from app.services.assessment_access import require_not_author
+from app.services.assessment_access import candidates_enabled, require_not_author
 from app.services.hci_attempts import available_languages
 from app.services.hci_configuration import source_rules
 
@@ -60,6 +74,19 @@ STATION_RULES = [
     "Your score is not shown on this device. It appears in My assessments.",
     "Copy and paste are turned off. Leave your phone with the supervisor.",
 ]
+# Spec 014: a candidate never sees a score, so the fourth rule differs.
+CANDIDATE_STATION_RULES = [
+    STATION_RULES[0],
+    STATION_RULES[1],
+    STATION_RULES[2],
+    "No score is shown to you, on this device or anywhere else.",
+    STATION_RULES[4],
+]
+_RETENTION_WORDS = dict(
+    enumerate(
+        "one two three four five six seven eight nine ten eleven twelve".split(), start=1
+    )
+)
 # ---- wrong-code counter --------------------------------------------------------
 # Durable per-session count (assessment_exam_station_sessions.failed_redemptions),
 # incremented atomically so parallel requests or several workers share it.
@@ -128,17 +155,70 @@ def authenticate_session(
         row.ended_at, row.end_reason = current, "expired"
         db.commit()
         raise _session_ended()
-    if not db.scalar(
-        select(Employee.id).where(
-            Employee.id == row.employee_id,
-            Employee.company_id == row.company_id,
-            Employee.status == "active",
+    status = db.scalar(
+        select(Employee.status).where(
+            Employee.id == row.employee_id, Employee.company_id == row.company_id
         )
+    )
+    if status == "active":
+        return row
+    # Spec 014: a live candidate (not expired, no outcome, password set).
+    if status == candidate_rules.CANDIDATE_STATUS and _candidate_may_sign_in(
+        db, row.company_id, row.employee_id, current
     ):
-        row.ended_at, row.end_reason = current, "signed_out"
-        db.commit()
-        raise _session_ended()
-    return row
+        return row
+    row.ended_at, row.end_reason = current, "signed_out"
+    db.commit()
+    raise _session_ended()
+
+
+def _candidate_may_sign_in(
+    db: Session, company_id: UUID, employee_id: UUID, now: datetime
+) -> bool:
+    if not candidates_enabled():
+        return False
+    candidate = db.scalar(
+        select(AssessmentCandidate).where(
+            AssessmentCandidate.company_id == company_id,
+            AssessmentCandidate.employee_id == employee_id,
+        )
+    )
+    return candidate is not None and _refusal(candidate, now) is None
+
+
+def _refusal(candidate: AssessmentCandidate, now: datetime):
+    return candidate_rules.sign_in_refusal(
+        candidate_rules.SignInState(
+            status=candidate_rules.CANDIDATE_STATUS,
+            outcome=candidate.outcome,
+            account_expires_at=core.utc(candidate.account_expires_at),
+            has_password=bool(candidate.temp_password_hash),
+        ),
+        now,
+    )
+
+
+def is_candidate_session(db: Session, session: AssessmentExamStationSession) -> bool:
+    return (
+        db.scalar(
+            select(Employee.status).where(
+                Employee.id == session.employee_id, Employee.company_id == session.company_id
+            )
+        )
+        == candidate_rules.CANDIDATE_STATUS
+    )
+
+
+def _require_employee_session(db: Session, session: AssessmentExamStationSession) -> None:
+    if is_candidate_session(db, session):
+        raise ApiError(
+            "EXAM_STATION_EMPLOYEE_ONLY", "Candidates use their candidate code instead.", 403
+        )
+
+
+def _require_candidate_session(db: Session, session: AssessmentExamStationSession) -> None:
+    if not is_candidate_session(db, session):
+        raise ApiError("EXAM_STATION_CANDIDATE_ONLY", "This step is for candidates only.", 403)
 
 
 def _match_employee(db: Session, company_id: UUID, email: str, password: str) -> Employee | None:
@@ -182,6 +262,35 @@ def _match_employee(db: Session, company_id: UUID, email: str, password: str) ->
     return next(iter(matches.values())) if len(matches) == 1 else None
 
 
+def _match_candidate(
+    db: Session, company_id: UUID, email: str, password: str, now: datetime
+) -> Employee | None:
+    """Spec 014: the temporary password of a candidate who may sign in now.
+
+    A refused candidate (expired, decided, no password) is treated exactly like
+    a wrong password, so the answer never reveals that the account exists.
+    """
+    if not candidates_enabled():
+        return None
+    normalized = email.strip().lower()
+    for employee, candidate in db.execute(
+        select(Employee, AssessmentCandidate)
+        .join(AssessmentCandidate, AssessmentCandidate.employee_id == Employee.id)
+        .where(
+            Employee.company_id == company_id,
+            AssessmentCandidate.company_id == company_id,
+            func.lower(Employee.email) == normalized,
+            Employee.status == candidate_rules.CANDIDATE_STATUS,
+        )
+        .limit(2)
+    ).all():
+        if _refusal(candidate, now) is None and verify_password(
+            password, candidate.temp_password_hash
+        ):
+            return employee
+    return None
+
+
 def _resumable_attempt(db: Session, employee: Employee) -> HciAssignment | None:
     return db.scalar(
         select(HciAssignment)
@@ -200,11 +309,15 @@ def _resumable_attempt(db: Session, employee: Employee) -> HciAssignment | None:
 
 
 def sign_in(db: Session, device: AssessmentExamDevice, email: str, password: str) -> dict:
+    current = core.now()
+    person = "employee"
     employee = _match_employee(db, device.company_id, email, password)
+    if employee is None:
+        employee = _match_candidate(db, device.company_id, email, password, current)
+        person = "candidate"
     if employee is None:
         db.commit()
         raise ApiError("UNAUTHORIZED", "Email or password is incorrect.", 401)
-    current = core.now()
     # Before this device's sessions are replaced: an attempt opened with a code
     # but never started, whose own session already ended, is voided here.
     core.void_unstarted_attempts(
@@ -239,6 +352,7 @@ def sign_in(db: Session, device: AssessmentExamDevice, email: str, password: str
         "employee_name": employee.name,
         "expires_at": core.iso(session.expires_at),
         "attempt_id": str(session.attempt_id) if session.attempt_id else None,
+        "person": person,
     }
 
 
@@ -309,7 +423,26 @@ def _request_and_instrument(db: Session, attempt: HciAssignment):
 def _submit_now(db: Session, attempt: HciAssignment, current: datetime) -> None:
     request, instrument = _request_and_instrument(db, attempt)
     results.finalize_submission(db, attempt, instrument, request, current)
-    core.end_station_sessions(db, attempt.company_id, "submitted", attempt_id=attempt.id)
+    candidate = (
+        db.scalar(
+            select(Employee.status).where(
+                Employee.id == attempt.employee_id, Employee.company_id == attempt.company_id
+            )
+        )
+        == candidate_rules.CANDIDATE_STATUS
+    )
+    if not candidate:
+        core.end_station_sessions(db, attempt.company_id, "submitted", attempt_id=attempt.id)
+        return
+    # Spec 014: the candidate goes back to his exam list in the same session.
+    for session in db.scalars(
+        select(AssessmentExamStationSession).where(
+            AssessmentExamStationSession.company_id == attempt.company_id,
+            AssessmentExamStationSession.attempt_id == attempt.id,
+            AssessmentExamStationSession.ended_at.is_(None),
+        )
+    ):
+        session.attempt_id = None
 
 
 def _expire_if_due(db: Session, attempt: HciAssignment, current: datetime) -> bool:
@@ -407,7 +540,14 @@ def _attempt_view(db: Session, attempt: HciAssignment, packet: dict | None = Non
     return data
 
 
-def _intro(db: Session, attempt: HciAssignment, packet: dict, employee_name: str) -> dict:
+def _intro(
+    db: Session,
+    attempt: HciAssignment,
+    packet: dict,
+    employee_name: str,
+    *,
+    candidate: bool = False,
+) -> dict:
     return {
         "attempt_id": str(attempt.id),
         "employee_name": employee_name,
@@ -416,7 +556,7 @@ def _intro(db: Session, attempt: HciAssignment, packet: dict, employee_name: str
         "time_limit_minutes": attempt.duration_minutes,
         "item_count": len(packet["items"]),
         "languages": _languages(packet),
-        "rules": STATION_RULES,
+        "rules": CANDIDATE_STATION_RULES if candidate else STATION_RULES,
         "instructions": packet.get("instructions", ""),
         "revision": attempt.revision,
     }
@@ -437,25 +577,32 @@ def _fail_code(db: Session, session: AssessmentExamStationSession) -> ApiError:
     return _code_invalid()
 
 
+def _guard_bound_attempt(
+    db: Session, company: UUID, session: AssessmentExamStationSession
+) -> None:
+    """Refuse a new exam while the session holds an open (not submitted) one."""
+    if session.attempt_id is None:
+        return
+    # A bound attempt that was never started in time no longer blocks a code.
+    core.void_unstarted_attempts(db, company, attempt_id=session.attempt_id, commit_changes=False)
+    bound = db.scalar(
+        select(HciAssignment).where(
+            HciAssignment.id == session.attempt_id, HciAssignment.company_id == company
+        )
+    )
+    if bound is not None and bound.reset_at is None and bound.status != "submitted":
+        raise ApiError("EXAM_ATTEMPT_ACTIVE", "Finish the open exam first.", 409)
+
+
 def redeem(
     db: Session,
     device: AssessmentExamDevice,
     session: AssessmentExamStationSession,
     code: str,
 ) -> dict:
+    _require_employee_session(db, session)
     company = device.company_id
-    if session.attempt_id is not None:
-        # A bound attempt that was never started in time no longer blocks a code.
-        core.void_unstarted_attempts(
-            db, company, attempt_id=session.attempt_id, commit_changes=False
-        )
-        bound = db.scalar(
-            select(HciAssignment).where(
-                HciAssignment.id == session.attempt_id, HciAssignment.company_id == company
-            )
-        )
-        if bound is not None and bound.reset_at is None and bound.status != "submitted":
-            raise ApiError("EXAM_ATTEMPT_ACTIVE", "Finish the open exam first.", 409)
+    _guard_bound_attempt(db, company, session)
     if exam_codes.normalize_code(code) is None:
         raise _fail_code(db, session)
     row = db.scalar(
@@ -489,6 +636,28 @@ def redeem(
     ):
         row.failed_attempts += 1
         raise _fail_code(db, session)
+
+    def mark_redeemed() -> None:
+        row.redeemed_at, row.redeemed_device_id = current, device.id
+
+    return _open_attempt(db, device, session, request, before_commit=mark_redeemed)
+
+
+def _open_attempt(
+    db: Session,
+    device: AssessmentExamDevice,
+    session: AssessmentExamStationSession,
+    request: AssessmentExamRequest,
+    *,
+    before_commit=None,
+    candidate: bool = False,
+) -> dict:
+    """Open the attempt of an approved request and bind it to this session.
+
+    Shared by the spec 013 code redeem and the spec 014 candidate exam list:
+    the same packet is frozen (items, sealed keys, pass mark) at this moment.
+    """
+    company = device.company_id
     if core.live_attempt(db, company, request.id) is not None:
         raise ApiError("EXAM_ATTEMPT_EXISTS", "This exam is already open.", 409)
     instrument = core.exam_instrument(db, company, request.instrument_id)
@@ -559,7 +728,8 @@ def redeem(
         revision=1,
     )
     db.add(attempt)
-    row.redeemed_at, row.redeemed_device_id = current, device.id
+    if before_commit is not None:
+        before_commit()
     request.revision += 1
     try:
         # Insert the attempt before anything that references it (no ORM
@@ -573,7 +743,7 @@ def redeem(
     _clear_failures(session)
     db.commit()
     employee_name = db.scalar(select(Employee.name).where(Employee.id == session.employee_id))
-    return _intro(db, attempt, packet, employee_name or "")
+    return _intro(db, attempt, packet, employee_name or "", candidate=candidate)
 
 
 def start(db: Session, session: AssessmentExamStationSession, payload: StationStart) -> dict:
@@ -616,8 +786,9 @@ def intro(db: Session, session: AssessmentExamStationSession) -> dict:
     attempt = _attempt(db, session)
     packet = results.packet_of(attempt)
     employee_name = db.scalar(select(Employee.name).where(Employee.id == session.employee_id))
+    candidate = is_candidate_session(db, session)
     db.commit()
-    return _intro(db, attempt, packet, employee_name or "")
+    return _intro(db, attempt, packet, employee_name or "", candidate=candidate)
 
 
 # ---- autosave and submit ------------------------------------------------------------
@@ -727,6 +898,285 @@ def figure(db: Session, session: AssessmentExamStationSession, asset_id: UUID):
         raise ApiError("HCI_FIGURE_UNAVAILABLE", "The figure is unavailable. Tell HR.", 503)
     db.commit()
     return path, asset.content_type
+
+
+# ---- spec 014: candidate code and exam list ----------------------------------------
+
+
+def _code_required() -> ApiError:
+    return ApiError(
+        "CANDIDATE_CODE_REQUIRED", "Enter your candidate code to see your exams.", 403
+    )
+
+
+def _valid_candidate_code(
+    db: Session, session: AssessmentExamStationSession
+) -> AssessmentCandidateCode:
+    if session.candidate_code_id is None:
+        raise _code_required()
+    code = db.scalar(
+        select(AssessmentCandidateCode).where(
+            AssessmentCandidateCode.id == session.candidate_code_id,
+            AssessmentCandidateCode.company_id == session.company_id,
+        )
+    )
+    if code is None or candidate_rules.code_outcome(
+        candidate_rules.CandidateCodeState(
+            employee_id=code.employee_id,
+            expires_at=core.utc(code.expires_at),
+            revoked_at=code.revoked_at,
+        ),
+        employee_id=session.employee_id,
+        now=core.now(),
+    ) != "ok":
+        db.commit()
+        raise _code_required()
+    return code
+
+
+def _months_text(months: int) -> str:
+    word = _RETENTION_WORDS.get(months, str(months))
+    return f"{word} month" if months == 1 else f"{word} months"
+
+
+def candidate_notice() -> dict:
+    from app.core.config import settings
+
+    months = _months_text(settings.candidate_retention_months)
+    return {
+        "heading": "Before you start",
+        "collected": "We collect your answers to these exams and the scores they receive.",
+        "who_sees": (
+            "HR and the leader of the team you applied to can see them. "
+            "Your score is not shown to you."
+        ),
+        "deletion": (
+            "If you are not hired, your details, answers and scores are deleted "
+            f"{months} after that decision."
+        ),
+    }
+
+
+def _candidate_list(
+    db: Session, session: AssessmentExamStationSession, code: AssessmentCandidateCode
+) -> dict:
+    """The candidate's assigned exams with their state. Never a score or result."""
+    company = session.company_id
+    requests = list(
+        db.scalars(
+            select(AssessmentExamRequest)
+            .where(
+                AssessmentExamRequest.company_id == company,
+                AssessmentExamRequest.employee_id == session.employee_id,
+                AssessmentExamRequest.status.in_(("approved", "completed")),
+            )
+            .order_by(AssessmentExamRequest.created_at, AssessmentExamRequest.id)
+            .limit(50)
+        )
+    )
+    live = (
+        dict(
+            db.execute(
+                select(HciAssignment.exam_request_id, HciAssignment.status).where(
+                    HciAssignment.company_id == company,
+                    HciAssignment.employee_id == session.employee_id,
+                    HciAssignment.exam_request_id.in_([row.id for row in requests]),
+                    HciAssignment.reset_at.is_(None),
+                )
+            ).all()
+        )
+        if requests
+        else {}
+    )
+    instruments = (
+        {
+            row.id: row
+            for row in db.scalars(
+                select(HciInstrument).where(
+                    HciInstrument.company_id == company,
+                    HciInstrument.id.in_({row.instrument_id for row in requests}),
+                )
+            )
+        }
+        if requests
+        else {}
+    )
+    published = core.published_version_ids(db, company, list(instruments))
+    versions = (
+        {
+            row.instrument_id: row
+            for row in db.scalars(
+                select(HciContentVersion)
+                .options(undefer(HciContentVersion.items))
+                .where(
+                    HciContentVersion.company_id == company,
+                    HciContentVersion.id.in_(list(published.values())),
+                )
+            )
+        }
+        if published
+        else {}
+    )
+    subjects = core.subject_names(db, company, [row.subject_id for row in instruments.values()])
+    exams = []
+    for request in requests:
+        instrument = instruments.get(request.instrument_id)
+        if instrument is None:
+            continue
+        status = live.get(request.id)
+        if status == "submitted" or request.status == "completed":
+            state = "taken"
+        elif status in ("assigned", "in_progress"):
+            state = "in_progress"
+        else:
+            state = "available"
+        version = versions.get(instrument.id)
+        items = list(version.items) if version is not None else []
+        languages = (
+            _languages(
+                {
+                    "code": instrument.code,
+                    "items": items,
+                    "passages": version.source_metadata.get("passages", []),
+                    "languages": list(instrument.languages or ["en"]),
+                }
+            )
+            if version is not None
+            else []
+        )
+        subject = subjects.get(instrument.subject_id)
+        exams.append(
+            {
+                "request_id": str(request.id),
+                "title": instrument.title,
+                "subject": subject.name if subject else None,
+                "level": instrument.level,
+                "time_limit_minutes": instrument.time_limit_minutes or 0,
+                "item_count": len(items),
+                "languages": languages,
+                "state": state,
+            }
+        )
+    name = db.scalar(
+        select(Employee.name).where(
+            Employee.id == session.employee_id, Employee.company_id == company
+        )
+    )
+    return {
+        "candidate_name": name or "",
+        "code_expires_at": core.iso(code.expires_at),
+        "notice": candidate_notice(),
+        "exams": exams,
+    }
+
+
+def candidate_unlock(
+    db: Session, session: AssessmentExamStationSession, code: str
+) -> dict:
+    """Enter the candidate code. Reusable while valid; wrong codes count toward
+    the same per-session limit as exam codes (EXAM_CODE_LOCKED)."""
+    _require_candidate_session(db, session)
+    company = session.company_id
+    if exam_codes.normalize_code(code) is None:
+        raise _fail_code(db, session)
+    try:
+        hashed = candidate_code_hash(code, company)
+    except ValueError:
+        raise _fail_code(db, session) from None
+    row = db.scalar(
+        select(AssessmentCandidateCode).where(
+            AssessmentCandidateCode.company_id == company,
+            AssessmentCandidateCode.code_hash == hashed,
+        )
+    )
+    if row is None or candidate_rules.code_outcome(
+        candidate_rules.CandidateCodeState(
+            employee_id=row.employee_id,
+            expires_at=core.utc(row.expires_at),
+            revoked_at=row.revoked_at,
+        ),
+        employee_id=session.employee_id,
+        now=core.now(),
+    ) != "ok":
+        raise _fail_code(db, session)
+    session.candidate_code_id = row.id
+    _clear_failures(session)
+    core.void_unstarted_attempts(
+        db, company, employee_id=session.employee_id, commit_changes=False
+    )
+    data = _candidate_list(db, session, row)
+    db.commit()
+    return data
+
+
+def candidate_exams(db: Session, session: AssessmentExamStationSession) -> dict:
+    _require_candidate_session(db, session)
+    code = _valid_candidate_code(db, session)
+    # The 15-minute rule per exam: an opened, unstarted exam returns to the list.
+    core.void_unstarted_attempts(
+        db, session.company_id, employee_id=session.employee_id, commit_changes=False
+    )
+    data = _candidate_list(db, session, code)
+    db.commit()
+    return data
+
+
+def _taken() -> ApiError:
+    return ApiError("CANDIDATE_EXAM_TAKEN", "You have already taken this exam.", 409)
+
+
+def open_candidate_exam(
+    db: Session,
+    device: AssessmentExamDevice,
+    session: AssessmentExamStationSession,
+    request_id: UUID,
+) -> dict:
+    """Open one exam from the candidate's list (same packet as spec 013 redeem)."""
+    _require_candidate_session(db, session)
+    _valid_candidate_code(db, session)
+    company = device.company_id
+    core.void_unstarted_attempts(
+        db, company, employee_id=session.employee_id, commit_changes=False
+    )
+    request = db.scalar(
+        select(AssessmentExamRequest)
+        .where(
+            AssessmentExamRequest.id == request_id,
+            AssessmentExamRequest.company_id == company,
+            AssessmentExamRequest.employee_id == session.employee_id,
+        )
+        .with_for_update()
+    )
+    if request is None or request.status not in ("approved", "completed"):
+        db.commit()
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    live = core.live_attempt(db, company, request.id, lock=True)
+    if request.status == "completed" or (live is not None and live.status == "submitted"):
+        db.commit()
+        raise _taken()
+    if live is not None:
+        # Opened earlier (for example before a sign-out): continue it here.
+        if session.attempt_id != live.id:
+            _guard_bound_attempt(db, company, session)
+            core.end_station_sessions(db, company, "replaced", attempt_id=live.id)
+            db.flush()
+            session.attempt_id = live.id
+            live.exam_device_id = device.id
+            db.flush()
+        live = db.scalar(
+            select(HciAssignment)
+            .options(undefer(HciAssignment.encrypted_form))
+            .where(HciAssignment.id == live.id, HciAssignment.company_id == company)
+            .execution_options(populate_existing=True)
+        )
+        packet = results.packet_of(live)
+        employee_name = db.scalar(
+            select(Employee.name).where(Employee.id == session.employee_id)
+        )
+        db.commit()
+        return _intro(db, live, packet, employee_name or "", candidate=True)
+    _guard_bound_attempt(db, company, session)
+    return _open_attempt(db, device, session, request, candidate=True)
 
 
 # ---- job --------------------------------------------------------------------------

@@ -26,7 +26,10 @@ from app.schemas.assessments import (
     StationStart,
 )
 from app.services import assessment_devices, assessment_station
-from app.services.assessment_access import require_assessments_enabled
+from app.services.assessment_access import (
+    require_assessments_enabled,
+    require_candidates_enabled,
+)
 from app.services.rate_limit import enforce_rate_limit
 
 router = APIRouter(
@@ -94,6 +97,31 @@ def redeem(
 ):
     enforce_rate_limit(request, action="exam-station-redeem", limit=20, window_seconds=60)
     return success_response(assessment_station.redeem(db, device, session, payload.code))
+
+
+# ---- spec 014: candidates (contracts.md section 4) -----------------------------------
+
+Candidates = [Depends(require_candidates_enabled)]
+
+
+@router.post("/candidate/unlock", dependencies=Candidates)
+def candidate_unlock(
+    payload: StationRedeem, request: Request, db: Database, session: StationSession
+):
+    enforce_rate_limit(request, action="exam-station-redeem", limit=20, window_seconds=60)
+    return success_response(assessment_station.candidate_unlock(db, session, payload.code))
+
+
+@router.get("/candidate/exams", dependencies=Candidates)
+def candidate_exams(db: Database, session: StationSession):
+    return success_response(assessment_station.candidate_exams(db, session))
+
+
+@router.post("/candidate/exams/{request_id}/open", dependencies=Candidates)
+def candidate_open(request_id: UUID, db: Database, device: Device, session: StationSession):
+    return success_response(
+        assessment_station.open_candidate_exam(db, device, session, request_id)
+    )
 
 
 @router.get("/attempt/intro")

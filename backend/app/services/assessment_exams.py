@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.assessment_secrets import exam_code_hash, new_exam_code
 from app.core.exceptions import ApiError
+from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import exam_codes, levels
 from app.models import AdminUser, Employee, Team, TeamMember, TeamOwner
 from app.models.assessments import (
@@ -71,6 +72,28 @@ def score_number(value) -> float | None:
 
 
 # ---- shared lookups ----------------------------------------------------------
+
+
+def non_staff_ids(company_id: UUID):
+    """Spec 014: ids of people who are not staff (candidates), for ``not_in``.
+
+    Candidates have their own screens; spec 013 staff lists leave them out.
+    """
+    return select(Employee.id).where(
+        Employee.company_id == company_id,
+        Employee.status.in_(candidate_rules.STAFF_EXCLUDED_STATUSES),
+    )
+
+
+def is_candidate(db: Session, company_id: UUID, employee_id: UUID) -> bool:
+    return (
+        db.scalar(
+            select(Employee.status).where(
+                Employee.id == employee_id, Employee.company_id == company_id
+            )
+        )
+        == candidate_rules.CANDIDATE_STATUS
+    )
 
 
 def active_teams(db: Session, employee: Employee) -> list[tuple[UUID, str]]:
@@ -748,7 +771,11 @@ def admin_requests(
 ):
     access.require_leader_or_hr()
     company = access.admin.company_id
-    query = select(AssessmentExamRequest).where(AssessmentExamRequest.company_id == company)
+    query = select(AssessmentExamRequest).where(
+        AssessmentExamRequest.company_id == company,
+        # Spec 014: candidate exams are managed on the Candidates screens.
+        AssessmentExamRequest.employee_id.not_in(non_staff_ids(company)),
+    )
     if not access.is_hr:
         # A team leader sees only his own teams' requests waiting for him.
         if stage not in (None, "leader"):
@@ -942,6 +969,13 @@ def reveal_code(
 ) -> dict:
     access.require("assessments.codes.reveal")
     row = request_or_404(db, access.admin.company_id, request_id, lock=True)
+    if is_candidate(db, row.company_id, row.employee_id):
+        # Spec 014: a candidate uses one candidate code for all his exams.
+        raise ApiError(
+            "CANDIDATE_USE_CANDIDATE_CODE",
+            "Reveal the candidate's code from the Candidates screen instead.",
+            409,
+        )
     revision_matches(row.revision, expected_revision)
     if row.status != "approved":
         raise ApiError(
@@ -1130,6 +1164,8 @@ def exam_sessions(
         .where(
             AssessmentExamRequest.company_id == company,
             AssessmentExamRequest.status.in_(("approved", "completed")),
+            # Spec 014: candidates are followed on the Candidates screens.
+            AssessmentExamRequest.employee_id.not_in(non_staff_ids(company)),
         )
     )
     if state == "waiting":

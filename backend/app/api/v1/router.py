@@ -6,6 +6,7 @@ from app.api.v1 import (
     agent_assessment_notifications,
     agent_capture_pause,
     assessments_access,
+    assessments_candidates,
     assessments_content,
     assessments_exam,
     assessments_open,
@@ -65,6 +66,8 @@ api_router.include_router(agent_capture_pause.router)
 api_router.include_router(agent_assessment_notifications.router)
 api_router.include_router(assessments_content.router)
 api_router.include_router(assessments_plans.router)
+# Spec 014 candidate assessments (CANDIDATES_ENABLED; see its contracts.md).
+api_router.include_router(assessments_candidates.router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)

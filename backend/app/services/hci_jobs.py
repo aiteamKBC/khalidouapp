@@ -113,6 +113,12 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
     notified = notify_assignment_events(db, context.admin.company_id, reminders)
     exam_attempts = _finalize_exam_attempts(db, context, current, limit)
     commit(db)
+    # Spec 014: candidates past their retention date (one transaction each).
+    from app.services.assessment_candidates import delete_due as delete_due_candidates
+
+    candidates_deleted = delete_due_candidates(
+        db, current, min(limit, 20), company_id=context.admin.company_id
+    )
     # Spec 013 (agent E): monthly and queued AI development plans, bounded.
     from app.services.assessment_plans import run_monthly
 
@@ -125,6 +131,7 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
         "assessment_notifications": notified,
         "open_track": open_track,
         "exam_attempts_submitted": exam_attempts,
+        "candidates_deleted": candidates_deleted,
         "per_operation_limit": limit,
         "delivery": "in_app_portal_email",
         "more_work_likely": bool(
@@ -133,6 +140,7 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
             or cycles.get("missed_windows")
             or len(expired) == limit
             or len(pending) == limit
+            or candidates_deleted == min(limit, 20)
         ),
     }
 
