@@ -263,3 +263,11 @@ deprioritized this counter issue; that does not establish its root cause. No
 identity restoration, manual work-time credit or source tracking change was made
 to hide the mismatch. Private final audit evidence supersedes the earlier claim
 that startup remained unchanged throughout the entire experiment.
+
+The first merged all/quick run `20261213-143129-424334-20261213` failed its
+PostgreSQL stage: two deployed read-contract test modules still required the
+default port55432, whereas this checkout uses the isolated offset1000 port56432.
+They now share the validated `port_layout()` guard, retaining exact loopback and
+synthetic-database-name checks. GitHub's offset-zero unit/integration/native-clock
+jobs passed the preceding source; they do not substitute for a new matching local
+all-suite run after this test-only correction. The failed run remains failed.

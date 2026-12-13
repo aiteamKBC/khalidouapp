@@ -2,12 +2,17 @@
 
 from datetime import UTC, datetime, time, timedelta
 import os
+import sys
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from e2e_port_config import port_layout
 
 from app.core.config import settings
 from app.models import (
@@ -447,7 +452,7 @@ def test_postgres_revision_expression_is_read_only_and_stable():
     if not configured:
         pytest.skip("PostgreSQL revision contract requires the disposable test database")
     url = make_url(configured)
-    assert url.host == "127.0.0.1" and url.port == 55432
+    assert url.host == "127.0.0.1" and url.port == port_layout()["db"]
     assert url.database.startswith("khaliduo_time_test_")
     engine = create_engine(url)
     try:
