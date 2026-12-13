@@ -411,6 +411,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
 
 /* ---- "Who is this for?" rules (part C) ---- */
 .admin-ui .asm-reach {
