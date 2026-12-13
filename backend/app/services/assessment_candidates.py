@@ -340,7 +340,8 @@ def _exam_state(live: HciAssignment | None, voided: bool) -> str:
 
 
 def _score_text(value) -> str | None:
-    return None if value is None else str(value)
+    """Scores as text with one decimal ("8.5" out of 10), as the web contract says."""
+    return None if value is None else f"{float(value):.1f}"
 
 
 def _exams(db: Session, employee: Employee, hr: bool, decided: bool) -> list[dict]:
