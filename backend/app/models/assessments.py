@@ -216,6 +216,24 @@ class AssessmentSurveyResponse(Base):
     encrypted_answers: Mapped[str] = mapped_column(Text, deferred=True, deferred_raiseload=True)
 
 
+class AssessmentSurveyPendingResponse(Base):
+    """Answers waiting while the window is open (same shape as a response).
+
+    Moved, shuffled and re-sealed under a new id into
+    ``assessment_survey_responses`` in one transaction when the window closes,
+    then deleted. Never read for insights.
+    """
+
+    __tablename__ = "assessment_survey_pending_responses"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    window_id: Mapped[UUID] = mapped_column(ForeignKey("assessment_survey_windows.id"), index=True)
+    team_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), nullable=True
+    )
+    encrypted_answers: Mapped[str] = mapped_column(Text, deferred=True, deferred_raiseload=True)
+
+
 class AssessmentSurveyParticipation(Base):
     """Yes/no 'answered this window' per employee. No response id, no timestamp."""
 
@@ -262,6 +280,44 @@ class AssessmentCapturePause(UUIDPrimaryKeyMixin, Base):
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
     reason: Mapped[str] = mapped_column(String(16))  # survey | wellbeing
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # Set when this employee's desktop has fetched the pause (questions wait for it).
+    device_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class AssessmentCapturePauseUsage(UUIDPrimaryKeyMixin, Base):
+    """Pause time granted per employee per survey window or check-in (the cap)."""
+
+    __tablename__ = "assessment_capture_pause_usage"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "employee_id", "reason", "scope_id",
+            name="uq_assessment_capture_pause_usage",
+        ),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(
+        ForeignKey("employees.id", ondelete="CASCADE"), index=True
+    )
+    reason: Mapped[str] = mapped_column(String(16))
+    scope_id: Mapped[UUID] = mapped_column()
+    granted_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+
+
+class AssessmentExamCodeFailure(UUIDPrimaryKeyMixin, Base):
+    """One wrong exam code, per employee; counted over 15 minutes across sign-ins."""
+
+    __tablename__ = "assessment_exam_code_failures"
+    __table_args__ = (
+        Index("ix_assessment_exam_code_failures_employee_id_failed_at", "employee_id", "failed_at"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class AssessmentDevCriteria(UUIDPrimaryKeyMixin, TimestampMixin, Base):
