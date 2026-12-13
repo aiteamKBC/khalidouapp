@@ -10,6 +10,7 @@ import {
 } from "@/components/admin/dialog";
 import { Input } from "@/components/ui/input";
 import type { TestDetail } from "../../model/admin-types";
+import { CONTENT_WITHHELD_TEXT } from "../../model/admin-labels";
 import { errorCode, errorMessage } from "../../queries/admin-common";
 import { useCopyTest } from "../../queries/admin-bank";
 import { Field } from "./AdminParts";
@@ -71,9 +72,11 @@ export function CopyTestDialog({
         </div>
         {copy.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {errorCode(copy.error) === "ASSESSMENT_CODE_EXISTS"
-              ? "A test with this code already exists. Choose another code."
-              : errorMessage(copy.error, "Couldn't copy the test.")}
+            {errorCode(copy.error) === "BANK_TEST_WITHHELD"
+              ? CONTENT_WITHHELD_TEXT
+              : errorCode(copy.error) === "ASSESSMENT_CODE_EXISTS"
+                ? "A test with this code already exists. Choose another code."
+                : errorMessage(copy.error, "Couldn't copy the test.")}
           </p>
         ) : null}
         <DialogFooter>

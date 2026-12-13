@@ -12,13 +12,15 @@ station. Every rule here is enforced on the server; the UI only mirrors it.
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, union
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import ApiError
-from app.models import AdminUser, Team, TeamOwner
-from app.models.hci_content import HciInstrument
+from app.models import AdminUser, Team, TeamMember, TeamOwner
+from app.models.assessments import AssessmentExamRequest, AssessmentTeamPaper
+from app.models.hci_content import HciContentVersion, HciInstrument
+from app.models.hci_delivery import HciAssignment
 from app.services.permissions import TEAM_MANAGER, has_company_data_scope, has_hr_authority
 
 HR_CAPABILITIES = frozenset(
@@ -153,6 +155,83 @@ def access_summary(access: AssessmentAccess) -> dict:
         "leader_team_ids": sorted(str(value) for value in access.leader_team_ids),
         "capabilities": sorted(access.capabilities),
     }
+
+
+# Requests that mean the test was, is, or is about to be given to the employee.
+# Declined and cancelled requests do not count.
+WITHHOLDING_REQUEST_STATUSES = ("pending_leader", "pending_hr", "approved", "completed")
+
+
+def withheld_instrument_ids(
+    db: Session, access: AssessmentAccess, instruments: list[HciInstrument]
+) -> set[UUID]:
+    """The tests among ``instruments`` whose questions this caller may not see.
+
+    Owner decision (spec 013 review): a team leader never sees the questions
+    of an exam he can be given. Through his own employee row
+    (``admin_users.employee_id``) a test is withheld when (a) it is assigned to
+    him (an approved or completed request, or an exam attempt of one of its
+    versions), (b) he has an open request for it, or (c) it targets a team
+    where he is an active member (``team_members``, not ``team_owners``).
+    HR is never affected, and neither is the author, who can never be given
+    his own test. One bounded query for the whole page.
+    """
+    if access.is_hr:
+        return set()
+    employee_id = access.admin.employee_id
+    if employee_id is None:
+        return set()
+    candidates = {row.id for row in instruments if not access.wrote(row)}
+    if not candidates:
+        return set()
+    company = access.admin.company_id
+    requested = select(AssessmentExamRequest.instrument_id).where(
+        AssessmentExamRequest.company_id == company,
+        AssessmentExamRequest.employee_id == employee_id,
+        AssessmentExamRequest.instrument_id.in_(candidates),
+        AssessmentExamRequest.status.in_(WITHHOLDING_REQUEST_STATUSES),
+    )
+    attempted = (
+        select(HciContentVersion.instrument_id)
+        .join(HciAssignment, HciAssignment.version_id == HciContentVersion.id)
+        .where(
+            HciAssignment.company_id == company,
+            HciAssignment.employee_id == employee_id,
+            HciAssignment.track == "exam",
+            HciContentVersion.company_id == company,
+            HciContentVersion.instrument_id.in_(candidates),
+        )
+    )
+    targeted = (
+        select(AssessmentTeamPaper.instrument_id)
+        .join(TeamMember, TeamMember.team_id == AssessmentTeamPaper.team_id)
+        .join(Team, Team.id == TeamMember.team_id)
+        .where(
+            AssessmentTeamPaper.company_id == company,
+            AssessmentTeamPaper.instrument_id.in_(candidates),
+            TeamMember.employee_id == employee_id,
+            TeamMember.status == "active",
+            Team.company_id == company,
+            Team.status == "active",
+        )
+    )
+    return set(db.scalars(union(requested, attempted, targeted)))
+
+
+def content_withheld(db: Session, access: AssessmentAccess, instrument: HciInstrument) -> bool:
+    """True when this caller may be given the test, so its questions are hidden."""
+    return instrument.id in withheld_instrument_ids(db, access, [instrument])
+
+
+def require_content_visible(
+    db: Session, access: AssessmentAccess, instrument: HciInstrument
+) -> None:
+    if content_withheld(db, access, instrument):
+        raise ApiError(
+            "BANK_TEST_WITHHELD",
+            "You can be given this test, so its questions are hidden from you.",
+            403,
+        )
 
 
 def is_author_employee(db: Session, instrument: HciInstrument, employee_id: UUID) -> bool:

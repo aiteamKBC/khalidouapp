@@ -128,6 +128,12 @@ export type TestDetail = {
   state: TestStatus;
   can_edit: boolean;
   can_view_keys: boolean;
+  /**
+   * The caller (a team leader) can be given this test. The server sends
+   * metadata only: current_version has no instructions, passages or items,
+   * and copying is refused with BANK_TEST_WITHHELD.
+   */
+  content_withheld: boolean;
   updated_at: Iso | null;
   /** The instrument (metadata) revision, for PATCH. */
   revision: number;
@@ -190,6 +196,8 @@ export type TestPreview = {
   instructions: string;
   passages: { id: string; text: string }[];
   items: StationItem[];
+  /** True when the questions are withheld from the caller (items and passages empty). */
+  content_withheld: boolean;
 };
 
 export type AnswerKeyRow = { item_id: string; answer: string; rationale: string };
