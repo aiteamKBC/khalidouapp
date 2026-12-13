@@ -135,6 +135,8 @@ from app.models.hci_response_asset import HciResponseAsset
 from app.models.hci_demonstration import HciDemonstration
 from app.models.assessments import (  # noqa: E402
     AssessmentAttemptReset,
+    AssessmentCandidate,
+    AssessmentCandidateCode,
     AssessmentCapturePause,
     AssessmentDevCriteria,
     AssessmentDevPlan,

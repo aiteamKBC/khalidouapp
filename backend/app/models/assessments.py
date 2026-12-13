@@ -1,4 +1,4 @@
-"""Employee assessments (spec 013): exams, devices, anonymous survey and plans.
+"""Employee assessments (spec 013) and candidate assessments (spec 014).
 
 Attempts reuse ``hci_assignments`` (encrypted form, answers and result). These
 tables add what spec 013 needs around them. See
@@ -162,6 +162,11 @@ class AssessmentExamStationSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     attempt_id: Mapped[UUID | None] = mapped_column(ForeignKey("hci_assignments.id"), nullable=True)
     # Wrong codes entered in this session; 5 ends it (EXAM_CODE_LOCKED).
     failed_redemptions: Mapped[int] = mapped_column(Integer, default=0)
+    # Spec 014: set once a candidate entered a valid candidate code in this
+    # session; his exam list is open only while that code stays valid.
+    candidate_code_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_candidate_codes.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class AssessmentAttemptReset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -322,8 +327,71 @@ class AssessmentEmployeeSetting(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     plan_language: Mapped[str] = mapped_column(String(4), default="en")
 
 
+class AssessmentCandidate(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Spec 014: the candidate side of an ``employees`` row with status
+    ``candidate``. One row per candidate; kept after hiring as history.
+
+    ``temp_password_hash`` is the only sign-in secret (bcrypt); the employee
+    row's ``portal_password_hash`` stays empty, so the portal never accepts
+    a candidate. Personal details live on the employee row and here; both are
+    deleted at ``delete_after`` (see app.domain.assessments.candidates).
+    """
+
+    __tablename__ = "assessment_candidates"
+    __table_args__ = (
+        UniqueConstraint("employee_id", name="uq_assessment_candidate_employee"),
+        CheckConstraint(
+            "outcome is null or outcome in ('hired','not_hired')",
+            name="ck_assessment_candidate_outcome",
+        ),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(
+        ForeignKey("employees.id", ondelete="CASCADE"), index=True
+    )
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    position: Mapped[str] = mapped_column(String(255))
+    # Reference only: the candidate is not a member until hired.
+    applied_team_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("teams.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    interview_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    temp_password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    password_issued_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    account_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    outcome: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    outcome_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    delete_after: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    created_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AssessmentCandidateCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Spec 014: one code for all of a candidate's untaken exams. HMAC only."""
+
+    __tablename__ = "assessment_candidate_codes"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(
+        ForeignKey("employees.id", ondelete="CASCADE"), index=True
+    )
+    code_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    revealed_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    revealed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 __all__ = [
     "AssessmentAttemptReset",
+    "AssessmentCandidate",
+    "AssessmentCandidateCode",
     "AssessmentCapturePause",
     "AssessmentDevCriteria",
     "AssessmentDevPlan",

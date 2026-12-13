@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domain.assessments import candidates as candidate_rules
 from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.models import AdminUser, Team, TeamOwner
@@ -59,6 +60,19 @@ def require_assessments_enabled() -> None:
     """FastAPI dependency: the whole feature is hidden until enabled."""
     if not settings.assessments_enabled:
         raise ApiError("ASSESSMENTS_DISABLED", "Assessments are not enabled.", 404)
+
+
+def candidates_enabled() -> bool:
+    """Spec 014 switch; only effective while the assessments switch is on."""
+    return candidate_rules.flag_effective(
+        settings.assessments_enabled, settings.candidates_enabled
+    )
+
+
+def require_candidates_enabled() -> None:
+    """FastAPI dependency for every candidate route (404 while off)."""
+    if not candidates_enabled():
+        raise ApiError("CANDIDATES_DISABLED", "Candidate assessments are not enabled.", 404)
 
 
 @dataclass(frozen=True)

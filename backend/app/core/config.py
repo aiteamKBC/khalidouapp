@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     # Spec 013 employee assessments. Off by default: every /assessments and
     # /exam-station route answers 404 until the environment enables it.
     assessments_enabled: bool = Field(default=False, alias="ASSESSMENTS_ENABLED")
+    # Spec 014 candidate assessments. Off by default and only effective while
+    # ASSESSMENTS_ENABLED is on (see app.domain.assessments.candidates).
+    candidates_enabled: bool = Field(default=False, alias="CANDIDATES_ENABLED")
+    candidate_account_days: int = Field(default=14, ge=1, le=90, alias="CANDIDATE_ACCOUNT_DAYS")
+    candidate_code_hours: int = Field(default=8, ge=1, le=24, alias="CANDIDATE_CODE_HOURS")
+    candidate_retention_months: int = Field(
+        default=6, ge=1, le=36, alias="CANDIDATE_RETENTION_MONTHS"
+    )
     # Backend-only. Never a VITE_* variable, never logged or returned.
     openai_api_key: SecretStr = Field(default=SecretStr(""), alias="OPENAI_API_KEY")
     openai_base_url: str = Field(default="https://api.openai.com/v1", alias="OPENAI_BASE_URL")
