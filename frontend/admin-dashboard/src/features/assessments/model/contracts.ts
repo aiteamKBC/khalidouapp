@@ -374,6 +374,15 @@ export type SurveyInsights = {
   window_id: Uuid;
   /** "YYYY-MM" */
   period: string;
+  /** Live: an open window's figures change as answers arrive. */
+  status: "open" | "closed";
+  opens_at: Iso;
+  closes_at: Iso;
+  /** Server time these figures were computed ("last updated"). */
+  as_of: Iso;
+  eligible_count: number;
+  participation_count: number;
+  response_count: number;
   /** Informational only: the staff survey shows every group, even one response. */
   minimum_group_size: number;
   dimension_labels: SurveyDimensionLabel[];
@@ -384,6 +393,54 @@ export type SurveyInsights = {
     response_count: number;
     dimensions: Record<string, number | null>;
   }[];
+};
+
+/** A point of the AI reading. Cited dimensions and teams were checked against the figures. */
+export type SurveyReadingPoint = {
+  title: string;
+  detail: string;
+  /** Dimension keys ("JS:Orientation"). */
+  dimensions: string[];
+  /** Team names, as respondents chose them. */
+  teams: string[];
+  /** How many responses each cited dimension (company-wide) and team rests on. */
+  evidence: {
+    dimensions: { key: string; responses: number }[];
+    teams: { name: string; team_id: Uuid; responses: number }[];
+  };
+};
+export type SurveyReadingAction = SurveyReadingPoint & { priority: "high" | "medium" | "low" };
+export type SurveyReadingResult = {
+  summary: string;
+  strengths: SurveyReadingPoint[];
+  concerns: SurveyReadingPoint[];
+  team_differences: SurveyReadingPoint[];
+  changes: SurveyReadingPoint[];
+  actions: SurveyReadingAction[];
+  /** Points left out because they cited something not in the figures. */
+  dropped: number;
+};
+export type SurveyReadingState =
+  "none" | "queued" | "running" | "ready" | "error" | "not_configured";
+/** GET/POST /assessments/survey/windows/{id}/reading (written by the worker, never live). */
+export type SurveyReading = {
+  window_id: Uuid;
+  state: SurveyReadingState;
+  trigger: "auto" | "close" | "manual" | null;
+  generated_at: Iso | null;
+  /** Responses the shown reading covered. */
+  response_count: number | null;
+  model: string | null;
+  result: SurveyReadingResult | null;
+  error_code: string | null;
+  /** OpenAI key and survey model are set on the server. */
+  configured: boolean;
+  /** Fewer than 5 responses were read. */
+  low_data: boolean;
+  /** Responses that arrived after the shown reading. */
+  responses_since: number | null;
+  pending: { state: "queued" | "running"; trigger: string; requested_at: Iso | null } | null;
+  last_failure: { state: string; error_code: string | null; at: Iso | null } | null;
 };
 
 export type SurveyAction = {

@@ -232,29 +232,6 @@ class AssessmentSurveyResponse(Base):
     encrypted_answers: Mapped[str] = mapped_column(Text, deferred=True, deferred_raiseload=True)
 
 
-class AssessmentSurveyPendingResponse(Base):
-    """DROPPED by migration 20261214_000082 (survey results are live now).
-
-    Kept only until ``assessment_survey`` stops using it; agent A deletes this
-    class. Do not add new uses.
-
-    Answers waiting while the window is open (same shape as a response).
-
-    Moved, shuffled and re-sealed under a new id into
-    ``assessment_survey_responses`` in one transaction when the window closes,
-    then deleted. Never read for insights.
-    """
-
-    __tablename__ = "assessment_survey_pending_responses"
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
-    window_id: Mapped[UUID] = mapped_column(ForeignKey("assessment_survey_windows.id"), index=True)
-    team_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("teams.id", ondelete="SET NULL"), nullable=True
-    )
-    encrypted_answers: Mapped[str] = mapped_column(Text, deferred=True, deferred_raiseload=True)
-
-
 class AssessmentSurveyParticipation(Base):
     """Yes/no 'answered this window' per employee. No response id, no timestamp."""
 

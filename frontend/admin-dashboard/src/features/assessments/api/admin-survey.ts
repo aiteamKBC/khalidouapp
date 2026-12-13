@@ -1,6 +1,11 @@
 // Agent B admin endpoints: schedule, survey windows, insights, actions
 // (backend/app/api/v1/assessments_open.py).
-import type { SurveyAction, SurveyInsights, SurveyWindowSummary } from "../model/contracts";
+import type {
+  SurveyAction,
+  SurveyInsights,
+  SurveyReading,
+  SurveyWindowSummary,
+} from "../model/contracts";
 import type {
   AssessmentSchedule,
   RolloutInput,
@@ -44,7 +49,28 @@ export const remindSurveyWindow = (windowId: string) =>
     jsonBody("POST", {}),
   );
 
-/** 409 SURVEY_WINDOW_OPEN while the window is open; 404 SURVEY_NOT_FOUND before any closed one. */
+/** HR "Close survey now". 409 SURVEY_NOT_OPEN when the window is no longer open. */
+export const closeSurveyWindow = (windowId: string) =>
+  apiFetch<SurveyWindowSummary>(
+    `${base}/survey/windows/${encodeURIComponent(windowId)}/close`,
+    jsonBody("POST", { confirm: true }),
+  );
+
+/** The latest AI reading of a window (made by the worker). */
+export const getSurveyReading = (windowId: string, signal?: AbortSignal) =>
+  apiFetch<SurveyReading>(`${base}/survey/windows/${encodeURIComponent(windowId)}/reading`, {
+    signal,
+  });
+
+/** "Analyse again" (HR): 202 with the queued reading; 429 SURVEY_READING_TOO_SOON within a minute. */
+export const requestSurveyReading = (windowId: string) =>
+  apiFetch<SurveyReading>(
+    `${base}/survey/windows/${encodeURIComponent(windowId)}/reading`,
+    jsonBody("POST", {}),
+  );
+
+/** Live for open and closed windows. Default: the open window, else the latest closed one.
+ * 404 SURVEY_NOT_FOUND before any window has opened. */
 export const getSurveyInsights = (
   params: { window_id?: string; team_id?: string },
   signal?: AbortSignal,

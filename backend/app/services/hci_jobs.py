@@ -121,10 +121,12 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
     )
     # Spec 013 (agent E): monthly and queued AI development plans, bounded.
     from app.services.assessment_plans import run_monthly
+    from app.services.assessment_survey_reading import run_due as run_survey_readings
 
     plans = run_monthly(db, context.admin.company_id, current, limit=2)
     return {
         "development_plans": plans,
+        "survey_readings": run_survey_readings(db, context.admin.company_id),
         "recurrence": cycles,
         "notifications_created": len(reminders),
         "attempts_expired": len(expired),

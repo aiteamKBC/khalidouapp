@@ -23,22 +23,40 @@ class OpenAIUnavailable(Exception):
         self.code = code
 
 
-def configured() -> bool:
-    return bool(settings.openai_plan_model.strip() and settings.openai_api_key.get_secret_value())
+def _model(model: str | None) -> str:
+    """The model to use: the given one, else the plan model (plans pass none)."""
+    return (settings.openai_plan_model if model is None else model).strip()
 
 
-def complete_json(system: str, user: str, *, schema: dict | None = None) -> dict:
+def configured(model: str | None = None) -> bool:
+    """A key and a model are set. Plans check ``OPENAI_PLAN_MODEL``; the survey
+    reading passes ``settings.openai_survey_model``."""
+    return bool(_model(model) and settings.openai_api_key.get_secret_value())
+
+
+def complete_json(
+    system: str,
+    user: str,
+    *,
+    schema: dict | None = None,
+    model: str | None = None,
+    schema_name: str = "development_plan",
+) -> dict:
     """One JSON-object completion. Raises OpenAIUnavailable with a code:
-    not_configured, timeout, http_error, invalid_json."""
+    not_configured, timeout, http_error, invalid_json.
+
+    ``model`` defaults to ``OPENAI_PLAN_MODEL`` so plans keep their model; the
+    survey reading passes ``OPENAI_SURVEY_MODEL``. An empty model is "not
+    configured"."""
     key = settings.openai_api_key.get_secret_value()
-    model = settings.openai_plan_model.strip()
+    model = _model(model)
     if not key or not model:
         raise OpenAIUnavailable("not_configured")
     response_format: dict = {"type": "json_object"}
     if schema is not None:
         response_format = {
             "type": "json_schema",
-            "json_schema": {"name": "development_plan", "schema": schema, "strict": False},
+            "json_schema": {"name": schema_name, "schema": schema, "strict": False},
         }
     body = {
         "model": model,

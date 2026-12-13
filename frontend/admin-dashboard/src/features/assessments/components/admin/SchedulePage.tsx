@@ -50,6 +50,7 @@ import { errorCode, errorMessage, newRequestKey } from "../../queries/admin-comm
 import { usePublishedTests } from "../../queries/admin-bank";
 import { useSchedule, useScheduleActions, useSurveySettings } from "../../queries/admin-survey";
 import { AssessmentsPage, Badge, Empty, Field, QueryState } from "./AdminParts";
+import { AnsweredCount, CloseSurveyButton, LiveBadge } from "./SurveyLiveParts";
 import { formatDay } from "./admin-ui";
 
 const PHASE_TONE = { scheduled: "pending", open: "in_progress", closed: "inactive" } as const;
@@ -115,8 +116,9 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
       <div className="border-b border-border px-5 py-3">
         <h2 className="text-sm font-semibold">Staff survey windows</h2>
         <p className="text-xs text-muted-foreground">
-          Responses are stored without names. Participation is a separate yes/no flag, used only to
-          stop reminders.
+          Responses are stored without names or employee IDs. Participation is a separate yes/no
+          flag, used only to stop reminders. Results are live on Survey insights while a window is
+          open.
         </p>
       </div>
       {windows.length === 0 ? (
@@ -132,7 +134,7 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
               <TableHead>Period</TableHead>
               <TableHead>Dates</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Took part</TableHead>
+              <TableHead>Answered</TableHead>
               <TableHead>Responses</TableHead>
               <TableHead>Screenshots paused</TableHead>
               <TableHead className="text-right">Action</TableHead>
@@ -146,14 +148,21 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
                   {formatDay(window.opens_at)} to {formatDay(window.closes_at)}
                 </TableCell>
                 <TableCell>
-                  <Badge status={PHASE_TONE[window.status]} label={PHASE_TEXT[window.status]} />
+                  {window.status === "scheduled" ? (
+                    <Badge status={PHASE_TONE.scheduled} label={PHASE_TEXT.scheduled} />
+                  ) : (
+                    <LiveBadge status={window.status} closesAt={window.closes_at} />
+                  )}
                 </TableCell>
                 <TableCell>
-                  <Counts
-                    done={window.participation_count}
-                    total={window.eligible_count}
-                    noun="employees"
-                  />
+                  {window.status === "scheduled" ? (
+                    <span className="text-sm text-muted-foreground">Not open yet</span>
+                  ) : (
+                    <AnsweredCount
+                      participation={window.participation_count}
+                      eligible={window.eligible_count}
+                    />
+                  )}
                 </TableCell>
                 <TableCell className="font-mono-numeric text-sm">{window.response_count}</TableCell>
                 <TableCell className="font-mono-numeric text-sm">
@@ -161,9 +170,12 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
                 </TableCell>
                 <TableCell className="text-right">
                   {window.status === "open" ? (
-                    <Button size="sm" variant="outline" onClick={() => setReminding(window)}>
-                      <BellRing className="h-4 w-4" /> Send reminder
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="outline" onClick={() => setReminding(window)}>
+                        <BellRing className="h-4 w-4" /> Send reminder
+                      </Button>
+                      <CloseSurveyButton window={window} />
+                    </div>
                   ) : null}
                 </TableCell>
               </TableRow>

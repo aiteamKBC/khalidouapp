@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from other test modules)
-"""Spec 013 review fixes: survey holding table, pause cap, device confirmation.
+"""Spec 013 review fixes: survey storage, pause cap, device confirmation.
 
 Written by the lead; not run in this change (the owner runs the suites).
 """
@@ -18,7 +18,6 @@ from app.models.assessments import (
     AssessmentCapturePause,
     AssessmentCapturePauseUsage,
     AssessmentSurveyParticipation,
-    AssessmentSurveyPendingResponse,
     AssessmentSurveyResponse,
     AssessmentSurveyWindow,
 )
@@ -88,9 +87,7 @@ def test_pause_grant_charges_only_new_cover_and_stops_at_the_cap():
 # ---- cap on the server -------------------------------------------------------------
 
 
-def test_cumulative_pause_is_capped_per_window_and_renewals_past_it_are_refused(
-    h, monkeypatch
-):
+def test_cumulative_pause_is_capped_per_window_and_renewals_past_it_are_refused(h, monkeypatch):
     monkeypatch.setattr(settings, "assessment_capture_pause_cap_minutes", 5)
     clock = open_survey(h, monkeypatch)
     clock.value = T
@@ -190,55 +187,38 @@ def test_heartbeat_carries_the_poll_hint_only_with_the_feature_on(h, monkeypatch
     assert "if settings.assessments_enabled:" in source
 
 
-# ---- holding table ---------------------------------------------------------------------
+# ---- live storage (owner decision 13 Dec 2026: no holding table) ------------------
 
 
-def test_answers_wait_while_open_and_move_reshuffled_under_new_ids_on_close(h, monkeypatch):
+def test_answers_are_stored_at_once_and_closing_moves_nothing(h, monkeypatch):
     clock = open_survey(h, monkeypatch)
     answer(h, FIRST)
     answer(h, SECOND, key="hidden")
     current = window(h)
     with h.factory() as db:
-        held = {
+        stored = {
             row.id: unseal(
                 row.encrypted_answers, row.company_id, row.id, assessment_survey.SEALED_PURPOSE
             )
             for row in db.scalars(
-                select(AssessmentSurveyPendingResponse).options(
-                    undefer(AssessmentSurveyPendingResponse.encrypted_answers)
-                )
-            )
-        }
-        assert len(held) == 2
-        assert db.scalar(select(func.count()).select_from(AssessmentSurveyResponse)) == 0
-    # HR's count includes waiting answers.
-    listed = data(admin(h, "GET", "/assessments/survey/windows"))
-    assert next(row for row in listed if row["id"] == str(current.id))["response_count"] == 2
-    clock.value = datetime(2030, 3, 17, 9, 1, tzinfo=UTC)
-    result = tick(h, clock.value)
-    assert result["closed"] == 1 and result["moved"] == 2
-    with h.factory() as db:
-        assert db.scalar(select(func.count()).select_from(AssessmentSurveyPendingResponse)) == 0
-        stored = list(
-            db.scalars(
                 select(AssessmentSurveyResponse).options(
                     undefer(AssessmentSurveyResponse.encrypted_answers)
                 )
             )
-        )
+        }
         assert len(stored) == 2
-        assert not {row.id for row in stored} & set(held)  # new ids
-        moved = [
-            unseal(row.encrypted_answers, row.company_id, row.id, assessment_survey.SEALED_PURPOSE)
-            for row in stored
-        ]
-        key = lambda value: repr(sorted(value["answers"].items()))  # noqa: E731
-        assert sorted(map(key, moved)) == sorted(map(key, held.values()))
-        # Participation flags are untouched.
         assert db.scalar(select(func.count()).select_from(AssessmentSurveyParticipation)) == 2
+    listed = data(admin(h, "GET", "/assessments/survey/windows"))
+    assert next(row for row in listed if row["id"] == str(current.id))["response_count"] == 2
+    clock.value = datetime(2030, 3, 17, 9, 1, tzinfo=UTC)
+    result = tick(h, clock.value)
+    assert result["closed"] == 1 and "moved" not in result
+    with h.factory() as db:
+        # The same rows, same ids: nothing is re-sealed or reordered at closing.
+        assert set(db.scalars(select(AssessmentSurveyResponse.id))) == set(stored)
 
 
-def test_a_window_closed_outside_the_job_is_moved_before_insights(h, monkeypatch):
+def test_a_window_closed_outside_the_job_still_shows_insights(h, monkeypatch):
     clock = open_survey(h, monkeypatch)
     answer(h, FIRST)
     current = window(h)
@@ -251,23 +231,17 @@ def test_a_window_closed_outside_the_job_is_moved_before_insights(h, monkeypatch
         db.commit()
     clock.value = T + timedelta(minutes=1)
     insights = data(admin(h, "GET", f"/assessments/survey/insights?window_id={current.id}"))
+    assert insights["status"] == "closed"
     assert insights["company"]["response_count"] == 1
-    with h.factory() as db:
-        assert db.scalar(select(func.count()).select_from(AssessmentSurveyPendingResponse)) == 0
 
 
-def test_tick_sweeps_closed_windows_with_waiting_answers(h, monkeypatch):
-    clock = open_survey(h, monkeypatch)
-    answer(h, FIRST)
-    current = window(h)
-    with h.factory() as db:
-        db.execute(
-            update(AssessmentSurveyWindow)
-            .where(AssessmentSurveyWindow.id == current.id)
-            .values(status="closed")
-        )
-        db.commit()
-    assert tick(h, clock.value)["moved"] == 1
+def test_holding_table_model_is_gone():
+    from app.database.base import Base
+    import app.models as models
+
+    assert "assessment_survey_pending_responses" not in Base.metadata.tables
+    assert not hasattr(models, "AssessmentSurveyPendingResponse")
+    assert not hasattr(assessment_survey, "move_pending")
 
 
 def test_no_answer_is_accepted_once_the_window_is_closed(h, monkeypatch):
@@ -276,12 +250,3 @@ def test_no_answer_is_accepted_once_the_window_is_closed(h, monkeypatch):
     closed = me(h, "POST", "/survey/current/responses", json={"answers": {"JS": FIRST}})
     assert closed.status_code == 404
     assert closed.json()["error"]["code"] == "SURVEY_CLOSED"
-
-
-def test_holding_table_has_the_same_anonymous_shape():
-    from app.database.base import Base
-
-    pending = set(Base.metadata.tables["assessment_survey_pending_responses"].c.keys())
-    responses = set(Base.metadata.tables["assessment_survey_responses"].c.keys())
-    assert pending == responses
-    assert not pending & {"employee_id", "created_at", "updated_at", "device_id", "ip"}

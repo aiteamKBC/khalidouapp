@@ -321,3 +321,94 @@
   height: 100%;
   background: var(--admin-plum-2);
 }
+
+/* ---- staff survey: live status and the AI reading ---- */
+.admin-ui .asm-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.admin-ui .asm-live-updated {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+/* The one card a person did not compute: marked by a plum rule and a tag. */
+.admin-ui .asm-ai {
+  border-left: 3px solid var(--admin-plum-2);
+}
+.admin-ui .asm-ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--admin-soft);
+  color: var(--admin-plum);
+}
+.admin-ui .asm-ai-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-ai-summary {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ai-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px 32px;
+}
+.admin-ui .asm-ai-heading {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--admin-plum);
+}
+.admin-ui .asm-ai-point {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--admin-line-2);
+}
+.admin-ui .asm-ai-point > div:first-child {
+  flex: 1 1 22rem;
+}
+.admin-ui .asm-ai-point h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ai-point p {
+  margin: 3px 0 0;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ai-point p.asm-ai-evidence {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-ai-point-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
