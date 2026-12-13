@@ -1,30 +1,38 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/admin/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/admin/dialog";
 import { has } from "../../model/admin-access";
-import { KIND_TEXT } from "../../model/admin-labels";
 import { PLAN_STATUS, formatMonth, planErrorText } from "../../model/admin-plans";
-import { STATUS_LABEL, STATUS_TONE, examLabel } from "../../model/admin-requests";
+import type { PersonAssessmentRow } from "../../model/admin-types";
 import { useAssessmentAccess } from "../../queries/access";
-import { useEmployeeAssessments } from "../../queries/admin-exams";
+import { errorMessage } from "../../queries/admin-common";
+import { useDeleteAttempt, useEmployeeAssessments } from "../../queries/admin-exams";
 import { Badge, Empty, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
-import { ResultsTable } from "./ResultsPage";
+import { PersonAssessmentsTable } from "./PersonAssessmentsTable";
 import "./assessments-admin.css";
 
-const OPEN_STATUS_TEXT: Record<string, string> = {
-  assigned: "Not started",
-  in_progress: "In progress",
-  submitted: "Submitted",
-  expired: "Closed without answers",
-  withdrawn: "Withdrawn",
-  purged: "Answers deleted",
-};
-
-/** Employee profile tab (H9). Mounted only while the tab is open; leaders get exam scores only. */
+/**
+ * Employee profile tab (H9). Mounted only while the tab is open. One table for
+ * every test (the same rows and component as the candidate page); leaders get
+ * their teams' exam rows and scores only (server rule).
+ */
 export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
   const access = useAssessmentAccess().data;
   const isHr = has(access, "assessments.results.all");
   const data = useEmployeeAssessments(employeeId, true);
+  const [deleting, setDeleting] = useState<PersonAssessmentRow | null>(null);
   return (
     <QueryState query={data} subject="assessments">
       {(detail) => (
@@ -76,90 +84,38 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
 
           <Card className="p-0">
             <CardHeader>
-              <CardTitle>{isHr ? "Results" : "Exam results"}</CardTitle>
+              <CardTitle>Assessments</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                {isHr
+                  ? "Every test given to or requested by this person, newest first. Open a row for sections, earlier attempts and answers."
+                  : "Exams requested in your teams, newest first. Scores only; correct answers stay with HR."}
+              </p>
             </CardHeader>
-            {detail.results.length === 0 ? (
+            {detail.assessments.length === 0 ? (
               <div className="p-4">
-                <Empty title="No results yet" />
+                <Empty title="Nothing assigned or requested yet" />
               </div>
             ) : (
-              <ResultsTable
-                rows={detail.results}
-                showEmployee={false}
-                linkProfiles={false}
-                canDelete={isHr}
-              />
+              <div className="px-2 pb-2">
+                <PersonAssessmentsTable
+                  rows={detail.assessments}
+                  mode="person"
+                  caption={`Assessments of ${detail.employee.name}`}
+                  actions={
+                    isHr
+                      ? (row) =>
+                          row.attempt_id &&
+                          (row.status === "submitted" || row.status === "awaiting_marking") ? (
+                            <Button size="sm" variant="ghost" onClick={() => setDeleting(row)}>
+                              <Trash2 className="h-4 w-4" /> Delete answers and result
+                            </Button>
+                          ) : null
+                      : undefined
+                  }
+                />
+              </div>
             )}
           </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Exam requests</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {detail.requests.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No exam requests.</p>
-              ) : (
-                <ul className="grid gap-2 text-sm">
-                  {detail.requests.map((request) => (
-                    <li
-                      key={request.id}
-                      className="flex flex-wrap items-center justify-between gap-2"
-                    >
-                      <span>
-                        {examLabel(request.exam)}
-                        <span className="text-muted-foreground">
-                          , {formatDay(request.created_at)}
-                        </span>
-                      </span>
-                      <Badge
-                        status={STATUS_TONE[request.status]}
-                        label={STATUS_LABEL[request.status]}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          {isHr && detail.open_assessments ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Questionnaires and conduct</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="mb-2 text-xs text-muted-foreground">
-                  Status only. Scores of submitted questionnaires and conduct papers are in Results.
-                </p>
-                {detail.open_assessments.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Nothing assigned.</p>
-                ) : (
-                  <ul className="grid gap-2 text-sm">
-                    {detail.open_assessments.map((entry) => (
-                      <li key={entry.id} className="flex flex-wrap justify-between gap-2">
-                        <span>
-                          {entry.title}{" "}
-                          <span className="text-muted-foreground">
-                            (
-                            {entry.kind
-                              ? KIND_TEXT[entry.kind].toLowerCase()
-                              : entry.instrument_code}
-                            )
-                          </span>
-                        </span>
-                        <span className="text-muted-foreground">
-                          {entry.submitted_at
-                            ? `Submitted ${formatDay(entry.submitted_at)}`
-                            : (OPEN_STATUS_TEXT[entry.status] ?? entry.status)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          ) : null}
 
           {detail.plan ? (
             <Card>
@@ -193,8 +149,48 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
               </CardContent>
             </Card>
           ) : null}
+          {deleting ? <DeleteAnswersDialog row={deleting} close={() => setDeleting(null)} /> : null}
         </div>
       )}
     </QueryState>
+  );
+}
+
+function DeleteAnswersDialog({ row, close }: { row: PersonAssessmentRow; close: () => void }) {
+  const remove = useDeleteAttempt();
+  const submit = () =>
+    remove.mutate(row.attempt_id!, {
+      onSuccess: () => {
+        toast.success("Answers and result deleted.");
+        close();
+      },
+    });
+  return (
+    <Dialog open onOpenChange={(value) => (!value ? close() : undefined)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Delete {row.person.name}'s answers and result?</DialogTitle>
+          <DialogDescription>
+            {row.instrument.title} ({row.instrument.code})
+            {row.taken_at ? `, submitted ${formatDay(row.taken_at)}` : ""}. This erases the answers
+            and the result for good. It cannot be undone. The deletion is recorded in the audit log
+            without its content.
+          </DialogDescription>
+        </DialogHeader>
+        {remove.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {errorMessage(remove.error, "Couldn't delete the attempt.")}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Keep it
+          </Button>
+          <Button variant="destructive" loading={remove.isPending} onClick={submit}>
+            Delete for good
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -36,6 +36,7 @@ import {
   TRACK_TEXT,
 } from "../../model/admin-labels";
 import { useAssessmentAccess } from "../../queries/access";
+import { TestPeopleTab } from "./TestPeopleTab";
 import { errorCode, errorMessage, useTeamOptions } from "../../queries/admin-common";
 import { useMarkers, useSubjects, useTest, useTestActions } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Field, QueryState } from "./AdminParts";
@@ -120,7 +121,13 @@ function Editor({
   const readOnly = !detail.can_edit;
   // A leader who can be given this test sees its details and versions only.
   const withheld = detail.content_withheld;
-  const activeTab = withheld && !["details", "versions"].includes(tab) ? "details" : tab;
+  // The People tab shows scores only, so it stays open when questions are withheld.
+  const showPeople = detail.kind !== "staff_survey";
+  const activeTab =
+    (withheld && !["details", "versions", "people"].includes(tab)) ||
+    (tab === "people" && !showPeople)
+      ? "details"
+      : tab;
   const current = detail.current_version;
   const editingPublished = current !== null && current.status !== "draft";
   // versions come newest first; the draft save expects the latest version's revision.
@@ -263,7 +270,20 @@ function Editor({
           {withheld ? null : <TabsTrigger value="preview">Preview as employee</TabsTrigger>}
           {showKeys && current ? <TabsTrigger value="keys">Answer keys</TabsTrigger> : null}
           <TabsTrigger value="versions">Versions</TabsTrigger>
+          {showPeople ? <TabsTrigger value="people">People</TabsTrigger> : null}
         </TabsList>
+        {showPeople ? (
+          <TabsContent value="people">
+            {activeTab === "people" ? (
+              <TestPeopleTab
+                instrumentId={detail.instrument_id}
+                code={detail.code}
+                isHr={Boolean(access?.is_hr)}
+                ownDevice={detail.track === "open"}
+              />
+            ) : null}
+          </TabsContent>
+        ) : null}
         <TabsContent value="details">
           {withheld ? (
             <Card className="mb-3 p-4 text-sm">

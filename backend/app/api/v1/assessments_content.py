@@ -1,6 +1,9 @@
 """Spec 013 — subjects, test bank, editor, keys, import, copy (section 5). Owner: agent E. See specs/013-employee-assessments/contracts.md."""
 
+import csv
+import io
 import json
+from datetime import date
 from typing import Literal, TypeVar
 from uuid import UUID
 
@@ -17,6 +20,8 @@ from app.core.responses import success_response
 from app.schemas.assessments import AssessmentKind, SubjectInput, SubjectUpdate, TestCreate, Track
 from app.services import assessment_bank as bank
 from app.services import assessment_import as importer
+from app.services import assessment_people as people
+from app.services.audit import record_audit_log
 from app.services.assessment_access import require_assessments_enabled
 
 router = APIRouter(
@@ -290,4 +295,84 @@ def template_csv(access: Access):
         importer.template_csv(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="assessment-template.csv"'},
+    )
+
+
+# ---- People tab: who was given this test and how they did ------------------------
+
+PersonType = Literal["employee", "candidate"]
+
+
+def _people_filters(
+    db, access, instrument_id, person_type, team_id, status, taken_from, taken_to, search
+):
+    lower, upper = people.day_bounds(db, access.admin.company_id, taken_from, taken_to)
+    return {
+        "person_type": person_type,
+        "team_id": team_id,
+        "status": status,
+        "taken_from": lower,
+        "taken_to": upper,
+        "search": (search or "").strip()[:120] or None,
+    }
+
+
+@router.get("/bank/{instrument_id}/people")
+def test_people(
+    instrument_id: UUID,
+    db: Database,
+    access: Access,
+    person_type: PersonType | None = None,
+    team_id: UUID | None = None,
+    status: str | None = Query(None, max_length=20),
+    taken_from: date | None = None,
+    taken_to: date | None = None,
+    search: str | None = Query(None, max_length=120),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+):
+    filters = _people_filters(
+        db, access, instrument_id, person_type, team_id, status, taken_from, taken_to, search
+    )
+    data, meta = people.people_for_test(
+        db, access, instrument_id, page=page, page_size=page_size, **filters
+    )
+    return success_response(data, meta)
+
+
+@router.get("/bank/{instrument_id}/people.csv")
+def test_people_csv(
+    instrument_id: UUID,
+    db: Database,
+    access: Access,
+    person_type: PersonType | None = None,
+    team_id: UUID | None = None,
+    status: str | None = Query(None, max_length=20),
+    taken_from: date | None = None,
+    taken_to: date | None = None,
+    search: str | None = Query(None, max_length=120),
+):
+    """HR only. Same rows and filters as the tab, every page, no contact details."""
+    if not access.is_hr:
+        raise ApiError("ASSESSMENT_FORBIDDEN", "Only HR can export results.", 403)
+    filters = _people_filters(
+        db, access, instrument_id, person_type, team_id, status, taken_from, taken_to, search
+    )
+    instrument, rows, truncated = people.people_rows_for_test(db, access, instrument_id, **filters)
+    buffer = io.StringIO()
+    csv.writer(buffer).writerows(people.csv_rows(rows))
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_people_exported",
+        "hci_instrument",
+        entity_id=instrument.id,
+        details={"rows": len(rows), "truncated": truncated},
+    )
+    db.commit()
+    safe = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in instrument.code)[:40]
+    return Response(
+        content="\ufeff" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{safe}-people.csv"'},
     )

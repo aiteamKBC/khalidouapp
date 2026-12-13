@@ -689,6 +689,8 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
         "requests": core.request_rows(db, company, requests, admin_view=access.is_hr),
         "open_assessments": None,
         "plan": _latest_plan(db, access, employee),
+        # Spec 013/014 unified per-person table (same rows as the candidate page).
+        "assessments": _person_rows(db, access, employee),
     }
     if access.is_hr:
         # Status only; questionnaire answers stay in the existing HCI screens.
@@ -719,6 +721,12 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
             )
         ]
     return data
+
+
+def _person_rows(db: Session, access: AssessmentAccess, employee: Employee) -> list[dict]:
+    from app.services import assessment_people  # imports this module
+
+    return assessment_people.person_rows(db, access, employee)
 
 
 def _latest_plan(db: Session, access: AssessmentAccess, employee: Employee) -> dict | None:

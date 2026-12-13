@@ -415,6 +415,8 @@ export type EmployeeAssessments = {
   open_assessments: OpenAssignmentStatus[] | null;
   /** Latest development plan that is not superseded (null when none). */
   plan: DevPlan | null;
+  /** Unified per-person table (same rows as the candidate page). */
+  assessments: PersonAssessmentRow[];
 };
 
 // ---- plans ----------------------------------------------------------------
@@ -509,4 +511,98 @@ export type AnswerSheet = {
   keys_included: boolean;
   passages: { id: string; text: string }[];
   items: AnswerSheetItem[];
+};
+
+// ---- result views: bank People tab and the per-person table ----------------------
+// One row = one person and one test (backend app/services/assessment_people.py).
+
+export type PersonAssessmentStatus =
+  | "assigned"
+  | "waiting_leader"
+  | "waiting_hr"
+  | "approved"
+  | "opened"
+  | "in_progress"
+  | "submitted"
+  | "awaiting_marking"
+  | "voided"
+  | "reset"
+  | "declined"
+  | "cancelled"
+  | "closed";
+
+export type PersonAttempt = {
+  attempt_id: string;
+  attempt_number: number;
+  state: PersonAssessmentStatus;
+  started_at: Iso | null;
+  submitted_at: Iso | null;
+  score_total: number | null;
+  passed: boolean | null;
+  can_view_answers: boolean;
+};
+
+export type PersonAssessmentRow = {
+  key: string;
+  track: "exam" | "open";
+  person: { id: string; name: string; kind: "employee" | "candidate"; code: string | null };
+  team: { id: string; name: string } | null;
+  instrument: {
+    instrument_id: string;
+    code: string;
+    title: string;
+    kind: AssessmentKind | null;
+    track: Track | null;
+    subject: string | null;
+    level: number | null;
+    time_limit_minutes: number | null;
+    pass_mark: number | null;
+  };
+  status: PersonAssessmentStatus;
+  origin: string;
+  request_id: string | null;
+  requested_at: Iso | null;
+  attempt_id: string | null;
+  taken_at: Iso | null;
+  score_total: number | null;
+  passed: boolean | null;
+  sections: { name: string; score: number | null }[];
+  feedback: string;
+  can_view_answers: boolean;
+  attempt_count: number;
+  attempts: PersonAttempt[];
+  can_remove: boolean;
+};
+
+export type TestPeopleSummary = {
+  assigned: number;
+  taken: number;
+  average_score: number | null;
+  pass_rate: number | null;
+  scored: number;
+};
+
+export type TestPeople = {
+  test: {
+    instrument_id: string;
+    code: string;
+    title: string;
+    track: Track | null;
+    kind: AssessmentKind | null;
+    pass_mark: number | null;
+  };
+  summary: TestPeopleSummary;
+  rows: PersonAssessmentRow[];
+  statuses: PersonAssessmentStatus[];
+  truncated: boolean;
+  scope: "all" | "your_teams";
+};
+
+export type TestPeopleFilters = {
+  person_type?: "employee" | "candidate";
+  team_id?: string;
+  status?: PersonAssessmentStatus;
+  taken_from?: string;
+  taken_to?: string;
+  search?: string;
 };

@@ -11,6 +11,7 @@ import type {
   TestCreateInput,
   TestDetail,
   TestMetadataInput,
+  TestPeopleFilters,
   WordImportInput,
 } from "../model/admin-types";
 import { adminKey, errorCode } from "./admin-common";
@@ -227,4 +228,39 @@ export function useTestImage(
     isError: query.isError,
     refetch: query.refetch,
   };
+}
+
+// ---- People tab ---------------------------------------------------------------
+
+/** Lives under the results key, so deleting or resetting an attempt refreshes it. */
+export function useTestPeople(
+  instrumentId: string,
+  filters: TestPeopleFilters & { page: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [
+      ...adminKey,
+      "results",
+      "people",
+      instrumentId,
+      filters.person_type ?? "",
+      filters.team_id ?? "",
+      filters.status ?? "",
+      filters.taken_from ?? "",
+      filters.taken_to ?? "",
+      filters.search?.trim() ?? "",
+      filters.page,
+    ],
+    queryFn: ({ signal }) => api.getTestPeople(instrumentId, filters, signal),
+    enabled: enabled && Boolean(instrumentId),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+}
+
+export function useExportTestPeople(instrumentId: string) {
+  return useMutation({
+    mutationFn: (filters: TestPeopleFilters) => api.exportTestPeople(instrumentId, filters),
+  });
 }

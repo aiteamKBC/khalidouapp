@@ -21,17 +21,12 @@ import type {
   CandidateOutcome,
 } from "../../model/candidates";
 import {
-  EXAM_STATE_TEXT,
   candidateErrorText,
   canManageCandidates,
   daysLeft,
-  examLine,
-  hasResult,
   isOpen,
   openExamCount,
   outcomeText,
-  passText,
-  scoreValue,
   timeLeftText,
   visibleRow,
 } from "../../model/candidate-view";
@@ -54,6 +49,7 @@ import {
   RemoveExamDialog,
   ReplaceSecretDialog,
 } from "./CandidateDialogs";
+import { PersonAssessmentsTable } from "../admin/PersonAssessmentsTable";
 import { CodePanel, PasswordPanel } from "./OneTimeSecret";
 import { dayText } from "./format";
 import "./candidates.css";
@@ -227,7 +223,7 @@ function CandidateView({
               </Button>
             ) : null}
           </div>
-          {detail.exams.length === 0 ? (
+          {detail.assessments.length === 0 ? (
             <div className="p-4">
               <Empty title="No exams assigned">
                 {hr && decidedOpen
@@ -236,15 +232,24 @@ function CandidateView({
               </Empty>
             </div>
           ) : (
-            <div>
-              {detail.exams.map((exam) => (
-                <ExamResult
-                  key={exam.request_id}
-                  exam={exam}
-                  canRemove={hr && decidedOpen && exam.can_remove}
-                  remove={() => setOpen({ kind: "remove-exam", exam })}
-                />
-              ))}
+            <div className="px-2 pb-2">
+              <PersonAssessmentsTable
+                rows={detail.assessments}
+                mode="person"
+                caption={`Exams of ${detail.name}`}
+                actions={(row) => {
+                  const exam = detail.exams.find((entry) => entry.request_id === row.request_id);
+                  return hr && decidedOpen && row.can_remove && exam ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setOpen({ kind: "remove-exam", exam })}
+                    >
+                      <Trash2 className="h-4 w-4" /> Remove exam
+                    </Button>
+                  ) : null;
+                }}
+              />
             </div>
           )}
         </Card>
@@ -468,88 +473,5 @@ function CandidateView({
         />
       ) : null}
     </AssessmentsPage>
-  );
-}
-
-function ExamResult({
-  exam,
-  canRemove,
-  remove,
-}: {
-  exam: CandidateExam;
-  canRemove: boolean;
-  remove: () => void;
-}) {
-  const state = EXAM_STATE_TEXT[exam.state];
-  const pass = passText(exam.passed);
-  const result = hasResult(exam);
-  return (
-    <div className="cand-exam">
-      <div>
-        <h3>{examLine(exam)}</h3>
-        <p className="cand-exam-meta">
-          {[
-            exam.subject,
-            exam.time_limit_minutes ? `${exam.time_limit_minutes} min` : null,
-            exam.submitted_at ? `submitted ${formatWhen(exam.submitted_at)}` : null,
-          ]
-            .filter(Boolean)
-            .join(", ") || "No subject"}
-        </p>
-        <div className="mt-2">
-          <Badge status={state.tone} label={state.label} />
-        </div>
-      </div>
-      <div className="cand-score">
-        {result ? (
-          <>
-            <span className="cand-score-value">
-              {scoreValue(exam.score_total)}
-              <small> / 10</small>
-            </span>
-            {pass ? (
-              <span className="cand-pass" data-tone={pass.tone}>
-                {pass.label}
-              </span>
-            ) : null}
-          </>
-        ) : (
-          <span className="text-xs text-muted-foreground">
-            {exam.state === "awaiting_marking" ? "Waiting for marking" : "No result yet"}
-          </span>
-        )}
-      </div>
-      {result && exam.sections.length > 0 ? (
-        <ul className="cand-sections" aria-label="Section scores">
-          {exam.sections.map((section) => (
-            <li key={section.name}>
-              <span className="cand-section-line">
-                <span>{section.name}</span>
-                <b>{section.score}</b>
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {exam.attempt_id && (exam.state === "released" || exam.state === "awaiting_marking") ? (
-        <div className="cand-exam-actions">
-          <Button asChild size="sm" variant="outline">
-            <Link
-              to="/assessments/results/answers/$attemptId"
-              params={{ attemptId: exam.attempt_id }}
-            >
-              <FileText className="h-4 w-4" /> View answers
-            </Link>
-          </Button>
-        </div>
-      ) : null}
-      {canRemove ? (
-        <div className="cand-exam-actions">
-          <Button size="sm" variant="ghost" onClick={remove}>
-            <Trash2 className="h-4 w-4" /> Remove exam
-          </Button>
-        </div>
-      ) : null}
-    </div>
   );
 }

@@ -73,6 +73,7 @@ const row = (over: Partial<CandidateRow> = {}): CandidateRow => ({
 const detail = (over: Partial<CandidateDetail> = {}): CandidateDetail => ({
   ...row(),
   exams: [],
+  assessments: [],
   code: { expires_at: "2026-12-13T18:00:00Z", revealed_at: "2026-12-13T10:00:00Z" },
   password_issued_at: "2026-12-13T09:00:00Z",
   can_sign_in: true,

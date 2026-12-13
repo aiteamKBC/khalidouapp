@@ -59,6 +59,7 @@ from app.schemas.assessment_candidates import (
     CandidateUpdate,
 )
 from app.services import assessment_exams as core
+from app.services import assessment_people
 from app.services import assessment_results as results
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
@@ -81,9 +82,7 @@ def _not_found() -> ApiError:
 
 
 def _decided() -> ApiError:
-    return ApiError(
-        "CANDIDATE_DECIDED", "An outcome was already recorded for this candidate.", 409
-    )
+    return ApiError("CANDIDATE_DECIDED", "An outcome was already recorded for this candidate.", 409)
 
 
 def _forbidden() -> ApiError:
@@ -436,10 +435,22 @@ def _active_code(db: Session, employee: Employee) -> AssessmentCandidateCode | N
 
 
 def _detail(
-    db: Session, employee: Employee, candidate: AssessmentCandidate, *, hr: bool
+    db: Session,
+    access: AssessmentAccess,
+    employee: Employee,
+    candidate: AssessmentCandidate,
+    *,
+    hr: bool,
 ) -> dict:
     data = _rows(db, employee.company_id, [(employee, candidate)], hr)[0]
     data["exams"] = _exams(db, employee, hr, candidate.outcome is not None)
+    # Spec 013/014 unified per-person table (same rows as the employee profile tab).
+    data["assessments"] = assessment_people.person_rows(
+        db,
+        access,
+        employee,
+        removable={row["request_id"] for row in data["exams"] if row["can_remove"]},
+    )
     if hr:
         code = _active_code(db, employee)
         data["code"] = (
@@ -554,7 +565,7 @@ def exam_options(db: Session, access: AssessmentAccess, search: str | None) -> l
 def detail(db: Session, access: AssessmentAccess, candidate_id: UUID) -> dict:
     _require_reader(access)
     employee, candidate = _load(db, access, candidate_id)
-    return _detail(db, employee, candidate, hr=access.is_hr)
+    return _detail(db, access, employee, candidate, hr=access.is_hr)
 
 
 # ---- create, edit, exams ---------------------------------------------------------------
@@ -680,7 +691,7 @@ def create(db: Session, access: AssessmentAccess, payload: CandidateCreate) -> d
     _audit(db, access, "candidate.created", employee, {"exam_count": count})
     commit(db)
     return {
-        "candidate": _detail(db, employee, candidate, hr=True),
+        "candidate": _detail(db, access, employee, candidate, hr=True),
         "temporary_password": password,
         "password_issued_at": core.iso(candidate.password_issued_at),
     }
@@ -736,7 +747,7 @@ def update(
         commit(db)
     else:
         db.commit()
-    return _detail(db, employee, candidate, hr=True)
+    return _detail(db, access, employee, candidate, hr=True)
 
 
 def add_exams(
@@ -758,7 +769,7 @@ def add_exams(
     if previous:
         if len(previous) == len(keys) and all(row.employee_id == employee.id for row in previous):
             db.commit()
-            return _detail(db, employee, candidate, hr=True)  # a retried request
+            return _detail(db, access, employee, candidate, hr=True)  # a retried request
         raise ApiError("HCI_CONFLICT", "This request key was already used.", 409)
     revision_matches(candidate.revision, payload.expected_revision)
     _open_for_changes(candidate, employee)
@@ -767,7 +778,7 @@ def add_exams(
     candidate.revision += 1
     _audit(db, access, "candidate.exams_added", employee, {"exam_count": count})
     commit(db)
-    return _detail(db, employee, candidate, hr=True)
+    return _detail(db, access, employee, candidate, hr=True)
 
 
 def remove_exam(
@@ -802,7 +813,7 @@ def remove_exam(
     candidate.revision += 1
     _audit(db, access, "candidate.exam_removed", employee, {"request_id": str(request.id)})
     commit(db)
-    return _detail(db, employee, candidate, hr=True)
+    return _detail(db, access, employee, candidate, hr=True)
 
 
 # ---- secrets -------------------------------------------------------------------------
@@ -829,14 +840,11 @@ def new_password(
 
 
 def _open_exam_count(db: Session, employee: Employee) -> int:
-    taken = (
-        select(HciAssignment.exam_request_id)
-        .where(
-            HciAssignment.company_id == employee.company_id,
-            HciAssignment.employee_id == employee.id,
-            HciAssignment.exam_request_id.is_not(None),
-            _taken_condition(),
-        )
+    taken = select(HciAssignment.exam_request_id).where(
+        HciAssignment.company_id == employee.company_id,
+        HciAssignment.employee_id == employee.id,
+        HciAssignment.exam_request_id.is_not(None),
+        _taken_condition(),
     )
     return (
         db.scalar(
@@ -921,7 +929,7 @@ def extend(
     candidate.revision += 1
     _audit(db, access, "candidate.extended", employee, {"days": payload.days})
     commit(db)
-    return _detail(db, employee, candidate, hr=True)
+    return _detail(db, access, employee, candidate, hr=True)
 
 
 def outcome(
@@ -946,7 +954,7 @@ def outcome(
         _schedule_deletion(candidate)
         _audit(db, access, "candidate.not_hired", employee)
         commit(db)
-        return _detail(db, employee, candidate, hr=True)
+        return _detail(db, access, employee, candidate, hr=True)
     return _hire(db, access, employee, candidate, background_tasks)
 
 

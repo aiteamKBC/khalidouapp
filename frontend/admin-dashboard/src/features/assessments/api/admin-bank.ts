@@ -1,6 +1,6 @@
 // Agent E admin endpoints: subjects, bank, editor, keys, images, import, copy
 // (backend/app/api/v1/assessments_content.py).
-import type { BankRow, ImportResult, Language, Paged, Subject } from "../model/contracts";
+import type { BankRow, ImportResult, Language, PageMeta, Paged, Subject } from "../model/contracts";
 import type {
   AnswerKeys,
   AnswerKeysInput,
@@ -13,6 +13,8 @@ import type {
   TestCreateInput,
   TestDetail,
   TestMetadataInput,
+  TestPeople,
+  TestPeopleFilters,
   TestPreview,
   UploadedImage,
   WordImportInput,
@@ -140,3 +142,31 @@ export function importWord(input: WordImportInput) {
 
 export const downloadImportTemplate = (format: "xlsx" | "csv") =>
   apiFile(`${base}/imports/template.${format}`);
+
+// ---- People tab ---------------------------------------------------------------
+
+const peopleQuery = (filters: TestPeopleFilters) => ({
+  person_type: filters.person_type,
+  team_id: filters.team_id,
+  status: filters.status,
+  taken_from: filters.taken_from,
+  taken_to: filters.taken_to,
+  search: filters.search?.trim() || undefined,
+});
+
+/** Who was given this test and how they did. Leaders: their teams' people only. */
+export async function getTestPeople(
+  id: string,
+  filters: TestPeopleFilters & { page: number },
+  signal?: AbortSignal,
+): Promise<{ data: TestPeople; meta: PageMeta }> {
+  const { data, meta } = await apiFetchWithMeta<TestPeople>(
+    withQuery(`${test(id)}/people`, { ...peopleQuery(filters), page: filters.page }),
+    { signal },
+  );
+  return { data, meta: pageMeta(meta, 25, data.rows.length) };
+}
+
+/** HR only: every row for the current filters as a spreadsheet file. */
+export const exportTestPeople = (id: string, filters: TestPeopleFilters) =>
+  apiFile(withQuery(`${test(id)}/people.csv`, peopleQuery(filters)));

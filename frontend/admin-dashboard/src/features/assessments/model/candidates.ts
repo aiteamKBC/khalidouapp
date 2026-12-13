@@ -6,6 +6,7 @@
 // such field on purpose; never add one.
 
 import type { Iso, Language, Uuid } from "./contracts";
+import type { PersonAssessmentRow } from "./admin-types";
 
 export type CandidateOutcome = "hired" | "not_hired";
 export type CandidateListStatus = "open" | "hired" | "not_hired" | "all";
@@ -62,6 +63,8 @@ export type CandidateExam = {
 
 export type CandidateDetail = CandidateRow & {
   exams: CandidateExam[];
+  /** Unified per-person table (same rows as the employee profile tab). */
+  assessments: PersonAssessmentRow[];
   // HR only:
   code?: { expires_at: Iso; revealed_at: Iso } | null;
   password_issued_at?: Iso | null;
