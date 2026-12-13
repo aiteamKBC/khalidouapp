@@ -148,3 +148,27 @@ candidate detail with actions, leader read-only list and results. Agent C
 code", then the notice (before his first exam), then the exam list; each card
 opens X3; after X6 "Thank you, your answers were submitted" he returns to the
 list. Both load the frontend-design skill and match the spec 013 screens.
+
+## 6. As built (integration)
+
+Differences from sections 3 and 4, as merged:
+- Extra errors: `CANDIDATE_TEAM_INVALID` (422), `CANDIDATE_CONFIRM_MISMATCH`
+  (422), `CANDIDATE_USE_CANDIDATE_CODE` (409, spec 013 per-exam reveal on a
+  candidate request), `ASSESSMENT_REQUEST_OPEN` (409), chosen exams must be
+  published and timed (`ASSESSMENT_EXAM_UNAVAILABLE`,
+  `ASSESSMENT_TIME_LIMIT_REQUIRED`). Wrong candidate code: `EXAM_CODE_INVALID`
+  (422); fifth: `EXAM_CODE_LOCKED` (429).
+- Creation also refuses an email used by an admin user in the company.
+- `/assessments/access` reports `candidates_enabled` and `candidate_account_days`.
+- `POST /{id}/code` does not raise the revision. Delete reads `confirm` from
+  the query. Exam options: `search`, at most 200.
+- Hired and not hired both clear the temporary password; hiring creates the
+  default work profile and sends the normal invitation; untaken exams stay.
+- Extend adds days to the later of the current expiry and now.
+- Changing the applied team moves `team_id` on all his exam requests.
+- Audit `entity_name` is the CAND code, never the name or email.
+- A candidate's session ends when his account expires or an outcome is set,
+  even mid-exam; saved answers are submitted at the deadline.
+- Scheduled deletion: `hci_jobs.maintain` -> `delete_due`, 20 per run, also
+  while the switch is off; it also removes his HCI notifications, response
+  assets, development actions, plan settings and task notifications.

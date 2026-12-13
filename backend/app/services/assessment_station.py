@@ -982,6 +982,9 @@ def _candidate_list(
                     HciAssignment.employee_id == session.employee_id,
                     HciAssignment.exam_request_id.in_([row.id for row in requests]),
                     HciAssignment.reset_at.is_(None),
+                    # One live (or submitted) attempt per request at most; a
+                    # voided one would otherwise shadow it in this mapping.
+                    HciAssignment.status != core.VOIDED_STATUS,
                 )
             ).all()
         )

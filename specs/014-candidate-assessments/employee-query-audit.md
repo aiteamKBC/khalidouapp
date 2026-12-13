@@ -101,6 +101,35 @@ emails (`employees.py`, `people.py`) only through endpoints that now refuse a
 candidate; request notifications (leave, time) and task notifications need
 rows a candidate never has; old HCI notifications target active profiles.
 
-## C. Assessment services and exam device (agent A)
+## C. Assessment services and exam device (agent A, checked by the lead)
 
-Filled in from agent A's report at integration time.
+| File:function (line approx.) | Before | Result |
+| --- | --- | --- |
+| assessment_exams.py `non_staff_ids` (77), `is_candidate` (88) | — | new helpers on `STAFF_EXCLUDED_STATUSES` |
+| assessment_exams.py `admin_requests` (777), H1/L1 | company only | CHANGED: candidates left out |
+| assessment_exams.py `exam_sessions` (1168), H2 | approved/completed requests | CHANGED: candidates left out |
+| assessment_exams.py `reveal_code` (972), 013 per-exam code | no person check | CHANGED: 409 `CANDIDATE_USE_CANDIDATE_CODE` |
+| assessment_exams.py `direct_assign` | active only | SAFE-ACTIVE (404 for a candidate) |
+| assessment_results.py `release` (194) | always notified and queued a plan | CHANGED: no notification, no plan for a candidate |
+| assessment_results.py `results` leader (393), `_hr_results` (448), H9/L2 | no status filter | CHANGED: candidates left out |
+| assessment_results.py `results_grid` | active team members | SAFE-ACTIVE |
+| assessment_results.py `employee_assessments` (013 profile tab) | by id | LEFT: HR can open it with a candidate id (shows his results, which HR may see); a leader gets 404 (no team) |
+| assessment_plans.py `_employee` (91), generate / criteria test | no status filter | CHANGED: 404 for a candidate |
+| assessment_plans.py `request_refresh` (695) | no status filter | CHANGED: skips a candidate |
+| assessment_plans.py `run_monthly` | active | SAFE-ACTIVE |
+| assessment_survey.py `eligible_count`, `_active_employee_ids`, `remind`; portal side | active / portal token | SAFE-ACTIVE |
+| capture pause (portal and agent) | portal token / tracker device | SAFE-ROW |
+| assessment_open.py `_audience` (rollout, check-ins) | active | SAFE-ACTIVE |
+| assessment_notifications.py `_recipient` (every channel) | active | SAFE-ACTIVE |
+| portal exam catalogue and requests | portal token (active) | SAFE-ACTIVE |
+| marker picker | admin users only | SAFE (marking queue keeps candidates, as the spec says) |
+| assessment_devices.py `in_use_by` | session person | shows a candidate's name to HR on the device list (HR may see it) |
+| assessment_station.py `authenticate_session`, `sign_in` | active only | CHANGED: also a candidate whose sign-in is not refused; ends his session on expiry or outcome |
+| assessment_station.py `_candidate_list` | — | new; lead fix: voided attempts no longer shadow a live one |
+| hci_jobs.py `maintain` | — | CHANGED: `delete_due` (20 per run, runs even with the switch off, as a retention duty) |
+
+The server rule (a candidate never receives a result) was checked by reading
+every station response builder: `_attempt_view`, `_intro`, `submit`,
+`_candidate_list`, `candidate_unlock`, sign-in. None carries a score, pass,
+section score, pass mark, feedback or key. The pass mark stays inside the
+sealed form. `test_candidate_station.py` walks every response for these keys.
