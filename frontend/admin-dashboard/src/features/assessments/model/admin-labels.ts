@@ -24,3 +24,7 @@ export const TEST_STATE_TONE = {
   retired: "inactive",
 } as const;
 export const LEVELS = [1, 2, 3, 4, 5, 6] as const;
+
+/** Shown when the server withholds a test's questions from a leader who can take it. */
+export const CONTENT_WITHHELD_TEXT =
+  "You can be given this test, so its questions are hidden from you.";

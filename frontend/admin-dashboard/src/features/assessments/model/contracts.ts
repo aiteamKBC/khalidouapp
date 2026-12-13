@@ -406,6 +406,8 @@ export type BankRow = {
   has_draft: boolean;
   author: { id: Uuid; name: string } | null;
   can_edit: boolean;
+  /** The caller can be given this test: its questions are hidden and it can't be copied. */
+  content_withheld: boolean;
   item_count: number;
   updated_at: Iso;
   revision: number;
