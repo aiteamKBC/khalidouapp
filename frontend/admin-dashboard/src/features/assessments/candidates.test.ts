@@ -102,16 +102,17 @@ test("People page tab and Add candidate are HR only", () => {
   assert.equal(canManageCandidates(leader), false);
 });
 
-test("Assessments > Candidates: HR and leaders, only while the switch is on", () => {
+test("Assessments > Candidates: HR only (13 Dec), only while the switch is on", () => {
   assert.equal(candidatesSectionVisible(hr), true);
   assert.equal(candidatesSectionVisible(leader), false);
   assert.equal(candidatesSectionVisible(access({ candidates_enabled: true })), false);
   const section = sectionFor("candidates");
   assert.equal(section.path, "/assessments/candidates");
   assert.equal(sectionVisible(hr, section), true);
-  assert.equal(sectionVisible(leader, section), true);
+  assert.equal(sectionVisible(leader, section), false);
   assert.equal(sectionVisible(access({ is_hr: true }), section), false);
-  assert.ok(visibleSections(leader).some((item) => item.key === "candidates"));
+  assert.ok(visibleSections(hr).some((item) => item.key === "candidates"));
+  assert.ok(!visibleSections(leader).some((item) => item.key === "candidates"));
   assert.ok(
     !visibleSections(access({ is_leader: true })).some((item) => item.key === "candidates"),
   );
