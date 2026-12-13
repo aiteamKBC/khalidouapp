@@ -33,7 +33,7 @@ from app.services.attendance import (
     calculate_daily_attendance_bulk,
 )
 from app.services.deductions import attendance_deductions, company_policies
-from app.services.employee_archive import cap_to_employment_end
+from app.services.employee_archive import cap_to_employment_end, staff_clause
 from app.services.work_profiles import (
     DEFAULT_WORKING_DAYS,
     STANDARD_MONTH_DAYS,
@@ -808,6 +808,7 @@ def refresh_run_entries(db: Session, run: PayrollRun) -> list[PayrollEntry]:
         .where(
             Employee.company_id == run.company_id,
             Employee.status != "deleted",
+            staff_clause(),
             or_(Employee.start_date.is_(None), Employee.start_date <= last),
             # Archived (fired/resigned) employees only appear in the period
             # that contains their last working day; later draft payroll omits

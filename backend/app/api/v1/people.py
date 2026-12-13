@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.domain.assessments.candidates import STAFF_EXCLUDED_STATUSES
 from app.api.deps import get_current_admin
 from app.api.v1.admin_utils import serialize_employee
 from app.api.v1.team_auth import apply_employee_scope
@@ -29,6 +30,7 @@ from app.models import (
 )
 from app.schemas.admin import PersonArchiveRequest, PersonInvitationCreate, PersonRoleUpdate
 from app.schemas.employee_portal import EmployeeInvitationAccept
+from app.services.employee_archive import staff_clause
 from app.services.audit import record_audit_log
 from app.services.email import (
     enqueue_employee_invitation_email,
@@ -109,6 +111,13 @@ def invite_person(
             AdminUser.email == email,
         )
     )
+    if employee is not None and employee.status in STAFF_EXCLUDED_STATUSES:
+        # Spec 014: a candidate becomes staff only through "Mark hired".
+        raise ApiError(
+            "CANDIDATE_EMAIL_EXISTS",
+            "This email belongs to a candidate. Use Mark hired on the candidate instead.",
+            409,
+        )
     if payload.kind == "employee" and employee is not None:
         raise ApiError("EMPLOYEE_EMAIL_EXISTS", "An employee with this email already exists.", 409)
     if payload.kind in {"team_manager", "general_admin", "hr"} and admin is not None:
@@ -472,6 +481,7 @@ def resolve_person(
         select(Employee).where(
             Employee.id == person_id,
             Employee.company_id == current_admin.company_id,
+            staff_clause(),
         )
     )
     if employee is None:

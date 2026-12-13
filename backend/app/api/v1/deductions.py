@@ -21,6 +21,7 @@ from app.models import (
     PayrollRun,
 )
 from app.schemas.deductions import LatenessPolicyCreate
+from app.services.employee_archive import staff_clause
 from app.services.activity_timeline import local_today
 from app.services.attendance import calculate_daily_attendance_bulk
 from app.services.audit import record_audit_log
@@ -184,7 +185,9 @@ def list_deductions(
 ):
     require_deductions_access(current_admin)
     query = select(Employee).where(
-        Employee.company_id == current_admin.company_id, Employee.status != "deleted"
+        Employee.company_id == current_admin.company_id,
+        Employee.status != "deleted",
+        staff_clause(),
     )
     scope = accessible_employee_ids_statement(db, current_admin)
     if scope is not None:

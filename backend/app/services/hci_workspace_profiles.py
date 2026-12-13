@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.core.exceptions import ApiError
 from app.models import Employee
+from app.services.employee_archive import staff_clause
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit
 from app.services.permissions import require_capability
@@ -25,7 +26,9 @@ def employee_record(db, context, employee_id, *, lock=False):
     context.require("hci.profiles.view")
     statement = apply_employee_scope(
         select(Employee).where(
-            Employee.id == employee_id, Employee.company_id == context.admin.company_id
+            Employee.id == employee_id,
+            Employee.company_id == context.admin.company_id,
+            staff_clause(),
         ),
         db,
         context.admin,

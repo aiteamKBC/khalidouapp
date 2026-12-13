@@ -68,7 +68,7 @@ from app.services.work_profiles import (
     validate_break_rules,
 )
 from app.services.attendance import refresh_daily_attendance_range
-from app.services.employee_archive import current_employee_clause
+from app.services.employee_archive import current_employee_clause, staff_clause
 
 
 router = APIRouter(prefix="/payroll", tags=["payroll"])
@@ -1124,6 +1124,7 @@ def delete_schedule_override(
         select(Employee).where(
             Employee.company_id == current_admin.company_id,
             Employee.status != "deleted",
+            staff_clause(),
             *([Employee.id == item.employee_id] if item.employee_id else []),
             *(
                 [
