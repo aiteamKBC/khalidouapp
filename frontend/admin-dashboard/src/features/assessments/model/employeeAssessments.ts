@@ -149,7 +149,9 @@ export const canCancel = (status: ExamRequestStatus) =>
 
 export function canRequest(exam: CatalogueExam) {
   return (
-    exam.state === "available" && !(exam.open_request && OPEN_REQUEST.includes(exam.open_request))
+    exam.state === "available" &&
+    !exam.limit &&
+    !(exam.open_request && OPEN_REQUEST.includes(exam.open_request))
   );
 }
 
@@ -159,6 +161,7 @@ export function examStateText(exam: CatalogueExam): string {
     return exam.requires_level ? `Pass level ${exam.requires_level} first` : "Not open to you yet";
   if (exam.open_request && OPEN_REQUEST.includes(exam.open_request))
     return requestStatus(exam.open_request).label;
+  if (exam.limit) return exam.limit;
   return "Available";
 }
 
@@ -224,6 +227,8 @@ export function scoreText(score: number | null | undefined) {
 
 export function resultVerdict(result: Pick<AttemptResult, "passed" | "state" | "exam">) {
   if (result.state === "awaiting_marking") return { label: "Being marked", tone: "warn" as Tone };
+  if (result.state === "held_for_review")
+    return { label: "Waiting for HR review", tone: "warn" as Tone };
   if (result.passed === true) return { label: "Pass", tone: "ok" as Tone };
   if (result.passed === false)
     return { label: result.exam.level ? "Not yet" : "Below pass mark", tone: "bad" as Tone };

@@ -39,7 +39,7 @@ export const en = {
     wellbeing: "An optional, private check on how you are feeling. It is not a diagnosis.",
     conduct: "Checks your understanding of how we work together, so HR can support you.",
     staff_survey:
-      "An anonymous monthly survey about working here. It helps the company see what to improve.",
+      "A monthly survey about working here. No name or employee ID is stored with your answers, and HR sees the results as soon as you submit.",
   } as Record<string, string>,
   closes: {
     none: "No closing date",

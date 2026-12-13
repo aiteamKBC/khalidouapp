@@ -113,6 +113,13 @@ export const listResults = (
   signal?: AbortSignal,
 ) => paged<AdminResult>(withQuery(`${base}/results`, params), signal);
 
+/** HR only: releases a result held for HR review (the test is set to "after HR review"). */
+export const releaseHeldResult = (attemptId: string, expectedRevision: number) =>
+  apiFetch<unknown>(
+    `${base}/attempts/${attemptId}/release`,
+    jsonBody("POST", { expected_revision: expectedRevision }),
+  );
+
 /** HR only: erases one attempt's answers and result (cannot be undone). */
 export const deleteAttempt = (attemptId: string) =>
   apiFetch<DeletedAttempt>(`${base}/attempts/${attemptId}`, { method: "DELETE" });

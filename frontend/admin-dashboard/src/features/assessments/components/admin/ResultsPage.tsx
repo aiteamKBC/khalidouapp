@@ -34,7 +34,12 @@ import { KIND_TEXT } from "../../model/admin-labels";
 import { CELL_TEXT, formatScore, shapeGrid } from "../../model/admin-results";
 import { useAssessmentAccess } from "../../queries/access";
 import { errorMessage, useEmployeeOptions, useTeamOptions } from "../../queries/admin-common";
-import { useDeleteAttempt, useResults, useResultsGrid } from "../../queries/admin-exams";
+import {
+  useDeleteAttempt,
+  useReleaseHeldResult,
+  useResults,
+  useResultsGrid,
+} from "../../queries/admin-exams";
 import { useSubjects } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Empty, Pager, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
@@ -349,6 +354,7 @@ export function ResultsTable({
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ResultRowData | null>(null);
+  const release = useReleaseHeldResult();
   return (
     <>
       <Table>
@@ -371,10 +377,25 @@ export function ResultsTable({
               open={open === row.attempt_id}
               toggle={() => setOpen(open === row.attempt_id ? null : row.attempt_id)}
               onDelete={canDelete ? () => setDeleting(row) : undefined}
+              onRelease={
+                canDelete && row.state === "held_for_review" && row.track === "exam"
+                  ? () =>
+                      release.mutate({
+                        attemptId: row.attempt_id,
+                        revision: (row as AttemptResult).revision ?? 1,
+                      })
+                  : undefined
+              }
+              releasing={release.isPending && release.variables?.attemptId === row.attempt_id}
             />
           ))}
         </TableBody>
       </Table>
+      {release.isError ? (
+        <p role="alert" className="px-4 py-2 text-sm text-destructive">
+          The result could not be released. Refresh and try again.
+        </p>
+      ) : null}
       {deleting ? <DeleteAttemptDialog row={deleting} close={() => setDeleting(null)} /> : null}
     </>
   );
@@ -425,6 +446,8 @@ function ResultRow({
   open,
   toggle,
   onDelete,
+  onRelease,
+  releasing = false,
 }: {
   row: ResultRowData;
   showEmployee: boolean;
@@ -432,6 +455,9 @@ function ResultRow({
   open: boolean;
   toggle: () => void;
   onDelete?: () => void;
+  /** HR only, for a result held for review. */
+  onRelease?: () => void;
+  releasing?: boolean;
 }) {
   const hasDetail = row.sections.length > 0 || Boolean(row.feedback);
   return (
@@ -461,7 +487,9 @@ function ResultRow({
         </TableCell>
         <TableCell className="text-sm">{formatDay(row.submitted_at)}</TableCell>
         <TableCell className="text-right font-mono-numeric">
-          {row.state === "released" ? `${formatScore(row.score_total)} / 10` : "—"}
+          {row.state === "released" || row.state === "held_for_review"
+            ? `${formatScore(row.score_total)} / 10`
+            : "—"}
         </TableCell>
         <TableCell>
           <div className="flex items-center gap-2">
@@ -469,6 +497,15 @@ function ResultRow({
               <Badge status="complete" label="Submitted" />
             ) : row.state === "awaiting_marking" ? (
               <Badge status="needs_review" label="Awaiting marking" />
+            ) : row.state === "held_for_review" ? (
+              <>
+                <Badge status="needs_review" label="Held for HR review" />
+                {onRelease ? (
+                  <Button size="sm" variant="outline" onClick={onRelease} disabled={releasing}>
+                    {releasing ? "Releasing…" : "Release result"}
+                  </Button>
+                ) : null}
+              </>
             ) : row.passed === null ? (
               <Badge status="complete" label="Released" />
             ) : row.passed ? (

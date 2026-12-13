@@ -442,7 +442,7 @@ def _convert() -> None:
         families.setdefault(top[0], []).append(row)
     for top_id, members in families.items():
         top = by_id[top_id]
-        latest = max(members, key=lambda row: row[8])
+        latest = max(members, key=lambda row: _aware(row[8]))
         live = latest[3] == "active" and latest[4] is not None and _aware(latest[4]) > current
         months = top[5] or latest[5]
         audience = EVERYONE
@@ -450,12 +450,17 @@ def _convert() -> None:
             teams = mapped.get((top[1], top[9]), {}).get("teams")
             if teams:
                 audience = _teams_audience(teams)
+        # A repeating rollout hands its repeat to the rule now: cycles keyed
+        # "YYYY-MM" from the first rollout (as the rules worker computes them),
+        # no end date, the next run at the next cycle; the old campaign
+        # recurrence is switched off below so no cycle is ever created twice.
+        anchor = _aware(top[8])
         rule_id = add_rule(
             company_id=top[1],
             instrument_id=top[9],
             audience=audience,
             delivery="assigned",
-            available_until=latest[4],
+            available_until=None if months else latest[4],
             repeat="every_months" if months else "once",
             repeat_months=months,
             include_future=False,
@@ -465,7 +470,23 @@ def _convert() -> None:
             created_by_admin_user_id=top[6],
             ended_at=None if live or months else current,
         )
+        if months:
+            bind.execute(
+                sa.text(
+                    "UPDATE assessment_assignment_rules SET created_at = :anchor, "
+                    "next_run_at = :next WHERE id = :id"
+                ),
+                {"anchor": anchor, "next": _cycle(anchor, current, months)[1], "id": rule_id},
+            )
+            bind.execute(
+                sa.text(
+                    "UPDATE hci_campaigns SET repeat_months = NULL, next_cycle_at = NULL "
+                    "WHERE id IN :ids"
+                ).bindparams(sa.bindparam("ids", expanding=True)),
+                {"ids": [member[0] for member in members]},
+            )
         reached = set()
+        keys_used = set()
         for campaign in members:
             for assignment_id, employee_id, created, deadline in bind.execute(
                 sa.text(
@@ -475,13 +496,17 @@ def _convert() -> None:
                 {"campaign": campaign[0]},
             ):
                 reached.add(employee_id)
+                key = _cycle(anchor, _aware(campaign[8]), months)[0] if months else str(campaign[0])
+                if (employee_id, key) in keys_used:
+                    key = str(campaign[0])  # two rounds in one cycle: keep both, keyed apart
+                keys_used.add((employee_id, key))
                 bind.execute(
                     grants.insert().values(
                         id=uuid4(),
                         company_id=top[1],
                         rule_id=rule_id,
                         employee_id=employee_id,
-                        cycle_key=str(campaign[0]),
+                        cycle_key=key,
                         granted_at=created,
                         due_at=deadline or campaign[4],
                         exam_request_id=None,
@@ -516,6 +541,18 @@ def _convert() -> None:
                 created_by_admin_user_id=entry["admin"],
                 ended_at=None,
             )
+
+
+def _cycle(anchor, when, months):
+    """("YYYY-MM" of the cycle holding ``when``, start of the next cycle), as
+    app.domain.assessments.assignment_rules.month_cycle computes them."""
+    first = anchor.year * 12 + anchor.month - 1
+    index = first + max(0, (when.year * 12 + when.month - 1 - first) // months) * months
+    following = index + months
+    return (
+        f"{index // 12:04d}-{index % 12 + 1:02d}",
+        datetime(following // 12, following % 12 + 1, 1, tzinfo=UTC),
+    )
 
 
 def _aware(value):
@@ -578,6 +615,20 @@ def downgrade() -> None:
                     "now": current,
                 },
             )
+    for campaign_id, months, next_run in bind.execute(
+        sa.text(
+            "SELECT campaign_id, repeat_months, next_run_at FROM assessment_assignment_rules "
+            "WHERE source = 'rollout' AND repeat = 'every_months' AND status <> 'ended' "
+            "AND campaign_id IS NOT NULL"
+        )
+    ):
+        bind.execute(
+            sa.text(
+                "UPDATE hci_campaigns SET repeat_months = :months, next_cycle_at = :next "
+                "WHERE id = :id"
+            ),
+            {"months": months, "next": next_run, "id": campaign_id},
+        )
     op.drop_index("ix_hci_assignments_rule_id", table_name="hci_assignments")
     with op.batch_alter_table("hci_assignments") as batch:
         batch.drop_constraint("fk_hci_assignments_rule_id", type_="foreignkey")

@@ -47,6 +47,13 @@ export const employeeCancelRequest = (token: string, id: string, expectedRevisio
     token,
   );
 
+export const employeeStartAvailable = (token: string, instrumentId: string, requestKey: string) =>
+  apiFetch<{ assignment_id: string }>(
+    `${BASE}/open/available/${encodeURIComponent(instrumentId)}/start`,
+    jsonBody("POST", { request_key: requestKey }),
+    token,
+  );
+
 export const employeeResults = (token: string, signal?: AbortSignal) =>
   apiFetch<MyResults>(`${BASE}/results`, { signal }, token);
 

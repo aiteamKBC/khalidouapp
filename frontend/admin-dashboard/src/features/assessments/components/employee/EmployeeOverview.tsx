@@ -8,11 +8,15 @@ import {
   scoreText,
   shortDate,
 } from "../../model/employeeAssessments";
+import { useState } from "react";
+import type { OpenAvailable } from "../../model/contracts";
 import {
   errorText,
+  newRequestKey,
   useEmployeeOpenOverview,
   useEmployeeRequests,
   useEmployeeResults,
+  useStartAvailable,
 } from "../../queries/employee";
 import type { OpenTarget, Section } from "./EmployeeAssessments";
 import { Card, Chip, Empty, Failed, Pending } from "./EmployeeParts";
@@ -58,7 +62,7 @@ export function EmployeeOverview({
                   <p className="text-[13px] font-semibold text-ew-ink">{item.title}</p>
                   <p className="mt-0.5 text-[11.5px] text-ew-muted">
                     {item.kind === "survey"
-                      ? "Anonymous, no name or ID is stored"
+                      ? "No name or employee ID is stored with your answers"
                       : kindName(item.assessment)}
                     {", "}
                     {closesText(item.closes_at, now).toLowerCase()}
@@ -92,6 +96,16 @@ export function EmployeeOverview({
           </ul>
         )}
       </Card>
+
+      {(overview.data?.available?.length ?? 0) > 0 && (
+        <AvailableCard
+          token={token}
+          items={overview.data?.available ?? []}
+          onStarted={(id, item) =>
+            onOpen({ kind: "assignment", id, assessment: item.kind, pause: null })
+          }
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Card
@@ -184,5 +198,60 @@ export function EmployeeOverview({
         </Card>
       </div>
     </>
+  );
+}
+
+/** Papers offered on request: starting one creates the attempt and opens it. */
+function AvailableCard({
+  token,
+  items,
+  onStarted,
+}: {
+  token: string;
+  items: OpenAvailable[];
+  onStarted: (assignmentId: string, item: OpenAvailable) => void;
+}) {
+  const start = useStartAvailable(token);
+  // One key per paper, kept across retries so a double click never starts two attempts.
+  const [keys] = useState(() => new Map<string, string>());
+  const keyFor = (id: string) => {
+    if (!keys.has(id)) keys.set(id, newRequestKey());
+    return keys.get(id) as string;
+  };
+  return (
+    <Card
+      title="Available to start"
+      labelledBy="ea-available-title"
+      description="You can take these when it suits you. Starting one opens it here."
+    >
+      {start.isError && <Failed message={errorText(start.error)} onRetry={() => start.reset()} />}
+      <ul className="divide-y divide-ew-line">
+        {items.map((item) => (
+          <li key={item.instrument_id} className="flex flex-wrap items-center gap-3 px-3.5 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-semibold text-ew-ink">{item.title}</p>
+              <p className="mt-0.5 text-[11.5px] text-ew-muted">
+                {item.state === "blocked" && item.reason ? item.reason : kindName(item.kind)}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="ea-button"
+              disabled={item.state === "blocked" || start.isPending}
+              onClick={() =>
+                start.mutate(
+                  { instrumentId: item.instrument_id, requestKey: keyFor(item.instrument_id) },
+                  { onSuccess: (result) => onStarted(result.assignment_id, item) },
+                )
+              }
+            >
+              {start.isPending && start.variables?.instrumentId === item.instrument_id
+                ? "Starting…"
+                : "Start"}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

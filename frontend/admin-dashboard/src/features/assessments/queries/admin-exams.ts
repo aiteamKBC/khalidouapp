@@ -203,6 +203,15 @@ export function useEmployeeAssessments(employeeId: string, enabled: boolean) {
 }
 
 /** HR only. Erases the attempt's answers and result; the row leaves every results list. */
+export function useReleaseHeldResult() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ attemptId, revision }: { attemptId: string; revision: number }) =>
+      api.releaseHeldResult(attemptId, revision),
+    onSuccess: () => invalidate(keys.results, keys.employee),
+  });
+}
+
 export function useDeleteAttempt() {
   const invalidate = useInvalidate();
   return useMutation({

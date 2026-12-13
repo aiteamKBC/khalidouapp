@@ -1,4 +1,4 @@
-// E5 (survey): the anonymous monthly staff survey. Answers stay in this page's
+// E5 (survey): the monthly staff survey (no name or employee ID stored with answers). Answers stay in this page's
 // memory until sent; nothing is saved as a draft and no response id comes
 // back. Tracker screenshots pause while this is open. Its images are fetched
 // all at once when the form loads, never when an answer is chosen.

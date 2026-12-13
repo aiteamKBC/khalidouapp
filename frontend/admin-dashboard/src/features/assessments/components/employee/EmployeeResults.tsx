@@ -92,7 +92,9 @@ export function EmployeeResults({ token }: { token: string }) {
                       <p className="mt-0.5 text-[11.5px] text-ew-muted">
                         {row.state === "awaiting_marking"
                           ? `Submitted ${shortDate(row.submitted_at)}, being marked`
-                          : `Released ${shortDate(row.released_at)}`}
+                          : row.state === "held_for_review"
+                            ? `Submitted ${shortDate(row.submitted_at)}, result waiting for HR review`
+                            : `Released ${shortDate(row.released_at)}`}
                         {row.exam.level ? `. Pass mark ${row.pass_mark.toFixed(1)}` : ""}
                       </p>
                     </div>

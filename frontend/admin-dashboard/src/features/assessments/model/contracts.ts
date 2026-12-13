@@ -65,6 +65,8 @@ export type CatalogueExam = {
   pass_mark: number;
   languages: Language[];
   open_request: ExamRequestStatus | null;
+  /** Why this exam cannot be requested now (attempt limit, waiting time, must pass another test). */
+  limit?: string | null;
   last_result: {
     score_total: number | null;
     passed: boolean | null;
@@ -174,7 +176,9 @@ export type AttemptResult = {
   pass_mark: number;
   sections: SectionScore[];
   feedback: string;
-  state: "awaiting_marking" | "released";
+  /** held_for_review: scored, waiting for HR to release it (test set to HR review). */
+  state: "awaiting_marking" | "held_for_review" | "released";
+  revision?: number;
   /** Always "exam" on exam attempts (admin lists mix in open-track rows). */
   track?: "exam";
 };
@@ -256,14 +260,6 @@ export type MarkingItem = {
   revision: number;
 };
 
-export type TeamPaper = {
-  team_id: Uuid;
-  instrument_id: Uuid;
-  code: string;
-  title: string;
-  role: string;
-};
-
 // ---- exam station (agent A API, agent C UI) --------------------------------
 
 export type StationDevice = { device_id: Uuid; device_name: string };
@@ -333,6 +329,17 @@ export type SurveyWindowState = {
   answered: boolean;
 };
 
+export type OpenAvailable = {
+  instrument_id: Uuid;
+  code: string;
+  title: string;
+  kind: AssessmentKind;
+  rule_id: Uuid;
+  state: "available" | "blocked";
+  /** Why it cannot be started now, when blocked. */
+  reason: string | null;
+};
+
 export type OpenOverview = {
   assignments: {
     id: Uuid;
@@ -340,7 +347,11 @@ export type OpenOverview = {
     kind: AssessmentKind;
     status: string;
     closes_at: Iso | null;
+    /** Due date from the assignment rule that gave it, when it has one. */
+    due_at?: Iso | null;
   }[];
+  /** Open-track papers offered on request; starting one creates the attempt. */
+  available?: OpenAvailable[];
   survey: SurveyWindowState | null;
   checkin: { opens_at: Iso; closes_at: Iso; assignment_ids: Uuid[] } | null;
 };

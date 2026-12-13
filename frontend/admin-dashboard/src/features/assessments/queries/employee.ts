@@ -193,6 +193,16 @@ export function useEmployeeRequestActions(token: string) {
   return { create, cancel };
 }
 
+/** Start a paper offered on request; refreshes the overview so it moves to "Open now". */
+export function useStartAvailable(token: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ instrumentId, requestKey }: { instrumentId: string; requestKey: string }) =>
+      api.employeeStartAvailable(token, instrumentId, requestKey),
+    onSettled: () => client.invalidateQueries({ queryKey: [ROOT, jwtSubjectScopeKey(token)] }),
+  });
+}
+
 export function useSurveySubmit(token: string) {
   const client = useQueryClient();
   return useMutation({

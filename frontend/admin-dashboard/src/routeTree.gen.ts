@@ -266,11 +266,12 @@ const AppAssessmentsIndexRoute = AppAssessmentsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppAssessmentsRoute,
 } as any)
-const AppAssessmentsAssignmentsRoute = AppAssessmentsAssignmentsRouteImport.update({
-  id: '/assignments',
-  path: '/assignments',
-  getParentRoute: () => AppAssessmentsRoute,
-} as any)
+const AppAssessmentsAssignmentsRoute =
+  AppAssessmentsAssignmentsRouteImport.update({
+    id: '/assignments',
+    path: '/assignments',
+    getParentRoute: () => AppAssessmentsRoute,
+  } as any)
 const AppAssessmentsDevicesRoute = AppAssessmentsDevicesRouteImport.update({
   id: '/devices',
   path: '/devices',
