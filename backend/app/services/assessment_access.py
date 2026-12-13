@@ -162,6 +162,9 @@ def access_for(db: Session, admin: AdminUser) -> AssessmentAccess:
 def access_summary(access: AssessmentAccess) -> dict:
     return {
         "enabled": settings.assessments_enabled,
+        # Spec 014: the web shows candidate screens only while this is true.
+        "candidates_enabled": candidates_enabled(),
+        "candidate_account_days": settings.candidate_account_days,
         "is_hr": access.is_hr,
         "is_leader": access.is_leader,
         "leader_team_ids": sorted(str(value) for value in access.leader_team_ids),

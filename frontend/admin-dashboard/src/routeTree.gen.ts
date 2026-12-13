@@ -72,8 +72,8 @@ import { Route as WorkspaceHciReportsRouteImport } from './routes/_workspace.hci
 import { Route as WorkspaceHciSettingsRouteImport } from './routes/_workspace.hci.settings'
 import { Route as WorkspaceHciWorkflowsRouteImport } from './routes/_workspace.hci.workflows'
 import { Route as AppAssessmentsBankIndexRouteImport } from './routes/_app.assessments.bank.index'
-import { Route as AppAssessmentsCandidatesIndexRouteImport } from './routes/_app.assessments.candidates.index'
 import { Route as AppAssessmentsBankInstrumentIdRouteImport } from './routes/_app.assessments.bank.$instrumentId'
+import { Route as AppAssessmentsCandidatesIndexRouteImport } from './routes/_app.assessments.candidates.index'
 import { Route as AppAssessmentsCandidatesCandidateIdRouteImport } from './routes/_app.assessments.candidates.$candidateId'
 import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspace.hci.content.index'
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
@@ -400,11 +400,12 @@ const AppAssessmentsBankInstrumentIdRoute =
     path: '/bank/$instrumentId',
     getParentRoute: () => AppAssessmentsRoute,
   } as any)
-const AppAssessmentsCandidatesIndexRoute = AppAssessmentsCandidatesIndexRouteImport.update({
-  id: '/candidates/',
-  path: '/candidates/',
-  getParentRoute: () => AppAssessmentsRoute,
-} as any)
+const AppAssessmentsCandidatesIndexRoute =
+  AppAssessmentsCandidatesIndexRouteImport.update({
+    id: '/candidates/',
+    path: '/candidates/',
+    getParentRoute: () => AppAssessmentsRoute,
+  } as any)
 const AppAssessmentsCandidatesCandidateIdRoute =
   AppAssessmentsCandidatesCandidateIdRouteImport.update({
     id: '/candidates/$candidateId',
@@ -1413,7 +1414,8 @@ const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
   AppAssessmentsSettingsRoute: AppAssessmentsSettingsRoute,
   AppAssessmentsIndexRoute: AppAssessmentsIndexRoute,
   AppAssessmentsBankInstrumentIdRoute: AppAssessmentsBankInstrumentIdRoute,
-  AppAssessmentsCandidatesCandidateIdRoute: AppAssessmentsCandidatesCandidateIdRoute,
+  AppAssessmentsCandidatesCandidateIdRoute:
+    AppAssessmentsCandidatesCandidateIdRoute,
   AppAssessmentsBankIndexRoute: AppAssessmentsBankIndexRoute,
   AppAssessmentsCandidatesIndexRoute: AppAssessmentsCandidatesIndexRoute,
 }
@@ -1619,13 +1621,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

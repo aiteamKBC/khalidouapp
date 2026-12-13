@@ -40,6 +40,9 @@ export type AssessmentCapability =
 
 export type AssessmentAccess = {
   enabled: boolean;
+  // Spec 014; absent on older servers (treated as off).
+  candidates_enabled?: boolean;
+  candidate_account_days?: number;
   is_hr: boolean;
   is_leader: boolean;
   leader_team_ids: Uuid[];
