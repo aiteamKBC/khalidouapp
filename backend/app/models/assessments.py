@@ -46,25 +46,6 @@ class AssessmentSubject(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     revision: Mapped[int] = mapped_column(Integer, default=1)
 
 
-class AssessmentTeamPaper(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """DROPPED by migration 20261214_000083: replaced by assignment rules.
-
-    Kept here only until every caller moves to ``assessment_rules``; agent B
-    deletes this class. Do not add new uses.
-    """
-
-    __tablename__ = "assessment_team_papers"
-    __table_args__ = (
-        UniqueConstraint("team_id", "instrument_id", name="uq_assessment_team_paper"),
-    )
-    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
-    team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
-    instrument_id: Mapped[UUID] = mapped_column(ForeignKey("hci_instruments.id"), index=True)
-    # conduct | reasoning | specialist | questionnaire | other
-    role: Mapped[str] = mapped_column(String(20), default="specialist")
-    created_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
-
-
 class AssessmentExamDevice(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """A registered exam device. The credential is shown once and stored hashed."""
 
@@ -480,7 +461,6 @@ __all__ = [
     "AssessmentSurveyParticipation",
     "AssessmentSurveyResponse",
     "AssessmentSurveyWindow",
-    "AssessmentTeamPaper",
 ]
 
 

@@ -1,4 +1,4 @@
-"""Spec 013 — exam catalogue, requests, approvals, codes, devices, results, mapping (section 3). Owner: agent A. See specs/013-employee-assessments/contracts.md.
+"""Spec 013 — exam catalogue, requests, approvals, codes, devices, results (section 3). Owner: agent A. See specs/013-employee-assessments/contracts.md.
 
 Routes authenticate, validate and delegate. Employee routes use the portal
 token (``get_current_employee``); admin routes use ``access_for``.
@@ -21,12 +21,10 @@ from app.schemas.assessments import (
     ExamRequestCreate,
     HumanMarks,
     Revisioned,
-    TeamPapersReplace,
 )
 from app.services import (
     assessment_devices,
     assessment_exams,
-    assessment_mapping,
     assessment_results,
 )
 from app.services.assessment_access import require_assessments_enabled
@@ -154,7 +152,7 @@ def pairing_code(device_id: UUID, payload: Revisioned, db: Database, access: Acc
     )
 
 
-# ---- admin: results, marking, mapping ------------------------------------------------
+# ---- admin: results, marking ------------------------------------------------
 
 
 @router.get(f"{ADMIN}/results/grid")
@@ -197,13 +195,3 @@ def marking_queue(db: Database, access: Access, page: int = Page, page_size: int
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/marks")
 def save_marks(attempt_id: UUID, payload: HumanMarks, db: Database, access: Access):
     return success_response(assessment_results.save_marks(db, access, attempt_id, payload))
-
-
-@router.get(f"{ADMIN}/team-papers")
-def team_papers(db: Database, access: Access, team_id: UUID | None = None):
-    return success_response(assessment_mapping.team_papers(db, access, team_id))
-
-
-@router.put(f"{ADMIN}/team-papers/{{team_id}}")
-def replace_team_papers(team_id: UUID, payload: TeamPapersReplace, db: Database, access: Access):
-    return success_response(assessment_mapping.replace_team_papers(db, access, team_id, payload))

@@ -1,7 +1,7 @@
 """Spec 013 open track: HR rollouts, check-ins, schedule, deletion, notifications.
 
 Synthetic data only. Expected values come from spec.md: rollouts reach all
-current employees (conduct: mapped teams only), the check-in opens on the 20th
+current employees (conduct: the teams its assignment rules name), the check-in opens on the 20th
 at 09:00 London for seven days and repeats monthly, PCO every three months,
 BFT once; answers are kept until HR or an admin deletes them.
 """
@@ -23,9 +23,11 @@ from app.domain.assessments import open_schedule
 def london_today() -> date:
     # Rollout dates are judged in the company zone, not this machine's zone.
     return datetime.now(open_schedule.ZoneInfo("Europe/London")).date()
+
+
 from app.domain.hci.privacy import CHECKIN_NOTICE, IDENTITY_LINKED_NOTICE
 from app.models import AdminUser, AuditLog, EmailDelivery, Employee, TaskNotification, Team
-from app.models.assessments import AssessmentTeamPaper
+from app.models.assessments import AssessmentAssignmentRule
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign, HciNotification
 from app.services import assessment_notifications, assessment_open, assessment_survey
@@ -144,25 +146,46 @@ def test_rollout_reaches_all_current_employees_once_and_keeps_answers(h):
         assert kept.status == "submitted" and kept.encrypted_answers is not None
 
 
-def test_conduct_paper_goes_only_to_mapped_teams(h):
+def test_conduct_paper_goes_only_to_the_teams_its_rules_name(h):
+    """Owner request 13 Dec: the team mapping became an assignment rule.
+
+    A conduct rollout reaches only the teams named by the paper's rules
+    (Fixture team: the visible employee), and is itself recorded as a rule.
+    """
     version = source(h, code="COCAI")
     set_instrument(h, version, assessment_kind="conduct")
+    refused = roll(h, version, status=422)
+    assert refused["error"]["code"] == "ASSESSMENT_AUDIENCE_INVALID"
     with h.factory() as db:
-        team = db.scalar(select(Team.id).where(Team.company_id == h.company_id))
-        db.add(
-            AssessmentTeamPaper(
-                company_id=h.company_id,
-                team_id=team,
-                instrument_id=UUID(version["instrument_id"]),
-                role="conduct",
-                created_by_admin_user_id=h.admins["owner"].id,
-            )
+        team = db.scalar(
+            select(Team.id).where(Team.company_id == h.company_id, Team.name == "Fixture team")
         )
-        db.commit()
+    offered = admin(
+        h,
+        "POST",
+        "/assessments/rules",
+        "owner",
+        json={
+            "instrument_id": version["instrument_id"],
+            "audience": {"include": [{"conditions": [{"type": "teams", "team_ids": [str(team)]}]}]},
+            "delivery": "on_request",
+            "request_key": "conduct-team-1",
+        },
+    )
+    assert offered.status_code == 201, offered.text
     result = roll(h, version)
     assert result["created"] == 1
     assert data(hci_me(h, "GET", key="hidden")) == []
     assert len(data(hci_me(h, "GET"))) == 1
+    with h.factory() as db:
+        sources = sorted(
+            db.scalars(
+                select(AssessmentAssignmentRule.source).where(
+                    AssessmentAssignmentRule.instrument_id == UUID(version["instrument_id"])
+                )
+            )
+        )
+    assert sources == ["manual", "rollout"]
 
 
 def test_the_author_is_never_assigned_his_own_paper(h):

@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from app.domain.assessments import candidates as candidate_rules
 from app.core.config import settings
 from app.core.exceptions import ApiError
-from app.models import AdminUser, Team, TeamMember, TeamOwner
-from app.models.assessments import AssessmentExamRequest, AssessmentTeamPaper
+from app.models import AdminUser, Team, TeamOwner
+from app.models.assessments import AssessmentExamRequest
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.services.permissions import TEAM_MANAGER, has_company_data_scope, has_hr_authority
@@ -66,9 +66,7 @@ def require_assessments_enabled() -> None:
 
 def candidates_enabled() -> bool:
     """Spec 014 switch; only effective while the assessments switch is on."""
-    return candidate_rules.flag_effective(
-        settings.assessments_enabled, settings.candidates_enabled
-    )
+    return candidate_rules.flag_effective(settings.assessments_enabled, settings.candidates_enabled)
 
 
 def require_candidates_enabled() -> None:
@@ -188,10 +186,11 @@ def withheld_instrument_ids(
     of an exam he can be given. Through his own employee row
     (``admin_users.employee_id``) a test is withheld when (a) it is assigned to
     him (an approved or completed request, or an exam attempt of one of its
-    versions), (b) he has an open request for it, or (c) it targets a team
-    where he is an active member (``team_members``, not ``team_owners``).
+    versions), (b) he has an open request for it, or (c) an active assignment
+    rule's audience contains his employee id (owner request 13 Dec, part C;
+    this replaced "targets a team where he is a member").
     HR is never affected, and neither is the author, who can never be given
-    his own test. One bounded query for the whole page.
+    his own test. Bounded queries for the whole page, never one per test.
     """
     if access.is_hr:
         return set()
@@ -219,20 +218,10 @@ def withheld_instrument_ids(
             HciContentVersion.instrument_id.in_(candidates),
         )
     )
-    targeted = (
-        select(AssessmentTeamPaper.instrument_id)
-        .join(TeamMember, TeamMember.team_id == AssessmentTeamPaper.team_id)
-        .join(Team, Team.id == TeamMember.team_id)
-        .where(
-            AssessmentTeamPaper.company_id == company,
-            AssessmentTeamPaper.instrument_id.in_(candidates),
-            TeamMember.employee_id == employee_id,
-            TeamMember.status == "active",
-            Team.company_id == company,
-            Team.status == "active",
-        )
-    )
-    return set(db.scalars(union(requested, attempted, targeted)))
+    from app.services.assessment_delivery import instruments_offered_to
+
+    withheld = set(db.scalars(union(requested, attempted)))
+    return withheld | instruments_offered_to(db, company, employee_id, candidates - withheld)
 
 
 def content_withheld(db: Session, access: AssessmentAccess, instrument: HciInstrument) -> bool:

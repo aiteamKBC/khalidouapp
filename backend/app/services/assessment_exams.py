@@ -4,8 +4,12 @@ Owner: agent A. Contract: specs/013-employee-assessments/contracts.md section 3.
 
 Rules kept here (all enforced on the server):
 - An employee sees and requests only exam-track instruments with a published
-  version that HR mapped to one of his active teams.
-- Level N+1 stays locked until level N is passed (``domain.assessments.levels``).
+  version that an active "on request" assignment rule offers him
+  (``assessment_delivery.offered``; owner request 13 Dec replaced team mapping).
+- Level N+1 stays locked until level N is passed (``domain.assessments.levels``),
+  unless the test turns level order off. Per-test limits (attempts, waiting
+  time, prerequisite) and the approval mode (none | leader | hr |
+  leader_then_hr) apply to requests made by people.
 - One open request per employee and exam (partial unique index).
 - The author of a test is never assigned it.
 - Codes are created at reveal, stored only as a keyed hash, and never logged.
@@ -14,13 +18,14 @@ Rules kept here (all enforced on the server):
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.assessment_secrets import exam_code_hash, new_exam_code
 from app.core.exceptions import ApiError
 from app.domain.assessments import candidates as candidate_rules
+from app.domain.assessments import assignment_rules as policy
 from app.domain.assessments import exam_codes, levels
 from app.models import AdminUser, Employee, Team, TeamMember, TeamOwner
 from app.models.assessments import (
@@ -30,12 +35,11 @@ from app.models.assessments import (
     AssessmentExamRequest,
     AssessmentExamStationSession,
     AssessmentSubject,
-    AssessmentTeamPaper,
 )
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.schemas.assessments import AttemptReset, ExamDecision, ExamDirectAssign, ExamRequestCreate
-from app.services import assessment_notifications
+from app.services import assessment_delivery, assessment_notifications
 from app.services.assessment_access import AssessmentAccess, require_not_author
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, paged, revision_matches
@@ -200,29 +204,64 @@ def live_attempt(db: Session, company_id: UUID, request_id: UUID, *, lock=False)
 # ---- catalogue (E2) ---------------------------------------------------------
 
 
+def _attempt_facts(db: Session, company_id: UUID, employee_id: UUID, ids) -> tuple:
+    """(submitted attempts, last submitted at) per exam, for per-test limits.
+
+    Reset and voided attempts do not count.
+    """
+    ids = list(ids)
+    if not ids:
+        return {}, {}
+    counts, last = {}, {}
+    for instrument_id, count, latest in db.execute(
+        select(
+            AssessmentExamRequest.instrument_id,
+            func.count(HciAssignment.id),
+            func.max(HciAssignment.submitted_at),
+        )
+        .join(HciAssignment, HciAssignment.exam_request_id == AssessmentExamRequest.id)
+        .where(
+            AssessmentExamRequest.company_id == company_id,
+            HciAssignment.company_id == company_id,
+            AssessmentExamRequest.employee_id == employee_id,
+            AssessmentExamRequest.instrument_id.in_(ids),
+            HciAssignment.status == "submitted",
+            HciAssignment.reset_at.is_(None),
+        )
+        .group_by(AssessmentExamRequest.instrument_id)
+    ):
+        counts[instrument_id], last[instrument_id] = count, latest
+    return counts, last
+
+
+def limit_problem(instrument: HciInstrument, counts, last, passed_instruments, current):
+    return policy.limit_problem(
+        max_attempts=instrument.max_attempts,
+        used_attempts=counts.get(instrument.id, 0),
+        retake_wait_days=instrument.retake_wait_days,
+        last_submitted_at=last.get(instrument.id),
+        current=current,
+        prerequisite_required=instrument.prerequisite_instrument_id is not None,
+        prerequisite_passed=instrument.prerequisite_instrument_id in passed_instruments,
+    )
+
+
 def _catalogue_state(db: Session, employee: Employee):
+    """What the exam catalogue offers this person, with level states.
+
+    Returns (teams, instruments, states, passed_levels, offering rules,
+    passed instrument ids).
+    """
     company = employee.company_id
     teams = active_teams(db, employee)
-    team_ids = [team_id for team_id, _ in teams]
-    mapped = (
-        set(
-            db.scalars(
-                select(AssessmentTeamPaper.instrument_id).where(
-                    AssessmentTeamPaper.company_id == company,
-                    AssessmentTeamPaper.team_id.in_(team_ids),
-                )
-            )
-        )
-        if team_ids
-        else set()
-    )
+    rules = assessment_delivery.offered(db, employee, "exam")
     instruments = (
         list(
             db.scalars(
                 select(HciInstrument)
                 .where(
                     HciInstrument.company_id == company,
-                    HciInstrument.id.in_(mapped),
+                    HciInstrument.id.in_(list(rules)),
                     HciInstrument.track == "exam",
                     HciInstrument.is_active.is_(True),
                 )
@@ -230,7 +269,7 @@ def _catalogue_state(db: Session, employee: Employee):
                 .limit(500)
             )
         )
-        if mapped
+        if rules
         else []
     )
     published = published_version_ids(db, company, [row.id for row in instruments])
@@ -243,13 +282,14 @@ def _catalogue_state(db: Session, employee: Employee):
             passed_levels.setdefault(subject_id, set()).add(level)
     existing: dict[UUID, set[int]] = {}
     for row in instruments:
-        if row.subject_id is not None and row.level is not None:
+        if row.subject_id is not None and row.level is not None and row.level_order:
             existing.setdefault(row.subject_id, set()).add(row.level)
     states = {}
     for row in instruments:
         if row.id in passed_instruments:
             states[row.id] = ("passed", None)
-        elif row.subject_id is None or row.level is None:
+        elif row.subject_id is None or row.level is None or not row.level_order:
+            # Level order off for this test: no level locking (owner request 13 Dec).
             states[row.id] = ("available", None)
         else:
             state = levels.level_state(
@@ -261,14 +301,16 @@ def _catalogue_state(db: Session, employee: Employee):
                 else None
             )
             states[row.id] = (state, required)
-    return teams, instruments, states, passed_levels
+    return teams, instruments, states, passed_levels, rules, passed_instruments
 
 
 def catalogue(db: Session, employee: Employee) -> dict:
     company = employee.company_id
     void_unstarted_attempts(db, company, employee_id=employee.id)
-    _, instruments, states, _ = _catalogue_state(db, employee)
+    _, instruments, states, _, _, passed_instruments = _catalogue_state(db, employee)
     ids = [row.id for row in instruments]
+    counts, last = _attempt_facts(db, company, employee.id, ids)
+    current = now()
     open_requests = (
         dict(
             db.execute(
@@ -329,6 +371,8 @@ def catalogue(db: Session, employee: Employee) -> dict:
             "languages": list(row.languages or ["en"]),
             "open_request": open_requests.get(row.id),
             "last_result": last_results.get(row.id),
+            # Why it cannot be requested now (attempts, waiting time, prerequisite).
+            "limit": _limit_message(limit_problem(row, counts, last, passed_instruments, current)),
         }
         if row.subject_id is None or row.subject_id not in subjects:
             unlevelled.append(entry)
@@ -351,9 +395,13 @@ def catalogue(db: Session, employee: Employee) -> dict:
     }
 
 
+def _limit_message(problem: str | None) -> str | None:
+    return policy.LIMIT_MESSAGES[problem] if problem else None
+
+
 def progress(db: Session, employee: Employee) -> list[dict]:
     """Per subject: passed levels and the next level he may request."""
-    _, instruments, states, passed_levels = _catalogue_state(db, employee)
+    _, instruments, states, passed_levels, _, _ = _catalogue_state(db, employee)
     subjects = subject_names(
         db, employee.company_id, set(passed_levels) | {row.subject_id for row in instruments}
     )
@@ -547,7 +595,7 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
         if previous.employee_id != employee.id or previous.instrument_id != payload.instrument_id:
             raise ApiError("HCI_CONFLICT", "This request key was already used.", 409)
         return request_data(db, previous, admin_view=False)
-    teams, instruments, states, _ = _catalogue_state(db, employee)
+    teams, instruments, states, _, rules, passed_instruments = _catalogue_state(db, employee)
     instrument = next((row for row in instruments if row.id == payload.instrument_id), None)
     if instrument is None:
         raise ApiError("ASSESSMENT_NOT_ELIGIBLE", "This exam is not available to your team.", 403)
@@ -559,6 +607,10 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
         raise ApiError(
             "ASSESSMENT_LEVEL_LOCKED", "Pass the previous level before requesting this one.", 409
         )
+    counts, last = _attempt_facts(db, company, employee.id, [instrument.id])
+    problem = limit_problem(instrument, counts, last, passed_instruments, now())
+    if problem:
+        raise ApiError("ASSESSMENT_LIMIT_REACHED", policy.LIMIT_MESSAGES[problem], 409)
     if db.scalar(
         select(AssessmentExamRequest.id).where(
             AssessmentExamRequest.company_id == company,
@@ -569,17 +621,24 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
     ):
         raise _open_request_error()
     team_id = frozen_team(employee, teams)
-    leaders = _leaders_to_ask(db, company, team_id, employee.id)
+    mode = instrument.approval_mode or "leader_then_hr"
+    leaders = (
+        _leaders_to_ask(db, company, team_id, employee.id)
+        if mode in {"leader", "leader_then_hr"}
+        else []
+    )
+    status = policy.first_request_status(mode, bool(leaders))
     row = AssessmentExamRequest(
         company_id=company,
         employee_id=employee.id,
         instrument_id=instrument.id,
         team_id=team_id,
         origin="employee",
-        status="pending_leader" if leaders else "pending_hr",
+        status=status,
         employee_note=payload.note.strip(),
         request_key=payload.request_key,
         revision=1,
+        rule_id=rules[instrument.id].id if instrument.id in rules else None,
     )
     db.add(row)
     try:
@@ -590,7 +649,10 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
         if previous is not None and previous.employee_id == employee.id:
             return request_data(db, previous, admin_view=False)
         raise _open_request_error() from None
-    for admin_id in leaders:
+    if status == "approved":
+        # Approval mode "none" (or "leader" with no leader to ask): no decision needed.
+        _decided_notice(db, row, True)
+    for admin_id in leaders if status == "pending_leader" else ():
         assessment_notifications.notify(
             db,
             company_id=company,
@@ -824,7 +886,15 @@ def leader_decision(
         )
     row.leader_admin_user_id, row.leader_decided_at = access.admin.id, now()
     if payload.approve:
-        row.status = "pending_hr"
+        mode = db.scalar(
+            select(HciInstrument.approval_mode).where(
+                HciInstrument.id == row.instrument_id, HciInstrument.company_id == row.company_id
+            )
+        )
+        # Approval mode "leader": the leader's approval is the last step.
+        row.status = policy.after_leader_approval(mode or "leader_then_hr")
+        if row.status == "approved":
+            _decided_notice(db, row, True)
     else:
         row.status, row.decline_reason = "declined", payload.reason.strip()
         _decided_notice(db, row, False)
@@ -876,6 +946,16 @@ def hr_decision(
 
 
 def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssign) -> list[dict]:
+    """Old direct-assign endpoint, kept as a thin wrapper (owner request 13 Dec).
+
+    Creates an active ``assigned`` rule (source ``direct``) with a ``people``
+    audience and delivers it now: one ``approved`` request per person, as before.
+    Same validations, request keys, response shape and audit action as before.
+    """
+    from uuid import NAMESPACE_URL, uuid5
+
+    from app.models.assessments import AssessmentAssignmentRule
+
     access.require("assessments.exams.assign")
     company = access.admin.company_id
     employee_ids = list(dict.fromkeys(payload.employee_ids))
@@ -902,7 +982,7 @@ def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssi
         raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "Choose a published exam.", 409)
     employees = list(
         db.scalars(
-            select(Employee)
+            select(Employee.id)
             .where(
                 Employee.company_id == company,
                 Employee.id.in_(employee_ids),
@@ -913,8 +993,8 @@ def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssi
     )
     if len(employees) != len(employee_ids):
         raise ApiError("ASSESSMENTS_NOT_FOUND", "Every employee must be active.", 404)
-    for employee in employees:
-        require_not_author(db, instrument, employee.id)
+    for employee_id in employees:
+        require_not_author(db, instrument, employee_id)
     if db.scalar(
         select(AssessmentExamRequest.id)
         .where(
@@ -927,23 +1007,53 @@ def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssi
     ):
         raise _open_request_error()
     current = now()
-    rows = []
-    for employee in employees:
-        row = AssessmentExamRequest(
-            company_id=company,
-            employee_id=employee.id,
-            instrument_id=instrument.id,
-            team_id=frozen_team(employee, active_teams(db, employee)),
-            origin="hr_assign",
-            status="approved",
-            hr_admin_user_id=access.admin.id,
-            hr_decided_at=current,
-            request_key=keys[employee.id],
-            revision=1,
+    rule = AssessmentAssignmentRule(
+        id=uuid5(NAMESPACE_URL, f"khaliduo:{company}:direct:{payload.request_key}"),
+        company_id=company,
+        instrument_id=instrument.id,
+        audience={
+            "include": [
+                {
+                    "conditions": [
+                        {"type": "people", "employee_ids": [str(value) for value in employee_ids]}
+                    ]
+                }
+            ],
+            "exclude": [],
+        },
+        delivery="assigned",
+        repeat="once",
+        include_future=False,
+        status="active",
+        source="direct",
+        created_by_admin_user_id=access.admin.id,
+        reached_count=0,
+        revision=1,
+    )
+    db.add(rule)
+    db.flush()
+    assessment_delivery.deliver(
+        db, rule, instrument, current, request_key_for=lambda employee_id, _cycle: keys[employee_id]
+    )
+    assessment_delivery.refresh_reached(db, rule, instrument, current)
+    rows = list(
+        db.scalars(
+            select(AssessmentExamRequest)
+            .where(
+                AssessmentExamRequest.company_id == company,
+                AssessmentExamRequest.rule_id == rule.id,
+            )
+            .order_by(AssessmentExamRequest.employee_id)
         )
-        db.add(row)
-        rows.append(row)
-        _decided_notice(db, row, True)
+    )
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_rule_created",
+        "assessment_assignment_rule",
+        entity_id=rule.id,
+        details={"source": "direct", "instrument_id": str(instrument.id), "count": len(rows)},
+    )
     record_audit_log(
         db,
         access.admin,
@@ -1040,7 +1150,10 @@ def _session_state(attempt: HciAssignment | None) -> str:
         return "waiting"
     if attempt.status == "in_progress":
         return "in_progress"
-    return "released" if attempt.result_released_at else "awaiting_marking"
+    if attempt.result_released_at:
+        return "released"
+    # Test result_release = hr_review: scored, waiting for HR to release it.
+    return "held_for_review" if attempt.result_held_at else "awaiting_marking"
 
 
 def session_rows(db: Session, company_id: UUID, pairs) -> list[dict]:

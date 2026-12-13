@@ -98,15 +98,6 @@ class HumanMarks(Revisioned):
     feedback: str = Field(default="", max_length=4000)
 
 
-class TeamPaperEntry(HciInput):
-    instrument_id: UUID
-    role: Literal["conduct", "reasoning", "specialist", "questionnaire", "other"] = "specialist"
-
-
-class TeamPapersReplace(HciInput):
-    papers: list[TeamPaperEntry] = Field(default_factory=list, max_length=200)
-
-
 # ---- Agent B: open track, survey, pause -------------------------------
 
 

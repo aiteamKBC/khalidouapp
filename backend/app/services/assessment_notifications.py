@@ -39,6 +39,9 @@ KINDS = frozenset(
         "survey_reminder",
         "checkin_open",
         "assignment_open",
+        # Owner request 13 Dec: assignment-rule due date reminder and overdue notice.
+        "assignment_due",
+        "assignment_overdue",
         "plan_ready_for_review",
         "plan_published",
     }

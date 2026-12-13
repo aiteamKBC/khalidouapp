@@ -59,7 +59,7 @@ from app.schemas.assessment_candidates import (
     CandidateUpdate,
 )
 from app.services import assessment_exams as core
-from app.services import assessment_people
+from app.services import assessment_delivery, assessment_people
 from app.services import assessment_results as results
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
@@ -581,7 +581,11 @@ def _add_requests(
     instruments: list[HciInstrument],
     request_key: str,
 ) -> int:
-    """Approved ``hr_assign`` requests: no leader step, no level prerequisite."""
+    """Approved ``hr_assign`` requests: no leader step, no level prerequisite.
+
+    Owner request 13 Dec: each is recorded under an assignment rule with source
+    ``candidate`` and a ``people`` audience (created or extended; HR only).
+    """
     if not instruments:
         return 0
     if db.scalar(
@@ -599,19 +603,22 @@ def _add_requests(
         )
     current = core.now()
     for instrument in instruments:
-        db.add(
-            AssessmentExamRequest(
-                company_id=employee.company_id,
-                employee_id=employee.id,
-                instrument_id=instrument.id,
-                team_id=candidate.applied_team_id,
-                origin="hr_assign",
-                status="approved",
-                hr_admin_user_id=access.admin.id,
-                hr_decided_at=current,
-                request_key=f"{request_key[:40]}:{instrument.id}",
-                revision=1,
-            )
+        request = AssessmentExamRequest(
+            company_id=employee.company_id,
+            employee_id=employee.id,
+            instrument_id=instrument.id,
+            team_id=candidate.applied_team_id,
+            origin="hr_assign",
+            status="approved",
+            hr_admin_user_id=access.admin.id,
+            hr_decided_at=current,
+            request_key=f"{request_key[:40]}:{instrument.id}",
+            revision=1,
+        )
+        db.add(request)
+        db.flush()
+        assessment_delivery.candidate_grant(
+            db, access.admin, instrument, employee.id, request, current
         )
     return len(instruments)
 

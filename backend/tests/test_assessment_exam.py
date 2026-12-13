@@ -234,16 +234,31 @@ def paper(
         row.author_admin_user_id = h.admins[author].id if author else None
         db.commit()
     if team:
-        team_id = h.team_id if team == "team" else h.other_team_id
-        h.mapped.setdefault(team_id, []).append(instrument["id"])
-        data(
-            h.api(
-                "PUT",
-                f"/assessments/team-papers/{team_id}",
-                json={"papers": [{"instrument_id": i} for i in h.mapped[team_id]]},
-            )
-        )
+        offer(h, instrument["id"], h.team_id if team == "team" else h.other_team_id)
     return instrument["id"]
+
+
+def offer(h, instrument_id, team_id, actor="hr"):
+    """Offer a test on request to one team (owner request 13 Dec: an assignment
+    rule replaced the old team-to-paper mapping)."""
+    h.mapped.setdefault(team_id, []).append(instrument_id)
+    return data(
+        h.api(
+            "POST",
+            "/assessments/rules",
+            actor,
+            json={
+                "instrument_id": instrument_id,
+                "audience": {
+                    "include": [{"conditions": [{"type": "teams", "team_ids": [str(team_id)]}]}],
+                    "exclude": [],
+                },
+                "delivery": "on_request",
+                "request_key": f"offer-{uuid4()}",
+            },
+        ),
+        201,
+    )
 
 
 def request_exam(h, who, instrument_id, status=201):
@@ -548,7 +563,8 @@ def test_two_step_approval_and_leader_scope(exam):
         == 403
     )
     assert h.api("GET", "/assessments/exam-devices", "lead").status_code == 403
-    assert h.api("GET", "/assessments/team-papers", "lead").status_code == 403
+    # The old team-paper mapping routes are gone (assignment rules replaced them).
+    assert h.api("GET", "/assessments/team-papers", "lead").status_code == 404
     assert h.api("GET", "/assessments/exam-sessions", "lead").status_code == 403
     # The other company sees none of it.
     assert (
@@ -578,29 +594,52 @@ def test_code_reveal_is_hr_only_and_rotates(exam):
     assert second["code"] != first["code"]
 
 
-def test_team_paper_mapping_is_hr_only_and_validated(exam):
+def test_on_request_rule_replaces_team_mapping(exam):
+    """Owner request 13 Dec: an "on request" rule for a team is the old mapping.
+
+    Expected by hand: the visible employee (Fixture team) sees the test while
+    the rule is active; ending the rule removes it from his catalogue; a leader
+    cannot offer a test he did not write; an unknown test is not found.
+    """
     h = exam
-    one = paper(h, "PY-1", level=1)
-    rows = data(h.api("GET", f"/assessments/team-papers?team_id={h.team_id}"))
-    assert [row["instrument_id"] for row in rows] == [one]
+    one = paper(h, "PY-1", level=1, team=None)
+    assert catalogue(h) == {}
+    rule = offer(h, one, h.team_id)
+    assert rule["delivery"] == "on_request" and rule["source"] == "manual"
+    assert set(catalogue(h)) == {one}
+    # The other team's member is not offered it.
+    assert catalogue(h, "hidden") == {}
+    team_audience = {"include": [{"conditions": [{"type": "teams", "team_ids": [str(h.team_id)]}]}]}
     unknown = h.api(
-        "PUT",
-        f"/assessments/team-papers/{h.team_id}",
-        json={"papers": [{"instrument_id": str(uuid4())}]},
+        "POST",
+        "/assessments/rules",
+        json={
+            "instrument_id": str(uuid4()),
+            "audience": team_audience,
+            "delivery": "on_request",
+            "request_key": "unknown-test-1",
+        },
     )
     assert unknown.status_code == 404
-    assert (
-        h.api("PUT", f"/assessments/team-papers/{uuid4()}", json={"papers": []}).status_code == 404
+    # A leader may not offer HR's test (he did not write it): not found for him.
+    refused = h.api(
+        "POST",
+        "/assessments/rules",
+        "lead",
+        json={
+            "instrument_id": one,
+            "audience": team_audience,
+            "delivery": "on_request",
+            "request_key": "lead-offer-1",
+        },
     )
-    cleared = data(h.api("PUT", f"/assessments/team-papers/{h.team_id}", json={"papers": []}))
-    assert cleared == []
-    assert catalogue(h) == {}
-    assert (
+    assert refused.status_code == 404
+    ended = data(
         h.api(
-            "PUT",
-            f"/assessments/team-papers/{h.team_id}",
-            "lead",
-            json={"papers": []},
-        ).status_code
-        == 403
+            "POST",
+            f"/assessments/rules/{rule['id']}/status",
+            json={"action": "end", "expected_revision": rule["revision"]},
+        )
     )
+    assert ended["status"] == "ended"
+    assert catalogue(h) == {}
