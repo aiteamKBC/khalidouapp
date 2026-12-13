@@ -3,6 +3,7 @@
 
 import type { AssessmentAccess, AssessmentCapability, ExamRequest } from "./contracts";
 import type { RequestStage } from "./admin-types";
+import { candidatesSectionVisible } from "./candidate-view.ts";
 
 export const has = (access: AssessmentAccess | undefined, capability: AssessmentCapability) =>
   Boolean(access?.enabled && access.capabilities.includes(capability));
@@ -24,6 +25,7 @@ export type AdminSectionKey =
   | "results"
   | "insights"
   | "plans"
+  | "candidates"
   | "settings";
 
 export type AdminSection = {
@@ -34,6 +36,8 @@ export type AdminSection = {
   anyOf: AssessmentCapability[];
   /** Also visible to every team leader (the server scopes what he sees). */
   leaders?: boolean;
+  /** Spec 014: shown only while the candidates switch is on (HR and leaders). */
+  candidates?: boolean;
 };
 
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
@@ -94,6 +98,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     ],
   },
   {
+    key: "candidates",
+    path: "/assessments/candidates",
+    label: "Candidates",
+    anyOf: [],
+    candidates: true,
+  },
+  {
     key: "schedule",
     path: "/assessments/schedule",
     label: "Schedule",
@@ -115,6 +126,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
 
 export function sectionVisible(access: AssessmentAccess | undefined, section: AdminSection) {
   if (!access?.enabled || !(access.is_hr || access.is_leader)) return false;
+  if (section.candidates) return candidatesSectionVisible(access);
   if (section.leaders && access.is_leader) return true;
   return section.anyOf.length === 0 || hasAny(access, ...section.anyOf);
 }
