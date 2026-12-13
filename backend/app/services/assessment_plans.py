@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, undefer
 from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.hci_private import unseal
+from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import levels, plan_rules
 from app.models import AdminUser, Employee, Team, TeamMember, TeamOwner
 from app.models.assessments import (
@@ -86,7 +87,8 @@ def _employee(db: Session, company_id: UUID, employee_id: UUID) -> Employee:
     row = db.scalar(
         select(Employee).where(Employee.id == employee_id, Employee.company_id == company_id)
     )
-    if row is None:
+    # Spec 014: candidates never get an AI development plan.
+    if row is None or row.status in candidate_rules.STAFF_EXCLUDED_STATUSES:
         raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
     return row
 
@@ -690,8 +692,8 @@ def request_refresh(db: Session, *, company_id: UUID, employee_id: UUID, trigger
     employee = db.scalar(
         select(Employee).where(Employee.id == employee_id, Employee.company_id == company_id)
     )
-    if employee is None:
-        return None
+    if employee is None or employee.status in candidate_rules.STAFF_EXCLUDED_STATUSES:
+        return None  # Spec 014: no plan for a candidate.
     _queue(db, company_id=company_id, employee=employee, trigger=trigger, today=_now().date())
     return None
 

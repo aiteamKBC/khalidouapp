@@ -191,6 +191,9 @@ def release(
     attempt.result_released_at = released_at
     attempt.revision += 1
     request.status, request.revision = "completed", request.revision + 1
+    if core.is_candidate(db, attempt.company_id, attempt.employee_id):
+        # Spec 014: a candidate never receives a result, a notice or a plan.
+        return
     assessment_notifications.notify(
         db,
         company_id=attempt.company_id,
@@ -385,7 +388,9 @@ def results(
     company = access.admin.company_id
     if not access.is_hr:
         query = _attempt_query(company).where(
-            AssessmentExamRequest.team_id.in_(access.leader_team_ids)
+            AssessmentExamRequest.team_id.in_(access.leader_team_ids),
+            # Spec 014: candidate results are on the Candidates screens.
+            HciAssignment.employee_id.not_in(core.non_staff_ids(company)),
         )
         if team_id is not None:
             access.require_team(team_id)
@@ -439,6 +444,8 @@ def _hr_results(
             HciInstrument.company_id == company,
             HciAssignment.status == "submitted",
             or_(exam_rows, open_rows),
+            # Spec 014: candidate results are on the Candidates screens.
+            HciAssignment.employee_id.not_in(core.non_staff_ids(company)),
         )
     )
     if team_id is not None:
