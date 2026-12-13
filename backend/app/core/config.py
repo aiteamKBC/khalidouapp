@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     openai_plan_timeout_seconds: float = Field(
         default=45, ge=5, le=180, alias="OPENAI_PLAN_TIMEOUT_SECONDS"
     )
+    # Owner request 13 Dec (part B): the survey reading has its own model. Empty =
+    # the reading shows "not configured". Uses the same key and client as plans.
+    openai_survey_model: str = Field(default="", alias="OPENAI_SURVEY_MODEL")
     cors_origins: list[str] = Field(
         default=[
             "http://localhost:5173",

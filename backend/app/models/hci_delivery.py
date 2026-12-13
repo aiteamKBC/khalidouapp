@@ -167,6 +167,16 @@ class HciAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Owner request 13 Dec: the assignment rule that gave this attempt, and a
+    # result computed but held for HR review (test result_release = hr_review).
+    rule_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "assessment_assignment_rules.id", name="fk_hci_assignments_rule_id", ondelete="SET NULL"
+        ),
+        nullable=True,
+        index=True,
+    )
+    result_held_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class HciNotification(UUIDPrimaryKeyMixin, TimestampMixin, Base):

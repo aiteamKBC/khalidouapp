@@ -4,7 +4,7 @@ Response shapes are documented in contracts.md and mirrored by
 frontend/admin-dashboard/src/features/assessments/model/contracts.ts.
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -203,3 +203,119 @@ class PlanGenerate(HciInput):
 
 class PlanLanguageInput(HciInput):
     language: PlanLanguage
+
+
+# ---- Owner request 13 Dec, part A/B: live survey and its AI reading ----
+
+
+class SurveyCloseNow(HciInput):
+    """HR "Close survey now". ``confirm`` must be true (the screen asks first)."""
+
+    confirm: Literal[True]
+
+
+# ---- Owner request 13 Dec, part C: "Who is this for?" assignment rules --
+#
+# Audience bodies are plain dicts validated by app.domain.assessments.audience
+# (shape documented there and in specs/014-candidate-assessments/assignments-contract.md).
+
+Delivery = Literal["on_request", "assigned"]
+Repeat = Literal["once", "every_months", "on_join_company", "on_team_change", "after_pass"]
+ApprovalMode = Literal["none", "leader", "hr", "leader_then_hr"]
+ResultRelease = Literal["automatic", "hr_review"]
+
+
+class AudienceChoice(HciInput):
+    """Exactly one of an inline audience or a saved audience."""
+
+    audience: dict[str, Any] | None = None
+    saved_audience_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def one_audience(self):
+        if (self.audience is None) == (self.saved_audience_id is None):
+            raise ValueError("Choose who this is for: a saved audience or your own rules.")
+        return self
+
+
+class RuleTiming(AudienceChoice):
+    delivery: Delivery
+    available_from: datetime | None = None
+    available_until: datetime | None = None
+    due_at: datetime | None = None
+    due_days: int | None = Field(default=None, ge=1, le=365)
+    remind_days_before: int | None = Field(default=None, ge=1, le=60)
+    remind_overdue: bool = False
+    repeat: Repeat = "once"
+    repeat_months: int | None = Field(default=None, ge=1, le=36)
+    after_pass_instrument_id: UUID | None = None
+    include_future: bool = False
+    # Rules reaching more than 50 people or everyone need the count the screen
+    # showed; the server answers 409 ASSESSMENT_RULE_CONFIRM {count} otherwise.
+    confirm_count: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def coherent(self):
+        if self.delivery == "on_request" and (
+            self.due_at or self.due_days or self.remind_days_before or self.remind_overdue
+        ):
+            raise ValueError("Due dates and reminders apply to assigned tests only.")
+        if self.due_at is not None and self.due_days is not None:
+            raise ValueError("Give a due date or a number of days, not both.")
+        if (self.repeat == "every_months") != (self.repeat_months is not None):
+            raise ValueError("Give the number of months for a repeating test.")
+        if (self.repeat == "after_pass") != (self.after_pass_instrument_id is not None):
+            raise ValueError("Choose the test that must be passed first.")
+        if (
+            self.available_from is not None
+            and self.available_until is not None
+            and self.available_until <= self.available_from
+        ):
+            raise ValueError("The end date must be after the start date.")
+        return self
+
+
+class RuleCreate(RuleTiming):
+    instrument_id: UUID
+    request_key: str = Field(min_length=8, max_length=80)
+
+
+class RuleUpdate(RuleTiming):
+    expected_revision: int = Field(ge=1)
+
+
+class RuleStatusChange(Revisioned):
+    action: Literal["pause", "resume", "end"]
+
+
+class AudiencePreview(AudienceChoice):
+    # The test, so its author is left out of the count and the list.
+    instrument_id: UUID | None = None
+    page: int = Field(default=1, ge=1, le=1000)
+    page_size: int = Field(default=50, ge=1, le=200)
+    search: str | None = Field(default=None, max_length=120)
+
+
+class SavedAudienceInput(HciInput):
+    name: str = Field(min_length=1, max_length=80)
+    definition: dict[str, Any]
+
+
+class SavedAudienceUpdate(Revisioned):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    definition: dict[str, Any] | None = None
+
+
+class TestLimits(Revisioned):
+    """Per-test approval, limits and requirements (part C2/C4)."""
+
+    approval_mode: ApprovalMode | None = None
+    level_order: bool | None = None
+    max_attempts: int | None = Field(default=None, ge=1, le=20)
+    retake_wait_days: int | None = Field(default=None, ge=0, le=365)
+    prerequisite_instrument_id: UUID | None = None
+    result_release: ResultRelease | None = None
+    # Explicit clears, since None above means "unchanged".
+    clear: list[Literal["max_attempts", "retake_wait_days", "prerequisite_instrument_id"]] = Field(
+        default_factory=list, max_length=3
+    )

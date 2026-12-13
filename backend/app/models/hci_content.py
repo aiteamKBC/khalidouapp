@@ -26,8 +26,13 @@ class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("company_id", "code", name="uq_hci_instrument_code"),
         CheckConstraint("level is null or level between 1 and 6", name="ck_hci_instrument_level"),
+        CheckConstraint("pass_mark >= 0 and pass_mark <= 10", name="ck_hci_instrument_pass_mark"),
         CheckConstraint(
-            "pass_mark >= 0 and pass_mark <= 10", name="ck_hci_instrument_pass_mark"
+            "approval_mode in ('none','leader','hr','leader_then_hr')",
+            name="ck_hci_instrument_approval_mode",
+        ),
+        CheckConstraint(
+            "result_release in ('automatic','hr_review')", name="ck_hci_instrument_result_release"
         ),
     )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
@@ -60,6 +65,17 @@ class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     copied_from_instrument_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("hci_instruments.id"), nullable=True
     )
+    # Owner request 13 Dec (part C4), per test. approval_mode:
+    # none | leader | hr | leader_then_hr (a team with no leader skips the leader).
+    approval_mode: Mapped[str] = mapped_column(String(16), default="leader_then_hr")
+    level_order: Mapped[bool] = mapped_column(Boolean, default=True)
+    max_attempts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    retake_wait_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    prerequisite_instrument_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_instruments.id", name="fk_hci_instruments_prerequisite_instrument_id"),
+        nullable=True,
+    )
+    result_release: Mapped[str] = mapped_column(String(12), default="automatic")  # | hr_review
 
 
 class HciContentVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
