@@ -104,7 +104,7 @@ test("People page tab and Add candidate are HR only", () => {
 
 test("Assessments > Candidates: HR and leaders, only while the switch is on", () => {
   assert.equal(candidatesSectionVisible(hr), true);
-  assert.equal(candidatesSectionVisible(leader), true);
+  assert.equal(candidatesSectionVisible(leader), false);
   assert.equal(candidatesSectionVisible(access({ candidates_enabled: true })), false);
   const section = sectionFor("candidates");
   assert.equal(section.path, "/assessments/candidates");

@@ -97,7 +97,9 @@ def _require_hr(access: AssessmentAccess) -> None:
 
 
 def _require_reader(access: AssessmentAccess) -> None:
-    if not (access.is_hr or access.is_leader):
+    # Owner decision 2026-12-13: candidates are HR only. A team leader no
+    # longer sees the list, a candidate's page or his results.
+    if not access.is_hr:
         raise _forbidden()
 
 

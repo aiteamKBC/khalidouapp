@@ -138,6 +138,21 @@ def instrument_or_404(
     return row
 
 
+def bank_instrument(
+    db: Session, access: AssessmentAccess, instrument_id: UUID, *, lock: bool = False
+) -> HciInstrument:
+    """A test as the bank shows it to this admin.
+
+    Owner decision 2026-12-13: HR (and General Admin) see every test; a team
+    leader sees only the tests he wrote. Anyone else's test is "not found" for
+    him, so he cannot read, preview, copy, edit or list its people.
+    """
+    instrument = instrument_or_404(db, access.admin.company_id, instrument_id, lock=lock)
+    if not access.is_hr and not access.wrote(instrument):
+        raise ApiError("ASSESSMENT_TEST_NOT_FOUND", "Test was not found.", 404)
+    return instrument
+
+
 def _versions(db: Session, company_id: UUID, instrument_id: UUID) -> list[HciContentVersion]:
     return list(
         db.scalars(
@@ -499,7 +514,8 @@ def list_bank(
         statement = statement.where(HciInstrument.assessment_kind == kind)
     if level is not None:
         statement = statement.where(HciInstrument.level == level)
-    if mine:
+    if mine or not access.is_hr:
+        # A team leader's bank is the tests he wrote (owner decision 2026-12-13).
         statement = statement.where(HciInstrument.author_admin_user_id == access.admin.id)
     if state == "published":
         statement = statement.where(published)
@@ -775,7 +791,7 @@ def _version_row(version: HciContentVersion) -> dict:
 def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dict:
     access.require_leader_or_hr()
     company = access.admin.company_id
-    instrument = instrument_or_404(db, company, instrument_id)
+    instrument = bank_instrument(db, access, instrument_id)
     versions = _versions(db, company, instrument.id)
     current = _current(versions)
     withheld = content_withheld(db, access, instrument)
@@ -848,7 +864,7 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
 def update_metadata(
     db: Session, access: AssessmentAccess, instrument_id: UUID, payload: MetadataUpdate
 ) -> dict:
-    instrument = instrument_or_404(db, access.admin.company_id, instrument_id, lock=True)
+    instrument = bank_instrument(db, access, instrument_id, lock=True)
     require_edit(access, instrument)
     revision_matches(instrument.revision, payload.expected_revision)
     _apply_metadata(db, access, instrument, payload)
@@ -939,7 +955,7 @@ def save_draft(
     db: Session, access: AssessmentAccess, instrument_id: UUID, payload: DraftSave
 ) -> dict:
     company = access.admin.company_id
-    instrument = instrument_or_404(db, company, instrument_id, lock=True)
+    instrument = bank_instrument(db, access, instrument_id, lock=True)
     require_edit(access, instrument)
     versions = _versions(db, company, instrument.id)
     latest = versions[0] if versions else None
@@ -1007,7 +1023,7 @@ def preview(
 ) -> dict:
     access.require_leader_or_hr()
     company = access.admin.company_id
-    instrument = instrument_or_404(db, company, instrument_id)
+    instrument = bank_instrument(db, access, instrument_id)
     if version_id is None:
         current = _current(_versions(db, company, instrument.id))
         if current is None:
@@ -1062,7 +1078,7 @@ def preview(
 def read_keys(db: Session, access: AssessmentAccess, instrument_id: UUID, version_id: UUID) -> dict:
     access.require_leader_or_hr()
     company = access.admin.company_id
-    instrument = instrument_or_404(db, company, instrument_id)
+    instrument = bank_instrument(db, access, instrument_id)
     version = _version(db, company, instrument.id, version_id)
     require_keys(access, instrument, version.status)
     package = read_key_package(db, company, version.id)
@@ -1094,7 +1110,7 @@ def save_keys(
     payload: KeysSave,
 ) -> dict:
     company = access.admin.company_id
-    instrument = instrument_or_404(db, company, instrument_id, lock=True)
+    instrument = bank_instrument(db, access, instrument_id, lock=True)
     require_edit(access, instrument)
     version = _version(db, company, instrument.id, version_id, items=True, lock=True)
     require_keys(access, instrument, version.status)
@@ -1197,7 +1213,7 @@ def publish(
     db: Session, access: AssessmentAccess, instrument_id: UUID, expected_revision: int
 ) -> dict:
     company = access.admin.company_id
-    instrument = instrument_or_404(db, company, instrument_id, lock=True)
+    instrument = bank_instrument(db, access, instrument_id, lock=True)
     require_edit(access, instrument)
     versions = _versions(db, company, instrument.id)
     if not versions or not bank_rules.is_draft(versions[0].status):
@@ -1262,7 +1278,7 @@ def retire(
     db: Session, access: AssessmentAccess, instrument_id: UUID, expected_revision: int
 ) -> dict:
     company = access.admin.company_id
-    instrument = instrument_or_404(db, company, instrument_id, lock=True)
+    instrument = bank_instrument(db, access, instrument_id, lock=True)
     require_edit(access, instrument)
     published = next(
         (v for v in _versions(db, company, instrument.id) if v.status == "published"), None
@@ -1324,7 +1340,7 @@ def copy_test(
 ) -> dict:
     access.require_leader_or_hr()
     company = access.admin.company_id
-    source = instrument_or_404(db, company, instrument_id)
+    source = bank_instrument(db, access, instrument_id)
     # A copy would carry the questions, so it is refused like the questions are.
     require_content_visible(db, access, source)
     versions = _versions(db, company, source.id)
@@ -1366,7 +1382,7 @@ def upload_image(
 ) -> tuple[dict, bool]:
     from app.services import hci_assets
 
-    instrument = instrument_or_404(db, access.admin.company_id, instrument_id)
+    instrument = bank_instrument(db, access, instrument_id)
     require_edit(access, instrument)
     if not content or len(content) > hci_assets.MAX_ASSET_BYTES:
         raise ApiError("ASSESSMENT_IMAGE_SIZE", "Images must be between 1 byte and 8 MB.", 413)
@@ -1388,9 +1404,7 @@ def read_image(db: Session, access: AssessmentAccess, instrument_id: UUID, asset
     if asset is None:
         raise ApiError("ASSESSMENT_IMAGE_NOT_FOUND", "Image was not found.", 404)
     if not access.is_hr:
-        require_content_visible(
-            db, access, instrument_or_404(db, access.admin.company_id, instrument_id)
-        )
+        require_content_visible(db, access, bank_instrument(db, access, instrument_id))
     path = hci_assets.asset_path(asset)
     if not path.is_file() or path.stat().st_size != asset.byte_size:
         raise ApiError("ASSESSMENT_IMAGE_UNAVAILABLE", "Image is unavailable.", 503)

@@ -107,17 +107,9 @@ const request = (status: ExamRequest["status"], team = "team-a"): ExamRequest =>
 
 test("capability gating: leader never sees HR-only sections", () => {
   const keys = visibleSections(LEADER).map((section) => section.key);
-  assert.deepEqual(keys, [
-    "overview",
-    "requests",
-    "bank",
-    "import",
-    "marking",
-    "results",
-    "plans",
-    "settings",
-  ]);
-  for (const hidden of ["sessions", "devices", "schedule", "insights"])
+  assert.deepEqual(keys, ["overview", "requests", "bank", "import", "marking", "results", "plans"]);
+  // Owner decision 2026-12-13: candidates and access & mapping are HR only.
+  for (const hidden of ["sessions", "devices", "schedule", "insights", "candidates", "settings"])
     assert.ok(!keys.includes(hidden as never), hidden);
   assert.equal(visibleSections(HR).length, 12);
 });

@@ -364,8 +364,9 @@ def test_two_exams_with_one_code_and_never_a_result(cand):
     final = data(call("GET", "/candidate/exams", token))
     assert {row["state"] for row in final["exams"]} == {"taken"}
     assert_no_result(call.bodies)
-    # HR and the leader of the applied team see the scores worked by hand.
-    for actor in ("hr", "lead"):
+    # HR sees the scores worked by hand (candidates are HR only, 2026-12-13).
+    assert h.api("GET", f"/assessments/candidates/{candidate['id']}", "lead").status_code == 403
+    for actor in ("hr",):
         detail = candidate_detail(h, candidate["id"], actor)
         scored = {row["title"]: row for row in detail["exams"]}
         assert (scored["Exam CA1"]["score_total"], scored["Exam CA1"]["passed"]) == ("8.0", True)
@@ -377,19 +378,19 @@ def test_two_exams_with_one_code_and_never_a_result(cand):
     with h.factory() as db:
         employee_id = UUID(candidate["id"])
         assert not db.scalar(
-            select(func.count()).select_from(TaskNotification).where(
-                TaskNotification.employee_id == employee_id
-            )
+            select(func.count())
+            .select_from(TaskNotification)
+            .where(TaskNotification.employee_id == employee_id)
         )
         assert not db.scalar(
-            select(func.count()).select_from(EmailDelivery).where(
-                func.lower(EmailDelivery.recipient) == candidate["email"].lower()
-            )
+            select(func.count())
+            .select_from(EmailDelivery)
+            .where(func.lower(EmailDelivery.recipient) == candidate["email"].lower())
         )
         assert not db.scalar(
-            select(func.count()).select_from(AssessmentDevPlan).where(
-                AssessmentDevPlan.employee_id == employee_id
-            )
+            select(func.count())
+            .select_from(AssessmentDevPlan)
+            .where(AssessmentDevPlan.employee_id == employee_id)
         )
     # Spec 013 staff results leave him out.
     results = data(h.api("GET", "/assessments/results?page_size=100"))
@@ -508,11 +509,16 @@ def test_hire_converts_him_and_sends_the_invitation(cand):
             )
         )
         # His results stay on his record.
-        assert db.scalar(
-            select(func.count()).select_from(HciAssignment).where(
-                HciAssignment.employee_id == employee_id, HciAssignment.status == "submitted"
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(HciAssignment)
+                .where(
+                    HciAssignment.employee_id == employee_id, HciAssignment.status == "submitted"
+                )
             )
-        ) == 1
+            == 1
+        )
     again = station(
         h, credential, "POST", "/sign-in", json={"email": candidate["email"], "password": password}
     )
@@ -580,9 +586,7 @@ def test_no_outcome_deletion_counts_from_the_account_expiry(cand):
 def _expire_account_now(h, candidate_id):
     with h.factory() as db:
         row = db.scalar(
-            select(AssessmentCandidate).where(
-                AssessmentCandidate.employee_id == UUID(candidate_id)
-            )
+            select(AssessmentCandidate).where(AssessmentCandidate.employee_id == UUID(candidate_id))
         )
         row.account_expires_at = datetime.now(UTC) - timedelta(minutes=1)
         db.commit()
@@ -642,9 +646,9 @@ def test_account_expiry_lets_a_running_exam_finish_and_blocks_new_sign_ins(cand)
     )
     assert error(again) == (401, "UNAUTHORIZED")
     detail = candidate_detail(h, candidate["id"], "hr")
-    assert {row["state"] for row in detail["exams"] if row["request_id"] == first["request_id"]} == {
-        "released"
-    }
+    assert {
+        row["state"] for row in detail["exams"] if row["request_id"] == first["request_id"]
+    } == {"released"}
 
 
 def test_account_expiry_does_not_keep_an_unstarted_exam_open(cand):

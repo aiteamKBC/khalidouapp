@@ -359,8 +359,14 @@ def leader_request_scope(access: AssessmentAccess):
     leader sees a request and its result iff he leads that frozen team, even
     after the employee moves. A request without a frozen team is HR only
     (``NULL IN (...)`` is never true). Not used for HR.
+
+    Candidates are HR only (owner decision 2026-12-13): a candidate's request
+    is never in a leader's scope, whatever team he applied to.
     """
-    return AssessmentExamRequest.team_id.in_(access.leader_team_ids)
+    return and_(
+        AssessmentExamRequest.team_id.in_(access.leader_team_ids),
+        AssessmentExamRequest.employee_id.not_in(core.non_staff_ids(access.admin.company_id)),
+    )
 
 
 # ---- employee (E6) ------------------------------------------------------------

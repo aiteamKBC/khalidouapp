@@ -1,12 +1,11 @@
 # ruff: noqa: F811  (pytest fixtures imported from other test modules)
 """Result views: bank People tab and the unified per-person table (written, not run).
 
-Rules under test (owner request 2026-12-13):
+Rules under test (owner requests 2026-12-13):
 - HR and General Admin see everyone; a team leader sees employees whose
-  request's frozen team he leads and candidates who applied to his team, scores
-  only, never keys or a candidate's contact details.
-- The People tab works for a leader even on a test whose questions are
-  withheld from him.
+  request's frozen team he leads, scores only, never keys.
+- Candidates are HR only, and a leader's bank (People tab included) is the
+  tests he wrote; any other test is "not found" for him.
 - The anonymous staff survey never appears. CSV export is HR only.
 - Voided and reset attempts are outside the average and the pass rate.
 - The profile tab and the candidate page return the same row shape.
@@ -120,7 +119,14 @@ def taken_by(h, who, instrument, answers):
     return attempt_id
 
 
-def test_hr_sees_everyone_leader_his_frozen_team_only_even_when_withheld(exam):
+def author(h, instrument_id, actor="lead"):
+    """Make ``actor`` the test's author (a leader's bank is the tests he wrote)."""
+    with h.factory() as db:
+        db.get(HciInstrument, UUID(instrument_id)).author_admin_user_id = h.admins[actor].id
+        db.commit()
+
+
+def test_hr_sees_everyone_leader_his_frozen_team_only_on_his_own_test(exam):
     h = exam
     instrument = paper(h, "PP-1", level=1)
     taken_by(h, "visible", instrument, GOOD)  # fixture team, 8.0 pass
@@ -134,10 +140,9 @@ def test_hr_sees_everyone_leader_his_frozen_team_only_even_when_withheld(exam):
     assert row["can_view_answers"] is True and row["attempt_count"] == 1
     assert hr["meta"]["total"] == 1
 
-    # The fixture leader is a member of the targeted team: questions withheld,
-    # People still works and shows his team's row, never keys.
-    detail = data(h.api("GET", f"/assessments/bank/{instrument}", "lead"))
-    assert detail["content_withheld"] is True
+    # Not his test: not found for him.
+    people(h, instrument, actor="lead", status=404)
+    author(h, instrument)
     lead = people(h, instrument, actor="lead")
     assert [r["person"]["name"] for r in lead["data"]["rows"]] == ["Fixture visible"]
     assert "correct_answer" not in str(lead) and "answer_key" not in str(lead)
@@ -148,6 +153,7 @@ def test_leader_does_not_see_other_teams_and_cannot_export(exam):
     h = exam
     instrument = paper(h, "PP-2", level=1, team="other")
     taken_by(h, "hidden", instrument, GOOD)  # "hidden" is in the other team
+    author(h, instrument)
     assert people(h, instrument)["data"]["summary"]["assigned"] == 1
     lead = people(h, instrument, actor="lead")
     assert lead["data"]["rows"] == [] and lead["data"]["summary"]["assigned"] == 0
@@ -223,7 +229,7 @@ def test_open_papers_are_hr_only_and_profile_rows_share_the_shape(exam, monkeypa
     assert all(row["track"] == "exam" for row in lead["assessments"])
 
 
-def test_candidate_rows_match_the_shape_and_hide_his_number_from_leaders(cand):
+def test_candidate_rows_match_the_shape_and_are_hr_only(cand):
     h = cand
     candidate, password, credential = setup(h, exams=[h.paper_a])
     call = Recorder(h, credential)
@@ -241,12 +247,12 @@ def test_candidate_rows_match_the_shape_and_hide_his_number_from_leaders(cand):
     assert row["status"] == "submitted" and row["can_view_answers"] is True
     assert "exams" in hr  # existing field kept
 
-    lead = candidate_detail(h, candidate["id"], "lead")
-    assert lead["assessments"][0]["person"]["code"] is None
-    assert "email" not in str(lead["assessments"]) and "phone" not in str(lead["assessments"])
-
-    # And on the test's People tab, for HR and for the leader of the team applied to.
-    for actor in ("hr", "lead"):
-        rows = people(h, h.paper_a, actor=actor)["data"]["rows"]
-        assert [r["person"]["kind"] for r in rows] == ["candidate"]
-        assert rows[0]["team"]["id"] == str(h.team_id)
+    # Candidates are HR only: no candidate page and no candidate row for a
+    # leader, even the leader of the team applied to and on his own test.
+    refused = h.api("GET", f"/assessments/candidates/{candidate['id']}", "lead")
+    assert refused.status_code == 403
+    rows = people(h, h.paper_a)["data"]["rows"]
+    assert [r["person"]["kind"] for r in rows] == ["candidate"]
+    assert rows[0]["team"]["id"] == str(h.team_id)
+    author(h, h.paper_a)
+    assert people(h, h.paper_a, actor="lead")["data"]["rows"] == []

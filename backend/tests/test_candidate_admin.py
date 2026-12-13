@@ -41,9 +41,7 @@ def candidate_email() -> str:
     return f"cand-{uuid4().hex[:10]}@{CANDIDATE_DOMAIN}"
 
 
-def create_candidate(
-    h, *, email=None, exams=(), team=None, name="Synthetic Candidate", actor="hr"
-):
+def create_candidate(h, *, email=None, exams=(), team=None, name="Synthetic Candidate", actor="hr"):
     return h.api(
         "POST",
         "/assessments/candidates",
@@ -160,9 +158,7 @@ def test_new_password_replaces_the_old_one(cand):
     assert fresh["temporary_password"] != created["temporary_password"]
     with h.factory() as db:
         record = db.scalar(
-            select(AssessmentCandidate).where(
-                AssessmentCandidate.employee_id == UUID(candidate_id)
-            )
+            select(AssessmentCandidate).where(AssessmentCandidate.employee_id == UUID(candidate_id))
         )
         assert verify_password(fresh["temporary_password"], record.temp_password_hash)
         assert not verify_password(created["temporary_password"], record.temp_password_hash)
@@ -226,22 +222,17 @@ def test_email_must_be_free_across_employees_admins_and_candidates(cand):
 # ---- scope -----------------------------------------------------------------------
 
 
-def test_leader_sees_only_candidates_of_his_teams_without_hr_fields(cand):
+def test_candidates_are_hr_only_even_for_the_leader_of_the_applied_team(cand):
+    # Owner decision 2026-12-13: candidates are HR only.
     h = cand
     mine = new_candidate(h, team=h.team_id, name="Mine", exams=[h.paper_a])["candidate"]
     other = new_candidate(h, team=h.other_team_id, name="Other")["candidate"]
     none = new_candidate(h, name="No team")["candidate"]
-    rows = data(h.api("GET", "/assessments/candidates?status=all", "lead"))
-    assert [row["id"] for row in rows] == [mine["id"]]
-    assert not HR_ONLY & set(rows[0])
-    detail = candidate_detail(h, mine["id"], "lead")
-    assert not HR_ONLY & set(detail)
-    assert not {"code", "password_issued_at", "can_sign_in"} & set(detail)
-    # Results fields are present for the leader of the applied team.
-    assert {"score_total", "passed", "sections"} <= set(detail["exams"][0])
-    for candidate in (other, none):
+    refused = h.api("GET", "/assessments/candidates?status=all", "lead")
+    assert error(refused) == (403, "ASSESSMENTS_FORBIDDEN")
+    for candidate in (mine, other, none):
         refused = h.api("GET", f"/assessments/candidates/{candidate['id']}", "lead")
-        assert error(refused) == (404, "CANDIDATE_NOT_FOUND")
+        assert error(refused) == (403, "ASSESSMENTS_FORBIDDEN")
     # HR sees all three with HR fields.
     hr_rows = data(h.api("GET", "/assessments/candidates?status=all"))
     assert {row["id"] for row in hr_rows} == {mine["id"], other["id"], none["id"]}
@@ -272,9 +263,7 @@ def test_list_filters_by_outcome_and_search(cand):
     open_one = new_candidate(h, name="Alpha Open")["candidate"]
     gone = new_candidate(h, name="Beta Gone")["candidate"]
     data(set_outcome(h, gone["id"], "not_hired"))
-    assert [row["id"] for row in data(h.api("GET", "/assessments/candidates"))] == [
-        open_one["id"]
-    ]
+    assert [row["id"] for row in data(h.api("GET", "/assessments/candidates"))] == [open_one["id"]]
     assert [
         row["id"] for row in data(h.api("GET", "/assessments/candidates?status=not_hired"))
     ] == [gone["id"]]
@@ -429,9 +418,7 @@ def test_secrets_never_reach_audit_entries_or_logs(cand, caplog):
     actions = {row.action for row in rows}
     assert {"candidate.created", "candidate.password_issued", "candidate.code_revealed"} <= actions
     for row in rows:
-        text = json.dumps(
-            {"details": row.details, "name": row.entity_name}, default=str
-        )
+        text = json.dumps({"details": row.details, "name": row.entity_name}, default=str)
         for secret in secrets:
             assert secret not in text
             assert secret.replace("-", "") not in text

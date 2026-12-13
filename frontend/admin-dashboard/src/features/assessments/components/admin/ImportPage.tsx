@@ -345,8 +345,8 @@ function CopyCard({ done }: { done: (outcome: Outcome) => void }) {
       <Copy className="h-5 w-5 text-[var(--admin-plum-2)]" aria-hidden="true" />
       <h2 className="text-sm font-semibold">Copy another test</h2>
       <p className="text-sm text-muted-foreground">
-        Any test in the bank becomes your own draft. Keys come along only if you may see the
-        original's keys.
+        A test you can see in the bank becomes a new draft of yours. Keys come along only if you may
+        see the original's keys.
       </p>
       <Input
         aria-label="Search the bank"

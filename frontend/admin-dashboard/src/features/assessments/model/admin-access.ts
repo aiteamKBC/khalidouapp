@@ -36,8 +36,10 @@ export type AdminSection = {
   anyOf: AssessmentCapability[];
   /** Also visible to every team leader (the server scopes what he sees). */
   leaders?: boolean;
-  /** Spec 014: shown only while the candidates switch is on (HR and leaders). */
+  /** Spec 014: shown only while the candidates switch is on (HR only). */
   candidates?: boolean;
+  /** HR and General Admin only; never a team leader (owner decision 2026-12-13). */
+  hrOnly?: boolean;
 };
 
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
@@ -121,11 +123,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     path: "/assessments/settings",
     label: "Access & mapping",
     anyOf: [],
+    hrOnly: true,
   },
 ];
 
 export function sectionVisible(access: AssessmentAccess | undefined, section: AdminSection) {
   if (!access?.enabled || !(access.is_hr || access.is_leader)) return false;
+  if (section.hrOnly && !access.is_hr) return false;
   if (section.candidates) return candidatesSectionVisible(access);
   if (section.leaders && access.is_leader) return true;
   return section.anyOf.length === 0 || hasAny(access, ...section.anyOf);

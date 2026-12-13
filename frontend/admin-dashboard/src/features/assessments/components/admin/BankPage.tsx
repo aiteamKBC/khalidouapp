@@ -104,7 +104,11 @@ export function BankPage() {
   return (
     <AssessmentsPage
       title="Test bank"
-      description="One shared bank. New and imported tests start as drafts; publish after previewing them as an employee would."
+      description={
+        access?.is_hr
+          ? "Every test in the company. New and imported tests start as drafts; publish after previewing them as an employee would."
+          : "The tests you wrote. New and imported tests start as drafts; publish after previewing them as an employee would."
+      }
       actions={
         canCreate ? (
           <Button onClick={() => setCreating(true)}>
@@ -167,13 +171,15 @@ export function BankPage() {
                 onChange={(state) => set({ state: state as BankFilters["state"] })}
                 options={Object.entries(STATE_TEXT).map(([value, label]) => ({ value, label }))}
               />
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={filters.mine}
-                  onCheckedChange={(checked) => set({ mine: checked === true })}
-                />
-                Written by me
-              </label>
+              {access?.is_hr ? (
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={filters.mine}
+                    onCheckedChange={(checked) => set({ mine: checked === true })}
+                  />
+                  Written by me
+                </label>
+              ) : null}
             </div>
           </Card>
           <Card className="p-0">
@@ -181,7 +187,13 @@ export function BankPage() {
               {(result) =>
                 result.data.length === 0 ? (
                   <div className="p-4">
-                    <Empty title="No tests match these filters">
+                    <Empty
+                      title={
+                        access?.is_hr
+                          ? "No tests match these filters"
+                          : "You have no tests here yet"
+                      }
+                    >
                       {canCreate ? "Create a test or import one from Excel or Word." : null}
                     </Empty>
                   </div>

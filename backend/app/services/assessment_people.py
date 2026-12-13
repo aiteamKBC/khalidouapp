@@ -51,14 +51,13 @@ def _candidate_join(company: UUID):
 
 
 def _leader_scope(access: AssessmentAccess):
-    """Employees: the request's frozen team. Candidates: the team applied to."""
-    teams = access.leader_team_ids
-    return or_(
-        and_(AssessmentCandidate.employee_id.is_(None), AssessmentExamRequest.team_id.in_(teams)),
-        and_(
-            AssessmentCandidate.employee_id.is_not(None),
-            AssessmentCandidate.applied_team_id.in_(teams),
-        ),
+    """Employees whose request's frozen team he leads. Never a candidate.
+
+    Candidates are HR only (owner decision 2026-12-13).
+    """
+    return and_(
+        AssessmentCandidate.employee_id.is_(None),
+        AssessmentExamRequest.team_id.in_(access.leader_team_ids),
     )
 
 
@@ -473,6 +472,9 @@ def _visible_instrument(
     if instrument is None or instrument.assessment_kind in HIDDEN_KINDS:
         raise ApiError("ASSESSMENT_TEST_NOT_FOUND", "This test was not found.", 404)
     if instrument.classification == "anonymous":
+        raise ApiError("ASSESSMENT_TEST_NOT_FOUND", "This test was not found.", 404)
+    if not access.is_hr and not access.wrote(instrument):
+        # A team leader's bank is the tests he wrote (owner decision 2026-12-13).
         raise ApiError("ASSESSMENT_TEST_NOT_FOUND", "This test was not found.", 404)
     return instrument
 

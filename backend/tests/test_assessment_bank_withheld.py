@@ -1,15 +1,18 @@
-"""Spec 013 review fix: a team leader never sees the questions of an exam he can
-be given. Synthetic people and questions only.
+"""A team leader's bank is the tests he wrote. Synthetic people and questions only.
+
+History: the spec 013 review hid the questions of an exam a leader can be
+given. The owner decision of 2026-12-13 goes further: a leader sees only the
+tests he wrote, so every other test is "not found" for him whatever its
+mapping, requests or attempts.
 
 Expected results, written from the owner decision (not from the code):
-- withheld when (a) the test is assigned to the leader's own employee row,
-  (b) he has an open request for it, or (c) it targets a team where that
-  employee row is an active member;
-- withheld means: detail and preview keep title, subject, level and status
-  but carry no instructions, passages or items, the image route and copy are
-  refused with BANK_TEST_WITHHELD, and the bank list flags the row;
-- HR, an unrelated leader, the author, a declined request and a team the
-  leader only leads (team_owners) leave the questions visible.
+- a test written by HR is absent from the leader's bank list, and its detail,
+  preview, copy and image routes answer 404, in every case the old withheld
+  rule covered (assigned to him, open request, target team he belongs to)
+  and in the cases it did not (a team he only leads, another employee's
+  request, a leader without an employee row);
+- HR keeps every test with keys and copy, even with its own requests;
+- the author always sees his own test with its questions.
 """
 
 from hashlib import sha256
@@ -23,7 +26,6 @@ from app.models.hci_content import HciContentAsset
 from test_assessment_bank import bank_api, publish, ready_test  # noqa: F401
 from test_hci_foundation import data, hci_api  # noqa: F401
 
-WITHHELD = "BANK_TEST_WITHHELD"
 PNG = b"\x89PNG\r\n\x1a\n" + b"synthetic-withheld-figure"
 
 
@@ -100,35 +102,17 @@ def detail(b, test, actor):
     return data(b.call("GET", f"/bank/{test['instrument_id']}", actor))
 
 
-def assert_withheld(b, test, actor="lead"):
-    seen = detail(b, test, actor)
-    assert seen["content_withheld"] is True
-    # Metadata stays.
-    assert seen["title"] == "Synthetic Python"
-    assert seen["code"] == test["code"]
-    assert seen["state"] == "published"
-    assert seen["level"] == test["level"] and seen["subject"] == test["subject"]
-    assert seen["can_edit"] is False and seen["can_view_keys"] is False
-    current = seen["current_version"]
-    assert current["status"] == "published" and current["item_count"] == 2
-    assert current["items"] == [] and current["passages"] == []
-    assert current["instructions"] == ""
-    response = b.call("GET", f"/bank/{test['instrument_id']}", actor)
-    assert "Synthetic question" not in response.text
-    preview = b.call("GET", f"/bank/{test['instrument_id']}/preview", actor)
-    body = data(preview)
-    assert body["content_withheld"] is True
-    assert body["items"] == [] and body["passages"] == [] and body["instructions"] == ""
-    assert body["title"] == "Synthetic Python"
-    assert "Synthetic question" not in preview.text
+def assert_hidden(b, test, actor="lead"):
+    """Not in his bank: every route answers 404 and no question text leaks."""
+    for path in (f"/bank/{test['instrument_id']}", f"/bank/{test['instrument_id']}/preview"):
+        response = b.call("GET", path, actor)
+        assert response.status_code == 404, path
+        assert "Synthetic question" not in response.text
     copy = b.call(
         "POST", f"/bank/{test['instrument_id']}/copy", actor, json={"code": f"CP-{test['code']}"}
     )
-    assert copy.status_code == 403
-    assert copy.json()["error"]["code"] == WITHHELD
-    rows = {row["code"]: row for row in data(b.call("GET", "/bank", actor))}
-    assert rows[test["code"]]["content_withheld"] is True
-    assert "items" not in rows[test["code"]]
+    assert copy.status_code == 404
+    assert test["code"] not in {row["code"] for row in data(b.call("GET", "/bank", actor))}
 
 
 def assert_visible(b, test, actor):
@@ -143,23 +127,23 @@ def assert_visible(b, test, actor):
 def test_a_assigned_to_the_leader_withholds_questions(withheld_api):
     b = withheld_api
     test = published_by_hr(b, "WH-A")
-    assert_visible(b, test, "lead")
+    assert_hidden(b, test, "lead")
     add_request(b, test["instrument_id"], b.leader_employee_id, "approved")
-    assert_withheld(b, test)
+    assert_hidden(b, test)
 
 
 def test_a_completed_attempt_still_withholds(withheld_api):
     b = withheld_api
     test = published_by_hr(b, "WH-AC")
     add_request(b, test["instrument_id"], b.leader_employee_id, "completed")
-    assert_withheld(b, test)
+    assert_hidden(b, test)
 
 
 def test_b_open_request_from_the_leader_withholds_questions(withheld_api):
     b = withheld_api
     test = published_by_hr(b, "WH-B")
     add_request(b, test["instrument_id"], b.leader_employee_id, "pending_hr")
-    assert_withheld(b, test)
+    assert_hidden(b, test)
 
 
 def test_declined_or_cancelled_request_does_not_withhold(withheld_api):
@@ -167,14 +151,14 @@ def test_declined_or_cancelled_request_does_not_withhold(withheld_api):
     test = published_by_hr(b, "WH-BD")
     add_request(b, test["instrument_id"], b.leader_employee_id, "declined")
     add_request(b, test["instrument_id"], b.leader_employee_id, "cancelled")
-    assert_visible(b, test, "lead")
+    assert_hidden(b, test, "lead")
 
 
 def test_c_target_team_where_the_leader_is_a_member_withholds(withheld_api):
     b = withheld_api
     test = published_by_hr(b, "WH-C")
     target_team(b, test["instrument_id"], member_id=b.leader_employee_id)
-    assert_withheld(b, test)
+    assert_hidden(b, test)
 
 
 def test_team_he_only_leads_does_not_withhold(withheld_api):
@@ -182,14 +166,14 @@ def test_team_he_only_leads_does_not_withhold(withheld_api):
     test = published_by_hr(b, "WH-CL")
     # ``lead`` owns b.h.team_id (team_owners) but is not a member of it.
     target_team(b, test["instrument_id"], team_id=b.h.team_id)
-    assert_visible(b, test, "lead")
+    assert_hidden(b, test, "lead")
 
 
 def test_another_employees_request_does_not_withhold(withheld_api):
     b = withheld_api
     test = published_by_hr(b, "WH-OTHER")
     add_request(b, test["instrument_id"], b.h.employees["visible"].id, "approved")
-    assert_visible(b, test, "lead")
+    assert_hidden(b, test, "lead")
 
 
 def test_hr_and_an_unrelated_leader_still_see_questions(withheld_api):
@@ -197,8 +181,8 @@ def test_hr_and_an_unrelated_leader_still_see_questions(withheld_api):
     test = published_by_hr(b, "WH-HR")
     add_request(b, test["instrument_id"], b.leader_employee_id, "approved")
     target_team(b, test["instrument_id"], member_id=b.leader_employee_id)
-    assert_withheld(b, test, "lead")
-    assert_visible(b, test, "lead2")  # leader without an employee row
+    assert_hidden(b, test, "lead")
+    assert_hidden(b, test, "lead2")  # leader without an employee row
     assert_visible(b, test, "hr")
     # HR keeps keys and copy even when HR's own employee row has a request.
     with b.h.factory() as db:
@@ -256,10 +240,8 @@ def test_images_of_a_withheld_test_are_refused(withheld_api):
         db.commit()
         asset_id = asset.id
     path = f"/bank/{test['instrument_id']}/images/{asset_id}"
-    assert b.call("GET", path, "lead").status_code == 200
+    assert b.call("GET", path, "lead").status_code == 404
     add_request(b, test["instrument_id"], b.leader_employee_id, "pending_leader")
-    refused = b.call("GET", path, "lead")
-    assert refused.status_code == 403
-    assert refused.json()["error"]["code"] == WITHHELD
+    assert b.call("GET", path, "lead").status_code == 404
+    assert b.call("GET", path, "lead2").status_code == 404
     assert b.call("GET", path, "hr").status_code == 200
-    assert b.call("GET", path, "lead2").status_code == 200

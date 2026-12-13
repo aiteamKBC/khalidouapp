@@ -39,7 +39,13 @@ const RULES: { what: string; leader: Cell; hr: Cell; note?: string }[] = [
   { what: "See team members' exam scores", leader: "own", hr: "yes" },
   { what: "See questionnaire answers of others", leader: "no", hr: "yes" },
   { what: "See correct answers", leader: "no", hr: "yes" },
-  { what: "Create tests and copy any test", leader: "yes", hr: "yes" },
+  {
+    what: "See, copy and create tests in the bank",
+    leader: "own",
+    hr: "yes",
+    note: "A leader sees and copies only tests he wrote.",
+  },
+  { what: "See candidates and their results", leader: "no", hr: "yes" },
   { what: "Edit a test", leader: "own", hr: "yes", note: "A leader edits only tests he wrote." },
   {
     what: "View answer keys",

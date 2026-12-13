@@ -36,8 +36,9 @@ export const candidatesOnPeople = (access: AssessmentAccess | undefined) =>
   candidatesEnabled(access) && Boolean(access?.is_hr);
 
 /** Assessments > Candidates: HR, and leaders (read-only, his teams only). */
+/** Candidates are HR only (owner decision 2026-12-13); the server agrees. */
 export const candidatesSectionVisible = (access: AssessmentAccess | undefined) =>
-  candidatesEnabled(access) && Boolean(access?.is_hr || access?.is_leader);
+  candidatesEnabled(access) && Boolean(access?.is_hr);
 
 /** Only HR changes anything; a leader who is not HR is read-only. */
 export const canManageCandidates = (access: AssessmentAccess | undefined) =>

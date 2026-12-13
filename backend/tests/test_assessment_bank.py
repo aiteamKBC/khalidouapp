@@ -183,8 +183,10 @@ def test_leader_creates_as_author_and_edits_only_his_tests(bank_api):
     )
     rows = data(b.call("GET", "/bank?mine=true", "lead2"))
     assert rows == []
-    rows = data(b.call("GET", "/bank", "lead2"))
-    assert [(r["code"], r["can_edit"], r["state"]) for r in rows] == [("PYS-01", False, "draft")]
+    # Owner decision 2026-12-13: a leader's bank holds only the tests he wrote.
+    assert data(b.call("GET", "/bank", "lead2")) == []
+    assert b.call("GET", f"/bank/{test['instrument_id']}", "lead2").status_code == 404
+    assert b.call("GET", f"/bank/{test['instrument_id']}/preview", "lead2").status_code == 404
     assert data(b.call("GET", "/bank?mine=true", "lead"))[0]["can_edit"] is True
     # Another company never sees it; a team owner without teams has no access.
     assert b.call("GET", f"/bank/{test['instrument_id']}", "foreign").status_code == 404
@@ -350,17 +352,18 @@ def test_publish_lists_problems_and_publishes_scoring_the_attempt_engine_reads(b
 def test_copy_sets_author_to_caller_and_copies_keys_only_when_visible(bank_api):
     b = bank_api
     source = data(publish(b, ready_test(b, "hr", "HR-01"), "hr"))
+    # A leader cannot copy a test he did not write: it is not in his bank.
+    refused = b.call(
+        "POST", f"/bank/{source['instrument_id']}/copy", "lead", json={"code": "HR-01-COPY"}
+    )
+    assert refused.status_code == 404
+    own = data(publish(b, ready_test(b, "lead", "LD-01"), "lead"))
     by_lead = data(
-        b.call(
-            "POST",
-            f"/bank/{source['instrument_id']}/copy",
-            "lead",
-            json={"code": "HR-01-COPY"},
-        ),
+        b.call("POST", f"/bank/{own['instrument_id']}/copy", "lead", json={"code": "LD-01-COPY"}),
         201,
     )
     assert by_lead["author"]["id"] == str(b.h.admins["lead"].id)
-    assert by_lead["copied_from_instrument_id"] == source["instrument_id"]
+    assert by_lead["copied_from_instrument_id"] == own["instrument_id"]
     assert by_lead["state"] == "draft" and by_lead["current_version"]["item_count"] == 2
     keys = data(
         b.call(
@@ -369,7 +372,7 @@ def test_copy_sets_author_to_caller_and_copies_keys_only_when_visible(bank_api):
             "lead",
         )
     )
-    assert keys["answer_keys"] == []  # lead could not see the published source keys
+    assert keys["answer_keys"] == []  # a leader sees keys of his own drafts only
     by_hr = data(
         b.call(
             "POST", f"/bank/{source['instrument_id']}/copy", "hr", json={"code": "HR-01-HRCOPY"}

@@ -133,10 +133,10 @@ def test_candidate_answers_for_hr_and_applied_team_leader_never_for_him(cand):
     assert hr["person"]["code"].startswith("CAND-")
     assert hr["keys_included"] is True and len(hr["items"]) == 5
 
+    # Candidates are HR only (owner decision 2026-12-13), even for the leader
+    # of the team he applied to.
     unlink_leader_employee(h)
-    lead = sheet(h, attempt_id, actor="lead")
-    assert lead["keys_included"] is False and len(lead["items"]) == 5
-    assert "correct_answer" not in str(lead)
+    assert sheet(h, attempt_id, actor="lead", status=404)
 
     # His exam-device session has no admin route: the answer sheet is not reachable.
     refused = h.client.get(
