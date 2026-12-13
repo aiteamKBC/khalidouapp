@@ -37,3 +37,15 @@ export function closeSurveyWindowNow(companyId: string) {
     { company: companyId },
   );
 }
+
+/**
+ * Stand in for the employee's desktop fetching its screenshot pause (spec 013
+ * review fix): survey and check-in questions appear only once it is confirmed.
+ */
+export function confirmCapturePauseAsDesktop(employeeId: string) {
+  runSql(
+    "update assessment_capture_pauses set device_confirmed_at = now() " +
+      "where employee_id = %(employee)s and expires_at > now() and device_confirmed_at is null",
+    { employee: employeeId },
+  );
+}

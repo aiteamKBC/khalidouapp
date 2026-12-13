@@ -5,7 +5,11 @@ import { test, expect, type Page, type Browser } from "@playwright/test";
 import crypto from "node:crypto";
 import { asAdmin, employeeLogin, seed, type AdminApi } from "../fixtures/api.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
-import { closeSurveyWindowNow, openSurveyWindowNow } from "../fixtures/db.ts";
+import {
+  closeSurveyWindowNow,
+  confirmCapturePauseAsDesktop,
+  openSurveyWindowNow,
+} from "../fixtures/db.ts";
 
 const KEYS: Record<string, string> = { Q1: "B", Q2: "D" };
 
@@ -301,6 +305,18 @@ test("staff survey: anonymous answers, screenshots paused while it is open, coun
     .click();
   await expect(employee.getByText(/does not store your name/i).first()).toBeVisible();
   await expect.poll(() => pauses.includes("POST")).toBe(true);
+  // Questions wait until his desktop confirms the pause; act as the desktop.
+  // (repeated: the pause row may not be committed when the request is seen).
+  const firstQuestion = employee.getByRole("radiogroup", { name: "Synthetic statement S1" });
+  await expect
+    .poll(
+      async () => {
+        confirmCapturePauseAsDesktop(seed().employees.day.id);
+        return firstQuestion.isVisible();
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
   for (const identity of ["S1", "S2"]) {
     const question = employee.getByRole("radiogroup", { name: `Synthetic statement ${identity}` });
     await question.getByRole("radio", { name: "7", exact: true }).check();
