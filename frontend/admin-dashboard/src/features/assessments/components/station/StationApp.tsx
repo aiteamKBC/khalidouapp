@@ -13,12 +13,11 @@ import {
 } from "../../queries/station";
 import {
   IDLE_SIGN_OUT_MS,
-  STATION_STEPS,
   hasSession,
-  idleSignOutApplies,
+  idleSignOutAppliesTo,
   initialStation,
   stationReducer,
-  stationStep,
+  stepsFor,
 } from "../../model/stationMachine";
 import { VOIDED_MESSAGE } from "../../model/stationErrors";
 import { StationPairing, StationDisabled } from "./StationDevice";
@@ -27,6 +26,10 @@ import { StationCode } from "./StationCode";
 import { StationConfirm } from "./StationConfirm";
 import { StationExam } from "./StationExam";
 import { StationFinished } from "./StationFinished";
+import { StationCandidateCode } from "./StationCandidateCode";
+import { StationCandidateNotice } from "./StationCandidateNotice";
+import { StationCandidateList } from "./StationCandidateList";
+import { StationCandidateFinished } from "./StationCandidateFinished";
 import { StationQueryScope } from "../../queries/stationScope";
 import type { StationExamHeader, StationIntroView } from "../../model/stationView";
 import "./station.css";
@@ -35,7 +38,8 @@ export default function StationApp() {
   const [state, dispatch] = useReducer(stationReducer, undefined, initialStation);
   const [bootError, setBootError] = useState<string | null>(null);
   const [checkRun, setCheckRun] = useState(0);
-  const { phase, sessionKey } = state;
+  const { phase, sessionKey, person } = state;
+  const isCandidate = person === "candidate";
 
   // Device check: the credential is the only thing this page keeps on disk.
   useEffect(() => {
@@ -75,14 +79,16 @@ export default function StationApp() {
     };
   }, []);
 
-  // Idle sign-out on X1–X3 after 2 minutes without input.
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
+  // Idle sign-out on X1–X3 (and a candidate's code, notice, list and
+  // thank-you screens) after 2 minutes without input.
+  const idleRef = useRef({ phase, person });
+  idleRef.current = { phase, person };
+  const idleApplies = idleSignOutAppliesTo({ phase, person });
   useEffect(() => {
-    if (!idleSignOutApplies(phase)) return;
+    if (!idleApplies) return;
     let timer = window.setTimeout(fire, IDLE_SIGN_OUT_MS);
     function fire() {
-      if (!idleSignOutApplies(phaseRef.current)) return;
+      if (!idleSignOutAppliesTo(idleRef.current)) return;
       void endStationSession();
       dispatch({ type: "IDLE_TIMEOUT" });
     }
@@ -96,7 +102,7 @@ export default function StationApp() {
       window.clearTimeout(timer);
       events.forEach((name) => window.removeEventListener(name, reset));
     };
-  }, [phase, sessionKey]);
+  }, [phase, sessionKey, idleApplies]);
 
   // Warn before leaving the page while an exam is open.
   useEffect(() => {
@@ -135,9 +141,20 @@ export default function StationApp() {
     (exam: StationExamHeader) => dispatch({ type: "RESUMED", exam }),
     [],
   );
+  // spec 014, candidates
+  const codeRequired = useCallback(
+    (notice?: string) => dispatch({ type: "CODE_REQUIRED", notice }),
+    [],
+  );
+  const onOpened = useCallback(
+    (intro: StationIntroView, resumed: boolean) =>
+      dispatch({ type: "CODE_ACCEPTED", intro, resumed }),
+    [],
+  );
+  const timeUp = useCallback(() => dispatch({ type: "TIME_UP" }), []);
 
   const inExam = phase === "exam" || phase === "review";
-  const step = stationStep(phase);
+  const { labels: stepLabels, step } = stepsFor({ phase, person });
 
   return (
     <div className={`exam-station${inExam ? " is-exam" : ""}`} data-phase={phase}>
@@ -147,7 +164,7 @@ export default function StationApp() {
           <span className="xs-brand">Khaliduo exams</span>
           {step !== null && (
             <ol className="xs-steps" aria-label="Exam steps">
-              {STATION_STEPS.map((label, index) => (
+              {stepLabels.map((label, index) => (
                 <li
                   key={label}
                   aria-current={index + 1 === step ? "step" : undefined}
@@ -198,8 +215,8 @@ export default function StationApp() {
           {phase === "signIn" && (
             <StationSignIn
               notice={state.notice}
-              onSignedIn={(employeeName, attemptId) =>
-                dispatch({ type: "SIGNED_IN", employeeName, attemptId })
+              onSignedIn={(employeeName, attemptId, signedInPerson) =>
+                dispatch({ type: "SIGNED_IN", employeeName, attemptId, person: signedInPerson })
               }
               onDevice={deviceLost}
             />
@@ -217,10 +234,47 @@ export default function StationApp() {
               onDevice={deviceLost}
             />
           )}
+          {phase === "candidateCode" && (
+            <StationCandidateCode
+              candidateName={state.employeeName ?? ""}
+              notice={state.notice}
+              resumeAttempt={state.resumeAttempt}
+              onUnlocked={() => dispatch({ type: "CANDIDATE_UNLOCKED" })}
+              onResumed={onResumed}
+              onSignOut={() => void signOut()}
+              onSessionEnded={sessionEnded}
+              onDevice={deviceLost}
+            />
+          )}
+          {phase === "candidateNotice" && (
+            <StationCandidateNotice
+              candidateName={state.employeeName ?? ""}
+              onAccepted={() => dispatch({ type: "NOTICE_ACCEPTED" })}
+              onCodeRequired={codeRequired}
+              onSignOut={() => void signOut()}
+              onSessionEnded={sessionEnded}
+              onDevice={deviceLost}
+            />
+          )}
+          {phase === "candidateList" && (
+            <StationCandidateList
+              candidateName={state.employeeName ?? ""}
+              notice={state.notice}
+              onOpened={onOpened}
+              onResumed={onResumed}
+              onCodeRequired={codeRequired}
+              onSignOut={() => void signOut()}
+              onSessionEnded={sessionEnded}
+              onDevice={deviceLost}
+              onTimeUp={timeUp}
+            />
+          )}
           {phase === "confirm" && state.intro && (
             <StationConfirm
               intro={state.intro}
               resumed={state.resumed}
+              candidate={isCandidate}
+              onBackToList={isCandidate ? () => dispatch({ type: "BACK_TO_LIST" }) : undefined}
               onVoided={voided}
               onStarted={() => dispatch({ type: "STARTED" })}
               onSignOut={() => void signOut()}
@@ -242,7 +296,14 @@ export default function StationApp() {
               onDevice={deviceLost}
             />
           )}
-          {phase === "finished" && (
+          {phase === "finished" && isCandidate && (
+            <StationCandidateFinished
+              reason={state.finish ?? "submitted"}
+              onBack={() => dispatch({ type: "BACK_TO_LIST" })}
+              onSignOut={() => void signOut()}
+            />
+          )}
+          {phase === "finished" && !isCandidate && (
             <StationFinished
               reason={state.finish ?? "submitted"}
               employeeName={state.employeeName}

@@ -4,7 +4,9 @@
 //   - Authorization: the station session token, held in this module's memory
 //     only (never localStorage/sessionStorage/cookies), dropped on sign-out.
 import { API_BASE_URL, ApiClientError } from "@/api/client";
+import type { CandidateExamList } from "../model/candidates";
 import type { Language, StationDevice } from "../model/contracts";
+import { stationPersonOf } from "../model/stationCandidate";
 import type { StationAttemptView, StationIntroView, StationSignInView } from "../model/stationView";
 
 export const DEVICE_STORAGE_KEY = "khaliduo.examDevice";
@@ -160,6 +162,7 @@ export async function stationSignIn(email: string, password: string) {
     employee_name: result.employee_name,
     expires_at: result.expires_at,
     attempt_id: result.attempt_id ?? null,
+    person: stationPersonOf(result.person),
   };
 }
 
@@ -175,6 +178,26 @@ export async function stationSignOut() {
     if (sessionToken === had) clearStationSession();
   }
 }
+
+// ---- candidate (spec 014) -------------------------------------------------------
+// A candidate's session gets its exam list from his one candidate code. These
+// responses never carry a score; the screens copy only the fields they show.
+
+export const stationCandidateUnlock = (code: string) =>
+  call<CandidateExamList>("/exam-station/candidate/unlock", {
+    method: "POST",
+    body: { code },
+    session: true,
+  });
+
+export const stationCandidateExams = (signal?: AbortSignal) =>
+  call<CandidateExamList>("/exam-station/candidate/exams", { signal, session: true });
+
+export const stationCandidateOpen = (requestId: string) =>
+  call<StationIntroView>(`/exam-station/candidate/exams/${encodeURIComponent(requestId)}/open`, {
+    method: "POST",
+    session: true,
+  });
 
 // ---- attempt ------------------------------------------------------------------
 

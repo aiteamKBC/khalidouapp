@@ -11,11 +11,15 @@ export type StationErrorAction =
   /** An attempt is already open for this employee: load it instead. */
   | "resume"
   /** Something changed on the server: reload the attempt, then try again. */
-  | "refresh";
+  | "refresh"
+  /** Spec 014: the candidate code is needed again (expired or never entered). */
+  | "codeRequired";
 
 export type StationErrorOutcome = { message: string; action: StationErrorAction };
 
 export const CODE_INVALID_MESSAGE = "This code can't be used. Ask HR for a new one.";
+export const CANDIDATE_CODE_REQUIRED_MESSAGE =
+  "Enter your candidate code again to see your exams. If it has run out, ask HR for a new one.";
 export const VOIDED_MESSAGE =
   "This exam closed because it wasn't started within 15 minutes. Ask HR for a new code.";
 
@@ -73,6 +77,18 @@ export function stationErrorOutcome(
       return { message: "Press Start before answering.", action: "refresh" };
     case "EXAM_PAIRING_INVALID":
       return { message: "That pairing code can't be used. Ask HR for a new one.", action: "stay" };
+    // spec 014, candidates
+    case "CANDIDATE_CODE_REQUIRED":
+      return { message: CANDIDATE_CODE_REQUIRED_MESSAGE, action: "codeRequired" };
+    case "CANDIDATE_EXAM_TAKEN":
+      return { message: "You have already taken this exam.", action: "stay" };
+    case "EXAM_STATION_CANDIDATE_ONLY":
+      return { message: "This code is for candidates. Enter your exam code.", action: "stay" };
+    case "EXAM_STATION_EMPLOYEE_ONLY":
+      return {
+        message: "Candidates choose their exam from their list. Enter your candidate code.",
+        action: "codeRequired",
+      };
     case "RATE_LIMITED":
       return { message: "Too many attempts. Wait a minute, then try again.", action: "stay" };
   }

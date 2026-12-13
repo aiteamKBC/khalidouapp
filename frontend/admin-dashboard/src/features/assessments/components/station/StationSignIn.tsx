@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import type { StationPerson } from "../../model/candidates";
 import { stationOutcome, useStationSignIn } from "../../queries/station";
 
 /** X1: the employee signs in with his own Khaliduo email and password. */
@@ -8,8 +9,11 @@ export function StationSignIn({
   onDevice,
 }: {
   notice: string | null;
-  /** `attemptId` names an exam this employee already has open (resume). */
-  onSignedIn: (employeeName: string, attemptId: string | null) => void;
+  /**
+   * `attemptId` names an exam this person already has open (resume). `person`
+   * is "candidate" for a spec 014 candidate, otherwise "employee".
+   */
+  onSignedIn: (employeeName: string, attemptId: string | null, person: StationPerson) => void;
   onDevice: (action: "pairing" | "disabled") => void;
 }) {
   const signIn = useStationSignIn();
@@ -26,7 +30,7 @@ export function StationSignIn({
       {
         onSuccess: (result) => {
           setPassword("");
-          onSignedIn(result.employee_name, result.attempt_id);
+          onSignedIn(result.employee_name, result.attempt_id, result.person);
         },
         onError: (failure) => {
           setPassword("");

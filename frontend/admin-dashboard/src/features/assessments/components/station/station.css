@@ -801,6 +801,122 @@
   color: var(--k-green);
 }
 
+/* spec 014, candidates: the notice and the exam docket.
+   The docket is the same ruled sheet; each exam is one ruled line with its
+   button at the end. A taken exam gets a berry rubber stamp, the one loud
+   mark on these screens. */
+.xs-cnotice-list {
+  display: grid;
+  gap: 16px;
+  margin: 14px 0 28px;
+}
+.xs-cnotice-list dt {
+  font:
+    600 15px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-plum);
+}
+.xs-cnotice-list dd {
+  margin: 3px 0 0;
+  max-width: 56ch;
+  color: var(--k-ink-2);
+}
+.xs-clist .xs-lead {
+  margin-bottom: 10px;
+}
+.xs-clist-validity {
+  margin: 0 0 20px;
+  color: var(--k-muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.xs-clist-validity[data-expired] {
+  color: var(--k-rose);
+}
+.xs-clist-error {
+  margin-bottom: 18px;
+}
+.xs-docket {
+  margin: 6px 0 26px;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--k-line);
+}
+.xs-docket-line {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 84px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--k-line);
+}
+.xs-docket-text {
+  flex: 1;
+  min-width: 0;
+}
+.xs-docket-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--k-ink);
+}
+.xs-docket-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--k-muted);
+}
+.xs-docket-open {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--k-amber);
+}
+.xs-docket-line .xs-primary,
+.xs-docket-line .xs-secondary {
+  flex: none;
+  min-width: 120px;
+}
+.xs-docket-line[data-state="taken"] .xs-docket-title,
+.xs-docket-line[data-state="taken"] .xs-docket-facts {
+  color: var(--k-faint);
+}
+.xs-stamp {
+  flex: none;
+  min-width: 120px;
+  padding: 6px 14px;
+  border: 2px solid color-mix(in srgb, var(--k-pink) 70%, transparent);
+  border-radius: 6px;
+  color: var(--k-pink);
+  font:
+    700 17px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-align: center;
+  transform: rotate(-4deg);
+  opacity: 0.85;
+}
+.xs-clist-foot {
+  justify-content: space-between;
+}
+@media (max-width: 560px) {
+  .xs-docket-line {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+  .xs-docket-line .xs-primary,
+  .xs-docket-line .xs-secondary {
+    width: 100%;
+  }
+}
+
 @media (max-width: 1100px) {
   .xs-exam-body,
   .xs-exam-body[data-passage] {
