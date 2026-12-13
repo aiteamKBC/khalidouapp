@@ -232,3 +232,34 @@ source-bound gate had not been performed. The follow-up history above and the
 current ignored release report distinguish later executed checks from unrun work.
 `reviewed-source.sha256` records SHA256 after normalizing text line endings to LF,
 matching the release gate's source-normalization policy.
+
+## General publication integration — 2026-12-13
+
+The owner explicitly requested general publication after the native evidence gaps
+were explained. Commit `3be4300` preserves the previously tested task feature.
+Merge `bbaea98` integrates the already deployed `69fb45b` sync-reliability changes
+without rewriting published history. The merged desktop retains serialized direct
+delivery, busy-read retries and the existing queue ownership guards. Production
+capacity remains the deployed four-worker configuration. Combined PostgreSQL
+coverage retains both heartbeat/history-cache and task-delivery/auth-retry suites.
+The mature-history load tools now use the same guarded offset ports as the main
+E2E stack. Version 2.0.22 remains unpublished and must be rebuilt from merged source
+with locked dependencies and the actual-ASAR production dependency verifier.
+
+The earlier all/nightly fingerprint `362ba7f5...` is historical after this merge.
+A new matching all-suite report is required before publication; its private
+deployment record must identify the new installer hash and actual deployed commit.
+Native show/history delivery does not certify the actual Windows click. The Lab
+upgrade predates the final renderer and merged sync code, so it does not certify
+the exact new production installer. These gaps remain visible even when the owner
+chooses publication; no incomplete native check is relabelled as passed.
+
+Correction to the earlier original-state observation: the final process/program
+file comparison still matched, but the startup comparison failed and the saved
+enrollment was absent. The original log recorded startup disabled at 11:35:59 Cairo
+on 13 December, with the identity file updated in the same second. The initiating
+cause was not established. Later the owner said they had performed sign-up and
+deprioritized this counter issue; that does not establish its root cause. No
+identity restoration, manual work-time credit or source tracking change was made
+to hide the mismatch. Private final audit evidence supersedes the earlier claim
+that startup remained unchanged throughout the entire experiment.
