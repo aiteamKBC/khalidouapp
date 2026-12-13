@@ -3,6 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { asAdmin, companyToday, employeeLogin, seed, type AdminApi } from "../fixtures/api.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
+import { API_URL } from "../lib/env.ts";
 
 const listOf = (rows: any): any[] => (Array.isArray(rows) ? rows : (rows?.items ?? rows?.results ?? []));
 const addDays = (isoDate: string, days: number) => new Date(Date.parse(`${isoDate}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -33,7 +34,7 @@ test("HR creates an employee, sets a password and work profile, and it shows eve
   expect(history.length).toBeGreaterThan(0);
 
   // The new employee can log in to the portal.
-  const login = await fetch(`http://127.0.0.1:8010/api/v1/employee-auth/login`, {
+  const login = await fetch(`${API_URL}/employee-auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": "10.252.0.1" },
     body: JSON.stringify({ email, password: "E2e-New-Employee-1" }),

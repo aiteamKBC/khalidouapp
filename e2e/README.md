@@ -32,6 +32,11 @@ From the repository root:
 
 On Linux the unit suite is `backend/.venv/bin/python scripts/test_khaliduo.py --suite unit`.
 The Electron integration/native workflows target Windows.
+For simultaneous checkouts, set `KHALIDUO_E2E_PORT_OFFSET=1000` (integer 0–5000)
+before running the same commands. All fixture ports move together, Python/k6
+guards still require the exact loopback synthetic database/API, and Docker
+projects are scoped to checkout and port. Cleanup refuses helpers from nested
+worktrees. Do not stop another checkout's PostgreSQL to free the default port.
 Quick runs include desktop smoke/edge cases, network chaos and the scoped HR-entry/employee-HCI
 browser contracts. Nightly integration also includes the remaining web permission/workflow
 tests and the complete employee workday. The PostgreSQL stage includes HCI migration
@@ -58,6 +63,13 @@ requires `-QualityReport test-reports/<run>/summary.json` from a passing `-Suite
 run matching the current source, so a stale report cannot authorize changed code.
 Local deployment accepts `-IdentityFile` and otherwise uses the project-specific
 `~/.ssh/khaliduo_deploy` key when present; it never prompts for or stores a password.
+
+Task achievement points run in a separately reported mandatory stage after the
+ordinary regression/load stages. The baseline explicitly disables points;
+`task-delivery-enable` then restarts only the disposable backend with the feature
+enabled, and `task-delivery-browser.xml` must contain the named passing browser
+and desktop contracts. Skipped points scenarios cannot satisfy the release gate.
+The dashboard stage also executes the fractional allocation regression.
 
 ## Generated sequences and replay
 

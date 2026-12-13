@@ -8,6 +8,8 @@ export type ShellView = "home" | "tasks" | "requests" | "meeting" | "insights" |
 export type ShellTone = "running" | "paused" | "stopped" | "overtime";
 
 type Props = {
+  unreadTaskCount?: number;
+  onOpenHistory?: () => void;
   enrolled: boolean;
   activeView: ShellView;
   onViewChange: (view: ShellView) => void;
@@ -101,6 +103,7 @@ export function TopBar(props: Props) {
                 >
                   <i className={`${active ? item.activeIcon : item.icon} text-[14px]`} aria-hidden="true" />
                   <span className="app-nav-label">{item.label}</span>
+                  {item.key === "tasks" && Boolean(props.unreadTaskCount) && <span className="task-unread-count" aria-label={`${props.unreadTaskCount} unread task notifications`}>{props.unreadTaskCount! > 99 ? "99+" : props.unreadTaskCount}</span>}
                   {item.key === "home" && tone !== "stopped" ? (
                     <span className="flex" data-tone={tone} aria-hidden="true">
                       <span className="app-tone-dot" />
@@ -161,6 +164,7 @@ export function TopBar(props: Props) {
 
           {enrolled ? (
             <div className="app-topbar-person flex flex-none items-center gap-2 border-0 border-l border-solid border-line pl-2.5">
+              {props.onOpenHistory && <button type="button" className="app-nav-btn" aria-label="My task and point history" title="My task and point history" onClick={props.onOpenHistory}><i className="ri-history-line" aria-hidden="true" /></button>}
               <span
                 className="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full border border-solid border-plum-2 bg-card text-[11px] font-bold text-ink-2"
                 title={`${employeeName} · ${presenceLabel}`}

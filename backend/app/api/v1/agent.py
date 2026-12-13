@@ -770,6 +770,8 @@ def create_own_task(
             team_id=project.team_id,
             employee_id=context.device.employee_id,
         )
+        if settings.task_points_enabled:
+            team_leader_admin = None
         existing = Task(
             company_id=context.device.company_id,
             project_id=project.id,
@@ -854,6 +856,10 @@ def update_own_task(
     if task is None:
         raise ApiError("TASK_NOT_FOUND", "You can only update your own task.", 404)
     changes = payload.model_dump(exclude_unset=True)
+    from app.services import task_delivery as delivery_service
+    if settings.task_points_enabled:
+        task = delivery_service.lock_task(db, task)
+    delivery_service.guard_changes(db, task, changes)
     note = changes.pop("note", None)
     if "name" in changes:
         changes["name"] = " ".join(changes["name"].split())

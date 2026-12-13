@@ -61,6 +61,9 @@ const BreakdownDrawer = lazy(() => import("./BreakdownDrawer"));
 const TaskDrawer = lazy(() => import("./TaskDrawer"));
 const AddTaskDrawer = lazy(() => import("./AddTaskDrawer"));
 const ProfileDrawer = lazy(() => import("./ProfileDrawer"));
+const EmployeeDeliveryPanel = lazy(() => import("@/features/task-delivery/components/EmployeeDeliveryPanel"));
+const EmployeeAuctions = lazy(() => import("@/features/task-delivery/components/EmployeeAuctions"));
+const TaskHistory = lazy(() => import("@/features/task-delivery/components/TaskHistory"));
 const HolidayDrawer = lazy(() =>
   import("./RequestDrawers").then((module) => ({ default: module.HolidayDrawer })),
 );
@@ -101,16 +104,15 @@ export default function EmployeeWorkspace({
     setTrackerView("tracker");
     setTrackerMode(true);
   };
-  const [tab, setTab] = useState<TabKey>(() =>
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("view") === "screenshots"
-      ? "screenshots"
-      : "overview",
-  );
-  const [drawer, setDrawer] = useState<WorkspaceDrawer>("none");
+  const entry = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
+  const entryView = entry.get("view");
+  const entryTask = /^[0-9a-f-]{36}$/i.test(entry.get("task_id") ?? "") ? entry.get("task_id") : null;
+  const [tab, setTab] = useState<TabKey>(() => entryView === "screenshots" ? "screenshots" : ["tasks", "auctions", "request-task"].includes(entryView ?? "") ? "tasks" : "overview");
+  const [drawer, setDrawer] = useState<WorkspaceDrawer>(() => entryView === "task-history" ? "profile" : entryView === "request-task" ? "add-task" : entryView === "tasks" && entryTask ? "task" : "none");
+  const [auctionTaskId, setAuctionTaskId] = useState<string | undefined>(() => entryView === "auctions" ? entryTask ?? undefined : undefined);
   const [quotesOpen, setQuotesOpen] = useState(false);
   const [breakdownScope, setBreakdownScope] = useState<SummaryKey>("today");
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(() => entryView === "tasks" ? entryTask : null);
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -129,6 +131,15 @@ export default function EmployeeWorkspace({
     workspace,
     sectionErrors,
   } = useEmployeeWorkspaceData(token, { tab, drawer, trackerMode, trackerView, activeTaskId });
+  const entryNotification = entry.get("notification_id");
+  useEffect(() => {
+    if (!entryNotification || !/^[0-9a-f-]{36}$/i.test(entryNotification)) return;
+    let cancelled = false;
+    void readEmployeeNotification(token, entryNotification).then(() => {
+      if (!cancelled) void client.invalidateQueries({ queryKey: ["employee-portal", jwtSubjectScopeKey(token), "notifications"] });
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [token, entryNotification, client]);
   const write = useMutation({
     mutationFn: (operation: () => Promise<unknown>) => operation(),
     onSuccess: () => client.invalidateQueries({ queryKey: key }),
@@ -273,7 +284,10 @@ export default function EmployeeWorkspace({
       false,
     );
     const notification = notificationsQuery.data?.find((item) => item.id === id);
-    if (notification?.task_id) openTask(notification.task_id);
+    if (notification?.task_id) {
+      if (notification.type === "auction_invited") { setAuctionTaskId(notification.task_id); setTab("tasks"); setTrackerMode(false); }
+      else openTask(notification.task_id);
+    }
   };
 
   const sessionExpired = [me.error, summaryQuery.error].some(
@@ -983,6 +997,9 @@ export default function EmployeeWorkspace({
         </>
       )}
 
+      {((!trackerMode && tab === "tasks") || (trackerMode && trackerView === "tasks")) && <Suspense fallback={<SectionLoading />}>
+        <EmployeeAuctions key={auctionTaskId ?? "auctions"} token={token} initialTaskId={auctionTaskId} onRequestTask={() => setDrawer("add-task")} />
+      </Suspense>}
       <Suspense fallback={<SectionLoading />}>
         {drawer === "breakdown" && (
           <BreakdownDrawer
@@ -996,6 +1013,7 @@ export default function EmployeeWorkspace({
 
         {drawer === "task" && (
           <TaskDrawer
+            deliveryPanel={activeTaskId ? <EmployeeDeliveryPanel key={activeTaskId} token={token} taskId={activeTaskId} /> : undefined}
             busy={write.isPending}
             workspaceLoading={workspace.isPending && Boolean(activeTaskId)}
             open={drawer === "task"}
@@ -1050,6 +1068,7 @@ export default function EmployeeWorkspace({
 
         {drawer === "profile" && (
           <ProfileDrawer
+            historyPanel={<TaskHistory token={token} initiallyOpen={entryView === "task-history"} />}
             busy={write.isPending}
             open={drawer === "profile"}
             employee={profile}

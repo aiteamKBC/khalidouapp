@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from quality_report import fingerprint, business_contracts
+from e2e_port_config import port_layout
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
@@ -30,13 +31,14 @@ def main():
     parser.add_argument("--install-tools", action="store_true")
     parser.add_argument("--include-sleep", action="store_true")
     args = parser.parse_args()
+    ports = port_layout()
     name = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f") + f"-{args.seed}"
     report = ROOT / "test-reports" / name
     report.mkdir(parents=True, exist_ok=False)
     initial_source = fingerprint()
-    result = {"profile": args.profile, "suite": args.suite, "seed": args.seed, "status": "running", "steps": [], "source_fingerprint": initial_source}
+    result = {"profile": args.profile, "suite": args.suite, "seed": args.seed, "status": "running", "steps": [], "source_fingerprint": initial_source, "e2e_port_offset": ports["offset"]}
     env = dict(os.environ, KHALIDUO_TEST_PROFILE=args.profile, FC_SEED=str(args.seed), PYTHONUTF8="1",
-               KHALIDUO_TEST_PYTHON=sys.executable, E2E_WEB_MODE="production")
+               KHALIDUO_TEST_PYTHON=sys.executable, E2E_WEB_MODE="production", KHALIDUO_E2E_TASK_POINTS="false")
     node = shutil.which("node")
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
     npx = shutil.which("npx.cmd" if WINDOWS else "npx")
@@ -64,6 +66,11 @@ def main():
             raise RuntimeError(f"{label} failed; see {log}")
         print(f"[quality] {label}: passed", flush=True)
 
+    def check_harness():
+        step("e2e-harness", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",
+             "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'e2e-harness.xml'}",
+             str(ROOT / "e2e/lib/port-layout.test.mjs")])
+
     try:
         step("protected-rules", [sys.executable, str(ROOT / "scripts/check_protected_rules.py")], show_output=True)
         if args.suite == "native":
@@ -75,6 +82,7 @@ def main():
         if args.suite in ("all", "unit"):
             step("architecture", [sys.executable, str(ROOT / "scripts/check_architecture.py")])
             step("backend-static", [sys.executable, "-m", "ruff", "check", "--select", "F821", "app"], ROOT / "backend")
+            check_harness()
             step("backend", [sys.executable, "-m", "pytest", "-q", f"--hypothesis-seed={args.seed}",
                              f"--junitxml={report / 'backend.xml'}"], ROOT / "backend",
                  {"APP_ENV": "testing", "DATABASE_URL": "sqlite:///:memory:"})
@@ -86,11 +94,14 @@ def main():
             step("dashboard-types", [node, str(dashboard / "node_modules/typescript/bin/tsc"), "--noEmit"], dashboard)
             files = sorted(glob.glob(str(dashboard / "src/lib/*.test.ts")))
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
+            files.append(str(dashboard / "src/features/task-delivery/allocations.test.ts"))
             files.extend(sorted(glob.glob(str(dashboard / "scripts/*.test.mjs"))))
             step("dashboard", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",
                                "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'dashboard.xml'}", *files], dashboard)
             step("web-asset-build", [node, str(ROOT / "e2e/tools/web_asset_contract.ts"), str(report), sys.executable])
         if args.suite in ("all", "integration", "load"):
+            if args.suite != "all":
+                check_harness()
             if args.install_tools:
                 step("tools", [sys.executable, str(ROOT / "e2e/tools/setup.py")])
                 step("browser", [npx, "playwright", "install", "chromium"], ROOT / "e2e")
@@ -98,8 +109,8 @@ def main():
             # Playwright executablePath bypasses that CLI, so install explicitly.
             step("electron-runtime", [node, str(ROOT / "frontend/desktop-agent/node_modules/electron/install.js")])
             step("desktop-build", [npm, "run", "build"], ROOT / "frontend/desktop-agent", {
-                "VITE_API_BASE_URL": "http://127.0.0.1:8011/api/v1",
-                "KHALIDUO_EMPLOYEE_PORTAL_URL": "http://127.0.0.1:5175/employee",
+                "VITE_API_BASE_URL": f"http://127.0.0.1:{ports['proxy']}/api/v1",
+                "KHALIDUO_EMPLOYEE_PORTAL_URL": f"http://127.0.0.1:{ports['web']}/employee",
             })
             step("stack-start", [node, str(ROOT / "e2e/lib/up.ts")])
             stack_up = True
@@ -121,6 +132,17 @@ def main():
                     shutil.copyfile(report / "playwright.xml", report / "hci-browser.xml")
             if args.suite in ("all", "load"):
                 step("load", [node, str(ROOT / "e2e/lib/load.ts")], extra={"KHALIDUO_K6_REPORT": str(report / "k6.json")})
+            if args.suite in ("all", "integration"):
+                step("task-delivery-enable", [node, str(ROOT / "e2e/lib/task-delivery.ts")])
+                step("task-delivery-browser", [npx, "playwright", "test", "web/task-delivery.spec.ts",
+                     "web/task-delivery-release.spec.ts", "desktop/task-inbox.spec.ts"], ROOT / "e2e",
+                     {"E2E_REUSE_STACK": "1"}, timeout=1800)
+                shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "task-delivery-browser.xml")
+                # Integration CI also requires executed scenarios; skipped
+                # opt-in cases cannot satisfy this stage.
+                points_coverage = business_contracts(report, filenames={"task-delivery-browser.xml"})
+                result["steps"].append({"name": "task-delivery-contracts", "status": "passed", "contracts": points_coverage})
+                save()
         if args.suite == "all":
             coverage = business_contracts(report)
             (report / "business-contracts.json").write_text(json.dumps(coverage, indent=2), encoding="utf-8")

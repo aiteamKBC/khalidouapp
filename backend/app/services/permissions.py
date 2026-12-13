@@ -202,6 +202,14 @@ PERMISSION_CATALOG: tuple[dict[str, str], ...] = (
     },
 )
 
+PERMISSION_CATALOG += tuple(
+    {"key": key, "label": label, "group": "Work", "description": description}
+    for key, label, description in (
+        ("tasks.auctions.manage", "Manage task auctions", "Configure task points, publish auctions and choose winners inside the assigned scope."),
+        ("tasks.quality.review", "Test task deliveries", "Review submitted evidence and test acceptance criteria inside the assigned scope."),
+        ("tasks.rewards.approve", "Approve task points", "Approve achievement points and bonuses inside the assigned scope."),
+    )
+)
 MANAGED_PERMISSION_KEYS = frozenset(item["key"] for item in PERMISSION_CATALOG)
 PAYROLL_PERMISSION_KEYS = frozenset({"payroll.view", "payroll.manage"})
 
@@ -249,6 +257,9 @@ ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
             "devices.view",
             "projects.view",
             "projects.manage",
+            "tasks.auctions.manage",
+            "tasks.quality.review",
+            "tasks.rewards.approve",
             "notifications.view",
             "reports.view",
             "reports.export",

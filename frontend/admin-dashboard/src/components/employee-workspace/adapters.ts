@@ -23,6 +23,7 @@ const statusByStage: Record<string, Task["status"]> = {
   new_requests: "Not started",
   assigned: "Not started",
   in_progress: "In progress",
+  testing: "In review",
   ready_for_review: "In review",
   blocked: "Blocked",
   completed: "Completed",
@@ -32,6 +33,7 @@ const statusByStage: Record<string, Task["status"]> = {
 
 export function mapTask(task: PortalTask, workspace?: PortalTaskWorkspace): Task {
   return {
+    rewardPoints: task.reward_points,
     id: task.id,
     name: task.name,
     project: task.project_name,

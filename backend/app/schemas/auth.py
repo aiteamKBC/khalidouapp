@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -27,6 +29,7 @@ class ProfileUpdate(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: str
+    request_id: UUID | None = None
 
 
 class LogoutRequest(BaseModel):

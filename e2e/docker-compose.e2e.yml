@@ -6,13 +6,12 @@ name: khaliduo-e2e
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: khaliduo-e2e-postgres
     environment:
       POSTGRES_DB: khaliduo_e2e
       POSTGRES_USER: khaliduo_e2e
       POSTGRES_PASSWORD: khaliduo_e2e_password
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${KHALIDUO_E2E_DB_PORT:-55432}:5432"
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

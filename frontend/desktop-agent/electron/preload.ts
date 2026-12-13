@@ -32,8 +32,15 @@ contextBridge.exposeInMainWorld("khaliduo", {
   declineTrackingStart: () =>
     ipcRenderer.invoke("agent:decline-tracking-start"),
   logout: () => ipcRenderer.invoke("agent:logout"),
-  openEmployeeDashboard: (section?: "screenshots") =>
-    ipcRenderer.invoke("agent:open-employee-dashboard", section),
+  openEmployeeDashboard: (section?: "screenshots" | "tasks" | "auctions" | "task-history" | "request-task", taskId?: string) =>
+    ipcRenderer.invoke("agent:open-employee-dashboard", section, taskId),
+  getTaskNotifications: () => ipcRenderer.invoke("agent:get-task-notifications"),
+  getTaskBoard: (view: "tasks" | "auctions", page: number) => ipcRenderer.invoke("agent:get-task-board", view, page),
+  onTaskNotifications: (callback: (feed: unknown) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, feed: unknown) => callback(feed);
+    ipcRenderer.on("agent:task-notifications", listener);
+    return () => ipcRenderer.removeListener("agent:task-notifications", listener);
+  },
   getRecentScreenshots: () =>
     ipcRenderer.invoke("agent:get-recent-screenshots"),
   setCurrentTask: (taskId: string | null) =>

@@ -2,8 +2,13 @@
 
 from datetime import timedelta
 import os
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from e2e_port_config import port_layout
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +34,7 @@ def hci_api(tmp_path, monkeypatch):
         parsed = make_url(url)
         assert (
             parsed.host == "127.0.0.1"
-            and parsed.port == 55432
+            and parsed.port == port_layout()["db"]
             and parsed.database.startswith("khaliduo_time_test_")
         )
         engine = create_engine(url)

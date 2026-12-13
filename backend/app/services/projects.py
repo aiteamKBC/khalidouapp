@@ -77,6 +77,10 @@ def create_next_recurring_task(db: Session, task: Task) -> Task | None:
     next_task.collaborators = list(task.collaborators)
     db.add(next_task)
     db.flush()
+    from app.core.config import settings
+    if settings.task_points_enabled:
+        from app.services.task_delivery import queue_derived_task
+        queue_derived_task(db, next_task)
     for item in task.checklist_items:
         db.add(
             TaskChecklistItem(
@@ -180,6 +184,9 @@ def serialize_task(
         "description": task.description,
         "status": task.status,
         "stage": task.stage,
+        "reward_points": float(task.delivery.agreed_points if task.delivery.agreed_points is not None else task.delivery.base_points) if task.delivery else None,
+        "delivery_mode": task.delivery.mode if task.delivery else None,
+        "auction_state": task.delivery.auction_state if task.delivery else None,
         "position": task.position,
         "completed_at": task.completed_at.isoformat() if task.completed_at else None,
         "start_date": task.start_date.isoformat() if task.start_date else None,

@@ -18,6 +18,7 @@ import { createTransportLookup } from "./transportLookup.js";
 import { busyReadRetryDelayMs } from "./busyReadRetryPolicy.js";
 import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
+import type { TaskBoardPage, TaskNoticeFeed } from "./taskDeliveryTypes.js";
 import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
 import { activeSyncOwner, syncContextIsCurrent, syncOwnerKey, type SyncContext, type SyncOwner } from "./syncIdentity.js";
 
@@ -525,6 +526,18 @@ function getAuthHeaders(context?: SyncContext) {
   return {
     Authorization: `Bearer ${token}`,
   };
+}
+
+export async function getTaskNoticeFeed(context: SyncContext): Promise<TaskNoticeFeed> {
+  const response = await axios.get<ApiSuccess<TaskNoticeFeed>>(`${getApiBaseUrl()}/agent/task-notifications`, { headers: getAuthHeaders(context) });
+  if (!syncContextIsCurrent(context)) throw new Error("Task notification identity changed.");
+  return response.data.data;
+}
+
+export async function getTaskBoard(context: SyncContext, view: "tasks" | "auctions", page: number): Promise<TaskBoardPage> {
+  const response = await axios.get<ApiSuccess<TaskBoardPage>>(`${getApiBaseUrl()}/agent/task-board`, { headers: getAuthHeaders(context), params: { view, page, page_size: 25 } });
+  if (!syncContextIsCurrent(context)) throw new Error("Task board identity changed.");
+  return response.data.data;
 }
 
 /**

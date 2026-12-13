@@ -8,6 +8,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from e2e_port_config import port_layout
+
 from app.core.config import settings
 from app.database.session import get_sessionmaker
 from app.models import ActivityEvent, WorkSession
@@ -15,7 +18,7 @@ from app.models import ActivityEvent, WorkSession
 
 def main():
     url = make_url(settings.database_url)
-    if (url.host, url.port, url.database) != ("127.0.0.1", 55432, "khaliduo_e2e"):
+    if (url.host, url.port, url.database) != ("127.0.0.1", port_layout()["db"], "khaliduo_e2e"):
         raise SystemExit("Desktop load verification requires the isolated local database")
     source = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     expected = {row["id"]: row for row in source["records"]}

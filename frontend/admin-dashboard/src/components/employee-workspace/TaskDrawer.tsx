@@ -1,12 +1,13 @@
 import SelectMenu from "../tracker-ui/SelectMenu";
 import { WorkspaceIcon } from "./WorkspaceIcon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Drawer from "@/components/employee-workspace/Drawer";
 import { ApprovalBadge, PriorityTag, StatusTag } from "@/components/employee-workspace/badges";
 import { TASK_STATUSES, type Task, type TaskStatus } from "@/components/employee-workspace/model";
 import { fmtDate, fmtSeconds } from "@/components/employee-workspace/format";
 
 type Props = {
+  deliveryPanel?: ReactNode;
   task: Task | null;
   busy: boolean;
   workspaceLoading: boolean;
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export default function TaskDrawer({
+  deliveryPanel,
   task,
   busy,
   workspaceLoading,
@@ -59,6 +61,7 @@ export default function TaskDrawer({
         <span className="hidden text-[11px] text-ew-muted sm:inline">Approval</span>
         <ApprovalBadge state={task.approval} />
       </div>
+      {deliveryPanel}
 
       {workspaceLoading ? (
         <p role="status" className="mt-3 text-ew-muted">
@@ -99,14 +102,14 @@ export default function TaskDrawer({
           disabled={
             busy ||
             !task.canUpdateStatus ||
-            ["new_requests", "ready_for_review", "completed", "rejected", "cancelled"].includes(
+            ["new_requests", "testing", "ready_for_review", "completed", "rejected", "cancelled"].includes(
               task.stage,
             )
           }
           options={TASK_STATUSES.filter(
             (status) =>
               status === task.status ||
-              (status !== "Completed" && (task.stage !== "blocked" || status === "In progress")),
+              (status !== "Completed" && (task.rewardPoints == null || status !== "In review") && (task.stage !== "blocked" || status === "In progress")),
           ).map((status) => ({ value: status, label: status }))}
           onChange={(value) => onStatusChange(task.id, value as TaskStatus)}
         />

@@ -60,6 +60,9 @@ export interface Project {
 }
 
 export interface Task {
+  rewardPoints?: number | null;
+  deliveryMode?: string | null;
+  auctionState?: string | null;
   id: string;
   projectId: string;
   projectName: string;

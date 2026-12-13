@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { portLayout } from "./port-layout.mjs";
 
 export const E2E_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const REPO_DIR = path.resolve(E2E_DIR, "..");
@@ -10,13 +11,14 @@ export const DESKTOP_DIR = path.join(REPO_DIR, "frontend", "desktop-agent");
 export const RUNTIME_DIR = path.join(E2E_DIR, ".runtime");
 export const PYTHON = process.env.KHALIDUO_TEST_PYTHON || path.join(BACKEND_DIR, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 
-export const DB_PORT = 55432;
-export const API_PORT = 8010;
-export const PROXY_PORT = 8011;
-export const WEB_PORT = 5175;
-export const TOXIPROXY_API_PORT = 8477;
-export const TOXIPROXY_PORT = 8012;
-export const DEAD_PORT = 59999;
+export const TEST_PORTS = portLayout(process.env.KHALIDUO_E2E_PORT_OFFSET);
+export const DB_PORT = TEST_PORTS.db;
+export const API_PORT = TEST_PORTS.api;
+export const PROXY_PORT = TEST_PORTS.proxy;
+export const WEB_PORT = TEST_PORTS.web;
+export const TOXIPROXY_API_PORT = TEST_PORTS.toxiproxyApi;
+export const TOXIPROXY_PORT = TEST_PORTS.toxiproxy;
+export const DEAD_PORT = TEST_PORTS.dead;
 
 export const DATABASE_URL = `postgresql+psycopg://khaliduo_e2e:khaliduo_e2e_password@127.0.0.1:${DB_PORT}/khaliduo_e2e`;
 export const API_URL = `http://127.0.0.1:${API_PORT}/api/v1`;
@@ -68,11 +70,13 @@ export function backendEnv(secrets: Secrets): NodeJS.ProcessEnv {
     TEMP: process.env.TEMP,
     TMP: process.env.TMP,
     PYTHONPATH: BACKEND_DIR,
+    KHALIDUO_E2E_PORT_OFFSET: String(TEST_PORTS.offset),
     PYTHONUNBUFFERED: "1",
     PYTHONUTF8: "1",
     APP_ENV: "development",
     // Preview only: production defaults this new personal view to disabled.
     EMPLOYEE_DAY_RIBBON_ENABLED: "true",
+    TASK_POINTS_ENABLED: process.env.KHALIDUO_E2E_TASK_POINTS === "true" ? "true" : "false",
     DATABASE_URL,
     JWT_SECRET_KEY: secrets.jwt,
     DEVICE_TOKEN_SECRET: secrets.device,

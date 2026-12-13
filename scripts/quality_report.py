@@ -13,6 +13,25 @@ ROOT = Path(__file__).resolve().parents[1]
 # not a substitute for assertions. The independent oracle uses action-only
 # expected seconds, so changing production logic cannot change its expectations.
 CONTRACTS = [
+    ("auth-refresh-lost-response", "playwright.xml", "lost refresh response survives document navigation", 1),
+    ("auth-refresh-logout-browser", "playwright.xml", "logout while the first refresh response is delayed", 1),
+    ("auth-refresh-late-profile", "playwright.xml", "delayed same-account profile refresh keeps the newer pair", 1),
+    ("auth-refresh-parallel-retries", "postgres-http.xml", "test_parallel_refresh_retries_return_the_same_child", 1),
+    ("auth-refresh-logout-race", "postgres-http.xml", "test_first_refresh_racing_stale_logout_leaves_no_recoverable_child", 1),
+    ("auth-refresh-password-races", "postgres-http.xml", "test_refresh_racing_self_password_revocation_cannot_escape", 2),
+    ("auth-refresh-retry-key", "backend.xml", "test_recovery_requires_the_original_request_key", 2),
+    ("auth-refresh-retry-bound", "backend.xml", "test_refresh_recovery_has_a_fixed_bounded_window", 2),
+    ("isolated-test-ports", "e2e-harness.xml", "test service offsets isolate all loopback ports", 1),
+    ("workspace-process-ownership", "e2e-harness.xml", "workspace command ownership refuses nested worktrees", 1),
+    ("task-points-fractional-shares", "dashboard.xml", "valid fractional splits remain exact", 1),
+    ("task-points-kanban-award-history", "task-delivery-browser.xml", "Kanban points, employee testing", 1),
+    ("task-points-employee-request", "task-delivery-browser.xml", "employee requests can be approved", 1),
+    ("task-points-shared-revisions", "task-delivery-browser.xml", "shared creative work returns", 1),
+    ("task-points-optional-creativity", "task-delivery-browser.xml", "optional creativity does not block", 1),
+    ("task-points-lost-response", "task-delivery-browser.xml", "lost correction response can retry", 1),
+    ("task-points-auction-winner", "task-delivery-browser.xml", "closed team auction respects", 1),
+    ("task-points-auction-recovery", "task-delivery-browser.xml", "empty selected auctions can reopen", 1),
+    ("task-points-desktop-handoff", "task-delivery-browser.xml", "desktop light default, task badge", 1),
     ("retention-postgres-migration", "postgres-http.xml", "test_postgres_retention_migration_normalizes_90_days_and_enforces_30", 1),
     ("retention-server-boundary", "backend.xml", "test_retention_keeps_exact_thirty_day_boundary", 1),
     ("retention-server-no-recreation", "backend.xml", "test_expired_capture_cannot_be_reuploaded_or_completed", 4),
@@ -1086,10 +1105,12 @@ DEFERRED_HCI_ADMIN_CONTRACTS = [
 ]
 
 
-def business_contracts(folder):
+def business_contracts(folder, *, filenames=None):
     documents = {}
     coverage = []
     for contract, filename, prefix, minimum in CONTRACTS:
+        if filenames is not None and filename not in filenames:
+            continue
         if filename not in documents:
             documents[filename] = list(
                 ET.parse(folder / filename).getroot().iter("testcase")
@@ -1124,6 +1145,7 @@ def business_contracts(folder):
             "reason": "Admin HCI workspace postponed; see docs/hr-only-admin.md",
         }
         for contract, _, _, _ in DEFERRED_HCI_ADMIN_CONTRACTS
+        if filenames is None
     )
     return coverage
 
@@ -1150,6 +1172,7 @@ def validate(path):
     report = json.loads(path.read_text(encoding="utf-8"))
     required = {
         "protected-rules",
+        "e2e-harness",
         "architecture",
         "backend-static",
         "backend",
@@ -1164,6 +1187,9 @@ def validate(path):
         "stack-stop",
         "process-lifecycle",
         "business-contracts",
+        "task-delivery-enable",
+        "task-delivery-browser",
+        "task-delivery-contracts",
     }
     passed = {
         step["name"]

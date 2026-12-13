@@ -10,6 +10,9 @@ import {
 } from "@/lib/auth-refresh-coordination";
 import { refreshFailureClears } from "@/lib/auth-restore-policy";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
+import {
+  AUTH_REFRESH_ATTEMPT_KEY, createRefreshAttempt, readRefreshAttempt, refreshTokenHash,
+} from "@/lib/auth-refresh-attempt";
 export { retryTransientRequest } from "@/lib/query-retry-policy";
 export { currentAuthGeneration, isAuthGenerationStale } from "@/lib/auth-lifecycle";
 
@@ -292,6 +295,7 @@ function clearAuthStorage(storage: Storage) {
   forgetAuthTokens();
   if (typeof window === "undefined") return;
   storage.removeItem(AUTH_STORAGE_KEY);
+  storage.removeItem(AUTH_REFRESH_ATTEMPT_KEY);
   window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
 }
 
@@ -383,12 +387,37 @@ async function refreshAuthTokens(authLocation: PersistedAuthLocation): Promise<R
     // session, this refresh is obsolete and must not run under the new identity.
     const before = ownershipNow();
     if (before.ownership === "rotated" && before.pair) return adopt(before.pair);
-    if (before.ownership === "replaced") throw sessionEnded();
+    if (before.ownership === "replaced" || before.ownership === "cleared"
+        || isAuthGenerationStale(startedGeneration)) throw sessionEnded();
+
+    // Persist a separate, credential-free attempt before the network commit.
+    // It survives navigation/lost replies without rewriting the auth record
+    // (so a late attempt write cannot recreate a logged-out session).
+    const tokenHash = await refreshTokenHash(attemptedRefreshToken);
+    const ready = ownershipNow();
+    if (ready.ownership === "rotated" && ready.pair) return adopt(ready.pair);
+    if (ready.ownership !== "current" || isAuthGenerationStale(startedGeneration)) throw sessionEnded();
+    const attempt = readRefreshAttempt(authLocation.storage.getItem(AUTH_REFRESH_ATTEMPT_KEY), tokenHash)
+      ?? createRefreshAttempt(tokenHash);
+    authLocation.storage.setItem(AUTH_REFRESH_ATTEMPT_KEY, JSON.stringify(attempt));
+    const discardAttempt = () => {
+      const pending = readRefreshAttempt(authLocation.storage.getItem(AUTH_REFRESH_ATTEMPT_KEY), tokenHash);
+      if (pending?.requestId === attempt.requestId) authLocation.storage.removeItem(AUTH_REFRESH_ATTEMPT_KEY);
+    };
+    const atSend = ownershipNow();
+    if (atSend.ownership === "rotated" && atSend.pair) {
+      discardAttempt();
+      return adopt(atSend.pair);
+    }
+    if (atSend.ownership !== "current" || isAuthGenerationStale(startedGeneration)) {
+      discardAttempt();
+      throw sessionEnded();
+    }
 
     const res = await fetchWithTimeout(apiUrl("/auth/refresh"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: attemptedRefreshToken }),
+      body: JSON.stringify({ refresh_token: attemptedRefreshToken, request_id: attempt.requestId }),
     });
     const body = await parseBody<RefreshedTokens>(res);
     const tokens = body?.data;
@@ -474,6 +503,7 @@ async function refreshAuthTokens(authLocation: PersistedAuthLocation): Promise<R
       },
       authLocation.storage,
     );
+    discardAttempt();
     window.dispatchEvent(
       new CustomEvent(AUTH_REFRESHED_EVENT, {
         detail: { accessToken: tokens.access_token, refreshToken: tokens.refresh_token },

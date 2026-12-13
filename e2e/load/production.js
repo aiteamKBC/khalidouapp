@@ -4,9 +4,11 @@ import { check, sleep } from 'k6';
 import exec from 'k6/execution';
 import { SharedArray } from 'k6/data';
 import { Counter, Rate, Trend } from 'k6/metrics';
+import { portLayout } from '../lib/port-layout.mjs';
 
 const fixture = JSON.parse(open(__ENV.KHALIDUO_LOAD_FIXTURE));
-if (fixture.api !== 'http://127.0.0.1:8010/api/v1' || fixture.scenario !== 'production') {
+const ports = portLayout(__ENV.KHALIDUO_E2E_PORT_OFFSET || '0');
+if (fixture.api !== `http://127.0.0.1:${ports.api}/api/v1` || fixture.scenario !== 'production') {
   throw new Error('Production-shaped load requires the isolated synthetic production fixture');
 }
 const users = new SharedArray('mature synthetic devices', () => fixture.users);

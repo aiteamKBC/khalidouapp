@@ -41,6 +41,7 @@ export default function ReadOnlyTaskDetails({
           <div className="flex flex-wrap gap-3 text-sm">
             <span>{task.stage.replaceAll("_", " ")}</span>
             <span>{task.priority} priority</span>
+            <span>{task.rewardPoints == null ? "Points not set" : `${task.rewardPoints} shared achievement points`}</span>
             <span>Deadline: {task.deadline ?? "None"}</span>
           </div>
           <p className="whitespace-pre-wrap text-sm text-muted-foreground">
