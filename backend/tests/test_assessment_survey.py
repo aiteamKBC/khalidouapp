@@ -1,9 +1,10 @@
-"""Spec 013 anonymous staff survey, participation flag, insights and screenshot pause.
+"""Spec 013 staff survey, participation flag, live insights and screenshot pause.
 
 Synthetic data only. Expected values are worked by hand from spec.md:
 - JS answers {Q1: 6, Q2: 7, Q3: 8, Q4: 3 (reversed -> 8)} -> (6+7+8+8)/4 = 7.25 -> 7.3
 - JS answers {Q1: 10, Q2: 10, Q3: 10, Q4: 1 (reversed -> 10)} -> 10.0
 - company mean of 7.3 and 10.0 = 8.65; no minimum group size, so one response shows.
+Owner decision 13 Dec 2026: insights are live (also while the window is open).
 """
 
 from datetime import UTC, datetime, timedelta
@@ -23,7 +24,6 @@ from app.models import AuditLog, Device, DeviceToken, EmailDelivery, TaskNotific
 from app.models.assessments import (
     AssessmentCapturePause,
     AssessmentSurveyParticipation,
-    AssessmentSurveyPendingResponse,
     AssessmentSurveyResponse,
     AssessmentSurveyWindow,
 )
@@ -204,6 +204,11 @@ def test_default_notice_states_no_name_or_id_and_screenshot_pause():
     notice = survey_anonymity.SURVEY_NOTICE_DEFAULT
     assert survey_anonymity.notice_problems(notice) == []
     assert "Screenshots are paused" in notice
+    # Live results (13 Dec 2026): the notice says HR sees them at once and that
+    # few answers may be recognisable.
+    assert "does not store your name or employee ID" in notice
+    assert "as soon as you submit" in notice
+    assert "may be recognisable" in notice
 
 
 # ---- windows: 10th for seven days, notifications ------------------------------
@@ -273,11 +278,10 @@ def test_anonymous_response_carries_no_identity_and_the_id_is_never_returned(h, 
     assert me(h, "GET", "/survey/current").status_code == 409
     assert data(me(h, "GET", "/open"))["survey"]["answered"] is True
     with h.factory() as db:
-        # While the window is open the answers wait in the holding table.
-        assert db.scalar(select(func.count()).select_from(AssessmentSurveyResponse)) == 0
+        # Live results: the answer is stored straight away (no holding table).
         rows = db.scalars(
-            select(AssessmentSurveyPendingResponse).options(
-                undefer(AssessmentSurveyPendingResponse.encrypted_answers)
+            select(AssessmentSurveyResponse).options(
+                undefer(AssessmentSurveyResponse.encrypted_answers)
             )
         ).all()
         assert len(rows) == 1
@@ -318,7 +322,7 @@ def test_team_is_optional_and_only_one_of_his_own_teams(h, monkeypatch):
         assert db.scalar(select(func.count()).select_from(AssessmentSurveyParticipation)) == 0
     answer(h, SECOND, key="hidden")
     with h.factory() as db:
-        assert db.scalars(select(AssessmentSurveyPendingResponse.team_id)).all() == [None]
+        assert db.scalars(select(AssessmentSurveyResponse.team_id)).all() == [None]
     bad = me(h, "POST", "/survey/current/responses", json={"answers": {"JS": {"Q1": 11}}})
     assert bad.status_code == 422
     extra = me(
@@ -339,21 +343,35 @@ def test_survey_closed_outside_the_window(h, monkeypatch):
     assert data(me(h, "GET", "/open"))["survey"] is None
 
 
-# ---- insights: no minimum, by team and company, after closing ---------------------
+# ---- insights: live, no minimum, by team and company ----------------------------
 
 
-def test_insights_show_one_response_by_team_and_company_once_closed(h, monkeypatch):
+def test_insights_are_live_while_open_and_stay_after_closing(h, monkeypatch):
     clock = open_survey(h, monkeypatch)
     team = fixture_team(h)
     answer(h, FIRST, team_id=team)
-    answer(h, SECOND, key="hidden")
     current = window(h)
-    early = admin(h, "GET", f"/assessments/survey/insights?window_id={current.id}")
-    assert early.status_code == 409 and early.json()["error"]["code"] == "SURVEY_WINDOW_OPEN"
+    # Owner decision 13 Dec 2026: shown while the window is open, by default.
+    live = data(admin(h, "GET", "/assessments/survey/insights"))
+    assert live["window_id"] == str(current.id)
+    assert live["status"] == "open"
+    assert live["opens_at"] == datetime(2030, 3, 10, 9, tzinfo=UTC).isoformat()
+    assert live["closes_at"] == datetime(2030, 3, 17, 9, tzinfo=UTC).isoformat()
+    assert live["as_of"] == T.isoformat()
+    assert (live["eligible_count"], live["participation_count"], live["response_count"]) == (
+        2,
+        1,
+        1,
+    )
+    assert live["company"]["dimensions"] == {"JS:Orientation": 7.3}
+    answer(h, SECOND, key="hidden")
+    again = data(admin(h, "GET", f"/assessments/survey/insights?window_id={current.id}"))
+    assert again["response_count"] == 2 and again["participation_count"] == 2
     clock.value = datetime(2030, 3, 17, 9, 1, tzinfo=UTC)
     tick(h, clock.value)
     result = data(admin(h, "GET", "/assessments/survey/insights"))
     assert result["window_id"] == str(current.id) and result["minimum_group_size"] == 1
+    assert result["status"] == "closed" and result["as_of"] == clock.value.isoformat()
     assert result["company"] == {
         "response_count": 2,
         "dimensions": {"JS:Orientation": 8.65},
@@ -398,6 +416,7 @@ def test_reminders_skip_participants_and_hr_never_sees_who(h, monkeypatch):
         "response_count": 1,
         "remaining_count": 1,
         "can_remind": True,
+        "paused_minutes": 0,
     }
     reminded = admin(h, "POST", f"/assessments/survey/windows/{current.id}/remind")
     assert data(reminded) == {"window_id": str(current.id), "reminders_sent": 1}
@@ -428,14 +447,19 @@ def test_leaders_and_employees_cannot_read_survey_data(h, monkeypatch):
         ("GET", f"/assessments/survey/windows/{current.id}/participation"),
         ("POST", f"/assessments/survey/windows/{current.id}/remind"),
         ("GET", "/assessments/survey/insights"),
+        ("POST", f"/assessments/survey/windows/{current.id}/close"),
+        ("GET", f"/assessments/survey/windows/{current.id}/reading"),
+        ("POST", f"/assessments/survey/windows/{current.id}/reading"),
         ("GET", "/assessments/survey/actions"),
         ("GET", "/assessments/schedule"),
         ("GET", "/assessments/schedule/survey"),
     ]
     for method, path in paths:
-        assert admin(h, method, path, "lead").status_code == 403, path
-        assert admin(h, method, path, "empty").status_code == 403, path
-        employee = h.client.request(method, "/api/v1" + path, headers=employee_headers(h))
+        # A valid body, so the refusal is about access, not the request shape.
+        body = {"json": {"confirm": True}} if path.endswith("/close") else {}
+        assert admin(h, method, path, "lead", **body).status_code == 403, path
+        assert admin(h, method, path, "empty", **body).status_code == 403, path
+        employee = h.client.request(method, "/api/v1" + path, headers=employee_headers(h), **body)
         assert employee.status_code == 401, path
     foreign = admin(h, "GET", f"/assessments/survey/windows/{current.id}/participation", "foreign")
     assert foreign.status_code == 404

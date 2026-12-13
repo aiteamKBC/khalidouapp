@@ -1,8 +1,10 @@
-"""What may be stored together for the anonymous monthly staff survey.
+"""What may be stored together for the monthly staff survey.
 
 The answers table holds no employee, device, IP, session or timestamp; the
-participation flag holds no response reference and no timestamp. Tests pin the
-column sets so a later change cannot silently re-link them.
+participation flag holds no response reference and no timestamp. The two are
+written in separate transactions. Tests pin the column sets so a later change
+cannot silently re-link them. Results are live (owner decision, 13 Dec 2026), so
+with few answers a response may be recognisable; the notice says so.
 """
 
 RESPONSE_COLUMNS = frozenset({"id", "company_id", "window_id", "team_id", "encrypted_answers"})
@@ -31,14 +33,16 @@ STAFF_SURVEY_CODES = ("JS", "PEOU", "PU", "TI", "OJ", "SS", "HRE")
 SURVEY_OPEN_DAY, SURVEY_OPEN_DAYS = 10, 7
 CHECKIN_OPEN_DAY, CHECKIN_OPEN_DAYS = 20, 7
 
-# Draft wording, pending the owner's exact text (plan.md section 7).
+# Owner decision 13 Dec 2026: results are live, so the notice says HR sees them
+# as soon as an answer is submitted, and that few answers may be recognisable.
 SURVEY_NOTICE_DEFAULT = (
     "This monthly staff survey does not store your name or employee ID with your "
     "answers. Khaliduo keeps a separate yes/no record that you answered this month, "
-    "only to stop reminders and prevent answering twice. Choosing your team is "
-    "optional; without it your answers count company-wide only. Results are shown "
-    "for any group, even a small one, so someone may be able to guess an answer in "
-    "a small team. Screenshots are paused while this survey is open."
+    "only to stop reminders and prevent answering twice. HR can see the results, as "
+    "team and company averages, as soon as you submit. Choosing your team is "
+    "optional; without it your answers count company-wide only. In a small team, or "
+    "while only a few people have answered, your answers may be recognisable. "
+    "Screenshots are paused while this survey is open."
 )
 
 

@@ -328,13 +328,13 @@ test("staff survey: anonymous answers, screenshots paused while it is open, coun
   expect(surveyPayloads.join("")).not.toContain(seed().employees.day.email);
   await watch.assertClean();
 
-  // HR sees "1 of N took part", never who.
+  // HR sees "1 answered of N eligible", never who.
   await signInAs(page, "hr");
   await page.goto("/assessments/schedule");
-  await expect(page.getByText(/1 of \d+/).first()).toBeVisible();
+  await expect(page.getByText(/1 answered of \d+ eligible/).first()).toBeVisible();
   await expect(page.getByText(seed().employees.day.name)).toHaveCount(0);
 
-  // Once the window closes, insights show the response count next to figures.
+  // Results are live; after closing, insights still show the response count next to figures.
   closeSurveyWindowNow(seed().companyId);
   await page.goto("/assessments/insights");
   await expect(page.getByText(/read with care/i).first()).toBeVisible();

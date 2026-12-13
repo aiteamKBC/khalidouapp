@@ -1,29 +1,31 @@
-"""Spec 013 — anonymous staff survey windows, responses, participation, insights, actions, capture pause.
+"""Spec 013 — staff survey windows, responses, participation, insights, actions, capture pause.
 
-Owner: agent B. Contract: specs/013-employee-assessments/contracts.md.
+Owner: agent B (spec 013); live results and close-now: agent A (owner request
+of 13 Dec 2026, specs/014-candidate-assessments/assignments-contract.md part A).
 
-Anonymity (spec 013 section 1, plan section 4):
+Storage (spec 013 section 1, owner decision of 13 Dec 2026):
 - ``assessment_survey_responses`` holds window, optional respondent-chosen team
   and sealed answers keyed by the response's random id. No employee, device,
   IP, session or timestamp. The response id never leaves this module.
-- ``assessment_survey_participation`` is the yes/no flag. While the window is
-  open the answers wait in ``assessment_survey_pending_responses`` (written
-  with the flag). When the window closes they are moved, shuffled and
-  re-sealed under new ids, into ``assessment_survey_responses`` in one
-  transaction and the holding rows are deleted, so a response never shares a
-  transaction id (PostgreSQL xmin) or an insertion order with a flag.
+- ``assessment_survey_participation`` is the yes/no flag (no response id, no
+  timestamp). ``submit`` writes the flag and the response in two separate
+  transactions, flag first; if the response cannot be saved the flag is
+  removed again, so there is never a flag without an answer or an answer
+  without a flag.
+- Results are live: HR sees insights for an open window as answers arrive.
+  The holding table and the shuffle at closing are gone, so the guarantee
+  that a response could not be paired with a flag by transaction order no
+  longer holds; the notice says that with few answers a response may be
+  recognisable.
 - Nothing here logs answers, writes audit rows for a submission, or returns
   who has or has not answered. HR sees counts only.
-- No minimum group size for this survey (owner decision); insights are
-  released only once a window has closed, so a live mean cannot be diffed
-  against the moment one person submits.
+- No minimum group size for this survey (owner decision).
 """
 
-import secrets
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, insert, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
@@ -39,7 +41,6 @@ from app.models.assessments import (
     AssessmentCapturePauseUsage,
     AssessmentSurveyAction,
     AssessmentSurveyParticipation,
-    AssessmentSurveyPendingResponse,
     AssessmentSurveyResponse,
     AssessmentSurveyWindow,
 )
@@ -48,12 +49,14 @@ from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import (
     SurveyActionInput,
     SurveyActionUpdate,
+    SurveyCloseNow,
     SurveySettings,
     SurveySubmit,
 )
 from app.services.assessment_access import AssessmentAccess
 from app.services.assessment_notifications import notify_many
 from app.services.hci_delivery import utc
+from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, revision_matches
 
 KIND = "staff_survey"
@@ -80,6 +83,16 @@ CAPTURE_DEVICE_RECENT_SECONDS = 300
 # Usage rows outlive their window a little, for HR's paused-minutes count.
 PAUSE_USAGE_KEEP_DAYS = 90
 ALREADY_ANSWERED = ("SURVEY_ALREADY_ANSWERED", "You have already answered this month's survey.")
+NOT_SAVED = (
+    "SURVEY_NOT_SAVED",
+    "Your answers could not be saved. Nothing was recorded; please try again.",
+)
+# Open and reminder notifications say what the notice says (results are live).
+NOTIFICATION_PRIVACY = (
+    "No name or employee ID is stored with your answers. HR can see the results as soon "
+    "as you submit; in a small team, or while few people have answered, answers may be "
+    "recognisable."
+)
 
 
 def now() -> datetime:
@@ -167,15 +180,6 @@ def _counts(db: Session, company_id: UUID, window_ids: list[UUID]) -> dict:
             .group_by(AssessmentSurveyResponse.window_id)
         ).all()
     )
-    for window_id, count in db.execute(
-        select(AssessmentSurveyPendingResponse.window_id, func.count())
-        .where(
-            AssessmentSurveyPendingResponse.company_id == company_id,
-            AssessmentSurveyPendingResponse.window_id.in_(window_ids),
-        )
-        .group_by(AssessmentSurveyPendingResponse.window_id)
-    ).all():
-        responses[window_id] = responses.get(window_id, 0) + count
     flags = dict(
         db.execute(
             select(AssessmentSurveyParticipation.window_id, func.count())
@@ -409,36 +413,26 @@ def _closing_text(row: AssessmentSurveyWindow) -> str:
 def tick(db: Session, company_id: UUID, current: datetime | None = None) -> dict:
     """Job step: close, open and create monthly windows. Flushes; the caller commits."""
     current = current or now()
-    result = {"opened": 0, "closed": 0, "created": 0, "notified": 0, "attention": 0, "moved": 0}
-    for row in db.scalars(
-        _windows(company_id)
-        .where(
-            AssessmentSurveyWindow.status.in_(["open", "scheduled"]),
-            AssessmentSurveyWindow.closes_at <= current,
+    result = {"opened": 0, "closed": 0, "created": 0, "notified": 0, "attention": 0}
+    closing = list(
+        db.scalars(
+            _windows(company_id)
+            .where(
+                AssessmentSurveyWindow.status.in_(["open", "scheduled"]),
+                AssessmentSurveyWindow.closes_at <= current,
+            )
+            .order_by(AssessmentSurveyWindow.period)
+            .limit(24)
+            .with_for_update(skip_locked=True)
         )
-        .order_by(AssessmentSurveyWindow.period)
-        .limit(24)
-        .with_for_update(skip_locked=True)
-    ):
+    )
+    for row in closing:
+        was_open = row.status == "open"
         row.status = "closed"
         result["closed"] += 1
-        result["moved"] += move_pending(db, row)
-    # A window closed some other way (or by an interrupted run) still has its
-    # answers waiting: move them now.
-    for row in db.scalars(
-        _windows(company_id)
-        .where(
-            AssessmentSurveyWindow.status == "closed",
-            AssessmentSurveyWindow.id.in_(
-                select(AssessmentSurveyPendingResponse.window_id).where(
-                    AssessmentSurveyPendingResponse.company_id == company_id
-                )
-            ),
-        )
-        .limit(24)
-        .with_for_update(skip_locked=True)
-    ):
-        result["moved"] += move_pending(db, row)
+        if was_open:
+            # One AI reading of the final figures (made later by the worker).
+            _queue_reading(db, row, "close", current)
     due = list(
         db.scalars(
             _windows(company_id)
@@ -468,8 +462,8 @@ def tick(db: Session, company_id: UUID, current: datetime | None = None) -> dict
             kind="survey_open",
             title="The monthly staff survey is open",
             body=(
-                f"The monthly staff survey is open until {_closing_text(row)}. No name or "
-                "employee ID is stored with your answers."
+                f"The monthly staff survey is open until {_closing_text(row)}. "
+                + NOTIFICATION_PRIVACY
             ),
             employee_ids=_active_employee_ids(db, company_id),
             dedupe_scope=f"survey:{row.id}:open",
@@ -502,54 +496,7 @@ def tick(db: Session, company_id: UUID, current: datetime | None = None) -> dict
     return result
 
 
-def move_pending(db: Session, row: AssessmentSurveyWindow) -> int:
-    """Move a closed window's waiting answers into the response table.
-
-    The caller holds the window row FOR UPDATE (submit holds it FOR SHARE, so
-    no answer can be added meanwhile) and commits. Every answer is re-sealed
-    under a new random id and all are inserted in one statement in a shuffled
-    order, so the stored rows share one transaction id and their order says
-    nothing about who answered when. The holding rows are then deleted.
-    """
-    pending = list(
-        db.scalars(
-            select(AssessmentSurveyPendingResponse)
-            .options(undefer(AssessmentSurveyPendingResponse.encrypted_answers))
-            .where(
-                AssessmentSurveyPendingResponse.company_id == row.company_id,
-                AssessmentSurveyPendingResponse.window_id == row.id,
-            )
-            .with_for_update()
-        )
-    )
-    if not pending:
-        return 0
-    moved = []
-    for waiting in pending:
-        value = unseal(waiting.encrypted_answers, row.company_id, waiting.id, SEALED_PURPOSE)
-        response_id = uuid4()
-        moved.append(
-            {
-                "id": response_id,
-                "company_id": row.company_id,
-                "window_id": row.id,
-                "team_id": waiting.team_id,
-                "encrypted_answers": seal(value, row.company_id, response_id, SEALED_PURPOSE),
-            }
-        )
-    secrets.SystemRandom().shuffle(moved)
-    db.execute(insert(AssessmentSurveyResponse), moved)
-    db.execute(
-        delete(AssessmentSurveyPendingResponse).where(
-            AssessmentSurveyPendingResponse.company_id == row.company_id,
-            AssessmentSurveyPendingResponse.window_id == row.id,
-        )
-    )
-    db.flush()
-    return len(moved)
-
-
-# ---- employee: form and anonymous response -----------------------------------
+# ---- employee: form and response -----------------------------------
 
 
 def employee_teams(db: Session, employee: Employee) -> list[tuple[UUID, str]]:
@@ -672,28 +619,53 @@ def survey_form(db: Session, employee: Employee, language: str = "en") -> dict:
     }
 
 
-def submit(db: Session, employee: Employee, payload: SurveySubmit) -> dict:
-    """One transaction: participation flag + the answers in the holding table.
+def _lock_open_window(db: Session, employee: Employee, window_id: UUID) -> None:
+    """Hold the window FOR SHARE until this transaction commits.
 
-    The answers move to the response table only when the window closes (see
-    ``move_pending``). Never returns an id.
+    Closing (the job or HR's "Close survey now") takes FOR UPDATE, so it waits
+    for an answer being written and an answer never lands after the close.
     """
-    from app.services.hci_configuration import source_rules
-
-    survey_anonymity.assert_anonymous_payload(payload.model_dump())
-    row = _unanswered_window(db, employee)
-    # Hold the window open (FOR SHARE) until commit: closing takes FOR UPDATE,
-    # so an answer can never be left behind in the holding table.
     locked = db.scalar(
         select(AssessmentSurveyWindow)
         .where(
-            AssessmentSurveyWindow.id == row.id,
+            AssessmentSurveyWindow.id == window_id,
             AssessmentSurveyWindow.company_id == employee.company_id,
         )
         .with_for_update(read=True)
     )
     if locked is None or locked.status != "open" or utc(locked.closes_at) <= now():
         raise ApiError("SURVEY_CLOSED", "The staff survey is not open.", 404)
+
+
+def _remove_flag(db: Session, employee: Employee, window_id: UUID) -> None:
+    """Third transaction: the answer was not saved, so the flag goes too."""
+    db.execute(
+        delete(AssessmentSurveyParticipation).where(
+            AssessmentSurveyParticipation.company_id == employee.company_id,
+            AssessmentSurveyParticipation.window_id == window_id,
+            AssessmentSurveyParticipation.employee_id == employee.id,
+        )
+    )
+    db.commit()
+
+
+def submit(db: Session, employee: Employee, payload: SurveySubmit) -> dict:
+    """Save one answer: the participation flag, then the response, in two transactions.
+
+    1. The flag (who answered) is written and committed on its own. A second
+       answer from the same person fails here with 409.
+    2. The response (window, optional team, sealed answers) is written in a
+       separate transaction. The two rows share no id and no timestamp.
+    3. If the response cannot be committed, the flag is deleted again in a
+       third transaction and the employee gets an error and can retry.
+
+    Never returns an id. Nothing is logged or audited.
+    """
+    from app.services.hci_configuration import source_rules
+
+    survey_anonymity.assert_anonymous_payload(payload.model_dump())
+    row = _unanswered_window(db, employee)
+    window_id = row.id
     team_id = payload.team_id
     if team_id is not None and team_id not in {i for i, _ in employee_teams(db, employee)}:
         raise ApiError("SURVEY_TEAM_INVALID", "Choose one of your own teams, or none.", 422)
@@ -714,32 +686,49 @@ def submit(db: Session, employee: Employee, payload: SurveySubmit) -> dict:
             scores[survey_anonymity.dimension_key(code, name)] = entry["score"]
     if not any(value is not None for values in answers.values() for value in values.values()):
         raise ApiError("SURVEY_EMPTY", "Answer at least one question.", 422)
-    try:
-        with db.begin_nested():
-            db.add(
-                AssessmentSurveyParticipation(
-                    company_id=employee.company_id, window_id=row.id, employee_id=employee.id
-                )
-            )
-            db.flush()
-    except IntegrityError:
-        raise ApiError(*ALREADY_ANSWERED, 409) from None
+    # Sealed before anything is written, so step 2 has as little as possible left to fail.
     response_id = uuid4()
-    db.add(
-        AssessmentSurveyPendingResponse(
-            id=response_id,
-            company_id=employee.company_id,
-            window_id=row.id,
-            team_id=team_id,
-            encrypted_answers=seal(
-                {"answers": answers, "scores": scores},
-                employee.company_id,
-                response_id,
-                SEALED_PURPOSE,
-            ),
-        )
+    sealed = seal(
+        {"answers": answers, "scores": scores}, employee.company_id, response_id, SEALED_PURPOSE
     )
-    commit(db)
+    db.rollback()  # end the read transaction; the writes below each get their own
+
+    # 1. Participation flag, committed on its own.
+    try:
+        _lock_open_window(db, employee, window_id)
+        db.add(
+            AssessmentSurveyParticipation(
+                company_id=employee.company_id, window_id=window_id, employee_id=employee.id
+            )
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(*ALREADY_ANSWERED, 409) from None
+    except ApiError:
+        db.rollback()
+        raise
+
+    # 2. The response, in a separate transaction.
+    try:
+        _lock_open_window(db, employee, window_id)
+        db.add(
+            AssessmentSurveyResponse(
+                id=response_id,
+                company_id=employee.company_id,
+                window_id=window_id,
+                team_id=team_id,
+                encrypted_answers=sealed,
+            )
+        )
+        db.commit()
+    except Exception as error:
+        db.rollback()
+        # 3. Never leave a flag with no answer.
+        _remove_flag(db, employee, window_id)
+        if isinstance(error, ApiError):
+            raise  # closed meanwhile: SURVEY_CLOSED
+        raise ApiError(*NOT_SAVED, 503) from None
     return {"answered": True}
 
 
@@ -793,10 +782,7 @@ def remind(db: Session, access: AssessmentAccess, window_id: UUID) -> dict:
         company_id=company_id,
         kind="survey_reminder",
         title="Reminder: the monthly staff survey is open",
-        body=(
-            f"The monthly staff survey closes on {_closing_text(row)}. No name or employee ID "
-            "is stored with your answers."
-        ),
+        body=f"The monthly staff survey closes on {_closing_text(row)}. " + NOTIFICATION_PRIVACY,
         employee_ids=pending,
         # At most one reminder per person per window per day.
         dedupe_scope=f"survey:{row.id}:reminder:{current.date().isoformat()}",
@@ -806,52 +792,75 @@ def remind(db: Session, access: AssessmentAccess, window_id: UUID) -> dict:
     return {"window_id": str(row.id), "reminders_sent": sent}
 
 
-def insights(
-    db: Session, access: AssessmentAccess, window_id: UUID | None, team_id: UUID | None
-) -> dict:
-    """Dimension means by company and by stated team. No minimum group size."""
-    access.require("assessments.survey.insights")
-    company_id = access.admin.company_id
-    if window_id is None:
+def effective_status(row: AssessmentSurveyWindow, current: datetime | None = None) -> str:
+    """``open`` while answers are accepted, else the stored status.
+
+    A window past its closing time counts as closed even before the job marks it.
+    """
+    current = current or now()
+    if row.status == "open" and utc(row.closes_at) <= current:
+        return "closed"
+    return row.status
+
+
+def insight_window(db: Session, company_id: UUID, window_id: UUID | None):
+    """The chosen window, or by default the open one, else the latest closed one."""
+    if window_id is not None:
+        row = window_or_404(db, company_id, window_id)
+    else:
         row = db.scalar(
             _windows(company_id)
-            .where(AssessmentSurveyWindow.status == "closed")
+            .where(AssessmentSurveyWindow.status.in_(["open", "closed"]))
             .order_by(AssessmentSurveyWindow.period.desc())
             .limit(1)
         )
         if row is None:
-            raise ApiError("SURVEY_NOT_FOUND", "No closed survey window yet.", 404)
-    else:
-        row = window_or_404(db, company_id, window_id)
-    if row.status != "closed":
-        raise ApiError(
-            "SURVEY_WINDOW_OPEN", "Insights are shown once the survey window has closed.", 409
-        )
-    # Closed outside the job (or before its next run): move waiting answers now.
-    locked = db.scalar(
-        select(AssessmentSurveyWindow).where(AssessmentSurveyWindow.id == row.id).with_for_update()
-    )
-    if move_pending(db, locked):
-        commit(db)
-    responses = list(
+            raise ApiError("SURVEY_NOT_FOUND", "No survey window has opened yet.", 404)
+    if row.status not in {"open", "closed"}:
+        raise ApiError("SURVEY_NOT_STARTED", "This survey window has not opened yet.", 409)
+    return row
+
+
+def scored_responses(
+    db: Session, company_id: UUID, window_id: UUID
+) -> list[tuple[UUID | None, dict]]:
+    """``(team_id, scores)`` of every response of a window. Bounded; never answers."""
+    rows = list(
         db.scalars(
             select(AssessmentSurveyResponse)
             .options(undefer(AssessmentSurveyResponse.encrypted_answers))
             .where(
                 AssessmentSurveyResponse.company_id == company_id,
-                AssessmentSurveyResponse.window_id == row.id,
+                AssessmentSurveyResponse.window_id == window_id,
             )
             .limit(MAX_RESPONSES + 1)
         )
     )
-    if len(responses) > MAX_RESPONSES:
+    if len(rows) > MAX_RESPONSES:
         raise ApiError("SURVEY_TOO_LARGE", "This window has too many responses to summarise.", 409)
+    return [
+        (row.team_id, unseal(row.encrypted_answers, company_id, row.id, SEALED_PURPOSE)["scores"])
+        for row in rows
+    ]
+
+
+def insights(
+    db: Session, access: AssessmentAccess, window_id: UUID | None, team_id: UUID | None
+) -> dict:
+    """Live dimension means by company and by stated team. No minimum group size.
+
+    Works for open and closed windows (owner decision, 13 Dec 2026): figures
+    change as answers arrive. ``as_of`` is when these figures were computed.
+    """
+    access.require("assessments.survey.insights")
+    company_id = access.admin.company_id
+    current = now()
+    row = insight_window(db, company_id, window_id)
     company_scores, team_scores = [], {}
-    for response in responses:
-        sealed = unseal(response.encrypted_answers, company_id, response.id, SEALED_PURPOSE)
-        company_scores.append(sealed["scores"])
-        if response.team_id is not None:
-            team_scores.setdefault(response.team_id, []).append(sealed["scores"])
+    for response_team, scores in scored_responses(db, company_id, row.id):
+        company_scores.append(scores)
+        if response_team is not None:
+            team_scores.setdefault(response_team, []).append(scores)
     names = dict(
         db.execute(
             select(Team.id, Team.name).where(
@@ -875,9 +884,17 @@ def insights(
         for identity, scores in team_scores.items()
         if identity in names
     ]
+    _responses, flags = _counts(db, company_id, [row.id])[row.id]
     return {
         "window_id": str(row.id),
         "period": row.period.strftime("%Y-%m"),
+        "status": effective_status(row, current),
+        "opens_at": _iso(row.opens_at),
+        "closes_at": _iso(row.closes_at),
+        "as_of": current.isoformat(),
+        "eligible_count": eligible_count(db, company_id),
+        "participation_count": flags,
+        "response_count": len(company_scores),
         "minimum_group_size": survey_anonymity.MINIMUM_GROUP_SIZE,
         "dimension_labels": [
             {"key": key, "instrument_code": key.split(":", 1)[0], "dimension": key.split(":", 1)[1]}
@@ -889,6 +906,53 @@ def insights(
         },
         "teams": sorted(teams, key=lambda team: (team["name"], team["team_id"])),
     }
+
+
+def _queue_reading(db: Session, row: AssessmentSurveyWindow, trigger: str, current) -> None:
+    from app.services import assessment_survey_reading
+
+    assessment_survey_reading.queue(db, row.company_id, row.id, trigger, current)
+
+
+def close_now(
+    db: Session, access: AssessmentAccess, window_id: UUID, payload: SurveyCloseNow
+) -> dict:
+    """HR's "Close survey now": the window stops taking answers at once.
+
+    ``payload.confirm`` is always true (the schema refuses anything else). The
+    window row is locked FOR UPDATE, so an answer being written finishes first.
+    Audited; queues the closing AI reading. 409 when the window is not open.
+    """
+    access.require("assessments.survey.insights")
+    access.require_hr()
+    company_id = access.admin.company_id
+    current = now()
+    row = window_or_404(db, company_id, window_id, lock=True)
+    if row.status != "open" or utc(row.closes_at) <= current:
+        raise ApiError("SURVEY_NOT_OPEN", "This survey window is not open.", 409)
+    scheduled_close = row.closes_at
+    row.closes_at = current
+    row.status = "closed"
+    responses, flags = _counts(db, company_id, [row.id])[row.id]
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_survey_closed_early",
+        "assessment_survey_window",
+        entity_id=row.id,
+        entity_name=row.period.strftime("%Y-%m"),
+        details={
+            "period": row.period.strftime("%Y-%m"),
+            "scheduled_close": _iso(scheduled_close),
+            "closed_at": current.isoformat(),
+            # Counts only, never who answered.
+            "participation_count": flags,
+            "response_count": responses,
+        },
+    )
+    _queue_reading(db, row, "close", current)
+    commit(db)
+    return window_summary(row, (responses, flags), eligible_count(db, company_id))
 
 
 def action_data(row: AssessmentSurveyAction) -> dict:

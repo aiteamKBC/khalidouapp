@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, TriangleAlert } from "lucide-react";
+import { Plus, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/admin/card";
 import { Button } from "@/components/admin/button";
@@ -31,14 +31,18 @@ import { Textarea } from "@/components/ui/textarea";
 import type { SurveyAction, SurveyDimensionLabel, SurveyInsights } from "../../model/contracts";
 import { SMALL_GROUP, dimensionLabel, formatScore, shapeInsights } from "../../model/admin-results";
 import { errorCode, errorMessage } from "../../queries/admin-common";
+import { actionPrefill } from "../../model/admin-survey";
+import { useAssessmentAccess } from "../../queries/access";
 import {
+  useRefreshSurveyLive,
   useSurveyActionMutations,
   useSurveyActions,
   useSurveyInsights,
   useSurveyWindows,
 } from "../../queries/admin-survey";
 import { AssessmentsPage, Badge, Empty, Field, QueryState } from "./AdminParts";
-import { formatDay } from "./admin-ui";
+import { AnsweredCount, CloseSurveyButton, LiveBadge, ReadingCard } from "./SurveyLiveParts";
+import { formatDay, formatWhen } from "./admin-ui";
 
 const LATEST = "latest";
 const NONE = "none";
@@ -50,32 +54,45 @@ const ACTION_STATUS = {
 
 export function InsightsPage() {
   const windows = useSurveyWindows();
+  const access = useAssessmentAccess();
+  const refresh = useRefreshSurveyLive();
   const [windowId, setWindowId] = useState(LATEST);
+  const [refreshing, setRefreshing] = useState(false);
   const chosen = windowId === LATEST ? undefined : windowId;
   const insights = useSurveyInsights(chosen);
+  const isHr = Boolean(access.data?.is_hr);
+  const refreshNow = () => {
+    setRefreshing(true);
+    void refresh().finally(() => setRefreshing(false));
+  };
   return (
     <AssessmentsPage
       title="Survey insights"
       description="Average answers by team and for the whole company, 1 to 10. Every figure shows how many responses it rests on."
       actions={
-        <Select value={windowId} onValueChange={setWindowId}>
-          <SelectTrigger aria-label="Survey window" className="w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={LATEST}>Latest closed window</SelectItem>
-            {(windows.data ?? []).map((window) => (
-              <SelectItem key={window.id} value={window.id}>
-                {window.period}
-                {window.status === "closed"
-                  ? ` (${window.response_count} responses)`
-                  : window.status === "open"
-                    ? " (open now)"
-                    : " (not open yet)"}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={windowId} onValueChange={setWindowId}>
+            <SelectTrigger aria-label="Survey window" className="w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={LATEST}>Open or latest window</SelectItem>
+              {(windows.data ?? [])
+                .filter((window) => window.status !== "scheduled")
+                .map((window) => (
+                  <SelectItem key={window.id} value={window.id}>
+                    {window.period}
+                    {window.status === "open"
+                      ? ` (open, ${window.response_count} so far)`
+                      : ` (${window.response_count} responses)`}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" loading={refreshing} onClick={refreshNow}>
+            <RefreshCw className="h-4 w-4" /> Refresh
+          </Button>
+        </div>
       }
     >
       <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-[var(--admin-amber-soft)] p-3 text-sm">
@@ -84,44 +101,81 @@ export function InsightsPage() {
           aria-hidden="true"
         />
         <p>
-          No minimum group size is applied. Where a team has fewer than {SMALL_GROUP} responses, its
-          averages may point to individual people: read them with care and don't try to work out who
-          answered.
+          Results are live: they change as each answer arrives, and no minimum group size is
+          applied. Where a team has fewer than {SMALL_GROUP} responses, or few people have answered
+          yet, its averages may point to individual people. Read them with care and don't try to
+          work out who answered.
         </p>
       </div>
-      {insights.isError && errorCode(insights.error) === "SURVEY_WINDOW_OPEN" ? (
-        <Card className="p-5 text-sm">
-          <p className="font-medium">This survey window is still open</p>
-          <p className="mt-1 text-muted-foreground">
-            Results appear after the window closes, so nobody reads answers while people are still
-            responding. Participation counts are on the Schedule page meanwhile.
-          </p>
-        </Card>
-      ) : insights.isError && errorCode(insights.error) === "SURVEY_NOT_FOUND" ? (
-        <Empty title="No closed survey window yet">
-          Results appear here once the first staff survey window has closed.
+      {insights.isError && errorCode(insights.error) === "SURVEY_NOT_FOUND" ? (
+        <Empty title="No survey window has opened yet">
+          Results appear here as soon as the first staff survey opens and people start answering.
         </Empty>
       ) : (
         <QueryState query={insights} subject="survey insights">
-          {(data) => (
-            <>
-              <InsightsTable data={data} />
-              <Actions
-                windowId={data.window_id}
-                dimensions={data.dimension_labels}
-                teams={data.teams.map((team) => ({ id: team.team_id, name: team.name }))}
-              />
-            </>
-          )}
+          {(data) => <LiveInsights key={data.window_id} data={data} isHr={isHr} />}
         </QueryState>
       )}
     </AssessmentsPage>
   );
 }
 
+function LiveInsights({ data, isHr }: { data: SurveyInsights; isHr: boolean }) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const teams = data.teams.map((team) => ({ id: team.team_id, name: team.name }));
+  return (
+    <>
+      <div className="asm-live">
+        <LiveBadge status={data.status} closesAt={data.closes_at} />
+        <AnsweredCount participation={data.participation_count} eligible={data.eligible_count} />
+        <span className="asm-live-updated">
+          Updated {formatWhen(data.as_of)}
+          {data.status === "open" ? ", refreshes every minute while this page is open" : ""}
+        </span>
+        {isHr && data.status === "open" ? (
+          <CloseSurveyButton
+            window={{
+              id: data.window_id,
+              period: data.period,
+              participation_count: data.participation_count,
+              eligible_count: data.eligible_count,
+            }}
+          />
+        ) : null}
+      </div>
+      <ReadingCard
+        windowId={data.window_id}
+        windowStatus={data.status}
+        labels={data.dimension_labels}
+        canAnalyse={isHr}
+        onCreateAction={(action) =>
+          setDraft({ ...blankDraft(), ...actionPrefill(action), fromReading: true })
+        }
+      />
+      <InsightsTable data={data} />
+      <Actions
+        windowId={data.window_id}
+        dimensions={data.dimension_labels}
+        teams={teams}
+        draft={draft}
+        setDraft={setDraft}
+      />
+    </>
+  );
+}
+
 function InsightsTable({ data }: { data: SurveyInsights }) {
   const shaped = shapeInsights(data);
-  if (shaped.dimensions.length === 0) return <Empty title="No responses in this window" />;
+  if (shaped.dimensions.length === 0)
+    return (
+      <div className="mb-5">
+        <Empty title="No responses in this window yet">
+          {data.status === "open"
+            ? "Averages appear here as soon as the first person answers."
+            : undefined}
+        </Empty>
+      </div>
+    );
   return (
     <Card className="mb-5 p-0">
       <Table>
@@ -181,20 +235,39 @@ type Draft = {
   owner_name: string;
   due_date: string;
   status: SurveyAction["status"];
+  /** Pre-filled from an AI-suggested action: HR must still pick owner and due date. */
+  fromReading: boolean;
 };
+
+const blankDraft = (): Draft => ({
+  id: null,
+  revision: 0,
+  title: "",
+  description: "",
+  dimension: "",
+  team_id: "",
+  owner_name: "",
+  due_date: "",
+  status: "open",
+  fromReading: false,
+});
 
 function Actions({
   windowId,
   teams,
   dimensions,
+  draft,
+  setDraft,
 }: {
   windowId: string;
   teams: { id: string; name: string }[];
   dimensions: SurveyDimensionLabel[];
+  draft: Draft | null;
+  setDraft: (draft: Draft | null) => void;
 }) {
   const actions = useSurveyActions(windowId);
   const mutations = useSurveyActionMutations();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const needsOwner = Boolean(draft?.fromReading && (!draft.owner_name.trim() || !draft.due_date));
   const teamName = (id: string | null) =>
     id ? (teams.find((team) => team.id === id)?.name ?? "Team") : "Whole company";
   const save = () => {
@@ -240,22 +313,7 @@ function Actions({
             What will change because of these results, who owns it, and by when.
           </p>
         </div>
-        <Button
-          size="sm"
-          onClick={() =>
-            setDraft({
-              id: null,
-              revision: 0,
-              title: "",
-              description: "",
-              dimension: "",
-              team_id: "",
-              owner_name: "",
-              due_date: "",
-              status: "open",
-            })
-          }
-        >
+        <Button size="sm" onClick={() => setDraft(blankDraft())}>
           <Plus className="h-4 w-4" /> Add action
         </Button>
       </div>
@@ -312,6 +370,7 @@ function Actions({
                             owner_name: row.owner_name,
                             due_date: row.due_date ?? "",
                             status: row.status,
+                            fromReading: false,
                           })
                         }
                       >
@@ -331,7 +390,9 @@ function Actions({
             <DialogHeader>
               <DialogTitle>{draft.id ? "Edit action" : "Add action"}</DialogTitle>
               <DialogDescription>
-                Give it one owner and a date so it can be followed up.
+                {draft.fromReading
+                  ? "Filled in from the AI's suggestion. Edit it as you need, then choose the owner and the due date."
+                  : "Give it one owner and a date so it can be followed up."}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-3">
@@ -456,7 +517,7 @@ function Actions({
                 Cancel
               </Button>
               <Button
-                disabled={!draft.title.trim()}
+                disabled={!draft.title.trim() || needsOwner}
                 loading={mutations.create.isPending || mutations.update.isPending}
                 onClick={save}
               >

@@ -1,4 +1,4 @@
-"""Spec 013 — open track, anonymous staff survey, capture pause, schedule, insights (section 4). Owner: agent B. See specs/013-employee-assessments/contracts.md."""
+"""Spec 013 — open track, staff survey, capture pause, schedule, insights (section 4). Owner: agent B. See specs/013-employee-assessments/contracts.md."""
 
 from typing import Literal
 from uuid import UUID
@@ -13,10 +13,11 @@ from app.schemas.assessments import (
     CapturePauseInput,
     SurveyActionInput,
     SurveyActionUpdate,
+    SurveyCloseNow,
     SurveySettings,
     SurveySubmit,
 )
-from app.services import assessment_open, assessment_survey
+from app.services import assessment_open, assessment_survey, assessment_survey_reading
 from app.services.assessment_access import require_assessments_enabled
 from app.services.assessment_open import OpenRolloutRequest
 
@@ -116,6 +117,23 @@ def survey_participation(window_id: UUID, db: Database, access: Access):
 @router.post("/assessments/survey/windows/{window_id}/remind")
 def survey_remind(window_id: UUID, db: Database, access: Access):
     return success_response(assessment_survey.remind(db, access, window_id))
+
+
+@router.post("/assessments/survey/windows/{window_id}/close")
+def survey_close_now(window_id: UUID, payload: SurveyCloseNow, db: Database, access: Access):
+    # HR only; body {"confirm": true}. 409 SURVEY_NOT_OPEN when the window is not open.
+    return success_response(assessment_survey.close_now(db, access, window_id, payload))
+
+
+@router.get("/assessments/survey/windows/{window_id}/reading")
+def survey_reading(window_id: UUID, db: Database, access: Access):
+    return success_response(assessment_survey_reading.reading(db, access, window_id))
+
+
+@router.post("/assessments/survey/windows/{window_id}/reading", status_code=202)
+def survey_reading_again(window_id: UUID, db: Database, access: Access):
+    # Queues a reading for the worker; never calls OpenAI in the request.
+    return success_response(assessment_survey_reading.request_again(db, access, window_id))
 
 
 @router.get("/assessments/survey/insights")

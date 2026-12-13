@@ -383,6 +383,13 @@ test("insights: every row keeps its response count, small groups flagged, no min
   const insights: SurveyInsights = {
     window_id: "w",
     period: "2026-11",
+    status: "closed",
+    opens_at: "2026-11-10T09:00:00+00:00",
+    closes_at: "2026-11-17T09:00:00+00:00",
+    as_of: "2026-11-18T10:00:00+00:00",
+    eligible_count: 40,
+    participation_count: 30,
+    response_count: 30,
     minimum_group_size: 1,
     dimension_labels: [
       { key: "JS:trust", instrument_code: "JS", dimension: "trust" },
