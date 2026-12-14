@@ -5,6 +5,10 @@ import type {
   AudienceOptions,
   AudiencePreviewBody,
   AudiencePreviewResult,
+  BulkAssignBody,
+  BulkAssignSaveBody,
+  BulkPreview,
+  BulkResult,
   PersonRule,
   Rule,
   RuleCreateBody,
@@ -55,6 +59,15 @@ export const changeRuleStatus = (ruleId: string, body: RuleStatusBody) =>
 /** The copy starts paused. */
 export const duplicateRule = (ruleId: string, request_key: string) =>
   apiFetch<Rule>(`${base}/rules/${id(ruleId)}/duplicate`, jsonBody("POST", { request_key }));
+
+// ---- several tests at once (spec 015 section 6) -------------------------------------
+
+export const previewBulkAssign = (body: BulkAssignBody, signal?: AbortSignal) =>
+  apiFetch<BulkPreview>(`${base}/rules/bulk-assign/preview`, { ...jsonBody("POST", body), signal });
+
+/** 409 ASSESSMENT_REACH_CHANGED (details.reach) or ASSESSMENT_BULK_REFUSED (details.refused). */
+export const bulkAssign = (body: BulkAssignSaveBody) =>
+  apiFetch<BulkResult>(`${base}/rules/bulk-assign`, jsonBody("POST", body));
 
 // ---- audiences -----------------------------------------------------------------
 

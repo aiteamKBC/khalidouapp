@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { ClipboardList, X } from "lucide-react";
 import { Button } from "@/components/admin/button";
-import { AUDIENCE_LIMITS } from "../../model/assignments";
+import { BULK_LIMITS } from "../../model/assignments";
 import { AssignTestsDialog } from "./AssignTestsDialog";
 
 export function AssignTestsBar({
@@ -21,7 +21,7 @@ export function AssignTestsBar({
 }) {
   const [target, setTarget] = useState<string[] | null>(null);
   const people = (count: number) => `${count} ${count === 1 ? "person" : "people"}`;
-  const tooMany = (ids: string[]) => ids.length > AUDIENCE_LIMITS.ids;
+  const tooMany = (ids: string[]) => ids.length > BULK_LIMITS.people;
   return (
     <div
       className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-4 py-2 text-sm"
@@ -32,8 +32,8 @@ export function AssignTestsBar({
         {selectedIds.length > 0
           ? `${people(selectedIds.length)} ticked.`
           : filtered
-            ? `Tick people to assign them a test, or assign one to all ${people(filteredIds.length)} shown.`
-            : "Tick people to assign them a test, or filter the list first."}
+            ? `Tick people to assign them tests, or assign tests to all ${people(filteredIds.length)} shown.`
+            : "Tick people to assign them tests, or filter the list first."}
       </span>
       <div className="flex flex-wrap gap-2">
         {selectedIds.length > 0 ? (
@@ -45,7 +45,7 @@ export function AssignTestsBar({
               size="sm"
               disabled={tooMany(selectedIds)}
               title={
-                tooMany(selectedIds) ? `Tick at most ${AUDIENCE_LIMITS.ids} people.` : undefined
+                tooMany(selectedIds) ? `Tick at most ${BULK_LIMITS.people} people.` : undefined
               }
               onClick={() => setTarget(selectedIds)}
             >
@@ -59,7 +59,7 @@ export function AssignTestsBar({
             disabled={tooMany(filteredIds)}
             title={
               tooMany(filteredIds)
-                ? `Narrow the filters to ${AUDIENCE_LIMITS.ids} people or fewer.`
+                ? `Narrow the filters to ${BULK_LIMITS.people} people or fewer.`
                 : undefined
             }
             onClick={() => setTarget(filteredIds)}
@@ -70,7 +70,7 @@ export function AssignTestsBar({
       </div>
       {target ? (
         <AssignTestsDialog
-          employeeIds={target}
+          target={{ employeeIds: target }}
           who={people(target.length)}
           close={() => setTarget(null)}
           onDone={clear}

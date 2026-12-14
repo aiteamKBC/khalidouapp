@@ -322,3 +322,33 @@ class TestLimits(Revisioned):
     clear: list[Literal["max_attempts", "retake_wait_days", "prerequisite_instrument_id"]] = Field(
         default_factory=list, max_length=3
     )
+
+
+# ---- spec 015 section 6: bulk assignment (agent B) -----------------------------------
+
+BULK_MAX_TESTS = 20
+BULK_MAX_PEOPLE = 500
+
+
+class BulkAssign(HciInput):
+    """Several tests at once to named people or one team: one assigned rule per test."""
+
+    instrument_ids: list[UUID] = Field(min_length=1, max_length=BULK_MAX_TESTS)
+    employee_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=BULK_MAX_PEOPLE)
+    team_id: UUID | None = None
+    due_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def one_audience(self):
+        if (self.employee_ids is None) == (self.team_id is None):
+            raise ValueError("Choose the people or one team, not both.")
+        if len(set(self.instrument_ids)) != len(self.instrument_ids):
+            raise ValueError("Each test can be chosen once.")
+        return self
+
+
+class BulkAssignSave(BulkAssign):
+    # The reach the screen showed; 409 ASSESSMENT_REACH_CHANGED when it moved.
+    confirmed_reach: int = Field(ge=0)
+    # Optional: a retried save (same key) returns the rules already made.
+    request_key: str | None = Field(default=None, min_length=8, max_length=80)
