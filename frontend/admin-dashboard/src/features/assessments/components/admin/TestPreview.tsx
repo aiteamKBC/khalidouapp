@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import type { TableBlock } from "../../model/contracts";
 import type { EditorItem, Passage } from "../../model/admin-types";
 import { normalizeItem } from "../../model/admin-editor";
+import { langAttr, textDirection } from "../../model/employeeLanguage";
 import { useTestImage, useTestPreview } from "../../queries/admin-bank";
 import { Empty, QueryState } from "./AdminParts";
 import { TestImageScope } from "./test-image-scope";
@@ -88,7 +89,12 @@ export function PreviewItem({
     >
       <p className="mb-1 text-xs text-muted-foreground">
         {ar ? `السؤال ${index + 1}` : `Question ${index + 1}`}
-        {item.section ? `, ${item.section}` : ""}
+        {item.section ? (
+          <>
+            {ar ? "، " : ", "}
+            <bdi dir={textDirection(item.section, null)}>{item.section}</bdi>
+          </>
+        ) : null}
       </p>
       {passage ? (
         <div className={`asm-passage mb-3 ${ar ? "asm-rtl" : ""}`}>
@@ -222,14 +228,23 @@ export function PreviewPanel({
             </p>
           ) : null}
           {data.instructions ? (
-            <p className="whitespace-pre-wrap text-sm" dir={data.language === "ar" ? "rtl" : "ltr"}>
+            <p
+              className="whitespace-pre-wrap text-sm"
+              dir={textDirection(data.instructions, data.language === "ar" ? "ar" : null)}
+              lang={langAttr(
+                textDirection(data.instructions, data.language === "ar" ? "ar" : null),
+              )}
+            >
               {data.instructions}
             </p>
           ) : null}
           {data.items.length === 0 ? (
             <Empty title="No questions saved yet" />
           ) : (
-            <div className="asm-preview">
+            <div
+              className={`asm-preview ${data.language === "ar" ? "ml-auto" : ""}`}
+              dir={data.language === "ar" ? "rtl" : undefined}
+            >
               {data.items.map((item, index) => (
                 <PreviewItem
                   key={item.original_id}

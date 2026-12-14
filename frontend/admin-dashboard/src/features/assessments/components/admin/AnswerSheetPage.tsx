@@ -397,7 +397,7 @@ function AnswerRow({
         {item.table ? <TableView table={item.table} rtl={rtl} /> : null}
 
         {item.kind === "single_choice" ? (
-          <ul className="asm-ans-choices">
+          <ul className="asm-ans-choices" dir={dir}>
             {item.choices.map((choice) => {
               const picked = item.answer === choice.id;
               const key = showKey && item.correct_answer === choice.id;

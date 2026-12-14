@@ -21,6 +21,7 @@ import {
   formatScore,
   markProblem,
 } from "../../model/admin-results";
+import { langAttr, textDirection } from "../../model/employeeLanguage";
 import { errorMessage } from "../../queries/admin-common";
 import {
   useAiMarkingSummary,
@@ -205,7 +206,11 @@ function MarkForm({
             className="grid gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-sm font-medium">
+              <p
+                className="text-sm font-medium"
+                dir={textDirection(item.prompt, null)}
+                lang={langAttr(textDirection(item.prompt, null))}
+              >
                 {index + 1}. {item.prompt}
               </p>
               {item.weight > 1 ? (
@@ -224,12 +229,18 @@ function MarkForm({
                 <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
                   Marking guide
                 </summary>
-                <p className="mt-2 whitespace-pre-wrap">{item.marking_guide}</p>
+                <p
+                  className="mt-2 whitespace-pre-wrap"
+                  dir={textDirection(item.marking_guide, null)}
+                >
+                  {item.marking_guide}
+                </p>
               </details>
             ) : null}
             <blockquote
               className="whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-sm"
-              dir="auto"
+              dir={item.response ? textDirection(item.response, null) : undefined}
+              lang={item.response ? langAttr(textDirection(item.response, null)) : undefined}
             >
               {item.response || <span className="text-muted-foreground">No answer given.</span>}
             </blockquote>
