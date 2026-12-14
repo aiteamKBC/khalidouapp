@@ -124,9 +124,7 @@ class PayrollEntry(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     adjustment_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     base_salary: Mapped[Decimal] = mapped_column(EncryptedDecimal(), nullable=False, default=0)
     overtime_amount: Mapped[Decimal] = mapped_column(EncryptedDecimal(), nullable=False, default=0)
-    total_deductions: Mapped[Decimal] = mapped_column(
-        EncryptedDecimal(), nullable=False, default=0
-    )
+    total_deductions: Mapped[Decimal] = mapped_column(EncryptedDecimal(), nullable=False, default=0)
     total_bonuses: Mapped[Decimal] = mapped_column(EncryptedDecimal(), nullable=False, default=0)
     final_salary: Mapped[Decimal] = mapped_column(EncryptedDecimal(), nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="draft", index=True)
@@ -187,9 +185,7 @@ class WorkScheduleOverride(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class CompanyPayrollSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "company_payroll_settings"
-    __table_args__ = (
-        UniqueConstraint("company_id", name="uq_company_payroll_settings_company"),
-    )
+    __table_args__ = (UniqueConstraint("company_id", name="uq_company_payroll_settings_company"),)
 
     company_id: Mapped[UUID] = mapped_column(
         ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True
