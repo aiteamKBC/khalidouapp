@@ -50,7 +50,12 @@ const RULES: { what: string; leader: Cell; hr: Cell; note?: string }[] = [
     hr: "no",
     note: "Blocked by the server for everyone.",
   },
-  { what: "Exam devices, schedules, saved audiences", leader: "no", hr: "yes" },
+  {
+    what: "Reveal exam codes and close exam sessions",
+    leader: "no",
+    hr: "yes",
+  },
+  { what: "Schedules, saved audiences", leader: "no", hr: "yes" },
   { what: "Write development criteria and review plans", leader: "own", hr: "yes" },
 ];
 

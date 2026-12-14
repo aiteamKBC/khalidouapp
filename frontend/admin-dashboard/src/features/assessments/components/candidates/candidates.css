@@ -62,7 +62,7 @@
   color: var(--admin-faint);
 }
 
-/* ---- the one-time slip: password or candidate code, shown once ---- */
+/* ---- the one-time slip: the temporary password, shown once ---- */
 .admin-ui .cand-slip {
   position: relative;
   display: grid;
@@ -87,7 +87,7 @@
   font-size: 12.5px;
   color: var(--admin-muted);
 }
-/* The whole password or code in one field; groups split by a thin rule. */
+/* The whole password in one field; groups split by a thin rule. */
 .admin-ui .cand-slip-value {
   display: inline-flex;
   align-items: center;
@@ -117,15 +117,6 @@
   margin-left: 0.45em;
   padding-left: 0.45em;
   border-left: 2px solid var(--admin-line);
-}
-.admin-ui .cand-slip-meta {
-  font-size: 12.5px;
-  color: var(--admin-muted);
-  font-variant-numeric: tabular-nums;
-}
-.admin-ui .cand-slip[data-expired="true"] .cand-slip-value {
-  color: var(--admin-faint);
-  text-decoration: line-through;
 }
 .admin-ui .cand-once {
   display: flex;

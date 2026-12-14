@@ -373,12 +373,12 @@ export function OutcomeDialog({
                 ? `He joins ${team}, the team he applied to.`
                 : "He applied to no team, so add him to one from People afterwards."}
             </li>
-            <li>His temporary password and candidate code stop working.</li>
+            <li>His temporary password stops working.</li>
             <li>His exam results stay on his record.</li>
           </>
         ) : (
           <>
-            <li>His sign-in at the exam device stops now, and any code stops working.</li>
+            <li>His sign-in at the exam link stops now.</li>
             <li>
               His details, answers and results are deleted automatically six months from today.
             </li>
@@ -453,19 +453,20 @@ export function DeleteDialog({
   );
 }
 
-/** Confirm before replacing a password or a still-valid code. */
-export function ReplaceSecretDialog({
-  title,
-  description,
-  confirmLabel,
+/**
+ * Confirm "Reset password" (spec 015): the old password stops working at once
+ * and any open exam session of the candidate ends. The new one is shown once.
+ */
+export function ResetPasswordDialog({
+  name,
+  hasPassword,
   busy,
   error,
   confirm,
   close,
 }: {
-  title: string;
-  description: string;
-  confirmLabel: string;
+  name: string;
+  hasPassword: boolean;
   busy: boolean;
   error: string | null;
   confirm: () => void;
@@ -473,8 +474,8 @@ export function ReplaceSecretDialog({
 }) {
   return (
     <Shell
-      title={title}
-      description={description}
+      title={`Reset ${name}'s password?`}
+      description="You'll see the new password once. Give it to him in person; it is never emailed."
       close={close}
       busy={busy}
       footer={
@@ -482,12 +483,20 @@ export function ReplaceSecretDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button loading={busy} onClick={confirm}>
-            {confirmLabel}
+          <Button variant="destructive" loading={busy} onClick={confirm}>
+            Reset password
           </Button>
         </>
       }
     >
+      <ul className="cand-consequences">
+        {hasPassword ? <li>The password he has now stops working at once.</li> : null}
+        <li>If he is signed in to take an exam, that session ends now.</li>
+        <li>
+          An exam he already started keeps its saved answers and its deadline. He signs in again
+          with the new password to finish it.
+        </li>
+      </ul>
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}

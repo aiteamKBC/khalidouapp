@@ -76,3 +76,38 @@ test("a passage is shown once, above its first question", () => {
     ],
   );
 });
+
+// ---- spec 015: leaving the exam page (HR only) ----------------------------------
+
+test("left the exam page: count and total time away", async () => {
+  const { leftPageText } = await import("./model/answer-sheet.ts");
+  assert.equal(
+    leftPageText({ count: 4, seconds: 130 }),
+    "Left the exam page 4 times, 2 min 10 s in total",
+  );
+  assert.equal(leftPageText({ count: 1, seconds: 45 }), "Left the exam page once, 45 s in total");
+  assert.equal(
+    leftPageText({ count: 2, seconds: 120 }),
+    "Left the exam page 2 times, 2 min in total",
+  );
+  assert.equal(
+    leftPageText({ count: 3, seconds: 3900 }),
+    "Left the exam page 3 times, 1 h 5 min in total",
+  );
+  assert.equal(leftPageText({ count: 0, seconds: 0 }), "Did not leave the exam page");
+});
+
+test("left the exam page: nothing shown without the HR field", async () => {
+  const { leftPageText } = await import("./model/answer-sheet.ts");
+  assert.equal(leftPageText(null), null);
+  assert.equal(leftPageText(undefined), null);
+});
+
+test("time away is whole seconds and never negative", async () => {
+  const { awayText } = await import("./model/answer-sheet.ts");
+  assert.equal(awayText(0), "0 s");
+  assert.equal(awayText(59.6), "1 min");
+  assert.equal(awayText(-5), "0 s");
+  assert.equal(awayText(Number.NaN), "0 s");
+  assert.equal(awayText(3600), "1 h");
+});

@@ -181,13 +181,13 @@ export function requestStatus(status: ExamRequestStatus): {
       return {
         label: "Waiting for HR",
         tone: "warn",
-        hint: "HR will approve it and give you a code at the exam device.",
+        hint: "HR will approve it and give you a code for the exam link.",
       };
     case "approved":
       return {
         label: "Approved",
         tone: "plum",
-        hint: "HR will fetch you when an exam device is free.",
+        hint: "HR will give you a code to open it at the exam link.",
       };
     case "declined":
       return { label: "Declined", tone: "bad", hint: "" };

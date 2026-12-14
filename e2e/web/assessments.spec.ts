@@ -23,7 +23,7 @@ function choice(identity: string) {
   };
 }
 
-/** Publish a two-question exam-device test through the bank API. */
+/** Publish a two-question controlled exam (taken at /exam) through the bank API. */
 async function publishExam(hr: AdminApi, code: string, level: number, subjectId: string) {
   let test = await hr.post("/assessments/bank", {
     code,
@@ -67,7 +67,7 @@ async function openMyAssessments(page: Page) {
   await expect(page.getByRole("navigation", { name: "My assessments sections" })).toBeVisible();
 }
 
-test("exam journey: request, leader then HR approval, one-use code, exam device, automatic result, next level", async ({
+test("exam journey: request, leader then HR approval, one HR code at /exam, automatic result, next level", async ({
   page,
   browser,
 }) => {
@@ -89,6 +89,7 @@ test("exam journey: request, leader then HR approval, one-use code, exam device,
       request_key: `e2e-rule-${suffix}-${exam.instrument_id}`.slice(0, 80),
     });
   }
+  const person = seed().employees.day;
 
   // E: the employee asks for level 1; level 2 is locked behind it.
   const employee = await employeePage(browser, "day");
@@ -117,58 +118,70 @@ test("exam journey: request, leader then HR approval, one-use code, exam device,
   await hrPage.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
   await expect(hrRow).toHaveCount(0);
 
-  // H3 + X0: HR registers an exam device; the device pairs with the code.
-  await hrPage.goto("/assessments/devices");
-  await hrPage.getByRole("button", { name: "Add device", exact: true }).click();
-  await hrPage.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
-  const deviceRow = hrPage.getByRole("row").filter({ hasText: /Device \d+/ }).last();
-  await deviceRow.getByRole("button", { name: /^Pair/ }).click();
-  const pairing = (await hrPage.getByTestId("one-time-code").innerText()).replace(/\s+/g, "");
-  await hrPage.keyboard.press("Escape");
-
-  const stationContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
-  const station = await stationContext.newPage();
-  const stationWatch = watchPage(station);
-  await station.goto("/exam-station");
-  await station.getByLabel("Pairing code (for HR)").fill(pairing);
-  await station.getByRole("button", { name: "Register this device", exact: true }).click();
-
-  // X1: the employee signs in with his own account.
-  await station.getByLabel("Email").fill(seed().employees.day.email);
-  await station.getByLabel("Password").fill(seed().employeePassword);
-  await station.getByRole("button", { name: /^Sign in/ }).click();
-
-  // H2: HR reveals the one-use code (shown once).
+  // Spec 015: no exam devices. The Exam devices section is gone from the admin.
   await hrPage.goto("/assessments/sessions");
-  const approved = hrPage
-    .getByRole("row")
-    .filter({ hasText: seed().employees.day.name })
-    .filter({ hasText: one.title });
-  await approved.getByRole("button", { name: /^Reveal code/ }).click();
-  const code = (await hrPage.getByTestId("one-time-code").innerText()).replace(/\s+/g, "");
-  expect(code).toMatch(/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/);
+  await expect(hrPage.getByRole("heading", { name: "Codes & sessions", exact: true })).toBeVisible();
+  await expect(hrPage.getByRole("link", { name: "Exam devices", exact: true })).toHaveCount(0);
+  await expect(
+    hrPage.getByRole("heading", { name: "Exams open at one link, in any browser", exact: true }),
+  ).toBeVisible();
 
-  // X2-X3: code, then confirm details and start.
-  // The page is a section named "Enter your exam code"; target the field itself.
-  await station.getByRole("textbox", { name: "Exam code", exact: true }).fill(code);
-  await station.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(station.getByText(one.title).first()).toBeVisible();
-  await station.getByRole("button", { name: /^Start/ }).click();
+  // X1: the employee opens /exam in a plain browser (no portal session here) and signs in.
+  const examContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const exam = await examContext.newPage();
+  const examWatch = watchPage(exam);
+  await exam.goto("/exam");
+  await exam.getByRole("textbox", { name: "Email", exact: true }).fill(person.email);
+  await exam.getByLabel("Password", { exact: true }).fill(seed().employeePassword);
+  await exam.getByRole("button", { name: "Sign in", exact: true }).click();
+  // Signed in, but nothing opens without HR's code.
+  await expect(exam.getByRole("textbox", { name: "Exam code", exact: true })).toBeVisible();
+
+  // H2: HR reveals one code for this person; it lists the exam it opens (shown once).
+  const ready = hrPage.getByRole("row").filter({ hasText: person.name }).filter({ hasText: one.title });
+  await ready.getByRole("button", { name: `Reveal code for ${person.name}`, exact: true }).click();
+  const codeDialog = hrPage.getByRole("dialog", { name: `Exam code for ${person.name}` });
+  await expect(codeDialog.getByRole("list", { name: "Exams this code opens" })).toContainText(one.title);
+  const code = (await codeDialog.getByTestId("one-time-code").innerText()).replace(/\s+/g, "");
+  expect(code).toMatch(/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/);
+  await codeDialog.getByRole("button", { name: "Done, hide the code", exact: true }).click();
+  await expect(hrPage.getByTestId("one-time-code")).toHaveCount(0);
+
+  // X2: the code, then the list of exams it opens.
+  await exam.getByRole("textbox", { name: "Exam code", exact: true }).fill(code);
+  await exam.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(exam.getByRole("button", { name: `Start ${one.title}`, exact: true })).toBeVisible();
+
+  // HR sees the open session (one per person) with the exams left.
+  await hrPage.reload();
+  const closeButton = hrPage.getByRole("button", {
+    name: `Close session of ${person.name}`,
+    exact: true,
+  });
+  const session = hrPage.getByRole("row").filter({ has: closeButton });
+  await expect(session).toContainText("1 exam left");
+  await expect(session).toContainText("Employee");
+
+  // X3: open the exam from the list, confirm details and start.
+  await exam.getByRole("button", { name: `Start ${one.title}`, exact: true }).click();
+  await expect(exam.getByRole("heading", { name: one.title })).toBeVisible();
+  await exam.getByRole("button", { name: "Start exam", exact: true }).click();
 
   // X4: answer both questions correctly, then review and submit.
   for (const [index, answer] of Object.values(KEYS).entries()) {
-    await expect(station.getByText(`Synthetic question Q${index + 1}`)).toBeVisible();
-    await station.getByRole("radio", { name: new RegExp(`Option ${answer}`) }).check();
-    if (index === 0) await station.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(exam.getByText(`Synthetic question Q${index + 1}`)).toBeVisible();
+    await exam.getByRole("radio", { name: new RegExp(`Option ${answer}`) }).check();
+    if (index === 0) await exam.getByRole("button", { name: "Next", exact: true }).click();
   }
-  await expect(station.getByText("Saved", { exact: false }).first()).toBeVisible();
-  await station.getByRole("button", { name: "Review and submit", exact: true }).last().click();
-  await station.getByRole("button", { name: "Submit exam", exact: true }).click();
-  await station.getByRole("alertdialog").getByRole("button", { name: "Yes, submit", exact: true }).click();
+  await expect(exam.getByText("Saved", { exact: false }).first()).toBeVisible();
+  await exam.getByRole("button", { name: "Review and submit", exact: true }).last().click();
+  await exam.getByRole("button", { name: "Submit exam", exact: true }).click();
+  await exam.getByRole("alertdialog").getByRole("button", { name: "Yes, submit", exact: true }).click();
 
-  // X5-X6: finished; no score or key on the shared device.
-  await expect(station.getByRole("button", { name: "Sign out now", exact: true })).toBeVisible();
-  await expect(station.getByText(/Option B/)).toHaveCount(0);
+  // X5: finished; no score or key on the exam page.
+  await expect(exam.getByRole("button", { name: `Start ${one.title}`, exact: true })).toHaveCount(0);
+  await expect(exam.getByText(/10(\.0)?\s*\/\s*10/)).toHaveCount(0);
+  await expect(exam.getByText(/Option B is correct|correct answer/i)).toHaveCount(0);
 
   // E: result released automatically, level 2 opened.
   await openMyAssessments(employee);
@@ -180,11 +193,23 @@ test("exam journey: request, leader then HR approval, one-use code, exam device,
     employee.getByRole("button", { name: `Request ${two.title} level 2`, exact: true }),
   ).toBeEnabled();
 
-  // The code was one-use.
-  const status = await hr.status("GET", "/assessments/exam-requests?page_size=100");
-  expect(status).toBe(200);
+  // The code was one-use and the list is done: nothing is left waiting for a code.
+  await hrPage.reload();
+  await expect(
+    hrPage.getByRole("button", { name: `Reveal code for ${person.name}`, exact: true }),
+  ).toHaveCount(0);
+  // The answer sheet shows HR the leave-page line (no warning, no penalty).
+  const results = (await hr.get(
+    `/assessments/results?employee_id=${person.id}&page_size=50`,
+  )) as { attempt_id: string; exam: { title: string } }[];
+  const attempt = results.find((row) => row.exam.title === one.title);
+  expect(attempt).toBeTruthy();
+  await hrPage.goto(`/assessments/results/answers/${attempt!.attempt_id}`);
+  await expect(hrPage.getByTestId("left-exam-page")).toHaveText(
+    /^(Did not leave the exam page|Left the exam page (once|\d+ times), .+ in total)$/,
+  );
   await employeeWatch.assertClean();
-  await stationWatch.assertClean();
+  await examWatch.assertClean();
 });
 
 function scale(identity: string, section: string) {

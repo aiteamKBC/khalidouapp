@@ -1,7 +1,7 @@
 // Spec 014 query and action adapters for the candidate screens.
 //
-// Secrets: create, new password and reveal code return a value shown once.
-// Those three calls deliberately do NOT use useMutation, whose cache keeps the
+// Secrets: create and reset password return a password shown once.
+// Those calls deliberately do NOT use useMutation, whose cache keeps the
 // last result after the dialog closes. useOneTimeCall hands the response to the
 // caller and keeps nothing; only the non-secret detail is written to the cache.
 
@@ -206,19 +206,14 @@ export function useCreateCandidate() {
 export function useIssuePassword(id: string) {
   const client = useQueryClient();
   const call = useCallback((revision: number) => api.issueCandidatePassword(id, revision), [id]);
+  // A reset also ends his open exam sessions: refresh "Codes & sessions" too.
   const after = useCallback(
-    () => client.invalidateQueries({ queryKey: keys.detail(id) }),
+    () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.detail(id) }),
+        client.invalidateQueries({ queryKey: [...adminKey, "sessions"] }),
+      ]),
     [client, id],
   );
   return useOneTimeCall(call, after);
-}
-
-export function useRevealCandidateCode(id: string) {
-  const client = useQueryClient();
-  const call = useCallback(() => api.revealCandidateCode(id), [id]);
-  const after = useCallback(
-    () => client.invalidateQueries({ queryKey: keys.detail(id) }),
-    [client, id],
-  );
-  return useOneTimeCall<void, Awaited<ReturnType<typeof api.revealCandidateCode>>>(call, after);
 }

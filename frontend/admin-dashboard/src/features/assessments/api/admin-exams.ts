@@ -1,27 +1,25 @@
 // Agent A admin endpoints (contracts.md section 3). Thin transport only.
 
 import type {
+  ActiveExamSession,
   AdminResult,
   AttemptResult,
-  ExamDevice,
+  EmployeeExamCode,
+  ExamCodeReady,
   ExamRequest,
-  ExamSession,
   MarkingItem,
   AiMarkingRun,
   AiMarkingSummary,
   MarkSuggestion,
   PageMeta,
   Paged,
-  PairingCode,
   ResultsGrid,
-  RevealedCode,
 } from "../model/contracts";
 import type {
   AnswerSheet,
   DeletedAttempt,
   EmployeeAssessments,
   ExamDecisionInput,
-  ExamDeviceUpdateInput,
   ExamDirectAssignInput,
   HumanMarksInput,
   RequestStage,
@@ -67,41 +65,30 @@ export const decideExamRequest = (id: string, role: "leader" | "hr", body: ExamD
 export const assignExam = (body: ExamDirectAssignInput) =>
   apiFetch<ExamRequest[]>(`${base}/exam-assignments`, jsonBody("POST", body));
 
-/** The response carries request_revision: the reveal bumps the request revision. */
-export const revealExamCode = (id: string, expected_revision: number) =>
-  apiFetch<RevealedCode>(
-    `${base}/exam-requests/${id}/code`,
-    jsonBody("POST", { expected_revision }),
-  );
+// ---- codes and exam sessions (spec 015) ---------------------------------------
 
-// ---- sessions -----------------------------------------------------------------
-
-export const listExamSessions = (
-  params: { state: "waiting" | "in_progress" | "finished"; page: number },
+/** Employees with exams ready for a code (never candidates). */
+export const listExamCodesReady = (
+  params: { page: number; page_size: number; search?: string },
   signal?: AbortSignal,
-) => paged<ExamSession>(withQuery(`${base}/exam-sessions`, params), signal);
+) => paged<ExamCodeReady>(withQuery(`${base}/exam-codes/ready`, params), signal);
 
-export const resetAttempt = (
-  attemptId: string,
-  body: { reason: string; expected_revision: number },
-) => apiFetch<ExamSession>(`${base}/attempts/${attemptId}/reset`, jsonBody("POST", body));
+/** One code for every exam ready for this employee now. Returned once; never cached. */
+export const revealEmployeeExamCode = (employeeId: string) =>
+  apiFetch<EmployeeExamCode>(`${base}/employees/${encodeURIComponent(employeeId)}/exam-code`, {
+    method: "POST",
+  });
 
-// ---- devices ------------------------------------------------------------------
+/** Active exam sessions only. */
+export const listActiveExamSessions = (
+  params: { page: number; page_size: number },
+  signal?: AbortSignal,
+) => paged<ActiveExamSession>(withQuery(`${base}/exam-sessions`, params), signal);
 
-export const listExamDevices = (signal?: AbortSignal) =>
-  apiFetch<ExamDevice[]>(`${base}/exam-devices`, { signal });
-
-export const createExamDevice = (name: string) =>
-  apiFetch<ExamDevice>(`${base}/exam-devices`, jsonBody("POST", { name }));
-
-export const updateExamDevice = (id: string, body: ExamDeviceUpdateInput) =>
-  apiFetch<ExamDevice>(`${base}/exam-devices/${id}`, jsonBody("PATCH", body));
-
-export const pairExamDevice = (id: string, expected_revision: number) =>
-  apiFetch<PairingCode>(
-    `${base}/exam-devices/${id}/pairing-code`,
-    jsonBody("POST", { expected_revision }),
-  );
+export const closeExamSession = (sessionId: string) =>
+  apiFetch<{ closed: boolean }>(`${base}/exam-sessions/${encodeURIComponent(sessionId)}/close`, {
+    method: "POST",
+  });
 
 // ---- results ------------------------------------------------------------------
 

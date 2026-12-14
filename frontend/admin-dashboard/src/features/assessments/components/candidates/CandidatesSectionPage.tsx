@@ -14,7 +14,7 @@ export function CandidatesSectionPage() {
       title="Candidates"
       description={
         hr
-          ? "Job candidates tested at an exam device during their interview. They are not staff and never see a score."
+          ? "Job candidates tested at the exam link during their interview. They are not staff and never see a score."
           : `${scopeLabel(access)}. Candidates who applied to your teams and their exam results. Only HR can change anything.`
       }
       actions={hr ? <AddCandidateButton /> : undefined}

@@ -354,7 +354,7 @@ function AssignDialog({ close }: { close: () => void }) {
       {
         onSuccess: (rows) => {
           toast.success(
-            `Assigned to ${rows.length} ${rows.length === 1 ? "employee" : "employees"}. Reveal each code from Codes & sessions.`,
+            `Assigned to ${rows.length} ${rows.length === 1 ? "employee" : "employees"}. Reveal each person's code from Codes & sessions.`,
           );
           close();
         },
