@@ -96,8 +96,11 @@ test("exam journey: request, leader then HR approval, one HR code at /exam, auto
   const employeeWatch = watchPage(employee);
   await openMyAssessments(employee);
   await employee.getByRole("button", { name: /^Exams/ }).first().click();
-  await employee.getByRole("button", { name: `Request ${one.title} level 1`, exact: true }).click();
-  await employee.getByRole("button", { name: "Send request", exact: true }).click();
+  await employee.getByRole("checkbox", { name: `${one.title} level 1` }).check();
+  await employee.getByRole("button", { name: "Send for approval", exact: true }).click();
+  await employee.getByRole("dialog").getByRole("button", { name: "Send for approval", exact: true }).click();
+  await expect(employee.getByText("Request sent for approval.").first()).toBeVisible();
+  await employee.getByRole("button", { name: "See my requests", exact: true }).click();
   await expect(employee.getByText(/waiting for your team leader/i).first()).toBeVisible();
 
   // L1: the team leader approves.
@@ -126,16 +129,17 @@ test("exam journey: request, leader then HR approval, one HR code at /exam, auto
     hrPage.getByRole("heading", { name: "Exams open at one link, in any browser", exact: true }),
   ).toBeVisible();
 
-  // X1: the employee opens /exam in a plain browser (no portal session here) and signs in.
-  const examContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
-  const exam = await examContext.newPage();
-  const examWatch = watchPage(exam);
-  await exam.goto("/exam");
-  await exam.getByRole("textbox", { name: "Email", exact: true }).fill(person.email);
-  await exam.getByLabel("Password", { exact: true }).fill(seed().employeePassword);
-  await exam.getByRole("button", { name: "Sign in", exact: true }).click();
+  // E: the approved exam is under Ready to take; Take the exam opens /exam in the
+  // same tab, already signed in with the portal session (no password typed).
+  await openMyAssessments(employee);
+  const readyCard = employee.getByRole("region", { name: "Ready to take" });
+  await expect(readyCard).toContainText(one.title);
+  await readyCard.getByRole("link", { name: "Take the exam", exact: true }).click();
+  await expect(employee).toHaveURL(/\/exam$/);
+  const exam = employee;
   // Signed in, but nothing opens without HR's code.
   await expect(exam.getByRole("textbox", { name: "Exam code", exact: true })).toBeVisible();
+  await expect(exam.getByLabel("Password", { exact: true })).toHaveCount(0);
 
   // H2: HR reveals one code for this person; it lists the exam it opens (shown once).
   const ready = hrPage.getByRole("row").filter({ hasText: person.name }).filter({ hasText: one.title });
@@ -190,7 +194,7 @@ test("exam journey: request, leader then HR approval, one HR code at /exam, auto
   await expect(employee.getByText(/passed/i).first()).toBeVisible();
   await employee.getByRole("button", { name: /^Exams/ }).first().click();
   await expect(
-    employee.getByRole("button", { name: `Request ${two.title} level 2`, exact: true }),
+    employee.getByRole("checkbox", { name: `${two.title} level 2` }),
   ).toBeEnabled();
 
   // The code was one-use and the list is done: nothing is left waiting for a code.
@@ -209,7 +213,6 @@ test("exam journey: request, leader then HR approval, one HR code at /exam, auto
     /^(Did not leave the exam page|Left the exam page (once|\d+ times), .+ in total)$/,
   );
   await employeeWatch.assertClean();
-  await examWatch.assertClean();
 });
 
 function scale(identity: string, section: string) {
