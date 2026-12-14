@@ -694,6 +694,17 @@ def test_leaving_the_page_is_kept_max_only_capped_and_shown_to_hr_only(exam):
     assert answer_sheet(h, intro["attempt_id"])["left_page"] == {"count": 10000, "seconds": 5400}
     # A team leader sees the sheet without it.
     assert answer_sheet(h, intro["attempt_id"], "lead")["left_page"] is None
+    # Lead, spec 015: "Reset attempt" now lives on the answer sheet, HR only.
+    sheet = answer_sheet(h, intro["attempt_id"])
+    assert sheet["can_reset"] is True
+    assert answer_sheet(h, intro["attempt_id"], "lead")["can_reset"] is False
+    reset = h.api(
+        "POST",
+        f"/assessments/attempts/{intro['attempt_id']}/reset",
+        json={"reason": "Fire alarm during the exam", "expected_revision": sheet["revision"]},
+    )
+    assert reset.status_code == 200, reset.text
+    assert answer_sheet(h, intro["attempt_id"])["can_reset"] is False
     # Never in anything the employee receives.
     bodies.append(my_results(h))
     bodies.append(data(station(h, "GET", "/exams", token)))

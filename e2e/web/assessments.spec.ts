@@ -149,7 +149,7 @@ test("exam journey: request, leader then HR approval, one HR code at /exam, auto
 
   // X2: the code, then the list of exams it opens.
   await exam.getByRole("textbox", { name: "Exam code", exact: true }).fill(code);
-  await exam.getByRole("button", { name: "Continue", exact: true }).click();
+  await exam.getByRole("button", { name: "Show my exams", exact: true }).click();
   await expect(exam.getByRole("button", { name: `Start ${one.title}`, exact: true })).toBeVisible();
 
   // HR sees the open session (one per person) with the exams left.

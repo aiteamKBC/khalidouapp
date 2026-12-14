@@ -68,6 +68,12 @@ export const assignExam = (body: ExamDirectAssignInput) =>
 // ---- codes and exam sessions (spec 015) ---------------------------------------
 
 /** Employees with exams ready for a code (never candidates). */
+/** HR: void this attempt so the person may take the exam again (spec 013). */
+export const resetAttempt = (
+  attemptId: string,
+  body: { reason: string; expected_revision: number },
+) => apiFetch<unknown>(`${base}/attempts/${attemptId}/reset`, jsonBody("POST", body));
+
 export const listExamCodesReady = (
   params: { page: number; page_size: number; search?: string },
   signal?: AbortSignal,

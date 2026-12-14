@@ -1706,6 +1706,10 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
         }
         if access.is_hr
         else None,
+        # Spec 015: "Reset attempt" moved here from the old sessions page.
+        "can_reset": "assessments.attempts.reset" in access.capabilities
+        and attempt.reset_at is None
+        and attempt.exam_request_id is not None,
         "passages": [],
         "items": [],
     }

@@ -45,6 +45,8 @@ ROW_KEYS = {
     "attempt_count",
     "attempts",
     "can_remove",
+    # Owner decision 14 Dec (AI marking): the row says when AI marked it.
+    "marked_by_ai",
 }
 
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
-import { ArrowLeft, EyeOff, FileDown, Flag, Sparkles } from "lucide-react";
+import { ArrowLeft, EyeOff, FileDown, Flag, RotateCcw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/admin/button";
@@ -17,7 +17,15 @@ import {
 } from "../../model/answer-sheet";
 import { formatScore, markProblem } from "../../model/admin-results";
 import { errorMessage } from "../../queries/admin-common";
-import { useAnswerSheet, useChangeAiMark } from "../../queries/admin-exams";
+import { useAnswerSheet, useChangeAiMark, useResetAttempt } from "../../queries/admin-exams";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/admin/dialog";
 import { AssessmentsPage, QueryState } from "./AdminParts";
 import { formatWhen } from "./admin-ui";
 import { TableView, TestImage } from "./TestPreview";
@@ -47,6 +55,7 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
           <Button variant="outline" onClick={back}>
             <ArrowLeft className="h-4 w-4" /> Back
           </Button>
+          {sheet.data?.can_reset ? <ResetAttemptButton sheet={sheet.data} /> : null}
           {sheet.data ? <SavePdfButton sheet={sheet.data} /> : null}
         </div>
       }
@@ -60,6 +69,65 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
         )}
       </QueryState>
     </AssessmentsPage>
+  );
+}
+
+function ResetAttemptButton({ sheet }: { sheet: AnswerSheet }) {
+  const reset = useResetAttempt();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const name = sheet.person.name;
+  const confirm = () =>
+    reset.mutate(
+      { attemptId: sheet.attempt_id, reason: reason.trim(), revision: sheet.revision ?? 1 },
+      {
+        onSuccess: () => {
+          toast.success(
+            `Attempt reset. ${name} can take this exam again with a new code from Codes & sessions.`,
+          );
+          setOpen(false);
+        },
+        onError: (error) => toast.error(errorMessage(error, "The attempt could not be reset.")),
+      },
+    );
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <RotateCcw className="h-4 w-4" /> Reset attempt
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset {name}'s attempt?</DialogTitle>
+            <DialogDescription>
+              The answers and result stay on record, but this attempt no longer counts. The exam is
+              ready again for {name}; reveal a new code when they should take it. If {name} is
+              signed in at the exam link now, that session ends.
+            </DialogDescription>
+          </DialogHeader>
+          <label className="grid gap-1 text-sm">
+            Reason (kept in the record)
+            <Input
+              value={reason}
+              maxLength={500}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </label>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Keep the attempt
+            </Button>
+            <Button
+              onClick={confirm}
+              disabled={!reason.trim() || reset.isPending}
+              loading={reset.isPending}
+            >
+              Reset attempt
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

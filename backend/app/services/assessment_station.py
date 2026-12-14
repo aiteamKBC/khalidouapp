@@ -84,7 +84,7 @@ STATION_RULES = [
     "The timer starts when you press Start and never pauses.",
     "Your answers are saved as you go. You can flag questions and come back to them.",
     "When the time runs out, your saved answers are submitted automatically.",
-    "Your score is not shown on this device. It appears in My assessments.",
+    "Your score is not shown on the exam page. It appears in My assessments.",
     "Copy and paste are turned off. Leave your phone with the supervisor.",
 ]
 # Spec 014: a candidate never sees a score, so the fourth rule differs.
@@ -92,7 +92,7 @@ CANDIDATE_STATION_RULES = [
     STATION_RULES[0],
     STATION_RULES[1],
     STATION_RULES[2],
-    "No score is shown to you, on this device or anywhere else.",
+    "No score is shown to you, on the exam page or anywhere else.",
     STATION_RULES[4],
 ]
 _RETENTION_WORDS = dict(

@@ -155,6 +155,19 @@ export function useResultsGrid(params: { team_id?: string; subject_id?: string }
  * The answer sheet can hold answer keys (HR), so it is never kept once the
  * page closes and is not refetched in the background (each read is audited).
  */
+/** HR resets an attempt from its answer sheet; every list refreshes. */
+export function useResetAttempt() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { attemptId: string; reason: string; revision: number }) =>
+      api.resetAttempt(input.attemptId, {
+        reason: input.reason,
+        expected_revision: input.revision,
+      }),
+    onSuccess: () => invalidate(keys.sessions, keys.requests, keys.results),
+  });
+}
+
 export function useAnswerSheet(attemptId: string) {
   return useQuery({
     queryKey: [...keys.results, "answers", attemptId],

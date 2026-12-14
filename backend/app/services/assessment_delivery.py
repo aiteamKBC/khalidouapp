@@ -710,7 +710,7 @@ def _grant_exam(
                     employee_id=employee,
                     kind="exam_request_decided",
                     title="An exam was assigned to you",
-                    body="HR will call you when an exam device is free.",
+                    body="HR will give you a code to take it at /exam.",
                     link="/employee",
                     dedupe_key=f"rule-grant:{rule.id}:{cycle}",
                 )

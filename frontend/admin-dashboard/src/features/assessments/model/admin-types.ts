@@ -525,6 +525,8 @@ export type AnswerSheet = {
   /** At least one written answer was marked by AI. */
   marked_by_ai?: boolean;
   revision?: number;
+  /** HR: this attempt can be reset so the person may take the exam again. */
+  can_reset?: boolean;
   /** HR, attempt waiting for marks: "Mark with AI now" can mark or retry answers. */
   can_mark_with_ai?: boolean;
   ai_set_up?: boolean;

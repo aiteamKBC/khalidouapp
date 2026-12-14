@@ -170,7 +170,7 @@ test("candidate: email and password at /exam, two exams with only thank you, res
   await examSignIn(exam, email, password);
   await expect(exam.getByText("Who sees it", { exact: true })).toBeVisible();
   await expect(exam.getByText(/six months/)).toBeVisible();
-  await exam.getByRole("button", { name: "I understand", exact: true }).click();
+  // The spec 014 notice sits above the list; there is no "I understand" step.
   await expect(exam.getByRole("heading", { name: "Choose an exam" })).toBeVisible();
   await expect(exam.getByRole("textbox", { name: /code/i })).toHaveCount(0);
   await expectNoResult(exam);
@@ -205,8 +205,6 @@ test("candidate: email and password at /exam, two exams with only thank you, res
   await examSignIn(exam, email, password);
   await expect(exam.getByRole("alert")).toHaveText(REFUSED);
   await examSignIn(exam, email, newPassword);
-  const understand = exam.getByRole("button", { name: "I understand", exact: true });
-  if (await understand.isVisible().catch(() => false)) await understand.click();
   await expect(exam.getByRole("heading", { name: "Choose an exam" })).toBeVisible();
 
   // Second exam from the list, thank-you only.
