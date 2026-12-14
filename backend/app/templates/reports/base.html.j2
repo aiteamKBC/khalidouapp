@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="{{ language }}" dir="{{ dir }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>{{ title }}</title>
+<style>
+/* Print design for HR managers at Kent Business College. One calm ink colour,
+   one accent (college navy) for structure, outcome colours only where a result
+   is stated. System fonts only: nothing is fetched. */
+:root {
+  --ink: #1e2430;
+  --muted: #5a6472;
+  --rule: #d3d9e0;
+  --wash: #f1f4f7;
+  --navy: #22406a;
+  --navy-soft: #dfe7f1;
+  --right: #2f6b45;
+  --wrong: #a23a32;
+  --amber: #8a5a00;
+}
+@page {
+  size: A4;
+  margin: 16mm 16mm 22mm 16mm;
+  @bottom-{{ 'right' if dir == 'rtl' else 'left' }} {
+    content: element(foot);
+    width: 80%;
+    vertical-align: top;
+    padding-top: 3mm;
+  }
+  @bottom-{{ 'left' if dir == 'rtl' else 'right' }} {
+    content: "{{ page_label }} " counter(page) " {{ of_label }} " counter(pages);
+    width: 20%;
+    vertical-align: top;
+    padding-top: 3mm;
+    font-family: "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, Arial, sans-serif;
+    font-size: 7.5pt;
+    color: #5a6472;
+    text-align: {{ 'left' if dir == 'rtl' else 'right' }};
+  }
+}
+* { box-sizing: border-box; }
+html {
+  font-family: "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, Arial, sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.45;
+  color: var(--ink);
+  background: #fff;
+}
+[lang="ar"] { font-family: "Noto Naskh Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif; line-height: 1.6; }
+[lang="en"] { font-family: "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, Arial, sans-serif; line-height: 1.45; }
+body { margin: 0; }
+h1, h2, h3, h4 { margin: 0; font-weight: 600; break-after: avoid; page-break-after: avoid; color: var(--navy); }
+p { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+
+/* Running footer: fixed disclaimer and confidentiality line on every page. */
+.foot {
+  position: running(foot);
+  font-size: 7.5pt;
+  line-height: 1.35;
+  color: var(--muted);
+  border-top: 0.6pt solid var(--rule);
+  padding-top: 1.5mm;
+}
+.foot b { font-weight: 600; color: var(--ink); }
+
+/* Proof markers: near-invisible text a PDF text extraction can find. */
+.mk { unicode-bidi: isolate; direction: ltr; display: block; font-size: 1pt; line-height: 1pt; height: 1pt; color: #ffffff; margin: 0; overflow: visible; }
+
+.tag { display: inline-block; font-size: 7.5pt; line-height: 1.3; padding: 0.3mm 1.6mm; border: 0.6pt solid var(--rule); border-radius: 1mm; color: var(--muted); white-space: nowrap; }
+.tag-ai { border-color: var(--navy); color: var(--navy); }
+.tag-differs { border-color: var(--amber); color: var(--amber); }
+.tag-flag { color: var(--muted); }
+
+/* ---- page 1: the manager summary --------------------------------------------- */
+.cover { break-after: page; page-break-after: always; }
+.mast { border-bottom: 1.6pt solid var(--navy); padding-bottom: 4mm; margin-bottom: 6mm; }
+.mast .org { font-size: 8.5pt; color: var(--muted); letter-spacing: 0.02em; }
+.mast h1 { font-size: 22pt; line-height: 1.15; color: var(--ink); margin: 1.5mm 0 2mm; }
+.mast .doc { font-size: 11pt; color: var(--navy); font-weight: 600; }
+.facts { display: flex; flex-wrap: wrap; gap: 1mm 7mm; margin-top: 2.5mm; font-size: 8.5pt; color: var(--muted); }
+.facts span b { color: var(--ink); font-weight: 600; }
+
+.block-title { font-size: 11.5pt; margin: 0 0 2.5mm; }
+.cover section { margin-bottom: 6mm; }
+
+.tiles { display: flex; flex-wrap: wrap; gap: 3mm; }
+.tile { width: calc((100% - 6mm) / 3); border: 0.6pt solid var(--rule); border-top: 2pt solid var(--navy); padding: 2.5mm 3mm; break-inside: avoid; page-break-inside: avoid; background: #fff; }
+.tile .name { font-size: 8.5pt; color: var(--muted); min-height: 2.4em; }
+.tile .name b { color: var(--ink); font-weight: 600; }
+.tile .score { font-size: 18pt; font-weight: 600; line-height: 1.2; margin-top: 1mm; }
+.tile .score small { font-size: 9pt; color: var(--muted); font-weight: 400; }
+.tile .verdict { font-size: 8.5pt; }
+.tile .verdict.pass { color: var(--right); font-weight: 600; }
+.tile .verdict.fail { color: var(--wrong); font-weight: 600; }
+.tile .secs { margin-top: 1.5mm; border-top: 0.6pt solid var(--rule); padding-top: 1mm; font-size: 8pt; }
+.tile .secs li { display: flex; justify-content: space-between; gap: 2mm; }
+.tile .secs li span { color: var(--muted); }
+
+.panel { background: var(--wash); padding: 4mm 5mm; break-inside: avoid; page-break-inside: avoid; }
+.panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 3mm; margin-bottom: 2mm; }
+.overview { font-size: 10.5pt; line-height: 1.5; }
+.pair { display: flex; gap: 6mm; margin-top: 3.5mm; }
+.pair > div { flex: 1; }
+.pair h3, .next h3 { font-size: 9pt; margin-bottom: 1mm; }
+.pair li { padding-{{ 'right' if dir == 'rtl' else 'left' }}: 3.5mm; position: relative; margin-bottom: 1mm; }
+.pair li::before { content: ""; position: absolute; top: 0.6em; {{ 'right' if dir == 'rtl' else 'left' }}: 0; width: 1.6mm; height: 1.6mm; background: var(--navy); }
+.pair .checks li::before { background: var(--amber); }
+.next { margin-top: 3.5mm; border-top: 0.6pt solid var(--rule); padding-top: 2.5mm; }
+.byline { margin-top: 3mm; font-size: 7.5pt; color: var(--muted); }
+.stale { margin-bottom: 2.5mm; padding: 1.5mm 3mm; border-{{ 'right' if dir == 'rtl' else 'left' }}: 2pt solid var(--amber); background: #fff; color: var(--amber); font-weight: 600; font-size: 8.5pt; }
+.empty { color: var(--muted); font-style: italic; }
+
+.notes { border-top: 0.6pt solid var(--rule); }
+.notes li { display: flex; gap: 3mm; padding: 1.2mm 0; border-bottom: 0.6pt solid var(--rule); break-inside: avoid; }
+.notes .ref { flex: 0 0 24mm; color: var(--navy); font-weight: 600; font-size: 8.5pt; }
+.notes .more { color: var(--muted); font-size: 8.5pt; padding-top: 1.5mm; }
+
+/* density 1 and 2: page 1 shrinks spacing before any text is cut */
+.d1 .mast { padding-bottom: 3mm; margin-bottom: 4mm; }
+.d1 .mast h1 { font-size: 19pt; }
+.d1.cover section { margin-bottom: 4mm; }
+.d1 .overview { font-size: 9.5pt; }
+.d1 .panel { padding: 3mm 4mm; }
+.d2 { font-size: 8.5pt; }
+.d2 .mast { padding-bottom: 2mm; margin-bottom: 3mm; }
+.d2 .mast h1 { font-size: 17pt; }
+.d2.cover section { margin-bottom: 3mm; }
+.d2 .overview { font-size: 9pt; line-height: 1.4; }
+.d2 .panel { padding: 2.5mm 3.5mm; }
+.d2 .tile { padding: 1.5mm 2.5mm; }
+.d2 .tile .score { font-size: 14pt; }
+.d2 .notes li { padding: 0.6mm 0; }
+
+/* ---- answer sheets -------------------------------------------------------------- */
+.sheet { break-before: page; page-break-before: always; }
+.sheet-head { border-bottom: 1.6pt solid var(--navy); padding-bottom: 3mm; margin-bottom: 3mm; break-inside: avoid; page-break-inside: avoid; display: flex; justify-content: space-between; gap: 6mm; }
+.sheet-head .what { flex: 1; }
+.sheet-head .kicker { font-size: 8.5pt; color: var(--muted); }
+.sheet-head h2 { font-size: 15pt; color: var(--ink); line-height: 1.25; margin: 0.5mm 0 1.5mm; }
+.sheet-head dl { margin: 0; font-size: 8.5pt; }
+.sheet-head dl div { display: inline-block; margin-{{ 'left' if dir == 'rtl' else 'right' }}: 5mm; white-space: nowrap; }
+.sheet-head dl div.wide { display: block; white-space: normal; }
+.sheet-head dt { display: inline; color: var(--muted); }
+.sheet-head dt::after { content: " "; }
+.sheet-head dd { display: inline; margin: 0; }
+.sheet-head .kicker b { color: var(--ink); font-weight: 600; }
+.sheet-head .result { text-align: center; min-width: 30mm; border: 0.6pt solid var(--rule); padding: 2mm 3mm; align-self: flex-start; }
+.sheet-head .result .score { font-size: 18pt; font-weight: 600; line-height: 1.2; }
+.sheet-head .result .score small { font-size: 9pt; color: var(--muted); font-weight: 400; }
+.sheet-head .result .pass { color: var(--right); font-weight: 600; font-size: 8.5pt; }
+.sheet-head .result .fail { color: var(--wrong); font-weight: 600; font-size: 8.5pt; }
+.sheet-head .result .small { font-size: 7.5pt; color: var(--muted); }
+.sheet-sections { display: flex; flex-wrap: wrap; gap: 1.5mm; margin-bottom: 2.5mm; break-inside: avoid; }
+.sheet-sections li { border: 0.6pt solid var(--rule); padding: 0.6mm 2.5mm; font-size: 8pt; }
+.sheet-sections li span { color: var(--muted); }
+.tally { font-size: 8.5pt; color: var(--muted); margin-bottom: 3mm; }
+.sheet-feedback { border: 0.6pt solid var(--rule); background: var(--wash); padding: 2.5mm 3.5mm; margin-bottom: 4mm; break-inside: avoid; page-break-inside: avoid; }
+.sheet-feedback h3 { font-size: 9pt; margin-bottom: 1mm; }
+.withheld { padding: 3mm 4mm; background: var(--wash); color: var(--muted); }
+
+/* A question block is one unit: margin column (number and outcome) + body. */
+.q { position: relative; padding: 2.5mm 0 3mm; padding-{{ 'right' if dir == 'rtl' else 'left' }}: 0; border-top: 0.6pt solid var(--rule); break-inside: avoid; page-break-inside: avoid; }
+.q-wrap[dir="ltr"] .q { padding-left: 13mm; padding-right: 0; }
+.q-wrap[dir="rtl"] .q { padding-right: 13mm; padding-left: 0; }
+.q-margin { position: absolute; top: 2.5mm; width: 10mm; text-align: center; }
+.q-wrap[dir="ltr"] .q-margin { left: 0; }
+.q-wrap[dir="rtl"] .q-margin { right: 0; }
+.q-margin .num { display: block; font-size: 12pt; font-weight: 600; color: var(--ink); line-height: 1.1; }
+.q-margin .glyph { display: block; font-size: 11pt; line-height: 1.2; color: var(--muted); }
+.q[data-outcome="correct"] .glyph { color: var(--right); }
+.q[data-outcome="wrong"] .glyph { color: var(--wrong); }
+.q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1mm 2.5mm; margin-bottom: 1.5mm; break-after: avoid; page-break-after: avoid; }
+.q-head .label { font-weight: 600; font-size: 9pt; }
+.q-head .section { color: var(--muted); font-size: 8.5pt; }
+.q-head .outcome { font-weight: 600; font-size: 8.5pt; }
+.q[data-outcome="correct"] .outcome { color: var(--right); }
+.q[data-outcome="wrong"] .outcome { color: var(--wrong); }
+.q[data-outcome="blank"] .outcome { color: var(--muted); }
+.passage { border-{{ 'right' if dir == 'rtl' else 'left' }}: 0; background: var(--wash); padding: 2.5mm 3.5mm; margin-bottom: 2mm; font-size: 9pt; white-space: pre-line; }
+.q-wrap[dir="ltr"] .passage { border-left: 2pt solid var(--navy-soft); }
+.q-wrap[dir="rtl"] .passage { border-right: 2pt solid var(--navy-soft); }
+.prompt { font-size: 10pt; margin-bottom: 1.5mm; white-space: pre-line; break-after: avoid; page-break-after: avoid; }
+.stimulus { margin-bottom: 1.5mm; white-space: pre-line; color: var(--ink); }
+figure { margin: 1.5mm 0 2mm; break-inside: avoid; page-break-inside: avoid; }
+figure img { display: block; max-width: 100%; max-height: {{ 150 }}mm; width: auto; height: auto; object-fit: contain; }
+.unavailable { display: inline-block; border: 0.6pt dashed var(--rule); color: var(--muted); padding: 2mm 3mm; font-size: 8pt; }
+table { border-collapse: collapse; margin: 1.5mm 0 2mm; font-size: 8.5pt; break-inside: avoid; page-break-inside: avoid; max-width: 100%; }
+th, td { border: 0.6pt solid var(--rule); padding: 1mm 2mm; text-align: start; vertical-align: top; }
+th { background: var(--wash); font-weight: 600; }
+.choices li { display: flex; gap: 2.5mm; align-items: flex-start; padding: 1mm 2mm; margin-bottom: 0.8mm; border: 0.6pt solid transparent; break-inside: avoid; page-break-inside: avoid; }
+.choices li .id { font-weight: 600; flex: 0 0 4mm; }
+.choices li .text { flex: 1; }
+.choices li .text figure { margin: 1mm 0; }
+.choices li .text figure img { max-height: 70mm; }
+.choices li[data-picked="true"] { border-color: var(--ink); }
+.choices li[data-key="true"] { background: #e9f2ec; }
+.choices li[data-picked="true"][data-key="false"] { background: #f8eceb; }
+.choices .tags { flex: 0 0 auto; white-space: nowrap; }
+.choices .tags .tag + .tag { margin-{{ 'right' if dir == 'rtl' else 'left' }}: 1.5mm; }
+.tag-picked { border-color: var(--ink); color: var(--ink); }
+.tag-key { border-color: var(--right); color: var(--right); }
+.given { border: 0.6pt solid var(--rule); padding: 1.5mm 3mm; break-inside: avoid; page-break-inside: avoid; }
+.given .label { font-size: 7.5pt; color: var(--muted); display: block; }
+.given p { white-space: pre-line; }
+.key-line { margin-top: 1.5mm; font-size: 8.5pt; color: var(--right); }
+.missing { font-size: 8.5pt; color: var(--muted); margin-top: 1mm; }
+.feedback { margin-top: 2mm; padding: 1.5mm 3mm; background: var(--wash); font-size: 8.5pt; white-space: pre-line; break-inside: avoid; page-break-inside: avoid; }
+.q-wrap[dir="ltr"] .feedback { border-left: 2pt solid var(--rule); }
+.q-wrap[dir="rtl"] .feedback { border-right: 2pt solid var(--rule); }
+/* Taller than one page: may break, but only between its parts and options. */
+.q.q-tall { break-inside: auto; page-break-inside: auto; }
+
+/* ---- survey -------------------------------------------------------------------- */
+.counts { display: flex; gap: 3mm; margin-bottom: 6mm; }
+.counts div { flex: 1; border: 0.6pt solid var(--rule); border-top: 2pt solid var(--navy); padding: 2.5mm 3mm; break-inside: avoid; }
+.counts b { display: block; font-size: 16pt; font-weight: 600; line-height: 1.2; }
+.counts span { font-size: 8.5pt; color: var(--muted); }
+.reading { margin-bottom: 6mm; }
+.reading .summary-text { font-size: 10.5pt; line-height: 1.5; margin-bottom: 3mm; }
+.reading h3 { font-size: 10pt; margin: 3.5mm 0 1.5mm; }
+.point { border-top: 0.6pt solid var(--rule); padding: 1.8mm 0; break-inside: avoid; page-break-inside: avoid; }
+.point .t { font-weight: 600; }
+.point .meta { font-size: 7.5pt; color: var(--muted); margin-top: 0.6mm; }
+.low { color: var(--amber); font-weight: 600; font-size: 8.5pt; margin-bottom: 2mm; }
+.dim { border-top: 0.6pt solid var(--rule); padding: 2.5mm 0 3mm; break-inside: avoid; page-break-inside: avoid; }
+.dim h3 { font-size: 10pt; color: var(--ink); }
+.dim h3 span { font-weight: 400; color: var(--muted); font-size: 8.5pt; }
+.bar-row { display: flex; align-items: center; gap: 3mm; margin-top: 1.2mm; font-size: 8.5pt; }
+.bar-row .who { flex: 0 0 45mm; }
+.bar-row .who small { color: var(--muted); }
+.bar-row .track { flex: 1; height: 3.2mm; background: var(--wash); position: relative; }
+.bar-row .fill { height: 3.2mm; background: var(--navy); }
+.bar-row.team .fill { background: #7d93b3; }
+.bar-row .val { flex: 0 0 14mm; text-align: right; font-weight: 600; }
+.bar-row .val.none { color: var(--muted); font-weight: 400; }
+.scale-note { font-size: 7.5pt; color: var(--muted); margin-bottom: 2mm; }
+
+@media screen {
+  body { max-width: 190mm; margin: 8mm auto; padding: 0 6mm; }
+  .sheet { margin-top: 12mm; }
+}
+</style>
+</head>
+<body>
+<footer class="foot" role="contentinfo">
+  <b dir="auto">{{ footer.disclaimer }}</b><br><span dir="auto">{{ footer.confidentiality }}</span>
+</footer>
+{% block body %}{% endblock %}
+</body>
+</html>

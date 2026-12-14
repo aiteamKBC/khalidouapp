@@ -11,6 +11,7 @@ from app.api.v1 import (
     assessments_exam,
     assessments_open,
     assessments_plans,
+    assessments_report_downloads,
     assessments_rules,
     exam_station,
     attendance,
@@ -72,6 +73,8 @@ api_router.include_router(assessments_plans.router)
 api_router.include_router(assessments_rules.router)
 # Spec 014 candidate assessments (CANDIDATES_ENABLED; see its contracts.md).
 api_router.include_router(assessments_candidates.router)
+# Spec 016: assessment report and survey insights downloads (PDF / HTML).
+api_router.include_router(assessments_report_downloads.router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)
