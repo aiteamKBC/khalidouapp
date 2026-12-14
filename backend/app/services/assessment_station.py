@@ -567,6 +567,10 @@ def _open_session(db: Session, employee: Employee, person: str, current: datetim
             ),
             None,
         )
+        # A list whose exams are all taken is finished: the employee needs the
+        # code HR revealed for his new exams, so it is not handed over.
+        if carried is not None and not _code_has_exam_left(db, company, employee.id, carried):
+            carried = None
     for row in previous:
         row.ended_at, row.end_reason = current, "replaced"
     db.flush()
@@ -875,6 +879,37 @@ def _settle(db: Session, session: AssessmentExamStationSession) -> None:
         _expire_if_due(db, bound, core.now())
     # Kept even when the next step is refused (no code, not on the list).
     db.commit()
+
+
+def _code_has_exam_left(db: Session, company: UUID, employee_id: UUID, code_id: UUID) -> bool:
+    """True while an exam on this code is still approved and not submitted."""
+    submitted = (
+        select(HciAssignment.id)
+        .where(
+            HciAssignment.company_id == company,
+            HciAssignment.exam_request_id == AssessmentExamRequest.id,
+            HciAssignment.reset_at.is_(None),
+            HciAssignment.status == "submitted",
+        )
+        .exists()
+    )
+    left = db.scalar(
+        select(AssessmentExamRequest.id)
+        .join(
+            AssessmentExamCodeRequest,
+            AssessmentExamCodeRequest.request_id == AssessmentExamRequest.id,
+        )
+        .where(
+            AssessmentExamCodeRequest.company_id == company,
+            AssessmentExamCodeRequest.code_id == code_id,
+            AssessmentExamRequest.company_id == company,
+            AssessmentExamRequest.employee_id == employee_id,
+            AssessmentExamRequest.status == "approved",
+            ~submitted,
+        )
+        .limit(1)
+    )
+    return left is not None
 
 
 def _list_code(db: Session, session: AssessmentExamStationSession) -> AssessmentExamCode:

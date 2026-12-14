@@ -74,8 +74,9 @@ const REFUSED = "Email or password is incorrect.";
 
 /** Nothing on a candidate's screen may look like a result. */
 async function expectNoResult(station: Page) {
+  // The candidate notice says "Your score is not shown to you": not a result.
   await expect(station.getByText(/\d+(\.\d)?\s*\/\s*10/)).toHaveCount(0);
-  await expect(station.getByText(/\bpassed\b|not yet|your score is|section score/i)).toHaveCount(0);
+  await expect(station.getByText(/\bpassed\b|not yet|your score is \d|section score/i)).toHaveCount(0);
   await expect(station.getByText(/Option B is correct|correct answer/i)).toHaveCount(0);
 }
 

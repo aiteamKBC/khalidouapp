@@ -1137,3 +1137,22 @@ def test_exam_form_fingerprint_contains_only_participant_material(exam):
         packet = unseal(row.encrypted_form, row.company_id, row.id, "form")
     assert packet["rules"]["keys"], "an exam's keys are sealed in the rules"
     assert_public_part_has_no_scoring_material(packet, row.form_sha256)
+
+
+def test_a_finished_list_is_not_carried_to_a_new_sign_in(exam):
+    """Lead, spec 015: an open session whose code list is all taken hands
+    nothing over; the employee is asked for the code of his new exams."""
+    h = exam
+    one = paper(h, "PY-1", level=1)
+    two = paper(h, "GN-1", subject=False, team=None)
+    _, code = approved_code(h, "visible", one)
+    _, token = take(h, "visible", code, GOOD)  # the session stays open
+    assign_direct(h, "visible", two)
+    fresh = sign_in_body(h)
+    assert fresh["list_open"] is False
+    assert error(station(h, "GET", "/exams", fresh["session_token"])) == (
+        409,
+        "EXAM_CODE_REQUIRED",
+    )
+    # The older session was replaced all the same.
+    assert error(station(h, "GET", "/exams", token)) == (401, "EXAM_SESSION_ENDED")

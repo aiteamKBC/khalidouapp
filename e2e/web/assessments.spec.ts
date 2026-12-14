@@ -205,7 +205,7 @@ test("exam journey: request, leader then HR approval, one HR code at /exam, auto
   const attempt = results.find((row) => row.exam.title === one.title);
   expect(attempt).toBeTruthy();
   await hrPage.goto(`/assessments/results/answers/${attempt!.attempt_id}`);
-  await expect(hrPage.getByTestId("left-exam-page")).toHaveText(
+  await expect(hrPage.getByRole("article").getByTestId("left-exam-page")).toHaveText(
     /^(Did not leave the exam page|Left the exam page (once|\d+ times), .+ in total)$/,
   );
   await employeeWatch.assertClean();
@@ -400,7 +400,7 @@ test("team leader writes, previews and publishes his own test in the editor", as
 
   await page.getByRole("tab", { name: "Answer keys" }).click();
   await page.getByLabel("Answer for Q1").fill("C");
-  await page.getByRole("button", { name: "Save answer keys", exact: true }).click();
+  await page.getByRole("button", { name: "Save keys and guides", exact: true }).click();
   await expect(page.getByText(/answer keys incomplete/)).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Preview as employee" }).click();
