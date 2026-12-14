@@ -11,7 +11,7 @@ Rules kept here (all enforced on the server):
   time, prerequisite) and the approval mode (none | leader | hr |
   leader_then_hr) apply to requests made by people.
 - One open request per employee and exam (partial unique index).
-- The author of a test is never assigned it.
+- The author of a test may be assigned it like anyone else (owner, 14 Dec).
 - Codes are created at reveal, stored only as a keyed hash, and never logged.
   Spec 015: one code per employee covers every exam ready at reveal.
 """
@@ -41,7 +41,7 @@ from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.schemas.assessments import AttemptReset, ExamDecision, ExamDirectAssign, ExamRequestCreate
 from app.services import assessment_delivery, assessment_notifications
-from app.services.assessment_access import AssessmentAccess, require_not_author
+from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, paged, revision_matches
 from app.services.permissions import TEAM_MANAGER
@@ -617,13 +617,7 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
     teams, instruments, states, _, rules, passed_instruments = _catalogue_state(db, employee)
     instrument = next((row for row in instruments if row.id == payload.instrument_id), None)
     if instrument is None:
-        # Rule audiences leave the author out, so his own test is missing from his
-        # catalogue; tell him the real reason (only he can learn that it exists).
-        own = exam_instrument(db, company, payload.instrument_id)
-        if own is not None:
-            require_not_author(db, own, employee.id)
         raise ApiError("ASSESSMENT_NOT_ELIGIBLE", "This exam is not available to your team.", 403)
-    require_not_author(db, instrument, employee.id)
     state, _ = states[instrument.id]
     if state == "passed":
         raise ApiError("ASSESSMENT_ALREADY_PASSED", "You have already passed this exam.", 409)
@@ -965,7 +959,6 @@ def hr_decision(
         instrument = exam_instrument(db, row.company_id, row.instrument_id)
         if instrument is None:
             raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "This exam is no longer available.", 409)
-        require_not_author(db, instrument, row.employee_id)
     row.hr_admin_user_id, row.hr_decided_at = access.admin.id, now()
     if payload.approve:
         row.status = "approved"
@@ -1033,8 +1026,6 @@ def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssi
     )
     if len(employees) != len(employee_ids):
         raise ApiError("ASSESSMENTS_NOT_FOUND", "Every employee must be active.", 404)
-    for employee_id in employees:
-        require_not_author(db, instrument, employee_id)
     if db.scalar(
         select(AssessmentExamRequest.id)
         .where(

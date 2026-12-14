@@ -118,8 +118,8 @@ export function AssignTestsDialog({
               <DialogTitle>Assign tests to {who}</DialogTitle>
               <DialogDescription>
                 Each test is given directly and appears in their to-do. Archived, inactive and
-                not-hired people are skipped, and so is each test's author. You can change or end
-                each one later in Assessments, Assignments.
+                not-hired people are skipped. You can change or end each one later in Assessments,
+                Assignments.
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-5">
@@ -396,8 +396,8 @@ function ReachPanel({
       </div>
       {preview.reach === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nobody here can be given these tests. They may be archived, not hired, outside your teams,
-          or the tests' author.
+          Nobody here can be given these tests. They may be archived, not hired or outside your
+          teams.
         </p>
       ) : null}
       {open && preview.people.length > 0 ? (

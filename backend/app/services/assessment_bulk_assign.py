@@ -6,13 +6,13 @@ This is not a second assignment path. Each chosen test becomes one rule of the
 existing engine (``assessment_rules`` / ``assessment_delivery``): delivery
 ``assigned``, no approval step added, delivered at once like any rule saved
 from the web (inline up to 200 people, the worker beyond). Validation, the
-leader limits, the author exclusion, grants and the audit entry are the
+leader limits, grants and the audit entry are the
 engine's own:
 
 - HR and General Admin: any test, any people or team.
 - A team leader: only tests he wrote, only people in teams he leads, never
   candidates, never everyone (the audience is always named people or one team).
-- The author of a test is never reached by it.
+- The author of a test is reached like anyone else (owner, 14 Dec).
 - Nobody archived, deleted or not hired is ever reached (audience engine).
 
 The preview lists per-test refusals; the save refuses the whole request when
@@ -56,7 +56,6 @@ class Plan:
     accepted: list[HciInstrument] = field(default_factory=list)
     refused: list[dict] = field(default_factory=list)
     counts: dict[UUID, int] = field(default_factory=dict)
-    common_author: UUID | None = None
     reach: int = 0
 
 
@@ -125,24 +124,9 @@ def _plan(db: Session, access: AssessmentAccess, payload: BulkAssign) -> Plan:
         else:
             plan.accepted.append(instrument)
 
-    authors = delivery.author_employees(db, company, plan.accepted)
+    plan.reach = audiences.count(db, company, audience, scope=scope)
     for instrument in plan.accepted:
-        author = authors.get(instrument.id)
-        plan.counts[instrument.id] = audiences.count(
-            db, company, audience, scope=scope, exclude_ids=[author] if author else []
-        )
-    # Each test has at most one author: someone is left out of every test only
-    # when every accepted test has the same author.
-    distinct = {authors.get(instrument.id) for instrument in plan.accepted}
-    if len(distinct) == 1:
-        plan.common_author = next(iter(distinct))
-    plan.reach = audiences.count(
-        db,
-        company,
-        audience,
-        scope=scope,
-        exclude_ids=[plan.common_author] if plan.common_author else [],
-    )
+        plan.counts[instrument.id] = plan.reach
     return plan
 
 
@@ -187,7 +171,6 @@ def preview(db: Session, access: AssessmentAccess, payload: BulkAssign) -> dict:
         page=1,
         page_size=PREVIEW_PEOPLE,
         scope=plan.scope,
-        exclude_ids=[plan.common_author] if plan.common_author else [],
     )["items"]
     teams = _teams(db, company, [UUID(row["employee_id"]) for row in listed])
     return {

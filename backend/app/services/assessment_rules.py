@@ -7,7 +7,7 @@ Access (all enforced here, on the server):
 - A team leader manages only rules of tests he wrote, only with audiences
   inside the teams he leads (``assessment_audience.check_scope``), never
   everyone, never candidates. Candidates are HR only.
-- The author of a test is never reached by its rules.
+- The author of a test is reached by its rules like anyone else (owner, 14 Dec).
 - The staff survey is not a rule: it always goes to everyone and is shown as
   a fixed, read-only row.
 - A rule reaching more than 50 people, or everyone, is saved only when the
@@ -498,11 +498,6 @@ def _check_people(
         )
 
 
-def _author_ids(db: Session, instrument: HciInstrument) -> list[UUID]:
-    author = delivery.author_employees(db, instrument.company_id, [instrument]).get(instrument.id)
-    return [author] if author else []
-
-
 def _prepare(
     db: Session, access: AssessmentAccess, payload: RuleTiming, instrument: HciInstrument
 ) -> tuple:
@@ -541,9 +536,7 @@ def _prepare(
             )
     if payload.delivery == "assigned" and not delivery.published_ids(db, company, [instrument.id]):
         raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "Publish this test before assigning it.", 409)
-    count = audiences.count(
-        db, company, audience, scope=scope, exclude_ids=_author_ids(db, instrument)
-    )
+    count = audiences.count(db, company, audience, scope=scope)
     if policy.needs_confirmation(count, audience.is_everyone, payload.confirm_count):
         raise ApiError(
             "ASSESSMENT_RULE_CONFIRM",
@@ -668,7 +661,6 @@ def change_status(
             rule.company_id,
             audience,
             scope=delivery.scopes(db, rule.company_id, [rule])[rule.id],
-            exclude_ids=_author_ids(db, instrument),
         )
         delivery.after_save(db, rule, instrument, current, audience_count=count)
     _audit(db, access, action, rule)
@@ -729,10 +721,9 @@ def preview(db: Session, access: AssessmentAccess, payload: AudiencePreview) -> 
     audience, _, _ = _resolve_choice(db, access, payload)
     audiences.check_scope(audience, scope)
     _check_people(db, company, audience, scope)
-    exclude = []
     if payload.instrument_id is not None:
-        exclude = _author_ids(db, _instrument_for(db, access, payload.instrument_id))
-    count = audiences.count(db, company, audience, scope=scope, exclude_ids=exclude)
+        _instrument_for(db, access, payload.instrument_id)
+    count = audiences.count(db, company, audience, scope=scope)
     return {
         "count": count,
         "phrase": audiences.describe(db, company, audience),
@@ -744,7 +735,6 @@ def preview(db: Session, access: AssessmentAccess, payload: AudiencePreview) -> 
             page_size=payload.page_size,
             search=payload.search,
             scope=scope,
-            exclude_ids=exclude,
             show_email=access.is_hr,
         ),
     }

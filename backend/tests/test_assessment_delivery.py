@@ -72,14 +72,15 @@ def run_worker(h, current):
 # ---- assigned exams -------------------------------------------------------------------------
 
 
-def test_hr_assignment_gives_approved_requests_once_and_never_to_the_author(exam):
+def test_hr_assignment_gives_approved_requests_once_including_the_author(exam):
     h = exam
     test = paper(h, "PY-1", level=1, team=None, author="lead")
     rule = assign(h, test, teams(h.team_id))
     visible, leademp = h.employees["visible"].id, h.employees["leademp"].id
-    # Fixture team = visible + leademp; leademp is the author's employee row.
-    assert requests_of(h, test) == {visible: "approved"}
-    assert rule["reached_count"] == 1
+    # Fixture team = visible + leademp; leademp is the author's employee row and
+    # is reached like anyone else (owner, 14 Dec).
+    assert requests_of(h, test) == {visible: "approved", leademp: "approved"}
+    assert rule["reached_count"] == 2
     with h.factory() as db:
         request = db.scalar(
             select(AssessmentExamRequest).where(
@@ -90,21 +91,20 @@ def test_hr_assignment_gives_approved_requests_once_and_never_to_the_author(exam
         grants = db.scalars(
             select(AssessmentRuleGrant).where(AssessmentRuleGrant.rule_id == UUID(rule["id"]))
         ).all()
-        assert [(grant.employee_id, grant.exam_request_id) for grant in grants] == [
-            (visible, request.id)
-        ]
-    assert leademp not in requests_of(h, test)
+        assert {grant.employee_id for grant in grants} == {visible, leademp}
+        assert request.id in {grant.exam_request_id for grant in grants}
     # Running the worker again gives nothing twice.
     assert run_worker(h, assessment_delivery.now() + timedelta(hours=2))["granted"] == 0
-    assert len(requests_of(h, test)) == 1
+    assert len(requests_of(h, test)) == 2
 
 
 def test_a_leader_assignment_waits_for_hr(exam):
     h = exam
     own = paper(h, "LEAD-OWN", level=1, author="lead", team=None)
     rule = assign(h, own, teams(h.team_id), "lead")
-    assert requests_of(h, own) == {h.employees["visible"].id: "pending_hr"}
-    assert rule["reached_count"] == 1
+    team = {h.employees["visible"].id, h.employees["leademp"].id}
+    assert requests_of(h, own) == dict.fromkeys(team, "pending_hr")
+    assert rule["reached_count"] == 2
 
 
 def test_ending_a_rule_never_deletes_what_was_given(exam):

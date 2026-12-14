@@ -240,8 +240,8 @@ def test_leader_rules_only_his_tests_his_teams_never_everyone_or_candidates(exam
     outsider = people(h.employees["hidden"].id)
     assert create_rule(h, own, outsider, "lead", status=403)["code"] == forbidden
     rule = create_rule(h, own, teams(h.team_id), "lead")
-    # The author (his own employee row) is never reached: only ``visible``.
-    assert rule["reached_count"] == 1
+    # The author (his own employee row) is reached like anyone else (owner, 14 Dec).
+    assert rule["reached_count"] == 2
     # His list shows only rules on tests he wrote.
     hr_rule = create_rule(h, hr_test, teams(h.team_id))
     mine = data(h.api("GET", "/assessments/rules", "lead"))
@@ -299,7 +299,7 @@ def test_leader_cannot_remove_the_hr_step_from_an_exam(exam):
 # ---- preview, saved audiences, options --------------------------------------------------
 
 
-def test_preview_counts_lists_and_leaves_out_the_author(exam):
+def test_preview_counts_and_lists_the_author_too(exam):
     h = exam
     own = paper(h, "LEAD-OWN", level=1, author="lead", team=None)
     body = data(
@@ -313,15 +313,15 @@ def test_preview_counts_lists_and_leaves_out_the_author(exam):
     assert body["people"]["total"] == 2
     names = sorted(row["name"] for row in body["people"]["items"])
     assert names == ["Fixture leader person", "Fixture visible"]
-    without_author = data(
+    with_author = data(
         h.api(
             "POST",
             "/assessments/audiences/preview",
             json={"audience": teams(h.team_id), "instrument_id": own},
         )
     )
-    assert without_author["count"] == 1
-    assert [row["name"] for row in without_author["people"]["items"]] == ["Fixture visible"]
+    assert with_author["count"] == 2
+    assert sorted(row["name"] for row in with_author["people"]["items"]) == names
     # A leader previews only inside his teams and never sees e-mail addresses.
     led = data(
         h.api("POST", "/assessments/audiences/preview", "lead", json={"audience": teams(h.team_id)})

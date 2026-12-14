@@ -238,28 +238,3 @@ def require_content_visible(
             "You can be given this test, so its questions are hidden from you.",
             403,
         )
-
-
-def is_author_employee(db: Session, instrument: HciInstrument, employee_id: UUID) -> bool:
-    """True when the employee is the person who wrote the test (never assign it)."""
-    if instrument.author_admin_user_id is None:
-        return False
-    return (
-        db.scalar(
-            select(AdminUser.id).where(
-                AdminUser.id == instrument.author_admin_user_id,
-                AdminUser.company_id == instrument.company_id,
-                AdminUser.employee_id == employee_id,
-            )
-        )
-        is not None
-    )
-
-
-def require_not_author(db: Session, instrument: HciInstrument, employee_id: UUID) -> None:
-    if is_author_employee(db, instrument, employee_id):
-        raise ApiError(
-            "ASSESSMENT_AUTHOR_CANNOT_TAKE",
-            "The person who wrote this test cannot be assigned it.",
-            409,
-        )

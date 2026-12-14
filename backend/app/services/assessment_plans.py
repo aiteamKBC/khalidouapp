@@ -33,7 +33,7 @@ from app.models.assessments import (
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciDevelopmentAction
 from app.services import assessment_delivery, assessment_openai
-from app.services.assessment_access import AssessmentAccess, is_author_employee
+from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, revision_matches
 from app.services.permissions import TEAM_MANAGER
@@ -397,7 +397,7 @@ def build_employee_data(
     taken_codes = {entry["exam"] for entry in exams_taken}
     available = []
     for instrument in mapped:
-        if instrument.id in passed_ids or is_author_employee(db, instrument, employee.id):
+        if instrument.id in passed_ids:
             continue
         subject_levels = existing_levels.get(instrument.subject_id, set())
         passed = passed_levels.get(instrument.subject_id, set())

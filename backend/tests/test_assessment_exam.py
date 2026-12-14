@@ -421,32 +421,26 @@ def test_one_open_request_cancel_and_idempotent_replay(exam):
     assert "code_state" not in data(own)[0]
 
 
-def test_author_is_never_assigned_own_test(exam):
+def test_author_may_request_and_be_assigned_own_test(exam):
+    # Owner decision 14 Dec: the person who wrote a test may take it like anyone else.
     h = exam
     own = paper(h, "LEAD-OWN", level=1, author="lead")
-    refused = h.api(
-        "POST",
-        "/employee-portal/assessments/exam-requests",
-        "leademp",
-        json={"instrument_id": own, "request_key": "author-own-1"},
+    assert own in catalogue(h, "leademp")
+    assert request_exam(h, "leademp", own)["status"] == "pending_hr"
+    own_two = paper(h, "LEAD-OWN-2", level=1, author="lead")
+    rows = data(
+        h.api(
+            "POST",
+            "/assessments/exam-assignments",
+            json={
+                "instrument_id": own_two,
+                "employee_ids": [str(h.employees["leademp"].id)],
+                "request_key": "assign-author-1",
+            },
+        ),
+        201,
     )
-    assert (refused.status_code, refused.json()["error"]["code"]) == (
-        409,
-        "ASSESSMENT_AUTHOR_CANNOT_TAKE",
-    )
-    assign = h.api(
-        "POST",
-        "/assessments/exam-assignments",
-        json={
-            "instrument_id": own,
-            "employee_ids": [str(h.employees["leademp"].id)],
-            "request_key": "assign-author-1",
-        },
-    )
-    assert (assign.status_code, assign.json()["error"]["code"]) == (
-        409,
-        "ASSESSMENT_AUTHOR_CANNOT_TAKE",
-    )
+    assert [row["status"] for row in rows] == ["approved"]
     # The same leader may take a test written by someone else; his own request
     # skips the leader step because he leads that team himself.
     other = paper(h, "PY-1", level=1)

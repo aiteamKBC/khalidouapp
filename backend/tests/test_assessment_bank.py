@@ -395,18 +395,14 @@ def test_copy_sets_author_to_caller_and_copies_keys_only_when_visible(bank_api):
         )
     )
     assert {k["item_id"]: k["answer"] for k in keys["answer_keys"]} == {"Q1": "B", "Q2": "D"}
-    # The author of the copy is the caller, so the author-cannot-take rule follows the copy.
+    # The author of the copy is the caller.
     from app.models.hci_content import HciInstrument
-    from app.services.assessment_access import is_author_employee
 
     with b.h.factory() as db:
-        lead = db.get(AdminUser, b.h.admins["lead"].id)
-        lead.employee_id = b.h.employees["visible"].id
-        db.commit()
         copy = db.get(HciInstrument, __import__("uuid").UUID(by_lead["instrument_id"]))
-        assert is_author_employee(db, copy, b.h.employees["visible"].id) is True
+        assert copy.author_admin_user_id == b.h.admins["lead"].id
         original = db.get(HciInstrument, __import__("uuid").UUID(source["instrument_id"]))
-        assert is_author_employee(db, original, b.h.employees["visible"].id) is False
+        assert original.author_admin_user_id != b.h.admins["lead"].id
 
 
 def test_team_mapping_from_the_editor_is_hr_only(bank_api):

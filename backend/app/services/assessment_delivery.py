@@ -133,28 +133,6 @@ def scopes(db: Session, company_id: UUID, rules: list[Rule]) -> dict[UUID, audie
     return {rule.id: scope_of(admins.get(owner_admin_id(rule))) for rule in rules}
 
 
-def author_employees(db: Session, company_id: UUID, instruments) -> dict[UUID, UUID]:
-    """instrument id -> the employee id of its author (absent when none is linked)."""
-    authors = {row.author_admin_user_id: row.id for row in instruments if row.author_admin_user_id}
-    if not authors:
-        return {}
-    linked = dict(
-        db.execute(
-            select(AdminUser.id, AdminUser.employee_id).where(
-                AdminUser.company_id == company_id,
-                AdminUser.id.in_(list(authors)),
-                AdminUser.employee_id.is_not(None),
-            )
-        ).all()
-    )
-    output = {}
-    for instrument in instruments:
-        employee = linked.get(instrument.author_admin_user_id)
-        if employee is not None:
-            output[instrument.id] = employee
-    return output
-
-
 def rule_audience(db: Session, rule: Rule) -> audience_rules.Audience:
     return audiences.resolve(db, rule.company_id, rule.audience, rule.saved_audience_id)
 
@@ -194,7 +172,7 @@ def published_ids(db: Session, company_id: UUID, instrument_ids) -> set[UUID]:
 
 
 def reached_by(
-    db: Session, company_id: UUID, rules: list[Rule], restrict: Callable, *, authors=None
+    db: Session, company_id: UUID, rules: list[Rule], restrict: Callable
 ) -> dict[UUID, set[UUID]]:
     """rule id -> the people (inside ``restrict``) each rule's audience reaches.
 
@@ -205,23 +183,13 @@ def reached_by(
     if not rules:
         return {}
     rule_scopes = scopes(db, company_id, rules)
-    if authors is None:
-        authors = author_employees(
-            db, company_id, _instruments(db, company_id, {r.instrument_id for r in rules}).values()
-        )
     parts = []
     for rule in rules:
         try:
             audience = rule_audience(db, rule)
         except ApiError:
             continue
-        author = authors.get(rule.instrument_id)
-        statement = audiences.query(
-            company_id,
-            audience,
-            scope=rule_scopes[rule.id],
-            exclude_ids=[author] if author else [],
-        )
+        statement = audiences.query(company_id, audience, scope=rule_scopes[rule.id])
         parts.append(
             restrict(statement).add_columns(
                 cast(literal(str(rule.id)), String(36)).label("rule_key")
@@ -254,7 +222,7 @@ def offered(db: Session, employee: Employee, track: str) -> dict[UUID, Rule]:
     """instrument id -> the active on-request rule that offers it to ``employee`` now.
 
     Only active, published-or-not instruments of ``track``; the caller filters
-    published versions. Never the test's author.
+    published versions.
     """
     current = now()
     rules = [
@@ -848,7 +816,6 @@ def deliver(
         raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "Publish this test before assigning it.", 409)
     audience = rule_audience(db, rule)
     scope = scopes(db, rule.company_id, [rule])[rule.id]
-    author = author_employees(db, rule.company_id, [instrument]).get(instrument.id)
     owner_id = owner_admin_id(rule)
     if instrument.track != "exam" and context is None:
         owner = db.get(AdminUser, owner_id)
@@ -859,7 +826,6 @@ def deliver(
         audience,
         size=BATCH,
         scope=scope,
-        exclude_ids=[author] if author else [],
     ):
         cycles = _cycles(db, rule, audience, batch, cycle)
         seen = _existing(db, rule, cycles)
@@ -917,13 +883,11 @@ def refresh_reached(db: Session, rule: Rule, instrument: HciInstrument, current:
         except ApiError:
             audience = None
         if audience is not None:
-            author = author_employees(db, rule.company_id, [instrument]).get(instrument.id)
             rule.reached_count = audiences.count(
                 db,
                 rule.company_id,
                 audience,
                 scope=scopes(db, rule.company_id, [rule])[rule.id],
-                exclude_ids=[author] if author else [],
             )
     rule.last_evaluated_at = current
 

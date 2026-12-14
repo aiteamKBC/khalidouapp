@@ -224,7 +224,7 @@ export function RuleEditorDialog({
             {instrument
               ? `${instrument.title} (${instrument.code}).`
               : "Choose a test, then who gets it and how."}{" "}
-            Archived, inactive and not-hired people never get it, and nor does the test's author.
+            Archived, inactive and not-hired people never get it.
           </DialogDescription>
         </DialogHeader>
 

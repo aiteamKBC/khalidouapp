@@ -76,7 +76,7 @@ from app.models.hci_delivery import HciAssignment
 from app.schemas.assessments import StationAnswers, StationStart
 from app.services import assessment_exams as core
 from app.services import assessment_results as results
-from app.services.assessment_access import candidates_enabled, require_not_author
+from app.services.assessment_access import candidates_enabled
 from app.services.hci_attempts import available_languages
 from app.services.hci_configuration import source_rules
 
@@ -1196,7 +1196,6 @@ def _open_attempt(
         raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "This exam is no longer available.", 409)
     if not instrument.time_limit_minutes:
         raise ApiError("ASSESSMENT_TIME_LIMIT_REQUIRED", "This exam has no time limit.", 409)
-    require_not_author(db, instrument, session.employee_id)
     version = db.scalar(
         select(HciContentVersion)
         .options(undefer(HciContentVersion.items))

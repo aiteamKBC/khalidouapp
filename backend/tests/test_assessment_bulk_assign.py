@@ -136,21 +136,20 @@ def test_hr_assigns_several_tests_to_named_people(exam):
     assert {row.entity_id for row in audits} == {UUID(row["rule_id"]) for row in made["rules"]}
 
 
-def test_hr_assigns_to_a_team_and_the_author_is_left_out(exam):
+def test_hr_assigns_to_a_team_and_the_author_is_included(exam):
     h = exam
     by_lead = paper(h, "LEAD-OWN", level=1, author="lead", team=None)
     by_hr = paper(h, "HR-TEST", level=1, team=None)
     visible, leademp = h.employees["visible"].id, h.employees["leademp"].id
     body = {"instrument_ids": [by_lead, by_hr], "team_id": str(h.team_id)}
-    # Fixture team = visible + leademp. leademp wrote one test but is reached by the other.
+    # Fixture team = visible + leademp. leademp wrote one test and is reached by both.
     shown = preview(h, body)
     assert shown["reach"] == 2
     made = save(h, {**body, "confirmed_reach": 2})
-    assert {row["instrument_id"]: row["reach"] for row in made["rules"]} == {by_lead: 1, by_hr: 2}
-    assert requests_of(h, by_lead) == {visible: "approved"}
+    assert {row["instrument_id"]: row["reach"] for row in made["rules"]} == {by_lead: 2, by_hr: 2}
+    assert requests_of(h, by_lead) == {visible: "approved", leademp: "approved"}
     assert requests_of(h, by_hr) == {visible: "approved", leademp: "approved"}
-    # Only the author's own test: he is left out of the reach entirely.
-    assert preview(h, {"instrument_ids": [by_lead], "team_id": str(h.team_id)})["reach"] == 1
+    assert preview(h, {"instrument_ids": [by_lead], "team_id": str(h.team_id)})["reach"] == 2
 
 
 def test_hr_may_name_candidates(exam):
@@ -214,19 +213,19 @@ def test_leader_assigns_his_tests_to_his_team(exam):
     h = exam
     first = paper(h, "LEAD-1", level=1, author="lead", team=None)
     second = paper(h, "LEAD-2", level=2, author="lead", team=None)
-    visible = h.employees["visible"].id
+    visible, leademp = h.employees["visible"].id, h.employees["leademp"].id
     body = {"instrument_ids": [first, second], "team_id": str(h.team_id)}
     shown = preview(h, body, "lead")
-    # His own employee row wrote both tests, so only ``visible`` is reached.
-    assert shown["reach"] == 1 and shown["refused"] == []
-    assert [row["employee_id"] for row in shown["people"]] == [str(visible)]
-    made = save(h, {**body, "confirmed_reach": 1}, "lead")
+    # His own employee row wrote both tests and is reached too (owner, 14 Dec).
+    assert shown["reach"] == 2 and shown["refused"] == []
+    assert {row["employee_id"] for row in shown["people"]} == {str(visible), str(leademp)}
+    made = save(h, {**body, "confirmed_reach": 2}, "lead")
     assert len(made["rules"]) == 2
     for test in (first, second):
         (rule,) = rules_of(h, test)
         assert rule.delivery == "assigned" and rule.created_by_admin_user_id == h.admins["lead"].id
         # The engine's rule for exam tests a leader assigns: HR still approves.
-        assert requests_of(h, test) == {visible: "pending_hr"}
+        assert requests_of(h, test) == {visible: "pending_hr", leademp: "pending_hr"}
     # Named people inside his team work too.
     third = paper(h, "LEAD-3", level=3, author="lead", team=None)
     people = {"instrument_ids": [third], "employee_ids": ids(visible)}
@@ -256,8 +255,8 @@ def test_leader_is_refused_outside_his_limits(exam):
     assert shown["refused"] == [
         {"instrument_id": hr_test, "reason": "You can assign only tests you wrote."}
     ]
-    assert shown["reach"] == 1
-    refused = save(h, {**mixed, "confirmed_reach": 1}, "lead", status=409)
+    assert shown["reach"] == 2
+    refused = save(h, {**mixed, "confirmed_reach": 2}, "lead", status=409)
     assert refused["code"] == "ASSESSMENT_BULK_REFUSED"
     assert refused["details"]["refused"][0]["instrument_id"] == hr_test
     assert rules_of(h, own) == [] and rules_of(h, hr_test) == []
