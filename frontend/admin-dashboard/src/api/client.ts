@@ -637,6 +637,26 @@ export async function apiFile(
   signal?: AbortSignal,
   tokenOverride?: string,
 ): Promise<Blob> {
+  return (await apiFileResponse(path, signal, tokenOverride)).blob();
+}
+
+/**
+ * A protected file with its headers, for downloads that keep the server's file
+ * name (Content-Disposition). Same token and refresh handling as apiFile.
+ */
+export async function apiDownload(
+  path: string,
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; contentDisposition: string | null }> {
+  const res = await apiFileResponse(path, signal);
+  return { blob: await res.blob(), contentDisposition: res.headers.get("Content-Disposition") };
+}
+
+async function apiFileResponse(
+  path: string,
+  signal?: AbortSignal,
+  tokenOverride?: string,
+): Promise<Response> {
   const authLocation = tokenOverride ? null : readAuth();
   const token = tokenOverride ?? authLocation?.auth.accessToken;
   const fetchFile = (token?: string) =>
@@ -658,7 +678,7 @@ export async function apiFile(
       res.status,
     );
   }
-  return res.blob();
+  return res;
 }
 
 /**
