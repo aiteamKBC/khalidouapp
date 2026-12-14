@@ -37,6 +37,8 @@ jobs:
           node-version: '24'
       - run: python -m venv backend/.venv
       - run: backend/.venv/bin/python -m pip install -r backend/requirements-test.txt
+      - name: Pango and Arabic fonts for WeasyPrint report PDFs (spec 016)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0 fonts-noto-core
       - run: npm ci --prefix frontend/desktop-agent
       - run: npm ci --prefix frontend/admin-dashboard
       - name: Generated ledger/desktop scenarios and dashboard checks
@@ -61,6 +63,8 @@ jobs:
           node-version: '24'
       - run: python -m venv backend/.venv
       - run: backend/.venv/Scripts/python -m pip install -r backend/requirements-test.txt
+      - name: Pango for WeasyPrint report PDFs (spec 016; MSYS2 ships on the runner)
+        run: C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed mingw-w64-x86_64-pango"
       - run: npm ci --prefix frontend/desktop-agent
       - run: npm ci --prefix frontend/admin-dashboard
       - run: npm ci --prefix e2e
