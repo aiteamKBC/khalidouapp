@@ -9,7 +9,7 @@ export async function downloadFile(
   fallbackName: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const { blob, contentDisposition } = await apiDownload(path, signal);
+  const { blob, contentDisposition } = await apiDownload(path, { signal });
   const name =
     fileNameFromDisposition(contentDisposition) ?? (safeFileName(fallbackName) || "download");
   const url = URL.createObjectURL(blob);

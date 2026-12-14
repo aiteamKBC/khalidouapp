@@ -1,0 +1,380 @@
+/* Assessment report (spec 016, HR). One column that reads top to bottom like
+   a file on the person: who, which tests, the AI reading, the numbers, what to
+   check, then the papers. The AI summary carries the dashed edge used for
+   everything AI wrote elsewhere in Assessments; the numbers stay solid. */
+
+.admin-ui .asm-report {
+  display: grid;
+  gap: 22px;
+  max-width: 920px;
+  transition: opacity 120ms ease;
+}
+.admin-ui .asm-report[aria-busy="true"] {
+  opacity: 0.86;
+}
+.admin-ui .asm-report h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--admin-plum);
+}
+.admin-ui .asm-report-quiet {
+  margin: 0;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-report-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--admin-rose-soft);
+  color: var(--admin-rose);
+  font-size: 13px;
+}
+
+/* ---- who ---- */
+.admin-ui .asm-report-who h2 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--admin-plum);
+}
+.admin-ui .asm-report-who p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--admin-ink-2);
+}
+
+/* ---- tests and language ---- */
+.admin-ui .asm-report-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 240px);
+  gap: 20px 28px;
+  padding: 16px 18px;
+  border: 1px solid var(--admin-line);
+  border-radius: 12px;
+  background: var(--admin-card);
+}
+.admin-ui .asm-report-picker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.admin-ui .asm-report-picker legend,
+.admin-ui .asm-report-lang-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-report-picker ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-ui .asm-report-picker li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.admin-ui .asm-report-picker li:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .asm-report-picker li[data-released="false"] {
+  color: var(--admin-muted);
+}
+.admin-ui .asm-report-picker input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--admin-plum-2);
+}
+.admin-ui .asm-report-picker input:focus-visible,
+.admin-ui .asm-report-switch button:focus-visible,
+.admin-ui .asm-report-history summary:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+.admin-ui .asm-report-picker label {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  cursor: pointer;
+}
+.admin-ui .asm-report-picker li[data-released="false"] label {
+  cursor: default;
+}
+.admin-ui .asm-report-test {
+  font-size: 13.5px;
+}
+.admin-ui .asm-report-meta {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-report-lang {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.admin-ui .asm-report-lang-label {
+  margin-bottom: 0;
+}
+.admin-ui .asm-report-switch {
+  display: inline-flex;
+  width: fit-content;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--admin-soft);
+}
+.admin-ui .asm-report-switch button {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--admin-ink-2);
+  cursor: pointer;
+}
+.admin-ui .asm-report-switch button[lang="ar"] {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+.admin-ui .asm-report-switch button[aria-pressed="true"] {
+  background: var(--admin-solid);
+  color: #fff;
+  font-weight: 600;
+}
+.dark .admin-ui .asm-report-switch button[aria-pressed="true"],
+.admin-ui.dark .asm-report-switch button[aria-pressed="true"] {
+  color: var(--admin-bg);
+}
+
+/* ---- AI summary: the dashed edge marks text written by AI ---- */
+.admin-ui .asm-report-summary {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px 20px;
+  border: 1.5px dashed color-mix(in srgb, var(--admin-plum-2) 55%, var(--admin-card));
+  border-radius: 14px;
+  background: var(--admin-card);
+}
+.admin-ui .asm-report-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.admin-ui .asm-report-summary-head > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.admin-ui .asm-report-summary-head h3 {
+  margin: 0;
+}
+.admin-ui .asm-report-byline {
+  margin: -4px 0 0;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-report-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.admin-ui .asm-report-stale svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.admin-ui .asm-report-stale p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+.admin-ui .asm-report-reading {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 28px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-report-part h4 {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-report-part p {
+  margin: 0;
+  max-width: 68ch;
+}
+.admin-ui .asm-report-part ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+.admin-ui .asm-report-part li + li {
+  margin-top: 4px;
+}
+.admin-ui .asm-report-part[data-part="overview"] {
+  grid-column: 1 / -1;
+  font-size: 15px;
+}
+.admin-ui .asm-report-part[data-part="next"] {
+  grid-column: 1 / -1;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--admin-plum-2);
+}
+.admin-ui .asm-report-history {
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-report-history summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.admin-ui .asm-report-history ul {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+}
+
+/* ---- scores ---- */
+.admin-ui .asm-report-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-ui .asm-report-tile {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 12px;
+  background: var(--admin-card);
+}
+.admin-ui .asm-report-tile-test {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-report-tile-score {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-report-tile-score small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-report-tile-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.admin-ui .asm-report-tile .asm-sheet-sections {
+  padding: 0;
+}
+
+/* ---- review notes ---- */
+.admin-ui .asm-report-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--admin-line);
+  border-radius: 12px;
+  background: var(--admin-card);
+}
+.admin-ui .asm-report-notes li {
+  display: grid;
+  grid-template-columns: 11rem 8rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+}
+.admin-ui .asm-report-notes li + li {
+  border-top: 1px solid var(--admin-line-2);
+}
+.admin-ui .asm-report-note-kind {
+  width: fit-content;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--admin-soft);
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-report-note-kind[data-kind="mark_differs"] {
+  background: var(--admin-rose-soft);
+  color: var(--admin-rose);
+}
+.admin-ui .asm-report-note-kind[data-kind="awaiting"],
+.admin-ui .asm-report-note-kind[data-kind="unreleased"] {
+  background: var(--admin-amber-soft);
+  color: var(--admin-amber);
+}
+.admin-ui .asm-report-note-where {
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+
+/* ---- footer ---- */
+.admin-ui .asm-report-foot {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--admin-line);
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-report-foot p {
+  margin: 0;
+}
+
+/* ---- narrow screens ---- */
+@media (max-width: 720px) {
+  .admin-ui .asm-report-controls {
+    grid-template-columns: 1fr;
+  }
+  .admin-ui .asm-report-reading {
+    grid-template-columns: 1fr;
+  }
+  .admin-ui .asm-report-notes li {
+    grid-template-columns: 1fr;
+  }
+  .admin-ui .asm-report-who h2 {
+    font-size: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-ui .asm-report {
+    transition: none;
+  }
+}

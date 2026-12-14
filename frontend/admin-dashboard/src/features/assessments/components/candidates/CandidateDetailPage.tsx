@@ -37,6 +37,7 @@ import {
   ResetPasswordDialog,
 } from "./CandidateDialogs";
 import { PersonAssessmentsTable } from "../admin/PersonAssessmentsTable";
+import { ReportLink } from "../admin/ReportLink";
 import { PasswordPanel } from "./OneTimeSecret";
 import { dayText } from "./format";
 import "./candidates.css";
@@ -186,11 +187,14 @@ function CandidateView({
                   : "Open an exam\u2019s answers to see each question and the answer given."}
               </p>
             </div>
-            {hr && decidedOpen ? (
-              <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "add-exam" })}>
-                <Plus className="h-4 w-4" /> Add exam
-              </Button>
-            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <ReportLink employeeId={detail.id} />
+              {hr && decidedOpen ? (
+                <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "add-exam" })}>
+                  <Plus className="h-4 w-4" /> Add exam
+                </Button>
+              ) : null}
+            </div>
           </div>
           {detail.assessments.length === 0 ? (
             <div className="p-4">

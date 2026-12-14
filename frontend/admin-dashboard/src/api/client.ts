@@ -545,6 +545,7 @@ async function request<T>(
   path: string,
   init: RequestInit,
   token?: string,
+  timeoutMs?: number,
 ): Promise<{ res: Response; body: ApiEnvelope<T> | null }> {
   const headers = new Headers(init.headers);
   const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
@@ -555,7 +556,7 @@ async function request<T>(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetchWithTimeout(apiUrl(path), { ...init, headers });
+  const res = await fetchWithTimeout(apiUrl(path), { ...init, headers }, timeoutMs);
   return { res, body: await parseBody<T>(res) };
 }
 
@@ -580,15 +581,17 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
   tokenOverride?: string,
+  /** Longer than the 30 s default for calls that wait on slow work (AI). */
+  options: { timeoutMs?: number } = {},
 ): Promise<T> {
   const authLocation = readAuth();
   const token = tokenOverride ?? authLocation?.auth.accessToken;
   const execute = async () => {
-    let { res, body } = await request<T>(path, init, token);
+    let { res, body } = await request<T>(path, init, token, options.timeoutMs);
 
     if (res.status === 401 && authLocation && shouldRefresh(path, tokenOverride)) {
       const tokens = await refreshAuthTokens(authLocation);
-      ({ res, body } = await request<T>(path, init, tokens.access_token));
+      ({ res, body } = await request<T>(path, init, tokens.access_token, options.timeoutMs));
     }
 
     if (!res.ok || body?.success === false) {
@@ -632,38 +635,23 @@ export async function apiFetchWithMeta<T>(
   return coalesceInFlight(requestDedupeKey("meta", path, init, token), execute);
 }
 
-export async function apiFile(
+async function fileResponse(
   path: string,
   signal?: AbortSignal,
   tokenOverride?: string,
-): Promise<Blob> {
-  return (await apiFileResponse(path, signal, tokenOverride)).blob();
-}
-
-/**
- * A protected file with its headers, for downloads that keep the server's file
- * name (Content-Disposition). Same token and refresh handling as apiFile.
- */
-export async function apiDownload(
-  path: string,
-  signal?: AbortSignal,
-): Promise<{ blob: Blob; contentDisposition: string | null }> {
-  const res = await apiFileResponse(path, signal);
-  return { blob: await res.blob(), contentDisposition: res.headers.get("Content-Disposition") };
-}
-
-async function apiFileResponse(
-  path: string,
-  signal?: AbortSignal,
-  tokenOverride?: string,
+  timeoutMs?: number,
 ): Promise<Response> {
   const authLocation = tokenOverride ? null : readAuth();
   const token = tokenOverride ?? authLocation?.auth.accessToken;
   const fetchFile = (token?: string) =>
-    fetchWithTimeout(apiUrl(path), {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      signal,
-    });
+    fetchWithTimeout(
+      apiUrl(path),
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        signal,
+      },
+      timeoutMs,
+    );
 
   let res = await fetchFile(token);
   if (res.status === 401 && authLocation) {
@@ -676,9 +664,31 @@ async function apiFileResponse(
       apiErrorMessage(res, body),
       body?.error?.code ?? "API_ERROR",
       res.status,
+      body?.error?.details,
     );
   }
   return res;
+}
+
+export async function apiFile(
+  path: string,
+  signal?: AbortSignal,
+  tokenOverride?: string,
+): Promise<Blob> {
+  const res = await fileResponse(path, signal, tokenOverride);
+  return res.blob();
+}
+
+/**
+ * A server-built download: the file plus its Content-Disposition header, so
+ * the caller can save it under the server's file name.
+ */
+export async function apiDownload(
+  path: string,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<{ blob: Blob; contentDisposition: string | null }> {
+  const res = await fileResponse(path, options.signal, undefined, options.timeoutMs);
+  return { blob: await res.blob(), contentDisposition: res.headers.get("Content-Disposition") };
 }
 
 /**
