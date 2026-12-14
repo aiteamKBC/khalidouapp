@@ -169,13 +169,13 @@ export const en = {
   send: "Send my answers",
   sending: "Sending…",
 
-  // exam device (exam station) screens
+  // exam page (/exam) screens
   station: {
     brand: "Khaliduo exams",
     screenLanguage: "Screen language",
     stepsLabel: "Exam steps",
-    steps: ["Sign in", "Exam code", "Check details", "Exam"],
-    candidateSteps: ["Sign in", "Candidate code", "Your exams", "Check details", "Exam"],
+    steps: ["Sign in", "Exam code", "Your exams", "Check details", "Exam"],
+    candidateSteps: ["Sign in", "Your exams", "Check details", "Exam"],
     listSeparator: ", ",
     failed: "Something went wrong. Try again, or ask HR for help.",
     tryAgain: "Try again",
@@ -184,23 +184,13 @@ export const en = {
     notYou: (name: string) => (name ? `Not ${name}? Sign out` : "Not you? Sign out"),
     checking: "Checking…",
 
-    // device
-    cantReach: "Can't reach Khaliduo",
-    checkingDevice: "Checking this device…",
-    pairTitle: "This device is not registered",
-    pairLead: "Exams open only on devices HR has registered.",
-    pairCode: "Pairing code (for HR)",
-    pairHelp:
-      "Create the code in Khaliduo under Assessments, Exam devices. It works once, for 10 minutes.",
-    registering: "Registering…",
-    register: "Register this device",
-    offTitle: "This exam device is switched off",
-    offLead: "HR has switched this device off. Ask HR to switch it back on.",
-    checkAgain: "Check again",
-
     // sign in
-    signInTitle: "Sign in to your exam",
+    signInTitle: "Sign in to your exams",
     signInLead: "Sign in with your email and password.",
+    portalLead: "You are signed in to Khaliduo in this browser.",
+    continueAs: (name: string) => `Continue as ${name}`,
+    useAnotherAccount: "Use another account",
+    continueAsInstead: (name: string) => `Continue as ${name} instead`,
     email: "Email",
     password: "Password",
     signingIn: "Signing in…",
@@ -210,33 +200,27 @@ export const en = {
     findingExam: "Finding your exam…",
     stillOpenTitle: "Your exam is still open",
     stillOpenSafe: "Your saved answers are safe on the server, and the timer keeps running.",
-    codeTitle: "Enter your exam code",
-    codeLead: "HR gives you this code when you sit down. It works once.",
+    codeTitle: "Enter the code HR gave you",
+    codeLead: "One code opens every exam that is ready for you. It works once, within 15 minutes.",
     codeLabel: "Exam code",
+    showExams: "Show my exams",
     continue: "Continue",
     expiredAway:
       "Time ran out on your exam while you were away. Your saved answers were submitted.",
     expiredAwayList:
       "Time ran out on that exam while you were away. Your saved answers were submitted.",
 
-    // candidate code, notice and list
-    candidateCodeTitle: "Enter your candidate code",
-    candidateCodeLead:
-      "HR gives you one code for all your exams today. Enter it to see the exams you can take.",
-    candidateCodeLabel: "Candidate code",
-    showExams: "Show my exams",
+    // the exam list (and the candidate notice above it)
     noticeHeading: "Before you start",
     noticeKeep: "What we keep",
     noticeWho: "Who sees it",
     noticeDeleted: "When it is deleted",
-    understand: "I understand",
     examsDidntLoad: "Your exams didn't load",
     loadingExams: "Loading your exams…",
-    allTaken: "You have taken all your exams",
     noneWaiting: "No exams are waiting for you",
     chooseExam: "Choose an exam",
-    allTakenLead: "Thank you. There is nothing left to take, so you can sign out now.",
     noneWaitingLead: "HR hasn't given you an exam to take yet. Ask HR, then sign in again.",
+    noneWaitingLeadEmployee: "Nothing is ready for you on this code. Ask HR for help.",
     examsLeft: (left: number) =>
       left === 1
         ? "One exam is left to take. Each exam can be taken once."
@@ -256,19 +240,6 @@ export const en = {
     level: (level: number) => `Level ${level}`,
     minutes: (minutes: number) => `${minutes} minutes`,
     questionCount: (count: number) => (count === 1 ? "1 question" : `${count} questions`),
-    codeExpired: "Your code has run out. Ask HR for a new one.",
-    codeUnderMinute: (until: string) =>
-      `Your code works for less than a minute more${until ? `, until ${until}` : ""}.`,
-    codeWorksFor: (hours: number, minutes: number, until: string) => {
-      const unit = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-      const span =
-        hours === 0
-          ? unit(minutes, "minute")
-          : minutes === 0
-            ? unit(hours, "hour")
-            : `${unit(hours, "hour")} and ${unit(minutes, "minute")}`;
-      return `Your code works for ${span} more${until ? `, until ${until}` : ""}.`;
-    },
 
     // check details (before starting)
     welcomeBackNotStarted: "Welcome back. Your exam hasn't started yet",
@@ -278,10 +249,8 @@ export const en = {
     levelLabel: "Level",
     time: "Time",
     questions: "Questions",
-    startByCandidate: (startBy: string, idleMinutes: number) =>
-      `Press Start before ${startBy}. After that this exam closes and goes back to your list. This screen signs out by itself after ${idleMinutes} minutes without a tap; sign in again with your candidate code to come back.`,
-    startByEmployee: (startBy: string, idleMinutes: number) =>
-      `Press Start before ${startBy}. After that this code closes and HR gives you a new one. This screen signs out by itself after ${idleMinutes} minutes without a tap; sign in again before ${startBy} to come back here.`,
+    startBy: (startBy: string, idleMinutes: number) =>
+      `Press Start before ${startBy}, or this exam closes. If nothing happens on this screen for ${idleMinutes} minutes, you are signed out; sign in again to come back.`,
     rulesTitle: "Before you start",
     examLanguage: "Exam language (you can't change it after you start)",
     examLanguageHint: "The screen switches to the language you choose.",
@@ -354,26 +323,33 @@ export const en = {
     timeUpTitle: "Time is up. Your saved answers were submitted",
     thanks: (name: string) => `Thank you, ${name}.`,
     resultLater: "Your result will appear in Khaliduo under My assessments when it is ready.",
-    signingOutIn: (seconds: number) => `Signing out in ${seconds} s`,
-    signOutNow: "Sign out now",
     candidateThanks: "Thank you, your answers were submitted",
     candidateTimeUp: "The time for this exam ran out.",
+
+    // every exam on the list is taken
+    allDoneTitle: "You have finished all your exams",
+    allDoneLeadEmployee:
+      "Your results will appear in Khaliduo under My assessments when they are ready.",
+    allDoneLeadCandidate: "Your answers were submitted. There is nothing more to do here.",
+    allDoneSignedOut: "You are signed out of the exam page. You can close this window.",
+    done: "Done",
 
     // messages from the server, by error code (the English text lives in
     // model/stationErrors.ts; these are what an Arabic screen shows instead)
     error: {
-      EXAM_DEVICE_UNKNOWN: "This device is not registered. Ask HR to register it.",
-      EXAM_DEVICE_DISABLED: "This exam device has been switched off by HR.",
-      EXAM_SESSION_ENDED: "Your session ended. Sign in again.",
-      EXAM_CODE_INVALID: "This code can't be used. Ask HR for a new one.",
+      EXAM_SIGN_IN_LOCKED: "Too many attempts. Try again in 15 minutes.",
+      EXAM_SESSION_ENDED: "Your exam session ended. Sign in again to continue.",
+      EXAM_CODE_REQUIRED: "Enter the code HR gave you.",
+      EXAM_CODE_INVALID: "This code can't be used. Check it, or ask HR for a new one.",
       EXAM_CODE_LOCKED:
-        "Too many codes that can't be used. You have been signed out, ask HR for help.",
+        "Too many codes that can't be used. Try again in 15 minutes, or ask HR for help.",
+      EXAM_NOT_ON_LIST: "This exam is not on your list.",
       EXAM_ATTEMPT_EXPIRED: "Time is up. Your saved answers were submitted.",
       EXAM_ATTEMPT_VOIDED:
-        "This exam closed because it wasn't started within 15 minutes. Ask HR for a new code.",
+        "That exam closed because it wasn't started within 15 minutes. Your list shows what is left.",
       EXAM_ATTEMPT_ACTIVE: "You already have an exam open. Opening it now.",
-      EXAM_ATTEMPT_EXISTS: "This exam is already open on an exam device. Ask HR for help.",
-      EXAM_NO_ATTEMPT: "No exam is open for you. Enter your exam code.",
+      EXAM_ATTEMPT_EXISTS: "This exam is already open. Ask HR for help.",
+      EXAM_NO_ATTEMPT: "No exam is open for you. Choose one from your list.",
       ASSESSMENT_EXAM_UNAVAILABLE: "This exam is no longer available. Ask HR for help.",
       ASSESSMENT_TIME_LIMIT_REQUIRED: "This exam isn't ready yet. Ask HR for help.",
       ASSESSMENT_AUTHOR_CANNOT_TAKE: "You wrote this exam, so you can't take it. Ask HR.",
@@ -382,20 +358,12 @@ export const en = {
       HCI_LANGUAGE_FROZEN: "The exam language can't change after you start.",
       EXAM_LANGUAGE_UNAVAILABLE: "This exam isn't available in that language.",
       EXAM_NOT_STARTED: "Press Start before answering.",
-      EXAM_PAIRING_INVALID: "That pairing code can't be used. Ask HR for a new one.",
-      CANDIDATE_CODE_REQUIRED:
-        "Enter your candidate code again to see your exams. If it has run out, ask HR for a new one.",
-      CANDIDATE_EXAM_TAKEN: "You have already taken this exam.",
-      EXAM_STATION_CANDIDATE_ONLY: "This code is for candidates. Enter your exam code.",
-      EXAM_STATION_EMPLOYEE_ONLY:
-        "Candidates choose their exam from their list. Enter your candidate code.",
       RATE_LIMITED: "Too many attempts. Wait a minute, then try again.",
       offline: "Can't reach Khaliduo. Check the connection, then try again.",
-      wrongPassword: "That email or password is not right.",
-      idle: "You were signed out after 2 minutes without activity.",
-      deviceGone: "This device is no longer registered.",
-      candidateVoided:
-        "That exam closed because it wasn't started within 15 minutes. It is back in your list.",
+      wrongPassword: "Email or password is incorrect.",
+      portalEnded:
+        "We couldn't continue with your Khaliduo sign-in. Sign in with your email and password.",
+      idle: "You were signed out after 2 minutes without activity. Sign in again to continue.",
     },
   },
 };

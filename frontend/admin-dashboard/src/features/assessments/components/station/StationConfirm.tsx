@@ -5,6 +5,7 @@ import { IDLE_SIGN_OUT_MS } from "../../model/stationMachine";
 import { clockText, type StationIntroView } from "../../model/stationView";
 import { loadStationIntro, stationOutcome, useStartAttempt } from "../../queries/station";
 import { pick } from "../../i18n";
+import { en } from "../../i18n/en";
 import { stationMessage, useStationLanguage } from "./useStationLanguage";
 
 /** Attributes for server text: English shown on an Arabic screen is marked as such. */
@@ -20,32 +21,33 @@ async function enterFullscreen() {
   }
 }
 
-/** X3: confirm identity, exam, level, time, rules and language, then Start. */
+/** Check details: identity, exam, level, time, rules and language, then Start. */
 export function StationConfirm({
   intro: firstIntro,
   resumed,
   onStarted,
   onSignOut,
   onSessionEnded,
-  onDevice,
   onTimeUp,
   onVoided,
-  candidate = false,
+  onResume,
+  onCodeRequired,
   onBackToList,
 }: {
   intro: StationIntroView;
-  /** Reached by signing in again, not by entering the code just now. */
+  /** Reached by signing in again, not by opening the exam just now. */
   resumed: boolean;
   onStarted: () => void;
   onSignOut: () => void;
   onSessionEnded: (notice?: string) => void;
-  onDevice: (action: "pairing" | "disabled") => void;
-  onTimeUp: () => void;
-  onVoided: () => void;
-  /** A candidate chose this exam from his list (one code for all exams). */
-  candidate?: boolean;
-  /** Back to the candidate's exam list without starting. */
-  onBackToList?: () => void;
+  /** Time ran out before the start went through: back to the list, saying so. */
+  onTimeUp: (notice: string) => void;
+  onVoided: (notice?: string) => void;
+  /** Another exam is open: find it and go back to it. */
+  onResume: () => void;
+  onCodeRequired: (notice?: string) => void;
+  /** Back to the list without starting (with a notice when the server sent one). */
+  onBackToList: (notice?: string) => void;
 }) {
   const { t, language: screen, setLanguage: setScreen } = useStationLanguage();
   const start = useStartAttempt();
@@ -68,11 +70,11 @@ export function StationConfirm({
         onError: (failure) => {
           const outcome = stationOutcome(failure, "start");
           if (outcome.action === "signIn") onSessionEnded(outcome.message);
-          else if (outcome.action === "pairing" || outcome.action === "disabled")
-            onDevice(outcome.action);
-          else if (outcome.action === "timeUp") onTimeUp();
-          else if (outcome.action === "voided") onVoided();
-          else if (outcome.action === "resume") onStarted();
+          else if (outcome.action === "timeUp") onTimeUp(en.station.expiredAwayList);
+          else if (outcome.action === "voided") onVoided(outcome.message);
+          else if (outcome.action === "resume") onResume();
+          else if (outcome.action === "codeRequired") onCodeRequired(outcome.message);
+          else if (outcome.action === "list") onBackToList(outcome.message);
           else {
             setError(outcome.message);
             if (outcome.action === "refresh")
@@ -129,9 +131,7 @@ export function StationConfirm({
 
       {startBy && (
         <p className="xs-notice xs-start-by" role="note">
-          {candidate
-            ? t.station.startByCandidate(startBy, idleMinutes)
-            : t.station.startByEmployee(startBy, idleMinutes)}
+          {t.station.startBy(startBy, idleMinutes)}
         </p>
       )}
 
@@ -195,11 +195,9 @@ export function StationConfirm({
         >
           {start.isPending ? t.station.starting : t.station.startExam}
         </button>
-        {candidate && onBackToList && (
-          <button type="button" className="xs-secondary" onClick={onBackToList}>
-            {t.station.backToExams}
-          </button>
-        )}
+        <button type="button" className="xs-secondary" onClick={() => onBackToList()}>
+          {t.station.backToExams}
+        </button>
         <button type="button" className="xs-link" onClick={onSignOut}>
           {t.station.notMe}
         </button>

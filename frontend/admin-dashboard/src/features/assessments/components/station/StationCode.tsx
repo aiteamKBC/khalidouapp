@@ -1,63 +1,31 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { VOIDED_MESSAGE } from "../../model/stationErrors";
-import type { StationExamHeader, StationIntroView } from "../../model/stationView";
-import { stationOutcome, useOpenAttempt, useRedeemCode } from "../../queries/station";
-import { en } from "../../i18n/en";
+import { useState, type FormEvent } from "react";
+import { stationOutcome } from "../../queries/station";
+import { useRedeemCode } from "../../queries/stationList";
 import { stationMessage, useStationLanguage } from "./useStationLanguage";
 
 /**
- * X2: the one-use code HR gave the employee. When sign-in said an attempt is
- * already open (or a code is refused because one is), it finds that attempt
- * first and goes back to it instead of asking for a code.
+ * Employee only: the one code HR revealed. It opens the list of every exam
+ * that was ready for him at that moment; he needs it once per list.
  */
 export function StationCode({
-  employeeName,
+  name,
   notice,
-  resumeAttempt,
   onAccepted,
-  onReady,
-  onResumed,
   onSignOut,
   onSessionEnded,
-  onDevice,
 }: {
-  employeeName: string;
+  name: string;
   notice: string | null;
-  resumeAttempt: boolean;
-  onAccepted: (intro: StationIntroView) => void;
-  /** An attempt opened earlier with a code, not started yet. */
-  onReady: (intro: StationIntroView) => void;
-  /** A running exam: straight back to it. */
-  onResumed: (exam: StationExamHeader) => void;
+  /** The code opened the list (already cached for the list screen). */
+  onAccepted: () => void;
   onSignOut: () => void;
   onSessionEnded: (notice?: string) => void;
-  onDevice: (action: "pairing" | "disabled") => void;
 }) {
   const { t } = useStationLanguage();
-  const [checking, setChecking] = useState(resumeAttempt);
-  const open = useOpenAttempt(checking);
   const redeem = useRedeemCode();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(notice);
-
-  const result = open.data;
-  useEffect(() => {
-    if (!result) return;
-    if (result.kind === "exam") onResumed(result.attempt.exam);
-    else if (result.kind === "ready") onReady(result.intro);
-    else if (result.kind === "voided") setMessage(VOIDED_MESSAGE);
-    else if (result.kind === "expired") setMessage(en.station.expiredAway);
-  }, [result, onResumed, onReady]);
-
-  const failure = open.error;
-  useEffect(() => {
-    if (!failure) return;
-    const outcome = stationOutcome(failure, "code");
-    if (outcome.action === "signIn") onSessionEnded(outcome.message);
-    else if (outcome.action === "pairing" || outcome.action === "disabled")
-      onDevice(outcome.action);
-  }, [failure, onSessionEnded, onDevice]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -69,13 +37,7 @@ export function StationCode({
       onError: (refused) => {
         const outcome = stationOutcome(refused, "code");
         if (outcome.action === "signIn") onSessionEnded(outcome.message);
-        else if (outcome.action === "pairing" || outcome.action === "disabled")
-          onDevice(outcome.action);
-        else if (outcome.action === "resume") {
-          setCode("");
-          if (checking) void open.refetch();
-          else setChecking(true);
-        } else {
+        else {
           setError(outcome.message);
           setCode("");
         }
@@ -83,38 +45,9 @@ export function StationCode({
     });
   };
 
-  const busy = checking && (open.isFetching || result?.kind === "exam" || result?.kind === "ready");
-  if (busy)
-    return (
-      <p className="xs-quiet" role="status">
-        {t.station.findingExam}
-      </p>
-    );
-
-  if (checking && open.isError && stationOutcome(open.error, "code").action === "stay")
-    return (
-      <section className="xs-paper xs-narrow" aria-labelledby="xs-resume-title">
-        <p className="xs-hello">{t.station.signedInAs(employeeName)}</p>
-        <h1 id="xs-resume-title" className="xs-title">
-          {t.station.stillOpenTitle}
-        </h1>
-        <p className="xs-lead">
-          {stationMessage(t, stationOutcome(open.error, "code").message)} {t.station.stillOpenSafe}
-        </p>
-        <div className="xs-row">
-          <button type="button" className="xs-primary" onClick={() => void open.refetch()}>
-            {t.station.tryAgain}
-          </button>
-          <button type="button" className="xs-link" onClick={onSignOut}>
-            {t.station.signOut}
-          </button>
-        </div>
-      </section>
-    );
-
   return (
     <section className="xs-paper xs-narrow" aria-labelledby="xs-code-title">
-      <p className="xs-hello">{t.station.signedInAs(employeeName)}</p>
+      <p className="xs-hello">{t.station.signedInAs(name)}</p>
       <h1 id="xs-code-title" className="xs-title">
         {t.station.codeTitle}
       </h1>
@@ -154,10 +87,10 @@ export function StationCode({
         )}
         <div className="xs-row">
           <button type="submit" className="xs-primary" disabled={!code.trim() || redeem.isPending}>
-            {redeem.isPending ? t.station.checking : t.station.continue}
+            {redeem.isPending ? t.station.checking : t.station.showExams}
           </button>
           <button type="button" className="xs-link" onClick={onSignOut}>
-            {t.station.notYou(employeeName)}
+            {t.station.notYou(name)}
           </button>
         </div>
       </form>

@@ -32,7 +32,6 @@ type Handlers = {
   onSubmitted: () => void;
   onTimeUp: () => void;
   onSessionEnded: (notice?: string) => void;
-  onDevice: (action: "pairing" | "disabled") => void;
   /** The screen follows the attempt's language during the exam. */
   onLanguage?: (language: Language) => void;
 };
@@ -70,7 +69,7 @@ type Context = {
 export function StationExam(props: Handlers & Context) {
   const attempt = useStationAttempt();
   const { t } = useStationLanguage();
-  const { onSessionEnded, onDevice, onTimeUp, onSubmitted, onLanguage } = props;
+  const { onSessionEnded, onTimeUp, onSubmitted, onLanguage } = props;
   const failure = attempt.error;
 
   // During the exam the whole screen is in the attempt's language.
@@ -83,10 +82,8 @@ export function StationExam(props: Handlers & Context) {
     if (!failure) return;
     const outcome = stationOutcome(failure, "exam");
     if (outcome.action === "signIn") onSessionEnded(outcome.message);
-    else if (outcome.action === "pairing" || outcome.action === "disabled")
-      onDevice(outcome.action);
     else if (outcome.action === "timeUp") onTimeUp();
-  }, [failure, onSessionEnded, onDevice, onTimeUp]);
+  }, [failure, onSessionEnded, onTimeUp]);
 
   useEffect(() => {
     if (attempt.data?.status === "submitted") onSubmitted();
@@ -201,7 +198,6 @@ function ExamScreen({
   onSubmitted,
   onTimeUp,
   onSessionEnded,
-  onDevice,
   exam,
   resumed,
 }: Handlers & Context & { attempt: StationAttemptView }) {
@@ -209,12 +205,8 @@ function ExamScreen({
   const header: ExamHeader | null = attempt.exam ?? exam;
   const title = header ? pick(header.title, header.title_ar, attempt.language) : null;
   const ended = useCallback(
-    (error: unknown) => {
-      const outcome = stationOutcome(error, "exam");
-      if (outcome.action === "pairing" || outcome.action === "disabled") onDevice(outcome.action);
-      else onSessionEnded(outcome.message);
-    },
-    [onDevice, onSessionEnded],
+    (error: unknown) => onSessionEnded(stationOutcome(error, "exam").message),
+    [onSessionEnded],
   );
   const session = useExamSession(attempt, { onEnded: ended, onExpired: onTimeUp });
   useExamGuards();
@@ -318,8 +310,6 @@ function ExamScreen({
       const outcome = stationOutcome(error, "exam");
       if (outcome.action === "timeUp") onTimeUp();
       else if (outcome.action === "signIn") onSessionEnded(outcome.message);
-      else if (outcome.action === "pairing" || outcome.action === "disabled")
-        onDevice(outcome.action);
       else setSubmitError(t.station.submitFailed(stationMessage(t, outcome.message)));
       setSubmitting(false);
     }

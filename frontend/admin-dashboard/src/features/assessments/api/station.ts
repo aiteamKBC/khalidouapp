@@ -1,18 +1,23 @@
-// Exam-station HTTP client. Separate from the admin and portal clients on
-// purpose: it never reads or sends their tokens.
-//   - X-Exam-Device: the device credential, the only thing kept in storage.
-//   - Authorization: the station session token, held in this module's memory
-//     only (never localStorage/sessionStorage/cookies), dropped on sign-out.
+// Exam page (/exam) HTTP client, spec 015. Separate from the admin and portal
+// clients on purpose:
+//   - Authorization: the exam session token, held in this module's memory only
+//     (never localStorage/sessionStorage/cookies), dropped on sign-out.
+//   - The employee portal token is sent once, and only to /sign-in/portal,
+//     when the person chooses "Continue as <name>". It is never stored here
+//     and this client never signs the portal session out.
 import { API_BASE_URL, ApiClientError } from "@/api/client";
-import type { CandidateExamList } from "../model/candidates";
-import type { Language, StationDevice } from "../model/contracts";
-import { stationPersonOf } from "../model/stationCandidate";
-import type { StationAttemptView, StationIntroView, StationSignInView } from "../model/stationView";
+import type { Language } from "../model/contracts";
+import { stationPersonOf } from "../model/stationList";
+import type {
+  StationAttemptView,
+  StationExamList,
+  StationIntroView,
+  StationLeave,
+  StationSignInView,
+} from "../model/stationView";
 
-export const DEVICE_STORAGE_KEY = "khaliduo.examDevice";
 const TIMEOUT_MS = 20_000;
 
-export type StationPairResult = { device_id: string; device_name: string; credential: string };
 export type StationSaveResult = {
   revision: number;
   saved_at: string;
@@ -23,7 +28,12 @@ export type StationAnswerBody = {
   answers: Record<string, unknown>;
   flags: string[];
   expected_revision: number;
+  /** Running totals for leaving the exam page (spec 015, section 5). */
+  leave?: StationLeave;
 };
+
+/** What a sign-in tells the screens; the token itself stays in this module. */
+export type StationSignedIn = Omit<StationSignInView, "session_token">;
 
 let sessionToken: string | null = null;
 
@@ -31,27 +41,6 @@ export const hasStationSession = () => sessionToken !== null;
 export const clearStationSession = () => {
   sessionToken = null;
 };
-
-export function readDeviceCredential(): string | null {
-  try {
-    const value = window.localStorage.getItem(DEVICE_STORAGE_KEY);
-    return value && value.trim() ? value.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-export function forgetDeviceCredential() {
-  try {
-    window.localStorage.removeItem(DEVICE_STORAGE_KEY);
-  } catch {
-    // Storage blocked: nothing to forget.
-  }
-}
-
-function saveDeviceCredential(credential: string) {
-  window.localStorage.setItem(DEVICE_STORAGE_KEY, credential);
-}
 
 type Envelope<T> = {
   success?: boolean;
@@ -63,26 +52,24 @@ type Options = {
   method?: string;
   body?: unknown;
   signal?: AbortSignal;
-  /** Send the device credential (every call but /pair). */
-  device?: boolean;
-  /** Send the station session token. */
+  /** Send the exam session token. */
   session?: boolean;
+  /** Send this bearer token instead (portal sign-in only). */
+  bearer?: string;
   keepalive?: boolean;
-  raw?: boolean;
 };
 
 async function send(path: string, options: Options): Promise<Response> {
   const headers = new Headers({ Accept: "application/json" });
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
-  if (options.device !== false) {
-    const credential = readDeviceCredential();
-    if (!credential)
-      throw new ApiClientError("This device is not registered.", "EXAM_DEVICE_UNKNOWN", 401);
-    headers.set("X-Exam-Device", credential);
-  }
-  if (options.session) {
+  if (options.bearer) headers.set("Authorization", `Bearer ${options.bearer}`);
+  else if (options.session) {
     if (!sessionToken)
-      throw new ApiClientError("Your session ended. Sign in again.", "EXAM_SESSION_ENDED", 401);
+      throw new ApiClientError(
+        "This exam session has ended. Sign in again.",
+        "EXAM_SESSION_ENDED",
+        401,
+      );
     headers.set("Authorization", `Bearer ${sessionToken}`);
   }
   const controller = new AbortController();
@@ -127,46 +114,54 @@ async function call<T>(path: string, options: Options = {}): Promise<T> {
   }
   if (!res.ok || body?.success === false) {
     const code = body?.error?.code ?? (res.status === 401 ? "UNAUTHORIZED" : "API_ERROR");
-    // A session the server no longer accepts is gone for good on this device.
-    if (code === "EXAM_SESSION_ENDED" || code === "EXAM_CODE_LOCKED") clearStationSession();
+    // A session the server no longer accepts is gone for good in this tab.
+    if (options.session && (code === "EXAM_SESSION_ENDED" || res.status === 401))
+      clearStationSession();
     throw new ApiClientError(body?.error?.message ?? `API ${res.status}`, code, res.status);
   }
   return (body?.data ?? (undefined as T)) as T;
 }
 
-// ---- device ---------------------------------------------------------------
-
-export async function stationPair(pairingCode: string) {
-  const result = await call<StationPairResult>("/exam-station/pair", {
-    method: "POST",
-    body: { pairing_code: pairingCode },
-    device: false,
-  });
-  saveDeviceCredential(result.credential);
-  return { device_id: result.device_id, device_name: result.device_name };
-}
-
-export const stationDevice = (signal?: AbortSignal) =>
-  call<StationDevice>("/exam-station/device", { signal });
-
 // ---- session ----------------------------------------------------------------
 
-export async function stationSignIn(email: string, password: string) {
-  clearStationSession();
-  const result = await call<StationSignInView>("/exam-station/sign-in", {
-    method: "POST",
-    body: { email, password },
-  });
+function signedIn(result: StationSignInView): StationSignedIn {
   sessionToken = result.session_token;
+  const person = stationPersonOf(result.person);
   return {
-    employee_name: result.employee_name,
+    person,
+    name: result.name ?? "",
     expires_at: result.expires_at,
     attempt_id: result.attempt_id ?? null,
-    person: stationPersonOf(result.person),
+    list_open: person === "candidate" || result.list_open === true,
   };
 }
 
-/** Always forgets the token locally, even when the server can't be reached. */
+/** POST /sign-in: employees and candidates, email and password. */
+export async function stationSignIn(email: string, password: string) {
+  clearStationSession();
+  return signedIn(
+    await call<StationSignInView>("/exam-station/sign-in", {
+      method: "POST",
+      body: { email, password },
+    }),
+  );
+}
+
+/** POST /sign-in/portal: an employee continues with his Khaliduo portal session. */
+export async function stationSignInPortal(portalToken: string) {
+  clearStationSession();
+  return signedIn(
+    await call<StationSignInView>("/exam-station/sign-in/portal", {
+      method: "POST",
+      bearer: portalToken,
+    }),
+  );
+}
+
+/**
+ * Ends the exam session (never the portal session). Always forgets the token
+ * locally, even when the server can't be reached.
+ */
 export async function stationSignOut() {
   const had = sessionToken;
   if (!had) return;
@@ -179,32 +174,26 @@ export async function stationSignOut() {
   }
 }
 
-// ---- candidate (spec 014) -------------------------------------------------------
-// A candidate's session gets its exam list from his one candidate code. These
-// responses never carry a score; the screens copy only the fields they show.
+// ---- list -------------------------------------------------------------------------
 
-export const stationCandidateUnlock = (code: string) =>
-  call<CandidateExamList>("/exam-station/candidate/unlock", {
-    method: "POST",
-    body: { code },
-    session: true,
-  });
+/** POST /redeem: the employee's code opens his list. */
+export const stationRedeem = (code: string) =>
+  call<StationExamList>("/exam-station/redeem", { method: "POST", body: { code }, session: true });
 
-export const stationCandidateExams = (signal?: AbortSignal) =>
-  call<CandidateExamList>("/exam-station/candidate/exams", { signal, session: true });
+/** GET /exams: the person's list. */
+export const stationExams = (signal?: AbortSignal) =>
+  call<StationExamList>("/exam-station/exams", { signal, session: true });
 
-export const stationCandidateOpen = (requestId: string) =>
-  call<StationIntroView>(`/exam-station/candidate/exams/${encodeURIComponent(requestId)}/open`, {
+/** POST /exams/{request_id}/open: the details screen of the chosen exam. */
+export const stationOpen = (requestId: string) =>
+  call<StationIntroView>(`/exam-station/exams/${encodeURIComponent(requestId)}/open`, {
     method: "POST",
     session: true,
   });
 
 // ---- attempt ------------------------------------------------------------------
 
-export const stationRedeem = (code: string) =>
-  call<StationIntroView>("/exam-station/redeem", { method: "POST", body: { code }, session: true });
-
-/** The intro of an attempt opened earlier with a code but not started yet (resume). */
+/** The intro of an attempt opened earlier but not started yet (resume). */
 export const stationIntro = (signal?: AbortSignal) =>
   call<StationIntroView>("/exam-station/attempt/intro", { signal, session: true });
 
