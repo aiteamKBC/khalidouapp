@@ -93,6 +93,12 @@ class HumanMark(HciInput):
     feedback: str = Field(default="", max_length=4000)
 
 
+class AiMarkingBatch(HciInput):
+    """HR's "Mark all waiting with AI". No ids: the oldest waiting attempts."""
+
+    attempt_ids: list[UUID] | None = Field(default=None, max_length=20)
+
+
 class AiMarkChange(Revisioned):
     """HR changes the mark of an answer the AI marked."""
 

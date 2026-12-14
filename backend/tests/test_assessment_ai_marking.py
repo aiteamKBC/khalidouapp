@@ -139,9 +139,16 @@ def test_ai_marking_needs_a_guide_for_every_written_question(bank_api):
 # ---- attempts -----------------------------------------------------------------
 
 
-def configure(monkeypatch, replies):
-    """A marking model and a fake OpenAI. ``replies``: dicts, or exceptions to raise."""
+def configure(monkeypatch, replies, *, background=False):
+    """A marking model and a fake OpenAI. ``replies``: dicts, or exceptions to raise.
+
+    ``background=False`` turns the after-submit task off so the test drives the
+    marking itself (the worker step or HR's button).
+    """
     from app.core.config import settings
+
+    if not background:
+        monkeypatch.setattr(assessment_ai_marking, "after_submit", lambda *args: None)
 
     monkeypatch.setattr(settings, "openai_marking_model", "test-marking-model")
     monkeypatch.setattr(settings, "openai_api_key", SecretStr("sk-test-not-real"))
@@ -160,15 +167,19 @@ def configure(monkeypatch, replies):
     return sent
 
 
-def ai_paper(h, code):
-    instrument = paper(h, code, level=1, free_text=True, marker_mode="ai")
+def ai_paper(h, code, **extra):
+    extra.setdefault("level", 1)
+    instrument = paper(h, code, free_text=True, marker_mode="ai", **extra)
     set_rules(h, instrument, guides={"W1": GUIDE})
     return instrument
 
 
+DEVICES = iter(range(1, 1000))
+
+
 def submit(h, instrument, written):
     request, code = approved_code(h, "visible", instrument)
-    _, credential = paired_device(h)
+    _, credential = paired_device(h, f"AI device {next(DEVICES)}")
     attempt_id, _ = take(h, credential, "visible", code, {**GOOD, "W1": written})
     return request, attempt_id
 
@@ -210,11 +221,15 @@ def test_ai_mode_scores_choices_from_keys_and_written_by_ai_with_no_person(exam,
     assert sent == []
     assert mark_row(h, attempt_id).state == "pending"
     assert my_results(h)["results"][0]["state"] == "awaiting_marking"
-    # While the AI works on it, it is not a person's job.
-    assert queue_entry(h, attempt_id) is None
+    # Waiting for AI, but a person may mark it at any time.
+    entry = queue_entry(h, attempt_id)
+    assert entry["items"][0]["ai_waiting"] is True and entry["items"][0]["ai_issue"] is None
+    assert entry["can_mark_with_ai"] is True
+    summary = data(h.api("GET", "/assessments/marking/ai-summary"))
+    assert summary["can_mark_attempt_ids"] == [attempt_id] and summary["waiting"] == 1
 
     outcome = run_worker(h)
-    assert outcome["answers"] == {"released": 1}
+    assert outcome["answers"] == {"marked": 1}
     # Marked twice; both calls carry only the four fields.
     assert len(sent) == 2
     for call in sent:
@@ -277,7 +292,7 @@ def test_when_ai_cannot_mark_a_person_does_and_no_mark_is_stored(
     instrument = ai_paper(h, "PY-AI2")
     sent = configure(monkeypatch, replies)
     _, attempt_id = submit(h, instrument, ANSWER)
-    assert run_worker(h)["answers"] == {"needs_person": 1}
+    assert run_worker(h)["answers"] == {"sent_to_person": 1}
     assert len(sent) == calls
     row = mark_row(h, attempt_id)
     assert (row.state, row.issue, row.mark, row.source) == ("needs_person", issue, None, None)
@@ -339,12 +354,208 @@ def test_a_very_short_answer_gets_the_lowest_mark_without_a_call(exam, monkeypat
 def test_submit_succeeds_when_openai_is_unreachable(exam, monkeypatch):
     h = exam
     instrument = ai_paper(h, "PY-AI6")
-    sent = configure(monkeypatch, [assessment_openai.OpenAIUnavailable("http_error")])
+    sent = configure(
+        monkeypatch, [assessment_openai.OpenAIUnavailable("http_error")], background=True
+    )
+    # take() asserts the submit answered 200; the background task ran after it.
     _, attempt_id = submit(h, instrument, ANSWER)
-    assert sent == []
     with h.factory() as db:
         assert db.get(HciAssignment, UUID(attempt_id)).status == "submitted"
+    assert len(sent) == 3  # one call, three tries, then a person
+    row = mark_row(h, attempt_id)
+    assert (row.state, row.issue, row.mark) == ("needs_person", "failed", None)
+    assert row.claim_token is None and row.claimed_at is None
+
+
+def test_submit_starts_marking_in_the_background_with_no_worker(exam, monkeypatch):
+    h = exam
+    instrument = ai_paper(h, "PY-AI8")
+    sent = configure(
+        monkeypatch, [{"mark": 3, "reason": "Names two trade-offs, no example."}], background=True
+    )
+    _, attempt_id = submit(h, instrument, ANSWER)
+    assert len(sent) == 2
+    result = my_results(h)["results"][0]
+    assert (result["state"], result["score_total"], result["marked_by_ai"]) == (
+        "released",
+        7.9,
+        True,
+    )
+    # The worker finds nothing left; no further call.
+    assert run_worker(h)["answers"] == {}
+    assert len(sent) == 2
+
+
+def test_hr_button_marks_a_waiting_attempt_with_no_worker(exam, monkeypatch):
+    h = exam
+    instrument = ai_paper(h, "PY-AI9")
+    sent = configure(monkeypatch, [{"mark": 3, "reason": "Names two trade-offs, no example."}])
+    _, attempt_id = submit(h, instrument, ANSWER)
+    assert sent == []
+    run = data(h.api("POST", f"/assessments/attempts/{attempt_id}/mark-with-ai"))
+    assert run["busy"] is False and run["released"] is True
+    assert run["answers"] == [{"item_id": "W1", "result": "marked", "mark": 3.0, "released": True}]
+    assert my_results(h)["results"][0]["score_total"] == 7.9
+    with h.factory() as db:
+        logged = db.scalars(
+            select(AuditLog).where(AuditLog.action == "assessment_ai_marking_requested")
+        ).all()
+        assert [entry.entity_id for entry in logged] == [UUID(attempt_id)]
+        assert logged[0].admin_user_id == h.admins["hr"].id
+    # Nothing waits any more: a second press is refused.
+    assert error(h.api("POST", f"/assessments/attempts/{attempt_id}/mark-with-ai"))[0] == 409
+
+
+def test_hr_button_retries_unreachable_but_not_a_disagreement(exam, monkeypatch):
+    h = exam
+    down = ai_paper(h, "PY-AR1")
+    configure(monkeypatch, [assessment_openai.OpenAIUnavailable("timeout")])
+    _, failed = submit(h, down, ANSWER)
+    run_worker(h)
+    assert mark_row(h, failed).issue == "failed"
+    assert queue_entry(h, failed)["can_mark_with_ai"] is True
+    configure(monkeypatch, [{"mark": 4, "reason": "Complete."}])
+    run = data(h.api("POST", f"/assessments/attempts/{failed}/mark-with-ai"))
+    assert run["answers"][0]["result"] == "marked"
+    row = mark_row(h, failed)
+    assert (row.state, row.issue, row.mark) == ("ai", None, Decimal("4.00"))
+
+    split = ai_paper(h, "PY-AR2", subject=False, level=None)
+    configure(monkeypatch, [{"mark": 0, "reason": "Off topic."}, {"mark": 4, "reason": "Full."}])
+    _, disagreed = submit(h, split, ANSWER)
+    run_worker(h)
+    assert mark_row(h, disagreed).issue == "disagreement"
+    assert queue_entry(h, disagreed)["can_mark_with_ai"] is False
+    path = f"/assessments/attempts/{disagreed}/mark-with-ai"
+    assert error(h.api("POST", path)) == (409, "ASSESSMENT_NOTHING_FOR_AI")
+
+
+def test_hr_button_refusals(exam, monkeypatch):
+    h = exam
+    instrument = ai_paper(h, "PY-AF1")
+    configure(monkeypatch, [{"mark": 3, "reason": "x y z"}])
+    _, attempt_id = submit(h, instrument, ANSWER)
+    path = f"/assessments/attempts/{attempt_id}/mark-with-ai"
+    assert h.api("POST", path, "lead").status_code in (403, 404)
+    assert h.api("POST", "/assessments/marking/mark-with-ai", "lead", json={}).status_code in (
+        403,
+        404,
+    )
+    mixed = paper(h, "PY-AF2", level=1, free_text=True, marker_mode="mixed")
+    request, code = approved_code(h, "visible", mixed)
+    _, credential = paired_device(h, "Device 2")
+    mixed_attempt, _ = take(h, credential, "visible", code, {**GOOD, "W1": ANSWER})
+    assert error(h.api("POST", f"/assessments/attempts/{mixed_attempt}/mark-with-ai")) == (
+        409,
+        "ASSESSMENT_NOT_AI_MARKED",
+    )
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "openai_marking_model", "")
+    assert error(h.api("POST", path)) == (409, "ASSESSMENT_AI_NOT_SET_UP")
     assert mark_row(h, attempt_id).state == "pending"
+
+
+def test_two_runs_at_once_mark_once(exam, monkeypatch):
+    h = exam
+    instrument = ai_paper(h, "PY-AC1")
+    configure(monkeypatch, [{"mark": 3, "reason": "unused"}])
+    _, attempt_id = submit(h, instrument, ANSWER)
+    calls, nested = [], []
+
+    def fake(system, user, **kwargs):
+        calls.append(user)
+        if len(calls) == 1:
+            # A second run (the worker, say) starts while the first waits on OpenAI.
+            with h.factory() as other:
+                nested.append(
+                    assessment_ai_marking.mark_attempt(
+                        other, None, h.company_id, UUID(attempt_id), retry=True
+                    )
+                )
+        return {"mark": 3, "reason": "Names two trade-offs, no example."}
+
+    monkeypatch.setattr(assessment_openai, "complete_json", fake)
+    run = data(h.api("POST", f"/assessments/attempts/{attempt_id}/mark-with-ai"))
+    assert nested[0]["busy"] is True and nested[0]["answers"] == []
+    assert len(calls) == 2  # one answer, marked twice, by one run only
+    assert [answer["result"] for answer in run["answers"]] == ["marked"]
+    with h.factory() as db:
+        rows = db.scalars(
+            select(AssessmentItemMark).where(AssessmentItemMark.attempt_id == UUID(attempt_id))
+        ).all()
+        assert [(row.state, row.mark) for row in rows] == [("ai", Decimal("3.00"))]
+    # A run on an answer already marked changes nothing and calls nothing.
+    with h.factory() as db:
+        again = assessment_ai_marking.mark_attempt(
+            db, None, h.company_id, UUID(attempt_id), retry=True
+        )
+    assert again["answers"] == [] and len(calls) == 2
+
+
+def test_a_claim_older_than_five_minutes_is_taken_over(exam, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+    from uuid import uuid4
+
+    h = exam
+    instrument = ai_paper(h, "PY-AC2")
+    sent = configure(monkeypatch, [{"mark": 3, "reason": "Names two trade-offs, no example."}])
+    _, attempt_id = submit(h, instrument, ANSWER)
+
+    def claim(age):
+        with h.factory() as db:
+            row = db.scalar(
+                select(AssessmentItemMark).where(AssessmentItemMark.attempt_id == UUID(attempt_id))
+            )
+            row.claim_token, row.claimed_at = uuid4(), datetime.now(UTC) - age
+            db.commit()
+
+    claim(timedelta(minutes=1))
+    assert run_worker(h)["answers"] == {"busy": 1}
+    assert sent == [] and mark_row(h, attempt_id).state == "pending"
+    claim(timedelta(minutes=6))
+    assert run_worker(h)["answers"] == {"marked": 1}
+    row = mark_row(h, attempt_id)
+    assert row.state == "ai" and row.claim_token is None
+
+
+def test_a_person_may_mark_a_waiting_answer_and_the_ai_then_changes_nothing(exam, monkeypatch):
+    h = exam
+    instrument = ai_paper(h, "PY-AP1")
+    sent = configure(monkeypatch, [{"mark": 1, "reason": "x y z"}])
+    _, attempt_id = submit(h, instrument, ANSWER)
+    entry = queue_entry(h, attempt_id)
+    released = data(
+        h.api(
+            "POST",
+            f"/assessments/attempts/{attempt_id}/marks",
+            json={"expected_revision": entry["revision"], "marks": [{"item_id": "W1", "mark": 3}]},
+        )
+    )
+    assert released["score_total"] == 7.9
+    assert run_worker(h)["answers"] == {}
+    assert sent == []
+    row = mark_row(h, attempt_id)
+    assert (row.state, row.source, row.mark) == ("person", "person", Decimal("3.00"))
+
+
+def test_bulk_marking_stops_at_twenty(exam, monkeypatch):
+    h = exam
+    from uuid import uuid4
+
+    ids = [str(uuid4()) for _ in range(21)]
+    refused = h.api("POST", "/assessments/marking/mark-with-ai", json={"attempt_ids": ids})
+    assert refused.status_code == 422
+    first = ai_paper(h, "PY-AB1")
+    second = ai_paper(h, "PY-AB2", subject=False, level=None)
+    configure(monkeypatch, [{"mark": 3, "reason": "Names two trade-offs, no example."}])
+    _, one = submit(h, first, ANSWER)
+    _, two = submit(h, second, ANSWER)
+    monkeypatch.setattr(assessment_ai_marking, "BULK_LIMIT", 1)
+    run = data(h.api("POST", "/assessments/marking/mark-with-ai", json={}))
+    assert [entry["attempt_id"] for entry in run["attempts"]] == [one]
+    assert run["more_waiting"] is True
+    assert mark_row(h, two).state == "pending"
 
 
 def test_hr_changes_an_ai_mark_keeps_it_in_history_and_recalculates(exam, monkeypatch):

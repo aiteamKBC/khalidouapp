@@ -14,6 +14,7 @@ from app.api.hci_cache import no_store
 from app.core.responses import success_response
 from app.schemas.assessments import (
     AiMarkChange,
+    AiMarkingBatch,
     AttemptReset,
     ExamDecision,
     ExamDeviceCreate,
@@ -24,6 +25,7 @@ from app.schemas.assessments import (
     Revisioned,
 )
 from app.services import (
+    assessment_ai_marking,
     assessment_devices,
     assessment_exams,
     assessment_marking_ai,
@@ -198,6 +200,18 @@ def marking_queue(db: Database, access: Access, page: int = Page, page_size: int
 def marking_ai_summary(db: Database, access: Access):
     """ "AI marked N answers, M sent to a person" for the tests this person marks."""
     return success_response(assessment_results.ai_marking_summary(db, access))
+
+
+@router.post(f"{ADMIN}/attempts/{{attempt_id}}/mark-with-ai")
+def mark_with_ai(attempt_id: UUID, db: Database, access: Access):
+    """HR: mark this attempt's waiting written answers with AI now. Returns when done."""
+    return success_response(assessment_ai_marking.mark_now(db, access, attempt_id))
+
+
+@router.post(f"{ADMIN}/marking/mark-with-ai")
+def mark_waiting_with_ai(payload: AiMarkingBatch, db: Database, access: Access):
+    """HR: mark up to 20 waiting attempts with AI now. Returns when done."""
+    return success_response(assessment_ai_marking.mark_waiting(db, access, payload.attempt_ids))
 
 
 @router.put(f"{ADMIN}/attempts/{{attempt_id}}/items/{{item_id}}/mark")

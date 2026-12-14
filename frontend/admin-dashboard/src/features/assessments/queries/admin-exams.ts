@@ -252,6 +252,15 @@ export function useAiMarkingSummary(enabled = true) {
   });
 }
 
+/** HR's "Mark with AI now". Every list, the queue and the sheet refresh afterwards. */
+export function useMarkWithAi() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (attemptId: string) => api.markWithAi(attemptId),
+    onSettled: () => client.invalidateQueries({ queryKey: adminKey }),
+  });
+}
+
 /** HR changes an AI mark from the answer sheet; the sheet shows the new total. */
 export function useChangeAiMark(attemptId: string) {
   const client = useQueryClient();

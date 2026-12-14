@@ -7,6 +7,7 @@ import type {
   ExamRequest,
   ExamSession,
   MarkingItem,
+  AiMarkingRun,
   AiMarkingSummary,
   MarkSuggestion,
   PageMeta,
@@ -143,6 +144,17 @@ export const submitMarks = (attemptId: string, body: HumanMarksInput) =>
 
 export const getAiMarkingSummary = (signal?: AbortSignal) =>
   apiFetch<AiMarkingSummary>(`${base}/marking/ai-summary`, { signal });
+
+/** HR: mark this attempt's waiting written answers with AI now. Returns when done. */
+export const markWithAi = (attemptId: string) =>
+  apiFetch<AiMarkingRun>(`${base}/attempts/${attemptId}/mark-with-ai`, { method: "POST" });
+
+/** HR: up to 20 waiting attempts in one call (the screen marks one at a time instead). */
+export const markWaitingWithAi = (attemptIds?: string[]) =>
+  apiFetch<{ attempts: AiMarkingRun[]; more_waiting: boolean }>(
+    `${base}/marking/mark-with-ai`,
+    jsonBody("POST", attemptIds ? { attempt_ids: attemptIds } : {}),
+  );
 
 /** HR changes an AI mark. The AI mark stays in the history; the total is recalculated. */
 export const changeAiMark = (

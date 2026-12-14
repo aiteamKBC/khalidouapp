@@ -9,7 +9,7 @@ accepted here, and the station token is never accepted elsewhere.
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse
 
@@ -25,7 +25,7 @@ from app.schemas.assessments import (
     StationSignIn,
     StationStart,
 )
-from app.services import assessment_devices, assessment_station
+from app.services import assessment_ai_marking, assessment_devices, assessment_station
 from app.services.assessment_access import (
     require_assessments_enabled,
     require_candidates_enabled,
@@ -119,9 +119,7 @@ def candidate_exams(db: Database, session: StationSession):
 
 @router.post("/candidate/exams/{request_id}/open", dependencies=Candidates)
 def candidate_open(request_id: UUID, db: Database, device: Device, session: StationSession):
-    return success_response(
-        assessment_station.open_candidate_exam(db, device, session, request_id)
-    )
+    return success_response(assessment_station.open_candidate_exam(db, device, session, request_id))
 
 
 @router.get("/attempt/intro")
@@ -146,11 +144,15 @@ async def answers(request: Request, db: Database, session: StationSession):
 
 
 @router.post("/attempt/submit")
-async def submit(request: Request, db: Database, session: StationSession):
+async def submit(request: Request, db: Database, session: StationSession, tasks: BackgroundTasks):
     payload = await read_package(request, StationAnswers, 4 * 1024 * 1024)
-    return success_response(
-        await run_in_threadpool(assessment_station.submit, db, session, payload)
-    )
+    attempt_id, company_id = session.attempt_id, session.company_id
+    result = await run_in_threadpool(assessment_station.submit, db, session, payload)
+    if attempt_id is not None:
+        # AI marking of written answers starts after the response is sent; the
+        # submit never waits on OpenAI. Nothing to do on tests without AI marking.
+        tasks.add_task(assessment_ai_marking.after_submit, db.get_bind(), company_id, attempt_id)
+    return success_response(result)
 
 
 @router.get("/attempt/figures/{asset_id}")

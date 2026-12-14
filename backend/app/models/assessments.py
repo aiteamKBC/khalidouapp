@@ -642,5 +642,9 @@ class AssessmentItemMark(UUIDPrimaryKeyMixin, Base):
         ForeignKey("admin_users.id"), nullable=True
     )
     marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A run marking this answer (HR button, after-submit task or worker) claims it
+    # first; another run skips it while the claim is newer than 5 minutes.
+    claim_token: Mapped[UUID | None] = mapped_column(nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

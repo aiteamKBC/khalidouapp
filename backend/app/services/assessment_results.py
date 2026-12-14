@@ -30,7 +30,7 @@ level unlocks and no plan refresh happens. Candidates are never held (they
 never see a result anyway).
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -179,12 +179,13 @@ def needs_marking(packet: dict, marker_mode: str) -> bool:
 
 # ---- AI marking of written answers (owner decision 14 Dec) ----------------------
 # On a test set to "ai" marking, each written answer gets an AssessmentItemMark
-# row at submission. The worker (services.assessment_ai_marking) marks pending
-# rows; what it cannot mark goes to the marking queue as "needs_person". A row
-# the worker has not reached after STALE_PENDING also goes to a person.
+# row at submission. services.assessment_ai_marking marks pending rows (after
+# submit, from HR's button, or from the worker); what it cannot mark goes to
+# the marking queue as "needs_person". A person may mark a waiting answer at
+# any time, which cancels the AI for that answer.
 
-STALE_PENDING = timedelta(minutes=30)
 DONE_STATES = ("ai", "person")
+RETRYABLE_ISSUES = ("failed", "not_set_up")
 
 
 def item_marks(db: Session, company_id: UUID, attempt_ids: list) -> dict:
@@ -200,32 +201,31 @@ def item_marks(db: Session, company_id: UUID, attempt_ids: list) -> dict:
     return {(row.attempt_id, row.item_id): row for row in rows}
 
 
-def _stale(row: AssessmentItemMark, current: datetime) -> bool:
-    return row.state == "pending" and core.utc(row.created_at) <= current - STALE_PENDING
+def ai_issue(row: AssessmentItemMark | None) -> str | None:
+    """Why AI marking sent a written answer to a person, else None."""
+    return (row.issue or "failed") if row is not None and row.state == "needs_person" else None
 
 
-def ai_issue(row: AssessmentItemMark | None, current: datetime) -> str | None:
-    """Why a written answer on an AI-marked test waits for a person, else None."""
-    if row is None:
-        return "not_run"
-    if row.state == "needs_person":
-        return row.issue or "failed"
-    return "not_run" if _stale(row, current) else None
+def ai_can_mark(row: AssessmentItemMark | None) -> bool:
+    """HR's button may (re)try this answer: not reached yet, or AI unreachable / not set up."""
+    return row is not None and (
+        row.state == "pending" or (row.state == "needs_person" and row.issue in RETRYABLE_ISSUES)
+    )
 
 
 def person_items(
-    packet: dict, marker_mode: str, marks: dict, attempt_id, current: datetime
+    packet: dict, marker_mode: str, marks: dict, attempt_id
 ) -> list[tuple[dict, object, object]]:
-    """The items a person marks now. On AI marking: only what the AI could not mark."""
+    """The items a person marks now. On AI marking: every answer without a mark yet."""
     items = human_items(packet, marker_mode)
     if marking_of(packet, marker_mode) != "ai":
         return items
-    output = []
-    for item, low, high in items:
-        row = marks.get((attempt_id, item["original_id"]))
-        if row is None or row.state == "needs_person" or _stale(row, current):
-            output.append((item, low, high))
-    return output
+    return [
+        (item, low, high)
+        for item, low, high in items
+        if (row := marks.get((attempt_id, item["original_id"]))) is None
+        or row.state not in DONE_STATES
+    ]
 
 
 def queue_ai_marks(
@@ -974,7 +974,6 @@ def _response_text(item: dict, value, language: str | None) -> str:
 
 def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: int):
     company = access.admin.company_id
-    current = core.now()
     query = (
         select(HciAssignment, AssessmentExamRequest, HciInstrument)
         .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
@@ -989,14 +988,6 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
             HciAssignment.result_released_at.is_(None),
             HciAssignment.result_held_at.is_(None),
             HciAssignment.reset_at.is_(None),
-            # AI marking still working on it: not a person's job yet.
-            ~select(AssessmentItemMark.id)
-            .where(
-                AssessmentItemMark.attempt_id == HciAssignment.id,
-                AssessmentItemMark.state == "pending",
-                AssessmentItemMark.created_at > current - STALE_PENDING,
-            )
-            .exists(),
         )
     )
     if not access.is_hr:
@@ -1059,14 +1050,27 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
                         else None,
                         # Why AI marking sent this answer to a person (codes in
                         # domain.assessments.marking_ai.ISSUES); None otherwise.
-                        "ai_issue": ai_issue(marks.get((attempt.id, item["original_id"])), current)
+                        "ai_issue": ai_issue(marks.get((attempt.id, item["original_id"])))
                         if marking == "ai"
                         else None,
+                        # AI marking has not reached it yet; a person may mark it anyway.
+                        "ai_waiting": marking == "ai"
+                        and (row := marks.get((attempt.id, item["original_id"]))) is not None
+                        and row.state == "pending",
                     }
                     for item, low, high in person_items(
-                        packet, instrument.marker_mode, marks, attempt.id, current
+                        packet, instrument.marker_mode, marks, attempt.id
                     )
                 ],
+                # HR's "Mark with AI now": answers waiting, or sent to a person
+                # because the AI was unreachable or not set up.
+                "can_mark_with_ai": access.is_hr
+                and marking == "ai"
+                and any(
+                    ai_can_mark(row)
+                    for (attempt_id, _), row in marks.items()
+                    if attempt_id == attempt.id
+                ),
                 "ai_marked": sum(
                     1
                     for (attempt_id, _), row in marks.items()
@@ -1159,9 +1163,7 @@ def save_marks(
     rows = item_marks(db, company, [attempt.id])
     expected = {
         item["original_id"]: (low, high)
-        for item, low, high in person_items(
-            packet, instrument.marker_mode, rows, attempt.id, current
-        )
+        for item, low, high in person_items(packet, instrument.marker_mode, rows, attempt.id)
     }
     given = {mark.item_id: mark for mark in payload.marks}
     if len(given) != len(payload.marks) or set(given) != set(expected):
@@ -1185,6 +1187,9 @@ def save_marks(
     if marking_of(packet, instrument.marker_mode) == "ai":
         for (_, key), row in rows.items():
             if key in given:
+                # A person's mark cancels the AI for this answer: a run still
+                # holding it finds it marked and changes nothing.
+                row.claim_token = row.claimed_at = None
                 row.state, row.source, row.mark = "person", "person", Decimal(str(given[key].mark))
                 row.marked_by_admin_user_id, row.marked_at, row.updated_at = (
                     access.admin.id,
@@ -1397,11 +1402,37 @@ def ai_marking_summary(db: Session, access: AssessmentAccess) -> dict:
             sent += count
         else:
             ai_marked += count
+    # HR's "Mark all waiting with AI" marks these, oldest first, one at a time.
+    can_mark = []
+    if access.is_hr:
+        rows = db.execute(
+            select(AssessmentItemMark.attempt_id, AssessmentItemMark.created_at)
+            .join(HciAssignment, HciAssignment.id == AssessmentItemMark.attempt_id)
+            .where(
+                AssessmentItemMark.company_id == company,
+                HciAssignment.company_id == company,
+                HciAssignment.status == "submitted",
+                HciAssignment.reset_at.is_(None),
+                HciAssignment.result_released_at.is_(None),
+                HciAssignment.result_held_at.is_(None),
+                or_(
+                    AssessmentItemMark.state == "pending",
+                    and_(
+                        AssessmentItemMark.state == "needs_person",
+                        AssessmentItemMark.issue.in_(RETRYABLE_ISSUES),
+                    ),
+                ),
+            )
+            .order_by(AssessmentItemMark.created_at, AssessmentItemMark.attempt_id)
+            .limit(200)
+        ).all()
+        can_mark = [str(value) for value in dict.fromkeys(row[0] for row in rows)][:20]
     return {
         "ai_marked": ai_marked,
         "sent_to_person": sent,
         "waiting": waiting,
         "ai_set_up": marking_ai_configured(),
+        "can_mark_attempt_ids": can_mark,
     }
 
 
@@ -1698,7 +1729,13 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
             )
             for number, item in enumerate(packet["items"], start=1)
         ]
-        _add_ai_marks(sheet, attempt, item_marks(db, company, [attempt.id]), result, access.is_hr)
+        rows = item_marks(db, company, [attempt.id])
+        _add_ai_marks(sheet, attempt, rows, result, access.is_hr)
+        if access.is_hr and attempt.result_released_at is None and attempt.result_held_at is None:
+            sheet["can_mark_with_ai"] = attempt.reset_at is None and any(
+                ai_can_mark(row) for row in rows.values()
+            )
+            sheet["ai_set_up"] = marking_ai_configured()
     record_audit_log(
         db,
         access.admin,

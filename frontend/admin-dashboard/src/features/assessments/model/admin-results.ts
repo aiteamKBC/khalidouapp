@@ -1,7 +1,7 @@
 // Pure shaping for results, the team grid and survey insights.
 
 import type { ItemSetting } from "./admin-types";
-import type { ResultsGrid, ResultsGridCell, SurveyInsights } from "./contracts";
+import type { AiMarkingRun, ResultsGrid, ResultsGridCell, SurveyInsights } from "./contracts";
 
 export const formatScore = (score: number | null | undefined) =>
   score === null || score === undefined || !Number.isFinite(score) ? "—" : score.toFixed(1);
@@ -187,8 +187,26 @@ export const AI_ISSUE_TEXT: Record<string, string> = {
   failed: "The AI could not be reached after 3 tries, so a person marks this answer.",
   invalid_reply: "The AI's reply could not be used, so a person marks this answer.",
   disagreement: "The AI marked this answer twice and the marks were too far apart.",
-  not_run: "AI marking has not reached this answer yet. You can mark it now.",
 };
+
+export const AI_WAITING_TEXT = "Waiting for AI marking.";
+export const AI_NOT_SET_UP_TEXT = "AI marking is not set up";
+
+/** One line per answer after "Mark with AI now". ``label`` names the question. */
+export function aiOutcomeText(
+  outcome:
+    | { result: "marked"; mark: number }
+    | { result: "sent_to_person"; issue: string }
+    | { result: "skipped" },
+  label: string,
+  markMax?: number,
+): string {
+  if (outcome.result === "marked")
+    return `${label}: marked ${outcome.mark}${markMax === undefined ? "" : ` of ${markMax}`} by AI.`;
+  if (outcome.result === "sent_to_person")
+    return `${label}: sent to a person. ${AI_ISSUE_TEXT[outcome.issue] ?? ""}`.trim();
+  return `${label}: already marked, nothing changed.`;
+}
 
 export const aiIssueText = (issue: string | null | undefined) =>
   issue ? (AI_ISSUE_TEXT[issue] ?? "A person marks this answer.") : null;
@@ -205,4 +223,15 @@ export function aiSummaryText(summary: {
   return summary.waiting > 0
     ? `${text}. ${answers(summary.waiting)} waiting for AI marking.`
     : `${text}.`;
+}
+
+export type QuestionLabels = Record<string, { label: string; markMax?: number }>;
+
+/** Plain lines for each answer of a run, in question order. */
+export function runLines(run: AiMarkingRun, labels: QuestionLabels): string[] {
+  if (run.busy) return ["Another AI marking run is already working on this attempt."];
+  return run.answers.map((answer) => {
+    const question = labels[answer.item_id];
+    return aiOutcomeText(answer, question?.label ?? answer.item_id, question?.markMax);
+  });
 }

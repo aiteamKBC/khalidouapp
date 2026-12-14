@@ -624,3 +624,39 @@
   font-size: 13px;
   color: var(--admin-ink);
 }
+
+/* "Mark with AI now" (owner request 14 Dec). */
+.admin-ui .asm-ai-run {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.admin-ui .asm-ai-run-all {
+  margin: 0 0 14px;
+}
+.admin-ui .asm-ai-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.admin-ui .asm-ai-run-note {
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ai-run-result {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}
+.admin-ui p.asm-ai-run-result {
+  padding-inline-start: 0;
+}
+.admin-ui .asm-ai-waiting {
+  margin: 0;
+  padding: 6px 10px;
+  border-inline-start: 3px solid color-mix(in srgb, var(--admin-ink) 35%, var(--admin-card));
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}

@@ -21,6 +21,7 @@ import { AssessmentsPage, QueryState } from "./AdminParts";
 import { formatWhen } from "./admin-ui";
 import { TableView, TestImage } from "./TestPreview";
 import { TestImageScope } from "./test-image-scope";
+import { MarkWithAiButton } from "./MarkWithAi";
 import "./answer-sheet.css";
 
 // One submitted exam, question by question, for HR and the leader of the
@@ -129,9 +130,28 @@ function Sheet({ sheet, print = false }: { sheet: AnswerSheet; print?: boolean }
               ) : null}
             </>
           ) : (
-            <span className="asm-sheet-verdict" data-pass="pending">
-              Waiting for marking
-            </span>
+            <>
+              <span className="asm-sheet-verdict" data-pass="pending">
+                Waiting for marking
+              </span>
+              {sheet.can_mark_with_ai && !print ? (
+                <MarkWithAiButton
+                  attemptId={sheet.attempt_id}
+                  aiSetUp={Boolean(sheet.ai_set_up)}
+                  waiting={
+                    sheet.items.filter(
+                      (item) => item.kind === "free_text" && item.mark_source == null,
+                    ).length
+                  }
+                  labels={Object.fromEntries(
+                    sheet.items.map((item) => [
+                      item.item_id,
+                      { label: `Question ${item.number}`, markMax: item.mark_max },
+                    ]),
+                  )}
+                />
+              ) : null}
+            </>
           )}
         </div>
       </header>

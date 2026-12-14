@@ -268,7 +268,11 @@ export type MarkingItem = {
     suggestion: MarkSuggestion | null;
     /** On AI marking: why this answer came to a person instead of an AI mark. */
     ai_issue: AiIssue | null;
+    /** On AI marking: not marked yet. A person may still mark it now. */
+    ai_waiting: boolean;
   }[];
+  /** HR: "Mark with AI now" can mark or retry answers of this attempt. */
+  can_mark_with_ai: boolean;
   /** On AI marking: how many written answers of this attempt the AI marked. */
   ai_marked: number;
   /** auto | mixed | human | ai, frozen when the attempt started. */
@@ -281,7 +285,7 @@ export type MarkingItem = {
 export type MarkerMode = "auto" | "mixed" | "human" | "ai";
 
 /** Why AI marking sent a written answer to a person (backend marking_ai.ISSUES). */
-export type AiIssue = "not_set_up" | "failed" | "invalid_reply" | "disagreement" | "not_run";
+export type AiIssue = "not_set_up" | "failed" | "invalid_reply" | "disagreement";
 
 /** GET …/marking/ai-summary: "AI marked N answers, M sent to a person". */
 export type AiMarkingSummary = {
@@ -289,6 +293,22 @@ export type AiMarkingSummary = {
   sent_to_person: number;
   waiting: number;
   ai_set_up: boolean;
+  /** HR only: attempts "Mark all waiting with AI" marks, oldest first (at most 20). */
+  can_mark_attempt_ids: Uuid[];
+};
+
+/** One answer of a "Mark with AI now" run. */
+export type AiMarkOutcome =
+  | { item_id: string; result: "marked"; mark: number; released: boolean }
+  | { item_id: string; result: "sent_to_person"; issue: AiIssue }
+  | { item_id: string; result: "skipped" };
+
+/** POST …/attempts/{id}/mark-with-ai. ``busy``: another run is marking it. */
+export type AiMarkingRun = {
+  attempt_id: Uuid;
+  answers: AiMarkOutcome[];
+  busy: boolean;
+  released: boolean;
 };
 
 /** POST …/attempts/{id}/items/{item}/suggest-mark. Advice only, never a mark. */

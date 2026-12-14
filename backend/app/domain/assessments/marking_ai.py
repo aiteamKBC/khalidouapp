@@ -93,7 +93,6 @@ ISSUES = {
     "failed": "The AI could not be reached after 3 tries.",
     "invalid_reply": "The AI's reply could not be used.",
     "disagreement": "The AI's two marks were too far apart.",
-    "not_run": "AI marking has not run yet.",
 }
 
 

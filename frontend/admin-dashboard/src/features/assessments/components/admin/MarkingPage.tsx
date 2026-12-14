@@ -14,7 +14,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Sparkles } from "lucide-react";
 import type { MarkingItem, MarkSuggestion } from "../../model/contracts";
-import { aiIssueText, aiSummaryText, formatScore, markProblem } from "../../model/admin-results";
+import {
+  AI_WAITING_TEXT,
+  aiIssueText,
+  aiSummaryText,
+  formatScore,
+  markProblem,
+} from "../../model/admin-results";
 import { errorMessage } from "../../queries/admin-common";
 import {
   useAiMarkingSummary,
@@ -23,6 +29,7 @@ import {
   useSuggestMark,
 } from "../../queries/admin-exams";
 import { AssessmentsPage, Empty, Field, Pager, QueryState } from "./AdminParts";
+import { MarkAllWithAiButton, MarkWithAiButton } from "./MarkWithAi";
 import { formatWhen } from "./admin-ui";
 
 export function MarkingPage() {
@@ -31,6 +38,9 @@ export function MarkingPage() {
   const queue = useMarkingQueue(page);
   const summary = useAiMarkingSummary();
   const summaryText = summary.data ? aiSummaryText(summary.data) : null;
+  // Outcome lines of the last "Mark with AI now" per attempt: the form remounts
+  // when the queue refreshes, so they are kept here.
+  const [runs, setRuns] = useState<Record<string, string[]>>({});
   return (
     <AssessmentsPage
       title="Marking and release"
@@ -41,6 +51,12 @@ export function MarkingPage() {
           <Sparkles aria-hidden="true" />
           {summaryText}
         </p>
+      ) : null}
+      {summary.data ? (
+        <MarkAllWithAiButton
+          attemptIds={summary.data.can_mark_attempt_ids ?? []}
+          aiSetUp={summary.data.ai_set_up}
+        />
       ) : null}
       <QueryState query={queue} subject="the marking queue">
         {(result) => {
@@ -77,6 +93,8 @@ export function MarkingPage() {
                 key={`${current.attempt_id}:${current.revision}`}
                 entry={current}
                 done={() => setSelected(null)}
+                lastRun={runs[current.attempt_id] ?? []}
+                onRun={(lines) => setRuns((all) => ({ ...all, [current.attempt_id]: lines }))}
               />
             </div>
           );
@@ -86,7 +104,17 @@ export function MarkingPage() {
   );
 }
 
-function MarkForm({ entry, done }: { entry: MarkingItem; done: () => void }) {
+function MarkForm({
+  entry,
+  done,
+  lastRun,
+  onRun,
+}: {
+  entry: MarkingItem;
+  done: () => void;
+  lastRun: string[];
+  onRun: (lines: string[]) => void;
+}) {
   const submit = useSubmitMarks();
   const [marks, setMarks] = useState<Record<string, { mark: string; feedback: string }>>({});
   const [feedback, setFeedback] = useState("");
@@ -143,6 +171,33 @@ function MarkForm({ entry, done }: { entry: MarkingItem; done: () => void }) {
           on this attempt. You can change an AI mark from the answer sheet after release.
         </p>
       ) : null}
+      {entry.can_mark_with_ai ? (
+        <MarkWithAiButton
+          attemptId={entry.attempt_id}
+          aiSetUp={entry.ai_set_up}
+          waiting={
+            entry.items.filter(
+              (item) =>
+                item.ai_waiting || item.ai_issue === "failed" || item.ai_issue === "not_set_up",
+            ).length
+          }
+          labels={Object.fromEntries(
+            entry.items.map((item, index) => [
+              item.item_id,
+              { label: `Question ${index + 1}`, markMax: item.mark_max },
+            ]),
+          )}
+          onRun={onRun}
+          showResult={false}
+        />
+      ) : null}
+      {lastRun.length > 0 ? (
+        <ul className="asm-ai-run-result" aria-live="polite">
+          {lastRun.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
       <ol className="mt-4 grid gap-5">
         {entry.items.map((item, index) => (
           <li
@@ -159,7 +214,11 @@ function MarkForm({ entry, done }: { entry: MarkingItem; done: () => void }) {
                 </span>
               ) : null}
             </div>
-            {item.ai_issue ? <p className="asm-ai-issue">{aiIssueText(item.ai_issue)}</p> : null}
+            {item.ai_issue ? (
+              <p className="asm-ai-issue">{aiIssueText(item.ai_issue)}</p>
+            ) : item.ai_waiting ? (
+              <p className="asm-ai-waiting">{AI_WAITING_TEXT}</p>
+            ) : null}
             {item.marking_guide ? (
               <details className="rounded-md border border-border px-3 py-2 text-sm">
                 <summary className="cursor-pointer text-xs font-medium text-muted-foreground">

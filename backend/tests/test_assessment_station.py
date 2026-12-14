@@ -758,6 +758,7 @@ def test_human_part_waits_for_marker_then_releases(exam):
             "suggestion": None,
             # Owner decision 14 Dec: only set on a test with AI marking.
             "ai_issue": None,
+            "ai_waiting": False,
         }
     ]
     assert_no_keys(queue)
