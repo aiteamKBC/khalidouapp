@@ -4,7 +4,12 @@
 // StationQueryScope).
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { BrandLogo } from "@/components/ui/brand-logo";
-import { dropStationSession, endStationSession } from "../../queries/station";
+import {
+  dropStationSession,
+  endStationSession,
+  rememberStationList,
+  restoreStationSession,
+} from "../../queries/station";
 import {
   IDLE_SIGN_OUT_MS,
   hasSession,
@@ -31,8 +36,27 @@ import "./station.css";
 
 const UI_LANGUAGES: Language[] = ["en", "ar"];
 
+/**
+ * The first screen: after a page reload with a session this tab still holds,
+ * the resume check (running exam, opened exam, or the list or code screen);
+ * otherwise sign-in.
+ */
+function restoredStation() {
+  const start = initialStation();
+  const restored = restoreStationSession();
+  if (!restored) return start;
+  return stationReducer(start, {
+    type: "SIGNED_IN",
+    name: restored.name,
+    person: restored.person,
+    // Always run the resume check: it finds a running or opened exam itself.
+    attemptId: restored.attempt_id ?? "reload",
+    listOpen: restored.list_open,
+  });
+}
+
 export default function StationApp() {
-  const [state, dispatch] = useReducer(stationReducer, undefined, initialStation);
+  const [state, dispatch] = useReducer(stationReducer, undefined, restoredStation);
   const { phase, sessionKey, person } = state;
   const isCandidate = person === "candidate";
   const screenLanguage = useStationLanguageState();
@@ -45,10 +69,15 @@ export default function StationApp() {
     if (!hasSession(phase)) void endStationSession();
   }, [phase, sessionKey]);
 
-  // Leaving or reloading the page keeps the server session: the token lives
-  // only in this tab's memory, and signing in again takes the session over
-  // with its running exam and (for an employee) the list from his code.
-  useEffect(() => () => dropStationSession(), []);
+  // Reloading, or leaving the page and coming back in this tab, keeps the
+  // person signed in: the token is kept for this tab only. No cleanup on
+  // unmount: the router can mount this page twice in a row, and the first
+  // copy's cleanup would wipe the session the second copy just restored.
+
+  // Keep the stored copy in step with the employee's list for the next reload.
+  useEffect(() => {
+    if (hasSession(phase)) rememberStationList(state.listOpen);
+  }, [phase, state.listOpen]);
 
   // Idle sign-out everywhere but a running exam: the screen clears and the
   // token is forgotten in this tab. The server session stays, so signing in

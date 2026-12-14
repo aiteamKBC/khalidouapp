@@ -178,6 +178,16 @@ test("exam journey: request, leader then HR approval, one HR code at /exam, auto
     if (index === 0) await exam.getByRole("button", { name: "Next", exact: true }).click();
   }
   await expect(exam.getByText("Saved", { exact: false }).first()).toBeVisible();
+
+  // Reloading the page keeps him signed in and in the running exam, answers kept.
+  exam.once("dialog", (dialog) => void dialog.accept());
+  await exam.reload();
+  await expect(exam.getByRole("textbox", { name: "Email", exact: true })).toHaveCount(0);
+  await expect(
+    exam.getByRole("button", { name: "Review and submit", exact: true }).last(),
+  ).toBeVisible();
+  await expect(exam.getByRole("radio", { checked: true })).toHaveCount(1);
+
   await exam.getByRole("button", { name: "Review and submit", exact: true }).last().click();
   await exam.getByRole("button", { name: "Submit exam", exact: true }).click();
   await exam.getByRole("alertdialog").getByRole("button", { name: "Yes, submit", exact: true }).click();

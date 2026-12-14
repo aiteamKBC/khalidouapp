@@ -1,7 +1,9 @@
 // Exam page (/exam) HTTP client, spec 015. Separate from the admin and portal
 // clients on purpose:
-//   - Authorization: the exam session token, held in this module's memory only
-//     (never localStorage/sessionStorage/cookies), dropped on sign-out.
+//   - Authorization: the exam session token, held in this module's memory and
+//     in this tab's sessionStorage so a page reload keeps the person signed in
+//     (owner, 14 Dec). Never localStorage or cookies: closing the tab, signing
+//     out, an idle sign-out or a session the server ended forgets it.
 //   - The employee portal token is sent once, and only to /sign-in/portal,
 //     when the person chooses "Continue as <name>". It is never stored here
 //     and this client never signs the portal session out.
@@ -37,10 +39,72 @@ export type StationSignedIn = Omit<StationSignInView, "session_token">;
 
 let sessionToken: string | null = null;
 
+const STORE_KEY = "khaliduo.exam.session";
+
+/** What a reload needs to put the person back where they were. */
+type StoredSession = StationSignedIn & { token: string };
+
+function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(value: StoredSession) {
+  try {
+    tabStorage()?.setItem(STORE_KEY, JSON.stringify(value));
+  } catch {
+    // Storage full or blocked: the session still works until the page reloads.
+  }
+}
+
+function readStored(): StoredSession | null {
+  try {
+    const raw = tabStorage()?.getItem(STORE_KEY);
+    const value = raw ? (JSON.parse(raw) as Partial<StoredSession>) : null;
+    if (!value || typeof value.token !== "string" || !value.token) return null;
+    return value as StoredSession;
+  } catch {
+    return null;
+  }
+}
+
 export const hasStationSession = () => sessionToken !== null;
 export const clearStationSession = () => {
   sessionToken = null;
+  try {
+    tabStorage()?.removeItem(STORE_KEY);
+  } catch {
+    // Nothing stored.
+  }
 };
+
+/**
+ * After a page reload: the session this tab signed in with, unless it has
+ * expired. The server still decides; a session it no longer accepts is
+ * forgotten on the first call.
+ */
+export function restoreStationSession(now = Date.now()): StationSignedIn | null {
+  const stored = readStored();
+  if (!stored) return null;
+  const expires = Date.parse(stored.expires_at);
+  if (Number.isFinite(expires) && expires <= now) {
+    clearStationSession();
+    return null;
+  }
+  sessionToken = stored.token;
+  const { token: _token, ...view } = stored;
+  return view;
+}
+
+/** Keeps the stored copy in step when an employee's code opens or closes his list. */
+export function rememberStationList(listOpen: boolean) {
+  const stored = readStored();
+  if (!stored || stored.token !== sessionToken || stored.list_open === listOpen) return;
+  writeStored({ ...stored, list_open: listOpen });
+}
 
 type Envelope<T> = {
   success?: boolean;
@@ -127,13 +191,15 @@ async function call<T>(path: string, options: Options = {}): Promise<T> {
 function signedIn(result: StationSignInView): StationSignedIn {
   sessionToken = result.session_token;
   const person = stationPersonOf(result.person);
-  return {
+  const view: StationSignedIn = {
     person,
     name: result.name ?? "",
     expires_at: result.expires_at,
     attempt_id: result.attempt_id ?? null,
     list_open: person === "candidate" || result.list_open === true,
   };
+  writeStored({ ...view, token: result.session_token });
+  return view;
 }
 
 /** POST /sign-in: employees and candidates, email and password. */
@@ -207,8 +273,13 @@ export const stationStart = (language: Language, expectedRevision: number) =>
 export const stationAttempt = (signal?: AbortSignal) =>
   call<StationAttemptView>("/exam-station/attempt", { signal, session: true });
 
-export const stationSave = (body: StationAnswerBody) =>
-  call<StationSaveResult>("/exam-station/attempt/answers", { method: "PUT", body, session: true });
+export const stationSave = (body: StationAnswerBody, keepalive = false) =>
+  call<StationSaveResult>("/exam-station/attempt/answers", {
+    method: "PUT",
+    body,
+    session: true,
+    keepalive,
+  });
 
 export const stationSubmit = (body: StationAnswerBody) =>
   call<{ status: "submitted" }>("/exam-station/attempt/submit", {

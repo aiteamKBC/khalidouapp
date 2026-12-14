@@ -50,6 +50,10 @@ export const stationOutcome = (
 export const endStationSession = () => api.stationSignOut();
 /** Forgets the exam session in this tab only; the server keeps it for a later sign-in. */
 export const dropStationSession = () => api.clearStationSession();
+/** The session this tab had before a page reload, if it is still valid. */
+export const restoreStationSession = () => api.restoreStationSession();
+/** Records whether an employee's list is open, for the next page reload. */
+export const rememberStationList = (listOpen: boolean) => api.rememberStationList(listOpen);
 
 export function useStationSignIn() {
   return useMutation({
@@ -345,6 +349,32 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
       });
     inFlight.current = work;
     return work;
+  }, [leave]);
+
+  // Reloading or closing the page: send answers not saved yet so they survive
+  // (the request outlives the page). Skipped while a save is in flight, since
+  // its revision would clash; that save already carries all but the last edit.
+  const autosaveRef = useRef(autosave);
+  autosaveRef.current = autosave;
+  useEffect(() => {
+    const onPageHide = () => {
+      const state = autosaveRef.current;
+      if (state.stopped || finishing.current || inFlight.current) return;
+      if (state.edits <= state.savedEdits) return;
+      void api
+        .stationSave(
+          {
+            answers: latest.current.answers,
+            flags: latest.current.flags,
+            expected_revision: revision.current,
+            leave: leave(),
+          },
+          true,
+        )
+        .catch(() => undefined);
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
   }, [leave]);
 
   // Drive autosave from the pure decision function.
