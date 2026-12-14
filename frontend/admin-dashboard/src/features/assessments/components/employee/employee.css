@@ -957,3 +957,91 @@
     animation: none;
   }
 }
+
+/* ---- ready to take, selecting exams ------------------------------------- */
+.ea-ready {
+  border-inline-start: 3px solid var(--k-solid);
+}
+.ea-ready-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.ea-take {
+  min-height: 38px;
+  padding: 0 18px;
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.ea-ready-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--k-solid);
+}
+.ea-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--k-control);
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.ea-pick input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--k-solid);
+  cursor: pointer;
+}
+.ea-pick[data-checked] {
+  border-color: var(--k-solid);
+  box-shadow: inset 0 0 0 1px var(--k-solid);
+}
+.ea-pick:focus-within {
+  outline: 2px solid var(--k-solid);
+  outline-offset: 2px;
+}
+.ea-pickbar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--k-solid);
+  border-radius: 10px;
+  background: var(--k-card);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.ea-pickbar p {
+  flex: 1;
+}
+.ea-picked-list {
+  display: grid;
+  gap: 8px;
+}
+.ea-picked-list li {
+  padding: 9px 11px;
+  border: 1px solid var(--k-control);
+  border-radius: 8px;
+}
+.ea-picked-list li[data-outcome="ok"] {
+  border-color: var(--color-ew-ok);
+}
+.ea-picked-list li[data-outcome="bad"] {
+  border-color: var(--color-ew-bad);
+}
+.ea-picked-outcome {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+}

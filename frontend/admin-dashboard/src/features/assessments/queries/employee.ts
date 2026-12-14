@@ -79,6 +79,17 @@ export function useEmployeeRequests(token: string, page: number, enabled = true)
   });
 }
 
+/** Exams ready to take now (approved, not yet submitted). */
+export function useEmployeeReadyExams(token: string, enabled = true) {
+  return useQuery({
+    queryKey: keyFor(token, "ready-exams"),
+    queryFn: ({ signal }) => api.employeeReadyExams(token, signal),
+    enabled,
+    staleTime: 30_000,
+    ...quiet,
+  });
+}
+
 export function useEmployeeResults(token: string, enabled = true) {
   return useQuery({
     queryKey: keyFor(token, "results"),

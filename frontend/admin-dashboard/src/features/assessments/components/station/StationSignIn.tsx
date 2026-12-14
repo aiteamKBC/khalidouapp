@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { StationSignedIn } from "../../api/station";
 import { PORTAL_ENDED_MESSAGE } from "../../model/stationErrors";
 import {
@@ -33,6 +33,11 @@ export function StationSignIn({
 
   const portalName = portal.data?.name ?? null;
   const offerPortal = Boolean(portalName) && !useForm;
+  // Opened from "Take the exam" in My assessments: sign in with this tab's
+  // portal session straight away, once. The marker is removed from the address
+  // so a reload or a later sign-out doesn't repeat it.
+  const autoTried = useRef(false);
+  const [fromPortal] = useState(hasContinueMarker);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -66,6 +71,14 @@ export function StationSignIn({
       },
     });
   };
+
+  useEffect(() => {
+    if (!fromPortal || autoTried.current || !offerPortal) return;
+    autoTried.current = true;
+    removeContinueMarker();
+    continueAsPortal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offerPortal]);
 
   const switchAccount = () => {
     setError(null);
@@ -182,4 +195,16 @@ export function StationSignIn({
 /** First letter of the name for the small mark beside it. */
 function initialOf(name: string) {
   return Array.from(name.trim())[0]?.toUpperCase() ?? "";
+}
+
+/** The address carries `continue=portal` (opened from "Take the exam"). */
+function hasContinueMarker(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get("continue") === "portal";
+}
+
+function removeContinueMarker() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("continue");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
 }

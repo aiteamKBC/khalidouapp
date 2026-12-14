@@ -58,8 +58,14 @@ def create_request(payload: ExamRequestCreate, db: Database, person: Person):
 
 
 @router.get(f"{PORTAL}/exam-requests")
-def own_requests(db: Database, person: Person, page: int = Page, page_size: int = PageSize):
-    rows, meta = assessment_exams.own_requests(db, person, page, page_size)
+def own_requests(
+    db: Database,
+    person: Person,
+    page: int = Page,
+    page_size: int = PageSize,
+    status: str | None = None,
+):
+    rows, meta = assessment_exams.own_requests(db, person, page, page_size, status)
     return success_response(rows, meta)
 
 

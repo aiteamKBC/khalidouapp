@@ -640,3 +640,34 @@ def test_on_request_rule_replaces_team_mapping(exam):
     )
     assert ended["status"] == "ended"
     assert catalogue(h) == {}
+
+
+def test_ready_list_shows_only_approved_exams_and_the_notice_points_to_it(exam):
+    """My assessments lists the approved exams under Ready to take, and the
+    approval notice sends the employee there (Take the exam, then HR's code)."""
+    h = exam
+    first = paper(h, "RD-1", level=1)
+    second = paper(h, "RE-1", level=1)
+    approved = approve(h, request_exam(h, "visible", first))
+    waiting = request_exam(h, "visible", second)
+    assert waiting["status"] == "pending_leader"
+
+    ready = data(
+        h.api("GET", "/employee-portal/assessments/exam-requests?status=approved", "visible")
+    )
+    assert [row["id"] for row in ready] == [approved["id"]]
+    everything = data(h.api("GET", "/employee-portal/assessments/exam-requests", "visible"))
+    assert {row["id"] for row in everything} == {approved["id"], waiting["id"]}
+    # Only his own: another employee's ready list is empty.
+    assert (
+        data(h.api("GET", "/employee-portal/assessments/exam-requests?status=approved", "hidden"))
+        == []
+    )
+    bad = h.api("GET", "/employee-portal/assessments/exam-requests?status=anything", "visible")
+    assert bad.status_code == 422
+
+    notices = data(h.api("GET", "/employee-portal/notifications", "visible"))
+    decided = [row for row in notices if row["type"] == "assessment.exam_request_decided"]
+    assert decided and decided[0]["title"] == "Your exam request was approved"
+    assert "Take the exam" in decided[0]["message"]
+    assert "/exam" not in decided[0]["message"]

@@ -694,7 +694,23 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
     return request_data(db, row, admin_view=False)
 
 
-def own_requests(db: Session, employee: Employee, page: int, page_size: int):
+OWN_REQUEST_FILTERS = (
+    "pending_leader",
+    "pending_hr",
+    "approved",
+    "declined",
+    "cancelled",
+    "completed",
+)
+
+
+def own_requests(
+    db: Session, employee: Employee, page: int, page_size: int, status: str | None = None
+):
+    """The employee's own requests, newest first. ``status="approved"`` gives the
+    exams ready to take (approved requests and exams HR assigned directly)."""
+    if status is not None and status not in OWN_REQUEST_FILTERS:
+        raise ApiError("VALIDATION_ERROR", "Unknown request status.", 422)
     query = (
         select(AssessmentExamRequest)
         .where(
@@ -703,6 +719,8 @@ def own_requests(db: Session, employee: Employee, page: int, page_size: int):
         )
         .order_by(AssessmentExamRequest.created_at.desc(), AssessmentExamRequest.id)
     )
+    if status is not None:
+        query = query.where(AssessmentExamRequest.status == status)
     void_unstarted_attempts(db, employee.company_id, employee_id=employee.id)
     rows, meta = paged(db, query, page, page_size)
     return request_rows(db, employee.company_id, [row[0] for row in rows], admin_view=False), meta
@@ -885,10 +903,10 @@ def _decided_notice(db: Session, row: AssessmentExamRequest, approved: bool) -> 
         employee_id=row.employee_id,
         kind="exam_request_decided",
         title="Your exam request was approved" if approved else "Your exam request was declined",
-        body="HR will give you a code to take it at /exam."
+        body="Open My assessments and press Take the exam. HR gives you a code to start it."
         if approved
         else "Open My assessments to see the reason.",
-        link="/employee",
+        link="/employee?view=assessments",
     )
 
 

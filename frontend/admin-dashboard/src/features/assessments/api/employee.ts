@@ -37,6 +37,16 @@ export const employeeRequests = async (token: string, page: number, signal?: Abo
   return { data: result.data, meta: result.meta as Partial<PageMetaView> };
 };
 
+/** Exams ready to take: approved requests and exams HR assigned directly. */
+export const employeeReadyExams = async (token: string, signal?: AbortSignal) => {
+  const result = await apiFetchWithMeta<ExamRequest[]>(
+    withQuery(`${BASE}/exam-requests`, { status: "approved", page_size: 50 }),
+    { signal },
+    token,
+  );
+  return result.data;
+};
+
 export const employeeCreateRequest = (token: string, body: ExamRequestCreate) =>
   apiFetch<ExamRequest>(`${BASE}/exam-requests`, jsonBody("POST", body), token);
 
