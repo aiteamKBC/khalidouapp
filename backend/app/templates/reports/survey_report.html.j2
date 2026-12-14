@@ -1,0 +1,70 @@
+{% extends "base.html.j2" %}
+{% block body %}
+<main>
+<header class="mast">
+  <p class="org">{{ labels.college }}</p>
+  <h1>Staff survey insights</h1>
+  <p class="doc">{{ period }}{% if team_filter %}, {{ team_filter }}{% endif %}</p>
+  <p class="facts">
+    {% if status %}<span>Status: <b>{{ status }}</b></span>{% endif %}
+    {% if opens %}<span>Open: <b>{{ opens }}{% if closes %} to {{ closes }}{% endif %}</b></span>{% endif %}
+    {% if as_of %}<span>Figures as of <b>{{ as_of }}</b></span>{% endif %}
+    <span>Prepared: <b>{{ prepared }}</b></span>
+  </p>
+</header>
+
+<div class="counts">
+  <div><b>{{ eligible if eligible is not none else '—' }}</b><span>People asked</span></div>
+  <div><b>{{ participated if participated is not none else '—' }}</b><span>Took part</span></div>
+  <div><b>{{ responses if responses is not none else '—' }}</b><span>Responses with scores</span></div>
+</div>
+
+<section class="reading">
+  <div class="panel-head">
+    <h2 class="block-title">AI reading</h2>
+    {% if reading %}<span class="tag tag-ai">AI-assisted</span>{% endif %}
+  </div>
+  {% if reading %}
+  {% if reading.low_data %}<p class="low">Based on very little data.</p>{% endif %}
+  {% if reading.summary %}<p class="summary-text">{{ reading.summary }}</p>{% endif %}
+  {% for part in reading.sections %}
+  <h3>{{ part.title }}</h3>
+  {% for point in part.points %}
+  <div class="point">
+    <p class="t">{{ point.title }}{% if point.priority %} <span class="tag">{{ point.priority }} priority</span>{% endif %}</p>
+    {% if point.detail %}<p>{{ point.detail }}</p>{% endif %}
+    {% if point.dimensions or point.teams %}<p class="meta">{% if point.dimensions %}Rests on: {{ point.dimensions }}{% endif %}{% if point.teams %}{% if point.dimensions %}; {% endif %}teams: {{ point.teams }}{% endif %}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% endfor %}
+  <p class="byline">Written {{ reading.generated }}{% if reading.responses is not none %}, from {{ reading.responses }} responses{% endif %}.</p>
+  {% else %}
+  <p class="empty">No AI reading yet.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2 class="block-title">Results by dimension</h2>
+  <p class="scale-note">Mean score on the 1 to 10 scale.</p>
+  {% for dim in dimensions %}
+  <div class="dim">
+    <h3>{{ dim.name }} <span>{{ dim.code }}</span></h3>
+    <div class="bar-row">
+      <span class="who">Company <small>({{ responses }})</small></span>
+      <span class="track">{% if not dim.company.empty %}<span class="fill" style="display:block;width: {{ dim.company.width }}%"></span>{% endif %}</span>
+      <span class="val{{ ' none' if dim.company.empty }}">{{ dim.company.text }}</span>
+    </div>
+    {% for team in dim.teams %}
+    <div class="bar-row team">
+      <span class="who">{{ team.name }} <small>({{ team.responses }})</small></span>
+      <span class="track">{% if not team.bar.empty %}<span class="fill" style="display:block;width: {{ team.bar.width }}%"></span>{% endif %}</span>
+      <span class="val{{ ' none' if team.bar.empty }}">{{ team.bar.text }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No scored responses yet.</p>
+  {% endfor %}
+</section>
+</main>
+{% endblock %}

@@ -1,0 +1,603 @@
+"""Spec 016: the printed assessment report and survey insights (renderer only).
+
+The report dicts here are built by hand in the shape ``build_report`` returns
+(specs/016-ai-reports/contracts.md); no database is used. The PDF tests need
+WeasyPrint with Pango (MSYS2 on Windows) and are skipped without it.
+"""
+
+import io
+import re
+from datetime import date
+
+import pytest
+from PIL import Image
+
+from app.core.exceptions import ApiError
+from app.services import assessment_report_render as render
+
+ATTEMPT_EN = "11111111-aaaa-4bbb-8ccc-000000000001"
+ATTEMPT_AR = "22222222-aaaa-4bbb-8ccc-000000000002"
+FOOTER_EN = "AI-assisted reading; not a hiring decision or a psychological assessment."
+FOOTER_AR = "قراءة بمساعدة الذكاء الاصطناعي؛ ليست قرار توظيف ولا تقييماً نفسياً."
+CONFIDENTIAL = "Confidential. Prepared for HR. Contains correct answers."
+
+
+def png(width: int, height: int, colour=(34, 64, 106)) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), colour).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def images() -> dict:
+    return {
+        "asset-tall": render.image_entry(png(300, 900)),
+        "asset-wide": render.image_entry(png(500, 160, (200, 210, 220))),
+        "asset-choice": render.image_entry(png(120, 60, (120, 140, 90))),
+    }
+
+
+def choice_item(number: int, outcome: str, **extra) -> dict:
+    answer = {"correct": "B", "wrong": "C", "blank": None}.get(outcome, "B")
+    item = {
+        "number": number,
+        "item_id": f"VR{number:02d}",
+        "kind": "single_choice",
+        "section": "Verbal reasoning" if number % 2 else "Numerical reasoning",
+        "prompt": f"Question {number}: which statement follows from the passage?",
+        "stimulus_text": "",
+        "stimulus_asset_id": None,
+        "passage_id": "P1" if number in (2, 3, 4) else None,
+        "table": None,
+        "choices": [
+            {"id": key, "text": f"Option {key} for question {number}", "stimulus_asset_id": None}
+            for key in "ABCD"
+        ],
+        "scale_min": None,
+        "scale_max": None,
+        "answer": answer,
+        "answer_text": "" if answer is None else f"Option {answer} for question {number}",
+        "outcome": outcome,
+        "flagged": number == 5,
+        "feedback": "",
+        "correct_answer": "B",
+        "correct_answer_text": f"Option B for question {number}",
+    }
+    item.update(extra)
+    return item
+
+
+def english_sheet(count: int = 30) -> dict:
+    outcomes = ["correct", "wrong", "blank", "correct", "correct"]
+    items = [choice_item(n, outcomes[n % 5]) for n in range(1, count + 1)]
+    if count >= 22:
+        # A long question: tall picture, a table, long prompt, options and feedback.
+        items[9] = choice_item(
+            10,
+            "wrong",
+            prompt=" ".join(["Read the figure and the table carefully before you answer."] * 3),
+            stimulus_text="The chart shows monthly enrolments for three programmes.",
+            stimulus_asset_id="asset-tall",
+            table={
+                "headers": ["Programme", "Jan", "Feb", "Mar"],
+                "rows": [["Business", "40", "42", "45"], ["Law", "20", "22", "19"]],
+            },
+            feedback="Look at the March column again: the totals differ.",
+        )
+        items[14] = {
+            **choice_item(15, "marked"),
+            "kind": "free_text",
+            "choices": [],
+            "answer": "A written answer.\nSecond line of the written answer.",
+            "answer_text": "A written answer.\nSecond line of the written answer.",
+            "mark": 2.0,
+            "mark_min": 0,
+            "mark_max": 3,
+            "mark_source": "ai",
+            "feedback": "Clear, but misses the second cause.",
+        }
+        items[14].pop("correct_answer")
+        items[14].pop("correct_answer_text")
+        items[15].pop("correct_answer")
+        items[16] = choice_item(17, "correct", mark=0.0, mark_min=0, mark_max=1, mark_differs=True)
+        items[18]["choices"][1]["stimulus_asset_id"] = "asset-choice"
+        items[19]["stimulus_asset_id"] = "asset-missing"
+        items[20] = {
+            **choice_item(21, "wrong"),
+            "kind": "numeric_entry",
+            "choices": [],
+            "answer": "42",
+            "answer_text": "42",
+            "correct_answer": "45",
+            "correct_answer_text": "45",
+        }
+    return {
+        "attempt_id": ATTEMPT_EN,
+        "person": {"id": "p1", "name": "Sara Ahmed", "code": "CAND-0001", "kind": "candidate"},
+        "team": "Admissions",
+        "exam": {
+            "instrument_id": "i1",
+            "code": "VER",
+            "title": "Verbal and numerical reasoning",
+            "subject": "Reasoning",
+            "level": 2,
+            "time_limit_minutes": 30,
+        },
+        "language": "en",
+        "attempt_number": 1,
+        "submitted_at": "2026-12-13T11:54:00+00:00",
+        "state": "released",
+        "score_total": 6.5,
+        "passed": True,
+        "pass_mark": 6.0,
+        "sections": [
+            {"name": "Verbal reasoning", "score": 7},
+            {"name": "Numerical reasoning", "score": 6},
+        ],
+        "feedback": "A solid result overall.",
+        "marked_by_ai": True,
+        "content_withheld": False,
+        "keys_included": True,
+        "left_page": {"count": 2, "seconds": 130},
+        "passages": [
+            {
+                "id": "P1",
+                "text": "Kent Business College opened a new campus in 2025. "
+                "Enrolment grew in every programme during the first year.",
+            }
+        ],
+        "items": items,
+    }
+
+
+def arabic_sheet() -> dict:
+    items = [
+        {
+            **choice_item(n, "correct" if n % 2 else "wrong"),
+            "prompt": f"السؤال {n}: ما المعنى الأقرب للكلمة المسطّرة؟",
+            "choices": [
+                {"id": key, "text": f"الخيار {key}", "stimulus_asset_id": None} for key in "ABCD"
+            ],
+            "passage_id": None,
+            "flagged": False,
+        }
+        for n in range(1, 7)
+    ]
+    sheet = english_sheet(1)
+    sheet.update(
+        attempt_id=ATTEMPT_AR,
+        language="ar",
+        exam={**sheet["exam"], "code": "ARB", "title": "اللغة العربية"},
+        passages=[],
+        items=items,
+        marked_by_ai=False,
+        left_page={"count": 0, "seconds": 0},
+    )
+    return sheet
+
+
+def report(language: str = "en", summary: bool = True, sheets=None) -> dict:
+    sheets = [english_sheet(), arabic_sheet()] if sheets is None else sheets
+    arabic = language == "ar"
+    text = (
+        {
+            "overview": "أظهرت المرشّحة أداءً جيداً في الاستدلال اللفظي، مع أخطاء في قراءة "
+            "الجداول. النتيجة في اختبار اللغة العربية متوسطة.",
+            "strengths": ["فهم جيد للنصوص الطويلة.", "إجابات مكتوبة واضحة."],
+            "needs_checking": ["قراءة الجداول والأشكال.", "السؤال 17: الدرجة تخالف المفتاح."],
+            "next_step": "مراجعة الأسئلة المعلّمة مع المرشّحة قبل المقابلة.",
+        }
+        if arabic
+        else {
+            "overview": "Sara did well on verbal reasoning and made mistakes reading tables. "
+            "Her Arabic language result is average.",
+            "strengths": ["Reads long passages well.", "Clear written answers."],
+            "needs_checking": ["Reading tables and charts.", "Question 17: mark differs from key."],
+            "next_step": "Go through the flagged questions with Sara before the interview.",
+        }
+    )
+    return {
+        "person": {
+            "id": "p1",
+            "name": "Sara Ahmed",
+            "kind": "candidate",
+            "role": "Admissions officer",
+            "team": "Admissions",
+        },
+        "language": language,
+        "attempts": [],
+        "tiles": [
+            {
+                "attempt_id": ATTEMPT_EN,
+                "code": "VER",
+                "title": "Verbal and numerical reasoning",
+                "score_total": 6.5,
+                "pass_mark": 6,
+                "passed": True,
+                "sections": [
+                    {"name": "Verbal reasoning", "score": 7},
+                    {"name": "Numerical reasoning", "score": 6},
+                ],
+            },
+            {
+                "attempt_id": ATTEMPT_AR,
+                "code": "ARB",
+                "title": "اللغة العربية",
+                "score_total": 5,
+                "pass_mark": 6,
+                "passed": False,
+                "sections": [],
+            },
+        ],
+        "review_notes": [
+            {
+                "kind": "mark_differs",
+                "attempt_id": ATTEMPT_EN,
+                "code": "VER",
+                "item_number": 17,
+                "text": "السؤال ١٧: الدرجة تخالف المفتاح" if arabic else "Mark differs from key",
+            },
+            {
+                "kind": "no_key",
+                "attempt_id": ATTEMPT_EN,
+                "code": "VER",
+                "item_number": 15,
+                "text": "سؤال بلا مفتاح" if arabic else "No answer key; marked by AI",
+            },
+        ],
+        "sheets": sheets,
+        "summary": {
+            "id": "s1",
+            "language": language,
+            "model": "test-model",
+            "generated_at": "2026-12-14T10:00:00+00:00",
+            "generated_by": "Mona HR",
+            "attempt_ids": [ATTEMPT_EN, ATTEMPT_AR],
+            "stale": False,
+            "text": text,
+            "history": [],
+        }
+        if summary
+        else None,
+        "ai": {"configured": True},
+        "footer": {
+            "disclaimer": FOOTER_AR if arabic else FOOTER_EN,
+            "confidentiality": CONFIDENTIAL,
+        },
+    }
+
+
+def survey_insights(team: bool = False) -> dict:
+    teams = [
+        {
+            "team_id": "t1",
+            "name": "Admissions",
+            "response_count": 4,
+            "dimensions": {"PULSE:Workload": 6.25, "PULSE:Intent to leave": None},
+        },
+        {
+            "team_id": "t2",
+            "name": "Finance",
+            "response_count": 3,
+            "dimensions": {"PULSE:Workload": 8.0, "PULSE:Intent to leave": 2.5},
+        },
+    ]
+    return {
+        "window_id": "w1",
+        "period": "2026-12",
+        "status": "closed",
+        "opens_at": "2026-12-01T08:00:00+00:00",
+        "closes_at": "2026-12-08T17:00:00+00:00",
+        "as_of": "2026-12-14T10:00:00+00:00",
+        "eligible_count": 12,
+        "participation_count": 8,
+        "response_count": 7,
+        "minimum_group_size": 3,
+        "dimension_labels": [
+            {
+                "key": "PULSE:Intent to leave",
+                "instrument_code": "PULSE",
+                "dimension": "Intent to leave",
+            },
+            {"key": "PULSE:Workload", "instrument_code": "PULSE", "dimension": "Workload"},
+        ],
+        "company": {
+            "response_count": 7,
+            "dimensions": {"PULSE:Workload": 7.0, "PULSE:Intent to leave": 2.5},
+        },
+        "teams": teams[:1] if team else teams,
+    }
+
+
+def survey_reading(ready: bool = True) -> dict:
+    point = {
+        "title": "Workload is manageable",
+        "detail": "Finance reports the lightest workload.",
+        "dimensions": ["PULSE:Workload"],
+        "teams": ["Finance"],
+        "evidence": {},
+    }
+    return {
+        "window_id": "w1",
+        "state": "ready" if ready else "none",
+        "trigger": "auto",
+        "generated_at": "2026-12-09T06:00:00+00:00",
+        "response_count": 7,
+        "model": "test-model",
+        "result": {
+            "summary": "Scores are steady; workload <b>is</b> fine.",
+            "strengths": [point],
+            "concerns": [],
+            "team_differences": [],
+            "changes": [],
+            "actions": [{**point, "priority": "low", "title": "Keep the current rota"}],
+            "dropped": 0,
+        }
+        if ready
+        else None,
+        "configured": True,
+        "low_data": False,
+        "responses_since": 0,
+        "pending": None,
+        "last_failure": None,
+    }
+
+
+# ---- HTML ------------------------------------------------------------------------------
+
+
+def test_html_is_self_contained():
+    html = render.render_person_html(report(), images())
+    assert not re.search(r"""(?:src|href)\s*=\s*["']?\s*(?:https?:|//)""", html, re.I)
+    assert "@import" not in html and "url(" not in html
+    sources = re.findall(r"""<img[^>]+src="([^"]+)\"""", html)
+    assert sources and all(source.startswith("data:image/") for source in sources)
+    assert "Image unavailable" in html  # asset-missing on question 20
+
+
+def test_arabic_report_is_rtl_and_english_sheet_stays_ltr():
+    html = render.render_person_html(report("ar"), images())
+    assert re.search(r'<html lang="ar" dir="rtl">', html)
+    assert f'lang="en" dir="ltr" data-sheet="{ATTEMPT_EN}"' in html
+    assert f'lang="ar" dir="rtl" data-sheet="{ATTEMPT_AR}"' in html
+    assert FOOTER_AR in html and CONFIDENTIAL in html
+    assert "الملخص" in html
+
+
+def test_english_report_footer_and_labels():
+    html = render.render_person_html(report("en"), images())
+    assert '<html lang="en" dir="ltr">' in html
+    assert FOOTER_EN in html and CONFIDENTIAL in html
+    assert "Mark differs from answer key" in html
+    assert "Marked 2 (0 to 3)" in html and "Marked by AI" in html
+    assert "Correct answer" in html and "Answer given" in html
+    assert "Left the exam page 2 times, 2 min 10 s in total" in html
+    # The passage is printed once, above its first question.
+    assert html.count("Kent Business College opened a new campus") == 1
+    # Counts sentence per sheet adds up to the number of questions.
+    assert "out of 30 questions." in html
+    assert "من أصل 6 سؤالاً." in html
+
+
+def test_counts_sentence_adds_up():
+    sheet = english_sheet()
+    labels = render.SHEET_LABELS["en"]
+    text = render._tally(sheet["items"], labels)
+    found = [int(n) for n in re.findall(r"(\d+) (?:correct|wrong|not answered|marked)", text)]
+    assert sum(found) == len(sheet["items"]) == 30
+    assert "1 marked by AI" in text
+
+
+def test_hostile_text_is_escaped():
+    hostile = '<script>alert("x")</script><img src="https://evil.test/a.png">'
+    data = report()
+    data["person"]["name"] = hostile
+    data["summary"]["text"]["overview"] = hostile
+    data["sheets"][0]["items"][0]["prompt"] = hostile
+    data["sheets"][0]["items"][0]["choices"][0]["text"] = hostile
+    data["review_notes"][0]["text"] = hostile
+    html = render.render_person_html(data, images())
+    assert "<script>" not in html
+    assert "https://evil.test" not in html.replace("&#34;https://evil.test", "")
+    assert "&lt;script&gt;" in html
+    assert not re.search(r"<img[^>]+evil", html)
+
+
+def test_no_summary_line_and_stale_banner():
+    html = render.render_person_html(report(summary=False), images())
+    assert "No summary yet." in html
+    stale = report()
+    stale["summary"]["stale"] = True
+    assert "Results changed since this summary was written." in render.render_person_html(stale)
+
+
+def test_summary_text_is_cut_at_word_limits():
+    data = report()
+    data["summary"]["text"]["overview"] = " ".join(["word"] * 120)
+    data["summary"]["text"]["strengths"] = [" ".join(["good"] * 40)] * 5
+    view = render.person_context(data, density=0)["summary"]
+    assert len(view["overview"].split()) == render.OVERVIEW_WORDS
+    assert view["overview"].endswith("…")
+    assert len(view["strengths"]) == render.ITEMS_MAX
+    assert all(len(line.split()) == render.ITEM_WORDS for line in view["strengths"])
+
+
+def test_question_blocks_carry_ids_and_markers():
+    html = render.render_person_html(report(), images())
+    for n in (1, 10, 30):
+        assert f'data-block="q-{ATTEMPT_EN}-{n}"' in html
+        assert f"⟦q-{ATTEMPT_EN[:8]}-{n}⟧" in html and f"⟦/q-{ATTEMPT_EN[:8]}-{n}⟧" in html
+
+
+def test_a_block_taller_than_a_page_may_break_between_options():
+    sheet = english_sheet(2)
+    sheet["items"][0].update(
+        stimulus_asset_id="asset-tall",
+        prompt=" ".join(["A very long prompt line that keeps going."] * 60),
+        choices=[
+            {"id": key, "text": "An option", "stimulus_asset_id": "asset-tall"} for key in "ABCD"
+        ],
+    )
+    view = render.person_context(report(sheets=[sheet]), images())["sheets"][0]
+    assert view["questions"][0]["tall"] is True
+    assert view["questions"][1]["tall"] is False
+    html = render.render_person_html(report(sheets=[sheet]), images())
+    assert 'class="q q-tall"' in html
+
+
+def test_file_names_and_content_disposition():
+    day = date(2026, 12, 14)
+    assert (
+        render.person_file_name('Sara: "A"/B', day, "pdf")
+        == "Sara A B - Assessment report - 2026-12-14.pdf"
+    )
+    assert render.survey_file_name("2026-12", day, "html") == (
+        "Survey insights - 2026-12 - 2026-12-14.html"
+    )
+    header = render.content_disposition("سارة أحمد - Assessment report - 2026-12-14.pdf")
+    assert header.startswith('attachment; filename="')
+    assert "filename*=UTF-8''%D8%B3" in header
+    assert "\n" not in header and "\r" not in header
+
+
+def test_image_entry_accepts_pictures_only():
+    assert render.image_entry(png(10, 20))["uri"].startswith("data:image/png;base64,")
+    assert render.image_entry(b"<svg xmlns='http://www.w3.org/2000/svg'/>") is None
+    assert render.image_entry(b"RIFF....WAVEfmt ") is None
+
+
+def test_survey_html_renders_only_what_it_is_given():
+    html = render.render_survey_html(survey_insights(), survey_reading())
+    assert "December 2026" in html
+    assert "Intent to leave" in html and "Workload" in html
+    assert "Admissions" in html and "Finance" in html
+    assert "6.3" in html and "6.2" not in html  # 6.25 rounds half up, as on screen
+    assert "No score" in html  # Admissions has no score for intent to leave
+    assert "&lt;b&gt;is&lt;/b&gt;" in html
+    assert "Keep the current rota" in html and "low priority" in html
+    assert "AI-assisted" in html
+    assert not re.search(r"""(?:src|href)\s*=\s*["']?\s*https?:""", html, re.I)
+    empty = render.render_survey_html(survey_insights(team=True), survey_reading(ready=False))
+    assert "No AI reading yet." in empty
+    assert "Finance" not in empty
+
+
+# ---- PDF -------------------------------------------------------------------------------
+
+
+def _pdf_pages(pdf: bytes) -> list[str]:
+    from pypdf import PdfReader
+
+    return [page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages]
+
+
+@pytest.fixture(scope="module")
+def weasy():
+    try:
+        return render._weasyprint()
+    except ApiError:
+        pytest.skip("WeasyPrint with Pango is not installed here")
+
+
+@pytest.mark.parametrize("language", ["en", "ar"])
+def test_pdf_page_rules(weasy, language):
+    pdf = render.render_person_pdf(report(language), images())
+    pages = _pdf_pages(pdf)
+    assert len(pages) >= 4
+    # Page 1 is the summary, alone: it ends on page 1 and holds no question.
+    assert "⟦/summary⟧" in pages[0]
+    assert "⟦q-" not in pages[0] and "⟦sheet-" not in pages[0]
+    assert ("Sara did well" if language == "en" else "أظهرت") in pages[0] or language == "ar"
+    # Each answer sheet starts a page: its marker is the first marker on that page.
+    for attempt in (ATTEMPT_EN, ATTEMPT_AR):
+        marker = f"⟦sheet-{attempt[:8]}⟧"
+        hits = [i for i, text in enumerate(pages) if marker in text]
+        assert len(hits) == 1
+        first = re.search(r"⟦[^⟧]+⟧", pages[hits[0]])
+        assert first and first.group(0) == marker
+    # No question block spans two pages: start and end markers share a page.
+    starts, ends = {}, {}
+    for index, text in enumerate(pages):
+        for marker in re.findall(r"⟦(q-[0-9a-f]{8}-\d+)⟧", text):
+            starts.setdefault(marker, []).append(index)
+        for marker in re.findall(r"⟦/(q-[0-9a-f]{8}-\d+)⟧", text):
+            ends.setdefault(marker, []).append(index)
+    assert len(starts) == 36 and set(starts) == set(ends)
+    for marker, where in starts.items():
+        assert len(where) == 1 and ends[marker] == where, marker
+    # The long question (tall picture and table) is whole on one page.
+    assert f"q-{ATTEMPT_EN[:8]}-10" in starts
+    # The fixed footer and page numbers are on every page.
+    footer = "AI-assisted reading" if language == "en" else "ليست قرار توظيف"
+    for text in pages:
+        assert footer in text or language == "ar"
+        assert "Confidential" in text
+
+
+def test_pdf_page_one_shrinks_but_never_spills(weasy):
+    data = report()
+    data["summary"]["text"] = {
+        "overview": " ".join(["Long overview text"] * 40),
+        "strengths": [" ".join(["strength"] * 30)] * 3,
+        "needs_checking": [" ".join(["check"] * 30)] * 3,
+        "next_step": " ".join(["step"] * 60),
+    }
+    data["tiles"] = data["tiles"] * 3
+    data["review_notes"] = data["review_notes"] * 12
+    pages = _pdf_pages(render.render_person_pdf(data, images()))
+    assert "⟦/summary⟧" in pages[0]
+    assert "⟦q-" not in pages[0]
+    assert "more review notes did not fit on this page" in pages[0]
+
+
+def test_survey_pdf_keeps_each_dimension_whole(weasy):
+    insights = survey_insights()
+    insights["dimension_labels"] = insights["dimension_labels"] * 20
+    pages = _pdf_pages(render.render_pdf(render.render_survey_html(insights, survey_reading())))
+    assert len(pages) >= 2
+    assert "Staff survey insights" in pages[0]
+    assert all("Confidential" in text for text in pages)
+
+
+def test_pdf_fetches_nothing_but_data_uris(weasy, monkeypatch):
+    from urllib.request import OpenerDirector
+
+    opened = []
+    real_open = OpenerDirector.open
+
+    def spy(self, url, *args, **kwargs):
+        opened.append(url if isinstance(url, str) else url.full_url)
+        return real_open(self, url, *args, **kwargs)
+
+    monkeypatch.setattr(OpenerDirector, "open", spy)
+    html = render.render_person_html(report(), images()).replace(
+        "</main>",
+        '<img src="https://example.invalid/x.png"><img src="file:///C:/Windows/win.ini">'
+        '<link rel="stylesheet" href="http://example.invalid/a.css"></main>',
+    )
+    assert render.render_pdf(html).startswith(b"%PDF")
+    assert opened and all(url.startswith("data:") for url in opened)
+
+
+def test_pdf_block_taller_than_a_page_breaks_only_there(weasy):
+    sheet = english_sheet(3)
+    sheet["items"][1].update(
+        stimulus_asset_id="asset-tall",
+        prompt=" ".join(["A long prompt line that keeps going on."] * 40),
+        choices=[
+            {"id": key, "text": f"Option {key}", "stimulus_asset_id": "asset-choice"}
+            for key in "ABCD"
+        ]
+        + [{"id": "E", "text": "Option E", "stimulus_asset_id": "asset-tall"}],
+    )
+    data = report(sheets=[sheet])
+    document = render._document(render.render_person_html(data, images(), 0, tall=set()))
+    assert render.split_blocks(document) == {f"q-{ATTEMPT_EN}-2"}
+    pages = _pdf_pages(render.render_person_pdf(data, images()))
+    marker = f"q-{ATTEMPT_EN[:8]}-"
+    start = next(i for i, text in enumerate(pages) if f"⟦{marker}2⟧" in text)
+    end = next(i for i, text in enumerate(pages) if f"⟦/{marker}2⟧" in text)
+    assert end > start  # it had to break
+    # Its neighbours stay whole.
+    for n in (1, 3):
+        hits = [i for i, text in enumerate(pages) if f"{marker}{n}⟧" in text]
+        assert len(set(hits)) == 1

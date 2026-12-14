@@ -1,0 +1,189 @@
+{% extends "base.html.j2" %}
+{% block body %}
+<main>
+<article class="cover d{{ density }}" id="summary-page" data-page="summary">
+  <header class="mast">
+    <p class="org">{{ labels.college }}</p>
+    <h1>{{ person.name }}</h1>
+    <p class="doc">{{ labels.report }}</p>
+    <p class="facts">
+      <span><b>{{ person.kind }}</b></span>
+      {% if person.role %}<span>{{ labels.role }}: <b>{{ person.role }}</b></span>{% endif %}
+      {% if person.team %}<span>{{ labels.team }}: <b>{{ person.team }}</b></span>{% endif %}
+      <span>{{ labels.prepared }}: <b>{{ prepared }}</b></span>
+    </p>
+  </header>
+
+  <section>
+    <h2 class="block-title">{{ labels.results }}</h2>
+    {% if tiles %}
+    <div class="tiles">
+      {% for tile in tiles %}
+      <div class="tile">
+        <p class="name"><b>{{ tile.code }}</b> {{ tile.title }}</p>
+        {% if tile.released %}
+        <p class="score">{{ tile.score }}<small> / 10</small></p>
+        {% endif %}
+        <p class="verdict {{ 'pass' if tile.passed else 'fail' if tile.passed is sameas false else '' }}">{{ tile.verdict }}{% if tile.released %} <span>({{ labels.pass_mark }} {{ tile.pass_mark }})</span>{% endif %}</p>
+        {% if tile.sections %}
+        <ul class="secs">
+          {% for section in tile.sections %}<li><span>{{ section.name }}</span><b>{{ section.score }}</b></li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">{{ labels.no_tests }}</p>
+    {% endif %}
+  </section>
+
+  <section>
+    {% if summary %}
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="block-title">{{ labels.summary }}</h2>
+        <span class="tag tag-ai">{{ labels.ai_label }}</span>
+      </div>
+      {% if summary.stale %}<p class="stale">{{ labels.stale }}</p>{% endif %}
+      <p class="overview">{{ summary.overview }}</p>
+      {% if summary.strengths or summary.needs_checking %}
+      <div class="pair">
+        <div>
+          <h3>{{ labels.strengths }}</h3>
+          <ul class="goods">{% for line in summary.strengths %}<li>{{ line }}</li>{% endfor %}</ul>
+        </div>
+        <div>
+          <h3>{{ labels.needs_checking }}</h3>
+          <ul class="checks">{% for line in summary.needs_checking %}<li>{{ line }}</li>{% endfor %}</ul>
+        </div>
+      </div>
+      {% endif %}
+      {% if summary.next_step %}
+      <div class="next">
+        <h3>{{ labels.next_step }}</h3>
+        <p>{{ summary.next_step }}</p>
+      </div>
+      {% endif %}
+      <p class="byline">{{ summary.byline }}</p>
+    </div>
+    {% else %}
+    <h2 class="block-title">{{ labels.summary }}</h2>
+    <p class="empty" data-testid="no-summary">{{ labels.no_summary }}</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2 class="block-title">{{ labels.review_notes }}</h2>
+    {% if notes %}
+    <ul class="notes">
+      {% for note in notes %}<li data-kind="{{ note.kind }}"><span class="ref">{{ note.ref }}</span><span>{{ note.text }}</span></li>{% endfor %}
+    </ul>
+    {% if more_notes %}<p class="more">{{ more_notes }}</p>{% endif %}
+    {% else %}
+    <p class="empty">{{ labels.no_notes }}</p>
+    {% endif %}
+  </section>
+  <a id="summary-end" class="mk" dir="ltr">⟦/summary⟧</a>
+</article>
+
+{% for sheet in sheets %}
+{% set L = sheet.labels %}
+<article class="sheet q-wrap" lang="{{ sheet.language }}" dir="{{ sheet.dir }}" data-sheet="{{ sheet.attempt_id }}">
+  <span class="mk" dir="ltr">⟦sheet-{{ sheet.attempt_id[:8] }}⟧</span>
+  <header class="sheet-head">
+    <div class="what">
+      <p class="kicker">{{ L.answer_sheet }}: <b>{{ person_name }}</b></p>
+      <h2>{{ sheet.title }}</h2>
+      <dl>
+        <div><dt>{{ L.test }}</dt><dd>{{ sheet.code }}</dd></div>
+        {% if sheet.subject %}<div><dt>{{ L.subject }}</dt><dd>{{ sheet.subject }}</dd></div>{% endif %}
+        {% if sheet.level is not none %}<div><dt>{{ L.level }}</dt><dd>{{ sheet.level }}</dd></div>{% endif %}
+        <div><dt>{{ L.submitted }}</dt><dd>{{ sheet.submitted }}</dd></div>
+        <div><dt>{{ L.time_allowed }}</dt><dd>{{ sheet.allowed }}</dd></div>
+        {% if sheet.left_page %}<div class="wide"><dt>{{ L.exam_page }}</dt><dd>{{ sheet.left_page }}</dd></div>{% endif %}
+      </dl>
+    </div>
+    <div class="result">
+      {% if sheet.released %}
+      <p class="score">{{ sheet.score }}<small> / 10</small></p>
+      {% if sheet.passed is not none %}<p class="{{ 'pass' if sheet.passed else 'fail' }}">{{ L.pass if sheet.passed else L.not_yet }}</p>{% endif %}
+      <p class="small">{{ L.pass_mark }} {{ sheet.pass_mark }}</p>
+      {% if sheet.by_ai %}<p><span class="tag tag-ai">{{ L.by_ai }}</span></p>{% endif %}
+      {% else %}
+      <p class="small">{{ L.waiting }}</p>
+      {% endif %}
+    </div>
+  </header>
+  {% if sheet.sections %}
+  <ul class="sheet-sections">
+    {% for section in sheet.sections %}<li><span>{{ section.name }}</span> <b>{{ section.score }}</b></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if sheet.feedback %}
+  <div class="sheet-feedback"><h3>{{ L.feedback }}</h3><p>{{ sheet.feedback }}</p></div>
+  {% endif %}
+  {% if sheet.withheld %}
+  <p class="withheld">{{ L.withheld }}</p>
+  {% else %}
+  <p class="tally">{{ sheet.tally }}{% if sheet.keys %} {{ L.keys_shown }}{% endif %}</p>
+  <div class="items">
+    {% for q in sheet.questions %}
+    <section class="q{{ ' q-tall' if q.tall }}" data-block="{{ q.block }}" data-outcome="{{ q.outcome }}">
+      <span class="mk" dir="ltr" id="start-{{ q.block }}">⟦{{ q.marker }}⟧</span>
+      <div class="q-margin" aria-hidden="true"><span class="num">{{ q.n }}</span><span class="glyph">{{ q.glyph }}</span></div>
+      <div class="q-head">
+        <span class="label">{{ q.heading }}</span>
+        {% if q.section %}<span class="section">{{ q.section }}</span>{% endif %}
+        <span class="outcome">{{ q.outcome_text }}</span>
+        {% if q.mark_text %}<span class="tag">{{ q.mark_text }}</span>{% endif %}
+        {% if q.differs %}<span class="tag tag-differs">{{ L.differs }}</span>{% endif %}
+        {% if q.by_ai %}<span class="tag tag-ai">{{ L.by_ai }}</span>{% endif %}
+        {% if q.flagged %}<span class="tag tag-flag">{{ L.flagged }}</span>{% endif %}
+      </div>
+      {% if q.passage %}<div class="passage">{{ q.passage }}</div>{% endif %}
+      {% if q.prompt %}<p class="prompt">{{ q.prompt }}</p>{% endif %}
+      {% if q.stimulus_text %}<p class="stimulus">{{ q.stimulus_text }}</p>{% endif %}
+      {% if q.asset %}
+      <figure>
+        {% if q.image %}<img src="{{ q.image.uri }}" alt="{{ L.figure.format(n=q.n) }}">{% else %}<span class="unavailable">{{ L.image_unavailable }}</span>{% endif %}
+      </figure>
+      {% endif %}
+      {% if q.table %}
+      <table>
+        {% if q.table.headers %}<thead><tr>{% for cell in q.table.headers %}<th scope="col">{{ cell }}</th>{% endfor %}</tr></thead>{% endif %}
+        <tbody>{% for row in q.table.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+      </table>
+      {% endif %}
+      {% if q.choices %}
+      <ul class="choices">
+        {% for c in q.choices %}
+        <li data-picked="{{ 'true' if c.picked else 'false' }}" data-key="{{ 'true' if c.key else 'false' }}">
+          <span class="id">{{ c.id }}</span>
+          <span class="text">{{ c.text }}
+            {% if c.asset %}<figure>{% if c.image %}<img src="{{ c.image.uri }}" alt="{{ L.option.format(id=c.id) }}">{% else %}<span class="unavailable">{{ L.image_unavailable }}</span>{% endif %}</figure>{% endif %}
+          </span>
+          {% if c.picked or c.key %}
+          <span class="tags">
+            {% if c.picked %}<span class="tag tag-picked">{{ L.answer_given }}</span>{% endif %}
+            {% if c.key %}<span class="tag tag-key">{{ L.correct_answer }}</span>{% endif %}
+          </span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% if q.outcome == 'blank' %}<p class="missing">{{ L.no_option }}</p>{% endif %}
+      {% else %}
+      <div class="given"><span class="label">{{ L.answer_given }}</span><p>{{ q.given if q.given else L.blank }}</p></div>
+      {% endif %}
+      {% if q.key_text %}<p class="key-line">{{ L.correct_answer }}: <b>{{ q.key_text }}</b></p>{% endif %}
+      {% if q.feedback %}<p class="feedback">{{ q.feedback }}</p>{% endif %}
+      <span class="mk" dir="ltr" id="end-{{ q.block }}">⟦/{{ q.marker }}⟧</span>
+    </section>
+    {% endfor %}
+  </div>
+  {% endif %}
+</article>
+{% endfor %}
+</main>
+{% endblock %}
