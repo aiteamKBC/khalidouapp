@@ -17,7 +17,6 @@ export type AdminSectionKey =
   | "overview"
   | "requests"
   | "sessions"
-  | "devices"
   | "bank"
   | "assignments"
   | "import"
@@ -52,16 +51,12 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     anyOf: ["assessments.requests.leader_decide", "assessments.requests.hr_decide"],
   },
   {
+    // Spec 015: exam devices are gone; HR reveals one code per employee here
+    // and can close an open exam session.
     key: "sessions",
     path: "/assessments/sessions",
     label: "Codes & sessions",
-    anyOf: ["assessments.codes.reveal", "assessments.attempts.reset"],
-  },
-  {
-    key: "devices",
-    path: "/assessments/devices",
-    label: "Exam devices",
-    anyOf: ["assessments.devices.manage"],
+    anyOf: ["assessments.codes.reveal"],
   },
   {
     key: "bank",

@@ -10,7 +10,12 @@ import {
 } from "../../model/admin-access";
 import { PHASE_TEXT, participationText } from "../../model/admin-survey";
 import { useAssessmentAccess } from "../../queries/access";
-import { useMarkingCount, useRequestCount, useSessionCount } from "../../queries/admin-exams";
+import {
+  useActiveSessionCount,
+  useExamCodesReadyCount,
+  useMarkingCount,
+  useRequestCount,
+} from "../../queries/admin-exams";
 import { useSurveyWindows } from "../../queries/admin-survey";
 import { AssessmentsPage } from "./AdminParts";
 import { formatDay } from "./admin-ui";
@@ -51,8 +56,9 @@ export function OverviewPage() {
   const waitingStage = stages[0]?.stage ?? "leader";
   const isHr = Boolean(access?.is_hr);
   const requests = useRequestCount(waitingStage, stages.length > 0);
-  const codes = useRequestCount("approved", has(access, "assessments.codes.reveal"));
-  const inProgress = useSessionCount("in_progress", has(access, "assessments.attempts.reset"));
+  const canReveal = has(access, "assessments.codes.reveal");
+  const codes = useExamCodesReadyCount(canReveal);
+  const openSessions = useActiveSessionCount(canReveal);
   const marking = useMarkingCount(canSeeMarking(access));
   const windows = useSurveyWindows(has(access, "assessments.schedule.manage"));
   const current =
@@ -83,20 +89,20 @@ export function OverviewPage() {
                 }
               />
             ) : null}
-            {has(access, "assessments.codes.reveal") ? (
+            {canReveal ? (
               <QueueRow
                 to="/assessments/sessions"
                 count={codes}
-                title="Approved exams"
-                detail="Reveal a one-use code when the employee is at the exam device."
+                title="Employees ready for an exam code"
+                detail="Reveal one code per person; they open their exams at /exam in any browser."
               />
             ) : null}
-            {has(access, "assessments.attempts.reset") ? (
+            {canReveal ? (
               <QueueRow
                 to="/assessments/sessions"
-                count={inProgress}
-                title="Exams in progress"
-                detail="Running now on an exam device."
+                count={openSessions}
+                title="Open exam sessions"
+                detail="People signed in at the exam link now."
               />
             ) : null}
             {canSeeMarking(access) ? (

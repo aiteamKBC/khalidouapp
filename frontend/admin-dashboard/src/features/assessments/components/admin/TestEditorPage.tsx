@@ -482,7 +482,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
     timeLimit !== null && !(Number.isInteger(timeLimit) && timeLimit >= 1 && timeLimit <= 600)
       ? "Use whole minutes from 1 to 600."
       : form.track === "exam" && timeLimit === null
-        ? "Exams on an exam device need a time limit."
+        ? "Exams taken at the exam link need a time limit."
         : null;
   // Someone marks written answers in mixed mode too, so both pick a marker.
   const personMarks = form.marker_mode !== "auto";

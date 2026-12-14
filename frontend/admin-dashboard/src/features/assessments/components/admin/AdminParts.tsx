@@ -192,7 +192,7 @@ export function Field({
   );
 }
 
-/** Large one-time code with a draining countdown (exam codes and pairing codes). */
+/** Large one-time code with a draining countdown (employee exam codes). */
 export function CodePlate({
   code,
   expiresAt,
@@ -233,7 +233,7 @@ export function CodePlate({
   );
 }
 
-/** Copies the code exactly as the server issued it (the device accepts it as is). */
+/** Copies the code exactly as the server issued it (the exam page accepts it as is). */
 function CopyCode({ code, disabled }: { code: string; disabled: boolean }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   useEffect(() => {
@@ -251,7 +251,13 @@ function CopyCode({ code, disabled }: { code: string; disabled: boolean }) {
   };
   return (
     <div className="asm-code-copy">
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => void copy()}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={() => void copy()}
+      >
         {copied === "yes" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
         {copied === "yes" ? "Copied" : "Copy code"}
       </Button>

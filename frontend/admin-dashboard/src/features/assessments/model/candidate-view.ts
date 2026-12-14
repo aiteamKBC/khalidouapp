@@ -44,7 +44,7 @@ export const candidatesSectionVisible = (access: AssessmentAccess | undefined) =
 export const canManageCandidates = (access: AssessmentAccess | undefined) =>
   candidatesEnabled(access) && Boolean(access?.is_hr);
 
-/** Open = no outcome yet; HR actions on exams, password and code need this. */
+/** Open = no outcome yet; HR actions on exams and the password need this. */
 export const isOpen = (row: Pick<CandidateRow, "outcome">) => row.outcome === null;
 
 /** Fields only HR may see; a leader view drops them even if a server bug sent them. */
@@ -54,7 +54,6 @@ export const HR_ONLY_FIELDS = [
   "employee_code",
   "delete_after",
   "revision",
-  "code",
   "password_issued_at",
   "can_sign_in",
 ] as const;
@@ -122,7 +121,7 @@ export function daysLeft(
 
 export const EXAM_STATE_TEXT: Record<CandidateExamState, { label: string; tone: string }> = {
   not_started: { label: "Not started", tone: "not_started" },
-  opened: { label: "Opened on the device", tone: "pending" },
+  opened: { label: "Opened, not started", tone: "pending" },
   in_progress: { label: "In progress", tone: "in_progress" },
   awaiting_marking: { label: "Awaiting marking", tone: "needs_review" },
   released: { label: "Result ready", tone: "approved" },
@@ -155,9 +154,12 @@ export const passText = (passed: boolean | null | undefined): PassMark =>
 export const hasResult = (exam: Pick<CandidateExam, "state" | "score_total">) =>
   exam.state === "released" && exam.score_total !== null;
 
-/** Exams still to take: what a revealed code unlocks on the device. */
+/**
+ * Exams not yet submitted (spec 015). Sign-in at the exam link stays open while
+ * at least one is left; a started exam still counts until it is submitted.
+ */
 export const openExamCount = (exams: Pick<CandidateExam, "state">[]) =>
-  exams.filter((exam) => exam.state === "not_started" || exam.state === "voided").length;
+  exams.filter((exam) => !["awaiting_marking", "released"].includes(exam.state)).length;
 
 export const examLine = (exam: {
   title: string;
@@ -312,17 +314,6 @@ export const spokenSecret = (value: string) =>
     .map((group) => group.split("").join(" "))
     .join(", ");
 
-/** "7 h 59 min left", "12 min left", "Expired". Hours-long, unlike exam codes. */
-export function timeLeftText(expiresAt: string, nowMs: number): string {
-  const end = Date.parse(expiresAt);
-  if (!Number.isFinite(end) || end <= nowMs) return "Expired";
-  const minutes = Math.ceil((end - nowMs) / 60_000);
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours === 0) return `${rest} min left`;
-  return rest === 0 ? `${hours} h left` : `${hours} h ${rest} min left`;
-}
-
 // ---- errors -----------------------------------------------------------------------
 
 /** Calm, specific text for the candidate error codes in contracts.md section 3. */
@@ -335,11 +326,11 @@ export function candidateErrorText(code: string | undefined, serverMessage: stri
     case "CANDIDATE_DECIDED":
       return "An outcome is already recorded for this candidate, so this can't change now.";
     case "CANDIDATE_EXAM_STARTED":
-      return "This exam was started on the device, so it can't be removed.";
+      return "This exam was started, so it can't be removed.";
     case "CANDIDATE_NO_OPEN_EXAMS":
-      return "Every assigned exam is taken. Add an exam before revealing a code.";
+      return "Every assigned exam is taken. Add an exam first.";
     case "CANDIDATE_SIGN_IN_CLOSED":
-      return "His sign-in has ended. Extend it first, then reveal a code.";
+      return "His sign-in has ended. Extend it first.";
     case "CANDIDATE_NOT_FOUND":
       return "This candidate no longer exists or isn't in your teams.";
     case "ASSESSMENTS_FORBIDDEN":

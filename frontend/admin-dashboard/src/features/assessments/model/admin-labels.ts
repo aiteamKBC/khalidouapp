@@ -11,7 +11,11 @@ export const KIND_TEXT: Record<AssessmentKind, string> = {
   wellbeing: "Wellbeing",
 };
 
-export const TRACK_TEXT: Record<Track, string> = { exam: "Exam device", open: "Own device" };
+/** Spec 015: controlled exams open at /exam with a code from HR; open tests in the portal. */
+export const TRACK_TEXT: Record<Track, string> = {
+  exam: "Exam link, with HR code",
+  open: "Employee portal",
+};
 
 export const TEST_STATE_TEXT = {
   draft: "Draft",

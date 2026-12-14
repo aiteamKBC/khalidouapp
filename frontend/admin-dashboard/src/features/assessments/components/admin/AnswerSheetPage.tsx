@@ -8,6 +8,7 @@ import { Button } from "@/components/admin/button";
 import type { AnswerSheet, AnswerSheetItem } from "../../model/admin-types";
 import {
   firstUseOfPassages,
+  leftPageText,
   OUTCOME_MARK,
   OUTCOME_TEXT,
   pdfFileName,
@@ -102,6 +103,8 @@ function Sheet({ sheet, print = false }: { sheet: AnswerSheet; print?: boolean }
   const counts = tally(sheet);
   const passages = firstUseOfPassages(sheet);
   const released = sheet.state === "released";
+  // HR only: the server sends left_page to HR and null to anyone else.
+  const leftPage = leftPageText(sheet.left_page);
   return (
     <article className="asm-sheet" data-print={print}>
       <header className="asm-sheet-cover">
@@ -184,6 +187,12 @@ function Sheet({ sheet, print = false }: { sheet: AnswerSheet; print?: boolean }
             {sheet.attempt_number > 1 ? `, attempt ${sheet.attempt_number}` : ""}
           </dd>
         </div>
+        {leftPage ? (
+          <div>
+            <dt>Exam page</dt>
+            <dd data-testid="left-exam-page">{leftPage}</dd>
+          </div>
+        ) : null}
       </dl>
 
       {sheet.sections.length > 0 ? (

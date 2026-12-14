@@ -37,7 +37,7 @@ export type CandidateRow = {
 /** Exam state as HR and the leader see it. */
 export type CandidateExamState =
   | "not_started"
-  | "opened" // code entered on the device, not started yet
+  | "opened" // opened from the list, not started yet
   | "in_progress"
   | "awaiting_marking"
   | "released"
@@ -66,7 +66,6 @@ export type CandidateDetail = CandidateRow & {
   /** Unified per-person table (same rows as the employee profile tab). */
   assessments: PersonAssessmentRow[];
   // HR only:
-  code?: { expires_at: Iso; revealed_at: Iso } | null;
   password_issued_at?: Iso | null;
   can_sign_in?: boolean;
 };
@@ -82,11 +81,9 @@ export type CandidateCreate = {
   request_key: string;
 };
 
-/** Returned once, on create and on "new temporary password". */
+/** Returned once, on create and on "Reset password". */
 export type CandidateSecret = { temporary_password: string; password_issued_at: Iso };
 export type CandidateCreated = { candidate: CandidateDetail } & CandidateSecret;
-/** Returned once, on "reveal code". */
-export type CandidateCodeReveal = { code: string; expires_at: Iso; candidate_name: string };
 
 export type CandidateExamOption = {
   instrument_id: Uuid;

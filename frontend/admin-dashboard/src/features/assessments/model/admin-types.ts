@@ -36,14 +36,6 @@ export type ExamDirectAssignInput = {
   request_key: string;
 };
 
-// ---- devices --------------------------------------------------------------
-
-export type ExamDeviceUpdateInput = {
-  expected_revision: number;
-  name?: string;
-  status?: "active" | "disabled";
-};
-
 // ---- test bank and editor -------------------------------------------------
 
 export type ChoiceId = "A" | "B" | "C" | "D";
@@ -540,6 +532,8 @@ export type AnswerSheet = {
   keys_included: boolean;
   passages: { id: string; text: string }[];
   items: AnswerSheetItem[];
+  /** Spec 015, HR only: times the person left the exam page; null for anyone else. */
+  left_page?: { count: number; seconds: number } | null;
 };
 
 // ---- result views: bank People tab and the per-person table ----------------------

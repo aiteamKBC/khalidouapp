@@ -54,8 +54,8 @@ export function EmployeeCatalogue({
         <h2 className="font-ew-heading text-[13.5px] font-semibold text-ew-plum">Exams</h2>
         <p className="mt-0.5 max-w-[72ch] text-[11.5px] leading-snug text-ew-muted">
           Exams are optional. Request one you are ready for: your team leader and HR approve it,
-          then HR gives you a code at an exam device. Each level opens when you pass the one before
-          it.
+          then HR gives you a code to open it at the exam link. Each level opens when you pass the
+          one before it.
         </p>
         {done && (
           <p
@@ -275,8 +275,7 @@ function RequestDrawer({
         </div>
       </dl>
       <p className="mt-3 text-[12px] text-ew-muted">
-        You take the exam on an exam device. When one is free, HR gives you a one-use code to open
-        it.
+        You take the exam at the exam link, in any browser. HR gives you a one-use code to open it.
       </p>
       <label className="mt-3 block text-[12px] font-semibold text-ew-ink-2">
         Note for your team leader and HR (optional)

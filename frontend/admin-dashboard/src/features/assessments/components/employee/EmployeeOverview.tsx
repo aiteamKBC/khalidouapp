@@ -44,7 +44,7 @@ export function EmployeeOverview({
       <Card
         title="Open now"
         labelledBy="ea-open-title"
-        description="Questionnaires, check-ins and the staff survey you can answer here. Exams are taken on an exam device."
+        description="Questionnaires, check-ins and the staff survey you can answer here. Exams are taken at the exam link with a code from HR."
       >
         {overview.isPending ? (
           <Pending label="Loading what is open…" />

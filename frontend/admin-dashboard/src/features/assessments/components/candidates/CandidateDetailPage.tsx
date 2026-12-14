@@ -3,8 +3,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   CalendarPlus,
-  FileText,
-  KeyRound,
   Pencil,
   Plus,
   RefreshCw,
@@ -14,12 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
-import type {
-  CandidateCodeReveal,
-  CandidateDetail,
-  CandidateExam,
-  CandidateOutcome,
-} from "../../model/candidates";
+import type { CandidateDetail, CandidateExam, CandidateOutcome } from "../../model/candidates";
 import {
   candidateErrorText,
   canManageCandidates,
@@ -27,19 +20,13 @@ import {
   isOpen,
   openExamCount,
   outcomeText,
-  timeLeftText,
   visibleRow,
 } from "../../model/candidate-view";
 import { useAssessmentAccess } from "../../queries/access";
 import { errorCode, errorStatus } from "../../queries/admin-common";
-import {
-  useCandidate,
-  useCandidateActions,
-  useIssuePassword,
-  useRevealCandidateCode,
-} from "../../queries/candidates";
+import { useCandidate, useCandidateActions, useIssuePassword } from "../../queries/candidates";
 import { AssessmentsPage, Badge, Empty, ErrorNote } from "../admin/AdminParts";
-import { formatDay, formatWhen, useNow } from "../admin/admin-ui";
+import { formatDay, formatWhen } from "../admin/admin-ui";
 import {
   AddExamDialog,
   DeleteDialog,
@@ -47,10 +34,10 @@ import {
   ExtendDialog,
   OutcomeDialog,
   RemoveExamDialog,
-  ReplaceSecretDialog,
+  ResetPasswordDialog,
 } from "./CandidateDialogs";
 import { PersonAssessmentsTable } from "../admin/PersonAssessmentsTable";
-import { CodePanel, PasswordPanel } from "./OneTimeSecret";
+import { PasswordPanel } from "./OneTimeSecret";
 import { dayText } from "./format";
 import "./candidates.css";
 
@@ -61,13 +48,11 @@ type Open =
   | { kind: "extend" }
   | { kind: "outcome"; outcome: CandidateOutcome }
   | { kind: "delete" }
-  | { kind: "replace-password" }
-  | { kind: "replace-code" }
+  | { kind: "reset-password" }
   | null;
 
-/** One-time values, held here only while their panel is open. */
-type Secret =
-  { kind: "password"; value: string } | { kind: "code"; reveal: CandidateCodeReveal } | null;
+/** The one-time password, held here only while its panel is open. */
+type Secret = { kind: "password"; value: string } | null;
 
 function BackLink() {
   return (
@@ -138,9 +123,7 @@ function CandidateView({
 }) {
   const actions = useCandidateActions(detail.id);
   const issuePassword = useIssuePassword(detail.id);
-  const revealCode = useRevealCandidateCode(detail.id);
   const navigate = useNavigate();
-  const now = useNow();
   const [open, setOpenState] = useState<Open>(null);
   const [secret, setSecret] = useState<Secret>(null);
   const [secretError, setSecretError] = useState<string | null>(null);
@@ -156,7 +139,6 @@ function CandidateView({
   const outcome = outcomeText(detail);
   const days = daysLeft(detail);
   const decidedOpen = isOpen(detail);
-  const codeActive = Boolean(detail.code && Date.parse(detail.code.expires_at) > now);
   const untaken = openExamCount(detail.exams);
   const signInOpen = detail.can_sign_in ?? (decidedOpen && detail.days_left > 0);
 
@@ -178,25 +160,12 @@ function CandidateView({
     }
   };
 
-  const showCode = async () => {
-    setSecretError(null);
-    try {
-      const result = await revealCode.run();
-      if (result) {
-        setOpenState(null);
-        setSecret({ kind: "code", reveal: result });
-      }
-    } catch (error) {
-      secretFailed(error);
-    }
-  };
-
   return (
     <AssessmentsPage
       title={detail.name}
       description={
         hr
-          ? "Interview testing. He signs in only at an exam device and never sees a score."
+          ? "Interview testing. He signs in only at the exam link and never sees a score."
           : "Read-only. Candidate for one of your teams."
       }
       actions={<BackLink />}
@@ -296,25 +265,24 @@ function CandidateView({
           {hr && decidedOpen ? (
             <Card className="p-0">
               <div className="cand-section-head">
-                <h2>Sign-in at the exam device</h2>
+                <h2>Sign-in at the exam link</h2>
               </div>
               <div className="cand-rail-body">
                 <p>
-                  {signInOpen
-                    ? `Open until ${formatDay(detail.account_expires_at)} (${days.label} left).`
-                    : `Closed since ${formatDay(detail.account_expires_at)}. Extend it to let him sign in again.`}
+                  {untaken === 0
+                    ? "Closed: every assigned exam is submitted. Add an exam to let him sign in again."
+                    : signInOpen
+                      ? `Open until ${formatDay(detail.account_expires_at)} (${days.label} left), or until his last exam is submitted.`
+                      : `Closed since ${formatDay(detail.account_expires_at)}. Extend it to let him sign in again.`}
+                </p>
+                <p className="cand-quiet">
+                  He signs in at the exam link with his email and temporary password, then picks
+                  each exam from his list. No code is needed.
                 </p>
                 <p className="cand-quiet">
                   {detail.password_issued_at
                     ? `Temporary password created ${formatWhen(detail.password_issued_at)}.`
                     : "No temporary password yet."}
-                </p>
-                <p className="cand-quiet">
-                  {codeActive && detail.code
-                    ? `Candidate code valid until ${formatWhen(detail.code.expires_at)} (${timeLeftText(detail.code.expires_at, now).toLowerCase()}).`
-                    : untaken > 0
-                      ? `No valid code. Reveal one when he is at the exam device; it opens his ${untaken === 1 ? "exam" : `${untaken} exams`}.`
-                      : "No valid code. Every assigned exam is taken."}
                 </p>
                 {secretError && open === null ? (
                   <p role="alert" className="text-sm text-destructive">
@@ -324,20 +292,10 @@ function CandidateView({
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
-                    loading={revealCode.pending && open === null}
-                    disabled={!signInOpen || untaken === 0}
-                    onClick={() =>
-                      codeActive ? setOpen({ kind: "replace-code" }) : void showCode()
-                    }
-                  >
-                    <KeyRound className="h-4 w-4" /> {codeActive ? "New code" : "Reveal code"}
-                  </Button>
-                  <Button
-                    size="sm"
                     variant="outline"
-                    onClick={() => setOpen({ kind: "replace-password" })}
+                    onClick={() => setOpen({ kind: "reset-password" })}
                   >
-                    <RefreshCw className="h-4 w-4" /> New temporary password
+                    <RefreshCw className="h-4 w-4" /> Reset password
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "extend" })}>
                     <CalendarPlus className="h-4 w-4" /> Extend
@@ -429,29 +387,13 @@ function CandidateView({
           deleted={() => void navigate({ to: "/assessments/candidates" })}
         />
       ) : null}
-      {hr && open?.kind === "replace-password" ? (
-        <ReplaceSecretDialog
-          title={`New temporary password for ${detail.name}?`}
-          description={
-            detail.password_issued_at
-              ? "The password he has now stops working at once. You'll see the new one once."
-              : "You'll see it once. Give it to him at the interview."
-          }
-          confirmLabel="Create password"
+      {hr && open?.kind === "reset-password" ? (
+        <ResetPasswordDialog
+          name={detail.name}
+          hasPassword={Boolean(detail.password_issued_at)}
           busy={issuePassword.pending}
           error={secretError}
           confirm={() => void newPassword()}
-          close={close}
-        />
-      ) : null}
-      {hr && open?.kind === "replace-code" ? (
-        <ReplaceSecretDialog
-          title="Replace the valid code?"
-          description={`${detail.name} already has a code that works until ${formatWhen(detail.code?.expires_at)}. A new code cancels it straight away.`}
-          confirmLabel="Create a new code"
-          busy={revealCode.pending}
-          error={secretError}
-          confirm={() => void showCode()}
           close={close}
         />
       ) : null}
@@ -461,14 +403,6 @@ function CandidateView({
           fresh={false}
           candidateName={detail.name}
           password={secret.value}
-          onClose={() => setSecret(null)}
-        />
-      ) : null}
-      {secret?.kind === "code" ? (
-        <CodePanel
-          candidateName={secret.reveal.candidate_name || detail.name}
-          code={secret.reveal.code}
-          expiresAt={secret.reveal.expires_at}
           onClose={() => setSecret(null)}
         />
       ) : null}

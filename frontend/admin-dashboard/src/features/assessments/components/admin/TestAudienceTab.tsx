@@ -118,7 +118,7 @@ function RulesCard({
                 <Empty title="Nobody gets this test yet">
                   {canAdd
                     ? test.track === "exam"
-                      ? "Add an audience. By default the chosen teams can request it at an exam device."
+                      ? "Add an audience. By default the chosen teams can request it and take it at the exam link with a code from HR."
                       : "Add an audience. By default the chosen teams are given it directly."
                     : null}
                 </Empty>

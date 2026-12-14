@@ -1,12 +1,11 @@
 // Spec 014 admin candidate endpoints (contracts.md section 3). Thin transport only.
 //
-// createCandidate, issueCandidatePassword and revealCandidateCode return a
-// secret once. Callers hold it in component state only: never in the query
+// createCandidate and issueCandidatePassword return a password once (spec 015:
+// the candidate code is gone). Callers hold it in component state only: never in the query
 // cache, storage, the URL or a log.
 
 import type { Paged } from "../model/contracts";
 import type {
-  CandidateCodeReveal,
   CandidateCreate,
   CandidateCreated,
   CandidateDetail,
@@ -65,13 +64,12 @@ export const removeCandidateExam = (id: string, requestId: string, expected_revi
     { method: "DELETE" },
   );
 
-/** Returns a new temporary password once; the old one stops working. */
+/**
+ * "Reset password": returns a new temporary password once. The old one stops
+ * working at once and the candidate's open exam sessions end (spec 015).
+ */
 export const issueCandidatePassword = (id: string, expected_revision: number) =>
   apiFetch<CandidateSecret>(`${one(id)}/password`, jsonBody("POST", { expected_revision }));
-
-/** Returns the candidate code once; the previous code stops working. */
-export const revealCandidateCode = (id: string) =>
-  apiFetch<CandidateCodeReveal>(`${one(id)}/code`, jsonBody("POST", {}));
 
 export const extendCandidate = (id: string, days: number, expected_revision: number) =>
   apiFetch<CandidateDetail>(`${one(id)}/extend`, jsonBody("POST", { days, expected_revision }));

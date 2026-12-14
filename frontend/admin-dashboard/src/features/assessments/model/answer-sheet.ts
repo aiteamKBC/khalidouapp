@@ -2,6 +2,7 @@
 import type { AnswerOutcome, AnswerSheet } from "./admin-types";
 
 /** Characters Windows and macOS refuse in a file name. */
+// eslint-disable-next-line no-control-regex -- control characters are exactly what a file name must not hold
 const UNSAFE = /[\\/:*?"<>|\u0000-\u001f]+/g;
 
 /** Local calendar day of an ISO time as YYYY-MM-DD ("" when missing or invalid). */
@@ -72,3 +73,31 @@ export function firstUseOfPassages(sheet: Pick<AnswerSheet, "items">): Map<numbe
 
 export const personLabel = (kind: AnswerSheet["person"]["kind"]) =>
   kind === "candidate" ? "Candidate" : "Employee";
+
+// ---- spec 015: leaving the exam page (HR only) -------------------------------------
+
+/** "45 s", "2 min 10 s", "2 min", "1 h 5 min", "1 h". Whole seconds, never negative. */
+export function awayText(totalSeconds: number): string {
+  const seconds = Number.isFinite(totalSeconds) ? Math.max(0, Math.round(totalSeconds)) : 0;
+  if (seconds < 60) return `${seconds} s`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  if (hours > 0) return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+}
+
+/**
+ * The answer sheet line, e.g. "Left the exam page 4 times, 2 min 10 s in total"
+ * or "Did not leave the exam page". null when the server sent nothing: a
+ * non-HR reader, or a sheet from before spec 015. No warning or judgement.
+ */
+export function leftPageText(
+  left: { count: number; seconds: number } | null | undefined,
+): string | null {
+  if (!left) return null;
+  const count = Number.isFinite(left.count) ? Math.max(0, Math.floor(left.count)) : 0;
+  if (count === 0) return "Did not leave the exam page";
+  const times = count === 1 ? "once" : `${count} times`;
+  return `Left the exam page ${times}, ${awayText(left.seconds)} in total`;
+}

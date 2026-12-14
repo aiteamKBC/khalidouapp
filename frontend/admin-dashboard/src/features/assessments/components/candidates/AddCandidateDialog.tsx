@@ -115,8 +115,9 @@ function AddCandidateDialog({
         <DialogHeader>
           <DialogTitle>Add candidate</DialogTitle>
           <DialogDescription>
-            For interview testing only. He is not staff: he signs in only at an exam device until
-            his sign-in expires (14 days by default), and no email is ever sent to him.
+            For interview testing only. He is not staff: he signs in only at the exam link, with his
+            email and a temporary password, until his sign-in expires (14 days by default) or his
+            last exam is submitted. No email is ever sent to him.
           </DialogDescription>
         </DialogHeader>
         <form
