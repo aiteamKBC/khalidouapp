@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import * as api from "../api/assignments";
 import type {
   AudienceDefinition,
+  BulkAssignBody,
+  BulkAssignSaveBody,
   RuleCreateBody,
   RuleFilters,
   RuleStatusBody,
@@ -195,6 +197,23 @@ export function useAudiencePeople(
   });
 }
 
+/**
+ * Reach of a bulk assignment: who it reaches (first 50) and the tests refused.
+ * Waits 400 ms after the last change; `body` null = not ready to ask.
+ */
+export function useBulkPreview(body: BulkAssignBody | null) {
+  const text = body ? JSON.stringify(body) : "";
+  const settled = useSettled(text, 400);
+  const query = useQuery({
+    queryKey: [...keys.preview, "bulk", settled],
+    queryFn: ({ signal }) => api.previewBulkAssign(JSON.parse(settled) as BulkAssignBody, signal),
+    enabled: Boolean(settled),
+    staleTime: 0,
+    retry: false,
+  });
+  return { ...query, settling: text !== settled };
+}
+
 // ---- actions ---------------------------------------------------------------------------
 
 function useSettle() {
@@ -229,6 +248,10 @@ export function useRuleActions() {
     duplicate: useMutation({
       mutationFn: (input: { id: string; requestKey: string }) =>
         api.duplicateRule(input.id, input.requestKey),
+      onSuccess: settle,
+    }),
+    bulk: useMutation({
+      mutationFn: (body: BulkAssignSaveBody) => api.bulkAssign(body),
       onSuccess: settle,
     }),
   };

@@ -48,7 +48,7 @@ export function PersonRulesCard({ employeeId, name }: { employeeId: string; name
           {(items) =>
             items.length === 0 ? (
               <Empty title="No rule reaches this person yet">
-                {canAssign ? "Use “Assign a test” to give one directly." : null}
+                {canAssign ? "Use “Assign a test” to give one or more directly." : null}
               </Empty>
             ) : (
               <ul className="divide-y divide-border">
@@ -85,7 +85,7 @@ export function PersonRulesCard({ employeeId, name }: { employeeId: string; name
       </div>
       {assigning ? (
         <AssignTestsDialog
-          employeeIds={[employeeId]}
+          target={{ employeeIds: [employeeId] }}
           who={name}
           close={() => setAssigning(false)}
         />

@@ -15,6 +15,8 @@ from app.api.hci_cache import no_store
 from app.core.responses import success_response
 from app.schemas.assessments import (
     AudiencePreview,
+    BulkAssign,
+    BulkAssignSave,
     Revisioned,
     RuleCreate,
     RuleStatusChange,
@@ -24,7 +26,12 @@ from app.schemas.assessments import (
     TestLimits,
 )
 from app.schemas.hci_foundation import HciInput
-from app.services import assessment_delivery, assessment_results, assessment_rules
+from app.services import (
+    assessment_bulk_assign,
+    assessment_delivery,
+    assessment_results,
+    assessment_rules,
+)
 from app.services.assessment_access import require_assessments_enabled
 from app.services.assessment_rules import RuleDuplicate
 from pydantic import Field
@@ -75,6 +82,18 @@ def list_rules(
 @router.post(f"{ADMIN}/rules", status_code=201)
 def create_rule(payload: RuleCreate, db: Database, access: Access):
     return success_response(assessment_rules.create_rule(db, access, payload))
+
+
+# Spec 015 section 6: several tests at once, one rule per test (declared before
+# the ``/rules/{rule_id}`` routes).
+@router.post(f"{ADMIN}/rules/bulk-assign/preview")
+def bulk_assign_preview(payload: BulkAssign, db: Database, access: Access):
+    return success_response(assessment_bulk_assign.preview(db, access, payload))
+
+
+@router.post(f"{ADMIN}/rules/bulk-assign", status_code=201)
+def bulk_assign(payload: BulkAssignSave, db: Database, access: Access):
+    return success_response(assessment_bulk_assign.assign(db, access, payload))
 
 
 @router.get(f"{ADMIN}/rules/{{rule_id}}")

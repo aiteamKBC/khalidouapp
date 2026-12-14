@@ -2,7 +2,7 @@
 // (GET /assessments/teams/{id}/tests). Mounted only while the tab is open.
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
 import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
 import {
@@ -25,6 +25,7 @@ import { useTeamTests } from "../../queries/assignments";
 import { Empty, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { RuleActionsMenu, RuleStatusBadge } from "./assignments-ui";
+import { AssignTestsDialog } from "./AssignTestsDialog";
 import { RuleEditorDialog } from "./RuleEditor";
 import "./assessments-admin.css";
 
@@ -32,6 +33,7 @@ export function TeamTestsPanel({ teamId, teamName }: { teamId: string; teamName:
   const access = useAssessmentAccess().data;
   const tests = useTeamTests(teamId);
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const canAssign =
     canAssignTests(access) && (access?.is_hr || access?.leader_team_ids.includes(teamId));
   return (
@@ -44,9 +46,14 @@ export function TeamTestsPanel({ teamId, teamName }: { teamId: string; teamName:
           </p>
         </div>
         {canAssign ? (
-          <Button size="sm" onClick={() => setEditing("new")}>
-            <Plus className="h-4 w-4" /> Add a test for this team
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
+              <Plus className="h-4 w-4" /> Add a test for this team
+            </Button>
+            <Button size="sm" onClick={() => setAssigning(true)}>
+              <ClipboardList className="h-4 w-4" /> Assign tests
+            </Button>
+          </div>
         ) : null}
       </div>
       <Card className="p-0">
@@ -110,6 +117,9 @@ export function TeamTestsPanel({ teamId, teamName }: { teamId: string; teamName:
           }
         </QueryState>
       </Card>
+      {assigning ? (
+        <AssignTestsDialog target={{ teamId }} who={teamName} close={() => setAssigning(false)} />
+      ) : null}
       {editing ? (
         <RuleEditorDialog
           rule={editing === "new" ? undefined : editing}
