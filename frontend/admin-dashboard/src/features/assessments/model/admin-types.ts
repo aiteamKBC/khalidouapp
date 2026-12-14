@@ -485,6 +485,8 @@ export type AnswerSheetItem = {
   correct_answer_text?: string;
   /** AI marking: who gave the current mark. */
   mark_source?: "ai" | "person" | null;
+  /** HR only: the saved mark disagrees with the answer key (display note, 15 Dec). */
+  mark_differs?: boolean;
   /** HR only, AI marking. */
   ai_model?: string | null;
   ai_reason?: string | null;

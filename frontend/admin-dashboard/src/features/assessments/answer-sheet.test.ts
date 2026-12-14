@@ -1,7 +1,14 @@
 // Written for the answer sheet; not run in this change.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstUseOfPassages, localDay, pdfFileName, tally } from "./model/answer-sheet.ts";
+import {
+  firstUseOfPassages,
+  localDay,
+  markText,
+  pdfFileName,
+  tally,
+  tallyText,
+} from "./model/answer-sheet.ts";
 import type { AnswerSheetItem } from "./model/admin-types.ts";
 
 const item = (
@@ -48,20 +55,43 @@ test("PDF name falls back when everything is empty", () => {
   );
 });
 
-test("tally counts outcomes", () => {
-  assert.deepEqual(
-    tally({
-      items: [
-        item(1, "correct"),
-        item(2, "wrong"),
-        item(3, "blank"),
-        item(4, "correct"),
-        item(5, "marked"),
-        item(6, "unscored"),
-      ],
-    }),
-    { correct: 2, wrong: 1, blank: 1, marked: 1 },
+test("tally: the four counts always add up to the number of questions", () => {
+  const items = [
+    item(1, "correct"),
+    item(2, "wrong"),
+    item(3, "blank"),
+    item(4, "correct"),
+    item(5, "marked"),
+    item(6, "unscored"),
+    item(7, "awaiting_marking"),
+    { ...item(8, "marked"), mark_source: "ai" as const },
+  ];
+  const counts = tally({ items });
+  assert.deepEqual(counts, { correct: 2, wrong: 1, blank: 1, marked: 4, byAi: 1 });
+  assert.equal(counts.correct + counts.wrong + counts.blank + counts.marked, items.length);
+  assert.equal(
+    tallyText(counts, items.length),
+    "2 correct, 1 wrong, 1 not answered, 3 marked by a person, 1 marked by AI, out of 8 questions.",
   );
+});
+
+test("a person-marked test with keys: 18 keyed split three ways, 2 marked by a person", () => {
+  const items = [
+    ...Array.from({ length: 12 }, (_, i) => item(i + 1, "correct")),
+    ...Array.from({ length: 5 }, (_, i) => item(i + 13, "wrong")),
+    item(18, "blank"),
+    item(19, "marked"),
+    item(20, "marked"),
+  ];
+  assert.equal(
+    tallyText(tally({ items }), items.length),
+    "12 correct, 5 wrong, 1 not answered, 2 marked by a person, out of 20 questions.",
+  );
+});
+
+test("markText shows any saved mark with its range", () => {
+  assert.equal(markText({ mark: 1, mark_min: 0, mark_max: 1 }), "Marked 1 (0 to 1)");
+  assert.equal(markText({ mark: null, mark_min: 0, mark_max: 1 }), "");
 });
 
 test("a passage is shown once, above its first question", () => {

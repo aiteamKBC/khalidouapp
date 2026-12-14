@@ -45,17 +45,53 @@ export const OUTCOME_MARK: Record<AnswerOutcome, string> = {
   unscored: "·",
 };
 
-export type SheetTally = { correct: number; wrong: number; blank: number; marked: number };
+/**
+ * The four counts on the sheet; they always add up to the number of questions.
+ * Questions with an answer key are right, wrong or not answered; every other
+ * answered question (marked, waiting for a mark, not scored) is "marked by a
+ * person". ``byAi`` is the part of ``marked`` the AI marked.
+ */
+export type SheetTally = {
+  correct: number;
+  wrong: number;
+  blank: number;
+  marked: number;
+  byAi: number;
+};
 
 export function tally(sheet: Pick<AnswerSheet, "items">): SheetTally {
-  const counts: SheetTally = { correct: 0, wrong: 0, blank: 0, marked: 0 };
+  const counts: SheetTally = { correct: 0, wrong: 0, blank: 0, marked: 0, byAi: 0 };
   for (const item of sheet.items) {
     if (item.outcome === "correct") counts.correct += 1;
     else if (item.outcome === "wrong") counts.wrong += 1;
     else if (item.outcome === "blank") counts.blank += 1;
-    else if (item.outcome === "marked") counts.marked += 1;
+    else {
+      counts.marked += 1;
+      if (item.mark_source === "ai") counts.byAi += 1;
+    }
   }
   return counts;
+}
+
+/** "18 correct ... out of 20 questions" without the closing key sentence. */
+export function tallyText(counts: SheetTally, total: number): string {
+  const parts = [
+    `${counts.correct} correct`,
+    `${counts.wrong} wrong`,
+    `${counts.blank} not answered`,
+  ];
+  const byPerson = counts.marked - counts.byAi;
+  if (byPerson) parts.push(`${byPerson} marked by a person`);
+  if (counts.byAi) parts.push(`${counts.byAi} marked by AI`);
+  return `${parts.join(", ")}, out of ${total} questions.`;
+}
+
+/** "Marked 1 (0 to 1)" for any question with a saved mark, keyed or not. */
+export function markText(
+  item: Pick<AnswerSheet["items"][number], "mark" | "mark_min" | "mark_max">,
+) {
+  if (item.mark === null || item.mark === undefined) return "";
+  return `Marked ${item.mark} (${item.mark_min} to ${item.mark_max})`;
 }
 
 /** Passages are printed once, above the first question that uses them. */

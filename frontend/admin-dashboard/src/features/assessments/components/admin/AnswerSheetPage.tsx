@@ -13,7 +13,9 @@ import {
   OUTCOME_TEXT,
   pdfFileName,
   personLabel,
+  markText,
   tally,
+  tallyText,
 } from "../../model/answer-sheet";
 import { formatScore, markProblem } from "../../model/admin-results";
 import { errorMessage } from "../../queries/admin-common";
@@ -285,9 +287,7 @@ function Sheet({ sheet, print = false }: { sheet: AnswerSheet; print?: boolean }
       ) : (
         <>
           <p className="asm-sheet-tally">
-            {counts.correct} correct, {counts.wrong} wrong, {counts.blank} not answered
-            {counts.marked ? `, ${counts.marked} marked by a person` : ""}, out of{" "}
-            {sheet.items.length} questions.
+            {tallyText(counts, sheet.items.length)}
             {sheet.keys_included
               ? " Correct answers are shown under each question."
               : " Correct answers are shown to HR only."}
@@ -366,11 +366,14 @@ function AnswerRow({
             {item.section ? `, ${item.section}` : ""}
           </span>
           <span className="asm-ans-outcome">
-            {OUTCOME_TEXT[item.outcome]}
-            {item.outcome === "marked" && item.mark !== null && item.mark !== undefined
-              ? ` ${item.mark} (${item.mark_min} to ${item.mark_max})`
-              : ""}
+            {item.outcome === "marked" ? markText(item) : OUTCOME_TEXT[item.outcome]}
           </span>
+          {item.outcome !== "marked" && markText(item) ? (
+            <span className="asm-ans-mark">{markText(item)}</span>
+          ) : null}
+          {item.mark_differs ? (
+            <span className="asm-ans-differs">Mark differs from answer key</span>
+          ) : null}
           {item.mark_source === "ai" ? <MarkedByAi /> : null}
           {item.flagged ? (
             <span className="asm-ans-flag">

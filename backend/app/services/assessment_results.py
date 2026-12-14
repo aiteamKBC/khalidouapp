@@ -1499,6 +1499,15 @@ def _choice_text(item: dict, choice_id, arabic: bool) -> str:
     return ""
 
 
+def is_blank_answer(answer) -> bool:
+    """No answer: nothing, only spaces, or only punctuation (display rule, 15 Dec)."""
+    if answer is None:
+        return True
+    if isinstance(answer, str):
+        return not any(char.isalnum() for char in answer)
+    return False
+
+
 def _sheet_item(
     item: dict,
     number: int,
@@ -1514,18 +1523,30 @@ def _sheet_item(
 ) -> dict:
     key_id = item["original_id"]
     kind = item["kind"]
-    blank = answer is None or answer == ""
+    blank = is_blank_answer(answer)
+    key = keys.get(key_id)
+    keyed = kind in AUTO_KINDS and key not in (None, "")
     if key_id in human:
         low, high = human[key_id]
         mark = marks.get(key_id)
-        outcome, extra = (
-            ("marked" if mark is not None else "awaiting_marking"),
-            {
-                "mark": float(mark) if mark is not None else None,
-                "mark_min": low,
-                "mark_max": high,
-            },
-        )
+        extra = {
+            "mark": float(mark) if mark is not None else None,
+            "mark_min": low,
+            "mark_max": high,
+        }
+        if keyed:
+            # Display only (owner, 15 Dec): a question with an answer key shows
+            # right / wrong from the key even when a person marked the test;
+            # the saved mark and the total are untouched.
+            correct = not blank and levels.is_objective_correct(item, answer, key)
+            outcome = "blank" if blank else "correct" if correct else "wrong"
+            if with_keys and mark is not None:
+                expected = Decimal(str(high)) if correct else Decimal(str(low))
+                extra["mark_differs"] = Decimal(str(mark)) != expected
+        elif blank:
+            outcome = "blank"
+        else:
+            outcome = "marked" if mark is not None else "awaiting_marking"
     elif kind in AUTO_KINDS:
         correct = levels.is_objective_correct(item, answer, keys.get(key_id))
         outcome, extra = ("blank" if blank else "correct" if correct else "wrong"), {}
@@ -1560,8 +1581,7 @@ def _sheet_item(
         "feedback": item_feedback.get(key_id, ""),
         **extra,
     }
-    if with_keys and kind in AUTO_KINDS and key_id not in human:
-        key = keys.get(key_id)
+    if with_keys and kind in AUTO_KINDS and (key_id not in human or keyed):
         row["correct_answer"] = key
         row["correct_answer_text"] = (
             _choice_text(item, key, arabic) if kind == "single_choice" else (key or "")
@@ -1584,7 +1604,9 @@ def _add_ai_marks(sheet: dict, attempt: HciAssignment, rows: dict, result: dict,
         entry["mark_source"] = sources.get(entry["item_id"]) or (row.source if hr else None)
         if hr:
             if entry.get("mark") is None and row.mark is not None:
-                entry["mark"], entry["outcome"] = float(row.mark), "marked"
+                entry["mark"] = float(row.mark)
+                if entry["outcome"] != "blank":
+                    entry["outcome"] = "marked"
             entry["ai_model"] = row.model if row.source == "ai" else None
             entry["ai_reason"] = (
                 unseal(row.encrypted_reason, attempt.company_id, attempt.id, "item_mark").get(
