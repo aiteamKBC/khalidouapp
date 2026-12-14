@@ -158,6 +158,7 @@ from app.models.assessments import (  # noqa: E402
     AssessmentSubject,
     AssessmentSurveyAction,
     AssessmentSurveyParticipation,
+    AssessmentReportSummary,
     AssessmentSurveyReading,
     AssessmentSurveyResponse,
     AssessmentSurveyWindow,
