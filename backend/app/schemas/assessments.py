@@ -349,3 +349,14 @@ class BulkAssignSave(BulkAssign):
     confirmed_reach: int = Field(ge=0)
     # Optional: a retried save (same key) returns the rules already made.
     request_key: str | None = Field(default=None, min_length=8, max_length=80)
+
+
+# ---- Spec 016: the person's assessment report and its AI summary ----------------
+
+
+class ReportSummaryGenerate(HciInput):
+    """POST /assessments/people/{id}/report/summary. Only released attempts of
+    the person count; none of them gives 409 REPORT_NOTHING_RELEASED."""
+
+    attempt_ids: list[UUID] = Field(min_length=1, max_length=50)
+    language: Literal["en", "ar"] = "en"
