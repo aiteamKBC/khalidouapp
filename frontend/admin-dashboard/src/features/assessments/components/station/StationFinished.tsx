@@ -1,35 +1,36 @@
-import { useEffect, useState } from "react";
-import { endStationSession } from "../../queries/station";
-import { FINISHED_SIGN_OUT_SECONDS, type FinishReason } from "../../model/stationMachine";
+import { useEffect } from "react";
+import type { FinishReason } from "../../model/stationMachine";
+import { useForgetExamList } from "../../queries/stationList";
 import { useStationLanguage } from "./useStationLanguage";
 
-/** X6: finished. No score is ever shown here; signs out by itself. */
+/**
+ * An employee's exam is submitted. No score is ever shown here. The session
+ * stays open so he can go back to his list for the next exam; when every exam
+ * on it is taken the list moves on to the finish screen and signs out.
+ */
 export function StationFinished({
   reason,
-  employeeName,
-  onDone,
+  name,
+  onBack,
+  onSignOut,
 }: {
   reason: FinishReason;
-  employeeName: string | null;
-  onDone: () => void;
+  name: string | null;
+  onBack: () => void;
+  onSignOut: () => void;
 }) {
   const { t } = useStationLanguage();
-  const [left, setLeft] = useState(FINISHED_SIGN_OUT_SECONDS);
+  const forget = useForgetExamList();
 
   useEffect(() => {
-    // Nothing more is needed from the server; end the session straight away.
-    void endStationSession();
     if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    if (left <= 0) {
-      onDone();
-      return;
-    }
-    const timer = window.setTimeout(() => setLeft((value) => value - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [left, onDone]);
+  const back = () => {
+    // The list on the next screen comes from the server, with this exam taken.
+    forget();
+    onBack();
+  };
 
   return (
     <section className="xs-paper xs-narrow xs-finished" aria-labelledby="xs-done-title">
@@ -37,15 +38,17 @@ export function StationFinished({
         {reason === "time_up" ? t.station.timeUpTitle : t.station.submittedTitle}
       </h1>
       <p className="xs-lead">
-        {employeeName ? `${t.station.thanks(employeeName)} ` : ""}
+        {name ? `${t.station.thanks(name)} ` : ""}
         {t.station.resultLater}
       </p>
-      <p className="xs-countdown" role="timer" aria-live="off">
-        {t.station.signingOutIn(left)}
-      </p>
-      <button type="button" className="xs-primary" onClick={onDone}>
-        {t.station.signOutNow}
-      </button>
+      <div className="xs-row">
+        <button type="button" className="xs-primary" autoFocus onClick={back}>
+          {t.station.backToExams}
+        </button>
+        <button type="button" className="xs-link" onClick={onSignOut}>
+          {t.station.signOut}
+        </button>
+      </div>
     </section>
   );
 }

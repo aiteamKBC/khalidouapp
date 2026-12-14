@@ -1,20 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// Shared exam device: full screen, no admin shell, no admin or portal session.
-const StationApp = lazy(() => import("@/features/assessments/components/station/StationApp"));
-
+// The exam page moved to /exam (spec 015). Old bookmarks keep working.
 export const Route = createFileRoute("/exam-station")({
-  head: () => ({
-    meta: [{ title: "Khaliduo exams" }, { name: "robots", content: "noindex, nofollow" }],
-  }),
-  component: ExamStationPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/exam", replace: true });
+  },
 });
-
-function ExamStationPage() {
-  return (
-    <Suspense fallback={<p style={{ padding: 32, fontFamily: "Inter, sans-serif" }}>Loading…</p>}>
-      <StationApp />
-    </Suspense>
-  );
-}

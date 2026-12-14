@@ -15,6 +15,7 @@ import { Route as WorkspaceRouteImport } from './routes/_workspace'
 import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation'
 import { Route as DownloadRouteImport } from './routes/download'
 import { Route as EmployeeRouteImport } from './routes/employee'
+import { Route as ExamRouteImport } from './routes/exam'
 import { Route as ExamStationRouteImport } from './routes/exam-station'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppArchivedEmployeesRouteImport } from './routes/_app.archived-employees'
@@ -109,6 +110,11 @@ const DownloadRoute = DownloadRouteImport.update({
 const EmployeeRoute = EmployeeRouteImport.update({
   id: '/employee',
   path: '/employee',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExamRoute = ExamRouteImport.update({
+  id: '/exam',
+  path: '/exam',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExamStationRoute = ExamStationRouteImport.update({
@@ -462,6 +468,7 @@ export interface FileRoutesByFullPath {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/download': typeof DownloadRoute
   '/employee': typeof EmployeeRoute
+  '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
   '/archived-employees': typeof AppArchivedEmployeesRoute
@@ -535,6 +542,7 @@ export interface FileRoutesByTo {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/download': typeof DownloadRoute
   '/employee': typeof EmployeeRoute
+  '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
   '/archived-employees': typeof AppArchivedEmployeesRoute
@@ -607,6 +615,7 @@ export interface FileRoutesById {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/download': typeof DownloadRoute
   '/employee': typeof EmployeeRoute
+  '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
   '/_app/archived-employees': typeof AppArchivedEmployeesRoute
@@ -682,6 +691,7 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/download'
     | '/employee'
+    | '/exam'
     | '/exam-station'
     | '/login'
     | '/archived-employees'
@@ -755,6 +765,7 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/download'
     | '/employee'
+    | '/exam'
     | '/exam-station'
     | '/login'
     | '/archived-employees'
@@ -826,6 +837,7 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/download'
     | '/employee'
+    | '/exam'
     | '/exam-station'
     | '/login'
     | '/_app/archived-employees'
@@ -902,6 +914,7 @@ export interface RootRouteChildren {
   AcceptInvitationRoute: typeof AcceptInvitationRoute
   DownloadRoute: typeof DownloadRoute
   EmployeeRoute: typeof EmployeeRoute
+  ExamRoute: typeof ExamRoute
   ExamStationRoute: typeof ExamStationRoute
   LoginRoute: typeof LoginRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -949,6 +962,13 @@ declare module '@tanstack/react-router' {
       path: '/employee'
       fullPath: '/employee'
       preLoaderRoute: typeof EmployeeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/exam': {
+      id: '/exam'
+      path: '/exam'
+      fullPath: '/exam'
+      preLoaderRoute: typeof ExamRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exam-station': {
@@ -1659,6 +1679,7 @@ const rootRouteChildren: RootRouteChildren = {
   AcceptInvitationRoute: AcceptInvitationRoute,
   DownloadRoute: DownloadRoute,
   EmployeeRoute: EmployeeRoute,
+  ExamRoute: ExamRoute,
   ExamStationRoute: ExamStationRoute,
   LoginRoute: LoginRoute,
   AppIndexRoute: AppIndexRoute,
