@@ -157,7 +157,7 @@ function ProfileForm({
                 </PopoverTrigger>
                 {open && (
                   <PopoverContent
-                    className="w-[min(24rem,calc(100vw-2rem))] max-h-[min(30rem,calc(100dvh-2rem))] space-y-2 overflow-y-auto p-3"
+                    className="w-[min(24rem,calc(100vw-2rem))] max-h-[min(30rem,var(--radix-popover-content-available-height))] space-y-2 overflow-y-auto p-3"
                     align="start"
                     collisionPadding={16}
                     id="professional-team-choices"
