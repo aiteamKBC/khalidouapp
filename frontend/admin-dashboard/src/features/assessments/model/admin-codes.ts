@@ -1,9 +1,21 @@
-// Pure countdown and display rules for one-use exam codes (15 minutes) and
-// exam-device pairing codes (10 minutes). Time comes from the server's
-// expires_at; the browser clock only drives the visible countdown.
+// Pure countdown and display rules for one-use exam codes (15 minutes), plus
+// the wording of the spec 015 "Codes & sessions" page. Time comes from the
+// server's expires_at; the browser clock only drives the visible countdown.
 
 export const EXAM_CODE_TTL_MS = 15 * 60_000;
-export const PAIRING_CODE_TTL_MS = 10 * 60_000;
+
+/** Spec 015: exams open at this link in any browser (no exam devices). */
+export const EXAM_PATH = "/exam";
+
+/** "1 exam", "3 exams". */
+export const examCountText = (count: number) => (count === 1 ? "1 exam" : `${count} exams`);
+
+/** Active session column: "2 exams left", "1 exam left", "All taken". */
+export const examsLeftText = (count: number) =>
+  count <= 0 ? "All taken" : `${examCountText(count)} left`;
+
+export const sessionPersonText = (person: "employee" | "candidate") =>
+  person === "candidate" ? "Candidate" : "Employee";
 
 export type Countdown = {
   remainingMs: number;
@@ -34,7 +46,7 @@ export function countdown(expiresAt: string, nowMs: number, ttlMs: number): Coun
 /** Splits a code into readable groups ("48217730" -> ["4821", "7730"]). */
 export function codeGroups(code: string): string[] {
   const clean = code.replace(/\s+/g, "");
-  // Codes the server already groups (e.g. pairing "ABCD-EF23") keep their groups.
+  // Codes the server already groups (e.g. "ABCD-EF23") keep their groups.
   if (clean.includes("-")) return clean.split("-").filter(Boolean);
   if (clean.length <= 4) return [clean];
   const size = clean.length % 4 === 0 ? 4 : clean.length % 3 === 0 ? 3 : 4;

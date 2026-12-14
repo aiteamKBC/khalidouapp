@@ -1,7 +1,7 @@
 // Exam-station response shapes as the merged backend sends them, where they go
 // beyond the shared contracts.ts (lead-owned). Pure types and rules only.
-import type { StationPerson } from "./candidates";
-import type { Iso, StationAttempt, StationIntro, Uuid } from "./contracts";
+import type { CandidateNotice, StationPerson } from "./candidates";
+import type { Iso, Language, StationAttempt, StationIntro, Uuid } from "./contracts";
 
 /** The exam named on every station screen, including after a resume. */
 export type StationExamHeader = {
@@ -11,19 +11,49 @@ export type StationExamHeader = {
   level: number | null;
 };
 
-/** POST /exam-station/sign-in. `attempt_id` names an open attempt to resume. */
+/**
+ * POST /exam-station/sign-in and /sign-in/portal (spec 015). `attempt_id`
+ * names a running attempt carried over to this session (resume it);
+ * `list_open` says an employee's code list carried over too.
+ */
 export type StationSignInView = {
   session_token: string;
-  employee_name: string;
+  person: StationPerson;
+  name: string;
   expires_at: Iso;
   attempt_id: Uuid | null;
-  /** Spec 014; absent from older servers, which means "employee". */
-  person?: StationPerson;
+  list_open: boolean;
 };
 
-/** POST /exam-station/redeem and GET /exam-station/attempt/intro. */
+/** One exam on the person's list (GET /exam-station/exams, POST /redeem). */
+export type StationListExam = {
+  request_id: Uuid;
+  title: string;
+  title_ar: string;
+  subject: string | null;
+  level: number | null;
+  time_limit_minutes: number;
+  item_count: number;
+  languages: Language[];
+  state: "available" | "in_progress" | "taken";
+};
+
+/** The person's exam list. `notice` is set for candidates only (spec 014). */
+export type StationExamList = {
+  name: string;
+  person: StationPerson;
+  notice: CandidateNotice | null;
+  exams: StationListExam[];
+  /** Every exam taken: the page shows the finish screen and signs out. */
+  all_done: boolean;
+};
+
+/** Running totals of leaving the exam page, sent with saves and the submit. */
+export type StationLeave = { count: number; seconds: number };
+
+/** POST /exam-station/exams/{request_id}/open and GET /exam-station/attempt/intro. */
 export type StationIntroView = StationIntro & {
-  /** Start before this, or the attempt closes and HR reveals a new code. */
+  /** Start before this, or the attempt closes. */
   start_by: Iso | null;
   instructions?: string;
 };
@@ -40,7 +70,7 @@ export function examLine(exam: StationExamHeader | null | undefined) {
   return exam.level ? `${exam.title}, level ${exam.level}` : exam.title;
 }
 
-/** "14:05" in the device's own clock, or "" for a missing time. */
+/** "14:05" in this computer's own clock, or "" for a missing time. */
 export function clockText(iso: Iso | null | undefined) {
   if (!iso) return "";
   const date = new Date(iso);

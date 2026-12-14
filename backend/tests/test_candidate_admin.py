@@ -243,7 +243,7 @@ def test_candidates_are_hr_only_even_for_the_leader_of_the_applied_team(cand):
         403,
         "ASSESSMENTS_FORBIDDEN",
     )
-    for path in ("/password", "/code"):
+    for path in ("/password",):
         response = h.api(
             "POST",
             f"/assessments/candidates/{mine['id']}{path}",
@@ -375,7 +375,6 @@ def test_flag_off_hides_every_candidate_route(cand, monkeypatch):
         ("POST", f"{base}/exams"),
         ("DELETE", f"{base}/exams/{uuid4()}?expected_revision=1"),
         ("POST", f"{base}/password"),
-        ("POST", f"{base}/code"),
         ("POST", f"{base}/extend"),
         ("POST", f"{base}/outcome"),
         ("DELETE", f"{base}?confirm=x"),
@@ -385,18 +384,19 @@ def test_flag_off_hides_every_candidate_route(cand, monkeypatch):
         for method, path in calls:
             response = h.api(method, path, json={})
             assert response.status_code == 404, (switch, method, path)
-        for method, path in (
-            ("POST", "/candidate/unlock"),
-            ("GET", "/candidate/exams"),
-            ("POST", f"/candidate/exams/{uuid4()}/open"),
-        ):
-            response = h.client.request(method, "/api/v1/exam-station" + path, json={})
-            assert response.status_code == 404, (switch, method, path)
+        if switch == "assessments_enabled":
+            for method, path in (
+                ("POST", "/sign-in"),
+                ("GET", "/exams"),
+                ("POST", f"/exams/{uuid4()}/open"),
+            ):
+                response = h.client.request(method, "/api/v1/exam-station" + path, json={})
+                assert response.status_code == 404, (switch, method, path)
         monkeypatch.setattr(settings, switch, True)
 
 
 def test_secrets_never_reach_audit_entries_or_logs(cand, caplog):
-    from test_candidate_station import candidate_sign_in, paired_device, unlock
+    from test_candidate_station import candidate_sign_in, exams_of
 
     h = cand
     caplog.set_level(logging.DEBUG)
@@ -409,20 +409,18 @@ def test_secrets_never_reach_audit_entries_or_logs(cand, caplog):
             json={"expected_revision": candidate["revision"]},
         )
     )
-    code = data(h.api("POST", f"/assessments/candidates/{candidate['id']}/code"))["code"]
-    _, credential = paired_device(h)
-    token = candidate_sign_in(h, credential, candidate["email"], fresh["temporary_password"])
-    unlock(h, credential, token, code)
-    secrets = [created["temporary_password"], fresh["temporary_password"], code]
+    token = candidate_sign_in(h, candidate["email"], fresh["temporary_password"])
+    exams_of(h, token)
+    secrets = [created["temporary_password"], fresh["temporary_password"]]
     rows = all_audit(h)
     actions = {row.action for row in rows}
-    assert {"candidate.created", "candidate.password_issued", "candidate.code_revealed"} <= actions
+    assert {"candidate.created", "candidate_password_reset"} <= actions
     for row in rows:
         text = json.dumps({"details": row.details, "name": row.entity_name}, default=str)
         for secret in secrets:
             assert secret not in text
             assert secret.replace("-", "") not in text
-        if row.action.startswith("candidate."):
+        if row.action.startswith("candidate"):
             # The CAND code identifies him; his name and email are not kept.
             assert row.entity_name == candidate["employee_code"]
             assert candidate["email"] not in text
@@ -464,18 +462,13 @@ def test_candidate_is_not_a_staff_member_in_spec_013_lists(cand):
     candidate = new_candidate(h, exams=[h.paper_a], team=h.team_id)["candidate"]
     requests = data(h.api("GET", "/assessments/exam-requests?page_size=100"))
     assert candidate["id"] not in {row["employee"]["id"] for row in requests}
-    sessions = data(h.api("GET", "/assessments/exam-sessions?page_size=100"))
-    assert candidate["id"] not in {row["employee"]["id"] for row in sessions}
+    ready = data(h.api("GET", "/assessments/exam-codes/ready?page_size=100"))
+    assert candidate["id"] not in {row["employee_id"] for row in ready}
     leader = data(h.api("GET", "/assessments/exam-requests", "lead"))
     assert candidate["id"] not in {row["employee"]["id"] for row in leader}
-    # The spec 013 per-exam code and direct assignment refuse a candidate.
-    request_id = candidate_detail(h, candidate["id"])["exams"][0]["request_id"]
-    per_exam = h.api(
-        "POST",
-        f"/assessments/exam-requests/{request_id}/code",
-        json={"expected_revision": 1},
-    )
-    assert error(per_exam) == (409, "CANDIDATE_USE_CANDIDATE_CODE")
+    # The employee code (spec 015) and direct assignment refuse a candidate.
+    per_person = h.api("POST", f"/assessments/employees/{candidate['id']}/exam-code")
+    assert error(per_person) == (409, "EXAM_CODE_NOT_FOR_CANDIDATES")
     direct = h.api(
         "POST",
         "/assessments/exam-assignments",

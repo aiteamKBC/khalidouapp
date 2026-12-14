@@ -490,6 +490,9 @@ function ResultRow({
           {row.state === "released" || row.state === "held_for_review"
             ? `${formatScore(row.score_total)} / 10`
             : "—"}
+          {row.track === "exam" && row.marked_by_ai ? (
+            <span className="asm-ai-tag asm-ai-tag-block">Marked by AI</span>
+          ) : null}
         </TableCell>
         <TableCell>
           <div className="flex items-center gap-2">

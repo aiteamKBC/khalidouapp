@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { CatalogueExam, CatalogueSubject, OpenOverview } from "./model/contracts";
+import type { CatalogueExam, CatalogueSubject, ExamRequest, OpenOverview } from "./model/contracts";
 import {
   initialLanguage,
   langAttr,
@@ -11,8 +11,11 @@ import {
   textDirection,
 } from "./model/employeeLanguage.ts";
 import {
+  EXAM_TAKE_HREF,
+  batchSummary,
   canCancel,
   canRequest,
+  readyExamLine,
   examStateText,
   levelLadder,
   openNow,
@@ -241,4 +244,35 @@ test("the page renews the pause only while visible and focused", () => {
   assert.equal(reviewMayRenew("visible", true), true);
   assert.equal(reviewMayRenew("visible", false), false);
   assert.equal(reviewMayRenew("hidden", true), false);
+});
+
+test("Take the exam opens the exam page signed in with the portal session", () => {
+  const url = new URL(EXAM_TAKE_HREF, "https://example.invalid");
+  assert.equal(url.pathname, "/exam");
+  assert.equal(url.searchParams.get("continue"), "portal");
+  // Only a marker: no token, email or code travels in the address.
+  assert.deepEqual([...url.searchParams.keys()], ["continue"]);
+});
+
+test("a ready exam says its level and how it became ready", () => {
+  const row = {
+    exam: { instrument_id: "i", code: "PY-1", title: "Python", subject: "Python", level: 2 },
+    origin: "employee",
+    hr: { name: "HR", decided_at: "2026-12-14T09:00:00Z" },
+  } as unknown as ExamRequest;
+  assert.match(readyExamLine(row), /^Level 2, Approved /);
+  assert.equal(
+    readyExamLine({ ...row, origin: "hr_assign", exam: { ...row.exam, level: null } }),
+    "Assigned by HR",
+  );
+});
+
+test("sending several requests reports what was sent", () => {
+  const ok = { title: "A", ok: true, message: "" };
+  const bad = { title: "B", ok: false, message: "This level is locked." };
+  assert.equal(batchSummary([ok]), "Request sent for approval.");
+  assert.equal(batchSummary([ok, ok]), "2 requests sent for approval.");
+  assert.equal(batchSummary([ok, bad]), "1 sent for approval, 1 not sent.");
+  assert.equal(batchSummary([bad]), "The request was not sent.");
+  assert.equal(batchSummary([bad, bad]), "None of the requests were sent.");
 });

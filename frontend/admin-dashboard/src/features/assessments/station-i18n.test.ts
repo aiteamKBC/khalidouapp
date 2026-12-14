@@ -65,9 +65,51 @@ test("plural helpers give Western digits and natural Arabic", () => {
   assert.equal(ar.station.minutes(2), "دقيقتان");
   assert.equal(ar.station.minutes(40), "40 دقيقة");
   assert.equal(ar.station.questionCount(30), "30 سؤالاً");
-  assert.match(ar.station.codeWorksFor(2, 15, "17:40"), /ساعتين و15 دقيقة/);
-  assert.match(ar.station.codeWorksFor(0, 2, ""), /دقيقتين/);
-  assert.equal(en.station.codeWorksFor(1, 1, ""), "Your code works for 1 hour and 1 minute more.");
+  assert.match(ar.station.startBy("10:15", 2), /مدة دقيقتين/);
+  assert.equal(
+    en.station.startBy("10:15", 2),
+    "Press Start before 10:15, or this exam closes. If nothing happens on this screen for 2 minutes, you are signed out; sign in again to come back.",
+  );
+});
+
+test("spec 015 screens have their exact wording in both languages", () => {
+  assert.equal(en.station.continueAs("Sara"), "Continue as Sara");
+  assert.match(ar.station.continueAs("Sara"), /Sara/);
+  assert.equal(en.station.useAnotherAccount, "Use another account");
+  assert.equal(en.station.candidateThanks, "Thank you, your answers were submitted");
+  assert.equal(en.station.error.EXAM_SIGN_IN_LOCKED, "Too many attempts. Try again in 15 minutes.");
+  assert.equal(
+    en.station.error.EXAM_SESSION_ENDED,
+    "Your exam session ended. Sign in again to continue.",
+  );
+  assert.ok(ARABIC_LETTER.test(ar.station.error.EXAM_SIGN_IN_LOCKED));
+  assert.equal(en.station.steps.length, ar.station.steps.length);
+  assert.equal(en.station.candidateSteps.length, ar.station.candidateSteps.length);
+});
+
+test("no station string mentions a device, pairing or a candidate code", () => {
+  const all: string[] = [];
+  const collect = (group: Group) => {
+    for (const value of Object.values(group)) {
+      if (typeof value === "string") all.push(value);
+      else if (typeof value === "function") all.push(sampleCall(value as never) as string);
+      else if (Array.isArray(value)) all.push(...(value as string[]));
+      else if (value && typeof value === "object") collect(value as Group);
+    }
+  };
+  collect(en.station as unknown as Group);
+  for (const text of all) assert.doesNotMatch(text, /device|pairing|candidate code/i, text);
+  const arabic: string[] = [];
+  const collectAr = (group: Group) => {
+    for (const value of Object.values(group)) {
+      if (typeof value === "string") arabic.push(value);
+      else if (value && typeof value === "object" && !Array.isArray(value))
+        collectAr(value as Group);
+    }
+  };
+  collectAr(ar.station as unknown as Group);
+  // جهاز = device, رمز المتقدّم = candidate code
+  for (const text of arabic) assert.doesNotMatch(text, /جهاز|رمز المتقدّم/, text);
 });
 
 test("Arabic strings run right to left", () => {

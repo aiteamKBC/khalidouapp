@@ -14,10 +14,10 @@ from sqlalchemy import select
 from app.models import AdminUser
 from app.models.audit_log import AuditLog
 from test_assessment_exam import KEYS, exam, paper  # noqa: F401
-from test_assessment_station import WEAK, approved_code, paired_device, take
+from test_assessment_station import WEAK, approved_code, take
 from test_assessment_survey import employee_headers
 from test_candidate_admin import cand, candidate_detail  # noqa: F401
-from test_candidate_station import Recorder, reveal_candidate_code, setup
+from test_candidate_station import Recorder, setup
 from test_candidate_station import take as candidate_take
 from test_hci_foundation import data, hci_api  # noqa: F401
 
@@ -32,8 +32,7 @@ def taken(h, who="visible", answers=WEAK, team="team"):
     # The paper reaches only its team's members (assignment rules, 13 Dec).
     instrument = paper(h, f"AS-{uuid4().hex[:4].upper()}", level=1, team=team)
     _, code = approved_code(h, who, instrument)
-    _, credential = paired_device(h, name=f"Device {uuid4().hex[:4]}")
-    attempt_id, _ = take(h, credential, who, code, answers)
+    attempt_id, _ = take(h, who, code, answers)
     return attempt_id
 
 
@@ -119,13 +118,12 @@ def test_unknown_attempt_is_not_found_and_every_view_is_audited(exam):
 
 def test_candidate_answers_for_hr_and_applied_team_leader_never_for_him(cand):
     h = cand
-    candidate, password, credential = setup(h, exams=[h.paper_a])
-    call = Recorder(h, credential)
+    candidate, password = setup(h, exams=[h.paper_a])
+    call = Recorder(h)
     token = data(
         call("POST", "/sign-in", json={"email": candidate["email"], "password": password})
     )["session_token"]
-    code = reveal_candidate_code(h, candidate["id"])["code"]
-    listed = data(call("POST", "/candidate/unlock", token, json={"code": code}))
+    listed = data(call("GET", "/exams", token))
     candidate_take(call, token, listed["exams"][0]["request_id"])
     attempt_id = candidate_detail(h, candidate["id"])["exams"][0]["attempt_id"]
 
@@ -139,7 +137,7 @@ def test_candidate_answers_for_hr_and_applied_team_leader_never_for_him(cand):
     unlink_leader_employee(h)
     assert sheet(h, attempt_id, actor="lead", status=404)
 
-    # His exam-device session has no admin route: the answer sheet is not reachable.
+    # His exam session has no admin route: the answer sheet is not reachable.
     refused = h.client.get(
         f"/api/v1/assessments/attempts/{attempt_id}/answers",
         headers={"Authorization": f"Bearer {token}"},

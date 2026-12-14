@@ -3,20 +3,17 @@
 A candidate is an ``employees`` row with status ``candidate`` so exam attempts
 and results work unchanged. He is not staff: every staff query excludes him
 (see ``STAFF_EXCLUDED_STATUSES``), he has no portal password, and he signs in
-only at a registered exam device with a temporary password whose hash lives on
+only at /exam with a temporary password whose hash lives on
 ``assessment_candidates``.
 
-Candidate codes differ from spec 013 exam codes: one code covers all of the
-candidate's untaken assigned exams, may be entered more than once while it is
-valid (8 hours from reveal by default), and revealing a new one revokes the
-previous one. The HMAC message is domain-separated from exam codes, so an exam
-code can never be accepted as a candidate code or the other way round.
+Spec 015 removed the candidate code: the password alone opens his exam list,
+while the account is open and at least one assigned exam is not submitted.
+``assessment_candidate_codes`` is kept for history only.
 """
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Callable, Literal
-from uuid import UUID
 
 from app.domain.assessments import exam_codes
 
@@ -32,8 +29,8 @@ Outcome = Literal["hired", "not_hired"]
 OUTCOMES: tuple[str, ...] = ("hired", "not_hired")
 
 # Temporary password: 12 symbols from the unambiguous exam-code alphabet,
-# grouped for reading aloud (about 59 bits; bcrypt-hashed, device-only,
-# wrong-password attempts are rate limited like the portal).
+# grouped for reading aloud (about 59 bits; bcrypt-hashed; wrong passwords
+# lock /exam sign-in for the email, spec 015).
 PASSWORD_LENGTH = 12
 
 
@@ -86,20 +83,8 @@ def normalize_password(value: str) -> str:
     return "-".join(cleaned[index : index + 4] for index in range(0, PASSWORD_LENGTH, 4))
 
 
-def candidate_code_message(code: str, company_id: UUID) -> bytes:
-    """Bytes HMAC'd for a candidate code; never equal to an exam-code message."""
-    normalized = exam_codes.normalize_code(code)
-    if normalized is None:
-        raise ValueError("Not a candidate code.")
-    return f"candidate-code:{company_id}:{normalized}".encode()
-
-
 def account_expires_at(created_at: datetime, days: int) -> datetime:
     return created_at + timedelta(days=days)
-
-
-def code_expires_at(revealed_at: datetime, hours: int) -> datetime:
-    return revealed_at + timedelta(hours=hours)
 
 
 def add_months(moment: datetime, months: int) -> datetime:
@@ -144,7 +129,7 @@ SignInRefusal = Literal["not_candidate", "decided", "expired", "no_password"]
 
 
 def sign_in_refusal(state: SignInState, now: datetime) -> SignInRefusal | None:
-    """None when the candidate may sign in at an exam device now."""
+    """None when the candidate's account allows an exam sign-in now."""
     if state.status != CANDIDATE_STATUS:
         return "not_candidate"
     if state.outcome is not None:
@@ -154,27 +139,6 @@ def sign_in_refusal(state: SignInState, now: datetime) -> SignInRefusal | None:
     if not state.has_password:
         return "no_password"
     return None
-
-
-@dataclass(frozen=True)
-class CandidateCodeState:
-    employee_id: UUID
-    expires_at: datetime
-    revoked_at: datetime | None
-
-
-CodeOutcome = Literal["ok", "revoked", "expired", "wrong_candidate"]
-
-
-def code_outcome(code: CandidateCodeState, *, employee_id: UUID, now: datetime) -> CodeOutcome:
-    """Reusable while valid: there is no "used" state, unlike exam codes."""
-    if code.revoked_at is not None:
-        return "revoked"
-    if now >= code.expires_at:
-        return "expired"
-    if code.employee_id != employee_id:
-        return "wrong_candidate"
-    return "ok"
 
 
 def utc(moment: datetime) -> datetime:

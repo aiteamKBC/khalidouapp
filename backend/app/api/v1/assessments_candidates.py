@@ -1,8 +1,9 @@
-"""Spec 014 — candidate assessments admin API (contracts.md section 3). Owner: agent A.
+"""Spec 014/015 — candidate assessments admin API. Owner: agent A.
 
 Routes authenticate, validate and delegate to ``assessment_candidates``. The
-temporary password and the candidate code appear only in the response that
-creates them and are never logged.
+temporary password appears only in the response that creates it and is never
+logged. Spec 015 removed the candidate code (POST ``/{id}/code``); "Reset
+password" also ends the candidate's open exam sessions.
 """
 
 from typing import Literal
@@ -47,9 +48,7 @@ def list_candidates(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
 ):
-    rows, meta = assessment_candidates.list_candidates(
-        db, access, status, search, page, page_size
-    )
+    rows, meta = assessment_candidates.list_candidates(db, access, status, search, page, page_size)
     return success_response(rows, meta)
 
 
@@ -96,11 +95,6 @@ def new_password(candidate_id: UUID, payload: Revisioned, db: Database, access: 
     return success_response(
         assessment_candidates.new_password(db, access, candidate_id, payload.expected_revision)
     )
-
-
-@router.post("/{candidate_id}/code")
-def reveal_code(candidate_id: UUID, db: Database, access: Access):
-    return success_response(assessment_candidates.reveal_code(db, access, candidate_id))
 
 
 @router.post("/{candidate_id}/extend")

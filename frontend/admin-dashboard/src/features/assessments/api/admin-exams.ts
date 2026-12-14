@@ -1,24 +1,25 @@
 // Agent A admin endpoints (contracts.md section 3). Thin transport only.
 
 import type {
+  ActiveExamSession,
   AdminResult,
   AttemptResult,
-  ExamDevice,
+  EmployeeExamCode,
+  ExamCodeReady,
   ExamRequest,
-  ExamSession,
   MarkingItem,
+  AiMarkingRun,
+  AiMarkingSummary,
+  MarkSuggestion,
   PageMeta,
   Paged,
-  PairingCode,
   ResultsGrid,
-  RevealedCode,
 } from "../model/contracts";
 import type {
   AnswerSheet,
   DeletedAttempt,
   EmployeeAssessments,
   ExamDecisionInput,
-  ExamDeviceUpdateInput,
   ExamDirectAssignInput,
   HumanMarksInput,
   RequestStage,
@@ -64,41 +65,36 @@ export const decideExamRequest = (id: string, role: "leader" | "hr", body: ExamD
 export const assignExam = (body: ExamDirectAssignInput) =>
   apiFetch<ExamRequest[]>(`${base}/exam-assignments`, jsonBody("POST", body));
 
-/** The response carries request_revision: the reveal bumps the request revision. */
-export const revealExamCode = (id: string, expected_revision: number) =>
-  apiFetch<RevealedCode>(
-    `${base}/exam-requests/${id}/code`,
-    jsonBody("POST", { expected_revision }),
-  );
+// ---- codes and exam sessions (spec 015) ---------------------------------------
 
-// ---- sessions -----------------------------------------------------------------
-
-export const listExamSessions = (
-  params: { state: "waiting" | "in_progress" | "finished"; page: number },
-  signal?: AbortSignal,
-) => paged<ExamSession>(withQuery(`${base}/exam-sessions`, params), signal);
-
+/** Employees with exams ready for a code (never candidates). */
+/** HR: void this attempt so the person may take the exam again (spec 013). */
 export const resetAttempt = (
   attemptId: string,
   body: { reason: string; expected_revision: number },
-) => apiFetch<ExamSession>(`${base}/attempts/${attemptId}/reset`, jsonBody("POST", body));
+) => apiFetch<unknown>(`${base}/attempts/${attemptId}/reset`, jsonBody("POST", body));
 
-// ---- devices ------------------------------------------------------------------
+export const listExamCodesReady = (
+  params: { page: number; page_size: number; search?: string },
+  signal?: AbortSignal,
+) => paged<ExamCodeReady>(withQuery(`${base}/exam-codes/ready`, params), signal);
 
-export const listExamDevices = (signal?: AbortSignal) =>
-  apiFetch<ExamDevice[]>(`${base}/exam-devices`, { signal });
+/** One code for every exam ready for this employee now. Returned once; never cached. */
+export const revealEmployeeExamCode = (employeeId: string) =>
+  apiFetch<EmployeeExamCode>(`${base}/employees/${encodeURIComponent(employeeId)}/exam-code`, {
+    method: "POST",
+  });
 
-export const createExamDevice = (name: string) =>
-  apiFetch<ExamDevice>(`${base}/exam-devices`, jsonBody("POST", { name }));
+/** Active exam sessions only. */
+export const listActiveExamSessions = (
+  params: { page: number; page_size: number },
+  signal?: AbortSignal,
+) => paged<ActiveExamSession>(withQuery(`${base}/exam-sessions`, params), signal);
 
-export const updateExamDevice = (id: string, body: ExamDeviceUpdateInput) =>
-  apiFetch<ExamDevice>(`${base}/exam-devices/${id}`, jsonBody("PATCH", body));
-
-export const pairExamDevice = (id: string, expected_revision: number) =>
-  apiFetch<PairingCode>(
-    `${base}/exam-devices/${id}/pairing-code`,
-    jsonBody("POST", { expected_revision }),
-  );
+export const closeExamSession = (sessionId: string) =>
+  apiFetch<{ closed: boolean }>(`${base}/exam-sessions/${encodeURIComponent(sessionId)}/close`, {
+    method: "POST",
+  });
 
 // ---- results ------------------------------------------------------------------
 
@@ -138,3 +134,35 @@ export const listMarking = (page: number, signal?: AbortSignal) =>
 
 export const submitMarks = (attemptId: string, body: HumanMarksInput) =>
   apiFetch<AttemptResult>(`${base}/attempts/${attemptId}/marks`, jsonBody("POST", body));
+
+export const getAiMarkingSummary = (signal?: AbortSignal) =>
+  apiFetch<AiMarkingSummary>(`${base}/marking/ai-summary`, { signal });
+
+/** HR: mark this attempt's waiting written answers with AI now. Returns when done. */
+export const markWithAi = (attemptId: string) =>
+  apiFetch<AiMarkingRun>(`${base}/attempts/${attemptId}/mark-with-ai`, { method: "POST" });
+
+/** HR: up to 20 waiting attempts in one call (the screen marks one at a time instead). */
+export const markWaitingWithAi = (attemptIds?: string[]) =>
+  apiFetch<{ attempts: AiMarkingRun[]; more_waiting: boolean }>(
+    `${base}/marking/mark-with-ai`,
+    jsonBody("POST", attemptIds ? { attempt_ids: attemptIds } : {}),
+  );
+
+/** HR changes an AI mark. The AI mark stays in the history; the total is recalculated. */
+export const changeAiMark = (
+  attemptId: string,
+  itemId: string,
+  body: { mark: number; expected_revision: number },
+) =>
+  apiFetch<AnswerSheet>(
+    `${base}/attempts/${attemptId}/items/${encodeURIComponent(itemId)}/mark`,
+    jsonBody("PUT", body),
+  );
+
+/** AI-suggested mark for one written answer. Advice only; never saved as a mark. */
+export const suggestMark = (attemptId: string, itemId: string) =>
+  apiFetch<MarkSuggestion>(
+    `${base}/attempts/${attemptId}/items/${encodeURIComponent(itemId)}/suggest-mark`,
+    { method: "POST" },
+  );

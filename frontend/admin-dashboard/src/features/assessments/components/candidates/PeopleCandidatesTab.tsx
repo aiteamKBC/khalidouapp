@@ -13,7 +13,7 @@ export function PeopleCandidatesTab() {
           <h2 className="text-sm font-semibold">Candidates</h2>
           <p className="text-xs text-muted-foreground">
             Job candidates tested during their interview. They are not staff: no tracker, no portal,
-            and they sign in only at an exam device.
+            and they sign in only at the exam link.
           </p>
         </div>
         <AddCandidateButton />

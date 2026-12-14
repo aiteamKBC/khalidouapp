@@ -1,4 +1,4 @@
-"""Run bounded HCI recurrence, reminders and spec 013 survey windows with existing environment.
+"""Run bounded HCI recurrence, reminders, spec 013 survey windows and AI marking.
 
 python -m app.jobs.hci --company UUID --admin UUID --once
 Omit --once only in an explicitly configured supervised worker. Assessment
@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.core.exceptions import ApiError
 from app.database.session import get_sessionmaker
 from app.models import AdminUser
+from app.services import assessment_ai_marking
 from app.services.hci_access import context_for
 from app.services.hci_jobs import maintain
 
@@ -33,7 +34,15 @@ def run(company: UUID, admin_id: UUID):
         if admin is None:
             raise ValueError("The configured active operator was not found.")
         # Re-evaluate grants every iteration; revocation pauses the worker.
-        return maintain(db, context_for(db, admin), 100)
+        result = maintain(db, context_for(db, admin), 100)
+        # Owner decision 14 Dec: AI marking of written answers, after the
+        # maintenance commit, a few answers per pass, never in a web request.
+        marking = assessment_ai_marking.mark_pending(db, admin, 10)
+        result["ai_marking"] = marking
+        result["more_work_likely"] = bool(
+            result.get("more_work_likely") or marking.get("more_work_likely")
+        )
+        return result
 
 
 def main():

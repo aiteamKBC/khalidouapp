@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.assessment_secrets import candidate_code_hash, exam_code_hash, new_candidate_code
+from app.core.assessment_secrets import exam_code_hash, new_exam_code, sign_in_account_key
 from app.domain.assessments import candidates as rules
 
 
@@ -74,35 +74,27 @@ def test_sign_in_refusal_order():
 
     assert rules.sign_in_refusal(state(), now) is None
     assert rules.sign_in_refusal(state(status="active"), now) == "not_candidate"
-    assert rules.sign_in_refusal(state(outcome="not_hired", account_expires_at=now), now) == "decided"
+    assert (
+        rules.sign_in_refusal(state(outcome="not_hired", account_expires_at=now), now) == "decided"
+    )
     assert rules.sign_in_refusal(state(account_expires_at=now), now) == "expired"
     assert rules.sign_in_refusal(state(has_password=False), now) == "no_password"
 
 
-def test_candidate_code_is_reusable_while_valid():
-    now = datetime(2026, 12, 13, 9, tzinfo=UTC)
-    owner = uuid4()
-    code = rules.CandidateCodeState(
-        employee_id=owner, expires_at=rules.code_expires_at(now, 8), revoked_at=None
-    )
-    assert rules.code_outcome(code, employee_id=owner, now=now) == "ok"
-    assert rules.code_outcome(code, employee_id=owner, now=now + timedelta(hours=7)) == "ok"
-    assert rules.code_outcome(code, employee_id=owner, now=now + timedelta(hours=8)) == "expired"
-    assert rules.code_outcome(code, employee_id=uuid4(), now=now) == "wrong_candidate"
-    revoked = rules.CandidateCodeState(
-        employee_id=owner, expires_at=code.expires_at, revoked_at=now
-    )
-    assert rules.code_outcome(revoked, employee_id=owner, now=now) == "revoked"
+def test_candidate_code_rules_are_gone():
+    """Spec 015: the candidate code was removed; the password alone signs in."""
+    for name in ("CandidateCodeState", "code_outcome", "code_expires_at", "candidate_code_message"):
+        assert not hasattr(rules, name)
 
 
-def test_candidate_and_exam_code_hashes_are_domain_separated():
-    company = uuid4()
-    code = new_candidate_code()
-    assert candidate_code_hash(code, company) != exam_code_hash(code, company)
-    assert candidate_code_hash(code, company) != candidate_code_hash(code, uuid4())
-    assert candidate_code_hash(code.lower().replace("-", ""), company) == candidate_code_hash(
-        code, company
-    )
+def test_sign_in_lock_key_is_an_hmac_of_the_trimmed_lower_cased_email():
+    key = sign_in_account_key("Someone@Example.invalid")
+    assert key == sign_in_account_key("  someone@example.INVALID ")
+    assert len(key) == 64 and "someone" not in key
+    assert key != sign_in_account_key("someone-else@example.invalid")
+    # Domain-separated from exam codes.
+    code = new_exam_code()
+    assert sign_in_account_key(code) != exam_code_hash(code, uuid4())
 
 
 def test_switch_needs_assessments():

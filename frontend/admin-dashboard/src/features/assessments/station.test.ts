@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StationIntroView } from "./model/stationView";
+import type { StationExamList, StationIntroView, StationListExam } from "./model/stationView";
 import { examLine } from "./model/stationView.ts";
 import {
   anchorFromServer,
@@ -30,34 +30,45 @@ import {
   saveSucceeded,
 } from "./model/stationAutosave.ts";
 import {
+  CANDIDATE_STEPS,
+  EMPLOYEE_STEPS,
+  IDLE_MESSAGE,
+  hasSession,
   idleSignOutApplies,
   initialStation,
   stationReducer,
   stationStep,
+  stepsFor,
   type StationEvent,
   type StationState,
 } from "./model/stationMachine.ts";
 import {
   CODE_INVALID_MESSAGE,
+  CODE_LOCKED_MESSAGE,
+  CODE_REQUIRED_MESSAGE,
+  NOT_ON_LIST_MESSAGE,
+  PORTAL_ENDED_MESSAGE,
+  SESSION_ENDED_MESSAGE,
+  SIGN_IN_LOCKED_MESSAGE,
   VOIDED_MESSAGE,
+  WRONG_PASSWORD_MESSAGE,
   stationErrorOutcome,
 } from "./model/stationErrors.ts";
 import {
-  CANDIDATE_CODE_AGAIN_MESSAGE,
-  CANDIDATE_VOIDED_MESSAGE,
-  candidateStationStep,
-  idleSignOutAppliesTo,
-  stepsFor,
-} from "./model/stationMachine.ts";
-import {
-  candidateExamCard,
   candidateFinishedView,
-  candidateListView,
   candidateNoticeView,
-  codeValidity,
+  examCard,
+  examListView,
   stationPersonOf,
-} from "./model/stationCandidate.ts";
-import type { CandidateExamList, CandidateStationExam } from "./model/candidates";
+} from "./model/stationList.ts";
+import {
+  LEAVE_COUNT_CAP,
+  initialLeave,
+  leaveTotals,
+  observeLeave,
+  type LeaveState,
+} from "./model/stationLeave.ts";
+import { en } from "./i18n/en.ts";
 
 // ---- timer -----------------------------------------------------------------
 
@@ -195,7 +206,19 @@ test("a stopped autosave never sends again", () => {
   assert.deepEqual(decide(state, 100_000, true), { kind: "idle" });
 });
 
-// ---- station flow --------------------------------------------------------------
+test("arrow keys follow the columns really rendered, also on a phone", () => {
+  assert.equal(gridColumnCount("36px 36px 36px 36px 36px"), 5);
+  assert.equal(gridColumnCount("36px 36px 36px"), 3);
+  assert.equal(gridColumnCount("repeat(5, 36px)"), 5);
+  assert.equal(gridColumnCount("[start] 36px [mid] 36px"), 2);
+  assert.equal(gridColumnCount("minmax(0px, 1fr) 36px"), 2);
+  assert.equal(gridColumnCount("none", 5), 5);
+  assert.equal(gridColumnCount(null, 4), 4);
+  // 12 questions on a 3-column phone grid: down from 2 goes to 5, not 7.
+  assert.equal(gridMove(1, "ArrowDown", 12, gridColumnCount("36px 36px 36px")), 4);
+});
+
+// ---- exam page flow (spec 015) ----------------------------------------------------
 
 const intro: StationIntroView = {
   start_by: "2026-12-12T10:15:00Z",
@@ -212,198 +235,284 @@ const intro: StationIntroView = {
 const run = (events: StationEvent[], start: StationState = initialStation()) =>
   events.reduce(stationReducer, start);
 
-test("full happy path pairing → X1 → X6 → X1", () => {
-  let state = run([{ type: "DEVICE_UNKNOWN" }]);
-  assert.equal(state.phase, "pairing");
-  state = run([{ type: "PAIRED", deviceName: "Device 1" }], state);
+const employeeIn = (extra: Partial<Extract<StationEvent, { type: "SIGNED_IN" }>> = {}) =>
+  run([{ type: "SIGNED_IN", name: "Sara", ...extra }]);
+const candidateIn = (extra: Partial<Extract<StationEvent, { type: "SIGNED_IN" }>> = {}) =>
+  run([{ type: "SIGNED_IN", name: "Omar", person: "candidate", ...extra }]);
+
+test("the page starts at sign-in; there is no device step of any kind", () => {
+  const state = initialStation();
   assert.equal(state.phase, "signIn");
-  state = run([{ type: "SIGNED_IN", employeeName: "Sara" }], state);
-  assert.equal(state.phase, "code");
-  const firstSession = state.sessionKey;
-  const phases = [
-    { type: "CODE_ACCEPTED", intro },
-    { type: "STARTED" },
-    { type: "REVIEW" },
-    { type: "BACK_TO_EXAM" },
-    { type: "REVIEW" },
-    { type: "SUBMITTED" },
-  ] as StationEvent[];
-  const seen = phases.map((event) => (state = stationReducer(state, event)).phase);
-  assert.deepEqual(seen, ["confirm", "exam", "review", "exam", "review", "finished"]);
-  assert.equal(state.finish, "submitted");
-  state = stationReducer(state, { type: "FINISH_DONE" });
-  assert.equal(state.phase, "signIn");
-  assert.equal(state.employeeName, null);
-  assert.equal(state.intro, null);
-  assert.notEqual(state.sessionKey, firstSession);
-  assert.equal(state.deviceName, "Device 1");
+  assert.equal("deviceName" in state, false);
+  // Signing in leads to a code or a list, never to a device or candidate-code step.
+  assert.deepEqual(
+    [employeeIn().phase, employeeIn({ listOpen: true }).phase, candidateIn().phase],
+    ["code", "list", "list"],
+  );
 });
 
-test("every sign-in starts a new session key; sign-out drops the employee", () => {
-  const start = run([{ type: "DEVICE_OK", deviceName: "Device 2" }]);
-  const a = run(
-    [
-      { type: "SIGNED_IN", employeeName: "A" },
-      { type: "CODE_ACCEPTED", intro },
-    ],
-    start,
+test("employee: sign in → code → list → details → exam → review → finished → list", () => {
+  let state = employeeIn();
+  assert.equal(state.phase, "code");
+  assert.equal(state.person, "employee");
+  assert.equal(state.name, "Sara");
+  assert.equal(state.sessionKey, 1);
+  state = run([{ type: "LIST_OPENED" }], state);
+  assert.equal(state.phase, "list");
+  assert.equal(state.listOpen, true);
+  state = run([{ type: "OPENED", intro }], state);
+  assert.equal(state.phase, "confirm");
+  assert.equal(examLine(state.exam), "Python, level 2");
+  assert.equal(state.resumed, false);
+  state = run([{ type: "STARTED" }, { type: "REVIEW" }, { type: "BACK_TO_EXAM" }], state);
+  assert.equal(state.phase, "exam");
+  state = run([{ type: "REVIEW" }, { type: "SUBMITTED" }], state);
+  assert.equal(state.phase, "finished");
+  assert.equal(state.finish, "submitted");
+  state = run([{ type: "BACK_TO_LIST" }], state);
+  assert.equal(state.phase, "list");
+  assert.equal(state.exam, null);
+  assert.equal(state.afterSubmit, true);
+  // Same session the whole way: the list needs one code, not one per exam.
+  assert.equal(state.sessionKey, 1);
+  state = run([{ type: "ALL_DONE" }], state);
+  assert.equal(state.phase, "allDone");
+  assert.equal(hasSession(state.phase), false);
+  state = run([{ type: "FINISH_DONE" }], state);
+  assert.equal(state.phase, "signIn");
+  assert.equal(state.name, null);
+  assert.equal(state.sessionKey, 2);
+});
+
+test("employee whose code list carried over goes straight to the list", () => {
+  assert.equal(employeeIn({ listOpen: true }).phase, "list");
+  assert.equal(employeeIn({ listOpen: false }).phase, "code");
+});
+
+test("candidate: sign in → list → details → exam → thank-you → list, never a code", () => {
+  let state = candidateIn();
+  assert.equal(state.phase, "list");
+  assert.equal(state.person, "candidate");
+  assert.equal(state.listOpen, true);
+  // The employee code step can't be reached by a candidate.
+  assert.equal(run([{ type: "CODE_REQUIRED" }], state).phase, "list");
+  assert.equal(run([{ type: "LIST_OPENED" }], state).phase, "list");
+  state = run([{ type: "OPENED", intro }, { type: "STARTED" }, { type: "TIME_UP" }], state);
+  assert.equal(state.phase, "finished");
+  assert.equal(state.finish, "time_up");
+  state = run([{ type: "BACK_TO_LIST" }], state);
+  assert.equal(state.phase, "list");
+  assert.equal(state.afterSubmit, true);
+  // Opening the next exam clears the after-submit mark.
+  assert.equal(run([{ type: "OPENED", intro }], state).afterSubmit, false);
+});
+
+test("sign-in with a running attempt resumes it, with its time", () => {
+  let state = employeeIn({ attemptId: "a1" });
+  assert.equal(state.phase, "resume");
+  state = run([{ type: "RESUMED", exam: intro.exam }], state);
+  assert.equal(state.phase, "exam");
+  assert.equal(state.resumed, true);
+  assert.equal(examLine(state.exam), "Python, level 2");
+
+  const ready = run([{ type: "READY", intro }], candidateIn({ attemptId: "a1" }));
+  assert.equal(ready.phase, "confirm");
+  assert.equal(ready.resumed, true);
+
+  // Nothing to resume after all: on to where the person starts.
+  assert.equal(run([{ type: "RESUME_NONE" }], employeeIn({ attemptId: "x" })).phase, "code");
+  assert.equal(
+    run([{ type: "RESUME_NONE" }], employeeIn({ attemptId: "x", listOpen: true })).phase,
+    "list",
   );
-  const out = stationReducer(a, { type: "SIGN_OUT" });
+  const away = run(
+    [{ type: "RESUME_NONE", notice: en.station.expiredAway }],
+    candidateIn({ attemptId: "x" }),
+  );
+  assert.equal(away.phase, "list");
+  assert.equal(away.notice, en.station.expiredAway);
+});
+
+test("an exam already open when opening another: the page finds it and goes back to it", () => {
+  let state = candidateIn();
+  state = run([{ type: "RESUME_CHECK" }], state);
+  assert.equal(state.phase, "resume");
+  assert.equal(run([{ type: "RESUMED" }], state).phase, "exam");
+  // Never from inside an exam.
+  const exam = run([{ type: "OPENED", intro }, { type: "STARTED" }], candidateIn());
+  assert.equal(run([{ type: "RESUME_CHECK" }], exam).phase, "exam");
+});
+
+test("code required sends an employee back to the code; the list is closed", () => {
+  const listed = run([{ type: "LIST_OPENED" }], employeeIn());
+  const back = run([{ type: "CODE_REQUIRED", notice: CODE_REQUIRED_MESSAGE }], listed);
+  assert.equal(back.phase, "code");
+  assert.equal(back.listOpen, false);
+  assert.equal(back.notice, CODE_REQUIRED_MESSAGE);
+  // Not from a running exam: the answers stay on screen.
+  const exam = run([{ type: "OPENED", intro }, { type: "STARTED" }], listed);
+  assert.equal(run([{ type: "CODE_REQUIRED" }], exam).phase, "exam");
+});
+
+test("a voided exam goes back to the list and says why", () => {
+  const confirm = run([{ type: "OPENED", intro }], candidateIn());
+  const back = run([{ type: "VOIDED" }], confirm);
+  assert.equal(back.phase, "list");
+  assert.equal(back.notice, VOIDED_MESSAGE);
+  assert.equal(back.intro, null);
+});
+
+test("session ended (HR closed it, or a sign-in elsewhere took over) goes back to sign-in", () => {
+  const exam = run(
+    [{ type: "LIST_OPENED" }, { type: "OPENED", intro }, { type: "STARTED" }],
+    employeeIn(),
+  );
+  const ended = run([{ type: "SESSION_ENDED" }], exam);
+  assert.equal(ended.phase, "signIn");
+  assert.equal(ended.notice, "Your exam session ended. Sign in again to continue.");
+  assert.equal(ended.name, null);
+  assert.equal(ended.exam, null);
+  assert.equal(ended.sessionKey, exam.sessionKey + 1);
+  // Signing in again resumes the running exam (its time kept on the server).
+  const again = run([{ type: "SIGNED_IN", name: "Sara", attemptId: "a1" }], ended);
+  assert.equal(again.phase, "resume");
+});
+
+test("sign-out drops the person; every sign-in starts a new session key", () => {
+  const first = employeeIn();
+  const out = run([{ type: "SIGN_OUT" }], first);
   assert.equal(out.phase, "signIn");
-  assert.equal(out.intro, null);
-  const b = stationReducer(out, { type: "SIGNED_IN", employeeName: "B" });
-  assert.equal(b.intro, null);
-  assert.equal(b.employeeName, "B");
-  assert.ok(b.sessionKey > a.sessionKey && out.sessionKey > a.sessionKey);
-  assert.ok(b.sessionKey > out.sessionKey);
+  assert.equal(out.name, null);
+  assert.equal(out.person, "employee");
+  const second = run([{ type: "SIGNED_IN", name: "Omar", person: "candidate" }], out);
+  assert.notEqual(second.sessionKey, first.sessionKey);
+  assert.equal(second.name, "Omar");
 });
 
 test("events out of order are ignored", () => {
-  const signIn = run([{ type: "DEVICE_OK", deviceName: "D" }]);
-  assert.equal(stationReducer(signIn, { type: "STARTED" }).phase, "signIn");
-  assert.equal(stationReducer(signIn, { type: "CODE_ACCEPTED", intro }).phase, "signIn");
-  assert.equal(stationReducer(signIn, { type: "SUBMITTED" }).phase, "signIn");
-  const code = stationReducer(signIn, { type: "SIGNED_IN", employeeName: "A" });
-  assert.equal(stationReducer(code, { type: "SIGNED_IN", employeeName: "B" }).employeeName, "A");
+  const start = initialStation();
+  assert.equal(run([{ type: "STARTED" }], start), start);
+  assert.equal(run([{ type: "SUBMITTED" }], start), start);
+  assert.equal(run([{ type: "ALL_DONE" }], start), start);
+  const listed = candidateIn();
+  assert.equal(run([{ type: "SIGNED_IN", name: "x" }], listed), listed);
+  assert.equal(run([{ type: "FINISH_DONE" }], listed), listed);
 });
 
-test("time up, session end, idle and device loss", () => {
-  const exam = run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "A" },
-    { type: "CODE_ACCEPTED", intro },
-    { type: "STARTED" },
-  ]);
-  const up = stationReducer(exam, { type: "TIME_UP" });
-  assert.equal(up.phase, "finished");
-  assert.equal(up.finish, "time_up");
-  const ended = stationReducer(exam, { type: "SESSION_ENDED" });
-  assert.equal(ended.phase, "signIn");
-  assert.match(ended.notice ?? "", /session ended/i);
-  // Idle sign-out never interrupts a running exam.
-  assert.equal(idleSignOutApplies("exam"), false);
-  assert.equal(stationReducer(exam, { type: "IDLE_TIMEOUT" }).phase, "exam");
-  const confirm = run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "A" },
-    { type: "CODE_ACCEPTED", intro },
-  ]);
-  const idle = stationReducer(confirm, { type: "IDLE_TIMEOUT" });
+test("idle sign-out everywhere but a running exam", () => {
+  for (const phase of ["signIn", "code", "list", "confirm", "finished", "allDone"] as const)
+    assert.equal(idleSignOutApplies(phase), true, phase);
+  for (const phase of ["exam", "review", "resume"] as const)
+    assert.equal(idleSignOutApplies(phase), false, phase);
+  const idle = run([{ type: "IDLE_TIMEOUT" }], candidateIn());
   assert.equal(idle.phase, "signIn");
-  assert.equal(idle.intro, null);
-  const lost = stationReducer(exam, { type: "DEVICE_UNKNOWN" });
-  assert.equal(lost.phase, "pairing");
-  assert.equal(lost.employeeName, null);
-  assert.equal(stationReducer(exam, { type: "DEVICE_DISABLED" }).phase, "disabled");
-  // Resume goes from the code screen straight to the exam.
-  const code = run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "A" },
-  ]);
-  assert.equal(stationReducer(code, { type: "RESUMED" }).phase, "exam");
+  assert.equal(idle.notice, IDLE_MESSAGE);
+  const exam = run([{ type: "OPENED", intro }, { type: "STARTED" }], candidateIn());
+  assert.equal(run([{ type: "IDLE_TIMEOUT" }], exam), exam);
+  // On the sign-in screen it just clears the form, with nothing to say.
+  assert.equal(run([{ type: "IDLE_TIMEOUT" }]).notice, null);
 });
 
-test("station error codes map to the spec's messages and actions", () => {
-  assert.deepEqual(stationErrorOutcome("EXAM_CODE_INVALID", 422, "code"), {
-    message: CODE_INVALID_MESSAGE,
+test("steps name where each person is", () => {
+  assert.deepEqual(stepsFor({ phase: "code", person: "employee" }), {
+    labels: EMPLOYEE_STEPS,
+    step: 2,
+  });
+  assert.deepEqual(
+    ["signIn", "code", "list", "confirm", "exam", "review", "finished"].map((phase) =>
+      stationStep(phase as StationState["phase"], "employee"),
+    ),
+    [1, 2, 3, 4, 5, 5, null],
+  );
+  assert.deepEqual(
+    ["signIn", "list", "confirm", "exam", "finished", "allDone"].map((phase) =>
+      stationStep(phase as StationState["phase"], "candidate"),
+    ),
+    [1, 2, 3, 4, null, null],
+  );
+  assert.equal(stepsFor({ phase: "list", person: "candidate" }).labels, CANDIDATE_STEPS);
+  assert.equal(CANDIDATE_STEPS.includes("Exam code"), false);
+  assert.equal(en.station.steps.length, EMPLOYEE_STEPS.length);
+  assert.equal(en.station.candidateSteps.length, CANDIDATE_STEPS.length);
+});
+
+test("sign-in person defaults to employee", () => {
+  assert.equal(stationPersonOf("candidate"), "candidate");
+  assert.equal(stationPersonOf("employee"), "employee");
+  assert.equal(stationPersonOf(undefined), "employee");
+  assert.equal(stationPersonOf("admin"), "employee");
+});
+
+// ---- errors -------------------------------------------------------------------------
+
+test("sign-in errors stay on the sign-in screen with one wording for every refusal", () => {
+  assert.deepEqual(stationErrorOutcome("UNAUTHORIZED", 401, "signIn"), {
+    message: WRONG_PASSWORD_MESSAGE,
     action: "stay",
   });
-  assert.equal(CODE_INVALID_MESSAGE, "This code can't be used. Ask HR for a new one.");
-  assert.equal(stationErrorOutcome("EXAM_CODE_LOCKED", 429, "code").action, "signIn");
-  assert.equal(stationErrorOutcome("EXAM_SESSION_ENDED", 401).action, "signIn");
-  assert.equal(stationErrorOutcome("EXAM_DEVICE_UNKNOWN", 401).action, "pairing");
-  assert.equal(stationErrorOutcome("EXAM_DEVICE_DISABLED", 403).action, "disabled");
-  assert.equal(stationErrorOutcome("EXAM_ATTEMPT_EXPIRED", 409).action, "timeUp");
-  assert.match(stationErrorOutcome("UNAUTHORIZED", 401, "signIn").message, /email or password/);
-  assert.match(stationErrorOutcome(null, 0).message, /reach Khaliduo/);
-});
-
-// ---- agent G: resume, voided attempts, steps, real grid columns ------------------
-
-test("arrow keys follow the columns really rendered, also on a phone", () => {
-  assert.equal(gridColumnCount("36px 36px 36px 36px 36px"), 5);
-  assert.equal(gridColumnCount("36px 36px 36px"), 3);
-  assert.equal(gridColumnCount("repeat(5, 36px)"), 5);
-  assert.equal(gridColumnCount("[start] 36px [mid] 36px"), 2);
-  assert.equal(gridColumnCount("minmax(0px, 1fr) 36px"), 2);
-  assert.equal(gridColumnCount("none", 5), 5);
-  assert.equal(gridColumnCount(null, 4), 4);
-  // 12 questions on a 3-column phone grid: down from 2 goes to 5, not 7.
-  assert.equal(gridMove(1, "ArrowDown", 12, gridColumnCount("36px 36px 36px")), 4);
-});
-
-test("sign-in with an open attempt resumes it; a ready one goes back to the details", () => {
-  const signedIn = run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "A", attemptId: "a1" },
-  ]);
-  assert.equal(signedIn.resumeAttempt, true);
-  const ready = stationReducer(signedIn, { type: "CODE_ACCEPTED", intro, resumed: true });
-  assert.equal(ready.phase, "confirm");
-  assert.equal(ready.resumed, true);
-  assert.deepEqual(ready.exam, intro.exam);
-  assert.equal(ready.resumeAttempt, false);
-  const running = stationReducer(signedIn, { type: "RESUMED", exam: intro.exam });
-  assert.equal(running.phase, "exam");
-  assert.equal(running.exam?.title, "Python");
-  assert.equal(running.resumed, true);
-  // A fresh code is not a resume.
-  const fresh = run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "A", attemptId: null },
-    { type: "CODE_ACCEPTED", intro },
-  ]);
-  assert.equal(fresh.resumeAttempt, false);
-  assert.equal(fresh.resumed, false);
-  assert.equal(examLine(fresh.exam), "Python, level 2");
-});
-
-test("a voided attempt goes back to the code screen and says why", () => {
-  const confirm = run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "A" },
-    { type: "CODE_ACCEPTED", intro },
-  ]);
-  const voided = stationReducer(confirm, { type: "VOIDED", notice: VOIDED_MESSAGE });
-  assert.equal(voided.phase, "code");
-  assert.equal(voided.intro, null);
-  assert.equal(voided.exam, null);
-  assert.equal(voided.employeeName, "A");
-  assert.equal(voided.sessionKey, confirm.sessionKey);
-  assert.match(voided.notice ?? "", /15 minutes/);
-  // Nothing to void before sign-in.
-  const signIn = run([{ type: "DEVICE_OK", deviceName: "D" }]);
-  assert.equal(stationReducer(signIn, { type: "VOIDED", notice: "x" }).phase, "signIn");
-});
-
-test("every screen before the exam names its step", () => {
-  assert.deepEqual(
-    (["signIn", "code", "confirm", "exam", "review", "finished", "pairing"] as const).map(
-      stationStep,
-    ),
-    [1, 2, 3, 4, 4, null, null],
-  );
-});
-
-test("the merged backend's error codes have a plain message and the right action", () => {
-  assert.deepEqual(stationErrorOutcome("EXAM_ATTEMPT_VOIDED", 409), {
-    message: VOIDED_MESSAGE,
-    action: "voided",
+  assert.equal(WRONG_PASSWORD_MESSAGE, "Email or password is incorrect.");
+  assert.deepEqual(stationErrorOutcome("EXAM_SIGN_IN_LOCKED", 429, "signIn"), {
+    message: "Too many attempts. Try again in 15 minutes.",
+    action: "stay",
   });
-  assert.equal(stationErrorOutcome("EXAM_ATTEMPT_ACTIVE", 409, "code").action, "resume");
-  assert.equal(stationErrorOutcome("EXAM_ATTEMPT_EXISTS", 409, "code").action, "stay");
-  assert.equal(stationErrorOutcome("ASSESSMENT_EXAM_UNAVAILABLE", 409, "code").action, "stay");
-  assert.equal(stationErrorOutcome("HCI_REVISION_CONFLICT", 409, "start").action, "refresh");
-  assert.match(
-    stationErrorOutcome("ASSESSMENT_AUTHOR_CANNOT_TAKE", 409, "code").message,
-    /wrote this exam/,
-  );
-  assert.equal(stationErrorOutcome("EXAM_CODE_LOCKED", 429, "code").action, "signIn");
-  // A 429 without a code is a rate limit, never a lock.
-  assert.equal(stationErrorOutcome(null, 429, "code").action, "stay");
+  assert.equal(SIGN_IN_LOCKED_MESSAGE, "Too many attempts. Try again in 15 minutes.");
+  // A 401 with no code at sign-in is the same wrong-password answer.
+  assert.equal(stationErrorOutcome(null, 401, "signIn").message, WRONG_PASSWORD_MESSAGE);
+  // The portal session can't be used: say so and fall back to the form.
+  assert.deepEqual(stationErrorOutcome("UNAUTHORIZED", 401, "portal"), {
+    message: PORTAL_ENDED_MESSAGE,
+    action: "stay",
+  });
 });
 
-// ---- spec 014: candidates on the exam device ------------------------------------
+test("exam errors map to the spec's messages and actions", () => {
+  const cases: [string, string, string][] = [
+    ["EXAM_SESSION_ENDED", SESSION_ENDED_MESSAGE, "signIn"],
+    ["UNAUTHORIZED", SESSION_ENDED_MESSAGE, "signIn"],
+    ["EXAM_CODE_REQUIRED", CODE_REQUIRED_MESSAGE, "codeRequired"],
+    ["EXAM_CODE_INVALID", CODE_INVALID_MESSAGE, "stay"],
+    ["EXAM_CODE_LOCKED", CODE_LOCKED_MESSAGE, "stay"],
+    ["EXAM_NOT_ON_LIST", NOT_ON_LIST_MESSAGE, "list"],
+    ["EXAM_ATTEMPT_EXPIRED", "Time is up. Your saved answers were submitted.", "timeUp"],
+    ["EXAM_ATTEMPT_VOIDED", VOIDED_MESSAGE, "voided"],
+    ["EXAM_ATTEMPT_ACTIVE", "You already have an exam open. Opening it now.", "resume"],
+  ];
+  for (const [code, message, action] of cases)
+    assert.deepEqual(stationErrorOutcome(code, 400, "list"), { message, action }, code);
+  assert.equal(SESSION_ENDED_MESSAGE, "Your exam session ended. Sign in again to continue.");
+  assert.equal(NOT_ON_LIST_MESSAGE, "This exam is not on your list.");
+  assert.equal(CODE_REQUIRED_MESSAGE, "Enter the code HR gave you.");
+  assert.equal(stationErrorOutcome(null, 0).action, "stay");
+  assert.match(stationErrorOutcome(null, 0).message, /Can't reach Khaliduo/);
+  assert.equal(stationErrorOutcome(null, 401, "exam").action, "signIn");
+  assert.equal(stationErrorOutcome(null, 422, "code").message, CODE_INVALID_MESSAGE);
+});
+
+test("no message mentions a device, a pairing or a candidate code", () => {
+  const codes = Object.keys(en.station.error).filter((key) => /^[A-Z_]+$/.test(key));
+  const words = [
+    ...codes.map((code) => stationErrorOutcome(code, 400).message),
+    ...Object.values(en.station.error),
+    ...Object.values(en.station).filter((value): value is string => typeof value === "string"),
+  ];
+  for (const text of words) assert.doesNotMatch(text, /device|pairing|candidate code/i, text);
+  for (const code of ["EXAM_DEVICE_UNKNOWN", "EXAM_DEVICE_DISABLED", "EXAM_PAIRING_INVALID"])
+    assert.equal(stationErrorOutcome(code, 400).message, stationErrorOutcome(null, 400).message);
+});
+
+test("the English error strings are the model's own wording", () => {
+  for (const code of Object.keys(en.station.error).filter((key) => /^[A-Z_]+$/.test(key)))
+    assert.equal(
+      en.station.error[code as keyof typeof en.station.error],
+      stationErrorOutcome(code, 400).message,
+      code,
+    );
+  assert.equal(en.station.error.wrongPassword, WRONG_PASSWORD_MESSAGE);
+  assert.equal(en.station.error.portalEnded, PORTAL_ENDED_MESSAGE);
+  assert.equal(en.station.error.idle, IDLE_MESSAGE);
+});
+
+// ---- the exam list --------------------------------------------------------------------
 
 const RESULT_KEYS = [
   "score",
@@ -428,280 +537,57 @@ function keysDeep(value: unknown, into = new Set<string>()): Set<string> {
   return into;
 }
 
-const candidateList: CandidateExamList = {
-  candidate_name: "Omar",
-  code_expires_at: "2026-12-12T18:00:00Z",
+const exams: StationListExam[] = [
+  {
+    request_id: "r1",
+    title: "Excel basics",
+    title_ar: "",
+    subject: "Excel",
+    level: 1,
+    time_limit_minutes: 30,
+    item_count: 20,
+    languages: ["en"],
+    state: "taken",
+  },
+  {
+    request_id: "r2",
+    title: "Python",
+    title_ar: "بايثون",
+    subject: "Python",
+    level: 2,
+    time_limit_minutes: 40,
+    item_count: 30,
+    languages: ["en", "ar"],
+    state: "available",
+  },
+  {
+    request_id: "r3",
+    title: "English",
+    title_ar: "",
+    subject: null,
+    level: null,
+    time_limit_minutes: 25,
+    item_count: 1,
+    languages: ["en"],
+    state: "in_progress",
+  },
+];
+
+const candidateList: StationExamList = {
+  name: "Omar",
+  person: "candidate",
   notice: {
     heading: "Before your first exam",
     collected: "Your answers and scores.",
     who_sees: "HR and the leader of the team you applied to.",
     deletion: "Deleted six months after a not hired decision.",
   },
-  exams: [
-    {
-      request_id: "r1",
-      title: "Excel basics",
-      subject: "Excel",
-      level: 1,
-      time_limit_minutes: 30,
-      item_count: 20,
-      languages: ["en"],
-      state: "taken",
-    },
-    {
-      request_id: "r2",
-      title: "Python",
-      subject: "Python",
-      level: 2,
-      time_limit_minutes: 40,
-      item_count: 30,
-      languages: ["en", "ar"],
-      state: "available",
-    },
-    {
-      request_id: "r3",
-      title: "English",
-      subject: null,
-      level: null,
-      time_limit_minutes: 25,
-      item_count: 1,
-      languages: ["en"],
-      state: "in_progress",
-    },
-  ],
+  exams,
+  all_done: false,
 };
 
-const candidateSignedIn = () =>
-  run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "Omar", person: "candidate" },
-  ]);
-
-test("employee flow is unchanged: sign-in without person (or person employee) goes to the exam code", () => {
-  for (const person of [undefined, "employee"] as const) {
-    let state = run([
-      { type: "DEVICE_OK", deviceName: "D" },
-      { type: "SIGNED_IN", employeeName: "Sara", person },
-    ]);
-    assert.equal(state.phase, "code");
-    assert.equal(state.person, "employee");
-    const seen = (
-      [
-        { type: "CODE_ACCEPTED", intro },
-        { type: "STARTED" },
-        { type: "REVIEW" },
-        { type: "SUBMITTED" },
-      ] as StationEvent[]
-    ).map((event) => (state = stationReducer(state, event)).phase);
-    assert.deepEqual(seen, ["confirm", "exam", "review", "finished"]);
-    // X6 still signs out; there is no list to go back to.
-    assert.equal(stationReducer(state, { type: "BACK_TO_LIST" }).phase, "finished");
-    assert.equal(stationReducer(state, { type: "FINISH_DONE" }).phase, "signIn");
-  }
-  // Candidate-only events do nothing for an employee.
-  const code = run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "Sara" },
-  ]);
-  for (const event of [
-    { type: "CANDIDATE_UNLOCKED" },
-    { type: "NOTICE_ACCEPTED" },
-    { type: "CODE_REQUIRED" },
-    { type: "BACK_TO_LIST" },
-  ] as StationEvent[])
-    assert.deepEqual(stationReducer(code, event), code);
-  // A voided employee attempt still goes back to the exam code with the 013 message.
-  const confirm = stationReducer(code, { type: "CODE_ACCEPTED", intro });
-  const voided = stationReducer(confirm, { type: "VOIDED", notice: VOIDED_MESSAGE });
-  assert.equal(voided.phase, "code");
-  assert.equal(voided.notice, VOIDED_MESSAGE);
-  // The employee's steps and idle rules are the spec 013 ones.
-  assert.deepEqual(stepsFor(confirm).labels, ["Sign in", "Exam code", "Check details", "Exam"]);
-  assert.equal(stepsFor(confirm).step, 3);
-  const finished = run([{ type: "STARTED" }, { type: "SUBMITTED" }], confirm);
-  assert.equal(idleSignOutAppliesTo(finished), false);
-  assert.equal(stationReducer(finished, { type: "IDLE_TIMEOUT" }).phase, "finished");
-});
-
-test("candidate flow: code, notice, list, details, exam, review, thank-you, list", () => {
-  let state = candidateSignedIn();
-  assert.equal(state.phase, "candidateCode");
-  assert.equal(state.person, "candidate");
-  const seen = (
-    [
-      { type: "CANDIDATE_UNLOCKED" },
-      { type: "NOTICE_ACCEPTED" },
-      { type: "CODE_ACCEPTED", intro },
-      { type: "STARTED" },
-      { type: "REVIEW" },
-      { type: "BACK_TO_EXAM" },
-      { type: "REVIEW" },
-      { type: "SUBMITTED" },
-      { type: "BACK_TO_LIST" },
-    ] as StationEvent[]
-  ).map((event) => (state = stationReducer(state, event)).phase);
-  assert.deepEqual(seen, [
-    "candidateNotice",
-    "candidateList",
-    "confirm",
-    "exam",
-    "review",
-    "exam",
-    "review",
-    "finished",
-    "candidateList",
-  ]);
-  // Back on the list: the exam is dropped, the person and session are kept.
-  assert.equal(state.intro, null);
-  assert.equal(state.exam, null);
-  assert.equal(state.finish, null);
-  assert.equal(state.employeeName, "Omar");
-  assert.equal(state.sessionKey, candidateSignedIn().sessionKey);
-  // The next exam opens from the list without the notice again.
-  state = stationReducer(state, { type: "CODE_ACCEPTED", intro });
-  assert.equal(state.phase, "confirm");
-  // Time running out also ends on the candidate thank-you, then the list.
-  state = run([{ type: "STARTED" }, { type: "TIME_UP" }], state);
-  assert.equal(state.phase, "finished");
-  assert.equal(state.finish, "time_up");
-  assert.equal(stationReducer(state, { type: "BACK_TO_LIST" }).phase, "candidateList");
-});
-
-test("a candidate can't skip the code or the notice, and uses no employee exam code", () => {
-  const code = candidateSignedIn();
-  assert.equal(stationReducer(code, { type: "CODE_ACCEPTED", intro }).phase, "candidateCode");
-  assert.equal(stationReducer(code, { type: "NOTICE_ACCEPTED" }).phase, "candidateCode");
-  const notice = stationReducer(code, { type: "CANDIDATE_UNLOCKED" });
-  assert.equal(stationReducer(notice, { type: "CODE_ACCEPTED", intro }).phase, "candidateNotice");
-  // From the details screen he may go back to his list without starting.
-  const confirm = run([{ type: "NOTICE_ACCEPTED" }, { type: "CODE_ACCEPTED", intro }], notice);
-  assert.equal(stationReducer(confirm, { type: "BACK_TO_LIST" }).phase, "candidateList");
-});
-
-test("code required (expired or never entered) goes back to the candidate code screen", () => {
-  const list = run(
-    [{ type: "CANDIDATE_UNLOCKED" }, { type: "NOTICE_ACCEPTED" }],
-    candidateSignedIn(),
-  );
-  for (const start of [
-    list,
-    stationReducer(candidateSignedIn(), { type: "CANDIDATE_UNLOCKED" }), // notice
-    stationReducer(list, { type: "CODE_ACCEPTED", intro }), // confirm
-    run([{ type: "CODE_ACCEPTED", intro }, { type: "STARTED" }, { type: "SUBMITTED" }], list),
-  ]) {
-    const back = stationReducer(start, { type: "CODE_REQUIRED" });
-    assert.equal(back.phase, "candidateCode");
-    assert.equal(back.notice, CANDIDATE_CODE_AGAIN_MESSAGE);
-    assert.equal(back.intro, null);
-    assert.equal(back.employeeName, "Omar");
-    assert.equal(back.sessionKey, start.sessionKey);
-  }
-  // Never interrupts a running exam.
-  const exam = run([{ type: "CODE_ACCEPTED", intro }, { type: "STARTED" }], list);
-  assert.equal(stationReducer(exam, { type: "CODE_REQUIRED" }).phase, "exam");
-  // The server's code maps to that action.
-  assert.equal(stationErrorOutcome("CANDIDATE_CODE_REQUIRED", 403).action, "codeRequired");
-  assert.equal(stationErrorOutcome("CANDIDATE_EXAM_TAKEN", 409).action, "stay");
-  // A wrong candidate code counts like a wrong exam code; five sign out.
-  assert.equal(stationErrorOutcome("EXAM_CODE_INVALID", 422, "code").action, "stay");
-  assert.equal(stationErrorOutcome("EXAM_CODE_LOCKED", 429, "code").action, "signIn");
-});
-
-test("the notice is shown once per sign-in, again after signing in again", () => {
-  let state = run(
-    [{ type: "CANDIDATE_UNLOCKED" }, { type: "NOTICE_ACCEPTED" }],
-    candidateSignedIn(),
-  );
-  assert.equal(state.noticeSeen, true);
-  // Code asked again in the same sign-in: straight back to the list.
-  state = run([{ type: "CODE_REQUIRED" }, { type: "CANDIDATE_UNLOCKED" }], state);
-  assert.equal(state.phase, "candidateList");
-  // Idle sign-out on the list, then the same code again: notice again.
-  const idle = stationReducer(state, { type: "IDLE_TIMEOUT" });
-  assert.equal(idle.phase, "signIn");
-  assert.equal(idle.person, "employee");
-  assert.equal(idle.noticeSeen, false);
-  assert.match(idle.notice ?? "", /2 minutes/);
-  const again = run(
-    [
-      { type: "SIGNED_IN", employeeName: "Omar", person: "candidate" },
-      { type: "CANDIDATE_UNLOCKED" },
-    ],
-    idle,
-  );
-  assert.equal(again.phase, "candidateNotice");
-  assert.ok(again.sessionKey > state.sessionKey);
-});
-
-test("candidate idle sign-out covers code, notice, list and thank-you, never the exam", () => {
-  const code = candidateSignedIn();
-  const notice = stationReducer(code, { type: "CANDIDATE_UNLOCKED" });
-  const list = stationReducer(notice, { type: "NOTICE_ACCEPTED" });
-  const exam = run([{ type: "CODE_ACCEPTED", intro }, { type: "STARTED" }], list);
-  const done = stationReducer(exam, { type: "SUBMITTED" });
-  for (const state of [code, notice, list, done]) {
-    assert.equal(idleSignOutAppliesTo(state), true, state.phase);
-    assert.equal(stationReducer(state, { type: "IDLE_TIMEOUT" }).phase, "signIn");
-  }
-  assert.equal(idleSignOutAppliesTo(exam), false);
-  assert.equal(stationReducer(exam, { type: "IDLE_TIMEOUT" }).phase, "exam");
-});
-
-test("a voided candidate exam goes back to his list, not to a code", () => {
-  const confirm = run(
-    [{ type: "CANDIDATE_UNLOCKED" }, { type: "NOTICE_ACCEPTED" }, { type: "CODE_ACCEPTED", intro }],
-    candidateSignedIn(),
-  );
-  const voided = stationReducer(confirm, { type: "VOIDED", notice: VOIDED_MESSAGE });
-  assert.equal(voided.phase, "candidateList");
-  assert.equal(voided.notice, CANDIDATE_VOIDED_MESSAGE);
-  assert.equal(voided.intro, null);
-});
-
-test("a candidate with a running exam resumes it from the code screen or the list", () => {
-  const code = run([
-    { type: "DEVICE_OK", deviceName: "D" },
-    { type: "SIGNED_IN", employeeName: "Omar", person: "candidate", attemptId: "a1" },
-  ]);
-  assert.equal(code.resumeAttempt, true);
-  assert.equal(stationReducer(code, { type: "RESUMED", exam: intro.exam }).phase, "exam");
-  const list = run([{ type: "CANDIDATE_UNLOCKED" }, { type: "NOTICE_ACCEPTED" }], code);
-  const resumed = stationReducer(list, { type: "RESUMED", exam: intro.exam });
-  assert.equal(resumed.phase, "exam");
-  assert.equal(resumed.resumed, true);
-});
-
-test("candidate steps name where he is", () => {
-  assert.deepEqual(
-    (
-      [
-        "signIn",
-        "candidateCode",
-        "candidateNotice",
-        "candidateList",
-        "confirm",
-        "exam",
-        "review",
-        "finished",
-      ] as const
-    ).map((phase) => candidateStationStep(phase)),
-    [1, 2, 3, 3, 4, 5, 5, null],
-  );
-  assert.equal(stepsFor(candidateSignedIn()).labels.length, 5);
-  // The spec 013 steps don't know candidate phases.
-  assert.equal(stationStep("candidateList"), null);
-});
-
-test("sign-in person defaults to employee", () => {
-  assert.equal(stationPersonOf(undefined), "employee");
-  assert.equal(stationPersonOf(null), "employee");
-  assert.equal(stationPersonOf("employee"), "employee");
-  assert.equal(stationPersonOf("Candidate"), "employee");
-  assert.equal(stationPersonOf("candidate"), "candidate");
-});
-
 test("the exam list: one card per exam, open ones first, taken ones can't be chosen", () => {
-  const view = candidateListView(candidateList);
+  const view = examListView(candidateList);
   assert.deepEqual(
     view.cards.map((card) => [card.requestId, card.action]),
     [
@@ -712,31 +598,48 @@ test("the exam list: one card per exam, open ones first, taken ones can't be cho
   );
   assert.equal(view.left, 2);
   assert.equal(view.total, 3);
+  assert.equal(view.allDone, false);
+  assert.equal(view.person, "candidate");
   assert.deepEqual(view.cards[1].facts, ["Python", "Level 2", "40 minutes", "30 questions"]);
+  assert.equal(view.cards[1].titleAr, "بايثون");
   assert.deepEqual(view.cards[0].facts, ["25 minutes", "1 question"]);
-  const allTaken = candidateListView({
-    ...candidateList,
-    exams: candidateList.exams.map((exam) => ({ ...exam, state: "taken" as const })),
-  });
-  assert.equal(allTaken.left, 0);
-  assert.equal(candidateListView({ ...candidateList, exams: [] }).total, 0);
+  assert.equal(examListView({ ...candidateList, exams: [] }).total, 0);
+  assert.equal(examListView({ ...candidateList, exams: [] }).allDone, false);
+});
+
+test("all done: the server's flag, or a list where every exam is taken", () => {
+  assert.equal(examListView({ ...candidateList, all_done: true }).allDone, true);
+  const taken = exams.map((exam) => ({ ...exam, state: "taken" as const }));
+  const view = examListView({ ...candidateList, exams: taken });
+  assert.equal(view.left, 0);
+  assert.equal(view.allDone, true);
+});
+
+test("employees get no candidate notice", () => {
+  const employee: StationExamList = { ...candidateList, person: "employee", notice: null };
+  assert.equal(candidateNoticeView(employee.notice), null);
+  assert.equal(examListView(employee).person, "employee");
+  assert.deepEqual(
+    candidateNoticeView(candidateList.notice)?.whoSees,
+    candidateList.notice?.who_sees,
+  );
 });
 
 test("no score reaches a candidate screen, even when the server sends one", () => {
   const leaky = {
-    ...candidateList.exams[0],
+    ...exams[0],
     score_total: "8.5",
     passed: true,
     sections: [{ name: "A", score: "4" }],
     feedback: "Good",
     result: { score: 9 },
-  } as CandidateStationExam;
-  const card = candidateExamCard(leaky);
-  const list = candidateListView({ ...candidateList, exams: [leaky] });
+  } as StationListExam;
+  const card = examCard(leaky);
+  const list = examListView({ ...candidateList, exams: [leaky] });
   const notice = candidateNoticeView({
     ...candidateList.notice,
     score_total: "8.5",
-  } as CandidateExamList["notice"]);
+  } as unknown as StationExamList["notice"]);
   for (const view of [
     card,
     list,
@@ -751,6 +654,7 @@ test("no score reaches a candidate screen, even when the server sends one", () =
   for (const reason of ["submitted", "time_up"] as const) {
     const done = candidateFinishedView(reason);
     assert.equal(done.title, "Thank you, your answers were submitted");
+    assert.equal(done.title, en.station.candidateThanks);
     assert.equal(done.action, "Back to my exams");
     assert.doesNotMatch(
       [done.title, done.lead ?? "", done.action].join(" "),
@@ -758,24 +662,105 @@ test("no score reaches a candidate screen, even when the server sends one", () =
     );
   }
   assert.equal(candidateFinishedView("submitted").lead, null);
+  // The all-done screen a candidate sees has no result either.
+  assert.doesNotMatch(
+    [en.station.allDoneTitle, en.station.allDoneLeadCandidate, en.station.allDoneSignedOut].join(
+      " ",
+    ),
+    /score|pass|result|mark|feedback/i,
+  );
 });
 
-test("code validity in plain words", () => {
-  const end = "2026-12-12T18:00:00Z";
-  const at = (iso: string) => Date.parse(iso);
-  assert.deepEqual(codeValidity(end, at("2026-12-12T14:40:00Z"), "18:00"), {
-    expired: false,
-    text: "Your code works for 3 hours and 20 minutes more, until 18:00.",
-  });
-  assert.equal(
-    codeValidity(end, at("2026-12-12T17:00:00Z")).text,
-    "Your code works for 1 hour more.",
-  );
-  assert.equal(
-    codeValidity(end, at("2026-12-12T17:59:00Z")).text,
-    "Your code works for 1 minute more.",
-  );
-  assert.match(codeValidity(end, at("2026-12-12T17:59:30Z")).text, /less than a minute/);
-  assert.equal(codeValidity(end, at("2026-12-12T18:00:00Z")).expired, true);
-  assert.deepEqual(codeValidity(null, 0), { expired: false, text: "" });
+// ---- leaving the exam page (spec 015, section 5) ------------------------------------
+
+const play = (signals: [LeaveSignalLike, number][], start: LeaveState = initialLeave()) =>
+  signals.reduce((state, [signal, now]) => observeLeave(state, signal, now), start);
+type LeaveSignalLike = { hidden?: boolean; focused?: boolean };
+
+test("leaving: a blur and a hidden of one leave count once", () => {
+  // Alt-Tab away: blur first, then the tab is hidden; back after 12 s.
+  const state = play([
+    [{ focused: false }, 1_000],
+    [{ hidden: true }, 1_050],
+    [{ hidden: false, focused: false }, 13_000],
+    [{ focused: true }, 13_000],
+  ]);
+  assert.deepEqual(leaveTotals(state, 20_000), { count: 1, seconds: 12 });
+});
+
+test("leaving: each separate leave counts, seconds add up", () => {
+  const state = play([
+    [{ hidden: true }, 0],
+    [{ hidden: false, focused: true }, 4_500],
+    [{ focused: false }, 10_000],
+    [{ focused: true }, 12_600],
+  ]);
+  assert.deepEqual(leaveTotals(state, 60_000), { count: 2, seconds: 7 });
+});
+
+test("leaving: a leave still going on is included in the running totals", () => {
+  const state = play([[{ focused: false }, 1_000]]);
+  assert.deepEqual(leaveTotals(state, 1_000), { count: 1, seconds: 0 });
+  assert.deepEqual(leaveTotals(state, 31_900), { count: 1, seconds: 30 });
+});
+
+test("leaving: back only when both visible and focused", () => {
+  // Visible again but another window still has focus: still away.
+  const state = play([
+    [{ hidden: true }, 0],
+    [{ focused: false }, 100],
+    [{ hidden: false, focused: false }, 5_000],
+  ]);
+  assert.notEqual(state.awaySince, null);
+  const back = play([[{ focused: true }, 9_000]], state);
+  assert.equal(back.awaySince, null);
+  assert.deepEqual(leaveTotals(back, 50_000), { count: 1, seconds: 9 });
+});
+
+test("leaving: repeated signals while present or away change nothing", () => {
+  const present = play([
+    [{ focused: true }, 0],
+    [{ hidden: false }, 10],
+  ]);
+  assert.deepEqual(leaveTotals(present, 99_000), { count: 0, seconds: 0 });
+  const away = play([
+    [{ hidden: true }, 0],
+    [{ hidden: true }, 50],
+    [{ focused: false }, 60],
+  ]);
+  assert.equal(away.count, 1);
+});
+
+test("leaving: totals never go down and the count stops at the server's cap", () => {
+  let state = initialLeave();
+  let previous = leaveTotals(state, 0);
+  for (let i = 0; i < 20; i += 1) {
+    state = observeLeave(state, { hidden: i % 2 === 0 }, i * 1_000);
+    const now = leaveTotals(state, i * 1_000);
+    assert.ok(now.count >= previous.count && now.seconds >= previous.seconds);
+    previous = now;
+  }
+  const full: LeaveState = { ...initialLeave(), count: LEAVE_COUNT_CAP };
+  assert.equal(observeLeave(full, { hidden: true }, 0).count, LEAVE_COUNT_CAP);
+  // A clock that goes backwards adds no negative time.
+  const odd = play([
+    [{ hidden: true }, 5_000],
+    [{ hidden: false, focused: true }, 1_000],
+  ]);
+  assert.deepEqual(leaveTotals(odd, 1_000), { count: 1, seconds: 0 });
+});
+
+// Lead, spec 015: the count survives a reload of the tab.
+test("leave totals survive a reload and bad saved values start at zero", async () => {
+  const { initialLeave, observeLeave, savedLeave, restoreLeave, leaveTotals } =
+    await import("./model/stationLeave.ts");
+  let state = observeLeave(initialLeave(), { hidden: true }, 1_000);
+  state = observeLeave(state, { hidden: false, focused: true }, 4_000);
+  state = observeLeave(state, { focused: false }, 10_000);
+  const saved = savedLeave(state, 12_500);
+  assert.deepEqual(saved, { count: 2, awayMs: 5_500 });
+  const restored = restoreLeave(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(leaveTotals(restored, 0), { count: 2, seconds: 5 });
+  for (const bad of [null, "x", { count: -1, awayMs: 3 }, { count: "a" }])
+    assert.deepEqual(leaveTotals(restoreLeave(bad), 0), { count: 0, seconds: 0 });
 });

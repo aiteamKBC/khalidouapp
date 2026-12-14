@@ -1,12 +1,12 @@
 import { useEffect } from "react";
 import type { FinishReason } from "../../model/stationMachine";
-import { useForgetCandidateExams } from "../../queries/stationCandidate";
+import { useForgetExamList } from "../../queries/stationList";
 import { useStationLanguage } from "./useStationLanguage";
 
 /**
  * A candidate's thank-you screen. One sentence and the way back to
- * his exam list; never a score, pass mark or feedback. Unlike the employee's
- * X6 it keeps the session, because the next exam is on the same code.
+ * his exam list; never a score, pass mark or feedback.
+ * The session stays open for the next exam on his list.
  */
 export function StationCandidateFinished({
   reason,
@@ -19,7 +19,7 @@ export function StationCandidateFinished({
 }) {
   // Same content as candidateFinishedView, in the screen language.
   const { t } = useStationLanguage();
-  const forget = useForgetCandidateExams();
+  const forget = useForgetExamList();
 
   useEffect(() => {
     if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);

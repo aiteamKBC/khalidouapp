@@ -74,6 +74,14 @@ class Settings(BaseSettings):
     # Owner request 13 Dec (part B): the survey reading has its own model. Empty =
     # the reading shows "not configured". Uses the same key and client as plans.
     openai_survey_model: str = Field(default="", alias="OPENAI_SURVEY_MODEL")
+    # Suggested marks for written exam answers. Empty = "Suggest a mark" shows
+    # "not set up"; marking by hand is unchanged.
+    openai_marking_model: str = Field(default="", alias="OPENAI_MARKING_MODEL")
+    # Owner decision 14 Dec: "ai" marking marks written answers in the worker.
+    # Each OpenAI call gives up after this many seconds (3 tries per call).
+    openai_marking_timeout_seconds: float = Field(
+        default=45, ge=5, le=180, alias="OPENAI_MARKING_TIMEOUT_SECONDS"
+    )
     cors_origins: list[str] = Field(
         default=[
             "http://localhost:5173",

@@ -36,14 +36,6 @@ export type ExamDirectAssignInput = {
   request_key: string;
 };
 
-// ---- devices --------------------------------------------------------------
-
-export type ExamDeviceUpdateInput = {
-  expected_revision: number;
-  name?: string;
-  status?: "active" | "disabled";
-};
-
 // ---- test bank and editor -------------------------------------------------
 
 export type ChoiceId = "A" | "B" | "C" | "D";
@@ -122,7 +114,9 @@ export type TestDetail = {
   kind: AssessmentKind;
   time_limit_minutes: number | null;
   languages: Language[];
-  marker_mode: "auto" | "human";
+  marker_mode: "auto" | "mixed" | "human" | "ai";
+  /** HR only: a "human" test whose choice questions have keys could be mixed. */
+  could_be_mixed?: boolean;
   marker: { id: Uuid; name: string } | null;
   author: { id: Uuid; name: string } | null;
   copied_from_instrument_id: Uuid | null;
@@ -153,7 +147,7 @@ export type TestMetadataInput = {
   assessment_kind?: AssessmentKind;
   time_limit_minutes?: number | null;
   languages?: Language[];
-  marker_mode?: "auto" | "human";
+  marker_mode?: "auto" | "mixed" | "human" | "ai";
   marker_admin_user_id?: Uuid | null;
   target_team_ids?: Uuid[];
   expected_revision: number;
@@ -206,6 +200,9 @@ export type TestPreview = {
 
 export type AnswerKeyRow = { item_id: string; answer: string; rationale: string };
 
+/** Per-question weight (default 1) and, for a written question, its marking guide. */
+export type ItemSetting = { item_id: string; weight: number; marking_guide: string };
+
 /** GET /assessments/bank/{id}/versions/{vid}/keys */
 export type AnswerKeys = {
   version_id: Uuid;
@@ -216,6 +213,7 @@ export type AnswerKeys = {
   scoring_methodology: string;
   rubric: string;
   answer_keys: AnswerKeyRow[];
+  item_settings: ItemSetting[];
 };
 
 /** PUT …/keys body. Keys change only on a draft version. */
@@ -224,6 +222,8 @@ export type AnswerKeysInput = {
   answer_keys: AnswerKeyRow[];
   scoring_methodology: string;
   rubric: string;
+  /** Omit to keep the stored weights and guides. */
+  item_settings?: ItemSetting[];
 };
 
 export type AnswerKeysSaved = { version_id: Uuid; revision: number; keys_ready: boolean };
@@ -483,6 +483,21 @@ export type AnswerSheetItem = {
   /** HR only. */
   correct_answer?: string | null;
   correct_answer_text?: string;
+  /** AI marking: who gave the current mark. */
+  mark_source?: "ai" | "person" | null;
+  /** HR only, AI marking. */
+  ai_model?: string | null;
+  ai_reason?: string | null;
+  ai_issue?: string | null;
+  marked_at?: Iso | null;
+  mark_history?: {
+    mark: number;
+    source: "ai" | "person" | null;
+    model: string | null;
+    at: Iso | null;
+    reason: string | null;
+  }[];
+  can_change_mark?: boolean;
 };
 
 export type AnswerSheet = {
@@ -507,10 +522,20 @@ export type AnswerSheet = {
   pass_mark: number;
   sections: { name: string; score: number | null }[];
   feedback: string;
+  /** At least one written answer was marked by AI. */
+  marked_by_ai?: boolean;
+  revision?: number;
+  /** HR: this attempt can be reset so the person may take the exam again. */
+  can_reset?: boolean;
+  /** HR, attempt waiting for marks: "Mark with AI now" can mark or retry answers. */
+  can_mark_with_ai?: boolean;
+  ai_set_up?: boolean;
   content_withheld: boolean;
   keys_included: boolean;
   passages: { id: string; text: string }[];
   items: AnswerSheetItem[];
+  /** Spec 015, HR only: times the person left the exam page; null for anyone else. */
+  left_page?: { count: number; seconds: number } | null;
 };
 
 // ---- result views: bank People tab and the per-person table ----------------------
@@ -568,6 +593,8 @@ export type PersonAssessmentRow = {
   passed: boolean | null;
   sections: { name: string; score: number | null }[];
   feedback: string;
+  /** At least one written answer was marked by AI. */
+  marked_by_ai?: boolean;
   can_view_answers: boolean;
   attempt_count: number;
   attempts: PersonAttempt[];

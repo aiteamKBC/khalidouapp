@@ -20,6 +20,7 @@ import {
 } from "../../queries/employee";
 import type { OpenTarget, Section } from "./EmployeeAssessments";
 import { Card, Chip, Empty, Failed, Pending } from "./EmployeeParts";
+import { EmployeeReadyExams } from "./EmployeeReadyExams";
 
 type OverviewQuery = ReturnType<typeof useEmployeeOpenOverview>;
 
@@ -41,10 +42,11 @@ export function EmployeeOverview({
 
   return (
     <>
+      <EmployeeReadyExams token={token} hideWhenEmpty />
       <Card
         title="Open now"
         labelledBy="ea-open-title"
-        description="Questionnaires, check-ins and the staff survey you can answer here. Exams are taken on an exam device."
+        description="Questionnaires, check-ins and the staff survey you can answer here. Approved exams are under Ready to take."
       >
         {overview.isPending ? (
           <Pending label="Loading what is open…" />

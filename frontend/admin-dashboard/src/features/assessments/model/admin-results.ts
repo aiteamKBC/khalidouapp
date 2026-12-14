@@ -1,6 +1,7 @@
 // Pure shaping for results, the team grid and survey insights.
 
-import type { ResultsGrid, ResultsGridCell, SurveyInsights } from "./contracts";
+import type { ItemSetting } from "./admin-types";
+import type { AiMarkingRun, ResultsGrid, ResultsGridCell, SurveyInsights } from "./contracts";
 
 export const formatScore = (score: number | null | undefined) =>
   score === null || score === undefined || !Number.isFinite(score) ? "—" : score.toFixed(1);
@@ -163,4 +164,74 @@ export function markProblem(value: string, min: number, max: number): string | n
   if (mark < min || mark > max) return `Use a mark from ${min} to ${max}.`;
   if (Math.round(mark * 10) !== mark * 10) return "Use at most one decimal place.";
   return null;
+}
+
+/** What the server stores: only weights other than 1 and non-empty guides. */
+export function itemSettings(
+  settings: Record<string, { weight: string; guide: string }>,
+  written: { original_id: string }[],
+): ItemSetting[] {
+  const writtenIds = new Set(written.map((item) => item.original_id));
+  return Object.entries(settings)
+    .map(([itemId, value]) => ({
+      item_id: itemId,
+      weight: Number(value.weight),
+      marking_guide: writtenIds.has(itemId) ? value.guide.trim() : "",
+    }))
+    .filter((row) => row.weight !== 1 || row.marking_guide);
+}
+
+/** What HR reads when AI marking sent a written answer to a person. */
+export const AI_ISSUE_TEXT: Record<string, string> = {
+  not_set_up: "AI marking is not set up, so a person marks this answer.",
+  failed: "The AI could not be reached after 3 tries, so a person marks this answer.",
+  invalid_reply: "The AI's reply could not be used, so a person marks this answer.",
+  disagreement: "The AI marked this answer twice and the marks were too far apart.",
+};
+
+export const AI_WAITING_TEXT = "Waiting for AI marking.";
+export const AI_NOT_SET_UP_TEXT = "AI marking is not set up";
+
+/** One line per answer after "Mark with AI now". ``label`` names the question. */
+export function aiOutcomeText(
+  outcome:
+    | { result: "marked"; mark: number }
+    | { result: "sent_to_person"; issue: string }
+    | { result: "skipped" },
+  label: string,
+  markMax?: number,
+): string {
+  if (outcome.result === "marked")
+    return `${label}: marked ${outcome.mark}${markMax === undefined ? "" : ` of ${markMax}`} by AI.`;
+  if (outcome.result === "sent_to_person")
+    return `${label}: sent to a person. ${AI_ISSUE_TEXT[outcome.issue] ?? ""}`.trim();
+  return `${label}: already marked, nothing changed.`;
+}
+
+export const aiIssueText = (issue: string | null | undefined) =>
+  issue ? (AI_ISSUE_TEXT[issue] ?? "A person marks this answer.") : null;
+
+/** "AI marked 12 answers, 3 sent to a person" (plus what is still waiting). */
+export function aiSummaryText(summary: {
+  ai_marked: number;
+  sent_to_person: number;
+  waiting: number;
+}): string | null {
+  if (summary.ai_marked + summary.sent_to_person + summary.waiting === 0) return null;
+  const answers = (n: number) => `${n} ${n === 1 ? "answer" : "answers"}`;
+  const text = `AI marked ${answers(summary.ai_marked)}, ${summary.sent_to_person} sent to a person`;
+  return summary.waiting > 0
+    ? `${text}. ${answers(summary.waiting)} waiting for AI marking.`
+    : `${text}.`;
+}
+
+export type QuestionLabels = Record<string, { label: string; markMax?: number }>;
+
+/** Plain lines for each answer of a run, in question order. */
+export function runLines(run: AiMarkingRun, labels: QuestionLabels): string[] {
+  if (run.busy) return ["Another AI marking run is already working on this attempt."];
+  return run.answers.map((answer) => {
+    const question = labels[answer.item_id];
+    return aiOutcomeText(answer, question?.label ?? answer.item_id, question?.markMax);
+  });
 }

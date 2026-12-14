@@ -796,6 +796,8 @@ def save_import(
     instrument = bank.new_instrument(db, access, code=code, title=title, track=track, kind=kind)
     arabic = bool(items) and all(item.get("prompt_ar") for item in items)
     instrument.languages = ["en", "ar"] if arabic else ["en"]
+    # Written questions next to choices -> mixed; written only -> human.
+    instrument.marker_mode = bank_rules.suggested_marker_mode(items, track) or "auto"
     version = bank.new_draft(
         db,
         access,

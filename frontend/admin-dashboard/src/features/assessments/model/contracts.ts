@@ -20,7 +20,6 @@ export type AssessmentCapability =
   | "assessments.exams.assign"
   | "assessments.codes.reveal"
   | "assessments.attempts.reset"
-  | "assessments.devices.manage"
   | "assessments.bank.create"
   | "assessments.bank.copy"
   | "assessments.bank.edit_any"
@@ -104,55 +103,39 @@ export type ExamRequest = {
   decline_reason: string;
   leader: { name: string; decided_at: Iso | null } | null;
   hr: { name: string; decided_at: Iso | null } | null;
-  /** Admin views only: code state, never the code itself. */
-  code_state?: "none" | "active" | "expired" | "used";
-  code_expires_at?: Iso | null;
   created_at: Iso;
   revision: number;
 };
 
-export type RevealedCode = {
-  code: string;
-  expires_at: Iso;
-  employee_name: string;
-  exam_title: string;
-  /** The request's revision after the reveal (the reveal bumps it). */
-  request_revision: number;
-};
+// ---- spec 015: codes and exam sessions (agent D) ---------------------------
 
-/** waiting: approved, no attempt started yet (or redeemed, not started). */
-export type ExamSessionState = "waiting" | "in_progress" | "awaiting_marking" | "released";
+/** An exam named on a code: approved requests and direct assignments. */
+export type ExamCodeExam = { request_id: Uuid; title: string };
 
-export type ExamSession = {
-  attempt_id: Uuid | null;
-  request_id: Uuid;
-  employee: { id: Uuid; name: string };
-  exam: { code: string; title: string; level: number | null };
-  device: { id: Uuid; name: string } | null;
-  state: ExamSessionState;
-  started_at: Iso | null;
-  deadline: Iso | null;
-  submitted_at: Iso | null;
-  attempt_number: number;
-  /** HR resets, plus system voids of codes never started (by is null). */
-  resets: { at: Iso; by: string | null; reason: string }[];
-  /** The attempt's revision when there is an attempt, else the request's. */
-  revision: number;
-};
-
-export type ExamDevice = {
-  id: Uuid;
+/** GET /exam-codes/ready: an employee (never a candidate) with exams ready for a code. */
+export type ExamCodeReady = {
+  employee_id: Uuid;
   name: string;
-  status: "active" | "disabled";
-  paired: boolean;
-  credential_issued_at: Iso | null;
-  last_seen_at: Iso | null;
-  in_use_by: string | null;
-  revision: number;
+  team: string | null;
+  exams: ExamCodeExam[];
+  /** An unused code revealed earlier; a new reveal cancels it. */
+  active_code_expires_at: Iso | null;
 };
 
-/** Issuing a pairing code bumps the device revision; `revision` is the new one. */
-export type PairingCode = { pairing_code: string; expires_at: Iso; revision: number };
+/** POST /employees/{id}/exam-code: one code for every exam ready now. Shown once. */
+export type EmployeeExamCode = { code: string; expires_at: Iso; exams: ExamCodeExam[] };
+
+/** GET /exam-sessions: active exam sessions only. */
+export type ActiveExamSession = {
+  session_id: Uuid;
+  employee_id: Uuid;
+  name: string;
+  person: "employee" | "candidate";
+  exams_left: number;
+  started_at: Iso;
+  expires_at: Iso;
+  running: { title: string; deadline: Iso } | null;
+};
 
 // ---- results --------------------------------------------------------------
 
@@ -176,6 +159,8 @@ export type AttemptResult = {
   pass_mark: number;
   sections: SectionScore[];
   feedback: string;
+  /** At least one written answer was marked by AI (owner decision 14 Dec). */
+  marked_by_ai?: boolean;
   /** held_for_review: scored, waiting for HR to release it (test set to HR review). */
   state: "awaiting_marking" | "held_for_review" | "released";
   revision?: number;
@@ -256,8 +241,65 @@ export type MarkingItem = {
     response: string;
     mark_min: number;
     mark_max: number;
+    kind: "free_text" | "single_choice" | "numeric_entry";
+    /** How much this question counts toward the total (default 1). */
+    weight: number;
+    /** Sealed like the keys: null when the viewer may not see it. */
+    marking_guide: string | null;
+    /** A written answer whose mark AI may suggest. */
+    can_suggest: boolean;
+    suggestion: MarkSuggestion | null;
+    /** On AI marking: why this answer came to a person instead of an AI mark. */
+    ai_issue: AiIssue | null;
+    /** On AI marking: not marked yet. A person may still mark it now. */
+    ai_waiting: boolean;
   }[];
+  /** HR: "Mark with AI now" can mark or retry answers of this attempt. */
+  can_mark_with_ai: boolean;
+  /** On AI marking: how many written answers of this attempt the AI marked. */
+  ai_marked: number;
+  /** auto | mixed | human | ai, frozen when the attempt started. */
+  marking: MarkerMode;
+  /** OPENAI_MARKING_MODEL is set on the server. */
+  ai_set_up: boolean;
   revision: number;
+};
+
+export type MarkerMode = "auto" | "mixed" | "human" | "ai";
+
+/** Why AI marking sent a written answer to a person (backend marking_ai.ISSUES). */
+export type AiIssue = "not_set_up" | "failed" | "invalid_reply" | "disagreement";
+
+/** GET …/marking/ai-summary: "AI marked N answers, M sent to a person". */
+export type AiMarkingSummary = {
+  ai_marked: number;
+  sent_to_person: number;
+  waiting: number;
+  ai_set_up: boolean;
+  /** HR only: attempts "Mark all waiting with AI" marks, oldest first (at most 20). */
+  can_mark_attempt_ids: Uuid[];
+};
+
+/** One answer of a "Mark with AI now" run. */
+export type AiMarkOutcome =
+  | { item_id: string; result: "marked"; mark: number; released: boolean }
+  | { item_id: string; result: "sent_to_person"; issue: AiIssue }
+  | { item_id: string; result: "skipped" };
+
+/** POST …/attempts/{id}/mark-with-ai. ``busy``: another run is marking it. */
+export type AiMarkingRun = {
+  attempt_id: Uuid;
+  answers: AiMarkOutcome[];
+  busy: boolean;
+  released: boolean;
+};
+
+/** POST …/attempts/{id}/items/{item}/suggest-mark. Advice only, never a mark. */
+export type MarkSuggestion = {
+  mark: number;
+  reason: string;
+  model: string;
+  created_at: Iso;
 };
 
 // ---- exam station (agent A API, agent C UI) --------------------------------

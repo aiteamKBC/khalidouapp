@@ -5,11 +5,16 @@ Owner: agent A. Contract: specs/013-employee-assessments/contracts.md section 3.
 Scoring (independent of who reads it):
 - Auto-scored items (single choice, numeric entry) are 1 point when they match
   the sealed key, else 0. A blank answer on a submitted exam is wrong.
-- Human-marked items: every ``free_text`` item, and when the instrument's
-  ``marker_mode`` is ``human`` every auto-scorable item too (rubric 0-1). A
-  mark counts as its share of the rubric range.
-- Total = 10 x (sum of item shares) / (scored items), one decimal half up
-  (``levels.weighted_total``; equals ``levels.exam_total`` for auto-only).
+- Human-marked items: every ``free_text`` item, and when the marking is
+  ``human`` every auto-scorable item too (rubric 0-1). ``mixed`` (owner
+  request 14 Dec) scores choices and numbers from the keys and queues only
+  the written items. The marking is frozen in the attempt's packet when it
+  starts (older attempts fall back to the test's current setting). A mark
+  counts as its share of the rubric range.
+- Total = 10 x (sum of weight x item share) / (sum of weights), one decimal
+  half up (``levels.weighted_total``). Weights are per question (default 1,
+  sealed in the rules); with every weight 1 and auto-only items this equals
+  ``levels.exam_total``.
 - Scale items never count toward the total; their sections use the source mean.
 - Released results show total, sections, pass / not yet and feedback. Keys and
   correct answers are never part of any result payload.
@@ -26,6 +31,7 @@ never see a result anyway).
 """
 
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
@@ -33,10 +39,15 @@ from sqlalchemy.orm import Session, undefer
 
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
-from app.domain.assessments import levels
+from app.domain.assessments import levels, marking_ai
 from app.domain.hci.scoring import score_dimensions
 from app.models import Employee, Team, TeamMember
-from app.models.assessments import AssessmentDevPlan, AssessmentExamRequest
+from app.models.assessments import (
+    AssessmentDevPlan,
+    AssessmentExamRequest,
+    AssessmentItemMark,
+    AssessmentMarkSuggestion,
+)
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import HumanMarks
@@ -79,17 +90,50 @@ def _human_bounds(rules: dict) -> dict[str, tuple]:
     return bounds
 
 
+def marking_of(packet: dict, marker_mode: str) -> str:
+    """The attempt's frozen marking, else the test's current one (older attempts)."""
+    return packet.get("marker_mode") or marker_mode
+
+
 def human_items(packet: dict, marker_mode: str) -> list[tuple[dict, object, object]]:
-    """(item, mark_min, mark_max) for each item a person must mark."""
+    """(item, mark_min, mark_max) for each item a person must mark.
+
+    Written items always; choices and numbers only when the marking is
+    ``human`` (``mixed`` and ``auto`` score them from the sealed keys).
+    """
     bounds = _human_bounds(packet["rules"])
+    mode = marking_of(packet, marker_mode)
     output = []
     for item in packet["items"]:
         if item["kind"] == "free_text":
             low, high = bounds.get(item["original_id"], (0, 10))
             output.append((item, low, high))
-        elif marker_mode == "human" and item["kind"] in AUTO_KINDS:
+        elif mode == "human" and item["kind"] in AUTO_KINDS:
             output.append((item, 0, 1))
     return output
+
+
+def mark_step(packet: dict, item_id: str):
+    for dimension in packet["rules"].get("dimensions", []):
+        if dimension.get("method") == "human" and item_id in dimension["item_ids"]:
+            return dimension.get("mark_step", 1)
+    return 1
+
+
+def weight_of(packet: dict, item_id: str) -> int:
+    """A question's weight (default 1), sealed in the rules at publish."""
+    return int(packet["rules"].get("weights", {}).get(item_id, 1) or 1)
+
+
+def guide_of(packet: dict, item_id: str) -> str:
+    return packet["rules"].get("guides", {}).get(item_id, "")
+
+
+def _total(packet: dict, shares: dict):
+    keys = list(shares)
+    return levels.weighted_total(
+        [shares[key] for key in keys], [weight_of(packet, key) for key in keys]
+    )
 
 
 def _shares(packet: dict, answers: dict, marker_mode: str, marks: dict) -> dict[str, object]:
@@ -121,7 +165,7 @@ def _sections(packet: dict, dimensions: dict, shares: dict) -> list[dict]:
             )
             continue
         ids = [key for key in dimension["item_ids"] if key in shares]
-        score = float(levels.weighted_total([shares[key] for key in ids])) if ids else None
+        score = float(_total(packet, {key: shares[key] for key in ids})) if ids else None
         output.append({"name": name, "score": score, "state": "complete"})
     return output
 
@@ -131,6 +175,105 @@ def _sections(packet: dict, dimensions: dict, shares: dict) -> list[dict]:
 
 def needs_marking(packet: dict, marker_mode: str) -> bool:
     return bool(human_items(packet, marker_mode))
+
+
+# ---- AI marking of written answers (owner decision 14 Dec) ----------------------
+# On a test set to "ai" marking, each written answer gets an AssessmentItemMark
+# row at submission. services.assessment_ai_marking marks pending rows (after
+# submit, from HR's button, or from the worker); what it cannot mark goes to
+# the marking queue as "needs_person". A person may mark a waiting answer at
+# any time, which cancels the AI for that answer.
+
+DONE_STATES = ("ai", "person")
+RETRYABLE_ISSUES = ("failed", "not_set_up")
+
+
+def item_marks(db: Session, company_id: UUID, attempt_ids: list) -> dict:
+    """``{(attempt_id, item_id): AssessmentItemMark}`` in one query."""
+    if not attempt_ids:
+        return {}
+    rows = db.scalars(
+        select(AssessmentItemMark).where(
+            AssessmentItemMark.company_id == company_id,
+            AssessmentItemMark.attempt_id.in_(attempt_ids),
+        )
+    ).all()
+    return {(row.attempt_id, row.item_id): row for row in rows}
+
+
+def ai_issue(row: AssessmentItemMark | None) -> str | None:
+    """Why AI marking sent a written answer to a person, else None."""
+    return (row.issue or "failed") if row is not None and row.state == "needs_person" else None
+
+
+def ai_can_mark(row: AssessmentItemMark | None) -> bool:
+    """HR's button may (re)try this answer: not reached yet, or AI unreachable / not set up."""
+    return row is not None and (
+        row.state == "pending" or (row.state == "needs_person" and row.issue in RETRYABLE_ISSUES)
+    )
+
+
+def person_items(
+    packet: dict, marker_mode: str, marks: dict, attempt_id
+) -> list[tuple[dict, object, object]]:
+    """The items a person marks now. On AI marking: every answer without a mark yet."""
+    items = human_items(packet, marker_mode)
+    if marking_of(packet, marker_mode) != "ai":
+        return items
+    return [
+        (item, low, high)
+        for item, low, high in items
+        if (row := marks.get((attempt_id, item["original_id"]))) is None
+        or row.state not in DONE_STATES
+    ]
+
+
+def queue_ai_marks(
+    db: Session, attempt: HciAssignment, packet: dict, answers: dict, current: datetime
+) -> dict | None:
+    """Create a mark row per written answer at submission. Never calls OpenAI.
+
+    An answer under three words gets the lowest mark at once. Without a
+    marking model the answer goes straight to a person. Returns every mark
+    when all written answers are already marked (the attempt can be released),
+    else None.
+    """
+    configured = marking_ai_configured()
+    marks: dict[str, object] = {}
+    items = [entry for entry in human_items(packet, "ai") if entry[0]["kind"] == "free_text"]
+    for item, low, _ in items:
+        key = item["original_id"]
+        row = AssessmentItemMark(
+            company_id=attempt.company_id,
+            attempt_id=attempt.id,
+            item_id=key,
+            state="pending",
+            model="",
+            created_at=current,
+            updated_at=current,
+        )
+        text = _response_text(item, answers.get(key), None)
+        if marking_ai.too_short(text):
+            row.state, row.source = "ai", "ai"
+            row.mark = Decimal(str(low))
+            row.marked_at = current
+            row.encrypted_reason = seal(
+                {"reason": marking_ai.SHORT_REASON}, attempt.company_id, attempt.id, "item_mark"
+            )
+            marks[key] = row.mark
+        elif not configured:
+            row.state, row.issue = "needs_person", "not_set_up"
+        db.add(row)
+    return marks if len(marks) == len(items) else None
+
+
+def mark_sources_of(result: dict) -> dict:
+    return dict(result.get("mark_sources") or {})
+
+
+def marked_by_ai(result: dict) -> bool:
+    """True when at least one mark in a released result was given by AI."""
+    return "ai" in mark_sources_of(result).values()
 
 
 def finalize_submission(
@@ -150,6 +293,26 @@ def finalize_submission(
     attempt.next_notification_at = None
     dimensions = score_dimensions(packet["items"], answers, packet["rules"])["dimensions"]
     if needs_marking(packet, instrument.marker_mode):
+        if marking_of(packet, instrument.marker_mode) == "ai":
+            # Owner decision 14 Dec: the worker marks written answers later; the
+            # submit never waits on OpenAI and never fails because of it.
+            marks = queue_ai_marks(db, attempt, packet, answers, current)
+            if marks is not None:
+                release(
+                    db,
+                    attempt,
+                    instrument,
+                    request,
+                    packet,
+                    answers,
+                    dimensions,
+                    marks,
+                    {},
+                    "",
+                    current,
+                    mark_sources={key: "ai" for key in marks},
+                )
+                return
         attempt.encrypted_result = seal(
             {"state": "awaiting_marking", "dimensions": dimensions},
             attempt.company_id,
@@ -173,9 +336,11 @@ def release(
     item_feedback: dict,
     feedback: str,
     released_at: datetime,
+    mark_review: dict | None = None,
+    mark_sources: dict | None = None,
 ) -> None:
     shares = _shares(packet, answers, instrument.marker_mode, marks)
-    total = levels.weighted_total(shares.values()) if shares else None
+    total = _total(packet, shares) if shares else None
     attempt.encrypted_result = seal(
         {
             "state": "released",
@@ -185,6 +350,11 @@ def release(
             "feedback": feedback,
             "item_feedback": item_feedback,
             "marks": {key: str(value) for key, value in marks.items()},
+            # Which marks a person confirmed from an AI suggestion, and whether
+            # they changed it (owner request 14 Dec). Empty without suggestions.
+            "mark_review": mark_review or {},
+            # Who gave each mark: "ai" or "person" (owner decision 14 Dec).
+            "mark_sources": mark_sources or {key: "person" for key in marks},
         },
         attempt.company_id,
         attempt.id,
@@ -302,6 +472,7 @@ def attempt_results(
                     for row in result.get("sections", [])
                 ],
                 "feedback": result.get("feedback", ""),
+                "marked_by_ai": marked_by_ai(result),
                 "state": state,
                 "track": "exam",
                 "revision": attempt.revision,
@@ -358,6 +529,7 @@ def open_result(attempt: HciAssignment, instrument: HciInstrument, name: str) ->
         "pass_mark": None,
         "sections": _open_sections(attempt),
         "feedback": "",
+        "marked_by_ai": False,
         "state": "submitted",
     }
 
@@ -834,10 +1006,18 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
         if rows
         else {}
     )
+    suggestions = _suggestions(db, company, [row[0].id for row in rows])
+    marks = item_marks(db, company, [row[0].id for row in rows])
+    withheld = withheld_instrument_ids(db, access, [row[2] for row in rows]) if rows else set()
+    ai_set_up = marking_ai_configured()
     output = []
     for attempt, _, instrument in rows:
         packet = packet_of(attempt)
         answers, _ = answers_of(attempt)
+        # The marking guide is sealed like the keys: a leader who could be
+        # given this test never sees it, nor a suggestion built from it.
+        guide_visible = instrument.id not in withheld
+        marking = marking_of(packet, instrument.marker_mode)
         output.append(
             {
                 "attempt_id": str(attempt.id),
@@ -857,13 +1037,82 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
                         ),
                         "mark_min": float(low),
                         "mark_max": float(high),
+                        "kind": item["kind"],
+                        "weight": weight_of(packet, item["original_id"]),
+                        "marking_guide": guide_of(packet, item["original_id"])
+                        if guide_visible
+                        else None,
+                        "can_suggest": guide_visible and item["kind"] == "free_text",
+                        "suggestion": _suggestion_view(
+                            attempt, suggestions.get((attempt.id, item["original_id"]))
+                        )
+                        if guide_visible
+                        else None,
+                        # Why AI marking sent this answer to a person (codes in
+                        # domain.assessments.marking_ai.ISSUES); None otherwise.
+                        "ai_issue": ai_issue(marks.get((attempt.id, item["original_id"])))
+                        if marking == "ai"
+                        else None,
+                        # AI marking has not reached it yet; a person may mark it anyway.
+                        "ai_waiting": marking == "ai"
+                        and (row := marks.get((attempt.id, item["original_id"]))) is not None
+                        and row.state == "pending",
                     }
-                    for item, low, high in human_items(packet, instrument.marker_mode)
+                    for item, low, high in person_items(
+                        packet, instrument.marker_mode, marks, attempt.id
+                    )
                 ],
+                # HR's "Mark with AI now": answers waiting, or sent to a person
+                # because the AI was unreachable or not set up.
+                "can_mark_with_ai": access.is_hr
+                and marking == "ai"
+                and any(
+                    ai_can_mark(row)
+                    for (attempt_id, _), row in marks.items()
+                    if attempt_id == attempt.id
+                ),
+                "ai_marked": sum(
+                    1
+                    for (attempt_id, _), row in marks.items()
+                    if attempt_id == attempt.id and row.state in DONE_STATES and row.source == "ai"
+                ),
+                "marking": marking,
+                "ai_set_up": ai_set_up,
                 "revision": attempt.revision,
             }
         )
     return output, meta
+
+
+def marking_ai_configured() -> bool:
+    from app.core.config import settings
+    from app.services import assessment_openai
+
+    return assessment_openai.configured(settings.openai_marking_model)
+
+
+def _suggestions(db: Session, company, attempt_ids: list) -> dict:
+    if not attempt_ids:
+        return {}
+    rows = db.scalars(
+        select(AssessmentMarkSuggestion).where(
+            AssessmentMarkSuggestion.company_id == company,
+            AssessmentMarkSuggestion.attempt_id.in_(attempt_ids),
+        )
+    ).all()
+    return {(row.attempt_id, row.item_id): row for row in rows}
+
+
+def _suggestion_view(attempt: HciAssignment, row: AssessmentMarkSuggestion | None):
+    if row is None:
+        return None
+    reason = unseal(row.encrypted_reason, attempt.company_id, attempt.id, "mark_suggestion")
+    return {
+        "mark": float(row.suggested_mark),
+        "reason": reason.get("reason", ""),
+        "model": row.model,
+        "created_at": core.iso(row.created_at),
+    }
 
 
 def save_marks(
@@ -910,9 +1159,11 @@ def save_marks(
         .with_for_update()
     )
     packet = packet_of(attempt)
+    current = core.now()
+    rows = item_marks(db, company, [attempt.id])
     expected = {
         item["original_id"]: (low, high)
-        for item, low, high in human_items(packet, instrument.marker_mode)
+        for item, low, high in person_items(packet, instrument.marker_mode, rows, attempt.id)
     }
     given = {mark.item_id: mark for mark in payload.marks}
     if len(given) != len(payload.marks) or set(given) != set(expected):
@@ -928,8 +1179,40 @@ def save_marks(
         result_of(attempt).get("dimensions")
         or score_dimensions(packet["items"], answers, packet["rules"])["dimensions"]
     )
-    current = core.now()
     attempt.marked_by_admin_user_id, attempt.marked_at = access.admin.id, current
+    # AI marking: the answers the AI marked keep their AI mark; the person's
+    # marks fill in the rest and are recorded on the same rows.
+    all_marks: dict = {key: mark.mark for key, mark in given.items()}
+    sources = {key: "person" for key in given}
+    if marking_of(packet, instrument.marker_mode) == "ai":
+        for (_, key), row in rows.items():
+            if key in given:
+                # A person's mark cancels the AI for this answer: a run still
+                # holding it finds it marked and changes nothing.
+                row.claim_token = row.claimed_at = None
+                row.state, row.source, row.mark = "person", "person", Decimal(str(given[key].mark))
+                row.marked_by_admin_user_id, row.marked_at, row.updated_at = (
+                    access.admin.id,
+                    current,
+                    current,
+                )
+            elif row.state in DONE_STATES and row.mark is not None:
+                all_marks[key], sources[key] = row.mark, row.source or "ai"
+    # Every mark is the person's own entry. Where AI suggested one, record that
+    # this person confirmed it and whether they changed it.
+    suggested = {
+        key: row.suggested_mark
+        for (_, key), row in _suggestions(db, company, [attempt.id]).items()
+        if key in given
+    }
+    mark_review = {
+        key: {
+            "suggested": str(value),
+            "changed": Decimal(str(given[key].mark)) != Decimal(value),
+            "confirmed_by": str(access.admin.id),
+        }
+        for key, value in suggested.items()
+    }
     release(
         db,
         attempt,
@@ -938,10 +1221,12 @@ def save_marks(
         packet,
         answers,
         dimensions,
-        {key: mark.mark for key, mark in given.items()},
+        all_marks,
         {key: mark.feedback for key, mark in given.items() if mark.feedback},
         payload.feedback.strip(),
         current,
+        mark_review,
+        sources,
     )
     record_audit_log(
         db,
@@ -949,10 +1234,206 @@ def save_marks(
         "assessment_exam_marked",
         "hci_assignment",
         entity_id=attempt.id,
-        details={"request_id": str(request.id)},
+        details={
+            "request_id": str(request.id),
+            "ai_suggested": len(mark_review),
+            "ai_changed": sum(1 for entry in mark_review.values() if entry["changed"]),
+        },
     )
     commit(db)
     return attempt_results(db, company, [(attempt, request)], show_held=access.is_hr)[0]
+
+
+def _rescore(
+    attempt: HciAssignment, instrument: HciInstrument, packet: dict, answers: dict, result: dict
+) -> None:
+    """Recalculate a scored result after a mark changed. No new notice is sent."""
+    marks = {key: Decimal(value) for key, value in result.get("marks", {}).items()}
+    shares = _shares(packet, answers, instrument.marker_mode, marks)
+    total = _total(packet, shares) if shares else None
+    result["sections"] = _sections(packet, result.get("dimensions", {}), shares)
+    result["score_total"] = str(total) if total is not None else None
+    attempt.encrypted_result = seal(result, attempt.company_id, attempt.id, "result")
+    attempt.score_total = total
+    pass_mark = packet.get("pass_mark", instrument.pass_mark)
+    attempt.passed = levels.is_pass(total, pass_mark) if total is not None else None
+
+
+def change_ai_mark(
+    db: Session,
+    access: AssessmentAccess,
+    attempt_id: UUID,
+    item_id: str,
+    mark: float,
+    expected_revision: int,
+) -> dict:
+    """HR changes the mark of an answer the AI marked (owner decision 14 Dec).
+
+    The earlier mark (with its source, model, time and reason) is kept in the
+    sealed history; the total, sections and pass / not yet are recalculated.
+    """
+    access.require_hr()
+    company = access.admin.company_id
+    found = db.execute(
+        select(HciAssignment, AssessmentExamRequest, HciInstrument)
+        .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .options(
+            undefer(HciAssignment.encrypted_form),
+            undefer(HciAssignment.encrypted_answers),
+            undefer(HciAssignment.encrypted_result),
+        )
+        .where(
+            HciAssignment.id == attempt_id,
+            HciAssignment.company_id == company,
+            AssessmentExamRequest.company_id == company,
+            HciInstrument.company_id == company,
+            HciAssignment.track == "exam",
+        )
+        .with_for_update(of=HciAssignment)
+    ).first()
+    if found is None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    attempt, request, instrument = found
+    revision_matches(attempt.revision, expected_revision)
+    if attempt.status != "submitted" or attempt.reset_at is not None:
+        raise ApiError("ASSESSMENT_MARK_NOT_CHANGEABLE", "This attempt cannot be changed.", 409)
+    row = db.scalar(
+        select(AssessmentItemMark)
+        .where(
+            AssessmentItemMark.company_id == company,
+            AssessmentItemMark.attempt_id == attempt.id,
+            AssessmentItemMark.item_id == item_id,
+        )
+        .with_for_update()
+    )
+    history = _history(attempt, row)
+    if (
+        row is None
+        or row.mark is None
+        or not (row.source == "ai" or any(e.get("source") == "ai" for e in history))
+    ):
+        raise ApiError(
+            "ASSESSMENT_MARK_NOT_CHANGEABLE",
+            "Only an answer marked by AI can be changed here.",
+            409,
+        )
+    packet = packet_of(attempt)
+    bounds = {entry["original_id"]: (low, high) for entry, low, high in human_items(packet, "ai")}
+    low, high = bounds.get(item_id, (0, 10))
+    if not float(low) <= mark <= float(high):
+        raise ApiError("ASSESSMENT_MARK_OUT_OF_RANGE", "The mark is outside its range.", 422)
+    current = core.now()
+    reason = (
+        unseal(row.encrypted_reason, company, attempt.id, "item_mark").get("reason", "")
+        if row.encrypted_reason
+        else ""
+    )
+    history.append(
+        {
+            "mark": str(row.mark),
+            "source": row.source,
+            "model": row.model,
+            "at": core.iso(row.marked_at),
+            "by": str(row.marked_by_admin_user_id) if row.marked_by_admin_user_id else None,
+            "reason": reason,
+        }
+    )
+    previous = row.mark
+    row.encrypted_history = seal(history, company, attempt.id, "item_mark_history")
+    row.mark = Decimal(str(mark)).quantize(Decimal("0.01"))
+    row.state, row.source, row.encrypted_reason = "person", "person", None
+    row.marked_by_admin_user_id, row.marked_at, row.updated_at = access.admin.id, current, current
+    if attempt.encrypted_result and (
+        attempt.result_released_at is not None or attempt.result_held_at is not None
+    ):
+        result = result_of(attempt)
+        result.setdefault("marks", {})[item_id] = str(row.mark)
+        result.setdefault("mark_sources", {})[item_id] = "person"
+        _rescore(attempt, instrument, packet, answers_of(attempt)[0], result)
+    attempt.revision += 1
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_ai_mark_changed",
+        "hci_assignment",
+        entity_id=attempt.id,
+        details={
+            "request_id": str(request.id),
+            "item_id": item_id,
+            "from": str(previous),
+            "to": str(row.mark),
+        },
+    )
+    commit(db)
+    return answer_sheet(db, access, attempt.id)
+
+
+def _history(attempt: HciAssignment, row: AssessmentItemMark | None) -> list[dict]:
+    if row is None or not row.encrypted_history:
+        return []
+    value = unseal(row.encrypted_history, attempt.company_id, attempt.id, "item_mark_history")
+    return list(value) if isinstance(value, list) else []
+
+
+def ai_marking_summary(db: Session, access: AssessmentAccess) -> dict:
+    """ "AI marked N answers, M sent to a person" for the tests this person marks."""
+    company = access.admin.company_id
+    query = (
+        select(AssessmentItemMark.state, AssessmentItemMark.issue, func.count())
+        .join(HciAssignment, HciAssignment.id == AssessmentItemMark.attempt_id)
+        .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .where(
+            AssessmentItemMark.company_id == company,
+            HciAssignment.company_id == company,
+            HciInstrument.company_id == company,
+            HciAssignment.reset_at.is_(None),
+        )
+        .group_by(AssessmentItemMark.state, AssessmentItemMark.issue)
+    )
+    if not access.is_hr:
+        query = query.where(HciInstrument.marker_admin_user_id == access.admin.id)
+    ai_marked = sent = waiting = 0
+    for state, issue, count in db.execute(query).all():
+        if state == "pending":
+            waiting += count
+        elif issue:
+            sent += count
+        else:
+            ai_marked += count
+    # HR's "Mark all waiting with AI" marks these, oldest first, one at a time.
+    can_mark = []
+    if access.is_hr:
+        rows = db.execute(
+            select(AssessmentItemMark.attempt_id, AssessmentItemMark.created_at)
+            .join(HciAssignment, HciAssignment.id == AssessmentItemMark.attempt_id)
+            .where(
+                AssessmentItemMark.company_id == company,
+                HciAssignment.company_id == company,
+                HciAssignment.status == "submitted",
+                HciAssignment.reset_at.is_(None),
+                HciAssignment.result_released_at.is_(None),
+                HciAssignment.result_held_at.is_(None),
+                or_(
+                    AssessmentItemMark.state == "pending",
+                    and_(
+                        AssessmentItemMark.state == "needs_person",
+                        AssessmentItemMark.issue.in_(RETRYABLE_ISSUES),
+                    ),
+                ),
+            )
+            .order_by(AssessmentItemMark.created_at, AssessmentItemMark.attempt_id)
+            .limit(200)
+        ).all()
+        can_mark = [str(value) for value in dict.fromkeys(row[0] for row in rows)][:20]
+    return {
+        "ai_marked": ai_marked,
+        "sent_to_person": sent,
+        "waiting": waiting,
+        "ai_set_up": marking_ai_configured(),
+        "can_mark_attempt_ids": can_mark,
+    }
 
 
 def release_held(
@@ -1088,6 +1569,49 @@ def _sheet_item(
     return row
 
 
+def _add_ai_marks(sheet: dict, attempt: HciAssignment, rows: dict, result: dict, hr: bool):
+    """ "Marked by AI" per answer; HR also gets the reason, the history and a change.
+
+    A leader sees the label and the mark only once the result is released.
+    """
+    sources = mark_sources_of(result)
+    changeable = attempt.status == "submitted" and attempt.reset_at is None
+    for entry in sheet["items"]:
+        row = rows.get((attempt.id, entry["item_id"]))
+        if row is None:
+            continue
+        history = _history(attempt, row) if hr else []
+        entry["mark_source"] = sources.get(entry["item_id"]) or (row.source if hr else None)
+        if hr:
+            if entry.get("mark") is None and row.mark is not None:
+                entry["mark"], entry["outcome"] = float(row.mark), "marked"
+            entry["ai_model"] = row.model if row.source == "ai" else None
+            entry["ai_reason"] = (
+                unseal(row.encrypted_reason, attempt.company_id, attempt.id, "item_mark").get(
+                    "reason", ""
+                )
+                if row.encrypted_reason and row.source == "ai"
+                else None
+            )
+            entry["ai_issue"] = row.issue
+            entry["marked_at"] = core.iso(row.marked_at)
+            entry["mark_history"] = [
+                {
+                    "mark": float(Decimal(e["mark"])),
+                    "source": e.get("source"),
+                    "model": e.get("model") or None,
+                    "at": e.get("at"),
+                    "reason": e.get("reason") or None,
+                }
+                for e in history
+            ]
+            entry["can_change_mark"] = (
+                changeable
+                and row.mark is not None
+                and (row.source == "ai" or any(e.get("source") == "ai" for e in history))
+            )
+
+
 def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dict:
     """One submitted exam attempt, question by question, for HR and leaders.
 
@@ -1170,8 +1694,22 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
             {"name": row["name"], "score": row["score"]} for row in result.get("sections", [])
         ],
         "feedback": result.get("feedback", ""),
+        "marked_by_ai": marked_by_ai(result),
+        "revision": attempt.revision,
         "content_withheld": withheld,
         "keys_included": with_keys and not withheld,
+        # Spec 015: leaving the exam page, HR only (null for a team leader);
+        # never in any response to the employee or candidate.
+        "left_page": {
+            "count": attempt.exam_leave_count or 0,
+            "seconds": attempt.exam_leave_seconds or 0,
+        }
+        if access.is_hr
+        else None,
+        # Spec 015: "Reset attempt" moved here from the old sessions page.
+        "can_reset": "assessments.attempts.reset" in access.capabilities
+        and attempt.reset_at is None
+        and attempt.exam_request_id is not None,
         "passages": [],
         "items": [],
     }
@@ -1203,6 +1741,13 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
             )
             for number, item in enumerate(packet["items"], start=1)
         ]
+        rows = item_marks(db, company, [attempt.id])
+        _add_ai_marks(sheet, attempt, rows, result, access.is_hr)
+        if access.is_hr and attempt.result_released_at is None and attempt.result_held_at is None:
+            sheet["can_mark_with_ai"] = attempt.reset_at is None and any(
+                ai_can_mark(row) for row in rows.values()
+            )
+            sheet["ai_set_up"] = marking_ai_configured()
     record_audit_log(
         db,
         access.admin,

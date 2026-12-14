@@ -11,7 +11,7 @@ three short parts per language from facts it read from the paper:
 1. what this is (the paper's own title),
 2. how to answer (the paper's question stem plus the scale or A-D rule),
 3. how long it takes (from the number of questions; rating papers only, an
-   exam's time limit is shown by the exam device).
+   exam's time limit is shown on the exam page).
 
 Western digits and the letters A-D are kept in the Arabic text so they read
 the same as on the answer controls.

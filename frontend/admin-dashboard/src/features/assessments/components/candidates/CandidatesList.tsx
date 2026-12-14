@@ -31,7 +31,7 @@ import "./candidates.css";
 const EMPTY_TEXT: Record<CandidateListStatus, { title: string; hr: string; leader: string }> = {
   open: {
     title: "No open candidates",
-    hr: "Add a candidate to give him exams at an exam device during his interview.",
+    hr: "Add a candidate to give him exams to take at the exam link during his interview.",
     leader: "Candidates who apply to your teams appear here while their interviews are open.",
   },
   hired: {

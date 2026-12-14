@@ -1,4 +1,6 @@
-"""Spec 013 — exam catalogue, requests, approvals, codes, devices, results (section 3). Owner: agent A. See specs/013-employee-assessments/contracts.md.
+"""Spec 013/015 — exam catalogue, requests, approvals, codes, sessions, results. Owner: agent A.
+
+See specs/013-employee-assessments/contracts.md and specs/015-exam-access/contracts.md.
 
 Routes authenticate, validate and delegate. Employee routes use the portal
 token (``get_current_employee``); admin routes use ``access_for``.
@@ -13,18 +15,19 @@ from app.api.assessment_deps import Access, Database, Person
 from app.api.hci_cache import no_store
 from app.core.responses import success_response
 from app.schemas.assessments import (
+    AiMarkChange,
+    AiMarkingBatch,
     AttemptReset,
     ExamDecision,
-    ExamDeviceCreate,
-    ExamDeviceUpdate,
     ExamDirectAssign,
     ExamRequestCreate,
     HumanMarks,
     Revisioned,
 )
 from app.services import (
-    assessment_devices,
+    assessment_ai_marking,
     assessment_exams,
+    assessment_marking_ai,
     assessment_results,
 )
 from app.services.assessment_access import require_assessments_enabled
@@ -55,8 +58,14 @@ def create_request(payload: ExamRequestCreate, db: Database, person: Person):
 
 
 @router.get(f"{PORTAL}/exam-requests")
-def own_requests(db: Database, person: Person, page: int = Page, page_size: int = PageSize):
-    rows, meta = assessment_exams.own_requests(db, person, page, page_size)
+def own_requests(
+    db: Database,
+    person: Person,
+    page: int = Page,
+    page_size: int = PageSize,
+    status: str | None = None,
+):
+    rows, meta = assessment_exams.own_requests(db, person, page, page_size, status)
     return success_response(rows, meta)
 
 
@@ -103,53 +112,38 @@ def direct_assign(payload: ExamDirectAssign, db: Database, access: Access):
     return success_response(assessment_exams.direct_assign(db, access, payload))
 
 
-@router.post(f"{ADMIN}/exam-requests/{{request_id}}/code")
-def reveal_code(request_id: UUID, payload: Revisioned, db: Database, access: Access):
-    return success_response(
-        assessment_exams.reveal_code(db, access, request_id, payload.expected_revision)
-    )
-
-
-@router.get(f"{ADMIN}/exam-sessions")
-def exam_sessions(
+# Spec 015: one code per employee covers every exam ready for him now.
+@router.get(f"{ADMIN}/exam-codes/ready")
+def ready_for_code(
     db: Database,
     access: Access,
-    state: Literal["waiting", "in_progress", "finished"] | None = None,
+    search: str | None = Query(None, max_length=120),
     page: int = Page,
     page_size: int = PageSize,
 ):
-    rows, meta = assessment_exams.exam_sessions(db, access, state, page, page_size)
+    rows, meta = assessment_exams.ready_for_code(db, access, search, page, page_size)
     return success_response(rows, meta)
+
+
+@router.post(f"{ADMIN}/employees/{{employee_id}}/exam-code")
+def reveal_employee_code(employee_id: UUID, db: Database, access: Access):
+    return success_response(assessment_exams.reveal_employee_code(db, access, employee_id))
+
+
+@router.get(f"{ADMIN}/exam-sessions")
+def exam_sessions(db: Database, access: Access, page: int = Page, page_size: int = PageSize):
+    rows, meta = assessment_exams.exam_sessions(db, access, page, page_size)
+    return success_response(rows, meta)
+
+
+@router.post(f"{ADMIN}/exam-sessions/{{session_id}}/close")
+def close_exam_session(session_id: UUID, db: Database, access: Access):
+    return success_response(assessment_exams.close_session(db, access, session_id))
 
 
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/reset")
 def reset_attempt(attempt_id: UUID, payload: AttemptReset, db: Database, access: Access):
     return success_response(assessment_exams.reset_attempt(db, access, attempt_id, payload))
-
-
-# ---- admin: exam devices ----------------------------------------------------------
-
-
-@router.get(f"{ADMIN}/exam-devices")
-def list_devices(db: Database, access: Access):
-    return success_response(assessment_devices.list_devices(db, access))
-
-
-@router.post(f"{ADMIN}/exam-devices", status_code=201)
-def create_device(payload: ExamDeviceCreate, db: Database, access: Access):
-    return success_response(assessment_devices.create_device(db, access, payload))
-
-
-@router.patch(f"{ADMIN}/exam-devices/{{device_id}}")
-def update_device(device_id: UUID, payload: ExamDeviceUpdate, db: Database, access: Access):
-    return success_response(assessment_devices.update_device(db, access, device_id, payload))
-
-
-@router.post(f"{ADMIN}/exam-devices/{{device_id}}/pairing-code")
-def pairing_code(device_id: UUID, payload: Revisioned, db: Database, access: Access):
-    return success_response(
-        assessment_devices.pairing_code(db, access, device_id, payload.expected_revision)
-    )
 
 
 # ---- admin: results, marking ------------------------------------------------
@@ -192,6 +186,44 @@ def marking_queue(db: Database, access: Access, page: int = Page, page_size: int
     return success_response(rows, meta)
 
 
+@router.get(f"{ADMIN}/marking/ai-summary")
+def marking_ai_summary(db: Database, access: Access):
+    """ "AI marked N answers, M sent to a person" for the tests this person marks."""
+    return success_response(assessment_results.ai_marking_summary(db, access))
+
+
+@router.post(f"{ADMIN}/attempts/{{attempt_id}}/mark-with-ai")
+def mark_with_ai(attempt_id: UUID, db: Database, access: Access):
+    """HR: mark this attempt's waiting written answers with AI now. Returns when done."""
+    return success_response(assessment_ai_marking.mark_now(db, access, attempt_id))
+
+
+@router.post(f"{ADMIN}/marking/mark-with-ai")
+def mark_waiting_with_ai(payload: AiMarkingBatch, db: Database, access: Access):
+    """HR: mark up to 20 waiting attempts with AI now. Returns when done."""
+    return success_response(assessment_ai_marking.mark_waiting(db, access, payload.attempt_ids))
+
+
+@router.put(f"{ADMIN}/attempts/{{attempt_id}}/items/{{item_id}}/mark")
+def change_ai_mark(
+    attempt_id: UUID, item_id: str, payload: AiMarkChange, db: Database, access: Access
+):
+    """HR changes an AI mark; the AI mark stays in the history and the total is recalculated."""
+    return success_response(
+        assessment_results.change_ai_mark(
+            db, access, attempt_id, item_id[:120], payload.mark, payload.expected_revision
+        )
+    )
+
+
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/marks")
 def save_marks(attempt_id: UUID, payload: HumanMarks, db: Database, access: Access):
     return success_response(assessment_results.save_marks(db, access, attempt_id, payload))
+
+
+@router.post(f"{ADMIN}/attempts/{{attempt_id}}/items/{{item_id}}/suggest-mark")
+def suggest_mark(attempt_id: UUID, item_id: str, db: Database, access: Access):
+    """AI-suggested mark for one written answer. Advice only, never saved as a mark."""
+    return success_response(
+        assessment_marking_ai.suggest_mark(db, access, attempt_id, item_id[:120])
+    )

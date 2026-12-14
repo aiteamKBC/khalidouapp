@@ -105,13 +105,6 @@
     sans-serif;
   color: var(--k-ink-2);
 }
-.xs-device {
-  margin-inline-start: auto;
-  padding: 3px 10px;
-  border: 1px solid var(--k-line);
-  border-radius: 999px;
-  background: var(--k-card);
-}
 /* screen language: two small, always-visible buttons at the end of the top line */
 .xs-ui-lang {
   display: inline-flex;
@@ -121,7 +114,6 @@
   overflow: hidden;
   background: var(--k-card);
 }
-.xs-device + .xs-ui-lang,
 .xs-steps ~ .xs-ui-lang {
   margin-inline-start: 0;
 }
@@ -415,14 +407,9 @@
   min-width: 200px;
 }
 
-/* X6 */
+/* finished */
 .xs-finished {
   text-align: start;
-}
-.xs-countdown {
-  margin: 0 0 18px;
-  color: var(--k-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---- X4 / X5 --------------------------------------------------------------- */
@@ -844,11 +831,8 @@
   border: 2px solid var(--k-pink);
   color: var(--k-pink);
 }
-.xs-steps + .xs-device {
-  margin-inline-start: 0;
-}
 
-/* X3: when the code closes */
+/* check details: when the exam closes if not started */
 .xs-start-by {
   background: var(--k-bg-2);
   color: var(--k-ink-2);
@@ -913,15 +897,6 @@
 }
 .xs-clist .xs-lead {
   margin-bottom: 10px;
-}
-.xs-clist-validity {
-  margin: 0 0 20px;
-  color: var(--k-muted);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-.xs-clist-validity[data-expired] {
-  color: var(--k-rose);
 }
 .xs-clist-error {
   margin-bottom: 18px;
@@ -1075,4 +1050,109 @@
   .xs-grid {
     grid-template-columns: repeat(auto-fill, 36px);
   }
+}
+
+/* spec 015: sign-in with the Khaliduo portal session ("Continue as").
+   The person is named on a card-like line with his initial in a plum disc;
+   one wide button continues, a plain link switches account. */
+.xs-inline-quiet {
+  margin: 8px 0 0;
+}
+.xs-portal {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  margin-top: 18px;
+}
+.xs-portal-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+  background: var(--k-bg);
+}
+.xs-portal-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--k-plum);
+  color: var(--k-card);
+  font:
+    600 19px "IBM Plex Sans",
+    "IBM Plex Sans Arabic",
+    Inter,
+    sans-serif;
+}
+.xs-portal-text {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  min-width: 0;
+}
+.xs-portal-name {
+  overflow-wrap: anywhere;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--k-ink);
+}
+.xs-portal .xs-error {
+  width: 100%;
+}
+.xs-wide-button {
+  width: 100%;
+}
+.xs-portal-back {
+  margin-top: 16px;
+}
+
+/* spec 015: the candidate notice sits above his list, a quiet inset on the sheet */
+.xs-cnotice {
+  margin: 6px 0 22px;
+  padding: 16px 18px;
+  border-radius: 8px;
+  background: var(--k-bg);
+}
+.xs-cnotice-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--k-plum);
+}
+.xs-cnotice .xs-cnotice-list {
+  gap: 10px;
+  margin: 10px 0 0;
+}
+
+/* spec 015: every exam taken. A green seal in the same rubber-stamp hand as
+   the "Taken" mark on the list: the one mark on this quiet screen. */
+.xs-seal {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 0 18px;
+  border: 2px solid var(--k-green);
+  border-radius: 50%;
+  background: var(--k-green-2);
+  transform: rotate(-6deg);
+}
+.xs-seal::after {
+  content: "";
+  position: absolute;
+  top: 15px;
+  left: 21px;
+  width: 14px;
+  height: 24px;
+  border: solid var(--k-green);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+.xs-alldone .xs-help {
+  margin-bottom: 22px;
 }

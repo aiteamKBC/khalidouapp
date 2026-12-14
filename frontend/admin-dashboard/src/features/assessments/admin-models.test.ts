@@ -12,9 +12,12 @@ import {
 import { inStage, reasonProblem, stageOf, errorText } from "./model/admin-requests.ts";
 import {
   EXAM_CODE_TTL_MS,
-  PAIRING_CODE_TTL_MS,
+  EXAM_PATH,
   codeGroups,
   countdown,
+  examCountText,
+  examsLeftText,
+  sessionPersonText,
   spokenCode,
 } from "./model/admin-codes.ts";
 import {
@@ -60,7 +63,6 @@ const HR: AssessmentAccess = {
     "assessments.exams.assign",
     "assessments.codes.reveal",
     "assessments.attempts.reset",
-    "assessments.devices.manage",
     "assessments.bank.create",
     "assessments.bank.copy",
     "assessments.bank.edit_any",
@@ -118,9 +120,11 @@ test("capability gating: leader never sees HR-only sections", () => {
     "plans",
   ]);
   // Owner decision 2026-12-13: candidates and access & mapping are HR only.
-  for (const hidden of ["sessions", "devices", "schedule", "insights", "candidates", "settings"])
+  for (const hidden of ["sessions", "schedule", "insights", "candidates", "settings"])
     assert.ok(!keys.includes(hidden as never), hidden);
-  assert.equal(visibleSections(HR).length, 13);
+  // Spec 015: the Exam devices section is gone.
+  assert.equal(visibleSections(HR).length, 12);
+  assert.ok(!visibleSections(HR).some((section) => section.path === "/assessments/devices"));
 });
 
 test("capability gating: disabled feature or plain admin shows nothing", () => {
@@ -184,7 +188,7 @@ test("decline reason is required, approval reason optional", () => {
   assert.equal(errorText("OTHER", "fallback"), "fallback");
 });
 
-test("code countdown: 15 minute and 10 minute windows", () => {
+test("code countdown: 15 minute window", () => {
   const now = Date.parse("2026-12-12T10:00:00Z");
   const full = countdown("2026-12-12T10:15:00Z", now, EXAM_CODE_TTL_MS);
   assert.equal(full.label, "15:00");
@@ -193,8 +197,8 @@ test("code countdown: 15 minute and 10 minute windows", () => {
   const part = countdown("2026-12-12T10:00:59.200Z", now, EXAM_CODE_TTL_MS);
   assert.equal(part.label, "1:00"); // partial seconds round up, never show 0:00 early
   assert.equal(part.urgent, true);
-  const pairing = countdown("2026-12-12T10:05:00Z", now, PAIRING_CODE_TTL_MS);
-  assert.equal(pairing.fraction, 0.5);
+  const half = countdown("2026-12-12T10:07:30Z", now, EXAM_CODE_TTL_MS);
+  assert.equal(half.fraction, 0.5);
   const gone = countdown("2026-12-12T09:59:00Z", now, EXAM_CODE_TTL_MS);
   assert.deepEqual(
     [gone.label, gone.expired, gone.fraction, gone.urgent],
@@ -492,7 +496,32 @@ test("profile tab: HR always, leader only for his own team's members", () => {
 test("sectionForPath maps nested and trailing-slash URLs to their section", async () => {
   const { sectionForPath } = await import("./model/admin-access.ts");
   assert.equal(sectionForPath("/assessments")?.key, "overview");
-  assert.equal(sectionForPath("/assessments/devices/")?.key, "devices");
+  assert.equal(sectionForPath("/assessments/sessions/")?.key, "sessions");
+  // An old Exam devices bookmark falls back to the overview.
+  assert.equal(sectionForPath("/assessments/devices")?.key, "overview");
   assert.equal(sectionForPath("/assessments/bank/abc")?.key, "bank");
   assert.equal(sectionForPath("/assessmentsx"), undefined);
+});
+
+// ---- spec 015: codes & sessions --------------------------------------------------
+
+test("codes & sessions wording: exam counts, person kind and the exam link", () => {
+  assert.equal(EXAM_PATH, "/exam");
+  assert.equal(examCountText(1), "1 exam");
+  assert.equal(examCountText(3), "3 exams");
+  assert.equal(examsLeftText(2), "2 exams left");
+  assert.equal(examsLeftText(1), "1 exam left");
+  assert.equal(examsLeftText(0), "All taken");
+  assert.equal(sessionPersonText("employee"), "Employee");
+  assert.equal(sessionPersonText("candidate"), "Candidate");
+});
+
+test("codes & sessions is shown to whoever may reveal codes, never to a leader", () => {
+  const hrOnlyReveal: AssessmentAccess = {
+    ...LEADER,
+    capabilities: [...LEADER.capabilities, "assessments.codes.reveal"],
+  };
+  assert.ok(visibleSections(HR).some((section) => section.key === "sessions"));
+  assert.ok(visibleSections(hrOnlyReveal).some((section) => section.key === "sessions"));
+  assert.ok(!visibleSections(LEADER).some((section) => section.key === "sessions"));
 });

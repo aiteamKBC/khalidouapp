@@ -577,3 +577,141 @@
 .admin-ui .asm-fixed-row td {
   background: var(--admin-hover);
 }
+
+/* AI marking (owner decision 14 Dec): the label next to an AI mark, the queue summary. */
+.admin-ui .asm-ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--admin-ink) 35%, var(--admin-card));
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--admin-plum);
+  background: var(--admin-card);
+}
+.admin-ui .asm-ai-tag svg {
+  width: 12px;
+  height: 12px;
+}
+.admin-ui .asm-ai-tag-block {
+  margin-top: 4px;
+  margin-inline-start: auto;
+  width: fit-content;
+  display: flex;
+}
+.admin-ui .asm-ai-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ai-summary svg {
+  width: 15px;
+  height: 15px;
+  color: var(--admin-plum);
+}
+.admin-ui .asm-ai-issue {
+  margin: 0;
+  padding: 6px 10px;
+  border-inline-start: 3px solid var(--admin-amber);
+  background: var(--admin-amber-soft);
+  font-size: 13px;
+  color: var(--admin-ink);
+}
+
+/* "Mark with AI now" (owner request 14 Dec). */
+.admin-ui .asm-ai-run {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.admin-ui .asm-ai-run-all {
+  margin: 0 0 14px;
+}
+.admin-ui .asm-ai-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.admin-ui .asm-ai-run-note {
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ai-run-result {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}
+.admin-ui p.asm-ai-run-result {
+  padding-inline-start: 0;
+}
+.admin-ui .asm-ai-waiting {
+  margin: 0;
+  padding: 6px 10px;
+  border-inline-start: 3px solid color-mix(in srgb, var(--admin-ink) 35%, var(--admin-card));
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}
+
+/* ---- spec 015: codes & sessions ---- */
+/* The exam link is the one thing HR hands out alongside a code, so it is set
+   as an address plate: the link itself carries the weight, not a heading. */
+.admin-ui .asm-exam-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+  padding: 14px 18px;
+  border: 1px solid var(--admin-line);
+  border-left: 4px solid var(--admin-plum);
+  border-radius: 10px;
+  background: var(--admin-soft);
+}
+.admin-ui .asm-exam-link h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.admin-ui .asm-exam-link p {
+  margin: 4px 0 0;
+  max-width: 68ch;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-exam-link-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.admin-ui .asm-exam-link-address code {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--admin-ink-2);
+  word-break: break-all;
+}
+.admin-ui .asm-exam-link-address .asm-code-copy-note {
+  flex-basis: 100%;
+}
+@media (max-width: 720px) {
+  .admin-ui .asm-exam-link {
+    grid-template-columns: 1fr;
+  }
+}
+.admin-ui .asm-exam-titles {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}

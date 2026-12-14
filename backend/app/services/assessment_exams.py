@@ -1,4 +1,4 @@
-"""Spec 013 — exam catalogue, requests, two-step approval, direct assign, codes, resets.
+"""Spec 013/015 — exam catalogue, requests, approvals, direct assign, codes, sessions, resets.
 
 Owner: agent A. Contract: specs/013-employee-assessments/contracts.md section 3.
 
@@ -13,12 +13,13 @@ Rules kept here (all enforced on the server):
 - One open request per employee and exam (partial unique index).
 - The author of a test is never assigned it.
 - Codes are created at reveal, stored only as a keyed hash, and never logged.
+  Spec 015: one code per employee covers every exam ready at reveal.
 """
 
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,7 +32,7 @@ from app.models import AdminUser, Employee, Team, TeamMember, TeamOwner
 from app.models.assessments import (
     AssessmentAttemptReset,
     AssessmentExamCode,
-    AssessmentExamDevice,
+    AssessmentExamCodeRequest,
     AssessmentExamRequest,
     AssessmentExamStationSession,
     AssessmentSubject,
@@ -479,15 +480,33 @@ def request_rows(
     )
     codes = {}
     if admin_view:
+        ids = [row.id for row in rows]
+        # Spec 013 codes name one request; spec 015 codes cover several.
+        for code, request_id in db.execute(
+            select(AssessmentExamCode, AssessmentExamCodeRequest.request_id)
+            .join(
+                AssessmentExamCodeRequest,
+                AssessmentExamCodeRequest.code_id == AssessmentExamCode.id,
+            )
+            .where(
+                AssessmentExamCode.company_id == company_id,
+                AssessmentExamCodeRequest.company_id == company_id,
+                AssessmentExamCodeRequest.request_id.in_(ids),
+            )
+            .order_by(AssessmentExamCode.revealed_at.desc())
+        ):
+            codes.setdefault(request_id, code)
         for code in db.scalars(
             select(AssessmentExamCode)
             .where(
                 AssessmentExamCode.company_id == company_id,
-                AssessmentExamCode.request_id.in_([row.id for row in rows]),
+                AssessmentExamCode.request_id.in_(ids),
             )
             .order_by(AssessmentExamCode.revealed_at.desc())
         ):
-            codes.setdefault(code.request_id, code)
+            newest = codes.get(code.request_id)
+            if newest is None or utc(code.revealed_at) > utc(newest.revealed_at):
+                codes[code.request_id] = code
     current = now()
     output = []
     for row in rows:
@@ -675,7 +694,23 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
     return request_data(db, row, admin_view=False)
 
 
-def own_requests(db: Session, employee: Employee, page: int, page_size: int):
+OWN_REQUEST_FILTERS = (
+    "pending_leader",
+    "pending_hr",
+    "approved",
+    "declined",
+    "cancelled",
+    "completed",
+)
+
+
+def own_requests(
+    db: Session, employee: Employee, page: int, page_size: int, status: str | None = None
+):
+    """The employee's own requests, newest first. ``status="approved"`` gives the
+    exams ready to take (approved requests and exams HR assigned directly)."""
+    if status is not None and status not in OWN_REQUEST_FILTERS:
+        raise ApiError("VALIDATION_ERROR", "Unknown request status.", 422)
     query = (
         select(AssessmentExamRequest)
         .where(
@@ -684,6 +719,8 @@ def own_requests(db: Session, employee: Employee, page: int, page_size: int):
         )
         .order_by(AssessmentExamRequest.created_at.desc(), AssessmentExamRequest.id)
     )
+    if status is not None:
+        query = query.where(AssessmentExamRequest.status == status)
     void_unstarted_attempts(db, employee.company_id, employee_id=employee.id)
     rows, meta = paged(db, query, page, page_size)
     return request_rows(db, employee.company_id, [row[0] for row in rows], admin_view=False), meta
@@ -719,11 +756,11 @@ def void_unstarted_attempts(
     """Void exam attempts that were opened with a code but never started.
 
     Due when the attempt is still ``assigned`` 15 minutes after the code was
-    redeemed (the attempt row is created at redeem). Signing out, an idle
-    sign-out or another person using the device does not void it: the employee
-    can sign in again on any registered device and continue until then. The row is kept
+    opened from the exam list (the attempt row is created then). Signing out
+    does not void it: the person can sign in again in any browser and continue
+    until then. The row is kept
     (``status = voided``, ``reset_at`` set, no score), a system audit entry is
-    written, and the approved request is free again so HR can reveal a new code.
+    written, and the approved request is free again (it returns to the list).
     Returns how many were voided. Bounded by ``limit``; skips locked rows.
     """
     from datetime import timedelta
@@ -816,9 +853,7 @@ def cancel_request(
     if row.status not in OPEN_STATUSES:
         raise ApiError("ASSESSMENT_REQUEST_CLOSED", "This request is already closed.", 409)
     if live_attempt(db, row.company_id, row.id) is not None:
-        raise ApiError(
-            "ASSESSMENT_ATTEMPT_EXISTS", "This exam has already been opened on an exam device.", 409
-        )
+        raise ApiError("ASSESSMENT_ATTEMPT_EXISTS", "This exam has already been opened.", 409)
     revoke_codes(db, row, now())
     row.status, row.revision = "cancelled", row.revision + 1
     commit(db)
@@ -868,10 +903,10 @@ def _decided_notice(db: Session, row: AssessmentExamRequest, approved: bool) -> 
         employee_id=row.employee_id,
         kind="exam_request_decided",
         title="Your exam request was approved" if approved else "Your exam request was declined",
-        body="HR will call you when an exam device is free."
+        body="Open My assessments and press Take the exam. HR gives you a code to start it."
         if approved
         else "Open My assessments to see the reason.",
-        link="/employee",
+        link="/employee?view=assessments",
     )
 
 
@@ -1076,74 +1111,204 @@ def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssi
     return request_rows(db, company, rows, admin_view=True)
 
 
-# ---- codes (H2) ---------------------------------------------------------------
+# ---- codes (spec 015: one code per employee) ------------------------------------
 
 
-def reveal_code(
-    db: Session, access: AssessmentAccess, request_id: UUID, expected_revision: int
-) -> dict:
+def _ready_requests(db: Session, company_id: UUID, employee_ids) -> dict[UUID, list[tuple]]:
+    """Exams ready for a code now, per employee: approved requests (rules with
+    delivery "assigned" create these too) with no live or submitted attempt,
+    on an active, timed exam with a published version. Staff only."""
+    ids = list(employee_ids)
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(AssessmentExamRequest, HciInstrument)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .where(
+            AssessmentExamRequest.company_id == company_id,
+            AssessmentExamRequest.employee_id.in_(ids),
+            AssessmentExamRequest.status == "approved",
+            AssessmentExamRequest.id.not_in(_live_request_ids(company_id)),
+            HciInstrument.company_id == company_id,
+            HciInstrument.track == "exam",
+            HciInstrument.is_active.is_(True),
+            HciInstrument.time_limit_minutes > 0,
+        )
+        .order_by(AssessmentExamRequest.created_at, AssessmentExamRequest.id)
+        .limit(50 * len(ids))
+    ).all()
+    published = published_version_ids(db, company_id, {row[1].id for row in rows})
+    ready: dict[UUID, list[tuple]] = {}
+    for request, instrument in rows:
+        if instrument.id in published:
+            ready.setdefault(request.employee_id, []).append((request, instrument))
+    return ready
+
+
+def _live_request_ids(company_id: UUID):
+    """Requests holding a live or submitted attempt (reset and voided ones do not)."""
+    return select(HciAssignment.exam_request_id).where(
+        HciAssignment.company_id == company_id,
+        HciAssignment.exam_request_id.is_not(None),
+        HciAssignment.reset_at.is_(None),
+    )
+
+
+def _active_codes(db: Session, company_id: UUID, employee_ids, current: datetime) -> dict:
+    """Latest unused, unrevoked, unexpired spec 015 code expiry per employee."""
+    ids = list(employee_ids)
+    if not ids:
+        return {}
+    found: dict[UUID, datetime] = {}
+    for employee_id, expires_at in db.execute(
+        select(AssessmentExamCode.employee_id, AssessmentExamCode.expires_at)
+        .where(
+            AssessmentExamCode.company_id == company_id,
+            AssessmentExamCode.employee_id.in_(ids),
+            AssessmentExamCode.request_id.is_(None),
+            AssessmentExamCode.redeemed_at.is_(None),
+            AssessmentExamCode.revoked_at.is_(None),
+            AssessmentExamCode.expires_at > current,
+        )
+        .order_by(AssessmentExamCode.expires_at.desc())
+    ):
+        found.setdefault(employee_id, expires_at)
+    return found
+
+
+def ready_for_code(
+    db: Session, access: AssessmentAccess, search: str | None, page: int, page_size: int
+):
+    """HR "Codes & sessions": employees with at least one exam ready for a code."""
     access.require("assessments.codes.reveal")
-    row = request_or_404(db, access.admin.company_id, request_id, lock=True)
-    if is_candidate(db, row.company_id, row.employee_id):
-        # Spec 014: a candidate uses one candidate code for all his exams.
-        raise ApiError(
-            "CANDIDATE_USE_CANDIDATE_CODE",
-            "Reveal the candidate's code from the Candidates screen instead.",
-            409,
-        )
-    revision_matches(row.revision, expected_revision)
-    if row.status != "approved":
-        raise ApiError(
-            "ASSESSMENT_REQUEST_STAGE", "A code is available only for an approved exam.", 409
-        )
-    if live_attempt(db, row.company_id, row.id) is not None:
-        raise ApiError(
-            "ASSESSMENT_ATTEMPT_EXISTS",
-            "This exam is already open on a device. Reset the attempt to issue a new code.",
-            409,
-        )
-    instrument = exam_instrument(db, row.company_id, row.instrument_id)
-    if instrument is None or not published_version_ids(db, row.company_id, [instrument.id]):
-        raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "This exam is no longer available.", 409)
-    if not instrument.time_limit_minutes:
-        raise ApiError(
-            "ASSESSMENT_TIME_LIMIT_REQUIRED", "Set a time limit on this exam first.", 409
-        )
-    current = now()
-    revoke_codes(db, row, current)
-    code = new_exam_code()
-    db.add(
-        AssessmentExamCode(
-            company_id=row.company_id,
-            request_id=row.id,
-            employee_id=row.employee_id,
-            instrument_id=row.instrument_id,
-            code_hash=exam_code_hash(code, row.company_id),
-            revealed_by_admin_user_id=access.admin.id,
-            revealed_at=current,
-            expires_at=exam_codes.expires_at(current),
+    company = access.admin.company_id
+    ready_people = (
+        select(AssessmentExamRequest.employee_id)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .where(
+            AssessmentExamRequest.company_id == company,
+            AssessmentExamRequest.status == "approved",
+            AssessmentExamRequest.id.not_in(_live_request_ids(company)),
+            HciInstrument.company_id == company,
+            HciInstrument.track == "exam",
+            HciInstrument.is_active.is_(True),
+            HciInstrument.time_limit_minutes > 0,
+            HciInstrument.id.in_(
+                select(HciContentVersion.instrument_id).where(
+                    HciContentVersion.company_id == company,
+                    HciContentVersion.status == "published",
+                )
+            ),
         )
     )
-    row.revision += 1
+    query = select(Employee).where(
+        Employee.company_id == company,
+        # Active staff only: candidates sign in with their password, no code.
+        Employee.status == "active",
+        Employee.id.in_(ready_people),
+    )
+    if search and search.strip():
+        pattern = f"%{search.strip().lower()}%"
+        query = query.where(
+            or_(
+                func.lower(Employee.name).like(pattern),
+                func.lower(Employee.email).like(pattern),
+                func.lower(Employee.employee_code).like(pattern),
+            )
+        )
+    rows, meta = paged(db, query.order_by(Employee.name, Employee.id), page, page_size)
+    people = [row[0] for row in rows]
+    ids = [person.id for person in people]
+    ready = _ready_requests(db, company, ids)
+    codes = _active_codes(db, company, ids, now())
+    team_ids = {person.primary_team_id for person in people if person.primary_team_id}
+    teams = (
+        dict(
+            db.execute(
+                select(Team.id, Team.name).where(Team.company_id == company, Team.id.in_(team_ids))
+            ).all()
+        )
+        if team_ids
+        else {}
+    )
+    return [
+        {
+            "employee_id": str(person.id),
+            "name": person.name,
+            "team": teams.get(person.primary_team_id),
+            "exams": [
+                {"request_id": str(request.id), "title": instrument.title}
+                for request, instrument in ready.get(person.id, [])
+            ],
+            "active_code_expires_at": iso(codes.get(person.id)),
+        }
+        for person in people
+    ], meta
+
+
+def reveal_employee_code(db: Session, access: AssessmentAccess, employee_id: UUID) -> dict:
+    """One code covering every exam ready for this employee now (15 minutes, one use).
+
+    Revokes his earlier unused codes. Exams made ready later are not on it."""
+    access.require("assessments.codes.reveal")
+    company = access.admin.company_id
+    employee = db.scalar(
+        select(Employee)
+        .where(Employee.id == employee_id, Employee.company_id == company)
+        .with_for_update()
+    )
+    if employee is None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    if employee.status == candidate_rules.CANDIDATE_STATUS:
+        raise ApiError(
+            "EXAM_CODE_NOT_FOR_CANDIDATES",
+            "Candidates sign in with their password; they need no code.",
+            409,
+        )
+    ready = _ready_requests(db, company, [employee.id]).get(employee.id, [])
+    if employee.status != "active" or not ready:
+        raise ApiError("EXAM_NOTHING_READY", "No exam is ready for this person.", 409)
+    current = now()
+    for earlier in db.scalars(
+        select(AssessmentExamCode).where(
+            AssessmentExamCode.company_id == company,
+            AssessmentExamCode.employee_id == employee.id,
+            AssessmentExamCode.redeemed_at.is_(None),
+            AssessmentExamCode.revoked_at.is_(None),
+        )
+    ):
+        earlier.revoked_at = current
+    code = new_exam_code()
+    row = AssessmentExamCode(
+        company_id=company,
+        request_id=None,
+        employee_id=employee.id,
+        instrument_id=None,
+        code_hash=exam_code_hash(code, company),
+        revealed_by_admin_user_id=access.admin.id,
+        revealed_at=current,
+        expires_at=exam_codes.expires_at(current),
+    )
+    db.add(row)
+    db.flush()
+    for request, _ in ready:
+        db.add(AssessmentExamCodeRequest(company_id=company, code_id=row.id, request_id=request.id))
     record_audit_log(
         db,
         access.admin,
         "assessment_exam_code_revealed",
-        "assessment_exam_request",
-        entity_id=row.id,
+        "employee",
+        entity_id=employee.id,
+        details={"exams": len(ready)},
     )
     commit(db)
-    employee_name = db.scalar(
-        select(Employee.name).where(
-            Employee.id == row.employee_id, Employee.company_id == row.company_id
-        )
-    )
     return {
         "code": code,
-        "expires_at": iso(exam_codes.expires_at(current)),
-        "employee_name": employee_name or "",
-        "exam_title": instrument.title,
-        "request_revision": row.revision,
+        "expires_at": iso(row.expires_at),
+        "exams": [
+            {"request_id": str(request.id), "title": instrument.title}
+            for request, instrument in ready
+        ],
     }
 
 
@@ -1182,21 +1347,6 @@ def session_rows(db: Session, company_id: UUID, pairs) -> list[dict]:
             )
         )
     }
-    device_ids = {
-        attempt.exam_device_id for _, attempt in pairs if attempt and attempt.exam_device_id
-    }
-    devices = (
-        dict(
-            db.execute(
-                select(AssessmentExamDevice.id, AssessmentExamDevice.name).where(
-                    AssessmentExamDevice.company_id == company_id,
-                    AssessmentExamDevice.id.in_(device_ids),
-                )
-            ).all()
-        )
-        if device_ids
-        else {}
-    )
     resets: dict[UUID, list] = {}
     for reset, admin_name in db.execute(
         select(AssessmentAttemptReset, AdminUser.name)
@@ -1246,12 +1396,8 @@ def session_rows(db: Session, company_id: UUID, pairs) -> list[dict]:
                     "title": instrument.title if instrument else "",
                     "level": instrument.level if instrument else None,
                 },
-                "device": {
-                    "id": str(attempt.exam_device_id),
-                    "name": devices.get(attempt.exam_device_id, ""),
-                }
-                if attempt and attempt.exam_device_id
-                else None,
+                # Spec 015: exam devices are gone; kept for older readers.
+                "device": None,
                 "state": _session_state(attempt),
                 "started_at": iso(attempt.started_at) if attempt else None,
                 "deadline": iso(attempt.deadline) if attempt else None,
@@ -1264,54 +1410,164 @@ def session_rows(db: Session, company_id: UUID, pairs) -> list[dict]:
     return output
 
 
-def exam_sessions(
-    db: Session, access: AssessmentAccess, state: str | None, page: int, page_size: int
-):
+def _session_person(session: AssessmentExamStationSession, status: str) -> str:
+    if session.person:
+        return session.person
+    return "candidate" if status == candidate_rules.CANDIDATE_STATUS else "employee"
+
+
+def _exams_left(db: Session, company_id: UUID, sessions: list[tuple]) -> dict[UUID, int]:
+    """Exams not yet taken per session: the code's list (employee) or every
+    assigned exam (candidate). An employee without a code has none yet."""
+    code_ids = {row.exam_code_id for row, person in sessions if person == "employee"} - {None}
+    by_code: dict[UUID, set] = {}
+    if code_ids:
+        for code_id, request_id in db.execute(
+            select(AssessmentExamCodeRequest.code_id, AssessmentExamCodeRequest.request_id).where(
+                AssessmentExamCodeRequest.company_id == company_id,
+                AssessmentExamCodeRequest.code_id.in_(code_ids),
+            )
+        ):
+            by_code.setdefault(code_id, set()).add(request_id)
+    candidates = {row.employee_id for row, person in sessions if person == "candidate"}
+    by_candidate: dict[UUID, set] = {}
+    if candidates:
+        for employee_id, request_id in db.execute(
+            select(AssessmentExamRequest.employee_id, AssessmentExamRequest.id).where(
+                AssessmentExamRequest.company_id == company_id,
+                AssessmentExamRequest.employee_id.in_(candidates),
+                AssessmentExamRequest.status == "approved",
+            )
+        ):
+            by_candidate.setdefault(employee_id, set()).add(request_id)
+    wanted = set().union(*by_code.values(), *by_candidate.values())
+    open_ids = (
+        set(
+            db.scalars(
+                select(AssessmentExamRequest.id).where(
+                    AssessmentExamRequest.company_id == company_id,
+                    AssessmentExamRequest.id.in_(wanted),
+                    AssessmentExamRequest.status == "approved",
+                    AssessmentExamRequest.id.not_in(
+                        select(HciAssignment.exam_request_id).where(
+                            HciAssignment.company_id == company_id,
+                            HciAssignment.exam_request_id.in_(wanted),
+                            HciAssignment.reset_at.is_(None),
+                            HciAssignment.status == "submitted",
+                        )
+                    ),
+                )
+            )
+        )
+        if wanted
+        else set()
+    )
+    left = {}
+    for row, person in sessions:
+        requests = (
+            by_candidate.get(row.employee_id, set())
+            if person == "candidate"
+            else by_code.get(row.exam_code_id, set())
+        )
+        left[row.id] = len(requests & open_ids)
+    return left
+
+
+def _running(db: Session, company_id: UUID, attempt_ids) -> dict[UUID, dict]:
+    ids = [value for value in attempt_ids if value]
+    if not ids:
+        return {}
+    return {
+        attempt_id: {"title": title, "deadline": iso(deadline)}
+        for attempt_id, title, deadline in db.execute(
+            select(HciAssignment.id, HciInstrument.title, HciAssignment.deadline)
+            .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+            .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+            .where(
+                HciAssignment.company_id == company_id,
+                HciAssignment.id.in_(ids),
+                HciAssignment.status == "in_progress",
+                HciAssignment.reset_at.is_(None),
+                AssessmentExamRequest.company_id == company_id,
+                HciInstrument.company_id == company_id,
+            )
+        )
+    }
+
+
+def exam_sessions(db: Session, access: AssessmentAccess, page: int, page_size: int):
+    """HR "Codes & sessions": the active exam sessions, newest first."""
     access.require("assessments.codes.reveal")
     company = access.admin.company_id
     query = (
-        select(AssessmentExamRequest, HciAssignment)
-        .outerjoin(
-            HciAssignment,
-            and_(
-                HciAssignment.exam_request_id == AssessmentExamRequest.id,
-                HciAssignment.company_id == company,
-                HciAssignment.reset_at.is_(None),
-            ),
-        )
+        select(AssessmentExamStationSession, Employee.name, Employee.status)
+        .join(Employee, Employee.id == AssessmentExamStationSession.employee_id)
         .where(
-            AssessmentExamRequest.company_id == company,
-            AssessmentExamRequest.status.in_(("approved", "completed")),
-            # Spec 014: candidates are followed on the Candidates screens.
-            AssessmentExamRequest.employee_id.not_in(non_staff_ids(company)),
+            AssessmentExamStationSession.company_id == company,
+            AssessmentExamStationSession.ended_at.is_(None),
+            AssessmentExamStationSession.expires_at > now(),
+            Employee.company_id == company,
         )
+        .order_by(AssessmentExamStationSession.created_at.desc(), AssessmentExamStationSession.id)
     )
-    if state == "waiting":
-        query = query.where(
-            AssessmentExamRequest.status == "approved",
-            or_(HciAssignment.id.is_(None), HciAssignment.status == "assigned"),
-        )
-    elif state == "in_progress":
-        query = query.where(HciAssignment.status == "in_progress")
-    elif state == "finished":
-        query = query.where(HciAssignment.status == "submitted")
-    query = query.order_by(AssessmentExamRequest.updated_at.desc(), AssessmentExamRequest.id)
     rows, meta = paged(db, query, page, page_size)
-    return session_rows(db, company, [(row[0], row[1]) for row in rows]), meta
+    sessions = [(row, _session_person(row, status)) for row, _, status in rows]
+    left = _exams_left(db, company, sessions)
+    running = _running(db, company, [row.attempt_id for row, _ in sessions])
+    names = {row.id: name for row, name, _ in rows}
+    return [
+        {
+            "session_id": str(row.id),
+            "employee_id": str(row.employee_id),
+            "name": names[row.id],
+            "person": person,
+            "exams_left": left.get(row.id, 0),
+            "started_at": iso(row.created_at),
+            "expires_at": iso(row.expires_at),
+            "running": running.get(row.attempt_id),
+        }
+        for row, person in sessions
+    ], meta
 
 
-def end_station_sessions(
-    db: Session, company_id: UUID, reason: str, *, attempt_id=None, device_id=None
-) -> None:
-    """End open station sessions bound to an attempt and/or on a device."""
+def close_session(db: Session, access: AssessmentAccess, session_id: UUID) -> dict:
+    """HR ends one exam session. For an employee the code's list ends with it
+    (a later sign-in never carries it over). A running attempt keeps its
+    answers and deadline; it is submitted at the deadline as usual."""
+    access.require("assessments.codes.reveal")
+    company = access.admin.company_id
+    row = db.scalar(
+        select(AssessmentExamStationSession)
+        .where(
+            AssessmentExamStationSession.id == session_id,
+            AssessmentExamStationSession.company_id == company,
+        )
+        .with_for_update()
+    )
+    if row is None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    if row.ended_at is None:
+        row.ended_at, row.end_reason = now(), "closed"
+        record_audit_log(
+            db,
+            access.admin,
+            "exam_session_closed",
+            "assessment_exam_station_session",
+            entity_id=row.id,
+            details={"employee_id": str(row.employee_id), "person": row.person},
+        )
+        commit(db)
+    return {"closed": True}
+
+
+def end_station_sessions(db: Session, company_id: UUID, reason: str, *, attempt_id=None) -> None:
+    """End open exam sessions bound to an attempt."""
     conditions = [
         AssessmentExamStationSession.company_id == company_id,
         AssessmentExamStationSession.ended_at.is_(None),
     ]
     if attempt_id is not None:
         conditions.append(AssessmentExamStationSession.attempt_id == attempt_id)
-    if device_id is not None:
-        conditions.append(AssessmentExamStationSession.device_id == device_id)
     current = now()
     for session in db.scalars(select(AssessmentExamStationSession).where(*conditions)):
         session.ended_at, session.end_reason = current, reason

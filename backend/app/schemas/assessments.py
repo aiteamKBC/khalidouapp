@@ -26,7 +26,7 @@ class Revisioned(HciInput):
     expected_revision: int = Field(ge=1)
 
 
-# ---- Agent A: requests, approvals, codes, devices, station -------------
+# ---- Agent A: requests, approvals, codes, exam page (spec 015: no devices) ----
 
 
 class ExamRequestCreate(HciInput):
@@ -56,19 +56,6 @@ class AttemptReset(Revisioned):
     reason: Reason
 
 
-class ExamDeviceCreate(HciInput):
-    name: ShortName
-
-
-class ExamDeviceUpdate(Revisioned):
-    name: ShortName | None = None
-    status: Literal["active", "disabled"] | None = None
-
-
-class StationPair(HciInput):
-    pairing_code: str = Field(min_length=4, max_length=32)
-
-
 class StationSignIn(HciInput):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=256)
@@ -82,15 +69,37 @@ class StationStart(Revisioned):
     language: Language
 
 
+class StationLeave(HciInput):
+    """Spec 015: running totals of leaving the exam page during this attempt.
+
+    The server keeps max(stored, reported) and caps both (contracts.md)."""
+
+    count: int = Field(ge=0, le=1_000_000_000)
+    seconds: int = Field(ge=0, le=1_000_000_000)
+
+
 class StationAnswers(Revisioned):
     answers: dict[str, Any] = Field(default_factory=dict, max_length=400)
     flags: list[str] = Field(default_factory=list, max_length=400)
+    leave: StationLeave | None = None
 
 
 class HumanMark(HciInput):
     item_id: str = Field(min_length=1, max_length=120)
     mark: float = Field(ge=0, le=10)
     feedback: str = Field(default="", max_length=4000)
+
+
+class AiMarkingBatch(HciInput):
+    """HR's "Mark all waiting with AI". No ids: the oldest waiting attempts."""
+
+    attempt_ids: list[UUID] | None = Field(default=None, max_length=20)
+
+
+class AiMarkChange(Revisioned):
+    """HR changes the mark of an answer the AI marked."""
+
+    mark: float = Field(ge=0, le=10)
 
 
 class HumanMarks(Revisioned):
@@ -155,7 +164,7 @@ class TestMetadata(HciInput):
     assessment_kind: AssessmentKind | None = None
     time_limit_minutes: int | None = Field(default=None, ge=1, le=600)
     languages: list[Language] | None = Field(default=None, min_length=1, max_length=2)
-    marker_mode: Literal["auto", "human"] | None = None
+    marker_mode: Literal["auto", "mixed", "human", "ai"] | None = None
     marker_admin_user_id: UUID | None = None
     target_team_ids: list[UUID] | None = Field(default=None, max_length=100)
 
@@ -310,3 +319,33 @@ class TestLimits(Revisioned):
     clear: list[Literal["max_attempts", "retake_wait_days", "prerequisite_instrument_id"]] = Field(
         default_factory=list, max_length=3
     )
+
+
+# ---- spec 015 section 6: bulk assignment (agent B) -----------------------------------
+
+BULK_MAX_TESTS = 20
+BULK_MAX_PEOPLE = 500
+
+
+class BulkAssign(HciInput):
+    """Several tests at once to named people or one team: one assigned rule per test."""
+
+    instrument_ids: list[UUID] = Field(min_length=1, max_length=BULK_MAX_TESTS)
+    employee_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=BULK_MAX_PEOPLE)
+    team_id: UUID | None = None
+    due_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def one_audience(self):
+        if (self.employee_ids is None) == (self.team_id is None):
+            raise ValueError("Choose the people or one team, not both.")
+        if len(set(self.instrument_ids)) != len(self.instrument_ids):
+            raise ValueError("Each test can be chosen once.")
+        return self
+
+
+class BulkAssignSave(BulkAssign):
+    # The reach the screen showed; 409 ASSESSMENT_REACH_CHANGED when it moved.
+    confirmed_reach: int = Field(ge=0)
+    # Optional: a retried save (same key) returns the rules already made.
+    request_key: str | None = Field(default=None, min_length=8, max_length=80)

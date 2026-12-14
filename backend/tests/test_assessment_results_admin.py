@@ -17,7 +17,7 @@ from app.models.assessments import AssessmentDevPlan
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from test_assessment_exam import exam, paper  # noqa: F401
-from test_assessment_station import GOOD, approved_code, paired_device, take
+from test_assessment_station import GOOD, approved_code, take
 from test_assessment_survey import employee_headers
 from test_hci_delivery import source
 from test_hci_foundation import data, hci_api  # noqa: F401
@@ -76,8 +76,7 @@ def test_hr_results_mix_exam_and_open_papers_leaders_see_exams_only(exam, monkey
     h = exam
     one = paper(h, "PY-1", level=1)
     _, code = approved_code(h, "visible", one)
-    _, credential = paired_device(h)
-    exam_attempt, _ = take(h, credential, "visible", code, GOOD)
+    exam_attempt, _ = take(h, "visible", code, GOOD)
     roll_bft(h)
     open_attempt = submit_open(h, "visible")
 

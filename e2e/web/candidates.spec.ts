@@ -1,10 +1,11 @@
-// Spec 014 candidate assessments: browser journeys through the real screens.
+// Spec 014/015 candidate assessments: browser journeys through the real screens.
 // Written for the owner to run; every person, question and key is synthetic.
 //
-// Journey: HR adds a candidate (one-time password), reveals the candidate
-// code, the candidate signs in on an exam device, takes two exams from his
-// list and sees only "Thank you"; HR marks him not hired and the device then
-// refuses his sign-in.
+// Journey (spec 015, no exam devices and no candidate code): HR adds a
+// candidate (one-time password); he signs in at /exam with email and password
+// in any browser, sees his list and takes two exams, seeing only "Thank you";
+// HR resets his password, which ends his session and refuses the old one; HR
+// marks him not hired and sign-in is then refused.
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import crypto from "node:crypto";
 import { asAdmin, seed, type AdminApi } from "../fixtures/api.ts";
@@ -22,7 +23,7 @@ function choice(identity: string) {
   };
 }
 
-/** Publish a two-question exam-device test through the bank API. */
+/** Publish a two-question controlled exam (taken at /exam) through the bank API. */
 async function publishExam(hr: AdminApi, code: string, level: number, subjectId: string) {
   let test = await hr.post("/assessments/bank", {
     code,
@@ -53,35 +54,29 @@ async function publishExam(hr: AdminApi, code: string, level: number, subjectId:
   });
 }
 
-/** HR registers an exam device and the device pairs with the one-time code. */
-async function pairedStation(browser: Browser, hrPage: Page): Promise<Page> {
-  await hrPage.goto("/assessments/devices");
-  await hrPage.getByRole("button", { name: "Add device", exact: true }).click();
-  await hrPage.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
-  const deviceRow = hrPage.getByRole("row").filter({ hasText: /Device \d+/ }).last();
-  await deviceRow.getByRole("button", { name: /^Pair/ }).click();
-  const pairing = (await hrPage.getByTestId("one-time-code").innerText()).replace(/\s+/g, "");
-  await hrPage.keyboard.press("Escape");
-
+/** A plain browser at /exam: no admin or portal session, no device registration. */
+async function examPage(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
-  const station = await context.newPage();
-  await station.goto("/exam-station");
-  await station.getByLabel("Pairing code (for HR)").fill(pairing);
-  await station.getByRole("button", { name: "Register this device", exact: true }).click();
-  await expect(station.getByText("Sign in with your email and password.")).toBeVisible();
-  return station;
+  const exam = await context.newPage();
+  await exam.goto("/exam");
+  await expect(exam.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+  return exam;
 }
 
-async function stationSignIn(station: Page, email: string, password: string) {
-  await station.getByLabel("Email").fill(email);
-  await station.getByLabel("Password").fill(password);
-  await station.getByRole("button", { name: /^Sign in/ }).click();
+async function examSignIn(exam: Page, email: string, password: string) {
+  await exam.getByRole("textbox", { name: "Email", exact: true }).fill(email);
+  await exam.getByLabel("Password", { exact: true }).fill(password);
+  await exam.getByRole("button", { name: "Sign in", exact: true }).click();
 }
+
+/** The one answer for every refused sign-in (spec 015): nothing reveals why. */
+const REFUSED = "Email or password is incorrect.";
 
 /** Nothing on a candidate's screen may look like a result. */
 async function expectNoResult(station: Page) {
+  // The candidate notice says "Your score is not shown to you": not a result.
   await expect(station.getByText(/\d+(\.\d)?\s*\/\s*10/)).toHaveCount(0);
-  await expect(station.getByText(/\bpassed\b|not yet|your score is|section score/i)).toHaveCount(0);
+  await expect(station.getByText(/\bpassed\b|not yet|your score is \d|section score/i)).toHaveCount(0);
   await expect(station.getByText(/Option B is correct|correct answer/i)).toHaveCount(0);
 }
 
@@ -112,11 +107,11 @@ async function takeFromList(station: Page, title: string) {
   await expectNoResult(station);
 }
 
-test("candidate: HR adds him, reveals one code, he takes two exams and sees only thank you; not hired closes sign-in", async ({
+test("candidate: email and password at /exam, two exams with only thank you, reset password refuses the old one, not hired closes sign-in", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(420_000);
   const suffix = crypto.randomBytes(3).toString("hex").toUpperCase();
   const hr = await asAdmin("hr");
   const subject = await hr.post("/assessments/subjects", {
@@ -125,6 +120,8 @@ test("candidate: HR adds him, reveals one code, he takes two exams and sees only
   });
   const first = await publishExam(hr, `CN${suffix}-1`, 1, subject.id);
   const second = await publishExam(hr, `CN${suffix}-2`, 1, subject.id);
+  // A third exam stays untaken, so sign-in is still open when he is marked not hired.
+  const third = await publishExam(hr, `CN${suffix}-3`, 1, subject.id);
   const name = `Synthetic Candidate ${suffix}`;
   const email = `candidate-${suffix.toLowerCase()}@example.invalid`;
 
@@ -140,7 +137,7 @@ test("candidate: HR adds him, reveals one code, he takes two exams and sees only
   await dialog.getByLabel("Team applied to (optional)").click();
   await page.getByRole("option", { name: seed().teams.a.name, exact: true }).click();
   const picker = dialog.getByRole("group", { name: "Published exams" });
-  for (const exam of [first, second]) {
+  for (const exam of [first, second, third]) {
     await dialog.getByLabel("Search published exams").fill(exam.title);
     await picker.locator("label").filter({ hasText: exam.title }).getByRole("checkbox").check();
   }
@@ -159,51 +156,69 @@ test("candidate: HR adds him, reveals one code, he takes two exams and sees only
   await page.goto("/people?tab=candidates");
   const row = page.getByRole("row").filter({ hasText: name });
   await expect(row).toContainText("Synthetic analyst");
-  await expect(row).toContainText("0 of 2");
+  await expect(row).toContainText("0 of 3");
 
-  // Exam device: pair it, the candidate signs in (typing the password as shown).
-  const station = await pairedStation(browser, page);
-  const stationWatch = watchPage(station);
-  await stationSignIn(station, email, password);
-  await expect(station.getByText("Candidate code", { exact: true })).toBeVisible();
-
-  // HR reveals the candidate code (shown once) from his detail page.
-  await page.goto("/people?tab=candidates");
+  // His page has no candidate code anywhere: only Reset password.
   await page.getByRole("link", { name, exact: true }).click();
-  await page.getByRole("button", { name: /Reveal code/ }).click();
-  const codePanel = page.getByRole("dialog");
-  await expect(codePanel.getByRole("heading", { name: `Candidate code for ${name}` })).toBeVisible();
-  const code = (await codePanel.getByTestId("one-time-secret").innerText()).replace(/\s+/g, "");
-  expect(code).toMatch(/^[A-Z0-9]{8}$/);
-  await codePanel.getByRole("button", { name: "Done, hide the code", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign-in at the exam link", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Reveal code|New code/ })).toHaveCount(0);
+  await expect(page.getByText(/candidate code/i)).toHaveCount(0);
+  const detailUrl = page.url();
 
-  // Code -> notice -> list.
-  // The page is a section named "Enter your candidate code"; target the field itself.
-  await station.getByRole("textbox", { name: "Candidate code", exact: true }).fill(code);
-  await station.getByRole("button", { name: "Show my exams", exact: true }).click();
-  await expect(station.getByText("Who sees it", { exact: true })).toBeVisible();
-  await expect(station.getByText(/six months/)).toBeVisible();
-  await station.getByRole("button", { name: "I understand", exact: true }).click();
-  await expect(station.getByRole("heading", { name: "Choose an exam" })).toBeVisible();
-  await expectNoResult(station);
+  // /exam in any browser: email and the password as shown, no code.
+  const exam = await examPage(browser);
+  const examWatch = watchPage(exam);
+  await examSignIn(exam, email, password);
+  await expect(exam.getByText("Who sees it", { exact: true })).toBeVisible();
+  await expect(exam.getByText(/six months/)).toBeVisible();
+  // The spec 014 notice sits above the list; there is no "I understand" step.
+  await expect(exam.getByRole("heading", { name: "Choose an exam" })).toBeVisible();
+  await expect(exam.getByRole("textbox", { name: /code/i })).toHaveCount(0);
+  await expectNoResult(exam);
 
-  // Two exams from the same code; each ends on the thank-you screen only.
-  await takeFromList(station, first.title);
-  await station.getByRole("button", { name: "Back to my exams", exact: true }).click();
-  await expect(station.getByRole("button", { name: `Start ${first.title}` })).toHaveCount(0);
-  await expect(station.getByRole("img", { name: /taken/i }).first()).toBeVisible();
-  await takeFromList(station, second.title);
-  await station.getByRole("button", { name: "Back to my exams", exact: true }).click();
+  // First exam from the list; it ends on the thank-you screen only.
+  await takeFromList(exam, first.title);
+  await exam.getByRole("button", { name: "Back to my exams", exact: true }).click();
+  await expect(exam.getByRole("button", { name: `Start ${first.title}`, exact: true })).toHaveCount(0);
+  await expectNoResult(exam);
+
+  // HR: Reset password. The confirmation says the old one stops working and
+  // any open exam session ends; the new one is shown once.
+  await page.goto(detailUrl);
+  await page.getByRole("button", { name: "Reset password", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: `Reset ${name}'s password?` });
+  await expect(confirm.getByText("The password he has now stops working at once.")).toBeVisible();
   await expect(
-    station.getByRole("heading", { name: "You have taken all your exams" }),
+    confirm.getByText("If he is signed in to take an exam, that session ends now."),
   ).toBeVisible();
-  await expectNoResult(station);
+  await confirm.getByRole("button", { name: "Reset password", exact: true }).click();
+  const fresh = page.getByRole("dialog", { name: `New password for ${name}` });
+  await expect(fresh.getByText("Shown once.", { exact: true })).toBeVisible();
+  const newPassword = (await fresh.getByTestId("one-time-secret").innerText()).replace(/\s+/g, "");
+  expect(newPassword).toMatch(/^[A-Z0-9]{12}$/);
+  expect(newPassword).not.toBe(password);
+  await fresh.getByRole("button", { name: "Done, hide the password", exact: true }).click();
+
+  // His open session has ended: the exam page asks him to sign in again.
+  await exam.reload();
+  await expect(exam.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+  // The old password is refused with the generic answer; the new one works.
+  await examSignIn(exam, email, password);
+  await expect(exam.getByRole("alert")).toHaveText(REFUSED);
+  await examSignIn(exam, email, newPassword);
+  await expect(exam.getByRole("heading", { name: "Choose an exam" })).toBeVisible();
+
+  // Second exam from the list, thank-you only.
+  await takeFromList(exam, second.title);
+  await exam.getByRole("button", { name: "Back to my exams", exact: true }).click();
+  await expect(exam.getByRole("button", { name: `Start ${third.title}`, exact: true })).toBeVisible();
+  await expectNoResult(exam);
 
   // HR sees the results on the detail page (the candidate never does).
-  await page.reload();
+  await page.goto(detailUrl);
   await expect(page.getByText(/10(\.0)?\s*\/\s*10/).first()).toBeVisible();
 
-  // Mark not hired -> the device refuses his sign-in.
+  // Mark not hired -> sign-in at /exam is refused, with the same generic answer.
   await page.getByRole("button", { name: /Mark not hired/ }).first().click();
   await page
     .getByRole("dialog")
@@ -211,13 +226,11 @@ test("candidate: HR adds him, reveals one code, he takes two exams and sees only
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await station.getByRole("button", { name: "Sign out", exact: true }).first().click();
-  await stationSignIn(station, email, password);
-  // The same generic refusal as a wrong password (nothing reveals the outcome); the
-  // device shows its own wording for UNAUTHORIZED.
-  await expect(station.getByRole("alert")).toHaveText("That email or password is not right.");
-  await expect(station.getByText("Candidate code", { exact: true })).toHaveCount(0);
+  const later = await examPage(browser);
+  await examSignIn(later, email, newPassword);
+  await expect(later.getByRole("alert")).toHaveText(REFUSED);
+  await expect(later.getByRole("heading", { name: "Choose an exam" })).toHaveCount(0);
 
   await watch.assertClean();
-  await stationWatch.assertClean();
+  await examWatch.assertClean();
 });

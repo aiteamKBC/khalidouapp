@@ -54,7 +54,7 @@ class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     assessment_kind: Mapped[str] = mapped_column(String(20), default="questionnaire")
     time_limit_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     languages: Mapped[list] = mapped_column(JSON, default=lambda: ["en"])
-    marker_mode: Mapped[str] = mapped_column(String(8), default="auto")  # auto | human
+    marker_mode: Mapped[str] = mapped_column(String(8), default="auto")  # auto | mixed | human
     marker_admin_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("admin_users.id"), nullable=True
     )

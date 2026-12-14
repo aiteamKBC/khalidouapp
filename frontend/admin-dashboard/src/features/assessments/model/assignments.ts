@@ -939,3 +939,76 @@ export function limitsBody(
 
 export const limitsChanged = (body: TestLimitsBody) =>
   Object.keys(body).length > 2 || body.clear.length > 0;
+
+// ---- spec 015 section 6: several tests at once (POST /rules/bulk-assign) ---------------
+// One assigned rule per test, for named people or one team. The server checks
+// every limit again; these helpers only keep the screen honest.
+
+/** From schemas/assessments.py (BULK_MAX_TESTS, BULK_MAX_PEOPLE). */
+export const BULK_LIMITS = { tests: 20, people: 500 } as const;
+
+export type BulkTarget = { employeeIds: string[] } | { teamId: string };
+
+export type BulkAssignBody = {
+  instrument_ids: string[];
+  employee_ids?: string[];
+  team_id?: string;
+  due_at?: Iso | null;
+};
+
+export type BulkAssignSaveBody = BulkAssignBody & { confirmed_reach: number; request_key: string };
+
+export type BulkPreview = {
+  reach: number;
+  /** The first 50 people, by name. */
+  people: { employee_id: string; name: string; team: string | null }[];
+  /** Tests this admin may not assign, with the server's reason. */
+  refused: { instrument_id: string; reason: string }[];
+};
+
+export type BulkResult = { rules: { rule_id: string; instrument_id: string; reach: number }[] };
+
+/** The preview/save body; `dueOn` is a local day ("" = no due date). */
+export function bulkBody(target: BulkTarget, testIds: string[], dueOn: string): BulkAssignBody {
+  const body: BulkAssignBody = { instrument_ids: [...new Set(testIds)] };
+  if ("teamId" in target) body.team_id = target.teamId;
+  else body.employee_ids = [...new Set(target.employeeIds)];
+  const due = dueOn ? dayToIso(dueOn, true) : null;
+  if (due) body.due_at = due;
+  return body;
+}
+
+/** Why the choice can't be checked yet; `today` is the local day ("YYYY-MM-DD"). */
+export function bulkProblems(
+  target: BulkTarget,
+  testIds: string[],
+  dueOn: string,
+  today: string,
+): string[] {
+  const problems: string[] = [];
+  const tests = new Set(testIds).size;
+  if (tests === 0) problems.push("Choose at least one test.");
+  if (tests > BULK_LIMITS.tests) problems.push(`Choose at most ${BULK_LIMITS.tests} tests.`);
+  if ("employeeIds" in target) {
+    const people = new Set(target.employeeIds).size;
+    if (people === 0) problems.push("Choose at least one person.");
+    if (people > BULK_LIMITS.people)
+      problems.push(`Choose at most ${BULK_LIMITS.people} people at a time.`);
+  } else if (!target.teamId) problems.push("Choose a team.");
+  if (dueOn && !dayToIso(dueOn, true)) problems.push("Enter the due date as a full date.");
+  else if (dueOn && dueOn < today) problems.push("Choose a due date from today on.");
+  return problems;
+}
+
+export const peopleCount = (count: number) => `${count} ${count === 1 ? "person" : "people"}`;
+export const testsCount = (count: number) => `${count} ${count === 1 ? "test" : "tests"}`;
+
+/** "This reaches 12 people" / "This reaches nobody". */
+export const reachText = (reach: number) =>
+  reach === 0 ? "This reaches nobody" : `This reaches ${peopleCount(reach)}`;
+
+/** The reach the server now counts after 409 ASSESSMENT_REACH_CHANGED, else null. */
+export function changedReach(details: Record<string, unknown> | undefined): number | null {
+  const value = details?.reach;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+}

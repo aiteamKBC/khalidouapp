@@ -33,7 +33,6 @@ import {
   scoreValue,
   secretGroups,
   spokenSecret,
-  timeLeftText,
   visibleRow,
 } from "./model/candidate-view.ts";
 
@@ -74,7 +73,6 @@ const detail = (over: Partial<CandidateDetail> = {}): CandidateDetail => ({
   ...row(),
   exams: [],
   assessments: [],
-  code: { expires_at: "2026-12-13T18:00:00Z", revealed_at: "2026-12-13T10:00:00Z" },
   password_issued_at: "2026-12-13T09:00:00Z",
   can_sign_in: true,
   ...over,
@@ -127,7 +125,6 @@ test("a leader view drops every HR-only field, HR sees the row unchanged", () =>
   assert.equal(visibleRow(full, true), full);
   assert.ok(HR_ONLY_FIELDS.includes("email"));
   assert.ok(HR_ONLY_FIELDS.includes("phone"));
-  assert.ok(HR_ONLY_FIELDS.includes("code"));
   assert.ok(HR_ONLY_FIELDS.includes("password_issued_at"));
 });
 
@@ -195,17 +192,19 @@ test("a result shows only once released", () => {
   assert.equal(hasResult({ state: "released", score_total: null }), false);
 });
 
-test("a code opens exams not started yet, voided ones included", () => {
+test("exams left to take: everything not yet submitted, a started one included", () => {
   assert.equal(
     openExamCount([
       { state: "not_started" },
       { state: "voided" },
       { state: "released" },
       { state: "in_progress" },
+      { state: "opened" },
       { state: "awaiting_marking" },
     ]),
-    2,
+    4,
   );
+  assert.equal(openExamCount([{ state: "released" }, { state: "awaiting_marking" }]), 0);
 });
 
 test("exam line", () => {
@@ -291,15 +290,6 @@ test("secrets are grouped for reading aloud", () => {
   assert.deepEqual(secretGroups("ABCD-EFGH-JKLM"), ["ABCD", "EFGH", "JKLM"]);
   assert.deepEqual(secretGroups("48217730"), ["4821", "7730"]);
   assert.equal(spokenSecret("AB-12"), "A B, 1 2");
-});
-
-test("candidate code time left is in hours and minutes", () => {
-  const now = Date.parse("2026-12-13T10:00:00Z");
-  assert.equal(timeLeftText("2026-12-13T18:00:00Z", now), "8 h left");
-  assert.equal(timeLeftText("2026-12-13T17:59:00Z", now), "7 h 59 min left");
-  assert.equal(timeLeftText("2026-12-13T10:12:00Z", now), "12 min left");
-  assert.equal(timeLeftText("2026-12-13T09:59:00Z", now), "Expired");
-  assert.equal(timeLeftText("not a date", now), "Expired");
 });
 
 // ---- errors ------------------------------------------------------------------------------

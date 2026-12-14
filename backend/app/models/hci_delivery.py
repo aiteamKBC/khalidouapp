@@ -155,6 +155,10 @@ class HciAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("assessment_exam_devices.id"), nullable=True
     )
     attempt_number: Mapped[int] = mapped_column(Integer, default=1)
+    # Spec 015: times the exam page lost visibility or focus, and seconds away.
+    # Shown to HR only; never a warning or penalty to the person.
+    exam_leave_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    exam_leave_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Plain total and pass flag, for prerequisites and team grids. Section
     # scores and answers stay inside encrypted_result / encrypted_answers.
     score_total: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)

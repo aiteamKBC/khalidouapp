@@ -10,6 +10,7 @@ response reference and no timestamp. Do not add either without the lead.
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -21,6 +22,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -124,9 +126,16 @@ class AssessmentExamCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "assessment_exam_codes"
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
-    request_id: Mapped[UUID] = mapped_column(ForeignKey("assessment_exam_requests.id"), index=True)
+    # Spec 015: a code covers every exam ready for the employee at reveal
+    # (assessment_exam_code_requests). request_id/instrument_id are set only on
+    # spec 013 codes, kept for history.
+    request_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_exam_requests.id"), nullable=True, index=True
+    )
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
-    instrument_id: Mapped[UUID] = mapped_column(ForeignKey("hci_instruments.id"))
+    instrument_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_instruments.id"), nullable=True
+    )
     code_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     revealed_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
     revealed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -139,12 +148,43 @@ class AssessmentExamCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     failed_attempts: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class AssessmentExamCodeRequest(UUIDPrimaryKeyMixin, Base):
+    """Spec 015: one exam a code covers (every exam ready at the moment of reveal)."""
+
+    __tablename__ = "assessment_exam_code_requests"
+    __table_args__ = (UniqueConstraint("code_id", "request_id"),)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    code_id: Mapped[UUID] = mapped_column(
+        ForeignKey("assessment_exam_codes.id", ondelete="CASCADE"), index=True
+    )
+    request_id: Mapped[UUID] = mapped_column(
+        ForeignKey("assessment_exam_requests.id", ondelete="CASCADE"), index=True
+    )
+
+
+class AssessmentExamSignInFailure(UUIDPrimaryKeyMixin, Base):
+    """Spec 015: one wrong /exam password. ``account_key`` is an HMAC of the
+    lower-cased email, so unknown emails lock exactly like real ones."""
+
+    __tablename__ = "assessment_exam_sign_in_failures"
+    __table_args__ = (
+        Index("ix_assessment_exam_sign_in_failures_key_failed_at", "account_key", "failed_at"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    account_key: Mapped[str] = mapped_column(String(64))
+    failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class AssessmentExamStationSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """An employee sign-in on one exam device. Never accepted by the portal."""
+    """An exam sign-in at /exam (spec 015: any browser, one per person).
+    Never accepted by the portal, and a portal session never opens an exam."""
 
     __tablename__ = "assessment_exam_station_sessions"
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
-    device_id: Mapped[UUID] = mapped_column(ForeignKey("assessment_exam_devices.id"), index=True)
+    # Spec 015: no longer written (exam devices removed); kept for history.
+    device_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_exam_devices.id"), nullable=True, index=True
+    )
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
     token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -158,6 +198,12 @@ class AssessmentExamStationSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # session; his exam list is open only while that code stays valid.
     candidate_code_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("assessment_candidate_codes.id", ondelete="SET NULL"), nullable=True
+    )
+    # Spec 015: "employee" | "candidate" (null on older rows).
+    person: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    # Spec 015: the employee code that opened this session's exam list.
+    exam_code_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_exam_codes.id", ondelete="SET NULL"), nullable=True
     )
 
 
@@ -586,3 +632,63 @@ class AssessmentRuleGrant(UUIDPrimaryKeyMixin, Base):
     overdue_notified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class AssessmentMarkSuggestion(UUIDPrimaryKeyMixin, Base):
+    """An AI-suggested mark for one written answer (owner request 14 Dec).
+
+    Advice only: never a mark. The person who saves the marks confirms or
+    changes it, and ``save_marks`` records which. The reason is sealed because
+    it may paraphrase the answer or the marking guide.
+    """
+
+    __tablename__ = "assessment_mark_suggestions"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "item_id", name="uq_assessment_mark_suggestion"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    attempt_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hci_assignments.id", ondelete="CASCADE"), index=True
+    )
+    item_id: Mapped[str] = mapped_column(String(120))
+    suggested_mark: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    encrypted_reason: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(80))
+    requested_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentItemMark(UUIDPrimaryKeyMixin, Base):
+    """The mark of one written answer on an "ai"-marked test (owner decision 14 Dec).
+
+    ``state``: pending (waiting for the worker), ai (marked by AI),
+    needs_person (sent to the marking queue; ``issue`` says why), person
+    (marked or changed by a person). ``source`` is who gave the current mark.
+    The reason and the history of earlier marks are sealed: they may
+    paraphrase the answer or the marking guide. Deleted with the attempt.
+    """
+
+    __tablename__ = "assessment_item_marks"
+    __table_args__ = (UniqueConstraint("attempt_id", "item_id", name="uq_assessment_item_mark"),)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    attempt_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hci_assignments.id", ondelete="CASCADE"), index=True
+    )
+    item_id: Mapped[str] = mapped_column(String(120))
+    state: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    issue: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    mark: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    source: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    model: Mapped[str] = mapped_column(String(80), default="")
+    encrypted_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    encrypted_history: Mapped[str | None] = mapped_column(Text, nullable=True)
+    marked_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A run marking this answer (HR button, after-submit task or worker) claims it
+    # first; another run skips it while the claim is newer than 5 minutes.
+    claim_token: Mapped[UUID | None] = mapped_column(nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

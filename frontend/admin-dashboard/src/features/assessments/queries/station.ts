@@ -1,17 +1,18 @@
-// Query and action adapters for the exam station (/exam-station).
+// Query and action adapters for the exam page (/exam), spec 015.
 //
-// Isolation: the station never uses the app-wide QueryClient. Each sign-in
+// Isolation: the exam page never uses the app-wide QueryClient. Each sign-in
 // gets a brand-new QueryClient (StationQueryScope in stationScope.tsx, keyed by the session key),
-// and the previous one is cleared when the key changes or the station
+// and the previous one is cleared when the key changes or the page
 // unmounts. Combined with the in-memory session token in api/station.ts this
-// means a second employee starts from an empty cache and empty component
+// means a second person starts from an empty cache and empty component
 // state; nothing about answers is written to browser storage.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/api/client";
+import { employeeMe, readEmployeeToken } from "@/api/employee-portal";
 import * as api from "../api/station";
 import type { Language } from "../model/contracts";
-import type { StationAttemptView, StationIntroView } from "../model/stationView";
+import type { StationAttemptView, StationIntroView, StationLeave } from "../model/stationView";
 import { anchorFromServer, type ClockAnchor } from "../model/stationClock";
 import {
   connectionChanged,
@@ -26,8 +27,13 @@ import {
 } from "../model/stationAutosave";
 import { isOfflineStatus, stationErrorOutcome } from "../model/stationErrors";
 import { toggleFlag } from "../model/stationAnswers";
-
-export { readDeviceCredential, forgetDeviceCredential } from "../api/station";
+import {
+  leaveTotals,
+  observeLeave,
+  restoreLeave,
+  savedLeave,
+  type LeaveState,
+} from "../model/stationLeave";
 
 export const stationErrorCode = (error: unknown) =>
   error instanceof ApiClientError ? error.code : null;
@@ -38,15 +44,12 @@ export const stationOutcome = (
   context: Parameters<typeof stationErrorOutcome>[2],
 ) => stationErrorOutcome(stationErrorCode(error), stationErrorStatus(error), context);
 
-// ---- device and session ------------------------------------------------------
+// ---- session ----------------------------------------------------------------------
 
-export const checkStationDevice = (signal?: AbortSignal) => api.stationDevice(signal);
+/** Ends the exam session on the server (never the Khaliduo portal session). */
 export const endStationSession = () => api.stationSignOut();
+/** Forgets the exam session in this tab only; the server keeps it for a later sign-in. */
 export const dropStationSession = () => api.clearStationSession();
-
-export function usePairDevice() {
-  return useMutation({ mutationFn: (code: string) => api.stationPair(code.trim()) });
-}
 
 export function useStationSignIn() {
   return useMutation({
@@ -55,26 +58,59 @@ export function useStationSignIn() {
   });
 }
 
+/**
+ * The employee signed in to the Khaliduo portal in this tab, if any. Only the
+ * name is kept; the token is read again when he chooses "Continue as".
+ * Anything wrong (no token, expired, offline) simply means no offer.
+ */
+export function usePortalIdentity() {
+  return useQuery({
+    queryKey: ["station", "portal-identity"],
+    queryFn: async ({ signal }) => {
+      const token = readEmployeeToken();
+      if (!token) return null;
+      try {
+        const me = await employeeMe(token, signal);
+        return me.name ? { name: me.name } : null;
+      } catch {
+        return null;
+      }
+    },
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+/** POST /sign-in/portal with the portal token held in this tab. */
+export function usePortalSignIn() {
+  return useMutation({
+    mutationFn: () => {
+      const token = readEmployeeToken();
+      if (!token)
+        return Promise.reject(
+          new ApiClientError("Email or password is incorrect.", "UNAUTHORIZED", 401),
+        );
+      return api.stationSignInPortal(token);
+    },
+  });
+}
+
 /** Reads the details of the attempt again (after "something changed"). */
 export const loadStationIntro = (signal?: AbortSignal) => api.stationIntro(signal);
 
-export function useRedeemCode() {
-  return useMutation({ mutationFn: (code: string) => api.stationRedeem(code.trim()) });
-}
-
 export type ResumeResult =
-  /** Nothing open: ask for a code. */
+  /** Nothing open: back to the list (or the code). */
   | { kind: "none" }
   /** An exam is running: go straight back to it (the timer kept going). */
   | { kind: "exam"; attempt: StationAttemptView }
-  /** Opened with a code but not started: back to the details screen. */
+  /** Opened but not started: back to the details screen. */
   | { kind: "ready"; intro: StationIntroView }
   /** It wasn't started in time and was closed. */
   | { kind: "voided" }
   /** Time ran out while away; the saved answers were submitted. */
   | { kind: "expired" };
 
-/** What this employee had open on the device, if anything. */
+/** What this person has open, if anything. */
 export async function findOpenAttempt(signal?: AbortSignal): Promise<ResumeResult> {
   try {
     const attempt = await api.stationAttempt(signal);
@@ -94,8 +130,8 @@ export async function findOpenAttempt(signal?: AbortSignal): Promise<ResumeResul
 const ATTEMPT_KEY = ["station", "attempt"] as const;
 
 /**
- * After sign-in (when the server reported an open attempt) or when a code is
- * refused because an exam is already open: find it and say where to go.
+ * After sign-in (when the server reported a running attempt) or when opening
+ * an exam is refused because one is already open: find it and say where to go.
  */
 export function useOpenAttempt(enabled: boolean) {
   const client = useQueryClient();
@@ -169,16 +205,74 @@ function autosaveReducer(state: AutosaveState, action: AutosaveAction): Autosave
 
 function stopFor(error: unknown): SaveStop | null {
   const code = stationErrorCode(error);
-  if (code === "EXAM_SESSION_ENDED" || code === "EXAM_CODE_LOCKED") return "ended";
+  if (code === "EXAM_SESSION_ENDED" || code === "UNAUTHORIZED") return "ended";
   if (code === "EXAM_ATTEMPT_VOIDED" || code === "EXAM_NO_ATTEMPT") return "ended";
   if (code === "EXAM_ATTEMPT_EXPIRED") return "expired";
-  if (code === "EXAM_DEVICE_UNKNOWN" || code === "EXAM_DEVICE_DISABLED") return "ended";
   if (code?.endsWith("REVISION_CONFLICT")) return "conflict";
   return null;
 }
 
+// ---- leaving the exam page (spec 015, section 5) -----------------------------------
+// Counted while an attempt runs and sent with each save and the submit. Never
+// shown to the person. Kept per attempt in this tab (memory and
+// sessionStorage), so signing in again or reloading continues the count; the
+// server keeps the larger total anyway.
+
+const leaveByAttempt = new Map<string, LeaveState>();
+const leaveKey = (attemptId: string) => `khaliduo.exam.leave.${attemptId}`;
+
+function loadLeave(attemptId: string): LeaveState {
+  const inMemory = leaveByAttempt.get(attemptId);
+  if (inMemory) return inMemory;
+  try {
+    return restoreLeave(JSON.parse(sessionStorage.getItem(leaveKey(attemptId)) ?? "null"));
+  } catch {
+    return restoreLeave(null);
+  }
+}
+
+function keepLeave(attemptId: string, state: LeaveState) {
+  leaveByAttempt.set(attemptId, state);
+  try {
+    sessionStorage.setItem(
+      leaveKey(attemptId),
+      JSON.stringify(savedLeave(state, performance.now())),
+    );
+  } catch {
+    // Storage full or blocked: the in-memory count still goes to the server.
+  }
+}
+
+/** Counts leaves of the exam page for this attempt; returns the running totals on demand. */
+export function useLeaveCounter(attemptId: string): () => StationLeave {
+  const state = useRef<LeaveState>(loadLeave(attemptId));
+  useEffect(() => {
+    const record = (signal: { hidden?: boolean; focused?: boolean }) => {
+      state.current = observeLeave(state.current, signal, performance.now());
+      keepLeave(attemptId, state.current);
+    };
+    // A reload during a leave: keep the time away so far.
+    const onPageHide = () => keepLeave(attemptId, state.current);
+    const onVisibility = () =>
+      record(document.hidden ? { hidden: true } : { hidden: false, focused: document.hasFocus() });
+    const onBlur = () => record({ focused: false });
+    const onFocus = () => record({ focused: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [attemptId]);
+  return useCallback(() => leaveTotals(state.current, performance.now()), []);
+}
+
 export type ExamSessionCallbacks = {
-  /** Session or device no longer valid. */
+  /** The exam session is no longer valid. */
   onEnded: (error: unknown) => void;
   /** Server says the attempt expired. */
   onExpired: () => void;
@@ -205,6 +299,7 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
   const finishing = useRef(false);
   const callbackRef = useRef(callbacks);
   callbackRef.current = callbacks;
+  const leave = useLeaveCounter(attempt.attempt_id);
 
   useEffect(() => {
     alive.current = true;
@@ -222,6 +317,7 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
         answers: snapshot.answers,
         flags: snapshot.flags,
         expected_revision: revision.current,
+        leave: leave(),
       })
       .then((result) => {
         if (!alive.current) return;
@@ -249,7 +345,7 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
       });
     inFlight.current = work;
     return work;
-  }, []);
+  }, [leave]);
 
   // Drive autosave from the pure decision function.
   useEffect(() => {
@@ -305,12 +401,13 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
         answers: latest.current.answers,
         flags: latest.current.flags,
         expected_revision: revision.current,
+        leave: leave(),
       });
     } catch (error) {
       finishing.current = false;
       throw error;
     }
-  }, []);
+  }, [leave]);
 
   /** At the deadline: one last best-effort submit, then stop saving. */
   const finishAtDeadline = useCallback(async () => {
@@ -322,11 +419,12 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
         answers: latest.current.answers,
         flags: latest.current.flags,
         expected_revision: revision.current,
+        leave: leave(),
       });
     } catch {
       // The server submits the saved answers itself at the deadline.
     }
-  }, []);
+  }, [leave]);
 
   return {
     answers,

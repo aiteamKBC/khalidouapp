@@ -7,6 +7,7 @@ import type {
   CatalogueExam,
   CatalogueSubject,
   DevPlan,
+  ExamRequest,
   ExamRequestStatus,
   Iso,
   Language,
@@ -181,13 +182,13 @@ export function requestStatus(status: ExamRequestStatus): {
       return {
         label: "Waiting for HR",
         tone: "warn",
-        hint: "HR will approve it and give you a code at the exam device.",
+        hint: "HR will approve it and give you a code for the exam link.",
       };
     case "approved":
       return {
         label: "Approved",
         tone: "plum",
-        hint: "HR will fetch you when an exam device is free.",
+        hint: "HR will give you a code to open it at the exam link.",
       };
     case "declined":
       return { label: "Declined", tone: "bad", hint: "" };
@@ -381,4 +382,37 @@ export function closesText(iso: Iso | null | undefined, now: number) {
   if (days >= 2) return `Closes in ${days} days`;
   if (days === 1) return "Closes tomorrow";
   return "Closes today";
+}
+
+// ---- ready to take and the exam page ----------------------------------------
+
+/**
+ * Where "Take the exam" goes. The exam page reads `continue=portal` and signs in
+ * with this tab's portal session by itself, so the employee only types HR's code.
+ */
+export const EXAM_TAKE_HREF = "/exam?continue=portal";
+
+/** One short line under a ready exam: its level and how it became ready. */
+export function readyExamLine(row: ExamRequest): string {
+  const level = row.exam.level ? `Level ${row.exam.level}` : "";
+  const how =
+    row.origin === "hr_assign"
+      ? "Assigned by HR"
+      : row.hr?.decided_at
+        ? `Approved ${shortDate(row.hr.decided_at)}`
+        : "Approved";
+  return [level, how].filter(Boolean).join(", ");
+}
+
+export type BatchOutcome = { title: string; ok: boolean; message: string };
+
+/** The summary line after sending several requests at once. */
+export function batchSummary(outcomes: BatchOutcome[]): string {
+  const sent = outcomes.filter((outcome) => outcome.ok).length;
+  const failed = outcomes.length - sent;
+  if (failed === 0)
+    return sent === 1 ? "Request sent for approval." : `${sent} requests sent for approval.`;
+  if (sent === 0)
+    return failed === 1 ? "The request was not sent." : "None of the requests were sent.";
+  return `${sent} sent for approval, ${failed} not sent.`;
 }

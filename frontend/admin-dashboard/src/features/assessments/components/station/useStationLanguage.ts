@@ -1,23 +1,20 @@
-// The exam device's screen language. Before an exam starts the person picks
+// The exam page's screen language. Before an exam starts the person picks
 // English or Arabic in the top line; the choice is kept for this browser tab
-// (sessionStorage) so a reload on the device keeps it. During an exam the
-// screen follows the attempt's language.
+// (sessionStorage) so a reload keeps it. During an exam the screen follows
+// the attempt's language.
 import { createContext, useCallback, useContext, useState } from "react";
 import type { Language } from "../../model/contracts";
-import { stationErrorOutcome } from "../../model/stationErrors";
 import {
-  CANDIDATE_CODE_AGAIN_MESSAGE,
-  CANDIDATE_VOIDED_MESSAGE,
-  initialStation,
-  stationReducer,
-} from "../../model/stationMachine";
+  CODE_LOCKED_MESSAGE,
+  NOT_ON_LIST_MESSAGE,
+  PORTAL_ENDED_MESSAGE,
+  stationErrorOutcome,
+} from "../../model/stationErrors";
+import { IDLE_MESSAGE } from "../../model/stationMachine";
 import { stringsFor, type Strings } from "../../i18n";
 import { en } from "../../i18n/en";
 
 export const STATION_LANGUAGE_KEY = "xs-ui-language";
-
-/** Shown on the pairing screen when the server forgot this device. */
-export const DEVICE_GONE_NOTICE = en.station.error.deviceGone;
 
 function readStored(): Language {
   try {
@@ -77,19 +74,14 @@ function keysByEnglish() {
     map.set(stationErrorOutcome(code, 400).message, error(code as ErrorKey));
   map.set(stationErrorOutcome(null, 0).message, error("offline"));
   map.set(stationErrorOutcome(null, 401, "signIn").message, error("wrongPassword"));
-  map.set(stationErrorOutcome(null, 422, "pair").message, error("EXAM_PAIRING_INVALID"));
-  map.set(stationErrorOutcome(null, 422, "code").message, error("EXAM_CODE_INVALID"));
+  map.set(PORTAL_ENDED_MESSAGE, error("portalEnded"));
+  map.set(CODE_LOCKED_MESSAGE, error("EXAM_CODE_LOCKED"));
+  map.set(NOT_ON_LIST_MESSAGE, error("EXAM_NOT_ON_LIST"));
   map.set(stationErrorOutcome(null, 429).message, error("RATE_LIMITED"));
   map.set(stationErrorOutcome(null, 500).message, (t) => t.station.failed);
-  map.set(CANDIDATE_VOIDED_MESSAGE, error("candidateVoided"));
-  map.set(CANDIDATE_CODE_AGAIN_MESSAGE, error("CANDIDATE_CODE_REQUIRED"));
-  map.set(DEVICE_GONE_NOTICE, error("deviceGone"));
+  map.set(IDLE_MESSAGE, error("idle"));
   map.set(en.station.expiredAway, (t) => t.station.expiredAway);
   map.set(en.station.expiredAwayList, (t) => t.station.expiredAwayList);
-  const idle = stationReducer({ ...initialStation(), phase: "code" }, { type: "IDLE_TIMEOUT" });
-  if (idle.notice) map.set(idle.notice, error("idle"));
-  const ended = stationReducer({ ...initialStation(), phase: "code" }, { type: "SESSION_ENDED" });
-  if (ended.notice) map.set(ended.notice, error("EXAM_SESSION_ENDED"));
   englishKeys = map;
   return map;
 }

@@ -18,15 +18,6 @@ const daysAr = (days: number) =>
 /** After "مدة" or "بعد" (genitive): "دقيقتين" rather than "دقيقتان". */
 const minutesGenAr = (minutes: number) => (minutes === 2 ? "دقيقتين" : minutesAr(minutes));
 
-const hoursAr = (hours: number) =>
-  hours === 1
-    ? "ساعة واحدة"
-    : hours === 2
-      ? "ساعتين"
-      : hours <= 10
-        ? `${hours} ساعات`
-        : `${hours} ساعة`;
-
 const questionsAr = (count: number) =>
   count === 1
     ? "سؤال واحد"
@@ -200,8 +191,8 @@ export const ar: Strings = {
     brand: "اختبارات Khaliduo",
     screenLanguage: "لغة الشاشة",
     stepsLabel: "خطوات الاختبار",
-    steps: ["تسجيل الدخول", "رمز الاختبار", "مراجعة البيانات", "الاختبار"],
-    candidateSteps: ["تسجيل الدخول", "رمز المتقدّم", "اختباراتك", "مراجعة البيانات", "الاختبار"],
+    steps: ["تسجيل الدخول", "رمز الاختبار", "اختباراتك", "مراجعة البيانات", "الاختبار"],
+    candidateSteps: ["تسجيل الدخول", "اختباراتك", "مراجعة البيانات", "الاختبار"],
     listSeparator: "، ",
     failed: "حدث خطأ ما. حاول مرة أخرى، أو اطلب المساعدة من الموارد البشرية.",
     tryAgain: "حاول مرة أخرى",
@@ -210,21 +201,12 @@ export const ar: Strings = {
     notYou: (name: string) => (name ? `لست ${name}؟ سجّل الخروج` : "لست أنت؟ سجّل الخروج"),
     checking: "جارٍ التحقق…",
 
-    cantReach: "تعذّر الاتصال بـ Khaliduo",
-    checkingDevice: "جارٍ التحقق من هذا الجهاز…",
-    pairTitle: "هذا الجهاز غير مسجَّل",
-    pairLead: "لا تُفتح الاختبارات إلا على الأجهزة التي سجّلتها الموارد البشرية.",
-    pairCode: "رمز ربط الجهاز (للموارد البشرية)",
-    pairHelp:
-      "أنشئ الرمز في Khaliduo من التقييمات ثم أجهزة الاختبار. يعمل مرة واحدة، لمدة 10 دقائق.",
-    registering: "جارٍ التسجيل…",
-    register: "سجّل هذا الجهاز",
-    offTitle: "جهاز الاختبار هذا موقوف",
-    offLead: "أوقفت الموارد البشرية هذا الجهاز. اطلب منها إعادة تشغيله.",
-    checkAgain: "تحقّق مرة أخرى",
-
-    signInTitle: "سجّل الدخول إلى اختبارك",
+    signInTitle: "سجّل الدخول إلى اختباراتك",
     signInLead: "سجّل الدخول ببريدك الإلكتروني وكلمة المرور.",
+    portalLead: "أنت مسجَّل الدخول إلى Khaliduo في هذا المتصفح.",
+    continueAs: (name: string) => `المتابعة باسم ${name}`,
+    useAnotherAccount: "استخدم حساباً آخر",
+    continueAsInstead: (name: string) => `المتابعة باسم ${name} بدلاً من ذلك`,
     email: "البريد الإلكتروني",
     password: "كلمة المرور",
     signingIn: "جارٍ تسجيل الدخول…",
@@ -233,31 +215,25 @@ export const ar: Strings = {
     findingExam: "جارٍ البحث عن اختبارك…",
     stillOpenTitle: "اختبارك ما زال مفتوحاً",
     stillOpenSafe: "إجاباتك المحفوظة في أمان على الخادم، والمؤقت مستمر في العدّ.",
-    codeTitle: "أدخل رمز الاختبار",
-    codeLead: "تعطيك الموارد البشرية هذا الرمز عند جلوسك. يعمل مرة واحدة فقط.",
+    codeTitle: "أدخل الرمز الذي أعطتك إياه الموارد البشرية",
+    codeLead: "رمز واحد يفتح كل الاختبارات الجاهزة لك. يعمل مرة واحدة، خلال 15 دقيقة.",
     codeLabel: "رمز الاختبار",
+    showExams: "اعرض اختباراتي",
     continue: "متابعة",
     expiredAway: "انتهى وقت اختبارك أثناء غيابك، وسُلِّمت إجاباتك المحفوظة.",
     expiredAwayList: "انتهى وقت ذلك الاختبار أثناء غيابك، وسُلِّمت إجاباتك المحفوظة.",
 
-    candidateCodeTitle: "أدخل رمز المتقدّم",
-    candidateCodeLead:
-      "تعطيك الموارد البشرية رمزاً واحداً لكل اختباراتك اليوم. أدخله لترى الاختبارات المتاحة لك.",
-    candidateCodeLabel: "رمز المتقدّم",
-    showExams: "اعرض اختباراتي",
     noticeHeading: "قبل أن تبدأ",
     noticeKeep: "ما الذي نحتفظ به",
     noticeWho: "من يطّلع عليه",
     noticeDeleted: "متى يُحذف",
-    understand: "فهمت",
     examsDidntLoad: "تعذّر تحميل اختباراتك",
     loadingExams: "جارٍ تحميل اختباراتك…",
-    allTaken: "أدّيت جميع اختباراتك",
     noneWaiting: "لا توجد اختبارات بانتظارك",
     chooseExam: "اختر اختباراً",
-    allTakenLead: "شكراً لك. لم يبقَ اختبار لتؤديه، فيمكنك تسجيل الخروج الآن.",
     noneWaitingLead:
       "لم تُسند إليك الموارد البشرية اختباراً بعد. تواصل معها، ثم سجّل الدخول مجدداً.",
+    noneWaitingLeadEmployee: "لا يوجد اختبار جاهز لك بهذا الرمز. اطلب المساعدة من الموارد البشرية.",
     examsLeft: (left: number) =>
       left === 1
         ? "بقي اختبار واحد. يمكن أداء كل اختبار مرة واحدة فقط."
@@ -277,18 +253,6 @@ export const ar: Strings = {
     level: (level: number) => `المستوى ${level}`,
     minutes: (minutes: number) => minutesAr(minutes),
     questionCount: (count: number) => questionsAr(count),
-    codeExpired: "انتهت صلاحية رمزك. اطلب رمزاً جديداً من الموارد البشرية.",
-    codeUnderMinute: (until: string) =>
-      `يبقى رمزك صالحاً أقل من دقيقة${until ? `، حتى ${until}` : ""}.`,
-    codeWorksFor: (hours: number, minutes: number, until: string) => {
-      const span =
-        hours === 0
-          ? minutesGenAr(minutes)
-          : minutes === 0
-            ? hoursAr(hours)
-            : `${hoursAr(hours)} و${minutesGenAr(minutes)}`;
-      return `يبقى رمزك صالحاً مدة ${span}${until ? `، حتى ${until}` : ""}.`;
-    },
 
     welcomeBackNotStarted: "مرحباً بعودتك. لم يبدأ اختبارك بعد",
     checkDetails: "راجِع هذه البيانات قبل أن تبدأ",
@@ -297,10 +261,8 @@ export const ar: Strings = {
     levelLabel: "المستوى",
     time: "المدة",
     questions: "الأسئلة",
-    startByCandidate: (startBy: string, idleMinutes: number) =>
-      `اضغط «ابدأ» قبل ${startBy}. بعد ذلك يُغلق هذا الاختبار ويعود إلى قائمتك. يُسجَّل الخروج من هذه الشاشة تلقائياً بعد ${minutesGenAr(idleMinutes)} دون أي لمسة؛ سجّل الدخول مجدداً برمز المتقدّم للعودة.`,
-    startByEmployee: (startBy: string, idleMinutes: number) =>
-      `اضغط «ابدأ» قبل ${startBy}. بعد ذلك يُغلق هذا الرمز وتعطيك الموارد البشرية رمزاً جديداً. يُسجَّل الخروج من هذه الشاشة تلقائياً بعد ${minutesGenAr(idleMinutes)} دون أي لمسة؛ سجّل الدخول مجدداً قبل ${startBy} للعودة إلى هنا.`,
+    startBy: (startBy: string, idleMinutes: number) =>
+      `اضغط «ابدأ» قبل ${startBy}، وإلا يُغلق هذا الاختبار. إذا بقيت هذه الشاشة دون أي نشاط مدة ${minutesGenAr(idleMinutes)}، يُسجَّل خروجك؛ سجّل الدخول مجدداً للعودة.`,
     rulesTitle: "قبل أن تبدأ",
     examLanguage: "لغة الاختبار (لا يمكن تغييرها بعد البدء)",
     examLanguageHint: "تتحوّل الشاشة إلى اللغة التي تختارها.",
@@ -371,25 +333,29 @@ export const ar: Strings = {
     timeUpTitle: "انتهى الوقت، وسُلِّمت إجاباتك المحفوظة",
     thanks: (name: string) => `شكراً لك يا ${name}.`,
     resultLater: "ستظهر نتيجتك في Khaliduo ضمن «تقييماتي» عندما تكون جاهزة.",
-    signingOutIn: (seconds: number) => `تسجيل الخروج خلال ${seconds} ث`,
-    signOutNow: "سجّل الخروج الآن",
     candidateThanks: "شكراً لك، سُلِّمت إجاباتك",
     candidateTimeUp: "انتهى الوقت المخصص لهذا الاختبار.",
 
+    allDoneTitle: "أنهيت جميع اختباراتك",
+    allDoneLeadEmployee: "ستظهر نتائجك في Khaliduo ضمن «تقييماتي» عندما تكون جاهزة.",
+    allDoneLeadCandidate: "سُلِّمت إجاباتك، ولم يبقَ شيء لتفعله هنا.",
+    allDoneSignedOut: "سُجِّل خروجك من صفحة الاختبار. يمكنك إغلاق هذه النافذة.",
+    done: "تم",
+
     error: {
-      EXAM_DEVICE_UNKNOWN: "هذا الجهاز غير مسجَّل. اطلب من الموارد البشرية تسجيله.",
-      EXAM_DEVICE_DISABLED: "أوقفت الموارد البشرية جهاز الاختبار هذا.",
-      EXAM_SESSION_ENDED: "انتهت جلستك. سجّل الدخول مجدداً.",
-      EXAM_CODE_INVALID: "لا يمكن استخدام هذا الرمز. اطلب رمزاً جديداً من الموارد البشرية.",
+      EXAM_SIGN_IN_LOCKED: "محاولات كثيرة جداً. حاول مرة أخرى بعد 15 دقيقة.",
+      EXAM_SESSION_ENDED: "انتهت جلسة الاختبار. سجّل الدخول مجدداً للمتابعة.",
+      EXAM_CODE_REQUIRED: "أدخل الرمز الذي أعطتك إياه الموارد البشرية.",
+      EXAM_CODE_INVALID:
+        "لا يمكن استخدام هذا الرمز. تحقّق منه، أو اطلب رمزاً جديداً من الموارد البشرية.",
       EXAM_CODE_LOCKED:
-        "أُدخلت رموز غير صالحة مرات كثيرة، فسُجِّل خروجك. اطلب المساعدة من الموارد البشرية.",
+        "أُدخلت رموز غير صالحة مرات كثيرة. حاول مرة أخرى بعد 15 دقيقة، أو اطلب المساعدة من الموارد البشرية.",
+      EXAM_NOT_ON_LIST: "هذا الاختبار ليس في قائمتك.",
       EXAM_ATTEMPT_EXPIRED: "انتهى الوقت، وسُلِّمت إجاباتك المحفوظة.",
-      EXAM_ATTEMPT_VOIDED:
-        "أُغلق هذا الاختبار لأنه لم يبدأ خلال 15 دقيقة. اطلب رمزاً جديداً من الموارد البشرية.",
+      EXAM_ATTEMPT_VOIDED: "أُغلق ذلك الاختبار لأنه لم يبدأ خلال 15 دقيقة. تعرض قائمتك ما تبقّى.",
       EXAM_ATTEMPT_ACTIVE: "لديك اختبار مفتوح بالفعل. جارٍ فتحه الآن.",
-      EXAM_ATTEMPT_EXISTS:
-        "هذا الاختبار مفتوح بالفعل على جهاز اختبار. اطلب المساعدة من الموارد البشرية.",
-      EXAM_NO_ATTEMPT: "لا يوجد اختبار مفتوح لك. أدخل رمز الاختبار.",
+      EXAM_ATTEMPT_EXISTS: "هذا الاختبار مفتوح بالفعل. اطلب المساعدة من الموارد البشرية.",
+      EXAM_NO_ATTEMPT: "لا يوجد اختبار مفتوح لك. اختر اختباراً من قائمتك.",
       ASSESSMENT_EXAM_UNAVAILABLE: "هذا الاختبار لم يعد متاحاً. اطلب المساعدة من الموارد البشرية.",
       ASSESSMENT_TIME_LIMIT_REQUIRED:
         "هذا الاختبار ليس جاهزاً بعد. اطلب المساعدة من الموارد البشرية.",
@@ -399,18 +365,12 @@ export const ar: Strings = {
       HCI_LANGUAGE_FROZEN: "لا يمكن تغيير لغة الاختبار بعد البدء.",
       EXAM_LANGUAGE_UNAVAILABLE: "هذا الاختبار غير متاح بهذه اللغة.",
       EXAM_NOT_STARTED: "اضغط «ابدأ» قبل الإجابة.",
-      EXAM_PAIRING_INVALID: "لا يمكن استخدام رمز الربط هذا. اطلب رمزاً جديداً من الموارد البشرية.",
-      CANDIDATE_CODE_REQUIRED:
-        "أدخل رمز المتقدّم مجدداً لترى اختباراتك. إذا انتهت صلاحيته، فاطلب رمزاً جديداً من الموارد البشرية.",
-      CANDIDATE_EXAM_TAKEN: "لقد أدّيت هذا الاختبار من قبل.",
-      EXAM_STATION_CANDIDATE_ONLY: "هذا الرمز مخصص للمتقدّمين. أدخل رمز الاختبار الخاص بك.",
-      EXAM_STATION_EMPLOYEE_ONLY: "يختار المتقدّمون اختبارهم من قائمتهم. أدخل رمز المتقدّم.",
       RATE_LIMITED: "محاولات كثيرة جداً. انتظر دقيقة، ثم حاول مرة أخرى.",
       offline: "تعذّر الاتصال بـ Khaliduo. تحقّق من الاتصال، ثم حاول مرة أخرى.",
       wrongPassword: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
-      idle: "سُجِّل خروجك بعد دقيقتين دون أي نشاط.",
-      deviceGone: "لم يعد هذا الجهاز مسجَّلاً.",
-      candidateVoided: "أُغلق ذلك الاختبار لأنه لم يبدأ خلال 15 دقيقة، وعاد إلى قائمتك.",
+      portalEnded:
+        "تعذّرت المتابعة بتسجيل دخولك إلى Khaliduo. سجّل الدخول ببريدك الإلكتروني وكلمة المرور.",
+      idle: "سُجِّل خروجك بعد دقيقتين دون أي نشاط. سجّل الدخول مجدداً للمتابعة.",
     },
   },
 };

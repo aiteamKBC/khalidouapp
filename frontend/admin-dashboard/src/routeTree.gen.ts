@@ -15,6 +15,7 @@ import { Route as WorkspaceRouteImport } from './routes/_workspace'
 import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation'
 import { Route as DownloadRouteImport } from './routes/download'
 import { Route as EmployeeRouteImport } from './routes/employee'
+import { Route as ExamRouteImport } from './routes/exam'
 import { Route as ExamStationRouteImport } from './routes/exam-station'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppArchivedEmployeesRouteImport } from './routes/_app.archived-employees'
@@ -47,7 +48,6 @@ import { Route as WorkspaceWorkspaceRouteImport } from './routes/_workspace.work
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAssessmentsIndexRouteImport } from './routes/_app.assessments.index'
 import { Route as AppAssessmentsAssignmentsRouteImport } from './routes/_app.assessments.assignments'
-import { Route as AppAssessmentsDevicesRouteImport } from './routes/_app.assessments.devices'
 import { Route as AppAssessmentsImportRouteImport } from './routes/_app.assessments.import'
 import { Route as AppAssessmentsInsightsRouteImport } from './routes/_app.assessments.insights'
 import { Route as AppAssessmentsMarkingRouteImport } from './routes/_app.assessments.marking'
@@ -109,6 +109,11 @@ const DownloadRoute = DownloadRouteImport.update({
 const EmployeeRoute = EmployeeRouteImport.update({
   id: '/employee',
   path: '/employee',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExamRoute = ExamRouteImport.update({
+  id: '/exam',
+  path: '/exam',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExamStationRoute = ExamStationRouteImport.update({
@@ -272,11 +277,6 @@ const AppAssessmentsAssignmentsRoute =
     path: '/assignments',
     getParentRoute: () => AppAssessmentsRoute,
   } as any)
-const AppAssessmentsDevicesRoute = AppAssessmentsDevicesRouteImport.update({
-  id: '/devices',
-  path: '/devices',
-  getParentRoute: () => AppAssessmentsRoute,
-} as any)
 const AppAssessmentsImportRoute = AppAssessmentsImportRouteImport.update({
   id: '/import',
   path: '/import',
@@ -462,6 +462,7 @@ export interface FileRoutesByFullPath {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/download': typeof DownloadRoute
   '/employee': typeof EmployeeRoute
+  '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
   '/archived-employees': typeof AppArchivedEmployeesRoute
@@ -493,7 +494,6 @@ export interface FileRoutesByFullPath {
   '/workspace': typeof WorkspaceWorkspaceRoute
   '/app/': typeof AppIndexRoute
   '/assessments/assignments': typeof AppAssessmentsAssignmentsRoute
-  '/assessments/devices': typeof AppAssessmentsDevicesRoute
   '/assessments/import': typeof AppAssessmentsImportRoute
   '/assessments/insights': typeof AppAssessmentsInsightsRoute
   '/assessments/marking': typeof AppAssessmentsMarkingRoute
@@ -535,6 +535,7 @@ export interface FileRoutesByTo {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/download': typeof DownloadRoute
   '/employee': typeof EmployeeRoute
+  '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
   '/archived-employees': typeof AppArchivedEmployeesRoute
@@ -564,7 +565,6 @@ export interface FileRoutesByTo {
   '/workspace': typeof WorkspaceWorkspaceRoute
   '/app': typeof AppIndexRoute
   '/assessments/assignments': typeof AppAssessmentsAssignmentsRoute
-  '/assessments/devices': typeof AppAssessmentsDevicesRoute
   '/assessments/import': typeof AppAssessmentsImportRoute
   '/assessments/insights': typeof AppAssessmentsInsightsRoute
   '/assessments/marking': typeof AppAssessmentsMarkingRoute
@@ -607,6 +607,7 @@ export interface FileRoutesById {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/download': typeof DownloadRoute
   '/employee': typeof EmployeeRoute
+  '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
   '/_app/archived-employees': typeof AppArchivedEmployeesRoute
@@ -638,7 +639,6 @@ export interface FileRoutesById {
   '/_workspace/workspace': typeof WorkspaceWorkspaceRoute
   '/app/': typeof AppIndexRoute
   '/_app/assessments/assignments': typeof AppAssessmentsAssignmentsRoute
-  '/_app/assessments/devices': typeof AppAssessmentsDevicesRoute
   '/_app/assessments/import': typeof AppAssessmentsImportRoute
   '/_app/assessments/insights': typeof AppAssessmentsInsightsRoute
   '/_app/assessments/marking': typeof AppAssessmentsMarkingRoute
@@ -682,6 +682,7 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/download'
     | '/employee'
+    | '/exam'
     | '/exam-station'
     | '/login'
     | '/archived-employees'
@@ -713,7 +714,6 @@ export interface FileRouteTypes {
     | '/workspace'
     | '/app/'
     | '/assessments/assignments'
-    | '/assessments/devices'
     | '/assessments/import'
     | '/assessments/insights'
     | '/assessments/marking'
@@ -755,6 +755,7 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/download'
     | '/employee'
+    | '/exam'
     | '/exam-station'
     | '/login'
     | '/archived-employees'
@@ -784,7 +785,6 @@ export interface FileRouteTypes {
     | '/workspace'
     | '/app'
     | '/assessments/assignments'
-    | '/assessments/devices'
     | '/assessments/import'
     | '/assessments/insights'
     | '/assessments/marking'
@@ -826,6 +826,7 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/download'
     | '/employee'
+    | '/exam'
     | '/exam-station'
     | '/login'
     | '/_app/archived-employees'
@@ -857,7 +858,6 @@ export interface FileRouteTypes {
     | '/_workspace/workspace'
     | '/app/'
     | '/_app/assessments/assignments'
-    | '/_app/assessments/devices'
     | '/_app/assessments/import'
     | '/_app/assessments/insights'
     | '/_app/assessments/marking'
@@ -902,6 +902,7 @@ export interface RootRouteChildren {
   AcceptInvitationRoute: typeof AcceptInvitationRoute
   DownloadRoute: typeof DownloadRoute
   EmployeeRoute: typeof EmployeeRoute
+  ExamRoute: typeof ExamRoute
   ExamStationRoute: typeof ExamStationRoute
   LoginRoute: typeof LoginRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -949,6 +950,13 @@ declare module '@tanstack/react-router' {
       path: '/employee'
       fullPath: '/employee'
       preLoaderRoute: typeof EmployeeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/exam': {
+      id: '/exam'
+      path: '/exam'
+      fullPath: '/exam'
+      preLoaderRoute: typeof ExamRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exam-station': {
@@ -1173,13 +1181,6 @@ declare module '@tanstack/react-router' {
       path: '/assignments'
       fullPath: '/assessments/assignments'
       preLoaderRoute: typeof AppAssessmentsAssignmentsRouteImport
-      parentRoute: typeof AppAssessmentsRoute
-    }
-    '/_app/assessments/devices': {
-      id: '/_app/assessments/devices'
-      path: '/devices'
-      fullPath: '/assessments/devices'
-      preLoaderRoute: typeof AppAssessmentsDevicesRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
     '/_app/assessments/import': {
@@ -1425,7 +1426,6 @@ declare module '@tanstack/react-router' {
 
 interface AppAssessmentsRouteChildren {
   AppAssessmentsAssignmentsRoute: typeof AppAssessmentsAssignmentsRoute
-  AppAssessmentsDevicesRoute: typeof AppAssessmentsDevicesRoute
   AppAssessmentsImportRoute: typeof AppAssessmentsImportRoute
   AppAssessmentsInsightsRoute: typeof AppAssessmentsInsightsRoute
   AppAssessmentsMarkingRoute: typeof AppAssessmentsMarkingRoute
@@ -1445,7 +1445,6 @@ interface AppAssessmentsRouteChildren {
 
 const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
   AppAssessmentsAssignmentsRoute: AppAssessmentsAssignmentsRoute,
-  AppAssessmentsDevicesRoute: AppAssessmentsDevicesRoute,
   AppAssessmentsImportRoute: AppAssessmentsImportRoute,
   AppAssessmentsInsightsRoute: AppAssessmentsInsightsRoute,
   AppAssessmentsMarkingRoute: AppAssessmentsMarkingRoute,
@@ -1659,6 +1658,7 @@ const rootRouteChildren: RootRouteChildren = {
   AcceptInvitationRoute: AcceptInvitationRoute,
   DownloadRoute: DownloadRoute,
   EmployeeRoute: EmployeeRoute,
+  ExamRoute: ExamRoute,
   ExamStationRoute: ExamStationRoute,
   LoginRoute: LoginRoute,
   AppIndexRoute: AppIndexRoute,

@@ -1,17 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/admin-exams";
-import type {
-  ExamDecisionInput,
-  ExamDeviceUpdateInput,
-  HumanMarksInput,
-  RequestStage,
-} from "../model/admin-types";
+import type { ExamDecisionInput, HumanMarksInput, RequestStage } from "../model/admin-types";
 import { adminKey, errorStatus, newRequestKey } from "./admin-common";
 
 const keys = {
   requests: [...adminKey, "requests"] as const,
   sessions: [...adminKey, "sessions"] as const,
-  devices: [...adminKey, "devices"] as const,
+  codes: [...adminKey, "exam-codes"] as const,
   results: [...adminKey, "results"] as const,
   marking: [...adminKey, "marking"] as const,
   employee: [...adminKey, "employee"] as const,
@@ -54,7 +49,7 @@ export function useDecideRequest() {
   return useMutation({
     mutationFn: (input: { id: string; role: "leader" | "hr"; body: ExamDecisionInput }) =>
       api.decideExamRequest(input.id, input.role, input.body),
-    onSuccess: () => invalidate(keys.requests, keys.sessions),
+    onSuccess: () => invalidate(keys.requests, keys.sessions, keys.codes),
   });
 }
 
@@ -63,87 +58,86 @@ export function useAssignExam() {
   return useMutation({
     mutationFn: (input: { instrument_id: string; employee_ids: string[]; request_key?: string }) =>
       api.assignExam({ ...input, request_key: input.request_key ?? newRequestKey() }),
-    onSuccess: () => invalidate(keys.requests),
+    onSuccess: () => invalidate(keys.requests, keys.codes),
   });
 }
 
-export function useRevealCode() {
+// ---- codes and exam sessions (spec 015) ---------------------------------------
+
+export const CODES_PAGE_SIZE = 20;
+export const SESSIONS_PAGE_SIZE = 20;
+
+/** Employees with exams ready for a code. The search is trimmed; "" means everyone. */
+export function useExamCodesReady(params: { page: number; search: string }, enabled = true) {
+  const search = params.search.trim();
+  return useQuery({
+    queryKey: [...keys.codes, "ready", search, params.page],
+    queryFn: ({ signal }) =>
+      api.listExamCodesReady(
+        { page: params.page, page_size: CODES_PAGE_SIZE, search: search || undefined },
+        signal,
+      ),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 20_000,
+  });
+}
+
+/** Count-only read for the overview (first page meta.total). */
+export function useExamCodesReadyCount(enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.codes, "ready", "", 1],
+    queryFn: ({ signal }) =>
+      api.listExamCodesReady({ page: 1, page_size: CODES_PAGE_SIZE }, signal),
+    enabled,
+    staleTime: 20_000,
+    select: (page) => page.meta.total,
+  });
+}
+
+/**
+ * Reveals one code for every exam ready for the employee. The caller shows the
+ * code once and calls reset() when the window closes, so nothing keeps it.
+ */
+export function useRevealEmployeeCode() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { id: string; revision: number }) =>
-      api.revealExamCode(input.id, input.revision),
-    onSettled: () => invalidate(keys.requests, keys.sessions),
+    mutationFn: (employeeId: string) => api.revealEmployeeExamCode(employeeId),
+    gcTime: 0,
+    onSettled: () => invalidate(keys.codes),
   });
 }
 
-// ---- sessions -----------------------------------------------------------------
-
-export function useExamSessions(
-  params: { state: "waiting" | "in_progress" | "finished"; page: number },
-  enabled = true,
-) {
+export function useActiveExamSessions(page: number, enabled = true) {
   return useQuery({
-    queryKey: [...keys.sessions, params.state, params.page],
-    queryFn: ({ signal }) => api.listExamSessions(params, signal),
+    queryKey: [...keys.sessions, "active", page],
+    queryFn: ({ signal }) =>
+      api.listActiveExamSessions({ page, page_size: SESSIONS_PAGE_SIZE }, signal),
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 15_000,
-    refetchInterval: params.state === "in_progress" ? 60_000 : false,
+    refetchInterval: 60_000,
   });
 }
 
-export function useSessionCount(state: "waiting" | "in_progress", enabled: boolean) {
+export function useActiveSessionCount(enabled: boolean) {
   return useQuery({
-    queryKey: [...keys.sessions, state, 1],
-    queryFn: ({ signal }) => api.listExamSessions({ state, page: 1 }, signal),
+    queryKey: [...keys.sessions, "active", 1],
+    queryFn: ({ signal }) =>
+      api.listActiveExamSessions({ page: 1, page_size: SESSIONS_PAGE_SIZE }, signal),
     enabled,
     staleTime: 15_000,
     select: (page) => page.meta.total,
   });
 }
 
-export function useResetAttempt() {
+/** Ends one person's exam session; for an employee his code's list ends too. */
+export function useCloseExamSession() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { attemptId: string; reason: string; revision: number }) =>
-      api.resetAttempt(input.attemptId, {
-        reason: input.reason,
-        expected_revision: input.revision,
-      }),
-    onSuccess: () => invalidate(keys.sessions, keys.requests, keys.results),
+    mutationFn: (sessionId: string) => api.closeExamSession(sessionId),
+    onSettled: () => invalidate(keys.sessions, keys.codes),
   });
-}
-
-// ---- devices ------------------------------------------------------------------
-
-export function useExamDevices(enabled = true) {
-  return useQuery({
-    queryKey: keys.devices,
-    queryFn: ({ signal }) => api.listExamDevices(signal),
-    enabled,
-    staleTime: 30_000,
-  });
-}
-
-export function useDeviceActions() {
-  const invalidate = useInvalidate();
-  const done = () => invalidate(keys.devices);
-  return {
-    create: useMutation({
-      mutationFn: (name: string) => api.createExamDevice(name),
-      onSuccess: done,
-    }),
-    update: useMutation({
-      mutationFn: (input: { id: string; body: ExamDeviceUpdateInput }) =>
-        api.updateExamDevice(input.id, input.body),
-      onSuccess: done,
-    }),
-    pair: useMutation({
-      mutationFn: (input: { id: string; revision: number }) =>
-        api.pairExamDevice(input.id, input.revision),
-      onSettled: done,
-    }),
-  };
 }
 
 // ---- results ------------------------------------------------------------------
@@ -161,6 +155,19 @@ export function useResultsGrid(params: { team_id?: string; subject_id?: string }
  * The answer sheet can hold answer keys (HR), so it is never kept once the
  * page closes and is not refetched in the background (each read is audited).
  */
+/** HR resets an attempt from its answer sheet; every list refreshes. */
+export function useResetAttempt() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { attemptId: string; reason: string; revision: number }) =>
+      api.resetAttempt(input.attemptId, {
+        reason: input.reason,
+        expected_revision: input.revision,
+      }),
+    onSuccess: () => invalidate(keys.sessions, keys.requests, keys.results),
+  });
+}
+
 export function useAnswerSheet(attemptId: string) {
   return useQuery({
     queryKey: [...keys.results, "answers", attemptId],
@@ -239,6 +246,56 @@ export function useMarkingCount(enabled: boolean) {
     enabled,
     staleTime: 20_000,
     select: (page) => page.meta.total,
+  });
+}
+
+/** "AI marked N answers, M sent to a person" for the tests this person marks. */
+export function useAiMarkingSummary(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.marking, "ai-summary"],
+    queryFn: ({ signal }) => api.getAiMarkingSummary(signal),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** HR's "Mark with AI now". Every list, the queue and the sheet refresh afterwards. */
+export function useMarkWithAi() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (attemptId: string) => api.markWithAi(attemptId),
+    onSettled: () => client.invalidateQueries({ queryKey: adminKey }),
+  });
+}
+
+/** HR changes an AI mark from the answer sheet; the sheet shows the new total. */
+export function useChangeAiMark(attemptId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { itemId: string; mark: number; revision: number }) =>
+      api.changeAiMark(attemptId, input.itemId, {
+        mark: input.mark,
+        expected_revision: input.revision,
+      }),
+    onSuccess: (sheet) => {
+      client.setQueryData([...keys.results, "answers", attemptId], sheet);
+      // Results, People and profile rows show the new total. The sheet is not
+      // refetched: every read of it is audit-logged.
+      void client.invalidateQueries({
+        queryKey: adminKey,
+        predicate: (query) => !query.queryKey.includes("answers"),
+      });
+    },
+  });
+}
+
+/** Ask for one suggestion. The queue refreshes so the suggestion survives a reload. */
+export function useSuggestMark() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { attemptId: string; itemId: string }) =>
+      api.suggestMark(input.attemptId, input.itemId),
+    onSuccess: () => invalidate(keys.marking),
   });
 }
 
