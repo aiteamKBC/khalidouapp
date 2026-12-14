@@ -113,6 +113,7 @@ export function EmployeeResults({ token }: { token: string }) {
                         </div>
                       )}
                       <Chip tone={verdict.tone}>{verdict.label}</Chip>
+                      {row.marked_by_ai ? <Chip>Marked by AI</Chip> : null}
                     </div>
                   </div>
                   {row.sections.length > 0 && (

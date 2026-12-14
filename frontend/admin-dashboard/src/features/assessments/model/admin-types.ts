@@ -122,7 +122,7 @@ export type TestDetail = {
   kind: AssessmentKind;
   time_limit_minutes: number | null;
   languages: Language[];
-  marker_mode: "auto" | "mixed" | "human";
+  marker_mode: "auto" | "mixed" | "human" | "ai";
   /** HR only: a "human" test whose choice questions have keys could be mixed. */
   could_be_mixed?: boolean;
   marker: { id: Uuid; name: string } | null;
@@ -155,7 +155,7 @@ export type TestMetadataInput = {
   assessment_kind?: AssessmentKind;
   time_limit_minutes?: number | null;
   languages?: Language[];
-  marker_mode?: "auto" | "mixed" | "human";
+  marker_mode?: "auto" | "mixed" | "human" | "ai";
   marker_admin_user_id?: Uuid | null;
   target_team_ids?: Uuid[];
   expected_revision: number;
@@ -491,6 +491,21 @@ export type AnswerSheetItem = {
   /** HR only. */
   correct_answer?: string | null;
   correct_answer_text?: string;
+  /** AI marking: who gave the current mark. */
+  mark_source?: "ai" | "person" | null;
+  /** HR only, AI marking. */
+  ai_model?: string | null;
+  ai_reason?: string | null;
+  ai_issue?: string | null;
+  marked_at?: Iso | null;
+  mark_history?: {
+    mark: number;
+    source: "ai" | "person" | null;
+    model: string | null;
+    at: Iso | null;
+    reason: string | null;
+  }[];
+  can_change_mark?: boolean;
 };
 
 export type AnswerSheet = {
@@ -515,6 +530,9 @@ export type AnswerSheet = {
   pass_mark: number;
   sections: { name: string; score: number | null }[];
   feedback: string;
+  /** At least one written answer was marked by AI. */
+  marked_by_ai?: boolean;
+  revision?: number;
   content_withheld: boolean;
   keys_included: boolean;
   passages: { id: string; text: string }[];
@@ -576,6 +594,8 @@ export type PersonAssessmentRow = {
   passed: boolean | null;
   sections: { name: string; score: number | null }[];
   feedback: string;
+  /** At least one written answer was marked by AI. */
+  marked_by_ai?: boolean;
   can_view_answers: boolean;
   attempt_count: number;
   attempts: PersonAttempt[];

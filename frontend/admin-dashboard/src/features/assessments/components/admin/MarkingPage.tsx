@@ -14,9 +14,14 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Sparkles } from "lucide-react";
 import type { MarkingItem, MarkSuggestion } from "../../model/contracts";
-import { formatScore, markProblem } from "../../model/admin-results";
+import { aiIssueText, aiSummaryText, formatScore, markProblem } from "../../model/admin-results";
 import { errorMessage } from "../../queries/admin-common";
-import { useMarkingQueue, useSubmitMarks, useSuggestMark } from "../../queries/admin-exams";
+import {
+  useAiMarkingSummary,
+  useMarkingQueue,
+  useSubmitMarks,
+  useSuggestMark,
+} from "../../queries/admin-exams";
 import { AssessmentsPage, Empty, Field, Pager, QueryState } from "./AdminParts";
 import { formatWhen } from "./admin-ui";
 
@@ -24,11 +29,19 @@ export function MarkingPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const queue = useMarkingQueue(page);
+  const summary = useAiMarkingSummary();
+  const summaryText = summary.data ? aiSummaryText(summary.data) : null;
   return (
     <AssessmentsPage
       title="Marking and release"
-      description="Written answers wait here for a person's mark. On tests a person marks entirely, every answer waits here. Saving the marks releases the result to the employee."
+      description="Written answers wait here for a person's mark. On tests a person marks entirely, every answer waits here. On tests marked by AI, only answers the AI could not mark come here. Saving the marks releases the result to the employee."
     >
+      {summaryText ? (
+        <p className="asm-ai-summary" role="status">
+          <Sparkles aria-hidden="true" />
+          {summaryText}
+        </p>
+      ) : null}
       <QueryState query={queue} subject="the marking queue">
         {(result) => {
           if (result.data.length === 0)
@@ -124,6 +137,12 @@ function MarkForm({ entry, done }: { entry: MarkingItem; done: () => void }) {
         {entry.employee.name}: {entry.exam.title} ({entry.exam.code})
       </h2>
       <p className="text-sm text-muted-foreground">Submitted {formatWhen(entry.submitted_at)}</p>
+      {entry.marking === "ai" && entry.ai_marked > 0 ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          AI marked {entry.ai_marked} other written {entry.ai_marked === 1 ? "answer" : "answers"}{" "}
+          on this attempt. You can change an AI mark from the answer sheet after release.
+        </p>
+      ) : null}
       <ol className="mt-4 grid gap-5">
         {entry.items.map((item, index) => (
           <li
@@ -140,6 +159,7 @@ function MarkForm({ entry, done }: { entry: MarkingItem; done: () => void }) {
                 </span>
               ) : null}
             </div>
+            {item.ai_issue ? <p className="asm-ai-issue">{aiIssueText(item.ai_issue)}</p> : null}
             {item.marking_guide ? (
               <details className="rounded-md border border-border px-3 py-2 text-sm">
                 <summary className="cursor-pointer text-xs font-medium text-muted-foreground">

@@ -227,7 +227,7 @@ def test_publish_problems_and_default_rules():
     assert ("Q2", "This question has no answer key.") in messages
     assert (
         "Q3",
-        "A written question needs a person to mark it: choose mixed or human marking.",
+        "A written question needs marking: choose AI, mixed or human marking.",
     ) in messages
     ok = bank_rules.publish_problems(
         items=items,

@@ -10,7 +10,8 @@ DRAFT_STATES = frozenset({"draft", "in_review", "approved"})
 OBJECTIVE_KINDS = frozenset({"single_choice", "numeric_entry"})
 # auto: scored from sealed keys. human: a person marks every scored question.
 # mixed: choices and numbers from the keys, a person marks written answers.
-MARKER_MODES = ("auto", "mixed", "human")
+MARKER_MODES = ("auto", "mixed", "human", "ai")
+WRITTEN_MARKING = ("ai", "mixed", "human")
 MAX_WEIGHT = 20
 MAX_GUIDE_LENGTH = 4000
 DEFAULT_SECTION = "Total"
@@ -80,6 +81,7 @@ def publish_problems(
     time_limit_minutes: int | None,
     marker_mode: str,
     available_assets: set[str],
+    guides: dict[str, str] | None = None,
 ) -> list[dict]:
     """Everything that blocks publication. An empty list means ready."""
     problems = []
@@ -103,11 +105,11 @@ def publish_problems(
                     problems.append(_problem(identity, reason))
         if kind == "scale" and (item.get("scale_min"), item.get("scale_max")) != (1, 10):
             problems.append(_problem(identity, "Scale questions use the 1 to 10 scale."))
-        if kind == "free_text" and marker_mode not in ("mixed", "human") and track == "exam":
+        if kind == "free_text" and marker_mode not in WRITTEN_MARKING and track == "exam":
             problems.append(
                 _problem(
                     identity,
-                    "A written question needs a person to mark it: choose mixed or human marking.",
+                    "A written question needs marking: choose AI, mixed or human marking.",
                 )
             )
         if item.get("passage_id") and item["passage_id"] not in passage_ids:
@@ -133,9 +135,36 @@ def publish_problems(
                 missing = True
             if missing:
                 problems.append(_problem(identity, "The Arabic text is incomplete."))
+    if marker_mode == "ai" and track == "exam":
+        problems.extend(ai_marking_problems(items, guides or {}))
     for item_id in keys:
         if item_id not in {item["original_id"] for item in items}:
             problems.append(_problem(item_id, "A key refers to a question that was removed."))
+    return problems
+
+
+AI_GUIDE_MISSING = "AI marking needs a marking guide for this written question."
+AI_RANGE_MISSING = "AI marking needs a mark range for this written question."
+
+
+def ai_marking_problems(
+    items: list[dict], guides: dict[str, str], ranges: dict[str, tuple] | None = None
+) -> list[dict]:
+    """Written questions that cannot be marked by AI: no guide, or no mark range.
+
+    ``ranges`` (item id -> (min, max)) is checked once the scoring rules exist.
+    """
+    problems = []
+    for item in items:
+        if item["kind"] != "free_text":
+            continue
+        identity = item["original_id"]
+        if not (guides.get(identity) or "").strip():
+            problems.append(_problem(identity, AI_GUIDE_MISSING))
+        elif ranges is not None:
+            low, high = ranges.get(identity, (None, None))
+            if low is None or high is None or float(high) <= float(low):
+                problems.append(_problem(identity, AI_RANGE_MISSING))
     return problems
 
 

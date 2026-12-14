@@ -41,6 +41,7 @@ def complete_json(
     schema: dict | None = None,
     model: str | None = None,
     schema_name: str = "development_plan",
+    timeout_seconds: float | None = None,
 ) -> dict:
     """One JSON-object completion. Raises OpenAIUnavailable with a code:
     not_configured, timeout, http_error, invalid_json.
@@ -68,7 +69,8 @@ def complete_json(
         ],
     }
     try:
-        with httpx.Client(timeout=settings.openai_plan_timeout_seconds) as client:
+        timeout = timeout_seconds or settings.openai_plan_timeout_seconds
+        with httpx.Client(timeout=timeout) as client:
             response = client.post(
                 settings.openai_base_url.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},

@@ -26,7 +26,11 @@ from app.core.exceptions import ApiError
 from app.domain.assessments import audience as audience_rules
 from app.domain.assessments import open_schedule
 from app.models import Employee
-from app.models.assessments import AssessmentAssignmentRule, AssessmentMarkSuggestion
+from app.models.assessments import (
+    AssessmentAssignmentRule,
+    AssessmentItemMark,
+    AssessmentMarkSuggestion,
+)
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import OpenRollout
@@ -437,6 +441,13 @@ def delete_attempt(db: Session, access: AssessmentAccess, attempt_id: UUID) -> d
         delete(AssessmentMarkSuggestion).where(
             AssessmentMarkSuggestion.company_id == company_id,
             AssessmentMarkSuggestion.attempt_id == row.id,
+        )
+    )
+    # AI and person marks of written answers, their reasons and history.
+    db.execute(
+        delete(AssessmentItemMark).where(
+            AssessmentItemMark.company_id == company_id,
+            AssessmentItemMark.attempt_id == row.id,
         )
     )
     row.encrypted_answers = row.encrypted_result = None

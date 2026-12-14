@@ -402,6 +402,7 @@ def _with_sections(db: Session, company: UUID, rows: list[dict]) -> list[dict]:
     for row in rows:
         live = sealed.get(row["_live"].id) if row["_live"] is not None else None
         clean = {key: value for key, value in row.items() if not key.startswith("_")}
+        clean["marked_by_ai"] = False
         if live is not None and live.result_released_at is not None and row["track"] == "exam":
             result = results.result_of(live)
             clean["sections"] = [
@@ -409,6 +410,7 @@ def _with_sections(db: Session, company: UUID, rows: list[dict]) -> list[dict]:
                 for section in result.get("sections", [])
             ]
             clean["feedback"] = result.get("feedback", "")
+            clean["marked_by_ai"] = results.marked_by_ai(result)
         elif live is not None and row["track"] == "open":
             clean["sections"] = [
                 {"name": section["name"], "score": section["score"]}

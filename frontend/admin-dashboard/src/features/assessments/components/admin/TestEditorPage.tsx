@@ -659,6 +659,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
               <SelectItem value="mixed">
                 Automatic for choices, a person marks written answers
               </SelectItem>
+              <SelectItem value="ai">Automatic for choices, AI marks written answers</SelectItem>
               <SelectItem value="human">A person marks every question</SelectItem>
             </SelectContent>
           </Select>
@@ -730,7 +731,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
   );
 }
 
-type MarkerMode = "auto" | "mixed" | "human";
+type MarkerMode = "auto" | "mixed" | "human" | "ai";
 
 /** One line under the Marking field. */
 function markingHint(mode: MarkerMode, couldBeMixed?: boolean): string | undefined {
@@ -739,5 +740,7 @@ function markingHint(mode: MarkerMode, couldBeMixed?: boolean): string | undefin
   if (mode === "human") return "A person marks every question, choices included.";
   if (mode === "mixed")
     return "Choices and numbers are scored from the keys. The result waits until written answers are marked.";
+  if (mode === "ai")
+    return "Choices are scored from the keys. AI marks each written answer twice against its marking guide; answers it can't mark go to the marker below. Every written question needs a marking guide in Answer keys.";
   return undefined;
 }

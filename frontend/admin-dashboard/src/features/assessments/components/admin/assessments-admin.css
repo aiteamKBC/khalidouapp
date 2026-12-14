@@ -577,3 +577,50 @@
 .admin-ui .asm-fixed-row td {
   background: var(--admin-hover);
 }
+
+/* AI marking (owner decision 14 Dec): the label next to an AI mark, the queue summary. */
+.admin-ui .asm-ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--admin-ink) 35%, var(--admin-card));
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--admin-plum);
+  background: var(--admin-card);
+}
+.admin-ui .asm-ai-tag svg {
+  width: 12px;
+  height: 12px;
+}
+.admin-ui .asm-ai-tag-block {
+  margin-top: 4px;
+  margin-inline-start: auto;
+  width: fit-content;
+  display: flex;
+}
+.admin-ui .asm-ai-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ai-summary svg {
+  width: 15px;
+  height: 15px;
+  color: var(--admin-plum);
+}
+.admin-ui .asm-ai-issue {
+  margin: 0;
+  padding: 6px 10px;
+  border-inline-start: 3px solid var(--admin-amber);
+  background: var(--admin-amber-soft);
+  font-size: 13px;
+  color: var(--admin-ink);
+}

@@ -7,6 +7,7 @@ import type {
   ExamRequest,
   ExamSession,
   MarkingItem,
+  AiMarkingSummary,
   MarkSuggestion,
   PageMeta,
   Paged,
@@ -139,6 +140,20 @@ export const listMarking = (page: number, signal?: AbortSignal) =>
 
 export const submitMarks = (attemptId: string, body: HumanMarksInput) =>
   apiFetch<AttemptResult>(`${base}/attempts/${attemptId}/marks`, jsonBody("POST", body));
+
+export const getAiMarkingSummary = (signal?: AbortSignal) =>
+  apiFetch<AiMarkingSummary>(`${base}/marking/ai-summary`, { signal });
+
+/** HR changes an AI mark. The AI mark stays in the history; the total is recalculated. */
+export const changeAiMark = (
+  attemptId: string,
+  itemId: string,
+  body: { mark: number; expected_revision: number },
+) =>
+  apiFetch<AnswerSheet>(
+    `${base}/attempts/${attemptId}/items/${encodeURIComponent(itemId)}/mark`,
+    jsonBody("PUT", body),
+  );
 
 /** AI-suggested mark for one written answer. Advice only; never saved as a mark. */
 export const suggestMark = (attemptId: string, itemId: string) =>

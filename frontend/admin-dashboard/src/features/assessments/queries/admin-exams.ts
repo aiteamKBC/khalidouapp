@@ -242,6 +242,37 @@ export function useMarkingCount(enabled: boolean) {
   });
 }
 
+/** "AI marked N answers, M sent to a person" for the tests this person marks. */
+export function useAiMarkingSummary(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.marking, "ai-summary"],
+    queryFn: ({ signal }) => api.getAiMarkingSummary(signal),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** HR changes an AI mark from the answer sheet; the sheet shows the new total. */
+export function useChangeAiMark(attemptId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { itemId: string; mark: number; revision: number }) =>
+      api.changeAiMark(attemptId, input.itemId, {
+        mark: input.mark,
+        expected_revision: input.revision,
+      }),
+    onSuccess: (sheet) => {
+      client.setQueryData([...keys.results, "answers", attemptId], sheet);
+      // Results, People and profile rows show the new total. The sheet is not
+      // refetched: every read of it is audit-logged.
+      void client.invalidateQueries({
+        queryKey: adminKey,
+        predicate: (query) => !query.queryKey.includes("answers"),
+      });
+    },
+  });
+}
+
 /** Ask for one suggestion. The queue refreshes so the suggestion survives a reload. */
 export function useSuggestMark() {
   const invalidate = useInvalidate();

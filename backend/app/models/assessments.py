@@ -612,3 +612,35 @@ class AssessmentMarkSuggestion(UUIDPrimaryKeyMixin, Base):
     model: Mapped[str] = mapped_column(String(80))
     requested_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentItemMark(UUIDPrimaryKeyMixin, Base):
+    """The mark of one written answer on an "ai"-marked test (owner decision 14 Dec).
+
+    ``state``: pending (waiting for the worker), ai (marked by AI),
+    needs_person (sent to the marking queue; ``issue`` says why), person
+    (marked or changed by a person). ``source`` is who gave the current mark.
+    The reason and the history of earlier marks are sealed: they may
+    paraphrase the answer or the marking guide. Deleted with the attempt.
+    """
+
+    __tablename__ = "assessment_item_marks"
+    __table_args__ = (UniqueConstraint("attempt_id", "item_id", name="uq_assessment_item_mark"),)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    attempt_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hci_assignments.id", ondelete="CASCADE"), index=True
+    )
+    item_id: Mapped[str] = mapped_column(String(120))
+    state: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    issue: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    mark: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    source: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    model: Mapped[str] = mapped_column(String(80), default="")
+    encrypted_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    encrypted_history: Mapped[str | None] = mapped_column(Text, nullable=True)
+    marked_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

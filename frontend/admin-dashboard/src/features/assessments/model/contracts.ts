@@ -176,6 +176,8 @@ export type AttemptResult = {
   pass_mark: number;
   sections: SectionScore[];
   feedback: string;
+  /** At least one written answer was marked by AI (owner decision 14 Dec). */
+  marked_by_ai?: boolean;
   /** held_for_review: scored, waiting for HR to release it (test set to HR review). */
   state: "awaiting_marking" | "held_for_review" | "released";
   revision?: number;
@@ -264,15 +266,30 @@ export type MarkingItem = {
     /** A written answer whose mark AI may suggest. */
     can_suggest: boolean;
     suggestion: MarkSuggestion | null;
+    /** On AI marking: why this answer came to a person instead of an AI mark. */
+    ai_issue: AiIssue | null;
   }[];
-  /** auto | mixed | human, frozen when the attempt started. */
+  /** On AI marking: how many written answers of this attempt the AI marked. */
+  ai_marked: number;
+  /** auto | mixed | human | ai, frozen when the attempt started. */
   marking: MarkerMode;
   /** OPENAI_MARKING_MODEL is set on the server. */
   ai_set_up: boolean;
   revision: number;
 };
 
-export type MarkerMode = "auto" | "mixed" | "human";
+export type MarkerMode = "auto" | "mixed" | "human" | "ai";
+
+/** Why AI marking sent a written answer to a person (backend marking_ai.ISSUES). */
+export type AiIssue = "not_set_up" | "failed" | "invalid_reply" | "disagreement" | "not_run";
+
+/** GET …/marking/ai-summary: "AI marked N answers, M sent to a person". */
+export type AiMarkingSummary = {
+  ai_marked: number;
+  sent_to_person: number;
+  waiting: number;
+  ai_set_up: boolean;
+};
 
 /** POST …/attempts/{id}/items/{item}/suggest-mark. Advice only, never a mark. */
 export type MarkSuggestion = {

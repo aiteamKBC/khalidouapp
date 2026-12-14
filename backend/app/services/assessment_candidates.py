@@ -47,6 +47,7 @@ from app.models.assessments import (
     AssessmentExamCode,
     AssessmentExamRequest,
     AssessmentExamStationSession,
+    AssessmentItemMark,
     AssessmentMarkSuggestion,
 )
 from app.models.hci_content import HciInstrument
@@ -1123,6 +1124,17 @@ def _remove(db: Session, company_id: UUID, employee_id: UUID) -> None:
         delete(AssessmentMarkSuggestion).where(
             AssessmentMarkSuggestion.company_id == company_id,
             AssessmentMarkSuggestion.attempt_id.in_(
+                select(HciAssignment.id).where(
+                    HciAssignment.company_id == company_id,
+                    HciAssignment.employee_id == employee_id,
+                )
+            ),
+        )
+    )
+    run(
+        delete(AssessmentItemMark).where(
+            AssessmentItemMark.company_id == company_id,
+            AssessmentItemMark.attempt_id.in_(
                 select(HciAssignment.id).where(
                     HciAssignment.company_id == company_id,
                     HciAssignment.employee_id == employee_id,

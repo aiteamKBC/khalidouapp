@@ -124,6 +124,9 @@ export function PersonAssessmentsTable({
                       <>
                         {scoreText(row.score_total)}
                         <small> / 10</small>
+                        {row.marked_by_ai ? (
+                          <span className="asm-ai-tag asm-ai-tag-block">Marked by AI</span>
+                        ) : null}
                       </>
                     )}
                   </TableCell>

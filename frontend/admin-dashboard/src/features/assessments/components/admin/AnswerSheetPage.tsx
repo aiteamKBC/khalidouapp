@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
-import { ArrowLeft, EyeOff, FileDown, Flag } from "lucide-react";
+import { ArrowLeft, EyeOff, FileDown, Flag, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/admin/button";
 import type { AnswerSheet, AnswerSheetItem } from "../../model/admin-types";
 import {
@@ -12,8 +14,9 @@ import {
   personLabel,
   tally,
 } from "../../model/answer-sheet";
-import { formatScore } from "../../model/admin-results";
-import { useAnswerSheet } from "../../queries/admin-exams";
+import { formatScore, markProblem } from "../../model/admin-results";
+import { errorMessage } from "../../queries/admin-common";
+import { useAnswerSheet, useChangeAiMark } from "../../queries/admin-exams";
 import { AssessmentsPage, QueryState } from "./AdminParts";
 import { formatWhen } from "./admin-ui";
 import { TableView, TestImage } from "./TestPreview";
@@ -117,6 +120,7 @@ function Sheet({ sheet, print = false }: { sheet: AnswerSheet; print?: boolean }
                 {formatScore(sheet.score_total)}
                 <small> / 10</small>
               </span>
+              {sheet.marked_by_ai ? <MarkedByAi /> : null}
               {sheet.passed !== null ? (
                 <span className="asm-sheet-verdict" data-pass={sheet.passed}>
                   {sheet.passed ? "Pass" : "Not yet"}
@@ -204,6 +208,9 @@ function Sheet({ sheet, print = false }: { sheet: AnswerSheet; print?: boolean }
                   passage={passage?.text}
                   rtl={sheet.language === "ar"}
                   showKey={sheet.keys_included}
+                  attemptId={sheet.attempt_id}
+                  revision={sheet.revision ?? 0}
+                  print={print}
                 />
               );
             })}
@@ -236,11 +243,17 @@ function AnswerRow({
   passage,
   rtl,
   showKey,
+  attemptId,
+  revision,
+  print,
 }: {
   item: AnswerSheetItem;
   passage?: string;
   rtl: boolean;
   showKey: boolean;
+  attemptId: string;
+  revision: number;
+  print: boolean;
 }) {
   const dir = rtl ? "rtl" : undefined;
   return (
@@ -261,6 +274,7 @@ function AnswerRow({
               ? ` ${item.mark} (${item.mark_min} to ${item.mark_max})`
               : ""}
           </span>
+          {item.mark_source === "ai" ? <MarkedByAi /> : null}
           {item.flagged ? (
             <span className="asm-ans-flag">
               <Flag aria-hidden="true" /> Flagged during the test
@@ -330,7 +344,134 @@ function AnswerRow({
           </p>
         ) : null}
         {item.feedback ? <p className="asm-ans-feedback">{item.feedback}</p> : null}
+        <AiMarkDetails item={item} attemptId={attemptId} revision={revision} print={print} />
       </div>
     </li>
+  );
+}
+
+/** The label next to a mark or a total given (partly) by AI. */
+function MarkedByAi() {
+  return (
+    <span className="asm-ai-tag">
+      <Sparkles aria-hidden="true" />
+      Marked by AI
+    </span>
+  );
+}
+
+/** HR only: why the AI gave the mark, earlier marks, and changing the mark. */
+function AiMarkDetails({
+  item,
+  attemptId,
+  revision,
+  print,
+}: {
+  item: AnswerSheetItem;
+  attemptId: string;
+  revision: number;
+  print: boolean;
+}) {
+  const change = useChangeAiMark(attemptId);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [touched, setTouched] = useState(false);
+  const history = item.mark_history ?? [];
+  if (!item.ai_reason && history.length === 0 && !item.can_change_mark) return null;
+  const low = item.mark_min ?? 0;
+  const high = item.mark_max ?? 10;
+  const problem = markProblem(value, low, high);
+  const save = () => {
+    setTouched(true);
+    if (problem) return;
+    change.mutate(
+      { itemId: item.item_id, mark: Number(value), revision },
+      {
+        onSuccess: (sheet) => {
+          toast.success(
+            `Mark changed to ${value}. New total ${formatScore(sheet.score_total)} out of 10.`,
+          );
+          setEditing(false);
+        },
+        onError: (error) => toast.error(errorMessage(error, "Couldn't change the mark.")),
+      },
+    );
+  };
+  return (
+    <div className="asm-ai-detail">
+      {item.ai_reason ? (
+        <p>
+          <span className="asm-ai-detail-label">Why the AI gave this mark</span>
+          {item.ai_reason}
+          {item.ai_model ? <small> ({item.ai_model})</small> : null}
+        </p>
+      ) : null}
+      {history.length > 0 ? (
+        <div>
+          <span className="asm-ai-detail-label">Earlier marks</span>
+          <ul>
+            {history.map((entry, index) => (
+              <li key={index}>
+                {entry.mark} of {high}
+                {entry.source === "ai"
+                  ? ` by AI${entry.model ? ` (${entry.model})` : ""}`
+                  : " by a person"}
+                {entry.at ? `, ${formatWhen(entry.at)}` : ""}
+                {entry.reason ? `: ${entry.reason}` : ""}
+              </li>
+            ))}
+          </ul>
+          {item.marked_at ? (
+            <p>
+              <small>Changed by HR {formatWhen(item.marked_at)}.</small>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {item.can_change_mark && !print ? (
+        editing ? (
+          <div className="asm-ai-change">
+            <label htmlFor={`change-${item.item_id}`}>
+              New mark ({low} to {high})
+            </label>
+            <Input
+              id={`change-${item.item_id}`}
+              inputMode="decimal"
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              aria-invalid={touched && problem !== null}
+              aria-describedby={touched && problem ? `change-${item.item_id}-error` : undefined}
+              className="w-24"
+            />
+            <Button size="sm" loading={change.isPending} onClick={save}>
+              Save mark
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+            {touched && problem ? (
+              <p id={`change-${item.item_id}-error`} className="asm-ai-change-error">
+                {problem}
+              </p>
+            ) : null}
+            <p className="asm-ai-change-note">
+              The AI mark stays in the history and the total is recalculated.
+            </p>
+          </div>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setValue(item.mark === null || item.mark === undefined ? "" : String(item.mark));
+              setTouched(false);
+              setEditing(true);
+            }}
+          >
+            Change mark
+          </Button>
+        )
+      ) : null}
+    </div>
   );
 }

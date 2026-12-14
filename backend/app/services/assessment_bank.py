@@ -687,6 +687,46 @@ def _check_marker(db: Session, company_id: UUID, marker_id: UUID | None) -> None
         raise ApiError("ASSESSMENT_MARKER_NOT_FOUND", "Choose an active admin as marker.", 422)
 
 
+def _guides(package: dict) -> dict[str, str]:
+    return {key: value["marking_guide"] for key, value in item_settings_of(package).items()}
+
+
+def _check_marking_change(
+    db: Session, access: AssessmentAccess, instrument: HciInstrument, before: str
+) -> None:
+    """AI marking is chosen only when every written question has a marking guide.
+
+    Switching to or from AI marking is audit-logged (owner decision 14 Dec).
+    """
+    after = instrument.marker_mode
+    if before == after or "ai" not in (before, after):
+        return
+    db.flush()
+    if after == "ai":
+        versions = _versions(db, instrument.company_id, instrument.id)
+        if versions:
+            version = _version(db, instrument.company_id, instrument.id, versions[0].id, items=True)
+            package = read_key_package(db, instrument.company_id, version.id)
+            problems = bank_rules.ai_marking_problems(version.items or [], _guides(package))
+            if problems:
+                missing = ", ".join(problem["item_id"] for problem in problems)
+                raise ApiError(
+                    "ASSESSMENT_AI_MARKING_NOT_READY",
+                    "AI marking needs a marking guide for every written question. "
+                    f"Add one in Answer keys for: {missing}.",
+                    422,
+                    details={"problems": problems},
+                )
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_marking_changed",
+        "hci_instrument",
+        entity_id=instrument.id,
+        details={"from": before, "to": after},
+    )
+
+
 def _apply_metadata(
     db: Session, access: AssessmentAccess, instrument: HciInstrument, payload: TestMetadata
 ) -> None:
@@ -705,9 +745,11 @@ def _apply_metadata(
     if "marker_admin_user_id" in fields:
         _check_marker(db, company, payload.marker_admin_user_id)
         instrument.marker_admin_user_id = payload.marker_admin_user_id
+    marking_before = instrument.marker_mode
     for name in ("title", "track", "assessment_kind", "marker_mode"):
         if name in fields and getattr(payload, name) is not None:
             setattr(instrument, name, getattr(payload, name))
+    _check_marking_change(db, access, instrument, marking_before)
     if "level" in fields:
         instrument.level = payload.level
     if "time_limit_minutes" in fields:
@@ -1249,6 +1291,7 @@ def _problems(db: Session, instrument: HciInstrument, version: HciContentVersion
         track=instrument.track,
         time_limit_minutes=instrument.time_limit_minutes,
         marker_mode=instrument.marker_mode,
+        guides=_guides(read_key_package(db, instrument.company_id, version.id)),
         available_assets=_available_assets(
             db, instrument.company_id, instrument.id, _asset_refs(items)
         ),
@@ -1316,6 +1359,17 @@ def publish(
                 for key, value in settings.items()
                 if key in present and value["marking_guide"]
             }
+            if instrument.marker_mode == "ai" and instrument.track == "exam":
+                # AI marking needs the range each written answer is marked in.
+                ranges = {
+                    key: (dimension.get("mark_min"), dimension.get("mark_max"))
+                    for dimension in rules.get("dimensions", [])
+                    if dimension.get("method") == "human"
+                    for key in dimension["item_ids"]
+                }
+                problems.extend(
+                    bank_rules.ai_marking_problems(version.items, rules["guides"], ranges)
+                )
     if problems:
         raise ApiError(
             "ASSESSMENT_PUBLISH_PROBLEMS",

@@ -180,3 +180,29 @@ export function itemSettings(
     }))
     .filter((row) => row.weight !== 1 || row.marking_guide);
 }
+
+/** What HR reads when AI marking sent a written answer to a person. */
+export const AI_ISSUE_TEXT: Record<string, string> = {
+  not_set_up: "AI marking is not set up, so a person marks this answer.",
+  failed: "The AI could not be reached after 3 tries, so a person marks this answer.",
+  invalid_reply: "The AI's reply could not be used, so a person marks this answer.",
+  disagreement: "The AI marked this answer twice and the marks were too far apart.",
+  not_run: "AI marking has not reached this answer yet. You can mark it now.",
+};
+
+export const aiIssueText = (issue: string | null | undefined) =>
+  issue ? (AI_ISSUE_TEXT[issue] ?? "A person marks this answer.") : null;
+
+/** "AI marked 12 answers, 3 sent to a person" (plus what is still waiting). */
+export function aiSummaryText(summary: {
+  ai_marked: number;
+  sent_to_person: number;
+  waiting: number;
+}): string | null {
+  if (summary.ai_marked + summary.sent_to_person + summary.waiting === 0) return null;
+  const answers = (n: number) => `${n} ${n === 1 ? "answer" : "answers"}`;
+  const text = `AI marked ${answers(summary.ai_marked)}, ${summary.sent_to_person} sent to a person`;
+  return summary.waiting > 0
+    ? `${text}. ${answers(summary.waiting)} waiting for AI marking.`
+    : `${text}.`;
+}

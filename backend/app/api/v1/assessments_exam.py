@@ -13,6 +13,7 @@ from app.api.assessment_deps import Access, Database, Person
 from app.api.hci_cache import no_store
 from app.core.responses import success_response
 from app.schemas.assessments import (
+    AiMarkChange,
     AttemptReset,
     ExamDecision,
     ExamDeviceCreate,
@@ -191,6 +192,24 @@ def answer_sheet(attempt_id: UUID, db: Database, access: Access):
 def marking_queue(db: Database, access: Access, page: int = Page, page_size: int = PageSize):
     rows, meta = assessment_results.marking_queue(db, access, page, page_size)
     return success_response(rows, meta)
+
+
+@router.get(f"{ADMIN}/marking/ai-summary")
+def marking_ai_summary(db: Database, access: Access):
+    """ "AI marked N answers, M sent to a person" for the tests this person marks."""
+    return success_response(assessment_results.ai_marking_summary(db, access))
+
+
+@router.put(f"{ADMIN}/attempts/{{attempt_id}}/items/{{item_id}}/mark")
+def change_ai_mark(
+    attempt_id: UUID, item_id: str, payload: AiMarkChange, db: Database, access: Access
+):
+    """HR changes an AI mark; the AI mark stays in the history and the total is recalculated."""
+    return success_response(
+        assessment_results.change_ai_mark(
+            db, access, attempt_id, item_id[:120], payload.mark, payload.expected_revision
+        )
+    )
 
 
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/marks")

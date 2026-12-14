@@ -78,3 +78,36 @@ def validated_reply(reply: object, mark_min, mark_max, mark_step) -> tuple[Decim
     steps = ((value - low) / step).quantize(Decimal(1), rounding=ROUND_HALF_UP)
     value = min(high, low + steps * step)
     return value.quantize(Decimal("0.01")), " ".join(reason.split())[:MAX_REASON]
+
+
+# ---- AI marking (owner decision 14 Dec): tests set to "ai" marking -------------
+
+MIN_WORDS = 3
+TRIES = 3
+DISAGREEMENT_SHARE = Decimal("0.2")
+SHORT_REASON = "The answer is empty or shorter than three words, so it gets the lowest mark."
+
+# Why an answer went to a person instead of getting an AI mark. Shown to HR.
+ISSUES = {
+    "not_set_up": "AI marking is not set up.",
+    "failed": "The AI could not be reached after 3 tries.",
+    "invalid_reply": "The AI's reply could not be used.",
+    "disagreement": "The AI's two marks were too far apart.",
+    "not_run": "AI marking has not run yet.",
+}
+
+
+def too_short(answer: str) -> bool:
+    """Under three words gets the lowest mark without asking the AI."""
+    return len(answer.split()) < MIN_WORDS
+
+
+def marks_disagree(first: Decimal, second: Decimal, mark_min, mark_max) -> bool:
+    """True when two marks differ by more than 20% of the range."""
+    span = Decimal(str(mark_max)) - Decimal(str(mark_min))
+    return abs(Decimal(first) - Decimal(second)) > DISAGREEMENT_SHARE * span
+
+
+def agreed_mark(first: tuple[Decimal, str], second: tuple[Decimal, str]) -> tuple[Decimal, str]:
+    """Of two marks that agree, keep the lower one and its reason."""
+    return first if first[0] <= second[0] else second

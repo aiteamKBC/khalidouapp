@@ -69,7 +69,7 @@ def test_marking_default_and_publish_rule():
             marker_mode=mode,
             available_assets=set(),
         )
-        return [p for p in problems if "person to mark" in p["message"]]
+        return [p for p in problems if "needs marking" in p["message"]]
 
     assert marker_problems("auto") != []
     assert marker_problems("mixed") == []
