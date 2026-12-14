@@ -57,3 +57,25 @@ export function leaveTotals(state: LeaveState, now: number): StationLeave {
   const open = state.awaySince === null ? 0 : Math.max(0, now - state.awaySince);
   return { count: state.count, seconds: Math.floor((state.awayMs + open) / 1000) };
 }
+
+/** What survives a reload of the tab: the totals so far, a leave still going on included. */
+export type SavedLeave = { count: number; awayMs: number };
+
+export function savedLeave(state: LeaveState, now: number): SavedLeave {
+  const open = state.awaySince === null ? 0 : Math.max(0, now - state.awaySince);
+  return { count: state.count, awayMs: state.awayMs + open };
+}
+
+/** Start from what this tab saved before a reload; anything unreadable starts at zero. */
+export function restoreLeave(saved: unknown): LeaveState {
+  const value = saved as Partial<SavedLeave> | null;
+  const count = Number(value?.count);
+  const awayMs = Number(value?.awayMs);
+  if (!Number.isFinite(count) || !Number.isFinite(awayMs) || count < 0 || awayMs < 0)
+    return initialLeave();
+  return {
+    ...initialLeave(),
+    count: Math.min(LEAVE_COUNT_CAP, Math.floor(count)),
+    awayMs: Math.floor(awayMs),
+  };
+}

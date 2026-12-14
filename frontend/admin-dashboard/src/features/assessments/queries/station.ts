@@ -27,7 +27,13 @@ import {
 } from "../model/stationAutosave";
 import { isOfflineStatus, stationErrorOutcome } from "../model/stationErrors";
 import { toggleFlag } from "../model/stationAnswers";
-import { initialLeave, leaveTotals, observeLeave, type LeaveState } from "../model/stationLeave";
+import {
+  leaveTotals,
+  observeLeave,
+  restoreLeave,
+  savedLeave,
+  type LeaveState,
+} from "../model/stationLeave";
 
 export const stationErrorCode = (error: unknown) =>
   error instanceof ApiClientError ? error.code : null;
@@ -208,19 +214,45 @@ function stopFor(error: unknown): SaveStop | null {
 
 // ---- leaving the exam page (spec 015, section 5) -----------------------------------
 // Counted while an attempt runs and sent with each save and the submit. Never
-// shown to the person. Kept in memory per attempt, so signing in again in the
-// same tab continues the count; the server keeps the larger total anyway.
+// shown to the person. Kept per attempt in this tab (memory and
+// sessionStorage), so signing in again or reloading continues the count; the
+// server keeps the larger total anyway.
 
 const leaveByAttempt = new Map<string, LeaveState>();
+const leaveKey = (attemptId: string) => `khaliduo.exam.leave.${attemptId}`;
+
+function loadLeave(attemptId: string): LeaveState {
+  const inMemory = leaveByAttempt.get(attemptId);
+  if (inMemory) return inMemory;
+  try {
+    return restoreLeave(JSON.parse(sessionStorage.getItem(leaveKey(attemptId)) ?? "null"));
+  } catch {
+    return restoreLeave(null);
+  }
+}
+
+function keepLeave(attemptId: string, state: LeaveState) {
+  leaveByAttempt.set(attemptId, state);
+  try {
+    sessionStorage.setItem(
+      leaveKey(attemptId),
+      JSON.stringify(savedLeave(state, performance.now())),
+    );
+  } catch {
+    // Storage full or blocked: the in-memory count still goes to the server.
+  }
+}
 
 /** Counts leaves of the exam page for this attempt; returns the running totals on demand. */
 export function useLeaveCounter(attemptId: string): () => StationLeave {
-  const state = useRef<LeaveState>(leaveByAttempt.get(attemptId) ?? initialLeave());
+  const state = useRef<LeaveState>(loadLeave(attemptId));
   useEffect(() => {
     const record = (signal: { hidden?: boolean; focused?: boolean }) => {
       state.current = observeLeave(state.current, signal, performance.now());
-      leaveByAttempt.set(attemptId, state.current);
+      keepLeave(attemptId, state.current);
     };
+    // A reload during a leave: keep the time away so far.
+    const onPageHide = () => keepLeave(attemptId, state.current);
     const onVisibility = () =>
       record(document.hidden ? { hidden: true } : { hidden: false, focused: document.hasFocus() });
     const onBlur = () => record({ focused: false });
@@ -228,7 +260,9 @@ export function useLeaveCounter(attemptId: string): () => StationLeave {
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);

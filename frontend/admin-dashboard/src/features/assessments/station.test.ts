@@ -749,3 +749,18 @@ test("leaving: totals never go down and the count stops at the server's cap", ()
   ]);
   assert.deepEqual(leaveTotals(odd, 1_000), { count: 1, seconds: 0 });
 });
+
+// Lead, spec 015: the count survives a reload of the tab.
+test("leave totals survive a reload and bad saved values start at zero", async () => {
+  const { initialLeave, observeLeave, savedLeave, restoreLeave, leaveTotals } =
+    await import("./model/stationLeave.ts");
+  let state = observeLeave(initialLeave(), { hidden: true }, 1_000);
+  state = observeLeave(state, { hidden: false, focused: true }, 4_000);
+  state = observeLeave(state, { focused: false }, 10_000);
+  const saved = savedLeave(state, 12_500);
+  assert.deepEqual(saved, { count: 2, awayMs: 5_500 });
+  const restored = restoreLeave(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(leaveTotals(restored, 0), { count: 2, seconds: 5 });
+  for (const bad of [null, "x", { count: -1, awayMs: 3 }, { count: "a" }])
+    assert.deepEqual(leaveTotals(restoreLeave(bad), 0), { count: 0, seconds: 0 });
+});
