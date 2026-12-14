@@ -22,6 +22,7 @@ import { Badge, Empty, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { PersonAssessmentsTable } from "./PersonAssessmentsTable";
 import { PersonRulesCard } from "./PersonRulesCard";
+import { ReportLink } from "./ReportLink";
 import "./assessments-admin.css";
 
 /**
@@ -85,12 +86,17 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
 
           <Card className="p-0">
             <CardHeader>
-              <CardTitle>Assessments</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                {isHr
-                  ? "Every test given to or requested by this person, newest first. Open a row for sections, earlier attempts and answers."
-                  : "Exams requested in your teams, newest first. Scores only; correct answers stay with HR."}
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <CardTitle>Assessments</CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    {isHr
+                      ? "Every test given to or requested by this person, newest first. Open a row for sections, earlier attempts and answers."
+                      : "Exams requested in your teams, newest first. Scores only; correct answers stay with HR."}
+                  </p>
+                </div>
+                <ReportLink employeeId={employeeId} />
+              </div>
             </CardHeader>
             {detail.assessments.length === 0 ? (
               <div className="p-4">
