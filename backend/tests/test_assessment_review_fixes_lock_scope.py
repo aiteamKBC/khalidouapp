@@ -2,7 +2,7 @@
 """Spec 013 review fixes 5 and 6.
 
 Fix 5: the five-wrong-codes lock is counted per employee over 15 minutes
-(``exam_codes.CODE_FAILURE_WINDOW``), across sign-ins and exam devices. At the
+(``exam_codes.CODE_FAILURE_WINDOW``), across sign-ins and sessions. At the
 limit a code is refused at once with EXAM_CODE_LOCKED (429) without being
 looked up or consumed; a correct code clears the employee's count.
 
@@ -32,7 +32,6 @@ from test_assessment_station import (
     approved_code,
     current_request,
     error,
-    paired_device,
     shift_clock,
     sign_in,
     station,
@@ -45,13 +44,13 @@ LOCKED = (429, "EXAM_CODE_LOCKED")
 ENDED = (401, "EXAM_SESSION_ENDED")
 
 
-def redeem(h, credential, token, code):
-    return station(h, credential, "POST", "/redeem", token, json={"code": code})
+def redeem(h, token, code):
+    return station(h, "POST", "/redeem", token, json={"code": code})
 
 
-def wrong(h, credential, token):
+def wrong(h, token):
     # A well-formed code that was never revealed.
-    return error(redeem(h, credential, token, "ABCD-EFGH"))
+    return error(redeem(h, token, "ABCD-EFGH"))
 
 
 def failures(h, who):
@@ -63,11 +62,12 @@ def failures(h, who):
         )
 
 
-def code_row(h, request_id):
+def code_row(h, who):
+    """The employee's latest code (spec 015: one code per employee)."""
     with h.factory() as db:
         return db.scalar(
             select(AssessmentExamCode)
-            .where(AssessmentExamCode.request_id == UUID(str(request_id)))
+            .where(AssessmentExamCode.employee_id == h.employees[who].id)
             .order_by(AssessmentExamCode.revealed_at.desc())
             .limit(1)
         )
@@ -80,36 +80,35 @@ def test_lock_survives_sign_in_and_is_fresh_after_15_minutes(exam, monkeypatch):
     h = exam
     theirs = paper(h, "OT-1", level=1, team="other")
     request, code = approved_code(h, "hidden", theirs)
-    _, credential = paired_device(h)
 
-    token = sign_in(h, credential, "hidden")
+    token = sign_in(h, "hidden")
     for attempt in range(4):
-        assert wrong(h, credential, token) == INVALID, attempt
+        assert wrong(h, token) == INVALID, attempt
     # Signing out and in again does not reset the count: the fifth wrong code locks.
-    assert station(h, credential, "POST", "/sign-out", token).status_code == 204
-    token = sign_in(h, credential, "hidden")
-    assert wrong(h, credential, token) == LOCKED
-    assert error(redeem(h, credential, token, code)) == ENDED
+    assert station(h, "POST", "/sign-out", token).status_code == 204
+    token = sign_in(h, "hidden")
+    assert wrong(h, token) == LOCKED
+    assert error(redeem(h, token, code)) == ENDED
     assert failures(h, "hidden") == 5
 
     # A new sign-in within the window: even his own valid code is refused at
     # once, the session ends, and the code is neither checked nor consumed.
-    token = sign_in(h, credential, "hidden")
-    assert error(redeem(h, credential, token, code)) == LOCKED
-    assert error(redeem(h, credential, token, code)) == ENDED
-    row = code_row(h, request["id"])
+    token = sign_in(h, "hidden")
+    assert error(redeem(h, token, code)) == LOCKED
+    assert error(redeem(h, token, code)) == ENDED
+    row = code_row(h, "hidden")
     assert row.redeemed_at is None and row.failed_attempts == 0
     assert failures(h, "hidden") == 5
 
     # 15 minutes later the count starts again from zero; the old rows are pruned.
     shift_clock(monkeypatch, timedelta(minutes=15, seconds=1))
-    token = sign_in(h, credential, "hidden")
-    assert wrong(h, credential, token) == INVALID
+    token = sign_in(h, "hidden")
+    assert wrong(h, token) == INVALID
     assert failures(h, "hidden") == 1
     # The first code has expired by now; HR reveals a new one and it works.
     fresh = data(reveal(h, current_request(h, request["id"])))["code"]
-    intro = data(redeem(h, credential, token, fresh))
-    assert intro["employee_name"] == "Fixture hidden"
+    listed = data(redeem(h, token, fresh))
+    assert listed["name"] == "Fixture hidden" and len(listed["exams"]) == 1
     assert failures(h, "hidden") == 0
 
 
@@ -119,49 +118,45 @@ def test_correct_code_clears_count_and_other_employee_is_unaffected(exam):
     theirs = paper(h, "OT-1", level=1, team="other")
     _, mine = approved_code(h, "visible", one)
     their_request, their_code = approved_code(h, "hidden", theirs)
-    _, credential = paired_device(h)
 
-    # "hidden" locks himself out on this device.
-    token = sign_in(h, credential, "hidden")
+    # "hidden" locks himself out.
+    token = sign_in(h, "hidden")
     for attempt in range(4):
-        assert wrong(h, credential, token) == INVALID, attempt
-    assert wrong(h, credential, token) == LOCKED
+        assert wrong(h, token) == INVALID, attempt
+    assert wrong(h, token) == LOCKED
 
-    # "visible" on the same device keeps his own allowance.
-    token = sign_in(h, credential, "visible")
+    # "visible" keeps his own allowance.
+    token = sign_in(h, "visible")
     for attempt in range(4):
-        assert wrong(h, credential, token) == INVALID, attempt
+        assert wrong(h, token) == INVALID, attempt
     assert failures(h, "visible") == 4
-    intro = data(redeem(h, credential, token, mine))
-    assert intro["employee_name"] == "Fixture visible"
+    listed = data(redeem(h, token, mine))
+    assert listed["name"] == "Fixture visible"
     # The correct code cleared his count; "hidden" is still counted and locked.
     assert failures(h, "visible") == 0
     assert failures(h, "hidden") == 5
-    token = sign_in(h, credential, "hidden")
-    assert error(redeem(h, credential, token, their_code)) == LOCKED
-    assert code_row(h, their_request["id"]).redeemed_at is None
+    token = sign_in(h, "hidden")
+    assert error(redeem(h, token, their_code)) == LOCKED
+    assert code_row(h, "hidden").redeemed_at is None
 
 
-def test_two_devices_share_the_count(exam):
+def test_a_takeover_sign_in_shares_the_count(exam):
+    """Spec 015: a second sign-in replaces the first session; the count stays."""
     h = exam
     theirs = paper(h, "OT-1", level=1, team="other")
     request, code = approved_code(h, "hidden", theirs)
-    _, first = paired_device(h, "Device 1")
-    _, second = paired_device(h, "Device 2")
-    on_first = sign_in(h, first, "hidden")
-    on_second = sign_in(h, second, "hidden")
-
+    first = sign_in(h, "hidden")
     for attempt in range(3):
-        assert wrong(h, first, on_first) == INVALID, attempt
-    assert wrong(h, second, on_second) == INVALID
-    # Fifth wrong code overall, on the second device: locked.
-    assert wrong(h, second, on_second) == LOCKED
+        assert wrong(h, first) == INVALID, attempt
+    second = sign_in(h, "hidden")
+    assert error(redeem(h, first, code)) == ENDED  # replaced
+    assert wrong(h, second) == INVALID
+    # Fifth wrong code overall, in the second session: locked.
+    assert wrong(h, second) == LOCKED
     assert failures(h, "hidden") == 5
-    # The first device's session is still open but the count is at the limit:
-    # his valid code is refused at once and not consumed.
-    assert error(redeem(h, first, on_first, code)) == LOCKED
-    assert error(redeem(h, first, on_first, code)) == ENDED
-    assert code_row(h, request["id"]).redeemed_at is None
+    third = sign_in(h, "hidden")
+    assert error(redeem(h, third, code)) == LOCKED
+    assert code_row(h, "hidden").redeemed_at is None
 
 
 # ---- fix 6: leader scope by the request's frozen team ----------------------------------
@@ -226,8 +221,7 @@ def test_leader_scope_follows_the_frozen_request_team_after_a_move(exam):
     one = paper(h, "PY-1", level=1)
     request, code = approved_code(h, "visible", one)
     assert request["team"]["id"] == str(h.team_id)
-    _, credential = paired_device(h)
-    attempt, _ = take(h, credential, "visible", code, GOOD)
+    attempt, _ = take(h, "visible", code, GOOD)
     # Before the move: his leader sees it in both places, the other leader in neither.
     assert attempt in listed(h, "lead")
     assert tab(h, "lead") == ({attempt}, {request["id"]})

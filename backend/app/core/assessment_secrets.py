@@ -1,8 +1,9 @@
-"""Secrets for spec 013: exam codes, device credentials, station sessions.
+"""Secrets for specs 013-015: exam codes, exam sessions, sign-in lock keys.
 
 Exam codes are short, so they are stored as an HMAC keyed by a server secret.
-Device credentials and station tokens are long random values stored as SHA-256
-(like tracker device tokens). Plain values are returned once and never logged.
+Exam session tokens are long random values stored as SHA-256 (like tracker
+device tokens). The /exam sign-in lock counts failures under an HMAC of the
+email with the same key family. Plain values are returned once, never logged.
 """
 
 import hashlib
@@ -11,8 +12,8 @@ import secrets
 from uuid import UUID
 
 from app.core.config import settings
-from app.domain.assessments.candidates import candidate_code_message, generate_password
-from app.domain.assessments.exam_codes import generate_code, hash_message
+from app.domain.assessments.candidates import generate_password
+from app.domain.assessments.exam_codes import generate_code, hash_message, normalize_email
 
 
 def _code_key() -> bytes:
@@ -30,7 +31,7 @@ def exam_code_hash(code: str, company_id: UUID) -> str:
 
 
 def new_secret_token(prefix: str) -> str:
-    """A 256-bit opaque credential, e.g. prefix 'kxd' (device) or 'kxs' (session)."""
+    """A 256-bit opaque credential, e.g. prefix 'kxs' (exam session)."""
     return f"{prefix}_{secrets.token_urlsafe(32)}"
 
 
@@ -38,30 +39,20 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def new_pairing_code() -> str:
-    """Short code HR types on a new exam device; 10-minute, one-use."""
-    return generate_code(secrets.choice)
-
-
-def pairing_code_hash(code: str, company_id: UUID) -> str:
-    message = b"pairing:" + hash_message(code, company_id)
-    return hmac.new(_code_key(), message, hashlib.sha256).hexdigest()
-
-
 # ---- spec 014 candidates ----------------------------------------------------
-
-
-def new_candidate_code() -> str:
-    """One code for all of a candidate's untaken exams; 8 hours by default."""
-    return generate_code(secrets.choice)
-
-
-def candidate_code_hash(code: str, company_id: UUID) -> str:
-    """Domain-separated from exam codes. Raises ValueError for a non-code."""
-    message = candidate_code_message(code, company_id)
-    return hmac.new(_code_key(), message, hashlib.sha256).hexdigest()
 
 
 def new_candidate_password() -> str:
     """Shown to HR once; only its bcrypt hash is stored."""
     return generate_password(secrets.choice)
+
+
+# ---- spec 015 /exam sign-in lock --------------------------------------------
+
+
+def sign_in_account_key(email: str) -> str:
+    """HMAC-SHA256 hex of the trimmed, lower-cased email (64 characters).
+
+    Computed for every attempt, known or unknown email alike."""
+    message = b"exam-sign-in:" + normalize_email(email).encode("utf-8")
+    return hmac.new(_code_key(), message, hashlib.sha256).hexdigest()

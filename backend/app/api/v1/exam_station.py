@@ -1,35 +1,37 @@
-"""Spec 013 — exam-station API, separate from admin and portal surfaces (section 3). Owner: agent A. See specs/013-employee-assessments/contracts.md.
+"""Spec 013/014/015 — the /exam API, separate from admin and portal surfaces.
 
-Every call except ``/pair`` carries ``X-Exam-Device: <credential>``; every
-call except ``/pair``, ``/device`` and ``/sign-in`` also carries
-``Authorization: Bearer <kxs_ station token>``. Portal and admin JWTs are never
-accepted here, and the station token is never accepted elsewhere.
+Owner: agent A. See specs/015-exam-access/contracts.md ("Exam API").
+
+There is no exam device (spec 015): no pairing, no device credential; an
+``X-Exam-Device`` header, if still sent, is ignored. Every call except the
+two sign-ins carries ``Authorization: Bearer <kxs_ exam session token>``.
+``/sign-in/portal`` alone accepts an employee portal token, only to skip the
+password step; it creates a separate exam session. Admin JWTs are never
+accepted here, and the exam token is never accepted elsewhere.
+
+AI marking starts after every exam submit made during a call, including a
+submit caused by time running out (then the call answers
+``EXAM_ATTEMPT_EXPIRED`` and still starts it).
 """
 
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse
 
-from app.api.assessment_deps import Database
+from app.api.assessment_deps import Database, Person
 from app.api.hci_cache import no_store
 from app.api.hci_io import read_package
-from app.core.responses import success_response
-from app.models.assessments import AssessmentExamDevice, AssessmentExamStationSession
-from app.schemas.assessments import (
-    StationAnswers,
-    StationPair,
-    StationRedeem,
-    StationSignIn,
-    StationStart,
-)
-from app.services import assessment_ai_marking, assessment_devices, assessment_station
-from app.services.assessment_access import (
-    require_assessments_enabled,
-    require_candidates_enabled,
-)
+from app.core.exceptions import ApiError
+from app.core.responses import error_response, success_response
+from app.models.assessments import AssessmentExamStationSession
+from app.schemas.assessments import StationAnswers, StationRedeem, StationSignIn, StationStart
+from app.services import assessment_ai_marking, assessment_station
+from app.services.assessment_access import require_assessments_enabled
 from app.services.rate_limit import enforce_rate_limit
 
 router = APIRouter(
@@ -45,81 +47,100 @@ def _bearer(authorization: str | None) -> str | None:
     return authorization.split(" ", 1)[1].strip()
 
 
-def station_device(
-    db: Database, x_exam_device: Annotated[str | None, Header(alias="X-Exam-Device")] = None
-) -> AssessmentExamDevice:
-    return assessment_devices.authenticate_device(db, x_exam_device)
-
-
-Device = Annotated[AssessmentExamDevice, Depends(station_device)]
-
-
 def station_session(
-    db: Database,
-    device: Device,
-    authorization: Annotated[str | None, Header()] = None,
+    db: Database, authorization: Annotated[str | None, Header()] = None
 ) -> AssessmentExamStationSession:
-    return assessment_station.authenticate_session(db, device, _bearer(authorization))
+    return assessment_station.authenticate_session(db, _bearer(authorization))
 
 
 StationSession = Annotated[AssessmentExamStationSession, Depends(station_session)]
 
 
-@router.post("/pair")
-def pair(payload: StationPair, request: Request, db: Database):
-    enforce_rate_limit(request, action="exam-station-pair", limit=10, window_seconds=60)
-    return success_response(assessment_devices.pair(db, payload.pairing_code))
+def _error(error: ApiError) -> JSONResponse:
+    """The same JSON the app's ApiError handler renders (app.main)."""
+    response = error_response(
+        code=error.code,
+        message=error.message,
+        status_code=error.status_code,
+        details=error.details,
+    )
+    retry_after = error.details.get("retry_after_seconds")
+    if error.status_code == 429 and retry_after is not None:
+        response.headers["Retry-After"] = str(retry_after)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return response
 
 
-@router.get("/device")
-def device(db: Database, device: Device):
-    data = {"device_id": str(device.id), "device_name": device.name}
-    db.commit()
-    return success_response(data)
+def _start_marking(db: Session, tasks: BackgroundTasks) -> bool:
+    """AI marking for every exam this call submitted; runs after the response."""
+    submitted = assessment_station.submitted_attempts(db)
+    for company_id, attempt_id in submitted:
+        tasks.add_task(assessment_ai_marking.after_submit, db.get_bind(), company_id, attempt_id)
+    return bool(submitted)
+
+
+def _call(db: Session, tasks: BackgroundTasks, use_case, *args):
+    """Run a use case; an exam it submitted is marked even when it answers an error.
+
+    A raised exception's response carries no background tasks, so an error
+    after a submit (``EXAM_ATTEMPT_EXPIRED``) is returned as the identical
+    error JSON with the marking task attached."""
+    try:
+        result = use_case(db, *args)
+    except ApiError as error:
+        if not _start_marking(db, tasks):
+            raise
+        return _error(error)
+    _start_marking(db, tasks)
+    return result
+
+
+def _answer(result):
+    return result if isinstance(result, Response) else success_response(result)
 
 
 @router.post("/sign-in")
-def sign_in(payload: StationSignIn, request: Request, db: Database, device: Device):
-    # Same per-client limit as the portal's employee login.
+def sign_in(payload: StationSignIn, request: Request, db: Database, tasks: BackgroundTasks):
+    # Same per-client limit as the portal's employee login; the per-email
+    # lock (5 wrong passwords in 15 minutes) is kept by the service.
     enforce_rate_limit(request, action="exam-station-login", limit=10, window_seconds=60)
-    return success_response(assessment_station.sign_in(db, device, payload.email, payload.password))
+    return _answer(_call(db, tasks, assessment_station.sign_in, payload.email, payload.password))
+
+
+@router.post("/sign-in/portal")
+def sign_in_portal(request: Request, db: Database, person: Person, tasks: BackgroundTasks):
+    """Skip the password with a valid employee portal token; the code is still needed."""
+    enforce_rate_limit(request, action="exam-station-login", limit=10, window_seconds=60)
+    return _answer(_call(db, tasks, assessment_station.sign_in_portal, person))
 
 
 @router.post("/sign-out", status_code=204)
-def sign_out(db: Database, device: Device, authorization: Annotated[str | None, Header()] = None):
-    assessment_station.sign_out(db, device, _bearer(authorization))
+def sign_out(db: Database, authorization: Annotated[str | None, Header()] = None):
+    assessment_station.sign_out(db, _bearer(authorization))
     return Response(status_code=204)
 
 
 @router.post("/redeem")
 def redeem(
-    payload: StationRedeem, request: Request, db: Database, device: Device, session: StationSession
+    payload: StationRedeem,
+    request: Request,
+    db: Database,
+    session: StationSession,
+    tasks: BackgroundTasks,
 ):
     enforce_rate_limit(request, action="exam-station-redeem", limit=20, window_seconds=60)
-    return success_response(assessment_station.redeem(db, device, session, payload.code))
+    return _answer(_call(db, tasks, assessment_station.redeem, session, payload.code))
 
 
-# ---- spec 014: candidates (contracts.md section 4) -----------------------------------
-
-Candidates = [Depends(require_candidates_enabled)]
-
-
-@router.post("/candidate/unlock", dependencies=Candidates)
-def candidate_unlock(
-    payload: StationRedeem, request: Request, db: Database, session: StationSession
-):
-    enforce_rate_limit(request, action="exam-station-redeem", limit=20, window_seconds=60)
-    return success_response(assessment_station.candidate_unlock(db, session, payload.code))
+@router.get("/exams")
+def exams(db: Database, session: StationSession, tasks: BackgroundTasks):
+    return _answer(_call(db, tasks, assessment_station.exams, session))
 
 
-@router.get("/candidate/exams", dependencies=Candidates)
-def candidate_exams(db: Database, session: StationSession):
-    return success_response(assessment_station.candidate_exams(db, session))
-
-
-@router.post("/candidate/exams/{request_id}/open", dependencies=Candidates)
-def candidate_open(request_id: UUID, db: Database, device: Device, session: StationSession):
-    return success_response(assessment_station.open_candidate_exam(db, device, session, request_id))
+@router.post("/exams/{request_id}/open")
+def open_exam(request_id: UUID, db: Database, session: StationSession, tasks: BackgroundTasks):
+    return _answer(_call(db, tasks, assessment_station.open_exam, session, request_id))
 
 
 @router.get("/attempt/intro")
@@ -128,36 +149,39 @@ def intro(db: Database, session: StationSession):
 
 
 @router.post("/attempt/start")
-def start(payload: StationStart, db: Database, session: StationSession):
-    return success_response(assessment_station.start(db, session, payload))
+def start(payload: StationStart, db: Database, session: StationSession, tasks: BackgroundTasks):
+    return _answer(_call(db, tasks, assessment_station.start, session, payload))
 
 
 @router.get("/attempt")
-def attempt(db: Database, session: StationSession):
-    return success_response(assessment_station.current_attempt(db, session))
+def attempt(db: Database, session: StationSession, tasks: BackgroundTasks):
+    return _answer(_call(db, tasks, assessment_station.current_attempt, session))
 
 
 @router.put("/attempt/answers")
-async def answers(request: Request, db: Database, session: StationSession):
+async def answers(request: Request, db: Database, session: StationSession, tasks: BackgroundTasks):
     payload = await read_package(request, StationAnswers, 4 * 1024 * 1024)
-    return success_response(await run_in_threadpool(assessment_station.save, db, session, payload))
+    return _answer(
+        await run_in_threadpool(_call, db, tasks, assessment_station.save, session, payload)
+    )
 
 
 @router.post("/attempt/submit")
 async def submit(request: Request, db: Database, session: StationSession, tasks: BackgroundTasks):
     payload = await read_package(request, StationAnswers, 4 * 1024 * 1024)
-    attempt_id, company_id = session.attempt_id, session.company_id
-    result = await run_in_threadpool(assessment_station.submit, db, session, payload)
-    if attempt_id is not None:
-        # AI marking of written answers starts after the response is sent; the
-        # submit never waits on OpenAI. Nothing to do on tests without AI marking.
-        tasks.add_task(assessment_ai_marking.after_submit, db.get_bind(), company_id, attempt_id)
-    return success_response(result)
+    # AI marking of written answers starts after the response is sent; the
+    # submit never waits on OpenAI. Nothing to do on tests without AI marking.
+    return _answer(
+        await run_in_threadpool(_call, db, tasks, assessment_station.submit, session, payload)
+    )
 
 
 @router.get("/attempt/figures/{asset_id}")
-def figure(asset_id: UUID, db: Database, session: StationSession):
-    path, content_type = assessment_station.figure(db, session, asset_id)
+def figure(asset_id: UUID, db: Database, session: StationSession, tasks: BackgroundTasks):
+    found = _call(db, tasks, assessment_station.figure, session, asset_id)
+    if isinstance(found, Response):
+        return found
+    path, content_type = found
     return FileResponse(
         path,
         media_type=content_type,

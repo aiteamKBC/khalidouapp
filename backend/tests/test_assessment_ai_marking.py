@@ -10,6 +10,7 @@ GOOD gets 4 of the 5 auto items right; pass mark 8.0):
 """
 
 import json
+from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -27,7 +28,19 @@ from app.services import assessment_ai_marking, assessment_openai
 from test_assessment_bank import bank_api, choice_item, create, publish, save_draft  # noqa: F401
 from test_assessment_exam import exam, paper  # noqa: F401
 from test_assessment_mixed_marking import GUIDE, INJECTION, set_rules, written_item
-from test_assessment_station import GOOD, approved_code, error, my_results, paired_device, take
+from test_assessment_station import (
+    GOOD,
+    approved_code,
+    error,
+    my_results,
+    open_from_code,
+    shift_clock,
+    sign_in,
+    sign_in_body,
+    start,
+    station,
+    take,
+)
 from test_hci_foundation import data, hci_api  # noqa: F401
 
 ANSWER = "I split the system into small modules and accept slower builds for clarity."
@@ -174,13 +187,9 @@ def ai_paper(h, code, **extra):
     return instrument
 
 
-DEVICES = iter(range(1, 1000))
-
-
 def submit(h, instrument, written):
     request, code = approved_code(h, "visible", instrument)
-    _, credential = paired_device(h, f"AI device {next(DEVICES)}")
-    attempt_id, _ = take(h, credential, "visible", code, {**GOOD, "W1": written})
+    attempt_id, _ = take(h, "visible", code, {**GOOD, "W1": written})
     return request, attempt_id
 
 
@@ -386,6 +395,66 @@ def test_submit_starts_marking_in_the_background_with_no_worker(exam, monkeypatc
     assert len(sent) == 2
 
 
+def _started_with_saved_answers(h, instrument):
+    """Open, start and autosave GOOD + a written answer; return (token, started)."""
+    _, code = approved_code(h, "visible", instrument)
+    token = sign_in(h)
+    intro = open_from_code(h, token, code)
+    started = start(h, token, intro)
+    data(
+        station(
+            h,
+            "PUT",
+            "/attempt/answers",
+            token,
+            json={
+                "answers": {**GOOD, "W1": ANSWER},
+                "flags": [],
+                "expected_revision": started["revision"],
+            },
+        )
+    )
+    return token, intro["attempt_id"]
+
+
+@pytest.mark.parametrize("where", ["next_exam_call", "sign_in"])
+def test_time_running_out_starts_ai_marking_with_no_worker(exam, monkeypatch, where):
+    """Spec 015 section 8: a submit because the time ran out is AI-marked at once.
+
+    By hand: GOOD (4 of 5 auto) + AI mark 3 of 4 on W1 -> (4 + 0.75) / 6 x 10 = 7.9."""
+    h = exam
+    instrument = ai_paper(h, "PY-AT" + ("1" if where == "sign_in" else "2"))
+    sent = configure(
+        monkeypatch, [{"mark": 3, "reason": "Names two trade-offs, no example."}], background=True
+    )
+    token, attempt_id = _started_with_saved_answers(h, instrument)
+    assert sent == []
+    shift_clock(monkeypatch, timedelta(minutes=30, seconds=1))
+    if where == "next_exam_call":
+        late = station(h, "GET", "/attempt", token)
+        assert error(late) == (409, "EXAM_ATTEMPT_EXPIRED")
+        assert late.json()["error"]["message"] == (
+            "Time is up. Your saved answers have been submitted."
+        )
+    else:
+        again = sign_in_body(h)
+        assert again["attempt_id"] is None  # submitted, not carried over
+    with h.factory() as db:
+        assert db.get(HciAssignment, UUID(attempt_id)).status == "submitted"
+    # Marked by the after-submit task, with no worker run.
+    assert len(sent) == 2
+    row = mark_row(h, attempt_id)
+    assert (row.state, row.source, row.mark) == ("ai", "ai", Decimal("3.00"))
+    result = my_results(h)["results"][0]
+    assert (result["state"], result["score_total"], result["marked_by_ai"]) == (
+        "released",
+        7.9,
+        True,
+    )
+    assert run_worker(h)["answers"] == {}
+    assert len(sent) == 2
+
+
 def test_hr_button_marks_a_waiting_attempt_with_no_worker(exam, monkeypatch):
     h = exam
     instrument = ai_paper(h, "PY-AI9")
@@ -443,8 +512,7 @@ def test_hr_button_refusals(exam, monkeypatch):
     )
     mixed = paper(h, "PY-AF2", level=1, free_text=True, marker_mode="mixed")
     request, code = approved_code(h, "visible", mixed)
-    _, credential = paired_device(h, "Device 2")
-    mixed_attempt, _ = take(h, credential, "visible", code, {**GOOD, "W1": ANSWER})
+    mixed_attempt, _ = take(h, "visible", code, {**GOOD, "W1": ANSWER})
     assert error(h.api("POST", f"/assessments/attempts/{mixed_attempt}/mark-with-ai")) == (
         409,
         "ASSESSMENT_NOT_AI_MARKED",
