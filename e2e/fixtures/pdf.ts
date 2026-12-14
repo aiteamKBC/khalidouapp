@@ -45,9 +45,14 @@ export function markerPages(pages: string[]): MarkerPages {
   return found;
 }
 
-/** Blocks whose start and end markers are not exactly once each on one page. */
+/**
+ * Question blocks (ids starting "q-") whose start and end markers are not
+ * exactly once each on one page. Single anchors such as ⟦/summary⟧ and
+ * ⟦sheet-…⟧ are page landmarks, not blocks, and are checked separately.
+ */
 export function splitBlocks(markers: MarkerPages): string[] {
   return [...markers.entries()]
+    .filter(([id]) => id.startsWith("q-"))
     .filter(
       ([, { starts, ends }]) => starts.length !== 1 || ends.length !== 1 || starts[0] !== ends[0],
     )
