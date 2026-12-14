@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, RefreshCw, TriangleAlert } from "lucide-react";
+import { Download, Plus, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/admin/card";
 import { Button } from "@/components/admin/button";
@@ -32,12 +32,15 @@ import type { SurveyAction, SurveyDimensionLabel, SurveyInsights } from "../../m
 import { SMALL_GROUP, dimensionLabel, formatScore, shapeInsights } from "../../model/admin-results";
 import { errorCode, errorMessage } from "../../queries/admin-common";
 import { actionPrefill } from "../../model/admin-survey";
+import { downloadFailureMessage } from "../../model/downloads";
+import type { ReportFormat } from "../../api/downloads";
 import { useAssessmentAccess } from "../../queries/access";
 import {
   useRefreshSurveyLive,
   useSurveyActionMutations,
   useSurveyActions,
   useSurveyInsights,
+  useSurveyReportDownload,
   useSurveyWindows,
 } from "../../queries/admin-survey";
 import { AssessmentsPage, Badge, Empty, Field, QueryState } from "./AdminParts";
@@ -142,6 +145,7 @@ function LiveInsights({ data, isHr }: { data: SurveyInsights; isHr: boolean }) {
             }}
           />
         ) : null}
+        {isHr ? <SurveyDownloads windowId={data.window_id} period={data.period} /> : null}
       </div>
       <ReadingCard
         windowId={data.window_id}
@@ -161,6 +165,59 @@ function LiveInsights({ data, isHr }: { data: SurveyInsights; isHr: boolean }) {
         setDraft={setDraft}
       />
     </>
+  );
+}
+
+/** HR downloads what this page shows for the window, as one print document (PDF or HTML). */
+function SurveyDownloads({ windowId, period }: { windowId: string; period: string }) {
+  const download = useSurveyReportDownload();
+  const [pending, setPending] = useState<ReportFormat | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const start = (format: ReportFormat) => {
+    if (download.isPending) return;
+    setProblem(null);
+    setPending(format);
+    download.mutate(
+      { windowId, period, format },
+      {
+        onSuccess: (name) => toast.success(`Downloaded ${name}`),
+        onError: (failure) =>
+          setProblem(
+            downloadFailureMessage(
+              errorCode(failure),
+              errorMessage(failure, "Couldn't download the survey report. Try again."),
+            ),
+          ),
+        onSettled: () => setPending(null),
+      },
+    );
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
+      <Button
+        variant="outline"
+        size="sm"
+        loading={pending === "pdf"}
+        disabled={download.isPending && pending !== "pdf"}
+        onClick={() => start("pdf")}
+      >
+        <Download className="h-4 w-4" aria-hidden="true" /> Download PDF
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        loading={pending === "html"}
+        disabled={download.isPending && pending !== "html"}
+        onClick={() => start("html")}
+      >
+        <Download className="h-4 w-4" aria-hidden="true" /> Download HTML
+      </Button>
+      {problem ? (
+        <p role="alert" className="basis-full text-sm text-destructive">
+          {problem}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
