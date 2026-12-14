@@ -54,9 +54,7 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     collaborators = relationship("Employee", secondary="task_collaborators", lazy="selectin")
-    delivery = relationship(
-        "TaskDelivery", uselist=False, lazy="joined", cascade="all, delete-orphan"
-    )
+    delivery = relationship("TaskDelivery", uselist=False, lazy="joined", cascade="all, delete-orphan")
     checklist_items = relationship(
         "TaskChecklistItem",
         cascade="all, delete-orphan",
