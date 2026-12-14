@@ -1698,6 +1698,14 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
         "revision": attempt.revision,
         "content_withheld": withheld,
         "keys_included": with_keys and not withheld,
+        # Spec 015: leaving the exam page, HR only (null for a team leader);
+        # never in any response to the employee or candidate.
+        "left_page": {
+            "count": attempt.exam_leave_count or 0,
+            "seconds": attempt.exam_leave_seconds or 0,
+        }
+        if access.is_hr
+        else None,
         "passages": [],
         "items": [],
     }

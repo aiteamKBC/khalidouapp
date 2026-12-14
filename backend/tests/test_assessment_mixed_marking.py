@@ -25,7 +25,7 @@ from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciScoringDefinition
 from test_assessment_bank import bank_api, choice_item, create, publish, save_draft  # noqa: F401
 from test_assessment_exam import exam, paper  # noqa: F401
-from test_assessment_station import GOOD, approved_code, error, my_results, paired_device, take
+from test_assessment_station import GOOD, approved_code, error, my_results, take
 from test_hci_foundation import data, hci_api  # noqa: F401
 
 GUIDE = "GUIDE-MARKER-5521: names two trade-offs and gives one example."
@@ -269,8 +269,7 @@ def ai_ready(monkeypatch, reply):
 
 
 def submitted(h, code, answers):
-    _, credential = paired_device(h)
-    attempt_id, _ = take(h, credential, "visible", code, answers)
+    attempt_id, _ = take(h, "visible", code, answers)
     queue = data(h.api("GET", "/assessments/marking"))
     return attempt_id, next(entry for entry in queue if entry["attempt_id"] == attempt_id)
 

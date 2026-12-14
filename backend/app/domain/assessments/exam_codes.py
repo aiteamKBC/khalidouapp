@@ -1,7 +1,8 @@
-"""One-use exam codes (spec 013 section 1, Track A step 3).
+"""One-use exam codes (spec 013 section 1; spec 015 section 3) and /exam rules.
 
 A code is created when HR reveals it, valid for 15 minutes from that moment,
-bound to one employee and one exam request, and usable once. Only an HMAC of
+bound to one employee and usable once. Spec 015: one code covers every exam
+ready for the employee at reveal (spec 013 codes covered one request). Only an HMAC of
 the normalized code is stored (``app.core.assessment_secrets``), so a database
 copy cannot be brute-forced offline without the server secret. Randomness and
 hashing live outside this pure module.
@@ -56,7 +57,7 @@ def expires_at(revealed_at: datetime) -> datetime:
 @dataclass(frozen=True)
 class CodeState:
     employee_id: UUID
-    request_id: UUID
+    request_id: UUID | None
     expires_at: datetime
     redeemed_at: datetime | None
     revoked_at: datetime | None
@@ -79,9 +80,7 @@ def redeem_outcome(
     return "ok"
 
 
-# Exam-device pairing code: HR types it on a new device; one use.
-PAIRING_TTL = timedelta(minutes=10)
-# A station sign-in lasts long enough for the longest exam (600 minutes).
+# An exam sign-in lasts long enough for the longest exam (600 minutes).
 STATION_SESSION_TTL = timedelta(hours=11)
 
 
@@ -93,3 +92,41 @@ def failed_redemptions_exhausted(failures: int) -> bool:
 def failure_window_start(now: datetime) -> datetime:
     """Wrong codes at or before this moment no longer count (and may be pruned)."""
     return now - CODE_FAILURE_WINDOW
+
+
+# ---- spec 015: /exam sign-in lock ------------------------------------------------
+# Wrong passwords per email (an HMAC of it, so unknown emails count the same)
+# within SIGN_IN_FAILURE_WINDOW. Reaching the limit locks exam sign-in for that
+# email until the oldest counted failure leaves the window.
+MAX_SIGN_IN_FAILURES = 5
+SIGN_IN_FAILURE_WINDOW = timedelta(minutes=15)
+
+
+def normalize_email(value: str) -> str:
+    """The form the sign-in lock is keyed on: trimmed and lower-cased."""
+    return value.strip().lower()
+
+
+def sign_in_locked(counted_failures: int) -> bool:
+    """True once the window holds the allowed number of failures already."""
+    return counted_failures >= MAX_SIGN_IN_FAILURES
+
+
+def sign_in_window_start(now: datetime) -> datetime:
+    return now - SIGN_IN_FAILURE_WINDOW
+
+
+# ---- spec 015: leaving the exam page ------------------------------------------------
+MAX_LEAVE_COUNT = 10_000
+LEAVE_SECONDS_MARGIN = 3600
+
+
+def leave_totals(
+    stored: tuple[int, int], reported: tuple[int, int], duration_minutes: int
+) -> tuple[int, int]:
+    """Running totals never go down; each is capped (count 10 000, seconds the
+    attempt length plus one hour)."""
+    cap_seconds = max(0, duration_minutes) * 60 + LEAVE_SECONDS_MARGIN
+    count = min(max(stored[0], reported[0], 0), MAX_LEAVE_COUNT)
+    seconds = min(max(stored[1], reported[1], 0), cap_seconds)
+    return count, seconds

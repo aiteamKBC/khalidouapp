@@ -26,7 +26,7 @@ class Revisioned(HciInput):
     expected_revision: int = Field(ge=1)
 
 
-# ---- Agent A: requests, approvals, codes, devices, station -------------
+# ---- Agent A: requests, approvals, codes, exam page (spec 015: no devices) ----
 
 
 class ExamRequestCreate(HciInput):
@@ -56,19 +56,6 @@ class AttemptReset(Revisioned):
     reason: Reason
 
 
-class ExamDeviceCreate(HciInput):
-    name: ShortName
-
-
-class ExamDeviceUpdate(Revisioned):
-    name: ShortName | None = None
-    status: Literal["active", "disabled"] | None = None
-
-
-class StationPair(HciInput):
-    pairing_code: str = Field(min_length=4, max_length=32)
-
-
 class StationSignIn(HciInput):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=256)
@@ -82,9 +69,19 @@ class StationStart(Revisioned):
     language: Language
 
 
+class StationLeave(HciInput):
+    """Spec 015: running totals of leaving the exam page during this attempt.
+
+    The server keeps max(stored, reported) and caps both (contracts.md)."""
+
+    count: int = Field(ge=0, le=1_000_000_000)
+    seconds: int = Field(ge=0, le=1_000_000_000)
+
+
 class StationAnswers(Revisioned):
     answers: dict[str, Any] = Field(default_factory=dict, max_length=400)
     flags: list[str] = Field(default_factory=list, max_length=400)
+    leave: StationLeave | None = None
 
 
 class HumanMark(HciInput):

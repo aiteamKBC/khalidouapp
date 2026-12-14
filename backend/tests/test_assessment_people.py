@@ -12,15 +12,15 @@ Rules under test (owner requests 2026-12-13):
 """
 
 from datetime import UTC, datetime
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from app.domain.assessments import people as rules
 from app.models.hci_content import HciInstrument
 from test_assessment_exam import exam, paper  # noqa: F401
-from test_assessment_station import GOOD, WEAK, approved_code, paired_device, take
+from test_assessment_station import GOOD, WEAK, approved_code, take
 from test_assessment_results_admin import roll_bft, submit_open
 from test_candidate_admin import cand, candidate_detail  # noqa: F401
-from test_candidate_station import Recorder, reveal_candidate_code, setup
+from test_candidate_station import Recorder, setup
 from test_candidate_station import take as candidate_take
 from test_hci_delivery import source
 from test_hci_foundation import data, hci_api  # noqa: F401
@@ -114,8 +114,7 @@ def people(h, instrument_id, query="", actor="hr", status=200):
 
 def taken_by(h, who, instrument, answers):
     _, code = approved_code(h, who, instrument)
-    _, credential = paired_device(h, name=f"Device {uuid4().hex[:4]}")
-    attempt_id, _ = take(h, credential, who, code, answers)
+    attempt_id, _ = take(h, who, code, answers)
     return attempt_id
 
 
@@ -172,12 +171,12 @@ def test_reset_attempts_leave_the_average_and_show_in_attempts(exam):
     h = exam
     instrument = paper(h, "PP-3", level=1)
     first = taken_by(h, "visible", instrument, WEAK)  # 6.0
-    session = data(h.api("GET", "/assessments/exam-sessions?state=finished"))[0]
+    sheet = data(h.api("GET", f"/assessments/attempts/{first}/answers"))
     data(
         h.api(
             "POST",
             f"/assessments/attempts/{first}/reset",
-            json={"expected_revision": session["revision"], "reason": "Power cut in the room"},
+            json={"expected_revision": sheet["revision"], "reason": "Power cut in the room"},
         )
     )
     body = people(h, instrument)["data"]
@@ -231,13 +230,12 @@ def test_open_papers_are_hr_only_and_profile_rows_share_the_shape(exam, monkeypa
 
 def test_candidate_rows_match_the_shape_and_are_hr_only(cand):
     h = cand
-    candidate, password, credential = setup(h, exams=[h.paper_a])
-    call = Recorder(h, credential)
+    candidate, password = setup(h, exams=[h.paper_a])
+    call = Recorder(h)
     token = data(
         call("POST", "/sign-in", json={"email": candidate["email"], "password": password})
     )["session_token"]
-    code = reveal_candidate_code(h, candidate["id"])["code"]
-    listed = data(call("POST", "/candidate/unlock", token, json={"code": code}))
+    listed = data(call("GET", "/exams", token))
     candidate_take(call, token, listed["exams"][0]["request_id"])
 
     hr = candidate_detail(h, candidate["id"])

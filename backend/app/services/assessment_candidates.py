@@ -1,17 +1,17 @@
-"""Spec 014 — candidates: create, edit, exams, password, code, outcome, deletion.
+"""Spec 014/015 — candidates: create, edit, exams, password, outcome, deletion.
 
 Owner: agent A. Contract: specs/014-candidate-assessments/contracts.md section 3.
 
 A candidate is an ``employees`` row with status ``candidate`` plus one
 ``assessment_candidates`` row. He is not staff: no portal password, no team
-membership until hired, and he signs in only at a registered exam device with
-a temporary password whose bcrypt hash lives on the candidate row.
+membership until hired, and he signs in only at /exam with a temporary
+password whose bcrypt hash lives on the candidate row (spec 015: no candidate
+code; the password alone opens his exam list).
 
 Rules kept here (all enforced on the server):
 - HR / General Admin manage candidates. A team leader reads only candidates
   whose applied team is one of his teams; HR-only fields are omitted for him.
-- The temporary password and the candidate code are returned once in the
-  HTTP response and are never logged, emailed, audited or stored in plain
+- The temporary password is returned once in the HTTP response and are never logged, emailed, audited or stored in plain
   text. Audit entries name the action, the actor and the candidate only.
 - No notification or email is ever created for a candidate. Hiring sends the
   normal employee invitation, because he is then an employee.
@@ -28,11 +28,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, undefer
 
 from app.application.ports.runtime import TaskScheduler
-from app.core.assessment_secrets import (
-    candidate_code_hash,
-    new_candidate_code,
-    new_candidate_password,
-)
+from app.core.assessment_secrets import new_candidate_password
 from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.security import hash_password
@@ -422,22 +418,6 @@ def _exams(db: Session, employee: Employee, hr: bool, decided: bool) -> list[dic
     return output
 
 
-def _active_code(db: Session, employee: Employee) -> AssessmentCandidateCode | None:
-    code = db.scalar(
-        select(AssessmentCandidateCode)
-        .where(
-            AssessmentCandidateCode.company_id == employee.company_id,
-            AssessmentCandidateCode.employee_id == employee.id,
-            AssessmentCandidateCode.revoked_at.is_(None),
-        )
-        .order_by(AssessmentCandidateCode.revealed_at.desc())
-        .limit(1)
-    )
-    if code is None or core.now() >= core.utc(code.expires_at):
-        return None
-    return code
-
-
 def _detail(
     db: Session,
     access: AssessmentAccess,
@@ -456,12 +436,6 @@ def _detail(
         removable={row["request_id"] for row in data["exams"] if row["can_remove"]},
     )
     if hr:
-        code = _active_code(db, employee)
-        data["code"] = (
-            {"expires_at": core.iso(code.expires_at), "revealed_at": core.iso(code.revealed_at)}
-            if code
-            else None
-        )
         data["password_issued_at"] = core.iso(candidate.password_issued_at)
         data["can_sign_in"] = refusal(candidate, employee.status, core.now()) is None
     return data
@@ -833,7 +807,9 @@ def remove_exam(
 def new_password(
     db: Session, access: AssessmentAccess, candidate_id: UUID, expected_revision: int
 ) -> dict:
-    """Replace the temporary password. Returned once; only the hash is kept."""
+    """Reset password: a new one replaces the old at once, and every open exam
+    session of the candidate ends (spec 015). A running attempt keeps its saved
+    answers and deadline. Returned once; only the hash is kept."""
     _require_hr(access)
     employee, candidate = _load(db, access, candidate_id, lock=True)
     revision_matches(candidate.revision, expected_revision)
@@ -842,43 +818,13 @@ def new_password(
     candidate.temp_password_hash = hash_password(password)
     candidate.password_issued_at = core.now()
     candidate.revision += 1
-    _audit(db, access, "candidate.password_issued", employee)
+    _end_sessions(db, employee, "password_reset")
+    _audit(db, access, "candidate_password_reset", employee)
     commit(db)
     return {
         "temporary_password": password,
         "password_issued_at": core.iso(candidate.password_issued_at),
     }
-
-
-def _open_exam_count(db: Session, employee: Employee) -> int:
-    taken = select(HciAssignment.exam_request_id).where(
-        HciAssignment.company_id == employee.company_id,
-        HciAssignment.employee_id == employee.id,
-        HciAssignment.exam_request_id.is_not(None),
-        _taken_condition(),
-    )
-    return (
-        db.scalar(
-            select(func.count(AssessmentExamRequest.id)).where(
-                AssessmentExamRequest.company_id == employee.company_id,
-                AssessmentExamRequest.employee_id == employee.id,
-                AssessmentExamRequest.status == "approved",
-                AssessmentExamRequest.id.not_in(taken),
-            )
-        )
-        or 0
-    )
-
-
-def _revoke_candidate_codes(db: Session, employee: Employee, current: datetime) -> None:
-    for code in db.scalars(
-        select(AssessmentCandidateCode).where(
-            AssessmentCandidateCode.company_id == employee.company_id,
-            AssessmentCandidateCode.employee_id == employee.id,
-            AssessmentCandidateCode.revoked_at.is_(None),
-        )
-    ):
-        code.revoked_at = current
 
 
 def _end_sessions(db: Session, employee: Employee, reason: str) -> None:
@@ -891,37 +837,6 @@ def _end_sessions(db: Session, employee: Employee, reason: str) -> None:
         )
     ):
         session.ended_at, session.end_reason = current, reason
-
-
-def reveal_code(db: Session, access: AssessmentAccess, candidate_id: UUID) -> dict:
-    """One code for all untaken exams; revokes the previous one. Returned once."""
-    _require_hr(access)
-    employee, candidate = _load(db, access, candidate_id, lock=True)
-    current = core.now()
-    if refusal(candidate, employee.status, current) is not None:
-        raise ApiError(
-            "CANDIDATE_SIGN_IN_CLOSED",
-            "This candidate cannot sign in (expired, decided or no password).",
-            409,
-        )
-    if not _open_exam_count(db, employee):
-        raise ApiError("CANDIDATE_NO_OPEN_EXAMS", "This candidate has no exam left to take.", 409)
-    _revoke_candidate_codes(db, employee, current)
-    code = new_candidate_code()
-    expires = rules.code_expires_at(current, settings.candidate_code_hours)
-    db.add(
-        AssessmentCandidateCode(
-            company_id=employee.company_id,
-            employee_id=employee.id,
-            code_hash=candidate_code_hash(code, employee.company_id),
-            revealed_by_admin_user_id=access.admin.id,
-            revealed_at=current,
-            expires_at=expires,
-        )
-    )
-    _audit(db, access, "candidate.code_revealed", employee)
-    commit(db)
-    return {"code": code, "expires_at": core.iso(expires), "candidate_name": employee.name}
 
 
 # ---- expiry and outcome -----------------------------------------------------------------
@@ -959,7 +874,6 @@ def outcome(
     candidate.outcome_by_admin_user_id = access.admin.id
     candidate.temp_password_hash = None
     candidate.revision += 1
-    _revoke_candidate_codes(db, employee, current)
     _end_sessions(db, employee, "signed_out")
     if payload.outcome == "not_hired":
         _schedule_deletion(candidate)

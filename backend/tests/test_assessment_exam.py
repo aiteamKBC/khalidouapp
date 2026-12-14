@@ -296,12 +296,8 @@ def approve(h, request):
 
 
 def reveal(h, request, actor="hr"):
-    return h.api(
-        "POST",
-        f"/assessments/exam-requests/{request['id']}/code",
-        actor,
-        json={"expected_revision": request["revision"]},
-    )
+    """Spec 015: one code per employee, covering every exam ready for him now."""
+    return h.api("POST", f"/assessments/employees/{request['employee']['id']}/exam-code", actor)
 
 
 def walk_keys(value):
@@ -339,8 +335,8 @@ def test_flag_hides_every_exam_route(exam, monkeypatch):
     response = exam.api("GET", "/employee-portal/assessments/catalogue", "visible")
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "ASSESSMENTS_DISABLED"
-    assert exam.api("GET", "/assessments/exam-devices").status_code == 404
-    assert exam.client.get("/api/v1/exam-station/device").status_code == 404
+    assert exam.api("GET", "/assessments/exam-codes/ready").status_code == 404
+    assert exam.client.get("/api/v1/exam-station/exams").status_code == 404
 
 
 def test_catalogue_shows_only_mapped_published_exams_with_level_locks(exam):
@@ -552,7 +548,7 @@ def test_two_step_approval_and_leader_scope(exam):
     assert declined["status"] == "declined"
     own = data(h.api("GET", "/employee-portal/assessments/exam-requests", "hidden"))
     assert own[0]["decline_reason"] == "Not this month"
-    # Leader cannot reset attempts, manage devices or map papers.
+    # Leader cannot reset attempts, reveal codes, see exam sessions or map papers.
     assert (
         h.api(
             "POST",
@@ -562,7 +558,7 @@ def test_two_step_approval_and_leader_scope(exam):
         ).status_code
         == 403
     )
-    assert h.api("GET", "/assessments/exam-devices", "lead").status_code == 403
+    assert h.api("GET", "/assessments/exam-codes/ready", "lead").status_code == 403
     # The old team-paper mapping routes are gone (assignment rules replaced them).
     assert h.api("GET", "/assessments/team-papers", "lead").status_code == 404
     assert h.api("GET", "/assessments/exam-sessions", "lead").status_code == 403
@@ -583,15 +579,16 @@ def test_code_reveal_is_hr_only_and_rotates(exam):
     one = paper(h, "PY-1", level=1)
     approved = approve(h, request_exam(h, "visible", one))
     first = data(reveal(h, approved))
-    assert first["employee_name"] == "Fixture visible" and first["exam_title"] == "Exam PY-1"
-    stale = reveal(h, approved)
-    assert stale.status_code == 409  # revision moved on
+    assert first["exams"] == [{"request_id": approved["id"], "title": "Exam PY-1"}]
     listed = data(h.api("GET", "/assessments/exam-requests?stage=approved"))
     row = next(item for item in listed if item["id"] == approved["id"])
     assert row["code_state"] == "active"
     assert first["code"] not in json.dumps(listed)
+    # Spec 015: a new reveal revokes the earlier unused code (no revision needed).
     second = data(reveal(h, row))
     assert second["code"] != first["code"]
+    listed = data(h.api("GET", "/assessments/exam-requests?stage=approved"))
+    assert next(item for item in listed if item["id"] == approved["id"])["code_state"] == "active"
 
 
 def test_on_request_rule_replaces_team_mapping(exam):

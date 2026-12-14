@@ -1,14 +1,14 @@
 # ruff: noqa: F811  (pytest fixtures imported from test_assessment_exam)
-"""Spec 013 agent G: station resume and attempts redeemed but never started.
+"""Spec 013 agent G / spec 015: exam resume and attempts opened but never started.
 
 Behaviour under test (worked by hand, not read from the code):
 - The attempt view names the exam (title, code, subject, level) in every state,
   so a resumed exam is never shown as just "Exam".
-- An attempt opened with a code stays "ready" until Start. 15 minutes after the
-  code was redeemed, or once no live station session holds it, it is voided:
-  the row is kept (status voided, reset_at set, no score), a system audit row is
-  written, and the request stays approved so HR can reveal a new code.
-- Signing in again on the device within the 15 minutes resumes the ready attempt.
+- An attempt opened from the code's list stays "ready" until Start. 15 minutes
+  after it was opened it is voided: the row is kept (status voided, reset_at
+  set, no score), a system audit row is written, and the request stays
+  approved, so the exam is back on the list and can be opened again.
+- Signing in again (any browser) within the 15 minutes resumes the ready attempt.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -23,13 +23,12 @@ from test_assessment_exam import (  # noqa: F401
     PASSWORD,
     exam,
     paper,
-    reveal,
 )
 from test_assessment_station import (
     approved_code,
     current_request,
     error,
-    paired_device,
+    open_from_code,
     shift_clock,
     sign_in,
     station,
@@ -39,8 +38,9 @@ from test_hci_foundation import data, hci_api  # noqa: F401
 PYTHON_HEADER = {"title": "Exam PY-1", "code": "PY-1", "subject": "Python", "level": 1}
 
 
-def redeem(h, credential, token, code):
-    return data(station(h, credential, "POST", "/redeem", token, json={"code": code}))
+def redeem(h, token, code):
+    """Enter the code and open the one exam on its list: the intro."""
+    return open_from_code(h, token, code)
 
 
 def attempt_row(h, attempt_id):
@@ -68,18 +68,16 @@ def test_resume_shows_the_exam_and_keeps_a_ready_attempt(exam):
     h = exam
     one = paper(h, "PY-1", level=1)
     _, code = approved_code(h, "visible", one)
-    _, credential = paired_device(h)
-    token = sign_in(h, credential)
-    intro = redeem(h, credential, token, code)
+    token = sign_in(h)
+    intro = redeem(h, token, code)
     assert header(intro) == PYTHON_HEADER
     start_by = datetime.fromisoformat(intro["start_by"])
     assert timedelta(minutes=14) < start_by - datetime.now(UTC) <= timedelta(minutes=15)
 
-    # Same device, signed in again before starting (e.g. the page was reloaded).
+    # Signed in again before starting (e.g. the page was reloaded).
     body = data(
         station(
             h,
-            credential,
             "POST",
             "/sign-in",
             json={"email": h.employees["visible"].email, "password": PASSWORD},
@@ -87,17 +85,16 @@ def test_resume_shows_the_exam_and_keeps_a_ready_attempt(exam):
     )
     assert body["attempt_id"] == intro["attempt_id"]
     token = body["session_token"]
-    ready = data(station(h, credential, "GET", "/attempt", token))
+    ready = data(station(h, "GET", "/attempt", token))
     assert ready["status"] == "ready" and ready["attempt_id"] == intro["attempt_id"]
     assert header(ready) == PYTHON_HEADER and ready["start_by"] == intro["start_by"]
     assert ready["items"] == [] and ready["deadline"] is None
-    resumed_intro = data(station(h, credential, "GET", "/attempt/intro", token))
+    resumed_intro = data(station(h, "GET", "/attempt/intro", token))
     assert resumed_intro["attempt_id"] == intro["attempt_id"]
 
     started = data(
         station(
             h,
-            credential,
             "POST",
             "/attempt/start",
             token,
@@ -108,8 +105,8 @@ def test_resume_shows_the_exam_and_keeps_a_ready_attempt(exam):
     assert header(started) == PYTHON_HEADER
 
     # Resume after the exam started: still named, never just "Exam".
-    token = sign_in(h, credential)
-    running = data(station(h, credential, "GET", "/attempt", token))
+    token = sign_in(h)
+    running = data(station(h, "GET", "/attempt", token))
     assert running["status"] == "in_progress" and header(running) == PYTHON_HEADER
     assert len(running["items"]) == 5 and void_audits(h, intro["attempt_id"]) == []
 
@@ -118,19 +115,17 @@ def test_ready_attempt_is_voided_after_fifteen_minutes(exam, monkeypatch):
     h = exam
     one = paper(h, "PY-1", level=1)
     request, code = approved_code(h, "visible", one)
-    _, credential = paired_device(h)
-    token = sign_in(h, credential)
-    intro = redeem(h, credential, token, code)
+    token = sign_in(h)
+    intro = redeem(h, token, code)
 
     shift_clock(monkeypatch, timedelta(minutes=14))
-    assert data(station(h, credential, "GET", "/attempt", token))["status"] == "ready"
+    assert data(station(h, "GET", "/attempt", token))["status"] == "ready"
 
     shift_clock(monkeypatch, timedelta(minutes=15, seconds=1))
-    assert error(station(h, credential, "GET", "/attempt", token)) == (409, "EXAM_ATTEMPT_VOIDED")
+    assert error(station(h, "GET", "/attempt", token)) == (409, "EXAM_ATTEMPT_VOIDED")
     assert error(
         station(
             h,
-            credential,
             "POST",
             "/attempt/start",
             token,
@@ -149,14 +144,12 @@ def test_ready_attempt_is_voided_after_fifteen_minutes(exam, monkeypatch):
         "reason": "not_started_in_time",
     }
 
-    # The approval is free again: HR reveals a new code, the same session redeems it.
+    # The approval is free again: the exam is back on the same code's list and
+    # the same session opens it again (a new attempt).
     assert current_request(h, request["id"])["status"] == "approved"
-    session = data(h.api("GET", "/assessments/exam-sessions?state=waiting"))[0]
-    assert session["attempt_id"] is None and session["state"] == "waiting"
-    [closed] = session["resets"]
-    assert closed["by"] is None and "15 minutes" in closed["reason"]
-    new_code = data(reveal(h, current_request(h, request["id"])))["code"]
-    second = redeem(h, credential, token, new_code)
+    listed = data(station(h, "GET", "/exams", token))
+    assert [row["state"] for row in listed["exams"]] == ["available"]
+    second = data(station(h, "POST", f"/exams/{request['id']}/open", token))
     assert second["attempt_id"] != intro["attempt_id"]
     assert attempt_row(h, second["attempt_id"]).attempt_number == 2
     assert my_results_empty(h)
@@ -166,14 +159,13 @@ def my_results_empty(h):
     return data(h.api("GET", "/employee-portal/assessments/results", "visible"))["results"] == []
 
 
-def test_signing_out_before_start_keeps_the_code_usable_until_the_limit(exam):
+def test_signing_out_before_start_keeps_the_attempt_until_the_limit(exam):
     h = exam
     one = paper(h, "PY-1", level=1)
     request, code = approved_code(h, "visible", one)
-    _, credential = paired_device(h)
-    token = sign_in(h, credential)
-    intro = redeem(h, credential, token, code)
-    assert station(h, credential, "POST", "/sign-out", token).status_code == 204
+    token = sign_in(h)
+    intro = redeem(h, token, code)
+    assert station(h, "POST", "/sign-out", token).status_code == 204
 
     # Portal reads do not void it, and nothing is audited.
     data(h.api("GET", "/employee-portal/assessments/exam-requests", "visible"))
@@ -185,7 +177,6 @@ def test_signing_out_before_start_keeps_the_code_usable_until_the_limit(exam):
     body = data(
         station(
             h,
-            credential,
             "POST",
             "/sign-in",
             json={"email": h.employees["visible"].email, "password": PASSWORD},
@@ -195,19 +186,17 @@ def test_signing_out_before_start_keeps_the_code_usable_until_the_limit(exam):
     assert current_request(h, request["id"])["status"] == "approved"
 
 
-def test_another_employee_on_the_device_does_not_void_the_owners_attempt(exam):
+def test_another_person_signing_in_does_not_void_the_owners_attempt(exam):
     h = exam
     one = paper(h, "PY-1", level=1)
     _, code = approved_code(h, "visible", one)
-    _, credential = paired_device(h)
-    token = sign_in(h, credential)
-    intro = redeem(h, credential, token, code)
-    sign_in(h, credential, "hidden")  # replaces the first session on this device
+    token = sign_in(h)
+    intro = redeem(h, token, code)
+    sign_in(h, "hidden")  # someone else signs in; his own session only
     assert attempt_row(h, intro["attempt_id"]).status == "assigned"
     body = data(
         station(
             h,
-            credential,
             "POST",
             "/sign-in",
             json={"email": h.employees["visible"].email, "password": PASSWORD},
@@ -223,14 +212,12 @@ def test_maintenance_voids_stale_ready_attempts_and_leaves_live_ones(exam, monke
     h = exam
     one = paper(h, "PY-1", level=1)
     theirs = paper(h, "OT-1", level=1, team="other")
-    _, credential = paired_device(h)
-    _, other_credential = paired_device(h, "Device 2")
     _, code = approved_code(h, "visible", one)
-    token = sign_in(h, credential)
-    stale = redeem(h, credential, token, code)
+    token = sign_in(h)
+    stale = redeem(h, token, code)
     _, code = approved_code(h, "hidden", theirs)
-    other_token = sign_in(h, other_credential, "hidden")
-    fresh = redeem(h, other_credential, other_token, code)
+    other_token = sign_in(h, "hidden")
+    fresh = redeem(h, other_token, code)
 
     with h.factory() as db:
         assert finalize_expired(db, datetime.now(UTC), 100, company_id=h.company_id) == 0

@@ -32,7 +32,7 @@ from test_assessment_exam import (  # noqa: F401
     request_exam,
 )
 from test_assessment_rules import create_rule, teams
-from test_assessment_station import GOOD, my_results, paired_device, take
+from test_assessment_station import GOOD, my_results, take
 from test_hci_foundation import data, hci_api  # noqa: F401
 
 
@@ -255,7 +255,7 @@ def test_hr_review_holds_the_result_until_hr_releases_it(exam):
     test = paper(h, "PY-1", level=1)
     two = paper(h, "PY-2", level=2)
     set_test(h, test, result_release="hr_review")
-    request = data(
+    data(
         h.api(
             "POST",
             "/assessments/exam-assignments",
@@ -267,15 +267,10 @@ def test_hr_review_holds_the_result_until_hr_releases_it(exam):
         ),
         201,
     )[0]
-    code = data(
-        h.api(
-            "POST",
-            f"/assessments/exam-requests/{request['id']}/code",
-            json={"expected_revision": request["revision"]},
-        )
-    )["code"]
-    _, credential = paired_device(h)
-    attempt_id, _ = take(h, credential, "visible", code, GOOD)
+    code = data(h.api("POST", f"/assessments/employees/{h.employees['visible'].id}/exam-code"))[
+        "code"
+    ]
+    attempt_id, _ = take(h, "visible", code, GOOD)
     mine = my_results(h)["results"][0]
     assert mine["state"] == "held_for_review" and mine["score_total"] is None
     # The next level stays locked until the result is released.
@@ -313,8 +308,8 @@ def test_hr_review_holds_the_result_until_hr_releases_it(exam):
     )
 
 
-def _held_attempt(h, test, key, credential):
-    request = data(
+def _held_attempt(h, test, key):
+    data(
         h.api(
             "POST",
             "/assessments/exam-assignments",
@@ -326,14 +321,10 @@ def _held_attempt(h, test, key, credential):
         ),
         201,
     )[0]
-    code = data(
-        h.api(
-            "POST",
-            f"/assessments/exam-requests/{request['id']}/code",
-            json={"expected_revision": request["revision"]},
-        )
-    )["code"]
-    attempt_id, _ = take(h, credential, "visible", code, GOOD)
+    code = data(h.api("POST", f"/assessments/employees/{h.employees['visible'].id}/exam-code"))[
+        "code"
+    ]
+    attempt_id, _ = take(h, "visible", code, GOOD)
     row = next(
         row for row in data(h.api("GET", "/assessments/results")) if row["attempt_id"] == attempt_id
     )
@@ -347,8 +338,7 @@ def test_release_result_route_checks_revision_state_and_audits(exam):
     h = exam
     held_test = paper(h, "PY-HOLD", level=1)
     set_test(h, held_test, result_release="hr_review")
-    _, credential = paired_device(h)
-    attempt_id, row = _held_attempt(h, held_test, "release-route-1", credential)
+    attempt_id, row = _held_attempt(h, held_test, "release-route-1")
     url = f"/assessments/attempts/{attempt_id}/release"
 
     # An unknown attempt, and a stale revision, change nothing.
@@ -371,7 +361,7 @@ def test_release_result_route_checks_revision_state_and_audits(exam):
 
     # A result released straight away was never held: nothing to release.
     auto_test = paper(h, "PY-AUTO", level=1)
-    auto_id, auto_row = _held_attempt(h, auto_test, "release-route-2", credential)
+    auto_id, auto_row = _held_attempt(h, auto_test, "release-route-2")
     assert auto_row["state"] == "released"
     refused = h.api(
         "POST",
