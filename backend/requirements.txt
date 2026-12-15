@@ -18,6 +18,11 @@ tzdata==2026.3
 pytest==9.0.3
 httpx==0.28.1
 Pillow==13.0.0
+# Spec 016: assessment report and survey insights as HTML and PDF. WeasyPrint
+# needs Pango on the host (Linux: apt install libpango-1.0-0 libpangoft2-1.0-0
+# fonts-noto-core; Windows: MSYS2 mingw-w64-x86_64-pango).
+Jinja2==3.1.6
+weasyprint==70.0
 cryptography==50.0.0
 # Security-sensitive transitive dependencies must not drift on existing hosts.
 certifi==2026.11.20

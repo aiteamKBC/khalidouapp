@@ -517,6 +517,40 @@ class AssessmentSurveyReading(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class AssessmentReportSummary(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Spec 016: the AI manager summary of one person's assessment report.
+
+    One row per generation. The live summary of a person is the newest row
+    with ``superseded_at`` null; "Regenerate" sets ``superseded_at`` on it and
+    adds a new row, so older summaries stay as history. ``encrypted_result``
+    is sealed (``app.core.hci_private.seal``, purpose ``report_summary``,
+    record = this row's id) and holds the validated AI text plus the figures
+    the backend rendered with it. ``fingerprint`` is a hash of the saved
+    results the summary was written from (attempt ids, revisions, released
+    times, totals and marks); a different current fingerprint means the
+    results changed since.
+    """
+
+    __tablename__ = "assessment_report_summaries"
+    __table_args__ = (
+        Index("ix_assessment_report_summaries_person_created", "employee_id", "created_at"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    language: Mapped[str] = mapped_column(String(2), default="en")  # en | ar
+    attempt_ids: Mapped[list] = mapped_column(JSON, default=list)
+    fingerprint: Mapped[str] = mapped_column(String(64), default="")
+    model: Mapped[str] = mapped_column(String(80), default="")
+    encrypted_result: Mapped[str] = mapped_column(Text)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    generated_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    superseded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
 class AssessmentAudience(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """A saved, named audience ("All coaches") HR can reuse on other tests.
 

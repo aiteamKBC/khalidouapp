@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/admin-survey";
+import { downloadSurveyReport } from "../api/downloads";
 import type {
   RolloutInput,
   SurveyActionInput,
@@ -174,4 +175,11 @@ export function useSurveyActionMutations() {
       onSuccess: done,
     }),
   };
+}
+
+/** Download the survey insights as PDF or HTML (HR only; audited by the server). */
+export function useSurveyReportDownload() {
+  return useMutation({
+    mutationFn: (input: Parameters<typeof downloadSurveyReport>[0]) => downloadSurveyReport(input),
+  });
 }

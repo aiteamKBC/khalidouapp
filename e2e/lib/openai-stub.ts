@@ -6,6 +6,9 @@
 // and keeps the last request body so a test can check what would have been
 // sent (GET /__e2e/last). POST /__e2e/mode {"kind":"fail"} makes it return 500.
 //
+// Spec 016: a request whose response schema is named "assessment_report" gets
+// a fixed manager summary (no digits, no refused words) in the report language.
+//
 // Run: node lib/openai-stub.ts <listenPort>
 import http from "node:http";
 
@@ -25,7 +28,9 @@ function planBody(language: string) {
         subject: ar ? "المهارة الأساسية" : "Core skill",
         current_level: 1,
         target_level: 2,
-        why: ar ? "النتيجة الأخيرة تقترح ذلك." : "Your latest result suggests it.",
+        why: ar
+          ? "النتيجة الأخيرة تقترح ذلك."
+          : "Your latest result suggests it.",
       },
     ],
     exams_to_request: [],
@@ -38,13 +43,53 @@ function planBody(language: string) {
   };
 }
 
+function reportBody(language: string) {
+  const ar = language === "ar";
+  return {
+    overview: ar
+      ? "أداء متوازن في الاختبارات المختارة مع نقاط واضحة للمتابعة."
+      : "Balanced work across the chosen tests with clear points to follow up.",
+    strengths: [
+      ar
+        ? "إجابات دقيقة في الأسئلة المباشرة."
+        : "Accurate answers on direct questions.",
+    ],
+    needs_checking: [
+      ar
+        ? "مراجعة الأسئلة المكتوبة مع المصحح."
+        : "Review the written answers with the marker.",
+    ],
+    next_step: ar
+      ? "ناقش النتائج مع الموظف واتفقا على خطوة تدريب واحدة."
+      : "Discuss the results together and agree one training step.",
+  };
+}
+
+function reply(res: http.ServerResponse, content: string) {
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(
+    JSON.stringify({
+      id: "stub",
+      object: "chat.completion",
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content },
+          finish_reason: "stop",
+        },
+      ],
+    }),
+  );
+}
+
 const server = http.createServer((req, res) => {
   const url = req.url ?? "/";
   let body = "";
   req.on("data", (chunk) => (body += chunk));
   req.on("end", () => {
     if (url.startsWith("/__e2e/")) {
-      if (req.method === "POST" && url === "/__e2e/mode") mode = JSON.parse(body);
+      if (req.method === "POST" && url === "/__e2e/mode")
+        mode = JSON.parse(body);
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ mode, calls, last }));
       return;
@@ -65,19 +110,37 @@ const server = http.createServer((req, res) => {
       return;
     }
     // The data block sits inside the message text, so search the decoded text.
-    const messages = (last as { messages?: { content?: string }[] } | null)?.messages ?? [];
+    const request = last as {
+      messages?: { content?: string }[];
+      response_format?: { json_schema?: { name?: string } };
+    } | null;
+    const messages = request?.messages ?? [];
     const text = messages.map((m) => m.content ?? "").join("\n");
+    if (request?.response_format?.json_schema?.name === "assessment_report") {
+      const language = /"report_language":\s*"(en|ar)"/.exec(text)?.[1] ?? "en";
+      reply(res, JSON.stringify(reportBody(language)));
+      return;
+    }
     const match = /"output_language":\s*"(en|ar|both)"/.exec(text);
     const choice = match?.[1] ?? "en";
     const languages = choice === "both" ? ["en", "ar"] : [choice];
     const plans = Object.fromEntries(languages.map((l) => [l, planBody(l)]));
-    const content = JSON.stringify({ plans, note_for_team_leader: "Stub plan for tests." });
+    const content = JSON.stringify({
+      plans,
+      note_for_team_leader: "Stub plan for tests.",
+    });
     res.writeHead(200, { "content-type": "application/json" });
     res.end(
       JSON.stringify({
         id: "stub",
         object: "chat.completion",
-        choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content },
+            finish_reason: "stop",
+          },
+        ],
       }),
     );
   });

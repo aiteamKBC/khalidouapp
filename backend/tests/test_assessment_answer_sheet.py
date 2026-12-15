@@ -143,3 +143,79 @@ def test_candidate_answers_for_hr_and_applied_team_leader_never_for_him(cand):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert refused.status_code in (401, 403)
+
+
+def test_person_marked_attempt_shows_right_wrong_from_the_key(exam):
+    """Owner, 15 Dec: display by the question, not the attempt's marker mode."""
+    from test_assessment_exam import paper as make_paper
+
+    h = exam
+    unlink_leader_employee(h)
+    instrument = make_paper(h, "AS-HUM", level=1, free_text=True, marker_mode="human")
+    _, code = approved_code(h, "visible", instrument)
+    # Q4 left blank: not answered. W1 is the typed question.
+    answers = {**{k: v for k, v in WEAK.items() if k != "Q4"}, "W1": "My design answer"}
+    attempt_id, _ = take(h, "visible", code, answers)
+    queue = h.api("GET", "/assessments/marking", "hr").json()["data"]
+    entry = next(row for row in queue if row["attempt_id"] == attempt_id)
+    # A person marks all six; Q1 (right) gets 0 and Q2 (wrong) gets 1 on purpose.
+    given = {"Q1": 0, "Q2": 1, "Q3": 1, "Q4": 0, "Q5": 1, "W1": 3}
+    released = h.api(
+        "POST",
+        f"/assessments/attempts/{attempt_id}/marks",
+        "hr",
+        json={
+            "expected_revision": entry["revision"],
+            "marks": [{"item_id": key, "mark": mark} for key, mark in given.items()],
+        },
+    )
+    assert released.status_code == 200, released.text
+    stored_total = released.json()["data"]["score_total"]
+
+    body = sheet(h, attempt_id)
+    items = {row["item_id"]: row for row in body["items"]}
+    assert {key: row["outcome"] for key, row in items.items()} == {
+        "Q1": "correct",
+        "Q2": "wrong",
+        "Q3": "correct",
+        "Q4": "blank",
+        "Q5": "correct",
+        "W1": "marked",
+    }
+    outcomes = [row["outcome"] for row in body["items"]]
+    counts = {name: outcomes.count(name) for name in ("correct", "wrong", "blank", "marked")}
+    assert counts == {"correct": 3, "wrong": 1, "blank": 1, "marked": 1}
+    assert sum(counts.values()) == len(body["items"])
+    # Display only: every saved mark is still shown and the total is unchanged.
+    assert {key: row["mark"] for key, row in items.items()} == {
+        key: float(mark) for key, mark in given.items()
+    }
+    assert body["score_total"] == stored_total
+    # A saved mark that disagrees with the key gets the HR note.
+    assert items["Q1"]["mark_differs"] is True and items["Q2"]["mark_differs"] is True
+    assert items["Q3"]["mark_differs"] is False and items["Q4"]["mark_differs"] is False
+    assert "mark_differs" not in items["W1"]
+    assert items["Q1"]["correct_answer"] == KEYS["Q1"]
+
+    # The leader sees right / wrong but never the key or the note.
+    led = sheet(h, attempt_id, actor="lead")
+    for row in led["items"]:
+        assert "correct_answer" not in row and "mark_differs" not in row
+    assert {row["item_id"]: row["outcome"] for row in led["items"]}["Q2"] == "wrong"
+
+
+def test_auto_marked_attempt_counts_are_unchanged(exam):
+    h = exam
+    body = sheet(h, taken(h))
+    outcomes = [row["outcome"] for row in body["items"]]
+    assert outcomes.count("correct") == 3 and outcomes.count("wrong") == 2
+    assert all("mark_differs" not in row for row in body["items"])
+
+
+def test_blank_means_nothing_spaces_or_only_punctuation():
+    from app.services.assessment_results import is_blank_answer
+
+    for value in (None, "", "   ", " ?! ", "...", "،؟"):
+        assert is_blank_answer(value) is True
+    for value in ("A", "0", "3/4", "نعم", 0, 1.5):
+        assert is_blank_answer(value) is False

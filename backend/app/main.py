@@ -76,6 +76,9 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Spec 016: report downloads name their file in Content-Disposition;
+        # a cross-origin browser can read it only when it is exposed.
+        expose_headers=["Content-Disposition"],
     )
 
     @app.middleware("http")

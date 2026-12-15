@@ -206,6 +206,16 @@
 .admin-ui .asm-ans[data-outcome="wrong"] .asm-ans-outcome {
   color: var(--admin-rose);
 }
+.admin-ui .asm-ans-mark {
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ans-differs {
+  padding: 1px 8px;
+  border: 1px solid var(--admin-amber);
+  border-radius: 999px;
+  color: var(--admin-ink-2);
+  font-size: 12px;
+}
 .admin-ui .asm-ans-flag {
   display: inline-flex;
   align-items: center;

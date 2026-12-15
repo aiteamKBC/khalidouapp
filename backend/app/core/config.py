@@ -82,6 +82,12 @@ class Settings(BaseSettings):
     openai_marking_timeout_seconds: float = Field(
         default=45, ge=5, le=180, alias="OPENAI_MARKING_TIMEOUT_SECONDS"
     )
+    # Spec 016: the AI manager summary of an assessment report. Empty = use
+    # OPENAI_PLAN_MODEL; when that is empty too the page shows "not set up".
+    openai_report_model: str = Field(default="", alias="OPENAI_REPORT_MODEL")
+    openai_report_timeout_seconds: float = Field(
+        default=60, ge=5, le=180, alias="OPENAI_REPORT_TIMEOUT_SECONDS"
+    )
     cors_origins: list[str] = Field(
         default=[
             "http://localhost:5173",

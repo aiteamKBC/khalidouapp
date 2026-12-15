@@ -1499,6 +1499,15 @@ def _choice_text(item: dict, choice_id, arabic: bool) -> str:
     return ""
 
 
+def is_blank_answer(answer) -> bool:
+    """No answer: nothing, only spaces, or only punctuation (display rule, 15 Dec)."""
+    if answer is None:
+        return True
+    if isinstance(answer, str):
+        return not any(char.isalnum() for char in answer)
+    return False
+
+
 def _sheet_item(
     item: dict,
     number: int,
@@ -1514,18 +1523,30 @@ def _sheet_item(
 ) -> dict:
     key_id = item["original_id"]
     kind = item["kind"]
-    blank = answer is None or answer == ""
+    blank = is_blank_answer(answer)
+    key = keys.get(key_id)
+    keyed = kind in AUTO_KINDS and key not in (None, "")
     if key_id in human:
         low, high = human[key_id]
         mark = marks.get(key_id)
-        outcome, extra = (
-            ("marked" if mark is not None else "awaiting_marking"),
-            {
-                "mark": float(mark) if mark is not None else None,
-                "mark_min": low,
-                "mark_max": high,
-            },
-        )
+        extra = {
+            "mark": float(mark) if mark is not None else None,
+            "mark_min": low,
+            "mark_max": high,
+        }
+        if keyed:
+            # Display only (owner, 15 Dec): a question with an answer key shows
+            # right / wrong from the key even when a person marked the test;
+            # the saved mark and the total are untouched.
+            correct = not blank and levels.is_objective_correct(item, answer, key)
+            outcome = "blank" if blank else "correct" if correct else "wrong"
+            if with_keys and mark is not None:
+                expected = Decimal(str(high)) if correct else Decimal(str(low))
+                extra["mark_differs"] = Decimal(str(mark)) != expected
+        elif blank:
+            outcome = "blank"
+        else:
+            outcome = "marked" if mark is not None else "awaiting_marking"
     elif kind in AUTO_KINDS:
         correct = levels.is_objective_correct(item, answer, keys.get(key_id))
         outcome, extra = ("blank" if blank else "correct" if correct else "wrong"), {}
@@ -1560,8 +1581,7 @@ def _sheet_item(
         "feedback": item_feedback.get(key_id, ""),
         **extra,
     }
-    if with_keys and kind in AUTO_KINDS and key_id not in human:
-        key = keys.get(key_id)
+    if with_keys and kind in AUTO_KINDS and (key_id not in human or keyed):
         row["correct_answer"] = key
         row["correct_answer_text"] = (
             _choice_text(item, key, arabic) if kind == "single_choice" else (key or "")
@@ -1584,7 +1604,9 @@ def _add_ai_marks(sheet: dict, attempt: HciAssignment, rows: dict, result: dict,
         entry["mark_source"] = sources.get(entry["item_id"]) or (row.source if hr else None)
         if hr:
             if entry.get("mark") is None and row.mark is not None:
-                entry["mark"], entry["outcome"] = float(row.mark), "marked"
+                entry["mark"] = float(row.mark)
+                if entry["outcome"] != "blank":
+                    entry["outcome"] = "marked"
             entry["ai_model"] = row.model if row.source == "ai" else None
             entry["ai_reason"] = (
                 unseal(row.encrypted_reason, attempt.company_id, attempt.id, "item_mark").get(
@@ -1627,8 +1649,31 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
     Every view is audit-logged.
     """
     access.require_leader_or_hr()
-    company = access.admin.company_id
-    query = (
+    query = sheet_query(access.admin.company_id).where(HciAssignment.id == attempt_id)
+    if not access.is_hr:
+        query = query.where(leader_request_scope(access))
+    found = db.execute(query).first()
+    if found is None:
+        raise ApiError("ASSESSMENT_ATTEMPT_NOT_FOUND", "This attempt was not found.", 404)
+    sheet = build_sheet(db, access, *found)
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_answer_sheet_viewed",
+        "hci_assignment",
+        entity_id=found[0].id,
+        details={
+            "keys_included": sheet["keys_included"],
+            "content_withheld": sheet["content_withheld"],
+        },
+    )
+    commit(db)
+    return sheet
+
+
+def sheet_query(company: UUID):
+    """Submitted exam attempts with request, test and person, sealed parts loaded."""
+    return (
         select(HciAssignment, AssessmentExamRequest, HciInstrument, Employee)
         .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
         .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
@@ -1639,7 +1684,6 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
             undefer(HciAssignment.encrypted_result),
         )
         .where(
-            HciAssignment.id == attempt_id,
             HciAssignment.company_id == company,
             AssessmentExamRequest.company_id == company,
             HciInstrument.company_id == company,
@@ -1648,12 +1692,25 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
             HciAssignment.status == "submitted",
         )
     )
-    if not access.is_hr:
-        query = query.where(leader_request_scope(access))
-    found = db.execute(query).first()
-    if found is None:
-        raise ApiError("ASSESSMENT_ATTEMPT_NOT_FOUND", "This attempt was not found.", 404)
-    attempt, request, instrument, employee = found
+
+
+def build_sheet(
+    db: Session,
+    access: AssessmentAccess,
+    attempt: HciAssignment,
+    request: AssessmentExamRequest,
+    instrument: HciInstrument,
+    employee: Employee,
+    *,
+    marks_rows: dict | None = None,
+) -> dict:
+    """The answer sheet of one loaded attempt (``sheet_query`` row) for this caller.
+
+    No audit row and no commit: ``answer_sheet`` audits each view; the spec
+    016 report builds several sheets and audits once. ``marks_rows`` is an
+    ``item_marks`` result already fetched for a batch of attempts.
+    """
+    company = access.admin.company_id
     withheld = instrument.id in withheld_instrument_ids(db, access, [instrument])
     with_keys = access.is_hr
     state = _state(attempt)
@@ -1741,20 +1798,11 @@ def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dic
             )
             for number, item in enumerate(packet["items"], start=1)
         ]
-        rows = item_marks(db, company, [attempt.id])
+        rows = marks_rows if marks_rows is not None else item_marks(db, company, [attempt.id])
         _add_ai_marks(sheet, attempt, rows, result, access.is_hr)
         if access.is_hr and attempt.result_released_at is None and attempt.result_held_at is None:
             sheet["can_mark_with_ai"] = attempt.reset_at is None and any(
                 ai_can_mark(row) for row in rows.values()
             )
             sheet["ai_set_up"] = marking_ai_configured()
-    record_audit_log(
-        db,
-        access.admin,
-        "assessment_answer_sheet_viewed",
-        "hci_assignment",
-        entity_id=attempt.id,
-        details={"keys_included": sheet["keys_included"], "content_withheld": withheld},
-    )
-    commit(db)
     return sheet

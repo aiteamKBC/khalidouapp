@@ -188,14 +188,16 @@ def test_conduct_paper_goes_only_to_the_teams_its_rules_name(h):
     assert sources == ["manual", "rollout"]
 
 
-def test_the_author_is_never_assigned_his_own_paper(h):
+def test_the_author_is_assigned_his_own_paper_like_everyone_else(h):
+    # Owner decision, 14 Dec 2026: the author of a test may be assigned it and
+    # take it (the old "author is never assigned" rule was removed).
     version = source(h, code="AUTH")
     with h.factory() as db:
         db.get(AdminUser, h.admins["lead"].id).employee_id = h.employees["visible"].id
         db.commit()
     set_instrument(h, version, author_admin_user_id=h.admins["lead"].id)
-    assert roll(h, version)["created"] == 1
-    assert data(hci_me(h, "GET")) == []
+    assert roll(h, version)["created"] == 2
+    assert len(data(hci_me(h, "GET"))) == 1
 
 
 def test_rollout_refuses_exams_survey_and_non_hr(h):

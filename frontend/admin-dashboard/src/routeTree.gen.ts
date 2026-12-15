@@ -80,6 +80,7 @@ import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspac
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
 import { Route as WorkspaceHciEmployeesIndexRouteImport } from './routes/_workspace.hci.employees.index'
 import { Route as WorkspaceHciEmployeesEmployeeIdRouteImport } from './routes/_workspace.hci.employees.$employeeId'
+import { Route as AppAssessmentsPeopleEmployeeIdReportRouteImport } from './routes/_app.assessments.people.$employeeId.report'
 import { Route as AppAssessmentsResultsAnswersAttemptIdRouteImport } from './routes/_app.assessments.results_.answers.$attemptId'
 import { Route as WorkspaceHciContentInstrumentsInstrumentIdRouteImport } from './routes/_workspace.hci.content.instruments.$instrumentId'
 
@@ -444,6 +445,12 @@ const WorkspaceHciEmployeesEmployeeIdRoute =
     path: '/$employeeId',
     getParentRoute: () => WorkspaceHciEmployeesRoute,
   } as any)
+const AppAssessmentsPeopleEmployeeIdReportRoute =
+  AppAssessmentsPeopleEmployeeIdReportRouteImport.update({
+    id: '/people/$employeeId/report',
+    path: '/people/$employeeId/report',
+    getParentRoute: () => AppAssessmentsRoute,
+  } as any)
 const AppAssessmentsResultsAnswersAttemptIdRoute =
   AppAssessmentsResultsAnswersAttemptIdRouteImport.update({
     id: '/results_/answers/$attemptId',
@@ -527,6 +534,7 @@ export interface FileRoutesByFullPath {
   '/assessments/candidates/': typeof AppAssessmentsCandidatesIndexRoute
   '/hci/content/': typeof WorkspaceHciContentIndexRoute
   '/hci/employees/': typeof WorkspaceHciEmployeesIndexRoute
+  '/assessments/people/$employeeId/report': typeof AppAssessmentsPeopleEmployeeIdReportRoute
   '/assessments/results/answers/$attemptId': typeof AppAssessmentsResultsAnswersAttemptIdRoute
   '/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
 }
@@ -596,6 +604,7 @@ export interface FileRoutesByTo {
   '/assessments/candidates': typeof AppAssessmentsCandidatesIndexRoute
   '/hci/content': typeof WorkspaceHciContentIndexRoute
   '/hci/employees': typeof WorkspaceHciEmployeesIndexRoute
+  '/assessments/people/$employeeId/report': typeof AppAssessmentsPeopleEmployeeIdReportRoute
   '/assessments/results/answers/$attemptId': typeof AppAssessmentsResultsAnswersAttemptIdRoute
   '/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
 }
@@ -672,6 +681,7 @@ export interface FileRoutesById {
   '/_app/assessments/candidates/': typeof AppAssessmentsCandidatesIndexRoute
   '/_workspace/hci/content/': typeof WorkspaceHciContentIndexRoute
   '/_workspace/hci/employees/': typeof WorkspaceHciEmployeesIndexRoute
+  '/_app/assessments/people/$employeeId/report': typeof AppAssessmentsPeopleEmployeeIdReportRoute
   '/_app/assessments/results_/answers/$attemptId': typeof AppAssessmentsResultsAnswersAttemptIdRoute
   '/_workspace/hci/content/instruments/$instrumentId': typeof WorkspaceHciContentInstrumentsInstrumentIdRoute
 }
@@ -747,6 +757,7 @@ export interface FileRouteTypes {
     | '/assessments/candidates/'
     | '/hci/content/'
     | '/hci/employees/'
+    | '/assessments/people/$employeeId/report'
     | '/assessments/results/answers/$attemptId'
     | '/hci/content/instruments/$instrumentId'
   fileRoutesByTo: FileRoutesByTo
@@ -816,6 +827,7 @@ export interface FileRouteTypes {
     | '/assessments/candidates'
     | '/hci/content'
     | '/hci/employees'
+    | '/assessments/people/$employeeId/report'
     | '/assessments/results/answers/$attemptId'
     | '/hci/content/instruments/$instrumentId'
   id:
@@ -891,6 +903,7 @@ export interface FileRouteTypes {
     | '/_app/assessments/candidates/'
     | '/_workspace/hci/content/'
     | '/_workspace/hci/employees/'
+    | '/_app/assessments/people/$employeeId/report'
     | '/_app/assessments/results_/answers/$attemptId'
     | '/_workspace/hci/content/instruments/$instrumentId'
   fileRoutesById: FileRoutesById
@@ -1407,6 +1420,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceHciEmployeesEmployeeIdRouteImport
       parentRoute: typeof WorkspaceHciEmployeesRoute
     }
+    '/_app/assessments/people/$employeeId/report': {
+      id: '/_app/assessments/people/$employeeId/report'
+      path: '/people/$employeeId/report'
+      fullPath: '/assessments/people/$employeeId/report'
+      preLoaderRoute: typeof AppAssessmentsPeopleEmployeeIdReportRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_app/assessments/results_/answers/$attemptId': {
       id: '/_app/assessments/results_/answers/$attemptId'
       path: '/results/answers/$attemptId'
@@ -1440,6 +1460,7 @@ interface AppAssessmentsRouteChildren {
   AppAssessmentsCandidatesCandidateIdRoute: typeof AppAssessmentsCandidatesCandidateIdRoute
   AppAssessmentsBankIndexRoute: typeof AppAssessmentsBankIndexRoute
   AppAssessmentsCandidatesIndexRoute: typeof AppAssessmentsCandidatesIndexRoute
+  AppAssessmentsPeopleEmployeeIdReportRoute: typeof AppAssessmentsPeopleEmployeeIdReportRoute
   AppAssessmentsResultsAnswersAttemptIdRoute: typeof AppAssessmentsResultsAnswersAttemptIdRoute
 }
 
@@ -1460,6 +1481,8 @@ const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
     AppAssessmentsCandidatesCandidateIdRoute,
   AppAssessmentsBankIndexRoute: AppAssessmentsBankIndexRoute,
   AppAssessmentsCandidatesIndexRoute: AppAssessmentsCandidatesIndexRoute,
+  AppAssessmentsPeopleEmployeeIdReportRoute:
+    AppAssessmentsPeopleEmployeeIdReportRoute,
   AppAssessmentsResultsAnswersAttemptIdRoute:
     AppAssessmentsResultsAnswersAttemptIdRoute,
 }

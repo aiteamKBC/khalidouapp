@@ -1,3 +1,4 @@
 -r requirements.txt
 hypothesis==6.170.18
 ruff==0.15.22
+pypdf==7.4.0
