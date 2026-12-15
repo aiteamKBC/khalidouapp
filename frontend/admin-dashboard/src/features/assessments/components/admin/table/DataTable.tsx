@@ -69,6 +69,7 @@ export function SortHeader<K extends string>({
   hint,
   align = "start",
   className,
+  width,
 }: {
   column: K;
   current: { sort: K; dir: SortDirection };
@@ -78,11 +79,19 @@ export function SortHeader<K extends string>({
   hint: string;
   align?: "start" | "end";
   className?: string;
+  /** Column width (the table has a fixed layout), e.g. "18%". */
+  width?: string;
 }) {
   const sort = ariaSort(current, column);
   const Icon = sort === "ascending" ? ArrowUp : sort === "descending" ? ArrowDown : ArrowUpDown;
   return (
-    <th scope="col" aria-sort={sort} className={className} data-align={align}>
+    <th
+      scope="col"
+      aria-sort={sort}
+      className={className}
+      data-align={align}
+      style={width ? { width } : undefined}
+    >
       <button
         type="button"
         className="asm-dt-sort"
@@ -102,13 +111,16 @@ export function Header({
   children,
   align = "start",
   className,
+  width,
 }: {
   children: ReactNode;
   align?: "start" | "end";
   className?: string;
+  /** Column width (the table has a fixed layout), e.g. "12%". */
+  width?: string;
 }) {
   return (
-    <th scope="col" data-align={align} className={className}>
+    <th scope="col" data-align={align} className={className} style={width ? { width } : undefined}>
       {children}
     </th>
   );

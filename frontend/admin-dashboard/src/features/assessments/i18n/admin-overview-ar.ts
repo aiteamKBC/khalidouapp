@@ -23,6 +23,7 @@ export const overviewAr: OverviewStrings = {
     employees: "الموظفون",
     candidates: "المرشحون",
     reset: "إعادة ضبط التصفية",
+    resetShort: "إعادة ضبط",
     maxRange: (days) => `حتى ${days} يومًا.`,
     showing: (from, to) => `المعروض من ${from} إلى ${to}`,
     lastDays: (days) => `آخر ${days} يومًا`,
@@ -34,6 +35,7 @@ export const overviewAr: OverviewStrings = {
       "90d": "آخر 90 يومًا",
       year: "هذا العام",
     },
+    presetsShort: { "7d": "7 أيام", "30d": "30 يومًا", "90d": "90 يومًا", year: "هذا العام" },
     presetPhrase: {
       "7d": "آخر 7 أيام",
       "30d": "آخر 30 يومًا",

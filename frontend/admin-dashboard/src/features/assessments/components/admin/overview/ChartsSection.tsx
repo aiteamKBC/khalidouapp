@@ -111,12 +111,15 @@ const MARK_GAP = "5px";
  * the track keeps end padding so a value placed after the bar never reaches
  * the side column.
  */
-function BarList({ rows }: { rows: BarRow[] }) {
+/** Gridlines and scale labels for a 0–100% bar list. */
+const PERCENT_TICKS = [0, 25, 50, 75, 100];
+
+function BarList({ rows, percentScale = false }: { rows: BarRow[]; percentScale?: boolean }) {
   const style = {
     "--asm-ov-label-ch": labelColumnCh(rows.map((row) => row.label)),
   } as CSSProperties;
   return (
-    <div className="asm-ov-bars" style={style}>
+    <div className="asm-ov-bars" style={style} data-scale={percentScale || undefined}>
       {rows.map((row) => {
         const place = valuePlacement(row.share, row.mark);
         const valueStyle: CSSProperties =
@@ -163,6 +166,22 @@ function BarList({ rows }: { rows: BarRow[] }) {
           </div>
         );
       })}
+      {percentScale ? (
+        // A 0–100% scale under the bars (the table view carries the numbers).
+        <div className="asm-ov-bar-row" aria-hidden="true">
+          <span />
+          <span className="asm-ov-bar-track asm-ov-bar-axis">
+            <span className="asm-ov-bar-scale">
+              {PERCENT_TICKS.map((tick) => (
+                <span key={tick} data-at={tick} style={{ insetInlineStart: `${tick}%` }}>
+                  {tick}%
+                </span>
+              ))}
+            </span>
+          </span>
+          <span />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -272,6 +291,7 @@ export function ChartsSection({
       emptyText={t.charts.emptyByTeam}
       chart={
         <BarList
+          percentScale
           rows={teams.map((row) => ({
             key: row.team_id,
             label: row.name,

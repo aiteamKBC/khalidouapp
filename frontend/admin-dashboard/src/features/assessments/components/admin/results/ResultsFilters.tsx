@@ -1,14 +1,15 @@
 // Spec 019 part C: the Results filter row. Every value lives in the URL; the
 // table and the export both read the same search.
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/admin/popover";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/admin/select";
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import type { ResultsStrings } from "../../../i18n/admin-results-en";
 import type { TableStrings } from "../../../i18n/admin-table-en";
 import {
@@ -22,7 +23,7 @@ import { usePublishedTests } from "../../../queries/admin-bank";
 import { useTeamOptions } from "../../../queries/admin-common";
 import { Field } from "../AdminParts";
 import { useDebounced } from "../admin-ui";
-import { ALL, DateRangeFilter, FilterBar, SearchFilter, SelectFilter } from "../table/FilterBar";
+import { DateRangeFilter, FilterBar, SearchFilter, SelectFilter } from "../table/FilterBar";
 
 export type PickedTest = { id: string; label: string };
 
@@ -155,9 +156,11 @@ export function ResultsFilters({
 }
 
 /**
- * The bank is paged, so the test picker searches the server (title or code)
- * instead of listing one page; the chosen test's name is kept while searching.
- * (Moved from the 018 export-only filter row.)
+ * One searchable test dropdown (HR). The bank is paged, so typing searches the
+ * server by title or code (300 ms after the last key) instead of filtering one
+ * page; the list is fetched only while the dropdown is open. The trigger is a
+ * combobox; inside, cmdk gives the input role=combobox with
+ * aria-activedescendant over a listbox, so arrows, Enter and Esc work.
  */
 function TestPicker({
   t,
@@ -172,70 +175,107 @@ function TestPicker({
   onPick: (picked: PickedTest | null) => void;
   onChange: (value: string | undefined) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const settled = useDebounced(text, 300);
-  const tests = usePublishedTests("", true, settled);
+  const tests = usePublishedTests("", open, settled.trim());
   const options = (tests.data?.data ?? []).filter((test) => test.kind !== "staff_survey");
   const more = (tests.data?.meta?.total ?? 0) > (tests.data?.data?.length ?? 0);
-  const chosenLabel =
-    value && picked?.id === value ? picked.label : value ? t.filters.chosenTest : undefined;
-  const chosenListed = value ? options.some((test) => test.instrument_id === value) : true;
+  const label = value
+    ? picked?.id === value
+      ? picked.label
+      : t.filters.chosenTest
+    : t.filters.allTests;
+  const rtl = t.lang === "ar";
+  const choose = (next: PickedTest | null) => {
+    onPick(next);
+    onChange(next?.id);
+    setOpen(false);
+    setText("");
+  };
+  const note = tests.isError
+    ? t.filters.testsFailed
+    : tests.isPending
+      ? t.filters.testsLoading
+      : options.length === 0
+        ? t.filters.noTestMatch
+        : more
+          ? t.filters.moreTests(options.length)
+          : "";
   return (
-    <div className="asm-fb-test">
-      <Field label={t.filters.findTest} htmlFor="asm-res-test-search">
-        <Input
-          id="asm-res-test-search"
-          type="search"
-          className="w-36"
-          placeholder={t.filters.findTestPlaceholder}
-          value={text}
-          autoComplete="off"
-          aria-describedby="asm-res-test-note"
-          onChange={(event) => setText(event.target.value)}
-        />
-      </Field>
-      <Field label={t.filters.test} htmlFor="asm-res-test">
-        <Select
-          value={value ?? ALL}
-          onValueChange={(next) => {
-            const row = options.find((test) => test.instrument_id === next);
-            onPick(row ? { id: row.instrument_id, label: `${row.title} (${row.code})` } : null);
-            onChange(next === ALL ? undefined : next);
-          }}
+    <Field label={t.filters.test} htmlFor="asm-res-test">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            id="asm-res-test"
+            type="button"
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            className="asm-fb-combo"
+            title={label}
+          >
+            <span className="asm-dt-trunc">{label}</span>
+            <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-60" aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          className="asm-fb-combo-pop w-80 p-0"
+          align="start"
+          dir={rtl ? "rtl" : "ltr"}
+          lang={t.lang}
         >
-          <SelectTrigger id="asm-res-test" className="w-56">
-            <SelectValue
-              placeholder={tests.isPending ? t.filters.testsLoading : t.filters.allTests}
-            >
-              {value ? chosenLabel : undefined}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t.filters.allTests}</SelectItem>
-            {value && !chosenListed ? <SelectItem value={value}>{chosenLabel}</SelectItem> : null}
-            {options.map((test) => (
-              <SelectItem key={test.instrument_id} value={test.instrument_id}>
-                {test.title} ({test.code})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      <span
-        id="asm-res-test-note"
-        className="asm-fb-note"
-        data-tone={tests.isError ? "bad" : undefined}
-      >
-        {tests.isError
-          ? t.filters.testsFailed
-          : tests.isPending
-            ? ""
-            : options.length === 0
-              ? t.filters.noTestMatch
-              : more
-                ? t.filters.moreTests(options.length)
-                : ""}
-      </span>
-    </div>
+          <Command shouldFilter={false} label={t.filters.test}>
+            <CommandInput
+              value={text}
+              onValueChange={setText}
+              placeholder={t.filters.testSearch}
+              aria-label={t.filters.testSearchLabel}
+            />
+            <CommandList id="asm-res-test-list" className="max-h-72">
+              <CommandGroup>
+                <CommandItem value="__all__" onSelect={() => choose(null)}>
+                  <Check
+                    className="h-4 w-4"
+                    style={{ opacity: value ? 0 : 1 }}
+                    aria-hidden="true"
+                  />
+                  {t.filters.allTests}
+                </CommandItem>
+                {options.map((test) => {
+                  const item = { id: test.instrument_id, label: `${test.title} (${test.code})` };
+                  return (
+                    <CommandItem
+                      key={test.instrument_id}
+                      value={test.instrument_id}
+                      onSelect={() => choose(item)}
+                    >
+                      <Check
+                        className="h-4 w-4"
+                        style={{ opacity: value === test.instrument_id ? 1 : 0 }}
+                        aria-hidden="true"
+                      />
+                      <span className="asm-dt-trunc">{test.title}</span>
+                      <bdi dir="ltr" className="asm-dt-code">
+                        {test.code}
+                      </bdi>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </CommandList>
+            {note ? (
+              <p
+                className="asm-fb-note asm-fb-combo-note"
+                role="status"
+                data-tone={tests.isError ? "bad" : undefined}
+              >
+                {note}
+              </p>
+            ) : null}
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </Field>
   );
 }

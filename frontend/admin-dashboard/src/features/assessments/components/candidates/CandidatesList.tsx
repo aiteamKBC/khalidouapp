@@ -198,15 +198,17 @@ export function CandidatesBoard({
               ) : null}
               <SortHeader
                 column="name"
+                width="24%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.name}
                 hint={tt.sortHint}
               />
-              <Header>{t.columns.position}</Header>
-              <Header>{t.columns.team}</Header>
+              <Header width="14%">{t.columns.position}</Header>
+              <Header width="13%">{t.columns.team}</Header>
               <SortHeader
                 column="created_at"
+                width="9%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.added}
@@ -214,20 +216,24 @@ export function CandidatesBoard({
               />
               <SortHeader
                 column="interview_date"
+                width="9%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.interview}
                 hint={tt.sortHint}
               />
-              <Header align="end">{t.columns.exams}</Header>
+              <Header align="end" width="9%">
+                {t.columns.exams}
+              </Header>
               <SortHeader
                 column="expires_at"
+                width="10%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.daysLeft}
                 hint={tt.sortHint}
               />
-              <Header>{t.columns.outcome}</Header>
+              <Header width="12%">{t.columns.outcome}</Header>
             </tr>
           </thead>
           {list.isPending ? (
@@ -351,21 +357,34 @@ function CandidateLine({
     <tr data-state={tick?.on ? "selected" : undefined}>
       {tick ? <SelectCell t={tt} name={row.name} on={tick.on} onChange={tick.set} /> : null}
       <td>
-        <Link
-          to="/assessments/candidates/$candidateId"
-          params={{ candidateId: row.id }}
-          className="cand-name-link asm-dt-name"
+        <div
+          className="asm-dt-line"
+          title={hr && row.email ? `${row.name}, ${row.email}` : row.name}
         >
-          {row.name}
-        </Link>
-        {hr && row.email ? (
-          <span className="asm-dt-sub">
-            <bdi dir="ltr">{row.email}</bdi>
-          </span>
-        ) : null}
+          <Link
+            to="/assessments/candidates/$candidateId"
+            params={{ candidateId: row.id }}
+            className="cand-name-link asm-dt-name"
+          >
+            {row.name}
+          </Link>
+          {hr && row.email ? (
+            <bdi dir="ltr" className="asm-dt-code asm-dt-trunc">
+              {row.email}
+            </bdi>
+          ) : null}
+        </div>
       </td>
-      <td>{row.position}</td>
-      <td>{row.applied_team?.name ?? "—"}</td>
+      <td>
+        <span className="asm-dt-trunc" title={row.position}>
+          {row.position}
+        </span>
+      </td>
+      <td>
+        <span className="asm-dt-trunc" title={row.applied_team?.name ?? undefined}>
+          {row.applied_team?.name ?? "—"}
+        </span>
+      </td>
       <td className="asm-dt-num">
         <bdi dir="ltr">{formatDayNumeric(row.created_at)}</bdi>
       </td>

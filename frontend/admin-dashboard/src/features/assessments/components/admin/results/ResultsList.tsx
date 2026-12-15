@@ -174,14 +174,16 @@ export function ResultsList({
               ) : null}
               <SortHeader
                 column="name"
+                width="17%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.name}
                 hint={tt.sortHint}
               />
-              <Header>{t.columns.team}</Header>
+              <Header width="11%">{t.columns.team}</Header>
               <SortHeader
                 column="test"
+                width="21%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.test}
@@ -189,22 +191,24 @@ export function ResultsList({
               />
               <SortHeader
                 column="score"
+                width="8%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.score}
                 hint={tt.sortHint}
                 align="end"
               />
-              <Header>{t.columns.outcome}</Header>
-              <Header>{t.columns.state}</Header>
+              <Header width="10%">{t.columns.outcome}</Header>
+              <Header width="12%">{t.columns.state}</Header>
               <SortHeader
                 column="submitted_at"
+                width="9%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.submitted}
                 hint={tt.sortHint}
               />
-              <Header>
+              <Header width="12%">
                 <span className="sr-only">{t.columns.actions}</span>
               </Header>
             </tr>

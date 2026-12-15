@@ -25,6 +25,8 @@ export const RESULT_STATES: readonly ResultState[] = [
 ];
 export const DEFAULT_RESULT_SORT: ResultSort = "submitted_at";
 export const DEFAULT_DIRECTION: SortDirection = "desc";
+/** Rows per page (same as the Candidates list). */
+export const RESULTS_PAGE_SIZE = 25;
 
 /** URL search of /assessments/results (contracts.md section 6). */
 export type ResultsSearch = {
@@ -154,6 +156,7 @@ export type ResultsParams = {
   sort: ResultSort;
   direction: SortDirection;
   page: number;
+  page_size: number;
 };
 
 /** The list request. A leader never asks for candidates (the server answers 403). */
@@ -171,6 +174,7 @@ export function resultsParams(search: ResultsSearch, viewer: ResultsViewer): Res
     sort,
     direction: dir,
     page: search.page ?? 1,
+    page_size: RESULTS_PAGE_SIZE,
   });
 }
 

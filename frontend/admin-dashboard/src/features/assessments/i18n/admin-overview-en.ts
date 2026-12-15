@@ -22,6 +22,7 @@ export const overviewEn = {
     employees: "Employees",
     candidates: "Candidates",
     reset: "Reset filters",
+    resetShort: "Reset",
     maxRange: (days: number) => `Up to ${days} days.`,
     showing: (from: string, to: string) => `Showing ${from} to ${to}`,
     lastDays: (days: number) => `last ${days} days`,
@@ -33,6 +34,8 @@ export const overviewEn = {
       "90d": "Last 90 days",
       year: "This year",
     },
+    /** Visible preset text (the group is labelled "Period"; the full name is the accessible name). */
+    presetsShort: { "7d": "7 days", "30d": "30 days", "90d": "90 days", year: "This year" },
     presetPhrase: {
       "7d": "last 7 days",
       "30d": "last 30 days",

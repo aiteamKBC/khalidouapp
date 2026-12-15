@@ -133,6 +133,30 @@ export function formatDayTime(value: string | null | undefined): string {
   return `${formatDayNumeric(value)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+export type ScoreBar = {
+  /** Fill width, 0 to 100 (% of the 0–10 track). */
+  fill: number;
+  /** Pass-mark tick position, 0 to 100, or null without a pass mark. */
+  tick: number | null;
+  tone: "pass" | "bad" | "plain";
+};
+
+/** A small score bar: fill to the score on a 0–10 track, tick at the pass mark. */
+export function scoreBar(
+  score: number | null | undefined,
+  passMark: number | null | undefined,
+): ScoreBar | null {
+  if (score === null || score === undefined || !Number.isFinite(score)) return null;
+  const share = (value: number) => Math.min(100, Math.max(0, (value / 10) * 100));
+  const mark =
+    passMark === null || passMark === undefined || !Number.isFinite(passMark) ? null : passMark;
+  return {
+    fill: share(score),
+    tick: mark === null ? null : share(mark),
+    tone: mark === null ? "plain" : score >= mark ? "pass" : "bad",
+  };
+}
+
 /** Drops undefined keys so the URL stays short and equal searches compare equal. */
 export function compact<T extends Record<string, unknown>>(value: T): T {
   return Object.fromEntries(

@@ -77,16 +77,17 @@ export function OverviewFilterBar({
               key={preset}
               type="button"
               aria-pressed={pressed === preset}
+              aria-label={t.filters.presets[preset]}
               onClick={() => onChange(withPreset(search, preset))}
             >
-              {t.filters.presets[preset]}
+              {t.filters.presetsShort[preset]}
             </button>
           ))}
         </div>
       </div>
       {/* Day/month/year in both languages (a native date field follows the browser's locale). */}
       <Field label={t.filters.from} htmlFor="asm-ov-from">
-        <div className="w-40" dir="ltr">
+        <div className="asm-ov-date" dir="ltr">
           <DateInput
             id="asm-ov-from"
             value={from}
@@ -98,7 +99,7 @@ export function OverviewFilterBar({
         </div>
       </Field>
       <Field label={t.filters.to} htmlFor="asm-ov-to">
-        <div className="w-40" dir="ltr">
+        <div className="asm-ov-date" dir="ltr">
           <DateInput
             id="asm-ov-to"
             value={to}
@@ -118,7 +119,7 @@ export function OverviewFilterBar({
           value={filters.team_id ?? ALL}
           onValueChange={(team) => onChange({ ...search, team: team === ALL ? undefined : team })}
         >
-          <SelectTrigger id="asm-ov-team" className="w-48">
+          <SelectTrigger id="asm-ov-team" className="asm-ov-select-team">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -146,7 +147,7 @@ export function OverviewFilterBar({
               })
             }
           >
-            <SelectTrigger id="asm-ov-type" className="w-40">
+            <SelectTrigger id="asm-ov-type" className="asm-ov-select-type">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -159,17 +160,20 @@ export function OverviewFilterBar({
       ) : null}
       <div className="asm-ov-filters-end">
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
+          className="h-9"
+          aria-label={t.filters.reset}
           onClick={() => onChange({})}
           disabled={!hasActiveFilters(search)}
         >
-          <RotateCcw className="h-4 w-4" aria-hidden="true" /> {t.filters.reset}
+          <RotateCcw className="h-4 w-4" aria-hidden="true" /> {t.filters.resetShort}
         </Button>
-        <span className="asm-ov-updating" role="status" aria-live="polite">
-          {updating ? t.page.updating : ""}
-        </span>
       </div>
+      {/* Under the row, so it never takes width from the filters. */}
+      <span className="asm-ov-updating" role="status" aria-live="polite">
+        {updating ? t.page.updating : ""}
+      </span>
     </section>
   );
 }

@@ -13,7 +13,7 @@ import type { PersonAssessmentRow } from "../../model/admin-types";
 import { KIND_TEXT } from "../../model/admin-labels";
 import { PERSON_STATUS, scoreText, verdictText } from "../../model/person-assessments";
 import { Badge } from "./AdminParts";
-import { formatDay } from "./admin-ui";
+import { formatDayNumeric, scoreBar } from "../../model/list-search";
 import "./person-assessments.css";
 
 // One table for every "who took what" list: the employee profile tab, the
@@ -115,7 +115,7 @@ export function PersonAssessmentsTable({
                     <Badge status={status.tone} label={status.label} />
                   </TableCell>
                   <TableCell className="text-sm">
-                    {row.taken_at ? formatDay(row.taken_at) : "—"}
+                    {row.taken_at ? formatDayNumeric(row.taken_at) : "—"}
                   </TableCell>
                   <TableCell className="pa-score text-right">
                     {row.score_total === null ? (
@@ -124,6 +124,12 @@ export function PersonAssessmentsTable({
                       <>
                         {scoreText(row.score_total)}
                         <small> / 10</small>
+                        {row.track === "exam" ? (
+                          <ScoreBarMark
+                            score={row.score_total}
+                            passMark={row.instrument.pass_mark}
+                          />
+                        ) : null}
                         {row.marked_by_ai ? (
                           <span className="asm-ai-tag asm-ai-tag-block">Marked by AI</span>
                         ) : null}
@@ -164,6 +170,20 @@ export function PersonAssessmentsTable({
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+/** Thin 0–10 track, filled to the score, ticked at the pass mark (the number is shown). */
+function ScoreBarMark({ score, passMark }: { score: number; passMark: number | null }) {
+  const bar = scoreBar(score, passMark);
+  if (!bar) return null;
+  return (
+    <span className="pa-bar" data-tone={bar.tone} aria-hidden="true">
+      <span className="pa-bar-fill" style={{ width: `${bar.fill}%` }} />
+      {bar.tick !== null ? (
+        <span className="pa-bar-tick" style={{ insetInlineStart: `${bar.tick}%` }} />
+      ) : null}
+    </span>
   );
 }
 
@@ -211,7 +231,7 @@ function RowDetail({ row, actions }: { row: PersonAssessmentRow; actions?: React
         <dl className="pa-facts">
           <div>
             <dt>Requested or assigned</dt>
-            <dd>{row.requested_at ? formatDay(row.requested_at) : "—"}</dd>
+            <dd>{row.requested_at ? formatDayNumeric(row.requested_at) : "—"}</dd>
           </div>
           {row.instrument.pass_mark !== null && row.track === "exam" ? (
             <div>
@@ -259,7 +279,7 @@ function RowDetail({ row, actions }: { row: PersonAssessmentRow; actions?: React
                   <span className="pa-attempt-body">
                     <span>
                       {state.label}
-                      {attempt.submitted_at ? `, ${formatDay(attempt.submitted_at)}` : ""}
+                      {attempt.submitted_at ? `, ${formatDayNumeric(attempt.submitted_at)}` : ""}
                     </span>
                     {attempt.score_total !== null ? (
                       <span className="pa-sub">

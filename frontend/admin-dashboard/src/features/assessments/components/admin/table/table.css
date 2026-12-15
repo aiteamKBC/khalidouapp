@@ -61,6 +61,40 @@
   color: var(--admin-rose);
 }
 
+.admin-ui .asm-fb-combo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 15rem;
+  max-width: 100%;
+  height: 36px;
+  padding-inline: 12px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-field);
+  color: var(--admin-ink);
+  font-size: 13px;
+  text-align: start;
+}
+.admin-ui .asm-fb-combo:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+.admin-ui.asm-fb-combo-pop [cmdk-item] {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.admin-ui.asm-fb-combo-pop [cmdk-input-wrapper] svg {
+  margin-inline: 0 8px;
+}
+.admin-ui .asm-fb-combo-note {
+  max-width: none;
+  padding: 8px 12px;
+  border-block-start: 1px solid var(--admin-line);
+}
+
 /* ---- framed list ---- */
 .admin-ui .asm-dt-frame {
   min-width: 0;
@@ -91,8 +125,11 @@
   margin-inline-start: auto;
 }
 .admin-ui .asm-dt-scroll {
-  max-height: min(70vh, 760px);
-  overflow: auto;
+  /* Narrow screens: the table scrolls sideways in this box (never cut
+     vertically: no max height). Wide screens: no box at all, so the header
+     sticks to the page while the page scrolls (see the media query below). */
+  overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior-x: contain;
   /* Scroll cue: a soft edge shadow shows on a side only while more columns
      are hidden there (the card-coloured covers scroll with the content and
@@ -115,7 +152,69 @@
 }
 .admin-ui table.admin-table.asm-dt {
   min-width: 860px;
+  table-layout: fixed;
   transition: opacity 120ms ease;
+}
+/* One line per row: cells cut long text with an ellipsis (full text in a title). */
+.admin-ui table.asm-dt tbody td {
+  height: 48px;
+  padding-block: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-ui table.asm-dt thead th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-ui .asm-dt-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.admin-ui .asm-dt-trunc {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-ui .asm-dt-line > .asm-dt-trunc,
+.admin-ui .asm-dt-line > .asm-dt-name {
+  flex: 0 1 auto;
+}
+.admin-ui .asm-dt-line > :not(.asm-dt-trunc):not(.asm-dt-name) {
+  flex: none;
+}
+.admin-ui .asm-dt-code {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+.admin-ui .asm-dt-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-dt-more:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .asm-dt-more:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: -2px;
+}
+@media (min-width: 1200px) {
+  .admin-ui .asm-dt-scroll {
+    overflow: visible;
+    background: none;
+  }
+  .admin-ui table.admin-table.asm-dt {
+    min-width: 0;
+  }
 }
 .admin-ui table.asm-dt[data-stale] {
   opacity: 0.6;
@@ -180,6 +279,10 @@
   box-shadow: inset -3px 0 0 var(--admin-pink);
 }
 .admin-ui .asm-dt-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: 4px;
   color: var(--admin-ink);
   font-weight: 600;
@@ -294,6 +397,11 @@
 /* empty and error states, inside the frame */
 .admin-ui .asm-dt-message-row:hover {
   background: transparent !important;
+}
+.admin-ui table.asm-dt tbody .asm-dt-message-row td {
+  height: auto;
+  overflow: visible;
+  white-space: normal;
 }
 .admin-ui .asm-dt-empty,
 .admin-ui .asm-dt-error {

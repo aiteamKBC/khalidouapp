@@ -30,6 +30,7 @@ import {
   formatDayTime,
   nextSort,
   parseRange,
+  scoreBar,
 } from "./model/list-search.ts";
 import {
   activeResultFilters,
@@ -143,6 +144,7 @@ test("filters map to the results API params, defaults included", () => {
     sort: "submitted_at",
     direction: "desc",
     page: 1,
+    page_size: 25,
   });
   assert.deepEqual(
     resultsParams(
@@ -174,6 +176,7 @@ test("filters map to the results API params, defaults included", () => {
       sort: "name",
       direction: "asc",
       page: 2,
+      page_size: 25,
     },
   );
 });
@@ -459,6 +462,15 @@ test("recent exports dates read day/month/year with a 24-hour time", () => {
   assert.equal(formatDayTime(new Date(2026, 0, 5, 9, 4).toISOString()), "05/01/2026 09:04");
   assert.equal(formatDayTime(null), "—");
   assert.equal(formatDayTime("nope"), "—");
+});
+
+test("score bar: fill to the score on 0–10, tick at the pass mark, tone by pass mark", () => {
+  assert.deepEqual(scoreBar(7.5, 6), { fill: 75, tick: 60, tone: "pass" });
+  assert.deepEqual(scoreBar(6, 6), { fill: 60, tick: 60, tone: "pass" });
+  assert.deepEqual(scoreBar(4, 8), { fill: 40, tick: 80, tone: "bad" });
+  assert.deepEqual(scoreBar(5, null), { fill: 50, tick: null, tone: "plain" });
+  assert.deepEqual(scoreBar(12, 6)?.fill, 100);
+  assert.equal(scoreBar(null, 6), null);
 });
 
 // ---- strings ------------------------------------------------------------------------------
