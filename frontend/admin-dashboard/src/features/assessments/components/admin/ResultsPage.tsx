@@ -71,7 +71,12 @@ export function ResultsPage({
         exporter={exporter}
         viewer={viewer}
       />
-      {exporter ? <ExportsPanel /> : null}
+      {exporter ? (
+        // The 018 exports panel is not translated yet: keep it English and left to right.
+        <div dir="ltr" lang="en">
+          <ExportsPanel />
+        </div>
+      ) : null}
     </AssessmentsPage>
   );
 }

@@ -173,7 +173,7 @@ async function exportFrom(
   shot: string,
   testInfo: { outputPath: (name: string) => string },
 ) {
-  await page.getByRole("button", { name: "Export", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Export( \d+ selected)?$/ }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("radio", { name: format }).check();
@@ -205,7 +205,7 @@ function readXlsx(file: string): Record<string, unknown[][]> {
 }
 
 async function tick(page: Page, names: string[]) {
-  for (const name of names) await page.getByRole("checkbox", { name: `Tick ${name} for export` }).first().check();
+  for (const name of names) await page.getByRole("checkbox", { name: `Select ${name}`, exact: true }).first().check();
 }
 
 /** Candidates page: find each by search, tick it (ticks are kept while searching). */
@@ -216,10 +216,10 @@ async function openCandidates(page: Page) {
 }
 
 async function tickCandidates(page: Page, names: string[]) {
-  const search = page.getByRole("textbox", { name: "Search candidates" });
+  const search = page.getByLabel("Search candidates", { exact: true });
   for (const name of names) {
     await search.fill(name);
-    await page.getByRole("checkbox", { name: `Tick ${name} for export` }).first().check();
+    await page.getByRole("checkbox", { name: `Select ${name}`, exact: true }).first().check();
   }
   await search.fill("");
 }
@@ -249,7 +249,7 @@ test("CSV export by filter: BOM, Arabic and formula-safe cells", async ({ page }
   const ready = await prepare();
   await openResults(page);
   await pickTest(page, ready.code, ready.title);
-  await page.getByRole("combobox", { name: "Person type" }).click();
+  await page.getByRole("combobox", { name: "People" }).click();
   await page.getByRole("option", { name: "Candidates", exact: true }).click();
   await page.getByRole("combobox", { name: "Outcome" }).click();
   await page.getByRole("option", { name: "Passed", exact: true }).click();
@@ -289,7 +289,7 @@ test("Full reports ZIP of 2 ticked people, with the answer-key warning", async (
   await prepare();
   await openResults(page);
   await tick(page, employeeNames().slice(0, 2));
-  await page.getByRole("button", { name: "Export", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Export( \d+ selected)?$/ }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: /^Full reports/ }).check();
   await expect(dialog.getByText(/contains the correct answers/i)).toBeVisible();
@@ -306,7 +306,7 @@ test("More than 25 people: background job, notification and download", async ({ 
   const ready = await prepare();
   await openResults(page);
   await pickTest(page, ready.code, ready.title);
-  await page.getByRole("button", { name: "Export", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Export( \d+ selected)?$/ }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: /^Excel/ }).check();
   await dialog.getByRole("radio", { name: /^Everything matching/ }).check();
@@ -341,7 +341,7 @@ test("Generate missing summaries first, with its own confirm step", async ({ pag
   const ready = await prepare();
   await openCandidates(page);
   await tickCandidates(page, ready.names.slice(8, 11));
-  await page.getByRole("button", { name: "Export", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Export( \d+ selected)?$/ }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: /^Excel/ }).check();
   await dialog.getByRole("radio", { name: /^Ticked rows/ }).check();
@@ -372,7 +372,7 @@ test("A team leader sees no Export button and the API refuses him", async ({ pag
   await expect(page.getByRole("link", { name: "All results", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText(seed().employees.day.name).first()).toBeVisible();
   await expect(page.getByText(/Loading results/)).toHaveCount(0);
-  await expect(page.getByRole("checkbox", { name: /for export$/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /^Select / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Export", exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("leader-results.png") });
   // The Candidates section is HR only: no link in his tabs.

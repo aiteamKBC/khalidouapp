@@ -100,6 +100,8 @@ type BarRow = {
 
 /** Below this share the value sits just after the bar instead of inside its end. */
 const INSIDE_SHARE = 0.2;
+/** Closer than this (share of the track) to the pass mark counts as touching it. */
+const NEAR_MARK = 0.1;
 
 /**
  * Horizontal bars in HTML: label column sized to the longest label (capped,
@@ -114,7 +116,12 @@ function BarList({ rows }: { rows: BarRow[] }) {
   return (
     <div className="asm-ov-bars" style={style}>
       {rows.map((row) => {
-        const inside = row.share >= INSIDE_SHARE;
+        // A value next to the pass mark moves just past both the bar end and the
+        // mark, so the mark never sits under or through the number.
+        const mark = row.mark ?? null;
+        const nearMark = mark !== null && Math.abs(mark - row.share) < NEAR_MARK;
+        const inside = row.share >= INSIDE_SHARE && !nearMark;
+        const outsideAt = nearMark ? Math.max(row.share, mark) : row.share;
         return (
           <div key={row.key} className="asm-ov-bar-row">
             <span className="asm-ov-bar-label" title={row.fullLabel}>
@@ -132,7 +139,11 @@ function BarList({ rows }: { rows: BarRow[] }) {
                 style={
                   inside
                     ? { insetInlineEnd: `${(1 - row.share) * 100}%` }
-                    : { insetInlineStart: `${row.share * 100}%` }
+                    : {
+                        insetInlineStart: nearMark
+                          ? `calc(${outsideAt * 100}% + 3px)`
+                          : `${outsideAt * 100}%`,
+                      }
                 }
               >
                 {row.value}

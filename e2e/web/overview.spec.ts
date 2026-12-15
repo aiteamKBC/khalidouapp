@@ -222,3 +222,85 @@ test("A team leader sees his groups only and no candidate numbers", async ({ pag
   const lead = await asAdmin("lead");
   expect(await lead.status("GET", "/assessments/overview/stats?person_type=candidate")).toBe(403);
 });
+
+test("Journey: overview tile → filtered results → person panel → export the ticked rows", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  await prepare();
+  await signInAs(page, "hr");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/assessments?range=90d");
+  await expect(page.getByText("Exams taken", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+  // The pass-rate tile links to the results it counts.
+  await page.getByRole("link", { name: /Pass rate/ }).first().click();
+  await expect(page).toHaveURL(/\/assessments\/results\?.*outcome=pass/);
+  await expect(page.getByRole("link", { name: "All results", exact: true })).toHaveAttribute("aria-current", "page");
+  const person = seed().employees.day.name;
+  const open = page.getByRole("button", { name: `Open ${person}'s results` }).first();
+  await expect(open).toBeVisible({ timeout: 15_000 });
+  // Every listed row passed (the tile's filter is applied to the list).
+  await expect(page.getByText("Not yet", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("results-en-1280.png"), fullPage: true });
+
+  await open.click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByRole("heading", { name: person })).toBeVisible();
+  await expect(panel.getByText("Scores across tests")).toBeVisible();
+  await expect(page).toHaveURL(/person=/);
+  await page.waitForTimeout(800); // let the slide-over finish opening
+  await page.screenshot({ path: testInfo.outputPath("results-panel-en.png") });
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(open).toBeFocused();
+
+  // Tick two rows and export them: the dialog counts exactly those people.
+  for (const key of ["day", "late"] as const) {
+    await page.getByRole("checkbox", { name: `Select ${seed().employees[key].name}`, exact: true }).first().check();
+  }
+  await page.getByRole("button", { name: "Export 2 selected" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /^Excel/ }).check();
+  await dialog.getByRole("radio", { name: /^Ticked rows/ }).check();
+  await expect(dialog.getByText(/^2 people, \d+ attempts?/).first()).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 120_000 }),
+    dialog.getByRole("button", { name: "Export", exact: true }).click(),
+  ]);
+  expect(await download.failure()).toBeNull();
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+
+  // Arabic Results and Candidates pages, and the 768 px layout.
+  await page.keyboard.press("Escape").catch(() => undefined);
+  await page.goto("/assessments/results");
+  await page.getByRole("button", { name: "Arabic", exact: true }).click();
+  await expect(page.locator('[dir="rtl"][lang="ar"]').first()).toBeVisible();
+  await expect(page.getByRole("button", { name: `Open ${person}'s results` })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: testInfo.outputPath("results-ar-1280.png"), fullPage: true });
+  await page.goto("/assessments/candidates");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: testInfo.outputPath("candidates-ar-1280.png"), fullPage: true });
+  await page.setViewportSize({ width: 768, height: 1000 });
+  await page.goto("/assessments/results");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: testInfo.outputPath("results-ar-768.png"), fullPage: true });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.getByRole("button", { name: "الإنجليزية", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/assessments/candidates");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: testInfo.outputPath("candidates-en-1280.png"), fullPage: true });
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("Leader results: his team only, no selection, no export, candidates refused", async ({ page }, testInfo) => {
+  await prepare();
+  await signInAs(page, "lead");
+  await page.goto("/assessments/results");
+  await expect(page.getByRole("button", { name: /^Open .+'s results$/ }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("checkbox", { name: /^Select / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Export/ })).toHaveCount(0);
+  await expect(page.getByText("Candidate", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("results-leader.png"), fullPage: true });
+  const lead = await asAdmin("lead");
+  expect(await lead.status("GET", "/assessments/results?person_type=candidate")).toBe(403);
+});
