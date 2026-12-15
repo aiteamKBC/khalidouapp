@@ -398,9 +398,8 @@ def _compute(
     point = db.execute(select(*(value.label(key) for key, value in counts.items()))).one()
     point = dict(zip(counts, (int(value or 0) for value in point), strict=True))
 
-    candidates_in_progress = None
-    if access.is_hr:
-        candidates_in_progress = point.get("candidates_in_progress", 0)
+    # None (tile hidden) for leaders and when the filter leaves candidates out.
+    candidates_in_progress = point.get("candidates_in_progress")
     return {
         "period": {
             "date_from": start.isoformat(),

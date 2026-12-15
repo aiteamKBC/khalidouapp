@@ -9,6 +9,7 @@ import {
   daysBetween,
   formatNumber,
   formatPercent,
+  smallSampleNote,
   tileLink,
   type ChangeKind,
   type OverviewFilters,
@@ -23,6 +24,7 @@ type Tile = {
   unit?: string;
   change?: ReturnType<typeof changeText>;
   pointInTime?: boolean;
+  note?: string | null;
   linked: boolean;
 };
 
@@ -50,11 +52,14 @@ export function OverviewTiles({
   filters: OverviewFilters;
   canOpenMarking: boolean;
 }) {
-  const days = daysBetween(filters.date_from, filters.date_to);
+  // The period the server counted (the URL's dates, or its default period).
+  const period = { from: stats.period.date_from, to: stats.period.date_to };
+  const days = daysBetween(period.from, period.to);
   const { tiles } = stats;
   const compare = (kind: ChangeKind, tile: OverviewStats["tiles"]["exams_taken"]) =>
     changeText(t, kind, tile.value, tile.previous, days);
   const taken = tiles.exams_taken.value;
+  const fewResults = smallSampleNote(t, taken, stats.min_team_results);
   const list: Tile[] = [
     {
       key: "exams_taken",
@@ -68,6 +73,7 @@ export function OverviewTiles({
       label: t.tiles.passRate,
       value: tiles.pass_rate.value === null ? null : formatPercent(t.lang, tiles.pass_rate.value),
       change: compare("rate", tiles.pass_rate),
+      note: fewResults,
       linked: true,
     },
     {
@@ -77,6 +83,7 @@ export function OverviewTiles({
         tiles.average_score.value === null ? null : formatNumber(t.lang, tiles.average_score.value),
       unit: t.tiles.outOfTen,
       change: compare("score", tiles.average_score),
+      note: fewResults,
       linked: true,
     },
     {
@@ -121,9 +128,12 @@ export function OverviewTiles({
             ) : tile.change && tile.value !== null ? (
               <ChangeLine change={tile.change} />
             ) : null}
+            {tile.note && tile.value !== null ? (
+              <span className="asm-ov-tile-note">{tile.note}</span>
+            ) : null}
           </>
         );
-        const link = tileLink(tile.key, filters);
+        const link = tileLink(tile.key, filters, period);
         return (
           <li key={tile.key}>
             {tile.linked ? (

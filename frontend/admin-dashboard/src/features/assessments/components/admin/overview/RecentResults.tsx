@@ -52,7 +52,12 @@ export function RecentResults({ t, rows }: { t: OverviewStrings; rows: OverviewS
                     <span className="asm-ov-muted">{row.title}</span>
                   </td>
                   <td data-num>
-                    {row.score === null ? "—" : `${formatNumber(t.lang, row.score)} / 10`}
+                    {row.score === null ? (
+                      "—"
+                    ) : (
+                      // Keep "5 / 10" in reading order inside Arabic pages.
+                      <bdi dir="ltr">{`${formatNumber(t.lang, row.score)} / 10`}</bdi>
+                    )}
                   </td>
                   <td>
                     {row.passed === null ? (

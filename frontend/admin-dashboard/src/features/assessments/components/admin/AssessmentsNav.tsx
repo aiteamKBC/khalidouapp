@@ -1,7 +1,8 @@
 // Spec 019 part A: two-level Assessments navigation and the language switch.
 // Row 1: the groups this admin may see. Row 2: the active group's pages,
 // hidden when the group has a single page. Visibility is today's sectionVisible.
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
 import { canSeeMarking, requestStages, sectionFor, sectionVisible } from "../../model/admin-access";
 import {
   badgeCount,
@@ -90,6 +91,14 @@ export function AssessmentsNav() {
   const activeItem = itemForPath(pathname);
   const items = activeGroup ? visibleItems(access, activeGroup) : [];
   const showGroups = groups.length > 1;
+  const navigate = useNavigate();
+  const openGroup = (event: MouseEvent<HTMLAnchorElement>, path: string) => {
+    // New tab/window and other modified clicks keep the browser's behaviour.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    void navigate({ to: path });
+  };
   return (
     <div className="asm-nav2" {...adminAreaProps(language)}>
       <div className="asm-nav2-top">
@@ -98,16 +107,18 @@ export function AssessmentsNav() {
             {groups.map((group) => {
               const current = activeGroup?.key === group.key;
               return (
-                <Link
+                // A plain anchor, not Link: Link adds aria-current="page" when the
+                // group's first page is open, and only the page item may say "page".
+                <a
                   key={group.key}
-                  to={firstVisibleItem(group, access)!.path}
-                  activeOptions={{ exact: true, includeSearch: false }}
+                  href={firstVisibleItem(group, access)!.path}
+                  onClick={(event) => openGroup(event, firstVisibleItem(group, access)!.path)}
                   aria-current={current ? "true" : undefined}
                   data-current={current || undefined}
                 >
                   {strings.group[group.key]}
                   <CountBadge badge={badges.group[group.key]} />
-                </Link>
+                </a>
               );
             })}
           </nav>

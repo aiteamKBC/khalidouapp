@@ -8,9 +8,16 @@ import {
   HELD_RESULTS_STATE,
   NEEDS_LINKS,
   changeText,
-  companyToday,
+  MAX_PERIOD_DAYS,
+  clampRange,
   daysBetween,
-  defaultPeriod,
+  daysInPeriod,
+  periodEndingOn,
+  rangeLimits,
+  shortTitle,
+  shownPeriod,
+  smallSampleNote,
+  weekLabel,
   formatDay,
   formatNumber,
   hasActiveFilters,
@@ -24,18 +31,65 @@ import {
   tileLink,
 } from "./model/overview.ts";
 
-// 21:30 UTC on 15 Dec is already 16 Dec in Cairo (UTC+2).
-const NOW = new Date("2026-12-15T09:00:00Z");
-const LATE = new Date("2026-12-15T22:30:00Z");
 const TEAM = "3f2a5c1e-8d4b-4a6f-9e21-0b7c6d5e4f3a";
 const HR = { canSeeCandidates: true, leaderTeamIds: null };
+const SERVED = {
+  date_from: "2026-11-16",
+  date_to: "2026-12-15",
+  previous_from: "2026-10-17",
+  previous_to: "2026-11-15",
+};
 
-test("default period is the last 30 days ending today in company time", () => {
-  assert.deepEqual(defaultPeriod(NOW), { from: "2026-11-16", to: "2026-12-15" });
+test("no dates in the URL: the server picks the period and the page shows it", () => {
+  // The client never works out "today" (no hard-coded time zone).
+  assert.deepEqual(resolveFilters({}, HR), {});
+  assert.equal(shownPeriod({}, undefined), null);
+  assert.deepEqual(shownPeriod({}, SERVED), { from: "2026-11-16", to: "2026-12-15" });
+  assert.equal(
+    periodPhrase(overviewEn, {}, { from: "2026-11-16", to: "2026-12-15" }),
+    "last 30 days",
+  );
+  // Explicit URL dates win over whatever the server answered for.
+  const explicit = resolveFilters({ from: "2026-12-01", to: "2026-12-10" }, HR);
+  assert.deepEqual(explicit, { date_from: "2026-12-01", date_to: "2026-12-10" });
+  assert.deepEqual(shownPeriod(explicit, SERVED), { from: "2026-12-01", to: "2026-12-10" });
+  assert.deepEqual(periodEndingOn("2026-12-15", 90), { from: "2026-09-17", to: "2026-12-15" });
   assert.equal(daysBetween("2026-11-16", "2026-12-15"), 30);
-  assert.equal(companyToday(LATE), "2026-12-16");
-  assert.deepEqual(defaultPeriod(LATE), { from: "2026-11-17", to: "2026-12-16" });
-  assert.deepEqual(resolveFilters({}, HR, NOW), { date_from: "2026-11-16", date_to: "2026-12-15" });
+});
+
+test("periods are limited to 366 days", () => {
+  assert.equal(MAX_PERIOD_DAYS, 366);
+  assert.deepEqual(parseOverviewSearch({ from: "2025-01-01", to: "2026-01-01" }), {
+    from: "2025-01-01",
+    to: "2026-01-01",
+  });
+  assert.equal(daysBetween("2025-01-01", "2026-01-01"), 366);
+  assert.deepEqual(parseOverviewSearch({ from: "2025-01-01", to: "2026-01-02" }), {});
+  // Moving one end pulls the other along, keeping order and the limit.
+  assert.deepEqual(clampRange("2024-01-01", "2026-12-15", "from"), {
+    from: "2024-01-01",
+    to: "2024-12-31",
+  });
+  assert.deepEqual(clampRange("2024-01-01", "2026-12-15", "to"), {
+    from: "2025-12-15",
+    to: "2026-12-15",
+  });
+  assert.deepEqual(clampRange("2026-12-20", "2026-12-15", "from"), {
+    from: "2026-12-20",
+    to: "2026-12-20",
+  });
+  assert.deepEqual(clampRange("2026-12-20", "2026-12-15", "to"), {
+    from: "2026-12-15",
+    to: "2026-12-15",
+  });
+  assert.deepEqual(rangeLimits("2026-11-16", "2026-12-15"), {
+    fromMin: "2025-12-15",
+    fromMax: "2026-12-15",
+    toMin: "2026-11-16",
+    toMax: "2027-11-16",
+  });
+  for (const range of [rangeLimits("2026-11-16", "2026-12-15")])
+    assert.equal(daysBetween(range.fromMin, "2026-12-15"), MAX_PERIOD_DAYS);
 });
 
 test("invalid search values are dropped", () => {
@@ -64,18 +118,11 @@ test("invalid search values are dropped", () => {
 
 test("leaders never ask for candidates or for another team", () => {
   const leader = { canSeeCandidates: false, leaderTeamIds: [TEAM] };
-  assert.deepEqual(resolveFilters({ type: "candidate", team: TEAM }, leader, NOW), {
-    date_from: "2026-11-16",
-    date_to: "2026-12-15",
-    team_id: TEAM,
-  });
+  assert.deepEqual(resolveFilters({ type: "candidate", team: TEAM }, leader), { team_id: TEAM });
   const other = "11111111-2222-4333-8444-555555555555";
-  assert.equal(resolveFilters({ team: other }, leader, NOW).team_id, undefined);
-  assert.equal(resolveFilters({ type: "employee" }, leader, NOW).person_type, "employee");
-  assert.equal(
-    resolveFilters({ team: other, type: "candidate" }, HR, NOW).person_type,
-    "candidate",
-  );
+  assert.equal(resolveFilters({ team: other }, leader).team_id, undefined);
+  assert.equal(resolveFilters({ type: "employee" }, leader).person_type, "employee");
+  assert.equal(resolveFilters({ team: other, type: "candidate" }, HR).person_type, "candidate");
 });
 
 test("change text: up, down, same and nothing to compare", () => {
@@ -122,23 +169,27 @@ test("tile links carry the filters; pass rate adds outcome=pass", () => {
     team_id: TEAM,
     person_type: "employee" as const,
   };
-  assert.deepEqual(tileLink("exams_taken", filters), {
+  const period = { from: "2026-12-01", to: "2026-12-10" };
+  assert.deepEqual(tileLink("exams_taken", filters, period), {
     to: "/assessments/results",
     search: { from: "2026-12-01", to: "2026-12-10", team: TEAM, type: "employee" },
   });
-  assert.deepEqual(tileLink("pass_rate", filters).search, {
+  assert.deepEqual(tileLink("pass_rate", filters, period).search, {
     from: "2026-12-01",
     to: "2026-12-10",
     team: TEAM,
     type: "employee",
     outcome: "pass",
   });
-  assert.deepEqual(tileLink("average_score", { date_from: "2026-11-16", date_to: "2026-12-15" }), {
+  // Default period: the link carries the period the server counted.
+  assert.deepEqual(tileLink("average_score", {}, { from: "2026-11-16", to: "2026-12-15" }), {
     to: "/assessments/results",
     search: { from: "2026-11-16", to: "2026-12-15" },
   });
-  assert.deepEqual(tileLink("waiting_marking", filters), { to: "/assessments/marking" });
-  assert.deepEqual(tileLink("candidates_in_progress", filters), { to: "/assessments/candidates" });
+  assert.deepEqual(tileLink("waiting_marking", filters, period), { to: "/assessments/marking" });
+  assert.deepEqual(tileLink("candidates_in_progress", filters, period), {
+    to: "/assessments/candidates",
+  });
 });
 
 test("needs action hides null entries and links to the right pages", () => {
@@ -169,13 +220,65 @@ test("numbers and dates: Latin digits in both languages", () => {
   assert.match(arabicDay, /2026/);
   assert.doesNotMatch(arabicDay, /[٠-٩]/);
   assert.equal(
-    periodPhrase(overviewEn, { date_from: "2026-11-16", date_to: "2026-12-15" }, NOW),
-    "last 30 days",
-  );
-  assert.equal(
-    periodPhrase(overviewEn, { date_from: "2026-12-01", date_to: "2026-12-10" }, NOW),
+    periodPhrase(
+      overviewEn,
+      { date_from: "2026-12-01", date_to: "2026-12-10" },
+      { from: "2026-12-01", to: "2026-12-10" },
+    ),
     "1 Dec 2026 to 10 Dec 2026",
   );
+});
+
+test("few results behind the pass rate and average are said in words", () => {
+  assert.equal(smallSampleNote(overviewEn, 2, 3), "Based on 2 results");
+  assert.equal(smallSampleNote(overviewEn, 1, 3), "Based on 1 result");
+  assert.equal(smallSampleNote(overviewAr, 2, 3), "بناءً على 2 نتائج");
+  assert.equal(smallSampleNote(overviewEn, 3, 3), null);
+  assert.equal(smallSampleNote(overviewEn, 0, 3), null);
+  assert.equal(smallSampleNote(overviewEn, null, 3), null);
+});
+
+test("weeks the period only partly covers are labelled with their days", () => {
+  const period = { from: "2026-11-16", to: "2026-12-15" };
+  // 16 Nov 2026 is a Monday: a full week. 14 Dec: only 14 and 15 Dec are inside.
+  assert.equal(daysInPeriod("2026-11-16", period.from, period.to), 7);
+  assert.equal(daysInPeriod("2026-12-14", period.from, period.to), 2);
+  assert.equal(weekLabel(overviewEn, "2026-11-16", period), "16 Nov");
+  assert.equal(weekLabel(overviewEn, "2026-12-14", period), "14 Dec (2 days)");
+  assert.equal(weekLabel(overviewEn, "2026-12-14", period, true), "14 Dec 2026 (2 days)");
+  // A period starting mid-week: the first week counts from the start.
+  assert.equal(daysInPeriod("2026-11-09", "2026-11-14", "2026-12-15"), 2);
+  assert.equal(
+    weekLabel(overviewEn, "2026-11-09", { from: "2026-11-14", to: "2026-12-15" }),
+    "9 Nov (2 days)",
+  );
+  assert.equal(
+    weekLabel(overviewEn, "2026-11-09", { from: "2026-11-15", to: "2026-12-15" }),
+    "9 Nov (1 day)",
+  );
+  const arabic = weekLabel(overviewAr, "2026-12-14", period);
+  assert.match(arabic, /\(2 أيام\)$/);
+  assert.doesNotMatch(arabic, /[\u0660-\u0669]/);
+});
+
+test("long test titles are cut for the chart axis", () => {
+  assert.equal(shortTitle("Logic advanced"), "Logic advanced");
+  const cut = shortTitle("Customer service written communication, advanced level");
+  assert.equal(cut.length <= 28, true);
+  assert.match(cut, /…$/);
+  assert.equal(shortTitle("  spaced   title "), "spaced title");
+});
+
+test("survey card strings: Arabic matches English and keeps Latin digits", () => {
+  assert.equal(overviewEn.survey.participation(12, 40), "12 of 40 took part");
+  assert.equal(overviewEn.survey.participation(3, 0), "3 took part");
+  assert.equal(overviewEn.survey.responses(1), "1 response");
+  assert.equal(overviewEn.survey.responses(5), "5 responses");
+  assert.equal(overviewEn.survey.phase.open, "Open now");
+  assert.deepEqual(Object.keys(overviewAr.survey.phase), Object.keys(overviewEn.survey.phase));
+  assert.equal(overviewAr.survey.participation(12, 40), "شارك 12 من 40");
+  assert.equal(overviewAr.survey.responses(5), "5 ردود");
+  assert.deepEqual(keyPaths(overviewAr.survey), keyPaths(overviewEn.survey));
 });
 
 /** Key paths of a strings object; functions count as leaves. */

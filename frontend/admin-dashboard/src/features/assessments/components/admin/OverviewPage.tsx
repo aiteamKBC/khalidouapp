@@ -2,19 +2,20 @@ import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
-import { adminAreaProps, pickAdminStrings, useAdminLanguage } from "../../i18n/admin";
+import { pickAdminStrings, useAdminLanguage } from "../../i18n/admin";
 import { overviewAr } from "../../i18n/admin-overview-ar";
 import { overviewEn, type OverviewStrings } from "../../i18n/admin-overview-en";
 import { canSeeMarking, has } from "../../model/admin-access";
 import { candidatesSectionVisible } from "../../model/candidate-view";
-import { PHASE_TEXT, participationText } from "../../model/admin-survey";
 import {
   WIDE_PERIOD_DAYS,
-  defaultPeriod,
+  formatInstant,
   hasActiveFilters,
   hasAnyResults,
+  periodEndingOn,
   periodPhrase,
   resolveFilters,
+  shownPeriod,
   type OverviewSearch,
 } from "../../model/overview";
 import { useAssessmentAccess } from "../../queries/access";
@@ -22,7 +23,6 @@ import { errorMessage, errorStatus } from "../../queries/admin-common";
 import { useOverviewStats } from "../../queries/admin-overview";
 import { useSurveyWindows } from "../../queries/admin-survey";
 import { AssessmentsPage } from "./AdminParts";
-import { formatDay } from "./admin-ui";
 import { ChartsSection } from "./overview/ChartsSection";
 import { NeedsAction } from "./overview/NeedsAction";
 import { OverviewFilterBar } from "./overview/OverviewFilterBar";
@@ -30,8 +30,8 @@ import { OverviewTiles } from "./overview/OverviewTiles";
 import { RecentResults } from "./overview/RecentResults";
 import "./overview/overview.css";
 
-/** Spec 013 survey status, unchanged by spec 019 (English, as before). */
-function SurveyCard() {
+/** Spec 013 survey status, now in the page language (spec 019 review). */
+function SurveyCard({ t }: { t: OverviewStrings }) {
   const access = useAssessmentAccess().data;
   const canManage = has(access, "assessments.schedule.manage");
   const windows = useSurveyWindows(canManage);
@@ -39,37 +39,38 @@ function SurveyCard() {
     windows.data?.find((window) => window.status === "open") ??
     windows.data?.find((window) => window.status === "scheduled");
   if (!canManage) return null;
+  const s = t.survey;
   return (
-    <Card className="p-5" {...adminAreaProps("en")}>
-      <h2 className="text-sm font-semibold">Staff survey</h2>
+    <Card className="p-5">
+      <h2 className="text-sm font-semibold">{s.title}</h2>
       {windows.isPending ? (
-        <p className="mt-2 text-sm text-muted-foreground">Loading survey windows…</p>
+        <p className="mt-2 text-sm text-muted-foreground">{s.loading}</p>
       ) : windows.isError ? (
         <p className="mt-2 text-sm text-destructive">
-          Couldn't load survey windows.{" "}
+          {s.failed}{" "}
           <button type="button" className="underline" onClick={() => void windows.refetch()}>
-            Try again
+            {s.retry}
           </button>
         </p>
       ) : current ? (
         <div className="mt-2 text-sm">
           <p>
-            <b>{PHASE_TEXT[current.status]}</b>: {formatDay(current.opens_at)} to{" "}
-            {formatDay(current.closes_at)}
+            <b>{s.phase[current.status]}</b>:{" "}
+            {s.window(
+              formatInstant(t.lang, current.opens_at, true),
+              formatInstant(t.lang, current.closes_at, true),
+            )}
           </p>
           <p className="mt-1 text-muted-foreground">
-            {participationText(current.participation_count, current.eligible_count)},{" "}
-            {current.response_count} {current.response_count === 1 ? "response" : "responses"}.
+            {s.participation(current.participation_count, current.eligible_count)},{" "}
+            {s.responses(current.response_count)}.
           </p>
           <Link to="/assessments/schedule" className="mt-2 inline-block text-sm underline">
-            Open the schedule
+            {s.openSchedule}
           </Link>
         </div>
       ) : (
-        <p className="mt-2 text-sm text-muted-foreground">
-          No survey window is scheduled. The survey opens on the 10th for 7 days once it is switched
-          on in the schedule.
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{s.none}</p>
       )}
     </Card>
   );
@@ -106,7 +107,8 @@ function OverviewError({
     <div role="alert" className="asm-ov-error">
       <p className="font-medium">{t.error.title}</p>
       <p className="mt-1 text-muted-foreground">
-        {errorStatus(error) === 403 ? t.error.forbidden : errorMessage(error, t.error.fallback)}
+        {/* The server's own reason (e.g. a period too long), else ours. */}
+        {errorMessage(error, errorStatus(error) === 403 ? t.error.forbidden : t.error.fallback)}
       </p>
       <Button variant="outline" size="sm" className="mt-3" onClick={retry}>
         <RefreshCw className="h-4 w-4" aria-hidden="true" /> {t.error.retry}
@@ -136,10 +138,16 @@ export function OverviewPage({
     leaderTeamIds: isHr ? null : (access?.leader_team_ids ?? []),
   });
   const stats = useOverviewStats(filters);
-  const period = periodPhrase(t, filters);
+  // A 400/403/404 means these filters can't be answered: show why, never the
+  // previous filters' numbers under the new dates.
+  const refused = stats.isError && [400, 403, 404].includes(errorStatus(stats.error) ?? 0);
+  const served = stats.isPlaceholderData ? undefined : stats.data?.period;
+  const shown = shownPeriod(filters, served);
+  const period = periodPhrase(t, filters, shown);
   const setSearch = (next: OverviewSearch) => onSearch?.(next);
   const widen = () => {
-    const wide = defaultPeriod(new Date(), WIDE_PERIOD_DAYS);
+    if (!shown) return;
+    const wide = periodEndingOn(shown.to, WIDE_PERIOD_DAYS);
     setSearch({ ...search, from: wide.from, to: wide.to });
   };
 
@@ -154,6 +162,7 @@ export function OverviewPage({
           t={t}
           search={search}
           filters={filters}
+          period={shown}
           canSeeCandidates={canSeeCandidates}
           updating={stats.isFetching && stats.isPlaceholderData}
           onChange={setSearch}
@@ -161,7 +170,7 @@ export function OverviewPage({
 
         {stats.isPending ? (
           <OverviewSkeleton t={t} />
-        ) : stats.isError && stats.data === undefined ? (
+        ) : refused || (stats.isError && stats.data === undefined) ? (
           <OverviewError t={t} error={stats.error} retry={() => void stats.refetch()} />
         ) : stats.data ? (
           <div
@@ -185,7 +194,7 @@ export function OverviewPage({
             />
             <div className="asm-ov-work">
               <NeedsAction t={t} needs={stats.data.needs_action} />
-              <SurveyCard />
+              <SurveyCard t={t} />
             </div>
             {hasAnyResults(stats.data) ? (
               <>

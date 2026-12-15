@@ -312,7 +312,9 @@ def test_filters_team_and_person_type(seeded):
 
     employees = stats(h, person_type="employee")
     assert employees["tiles"]["exams_taken"] == {"value": 5, "previous": 2}
-    assert employees["tiles"]["candidates_in_progress"]["value"] == 0
+    assert (
+        employees["tiles"]["candidates_in_progress"]["value"] is None
+    )  # employees only: no candidate count
     assert employees["tiles"]["waiting_marking"]["value"] == 1
     candidates = stats(h, person_type="candidate")
     assert candidates["tiles"]["exams_taken"] == {"value": 1, "previous": 0}

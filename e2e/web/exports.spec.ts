@@ -155,8 +155,8 @@ function prepare(): Promise<Prepared> {
 
 async function openResults(page: Page) {
   await signInAs(page, "hr");
+  // Spec 019: "All results" is its own page in the Results group (no inner tabs).
   await page.goto("/assessments/results");
-  await page.getByRole("tab", { name: "All results", exact: true }).click();
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
 }
 
@@ -367,9 +367,9 @@ test("A team leader sees no Export button and the API refuses him", async ({ pag
   await page.goto("/assessments/results");
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Export", exact: true })).toHaveCount(0);
-  // The exam results list (where HR has Export) has no Export for him either.
-  await page.getByRole("tab", { name: "Exam results", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "Exam results", exact: true })).toHaveAttribute("aria-selected", "true");
+  // Spec 019: /assessments/results is the results list itself (no inner tabs);
+  // where HR has Export, he has none.
+  await expect(page.getByRole("link", { name: "All results", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText(seed().employees.day.name).first()).toBeVisible();
   await expect(page.getByText(/Loading results/)).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /for export$/ })).toHaveCount(0);

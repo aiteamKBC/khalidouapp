@@ -22,6 +22,7 @@ export const overviewEn = {
     employees: "Employees",
     candidates: "Candidates",
     reset: "Reset filters",
+    maxRange: (days: number) => `Up to ${days} days.`,
     showing: (from: string, to: string) => `Showing ${from} to ${to}`,
     lastDays: (days: number) => `last ${days} days`,
     range: (from: string, to: string) => `${from} to ${to}`,
@@ -34,6 +35,7 @@ export const overviewEn = {
     candidatesInProgress: "Candidates in progress",
     outOfTen: "out of 10",
     noResults: "No results in this period",
+    basedOn: (taken: number) => (taken === 1 ? "Based on 1 result" : `Based on ${taken} results`),
     rightNow: "Right now, all dates",
     openList: (label: string) => `${label}: open the list`,
     up: "Up",
@@ -80,6 +82,8 @@ export const overviewEn = {
     results: "Results",
     team: "Team",
     weekOf: "Week of",
+    partialWeek: (day: string, days: number) =>
+      days === 1 ? `${day} (1 day)` : `${day} (${days} days)`,
     notEnoughData: "Not enough data",
     notEnoughDetail: (taken: number) =>
       taken === 1 ? "Not enough data (1 result)" : `Not enough data (${taken} results)`,
@@ -102,6 +106,19 @@ export const overviewEn = {
     candidate: "Candidate",
     openAnswers: (name: string) => `Open ${name}'s answers`,
     empty: "No results have been released in this period.",
+  },
+  survey: {
+    title: "Staff survey",
+    loading: "Loading survey windows…",
+    failed: "Couldn't load survey windows.",
+    retry: "Try again",
+    phase: { scheduled: "Opens soon", open: "Open now", closed: "Closed" },
+    window: (from: string, to: string) => `${from} to ${to}`,
+    participation: (participation: number, eligible: number) =>
+      eligible > 0 ? `${participation} of ${eligible} took part` : `${participation} took part`,
+    responses: (count: number) => (count === 1 ? "1 response" : `${count} responses`),
+    openSchedule: "Open the schedule",
+    none: "No survey window is scheduled. The survey opens on the 10th for 7 days once it is switched on in the schedule.",
   },
   empty: {
     title: "No exams were taken in this period",

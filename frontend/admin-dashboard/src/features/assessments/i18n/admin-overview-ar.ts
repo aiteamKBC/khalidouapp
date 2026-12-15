@@ -23,6 +23,7 @@ export const overviewAr: OverviewStrings = {
     employees: "الموظفون",
     candidates: "المرشحون",
     reset: "إعادة ضبط التصفية",
+    maxRange: (days) => `حتى ${days} يومًا.`,
     showing: (from, to) => `المعروض من ${from} إلى ${to}`,
     lastDays: (days) => `آخر ${days} يومًا`,
     range: (from, to) => `من ${from} إلى ${to}`,
@@ -35,6 +36,7 @@ export const overviewAr: OverviewStrings = {
     candidatesInProgress: "مرشحون قيد الاختبار",
     outOfTen: "من 10",
     noResults: "لا توجد نتائج في هذه الفترة",
+    basedOn: (taken) => (taken === 1 ? "بناءً على نتيجة واحدة" : `بناءً على ${taken} نتائج`),
     rightNow: "الآن، لكل التواريخ",
     openList: (label) => `${label}: افتح القائمة`,
     up: "ارتفاع",
@@ -80,6 +82,7 @@ export const overviewAr: OverviewStrings = {
     results: "النتائج",
     team: "الفريق",
     weekOf: "أسبوع",
+    partialWeek: (day, days) => (days === 1 ? `${day} (يوم واحد)` : `${day} (${days} أيام)`),
     notEnoughData: "بيانات غير كافية",
     notEnoughDetail: (taken) =>
       taken === 1 ? "بيانات غير كافية (نتيجة واحدة)" : `بيانات غير كافية (${taken} نتائج)`,
@@ -102,6 +105,19 @@ export const overviewAr: OverviewStrings = {
     candidate: "مرشح",
     openAnswers: (name) => `افتح إجابات ${name}`,
     empty: "لم تصدر نتائج في هذه الفترة.",
+  },
+  survey: {
+    title: "استبيان الموظفين",
+    loading: "جارٍ تحميل فترات الاستبيان…",
+    failed: "تعذّر تحميل فترات الاستبيان.",
+    retry: "حاول مرة أخرى",
+    phase: { scheduled: "يفتح قريبًا", open: "مفتوح الآن", closed: "مغلق" },
+    window: (from, to) => `من ${from} إلى ${to}`,
+    participation: (participation, eligible) =>
+      eligible > 0 ? `شارك ${participation} من ${eligible}` : `شارك ${participation}`,
+    responses: (count) => (count === 1 ? "رد واحد" : `${count} ردود`),
+    openSchedule: "افتح الجدول",
+    none: "لا توجد فترة استبيان مجدولة. يفتح الاستبيان يوم 10 لمدة 7 أيام بعد تفعيله في الجدول.",
   },
   empty: {
     title: "لم تُؤدَّ اختبارات في هذه الفترة",

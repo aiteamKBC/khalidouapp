@@ -60,10 +60,14 @@ export function ChartPanel({
       {empty ? (
         <p className="asm-ov-panel-empty">{emptyText}</p>
       ) : view === "chart" ? (
-        // Screen readers get the table view; the chart box is LTR, mirrored by axis order.
-        <div className="asm-ov-chart" style={{ height }}>
-          {chart}
-        </div>
+        // The drawing is hidden from screen readers; they get the same numbers
+        // as a table. The chart box is LTR, mirrored for Arabic by axis order.
+        <>
+          <div className="sr-only">{table}</div>
+          <div className="asm-ov-chart" style={{ height }} aria-hidden="true">
+            {chart}
+          </div>
+        </>
       ) : (
         <div className="asm-ov-table-wrap">{table}</div>
       )}

@@ -64,10 +64,12 @@ export const overviewStrings = (lang: OverviewLang | null | undefined): Overview
 
 // ---- dates and the period --------------------------------------------------------
 
-/** Company time zone (lib/company-date.ts); the server counts days in it too. */
-export const COMPANY_TIME_ZONE = "Africa/Cairo";
+// The client never works out "today": without dates in the URL the server picks
+// the default period in the company time zone and returns it in ``period``.
 export const DEFAULT_PERIOD_DAYS = 30;
 export const WIDE_PERIOD_DAYS = 90;
+/** Longest period the server accepts (a longer one is refused with 400). */
+export const MAX_PERIOD_DAYS = 366;
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,18 +83,6 @@ export function isDay(value: unknown): value is string {
   return date.toISOString().slice(0, 10) === value;
 }
 
-/** Today's date in the company time zone. */
-export function companyToday(now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: COMPANY_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
-
 export function addDays(day: string, days: number): string {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
@@ -102,11 +92,37 @@ export function addDays(day: string, days: number): string {
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 
-/** The last ``days`` days ending today (inclusive), as the server's default. */
-export function defaultPeriod(now: Date = new Date(), days = DEFAULT_PERIOD_DAYS) {
-  const to = companyToday(now);
-  return { from: addDays(to, -(days - 1)), to };
+/**
+ * Keeps a range valid after one end changed: the other end moves so the start
+ * is not after the end and the range is at most MAX_PERIOD_DAYS long.
+ */
+export function clampRange(from: string, to: string, changed: "from" | "to") {
+  let start = from;
+  let end = to;
+  if (start > end) {
+    if (changed === "from") end = start;
+    else start = end;
+  }
+  if (daysBetween(start, end) > MAX_PERIOD_DAYS) {
+    if (changed === "from") end = addDays(start, MAX_PERIOD_DAYS - 1);
+    else start = addDays(end, -(MAX_PERIOD_DAYS - 1));
+  }
+  return { from: start, to: end };
 }
+
+/** Input limits for the date fields so the range can't exceed MAX_PERIOD_DAYS. */
+export const rangeLimits = (from: string, to: string) => ({
+  fromMin: addDays(to, -(MAX_PERIOD_DAYS - 1)),
+  fromMax: to,
+  toMin: from,
+  toMax: addDays(from, MAX_PERIOD_DAYS - 1),
+});
+
+/** The last ``days`` days ending on ``to`` (the server's period end). */
+export const periodEndingOn = (to: string, days = WIDE_PERIOD_DAYS) => ({
+  from: addDays(to, -(days - 1)),
+  to,
+});
 
 // ---- URL state (contracts.md section 3) -----------------------------------------
 
@@ -119,11 +135,17 @@ export type OverviewSearch = {
 
 /**
  * Route validateSearch: keeps only well-formed values. A date range must have
- * both ends in order; otherwise both drop and the default period applies.
+ * both ends in order and be at most MAX_PERIOD_DAYS long; otherwise both drop
+ * and the server's default period applies.
  */
 export function parseOverviewSearch(raw: Record<string, unknown>): OverviewSearch {
   const result: OverviewSearch = {};
-  if (isDay(raw.from) && isDay(raw.to) && raw.from <= raw.to) {
+  if (
+    isDay(raw.from) &&
+    isDay(raw.to) &&
+    raw.from <= raw.to &&
+    daysBetween(raw.from, raw.to) <= MAX_PERIOD_DAYS
+  ) {
     result.from = raw.from;
     result.to = raw.to;
   }
@@ -132,9 +154,10 @@ export function parseOverviewSearch(raw: Record<string, unknown>): OverviewSearc
   return result;
 }
 
+/** Sent to the server; no dates means "the default period" (the server decides it). */
 export type OverviewFilters = {
-  date_from: string;
-  date_to: string;
+  date_from?: string;
+  date_to?: string;
   team_id?: string;
   person_type?: PersonType;
 };
@@ -146,11 +169,12 @@ export type OverviewFilters = {
 export function resolveFilters(
   search: OverviewSearch,
   options: { canSeeCandidates: boolean; leaderTeamIds?: readonly string[] | null },
-  now: Date = new Date(),
 ): OverviewFilters {
-  const period =
-    search.from && search.to ? { from: search.from, to: search.to } : defaultPeriod(now);
-  const filters: OverviewFilters = { date_from: period.from, date_to: period.to };
+  const filters: OverviewFilters = {};
+  if (search.from && search.to) {
+    filters.date_from = search.from;
+    filters.date_to = search.to;
+  }
   if (search.team && (!options.leaderTeamIds || options.leaderTeamIds.includes(search.team)))
     filters.team_id = search.team;
   if (search.type && (options.canSeeCandidates || search.type === "employee"))
@@ -158,15 +182,27 @@ export function resolveFilters(
   return filters;
 }
 
+/** The period on screen: the URL's dates, else the period the server answered for. */
+export function shownPeriod(
+  filters: OverviewFilters,
+  served: OverviewStats["period"] | undefined,
+): { from: string; to: string } | null {
+  if (filters.date_from && filters.date_to) return { from: filters.date_from, to: filters.date_to };
+  return served ? { from: served.date_from, to: served.date_to } : null;
+}
+
 export const hasActiveFilters = (search: OverviewSearch) =>
   Boolean(search.from || search.to || search.team || search.type);
 
-/** "last 30 days" for the default period, otherwise the two dates. */
-export function periodPhrase(t: OverviewStrings, filters: OverviewFilters, now: Date = new Date()) {
-  const fallback = defaultPeriod(now);
-  if (filters.date_from === fallback.from && filters.date_to === fallback.to)
+/** "last 30 days" for the server's default period, otherwise the two dates. */
+export function periodPhrase(
+  t: OverviewStrings,
+  filters: OverviewFilters,
+  period: { from: string; to: string } | null,
+) {
+  if (!(filters.date_from && filters.date_to) || !period)
     return t.filters.lastDays(DEFAULT_PERIOD_DAYS);
-  return t.filters.range(formatDay(t.lang, filters.date_from), formatDay(t.lang, filters.date_to));
+  return t.filters.range(formatDay(t.lang, period.from), formatDay(t.lang, period.to));
 }
 
 // ---- tile links (contracts.md section 3) ----------------------------------------
@@ -177,10 +213,18 @@ export type TileKey =
 export type OverviewLink = { to: string; search?: Record<string, string> };
 
 /** Where each tile goes. Results links carry the page's filters. */
-export function tileLink(key: TileKey, filters: OverviewFilters): OverviewLink {
+export function tileLink(
+  key: TileKey,
+  filters: OverviewFilters,
+  period: { from: string; to: string } | null,
+): OverviewLink {
   if (key === "waiting_marking") return { to: "/assessments/marking" };
   if (key === "candidates_in_progress") return { to: "/assessments/candidates" };
-  const search: Record<string, string> = { from: filters.date_from, to: filters.date_to };
+  const search: Record<string, string> = {};
+  if (period) {
+    search.from = period.from;
+    search.to = period.to;
+  }
   if (filters.team_id) search.team = filters.team_id;
   if (filters.person_type) search.type = filters.person_type;
   if (key === "pass_rate") search.outcome = "pass";
@@ -233,12 +277,12 @@ export function formatDay(lang: OverviewLang, day: string, withYear = true): str
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
-/** A timestamp as a company-time day. */
-export function formatInstant(lang: OverviewLang, iso: string): string {
+/** A timestamp as a day in the viewer's time zone (like the other admin screens). */
+export function formatInstant(lang: OverviewLang, iso: string, withYear = false): string {
   const time = Date.parse(iso);
   if (!Number.isFinite(time)) return "";
   return new Intl.DateTimeFormat(locale(lang), {
-    timeZone: COMPANY_TIME_ZONE,
+    ...(withYear ? { year: "numeric" } : {}),
     day: "numeric",
     month: "short",
     numberingSystem: "latn",
@@ -300,6 +344,41 @@ export function teamRows(rows: OverviewStats["by_team"]) {
 
 export const bandLabel = (lang: OverviewLang, band: { from: number; to: number }) =>
   `${formatNumber(lang, band.from)}–${formatNumber(lang, band.to)}`;
+
+/**
+ * Pass rate and average rest on few results: say how many, the way the team
+ * chart's minimum does ("Based on 2 results"). Null when there are enough.
+ */
+export function smallSampleNote(t: OverviewStrings, taken: number | null, minimum: number) {
+  if (taken === null || taken <= 0 || taken >= minimum) return null;
+  return t.tiles.basedOn(taken);
+}
+
+/** Days of the week starting ``weekStart`` that fall inside the period (1 to 7). */
+export function daysInPeriod(weekStart: string, from: string, to: string) {
+  const start = weekStart > from ? weekStart : from;
+  const weekEnd = addDays(weekStart, 6);
+  const end = weekEnd < to ? weekEnd : to;
+  return start > end ? 0 : daysBetween(start, end);
+}
+
+/** "14 Dec", or "14 Dec (2 days)" for a week the period only partly covers. */
+export function weekLabel(
+  t: OverviewStrings,
+  weekStart: string,
+  period: { from: string; to: string },
+  withYear = false,
+) {
+  const day = formatDay(t.lang, weekStart, withYear);
+  const days = daysInPeriod(weekStart, period.from, period.to);
+  return days > 0 && days < 7 ? t.charts.partialWeek(day, days) : day;
+}
+
+/** A long test title cut to ``max`` characters for the chart axis (full title in tooltip and table). */
+export function shortTitle(title: string, max = 28) {
+  const clean = title.trim().replace(/\s+/g, " ");
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
+}
 
 export const hasAnyResults = (stats: OverviewStats) =>
   (stats.tiles.exams_taken.value ?? 0) > 0 || stats.recent.length > 0;

@@ -17,10 +17,11 @@ import type { ReactNode } from "react";
 import type { OverviewStrings } from "../../../i18n/admin-overview-en";
 import {
   bandLabel,
-  formatDay,
   formatNumber,
   formatPercent,
+  shortTitle,
   teamRows,
+  weekLabel,
   type OverviewStats,
 } from "../../../model/overview";
 
@@ -30,6 +31,7 @@ const rtlOf = (t: OverviewStrings) => t.lang === "ar";
 const tick = { fill: "var(--admin-muted)", fontSize: 12 };
 const BAR = "var(--admin-plum)";
 const MARK = "var(--admin-pink)";
+const HALO = "var(--admin-card)";
 
 function Tip({ active, children }: { active?: boolean; children: ReactNode }) {
   if (!active) return null;
@@ -61,16 +63,15 @@ function PassMarkBar({ rtl, ...props }: ShapeProps & { rtl: boolean }) {
   if (background && typeof mark === "number") {
     const share = Math.min(1, Math.max(0, mark / 10));
     const x = background.x + background.width * (rtl ? 1 - share : share);
+    const y1 = background.y - 4;
+    const y2 = background.y + background.height + 4;
+    // A card-coloured halo under the tick keeps it >= 3:1 against both the
+    // plum bar and the card surface, in light and dark.
     line = (
-      <line
-        x1={x}
-        x2={x}
-        y1={background.y - 4}
-        y2={background.y + background.height + 4}
-        stroke={MARK}
-        strokeWidth={3}
-        strokeLinecap="round"
-      />
+      <>
+        <line x1={x} x2={x} y1={y1} y2={y2} stroke={HALO} strokeWidth={7} strokeLinecap="round" />
+        <line x1={x} x2={x} y1={y1} y2={y2} stroke={MARK} strokeWidth={3} strokeLinecap="round" />
+      </>
     );
   }
   return (
@@ -94,7 +95,7 @@ export function ByTestChart({ t, height, rows }: Common & { rows: OverviewStats[
     .filter((row) => row.average_score !== null)
     .map((row) => ({
       ...row,
-      name: row.code,
+      name: shortTitle(row.title || row.code),
       label:
         row.pass_rate === null
           ? formatNumber(t.lang, row.average_score ?? 0)
@@ -107,9 +108,8 @@ export function ByTestChart({ t, height, rows }: Common & { rows: OverviewStats[
       <BarChart
         data={data}
         layout="vertical"
-        accessibilityLayer
         barCategoryGap={10}
-        margin={{ top: 6, bottom: 0, left: rtl ? 132 : 4, right: rtl ? 4 : 132 }}
+        margin={{ top: 6, bottom: 0, left: rtl ? 120 : 4, right: rtl ? 4 : 120 }}
       >
         <CartesianGrid horizontal={false} stroke="var(--admin-line)" />
         <XAxis
@@ -126,7 +126,7 @@ export function ByTestChart({ t, height, rows }: Common & { rows: OverviewStats[
           type="category"
           dataKey="name"
           orientation={rtl ? "right" : "left"}
-          width={84}
+          width={176}
           tick={tick}
           axisLine={false}
           tickLine={false}
@@ -184,12 +184,7 @@ export function DistributionChart({
   const data = rows.map((row) => ({ ...row, band: bandLabel(t.lang, row) }));
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart
-        data={data}
-        accessibilityLayer
-        barCategoryGap={4}
-        margin={{ top: 18, left: 0, right: 0 }}
-      >
+      <BarChart data={data} barCategoryGap={4} margin={{ top: 18, left: 0, right: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--admin-line)" />
         <XAxis
           dataKey="band"
@@ -250,7 +245,6 @@ export function ByTeamChart({ t, height, rows }: Common & { rows: OverviewStats[
       <BarChart
         data={data}
         layout="vertical"
-        accessibilityLayer
         barCategoryGap={10}
         margin={{ top: 6, bottom: 0, left: rtl ? 8 : 4, right: rtl ? 4 : 8 }}
       >
@@ -343,17 +337,18 @@ export function ByTeamChart({ t, height, rows }: Common & { rows: OverviewStats[
 
 // ---- exams taken per week -----------------------------------------------------------
 
-export function WeeklyChart({ t, height, rows }: Common & { rows: OverviewStats["weekly"] }) {
+export function WeeklyChart({
+  t,
+  height,
+  rows,
+  period,
+}: Common & { rows: OverviewStats["weekly"]; period: { from: string; to: string } }) {
   const rtl = rtlOf(t);
-  const data = rows.map((row) => ({ ...row, week: formatDay(t.lang, row.week_start, false) }));
+  // Weeks the period only partly covers say so ("14 Dec (2 days)"), so a short week isn't read as a drop.
+  const data = rows.map((row) => ({ ...row, week: weekLabel(t, row.week_start, period) }));
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart
-        data={data}
-        accessibilityLayer
-        barCategoryGap={6}
-        margin={{ top: 18, left: 0, right: 0 }}
-      >
+      <BarChart data={data} barCategoryGap={6} margin={{ top: 18, left: 0, right: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--admin-line)" />
         <XAxis
           dataKey="week"
@@ -378,7 +373,7 @@ export function WeeklyChart({ t, height, rows }: Common & { rows: OverviewStats[
             const row = payload?.[0]?.payload;
             return row ? (
               <Tip active={active}>
-                {t.charts.weekOf} {formatDay(t.lang, row.week_start)}
+                {t.charts.weekOf} {weekLabel(t, row.week_start, period, true)}
                 <br />
                 {t.charts.taken}: {formatNumber(t.lang, row.taken, 0)}
               </Tip>

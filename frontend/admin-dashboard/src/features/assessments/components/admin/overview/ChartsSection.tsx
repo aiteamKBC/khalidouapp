@@ -4,7 +4,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import type { OverviewStrings } from "../../../i18n/admin-overview-en";
 import {
   bandLabel,
-  formatDay,
+  weekLabel,
   formatNumber,
   formatPercent,
   teamRows,
@@ -98,6 +98,7 @@ export function ChartsSection({
   const teams = teamRows(stats.by_team);
   const teamHeight = rowsHeight(teams.length);
   const distributionEmpty = stats.distribution.every((band) => band.count === 0);
+  const served = { from: stats.period.date_from, to: stats.period.date_to };
   const weeklyEmpty = stats.weekly.every((week) => week.taken === 0);
 
   return (
@@ -202,7 +203,7 @@ export function ChartsSection({
         emptyText={t.charts.emptyWeekly}
         chart={
           <Lazy height={COLUMN_HEIGHT} t={t}>
-            <WeeklyChart t={t} height={COLUMN_HEIGHT} rows={stats.weekly} />
+            <WeeklyChart t={t} height={COLUMN_HEIGHT} rows={stats.weekly} period={served} />
           </Lazy>
         }
         table={
@@ -211,7 +212,10 @@ export function ChartsSection({
             head={[t.charts.weekOf, t.charts.taken]}
             rows={stats.weekly.map((week) => ({
               key: week.week_start,
-              cells: [formatDay(t.lang, week.week_start), formatNumber(t.lang, week.taken, 0)],
+              cells: [
+                weekLabel(t, week.week_start, served, true),
+                formatNumber(t.lang, week.taken, 0),
+              ],
             }))}
           />
         }

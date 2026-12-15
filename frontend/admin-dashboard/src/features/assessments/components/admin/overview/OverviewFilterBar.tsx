@@ -13,8 +13,10 @@ import {
 import { Input } from "@/components/ui/input";
 import type { OverviewStrings } from "../../../i18n/admin-overview-en";
 import {
-  companyToday,
+  MAX_PERIOD_DAYS,
+  clampRange,
   hasActiveFilters,
+  rangeLimits,
   type OverviewFilters,
   type OverviewSearch,
 } from "../../../model/overview";
@@ -27,6 +29,7 @@ export function OverviewFilterBar({
   t,
   search,
   filters,
+  period,
   canSeeCandidates,
   updating,
   onChange,
@@ -34,28 +37,41 @@ export function OverviewFilterBar({
   t: OverviewStrings;
   search: OverviewSearch;
   filters: OverviewFilters;
+  /** The period on screen (URL dates or the server's default); null before the first answer. */
+  period: { from: string; to: string } | null;
   canSeeCandidates: boolean;
   updating: boolean;
   onChange: (next: OverviewSearch) => void;
 }) {
   const teams = useTeamOptions();
-  const today = companyToday();
-  const setRange = (from: string, to: string) => {
-    // Both ends travel together. A cleared end falls back to the default period;
-    // a start after the end moves the end to the start.
-    if (!from || !to) onChange({ ...search, from: undefined, to: undefined });
-    else onChange({ ...search, from, to: from > to ? from : to });
+  const from = period?.from ?? "";
+  const to = period?.to ?? "";
+  const limits = from && to ? rangeLimits(from, to) : null;
+  const setRange = (changed: "from" | "to", value: string) => {
+    // A cleared end goes back to the server's default period. Otherwise both
+    // ends travel together, kept in order and at most MAX_PERIOD_DAYS apart.
+    if (!value) return onChange({ ...search, from: undefined, to: undefined });
+    const next =
+      changed === "from"
+        ? clampRange(value, to || value, "from")
+        : clampRange(from || value, value, "to");
+    onChange({ ...search, ...next });
   };
   return (
     <section className="asm-ov-filters" aria-label={t.filters.label}>
+      <span id="asm-ov-range-hint" className="sr-only">
+        {t.filters.maxRange(MAX_PERIOD_DAYS)}
+      </span>
       <Field label={t.filters.from} htmlFor="asm-ov-from">
         <Input
           id="asm-ov-from"
           type="date"
           className="w-40"
-          value={filters.date_from}
-          max={filters.date_to}
-          onChange={(event) => setRange(event.target.value, filters.date_to)}
+          value={from}
+          aria-describedby="asm-ov-range-hint"
+          min={limits?.fromMin}
+          max={limits?.fromMax}
+          onChange={(event) => setRange("from", event.target.value)}
         />
       </Field>
       <Field label={t.filters.to} htmlFor="asm-ov-to">
@@ -63,10 +79,11 @@ export function OverviewFilterBar({
           id="asm-ov-to"
           type="date"
           className="w-40"
-          value={filters.date_to}
-          min={filters.date_from}
-          max={today}
-          onChange={(event) => setRange(filters.date_from, event.target.value)}
+          value={to}
+          aria-describedby="asm-ov-range-hint"
+          min={limits?.toMin}
+          max={limits?.toMax}
+          onChange={(event) => setRange("to", event.target.value)}
         />
       </Field>
       <Field

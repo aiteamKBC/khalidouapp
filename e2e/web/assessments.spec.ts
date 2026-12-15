@@ -303,7 +303,6 @@ test("open questionnaire: HR rolls it out, the employee answers on his own devic
 
   // H9: HR sees the open-track result (section score only, never answers).
   await page.goto("/assessments/results");
-  await page.getByRole("tab", { name: "All results", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: seed().employees.late.name }).filter({ hasText: paper.title });
   await expect(row).toBeVisible();
   await expect(row.getByText(/Submitted/)).toBeVisible();
