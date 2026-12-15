@@ -94,8 +94,11 @@ export const activeCandidateFilters = (search: CandidatesSearch): CandidateFilte
   CANDIDATE_FILTER_KEYS.filter((key) => search[key] !== undefined);
 
 /** The filters as one value: ticked rows are cleared when it changes. */
+/** As resultFilterKey: searching keeps ticks (pick people one by one); other filters clear them. */
 export const candidateFilterKey = (search: CandidatesSearch) =>
-  JSON.stringify(CANDIDATE_FILTER_KEYS.map((key) => search[key] ?? null));
+  JSON.stringify(
+    CANDIDATE_FILTER_KEYS.filter((key) => key !== "q").map((key) => search[key] ?? null),
+  );
 
 export const withCandidateFilters = (
   search: CandidatesSearch,

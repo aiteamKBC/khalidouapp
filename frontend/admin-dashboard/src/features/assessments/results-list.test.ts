@@ -432,7 +432,7 @@ test("candidates filters, sort and export scope", () => {
   assert.equal(candidatesExportIgnores({ status: "all", q: "a" }), true);
 });
 
-test("ticks are cleared on a filter change, not on page, sort or the open person", () => {
+test("ticks are cleared on a filter change, not on search, page, sort or the open person", () => {
   const base = { q: "Sara", team: TEAM };
   const key = resultFilterKey(base);
   assert.equal(
@@ -440,7 +440,12 @@ test("ticks are cleared on a filter change, not on page, sort or the open person
     key,
   );
   assert.notEqual(resultFilterKey({ ...base, outcome: "pass" }), key);
-  assert.notEqual(resultFilterKey({ q: "Sar", team: TEAM }), key);
+  // Searching keeps ticks: HR picks people one by one by name.
+  assert.equal(resultFilterKey({ q: "Sar", team: TEAM }), key);
+  assert.equal(
+    candidateFilterKey({ status: "all", q: "Omar" }),
+    candidateFilterKey({ status: "all" }),
+  );
   assert.equal(resultFilterKey({ state: "released" }) === resultFilterKey({}), false);
   const candidates = candidateFilterKey({ status: "all" });
   assert.equal(candidateFilterKey({ status: "all", page: 2, sort: "name" }), candidates);

@@ -122,11 +122,13 @@ export function activeResultFilters(
 }
 
 /**
- * The filters as one value: ticked rows are cleared when it changes (a page or
- * sort change keeps them; the open person is not a filter).
+ * The filters as one value: ticked rows are cleared when it changes. The name
+ * search is left out on purpose: HR picks people one by one by searching for
+ * each and ticking them, so a new search keeps earlier ticks. A page or sort
+ * change keeps them too; the open person is not a filter.
  */
 export const resultFilterKey = (search: ResultsSearch) =>
-  JSON.stringify(RESULT_FILTER_KEYS.map((key) => search[key] ?? null));
+  JSON.stringify(RESULT_FILTER_KEYS.filter((key) => key !== "q").map((key) => search[key] ?? null));
 
 /** Changes filters: the page goes back to 1; sort and the open person stay. */
 export const withResultFilters = (
