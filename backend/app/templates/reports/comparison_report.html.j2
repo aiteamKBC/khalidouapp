@@ -1,0 +1,253 @@
+{% extends "base.html.j2" %}
+{% block body %}
+{% from "_icons.j2" import icon %}
+{% set start = 'right' if dir == 'rtl' else 'left' %}
+{% set end = 'left' if dir == 'rtl' else 'right' %}
+<style>
+/* Spec 018 comparison report: 017 tokens and parts; only the people x tests grid is new.
+   Up to 6 tests the grid is portrait under the cover; more tests go on A4 landscape pages
+   (named page "wide"), at most 10 test columns per table. */
+@page wide { size: A4 landscape; }
+.wide-part { page: wide; break-before: page; page-break-before: always; }
+.cmp-part { margin-top: 6.5mm; string-set: headline attr(data-head); }
+.wide-part.cmp-part { margin-top: 0; }
+.cmp-part + .cmp-part { margin-top: 0; break-before: page; page-break-before: always; }
+.cmp-part .group { font-size: 8.5pt; font-weight: 400; color: var(--muted); margin-{{ start }}: 2mm; }
+.tests-list .tt { flex: 1; }
+.tests-list .tm { flex: 0 0 32mm; color: var(--muted); font-size: 8.5pt; }
+.legend { font-size: 8pt; color: var(--muted); margin: -1.4mm 0 3mm; }
+
+table.cmp { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0.9mm; margin: 0 -0.9mm; font-size: 8.5pt; }
+table.cmp thead { display: table-header-group; }
+table.cmp tr { break-inside: avoid; page-break-inside: avoid; }
+table.cmp th { vertical-align: bottom; font-weight: 600; text-align: center; padding: 0 1mm 1.8mm; border-bottom: 1.2pt solid var(--plum); }
+table.cmp th.c-person { text-align: {{ start }}; padding-{{ start }}: 0; width: 50mm; color: var(--muted); font-size: 7.5pt; }
+.wide-part table.cmp th.c-person { width: 58mm; }
+table.cmp th b { display: block; font-size: 8.5pt; color: var(--pink); }
+table.cmp th .t { display: block; font-size: 7.5pt; line-height: 1.25; color: var(--ink); margin-top: 0.4mm; }
+table.cmp th .m { display: block; font-size: 7pt; font-weight: 400; color: var(--muted); margin-top: 0.6mm; line-height: 1.2; }
+table.cmp td { vertical-align: middle; }
+table.cmp td.c-person { padding: 1.4mm 0; padding-{{ end }}: 2mm; border-bottom: 0.6pt solid var(--line); }
+table.cmp td.c-person b { display: block; font-size: 9pt; font-weight: 600; color: var(--ink); line-height: 1.25; }
+table.cmp td.c-person span { display: block; font-size: 7.5pt; color: var(--muted); line-height: 1.25; }
+table.cmp td.c-person span span, table.cmp td.c-person b span { display: inline; font-size: inherit; color: inherit; line-height: inherit; }
+table.cmp td.cell { text-align: center; padding: 1.2mm 0.8mm 1.1mm; border-radius: 1.2mm; line-height: 1.15; }
+td.cell .sc { display: block; font-size: 11pt; font-weight: 700; color: var(--ink); }
+td.cell .vd { display: block; font-size: 7pt; font-weight: 600; margin-top: 0.3mm; white-space: nowrap; }
+td.cell .vd .ic { width: 2.7mm; height: 2.7mm; vertical-align: -0.5mm; }
+td.cell .more { display: block; font-size: 6.5pt; color: var(--muted); margin-top: 0.3mm; }
+td.cell.s-pass { background: var(--ok-soft); }
+td.cell.s-pass .vd { color: var(--ok); }
+td.cell.s-fail { background: var(--bad-soft); }
+td.cell.s-fail .vd { color: var(--bad); }
+td.cell.s-plain { background: var(--wash); }
+td.cell.s-none { background: none; border: 0.6pt dashed var(--line); }
+td.cell.s-none .sc { color: var(--muted); font-weight: 400; }
+td.cell.s-none .vd { color: var(--muted); font-weight: 400; }
+
+/* one page per person */
+.pp { break-before: page; page-break-before: always; break-inside: avoid; page-break-inside: avoid; string-set: headline attr(data-head); }
+.pp .who { padding-top: 3mm; }
+.pp .who .name { font-size: 22pt; }
+.pp .part { margin-top: 6mm; }
+/* More than 6 tests: the 017 tighter spacing (d1) and one-line test labels, so the page still fits. */
+.pp.dense .part { margin-top: 4mm; }
+.pp.dense .part-title { margin-bottom: 1.5mm; }
+.pp.dense .chart-row { padding: 0.6mm 0; }
+.pp.dense .chart .lab b { display: inline; margin-{{ end }}: 1.5mm; }
+.pp.dense .chart .lab span { display: inline; }
+.pp.dense .chart .own-br { display: none; }
+.pp.dense .chart .own-pass { margin-{{ start }}: 1.5mm; white-space: nowrap; }
+.pp.dense .ai .next { margin-top: 2.5mm; }
+.pp .ai .head .chip + .chip { margin-{{ start }}: 1.5mm; }
+.pp .ai .none { font-size: 10pt; }
+@media screen {
+  .wide-part, .pp, .cmp-part + .cmp-part { break-before: auto; page-break-before: auto; margin-top: 40px; }
+}
+</style>
+{% macro t(text) %}<span dir="{{ tdir(text) }}">{{ text }}</span>{% endmacro %}
+{% macro grid(g) %}
+<section class="cmp-part{{ ' wide-part' if wide }}" data-head="{{ labels.title }}">
+  <h2 class="part-title">{{ labels.results }}{% if g.caption %}<span class="group">{{ g.caption }}</span>{% endif %}</h2>
+  {% if g.columns %}
+  <table class="cmp">
+    <thead>
+      <tr>
+        <th scope="col" class="c-person">{{ labels.person_col }}</th>
+        {% for c in g.columns %}
+        <th scope="col"><b dir="ltr">{{ c.code }}</b><span class="t">{{ t(c.title) }}</span>{% if c.pass_mark %}<span class="m">{{ c.pass_mark }}</span>{% endif %}{% if c.passed_of %}<span class="m">{{ c.passed_of }}</span>{% endif %}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in people %}
+      <tr>
+        <td class="c-person"><span class="mk" id="start-row-{{ g.prefix }}{{ p.n }}"></span><b>{{ t(p.name) }}</b><span>{{ p.kind }}{% if p.role %}{{ labels.sep }}{{ t(p.role) }}{% endif %}</span></td>
+        {% for c in g.columns %}
+        {% set cell = p.cells[c.key] %}
+        <td class="cell s-{{ cell.state }}">
+          <span class="sc"><bdi dir="ltr">{{ cell.text }}</bdi></span>
+          {% if cell.state == 'pass' %}<span class="vd">{{ icon('correct', 'correct', size='2.7mm') }} {{ cell.word }}</span>
+          {% elif cell.state == 'fail' %}<span class="vd">{{ icon('wrong', 'wrong', size='2.7mm') }} {{ cell.word }}</span>
+          {% elif cell.state == 'none' %}<span class="vd">{{ cell.label or cell.word }}</span>{% endif %}
+          {% if cell.more %}<span class="more">{{ cell.more }}</span>{% endif %}
+          {% if loop.last %}<span class="mk" id="end-row-{{ g.prefix }}{{ p.n }}"></span>{% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">{{ labels.no_tests }}</p>
+  {% endif %}
+</section>
+{% endmacro %}
+<main>
+<article class="cover" data-head="{{ labels.title }}">
+  <span class="mk" id="cover-start"></span>
+  <header class="band">
+    <div class="brand">
+      <img src="{{ logo_uri }}" alt="Khaliduo">
+      <p class="org"><b>Kent Business College</b>Khaliduo</p>
+    </div>
+    <div class="doc">
+      <h1>{{ labels.title }}</h1>
+      <span class="conf">{{ labels.confidential }}</span>
+    </div>
+  </header>
+  <dl class="facts">
+    <div><dt>{{ labels.people }}</dt><dd><bdi dir="ltr">{{ facts.people }}</bdi></dd></div>
+    <div><dt>{{ labels.tests }}</dt><dd><bdi dir="ltr">{{ facts.tests }}</bdi></dd></div>
+    <div><dt>{{ labels.attempts }}</dt><dd><bdi dir="ltr">{{ facts.attempts }}</bdi></dd></div>
+    <div><dt>{{ labels.prepared }}</dt><dd>{{ facts.prepared }}</dd></div>
+    {% if facts.scope %}<div><dt>{{ labels.scope }}</dt><dd>{{ t(facts.scope) }}</dd></div>{% endif %}
+  </dl>
+
+  {% if wide %}
+  <section class="part">
+    <h2 class="part-title">{{ labels.tests_list }}</h2>
+    <ul class="notes tests-list">
+      {% for c in columns %}<li><span class="ref" dir="ltr">{{ c.code }}</span><span class="tt">{{ t(c.title) }}</span><span class="tm">{{ c.pass_mark }}</span><span class="tm">{{ c.passed_of }}</span></li>{% endfor %}
+    </ul>
+  </section>
+  {% else %}
+  {% for g in groups %}
+  {{ grid(g) }}
+  {% endfor %}
+  {% endif %}
+</article>
+
+
+{% if wide %}
+{% for g in groups %}
+{{ grid(g) }}
+{% endfor %}
+{% endif %}
+
+{% for p in people %}
+<article class="pp{{ ' d1 dense' if p.chart.rows | length > 6 }}" data-head="{{ p.name }}">
+  <span class="mk" id="person-{{ p.n }}"></span>
+  <div class="who">
+    <h2 class="name">{{ t(p.name) }}</h2>
+    <dl class="facts">
+      <div><dt>{{ labels.type }}</dt><dd>{{ p.kind }}</dd></div>
+      {% if p.role %}<div><dt>{{ labels.role }}</dt><dd>{{ t(p.role) }}</dd></div>{% endif %}
+      {% if p.team %}<div><dt>{{ labels.team }}</dt><dd>{{ t(p.team) }}</dd></div>{% endif %}
+      <div><dt>{{ labels.tests }}</dt><dd><bdi dir="ltr">{{ p.chart.rows | length }}</bdi></dd></div>
+    </dl>
+  </div>
+
+  <section class="part">
+    <h2 class="part-title">{{ labels.scores }}</h2>
+    {% set chart = p.chart %}
+    {% if chart.rows %}
+    <div class="chart">
+      {% if chart.common_pass %}
+      <div class="passhead" aria-hidden="true">
+        <div class="lab"></div>
+        <div class="scale"><span class="pl {{ chart.common_pass.side }}" style="{{ start }}: {{ chart.common_pass.pct }}%">{{ chart.common_pass.label }}</span></div>
+        <div class="res"></div>
+      </div>
+      {% endif %}
+      {% for row in chart.rows %}
+      <div class="chart-row">
+        <div class="lab"><b dir="ltr">{{ row.code }}</b><span>{{ t(row.title) }}</span>{% if not chart.common_pass and row.released %}<br class="own-br"><span class="own-pass">{{ row.pass_label }}</span>{% endif %}</div>
+        <div class="plot">
+          {% if row.released %}
+          <div class="track"></div>
+          <div class="fill {{ 'pass' if row.passed else 'fail' }}" style="width: {{ row.pct }}%"></div>
+          <div class="passline" style="{{ start }}: {{ row.pass_pct }}%"></div>
+          {% else %}
+          <span class="none">{{ labels.no_score }}</span>
+          {% endif %}
+        </div>
+        <div class="res">
+          {% if row.released %}
+          <b><bdi dir="ltr">{{ row.score }}</bdi></b>
+          {% if row.passed is not none %}<span class="chip {{ 'st-pass' if row.passed else 'st-fail' }}">{{ icon('correct' if row.passed else 'wrong', 'correct' if row.passed else 'wrong', true) }} {{ row.verdict }}</span>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      <div class="axis" aria-hidden="true">
+        <div class="lab"></div>
+        <div class="scale">{% for t in chart.ticks %}<span class="tick{{ ' first' if loop.first }}{{ ' last' if loop.last }}" style="{{ start }}: {{ t * 10 }}%">{{ t }}</span>{% endfor %}</div>
+        <div class="res"></div>
+      </div>
+    </div>
+    <p class="legend" style="margin-top: 2mm">{{ labels.legend }}</p>
+    {% else %}
+    <p class="empty">{{ labels.no_tests }}</p>
+    {% endif %}
+  </section>
+
+  <section class="part">
+    {% set s = p.summary %}
+    {% if s %}
+    <div class="ai">
+      <div class="head">
+        <h2>{{ labels.summary }}</h2>
+        <span>{% if s.stale %}<span class="chip st-amber" data-testid="stale">{{ icon('warn', 'amber') }} {{ labels.stale }}</span> {% endif %}<span class="chip st-ai">{{ icon('ai', 'ai') }} {{ labels.ai_label }}</span></span>
+      </div>
+      {% if s.stale %}<p class="stale" style="font-size: 8.5pt; color: var(--amber)">{{ labels.stale_line }}</p>{% endif %}
+      <div lang="{{ s.language }}" dir="{{ tdir(s.overview) }}">
+        <p class="overview">{{ s.overview }}</p>
+      </div>
+      <div class="cols">
+        <div>
+          <h3>{{ labels.strengths }}</h3>
+          {% if s.strengths %}
+          <ul class="goods" lang="{{ s.language }}">{% for line in s.strengths %}<li>{{ icon('correct', 'correct') }}<span dir="{{ tdir(line) }}">{{ line }}</span></li>{% endfor %}</ul>
+          {% else %}<p class="nil">{{ labels.none_listed }}</p>{% endif %}
+        </div>
+        <div>
+          <h3>{{ labels.needs_checking }}</h3>
+          {% if s.needs_checking %}
+          <ul class="checks" lang="{{ s.language }}">{% for line in s.needs_checking %}<li>{{ icon('warn', 'amber') }}<span dir="{{ tdir(line) }}">{{ line }}</span></li>{% endfor %}</ul>
+          {% else %}<p class="nil">{{ labels.none_listed }}</p>{% endif %}
+        </div>
+      </div>
+      {% if s.next_step %}
+      <div class="next">
+        <h3>{{ icon('arrow', 'ai') }} {{ labels.next_step }}</h3>
+        <p dir="{{ tdir(s.next_step) }}" lang="{{ s.language }}">{{ s.next_step }}</p>
+      </div>
+      {% endif %}
+      {% if s.byline %}<p class="byline">{{ s.byline }}</p>{% endif %}
+    </div>
+    <p class="disclaimer">{{ labels.disclaimer }}</p>
+    {% else %}
+    <div class="ai">
+      <div class="head">
+        <h2>{{ labels.summary }}</h2>
+        <span class="chip st-muted" data-testid="not-generated">{{ labels.not_generated }}</span>
+      </div>
+      <p class="none">{{ labels.not_generated_line }}</p>
+    </div>
+    {% endif %}
+  </section>
+</article>
+{% endfor %}
+</main>
+{% endblock %}
