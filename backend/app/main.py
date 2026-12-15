@@ -42,19 +42,42 @@ async def retention_worker() -> None:
         await asyncio.sleep(max(1, settings.screenshot_cleanup_interval_hours) * 3600)
 
 
+EXPORT_CLEANUP_SECONDS = 15 * 60
+
+
+async def export_cleanup_worker() -> None:
+    """Spec 018: expire result-export files (24 h) and fail export jobs a restart
+    stopped. Runs at start and every 15 minutes in the API itself, so it does
+    not depend on the optional HCI worker. Idempotent across API processes."""
+    from app.services.assessment_exports import maintain_all_exports
+
+    while True:
+        try:
+            with get_sessionmaker()() as db:
+                await asyncio.to_thread(maintain_all_exports, db)
+        except Exception:
+            logger.exception("Assessment export cleanup failed; it will retry later")
+        await asyncio.sleep(EXPORT_CLEANUP_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Synchronous SQLAlchemy endpoints run in AnyIO's worker pool. Keep that
     # pool aligned with the bounded database capacity so agent retry bursts do
     # not open dozens of transactions and starve interactive admin requests.
     current_default_thread_limiter().total_tokens = settings.api_thread_pool_size
-    task = asyncio.create_task(retention_worker())
+    tasks = [
+        asyncio.create_task(retention_worker()),
+        asyncio.create_task(export_cleanup_worker()),
+    ]
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 def create_app() -> FastAPI:

@@ -533,3 +533,68 @@ def test_an_export_never_writes_summaries(h, fake, summaries):
     export(h, file_format="pdf")
     assert summaries.calls == []
     assert rows(h, AuditLog, AuditLog.action == "assessment_summaries_generated") == []
+
+
+def test_api_cleanup_covers_every_company_and_orphan_files(h, fake):
+    """Expiry runs in the API process (no HCI worker needed), for all companies."""
+    import os
+
+    export(h)
+    ready = rows(h, AssessmentExport)[0]
+    path = fake.root / "exports" / ready.file_path
+    current = datetime.now(UTC) + timedelta(hours=25)
+    orphan = fake.root / "exports" / str(h.company_id) / "left-behind.xlsx"
+    orphan.write_bytes(b"x")
+    old = (current - timedelta(hours=30)).timestamp()
+    os.utime(orphan, (old, old))
+    with h.factory() as db:
+        db.add(
+            AssessmentExport(
+                company_id=h.other_company_id,
+                requested_by_admin_user_id=h.admins["foreign"].id,
+                kind="export",
+                format="csv",
+                scope={},
+                status="running",
+                started_at=current - timedelta(hours=2),
+            )
+        )
+        db.commit()
+        result = assessment_exports.maintain_all_exports(db, current)
+    assert result == {"expired": 1, "failed": 1, "orphans": 1}
+    assert not path.exists() and not orphan.exists()
+    assert {row.status for row in rows(h, AssessmentExport)} == {"expired", "failed"}
+
+
+def test_the_api_starts_the_export_cleanup(monkeypatch):
+    import asyncio
+
+    from app import main
+
+    calls = []
+
+    class Stop(BaseException):
+        pass
+
+    async def stop_sleeping(seconds):
+        assert seconds == main.EXPORT_CLEANUP_SECONDS
+        raise Stop
+
+    monkeypatch.setattr(
+        "app.services.assessment_exports.maintain_all_exports", lambda db: calls.append(db)
+    )
+    monkeypatch.setattr(main.asyncio, "sleep", stop_sleeping)
+
+    class Session:
+        def __enter__(self):
+            return "db"
+
+        def __exit__(self, *_):
+            return False
+
+    monkeypatch.setattr(main, "get_sessionmaker", lambda: Session)
+    with pytest.raises(Stop):
+        asyncio.run(main.export_cleanup_worker())
+    assert len(calls) == 1
+    lifespan = open(main.__file__, encoding="utf8").read().split("async def lifespan")[1]
+    assert "export_cleanup_worker()" in lifespan

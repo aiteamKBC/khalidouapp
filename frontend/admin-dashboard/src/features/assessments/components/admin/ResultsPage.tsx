@@ -47,7 +47,7 @@ import { canExport, pageTickState, toggleTicked, type PageFilters } from "../../
 import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState } from "./AdminParts";
 import { ExportDialog } from "./ExportDialog";
 import { ExportsPanel } from "./ExportsPanel";
-import { formatDay } from "./admin-ui";
+import { formatDay, useDebounced } from "./admin-ui";
 
 const ALL = "all";
 
@@ -266,10 +266,16 @@ function ResultsList({ isHr, exporter }: { isHr: boolean; exporter: boolean }) {
   const visibleEmployees = (employees.data ?? []).filter(
     (employee) => teamId === ALL || employee.teamIds.includes(teamId),
   );
-  const tests = usePublishedTests("", exporter);
+  // The bank is paged, so the test picker searches the server (title or code)
+  // instead of listing one page; the chosen test's name is kept while searching.
+  const [testSearch, setTestSearch] = useState("");
+  const settledTestSearch = useDebounced(testSearch, 300);
+  const tests = usePublishedTests("", exporter, settledTestSearch);
+  const [pickedTest, setPickedTest] = useState<{ id: string; label: string } | null>(null);
   const testTitles = new Map(
     (tests.data?.data ?? []).map((row) => [row.instrument_id, `${row.title} (${row.code})`]),
   );
+  if (pickedTest) testTitles.set(pickedTest.id, pickedTest.label);
   const pageFilters: PageFilters = { teamId, employeeId, ...exportFilters };
   const filterLines = [
     teamId !== ALL
@@ -356,6 +362,12 @@ function ResultsList({ isHr, exporter }: { isHr: boolean; exporter: boolean }) {
           onChange={setExportFilters}
           tests={tests.data?.data ?? []}
           testsLoading={tests.isPending}
+          testsFailed={tests.isError}
+          moreTests={(tests.data?.meta?.total ?? 0) > (tests.data?.data?.length ?? 0)}
+          search={testSearch}
+          onSearch={setTestSearch}
+          picked={pickedTest}
+          onPick={setPickedTest}
         />
       ) : null}
       {exporting ? (
@@ -448,12 +460,25 @@ function ExportFiltersRow({
   onChange,
   tests,
   testsLoading,
+  testsFailed,
+  moreTests,
+  search,
+  onSearch,
+  picked,
+  onPick,
 }: {
   value: ExportOnlyFilters;
   onChange: (value: ExportOnlyFilters) => void;
   tests: { instrument_id: string; code: string; title: string; kind: string }[];
   testsLoading: boolean;
+  testsFailed: boolean;
+  moreTests: boolean;
+  search: string;
+  onSearch: (search: string) => void;
+  picked: { id: string; label: string } | null;
+  onPick: (picked: { id: string; label: string } | null) => void;
 }) {
+  const options = tests.filter((test) => test.kind !== "staff_survey");
   const set = (patch: Partial<ExportOnlyFilters>) => onChange({ ...value, ...patch });
   const used = Object.entries(value).some(
     ([key, entry]) => entry !== NO_EXPORT_FILTERS[key as keyof ExportOnlyFilters],
@@ -464,25 +489,54 @@ function ExportFiltersRow({
         Export filters (narrow the export only, not this table)
       </legend>
       <div className="flex flex-wrap items-end gap-2">
+        <Field label="Find a test" htmlFor="export-test-search">
+          <Input
+            id="export-test-search"
+            className="w-44"
+            placeholder="Title or code"
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+          />
+        </Field>
         <Field label="Test" htmlFor="export-test">
           <Select
             value={value.instrumentId}
-            onValueChange={(instrumentId) => set({ instrumentId })}
+            onValueChange={(instrumentId) => {
+              const row = options.find((test) => test.instrument_id === instrumentId);
+              onPick(row ? { id: row.instrument_id, label: `${row.title} (${row.code})` } : null);
+              set({ instrumentId });
+            }}
           >
             <SelectTrigger id="export-test" className="w-56">
-              <SelectValue placeholder={testsLoading ? "Loading tests…" : "All tests"} />
+              <SelectValue placeholder={testsLoading ? "Loading tests…" : "All tests"}>
+                {value.instrumentId !== ALL && picked?.id === value.instrumentId
+                  ? picked.label
+                  : undefined}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>All tests</SelectItem>
-              {tests
-                .filter((test) => test.kind !== "staff_survey")
-                .map((test) => (
-                  <SelectItem key={test.instrument_id} value={test.instrument_id}>
-                    {test.title} ({test.code})
-                  </SelectItem>
-                ))}
+              {picked &&
+              value.instrumentId === picked.id &&
+              !options.some((test) => test.instrument_id === picked.id) ? (
+                <SelectItem value={picked.id}>{picked.label}</SelectItem>
+              ) : null}
+              {options.map((test) => (
+                <SelectItem key={test.instrument_id} value={test.instrument_id}>
+                  {test.title} ({test.code})
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
+          {testsFailed ? (
+            <span className="text-xs text-destructive">Couldn't load tests. Search again.</span>
+          ) : testsLoading ? null : options.length === 0 ? (
+            <span className="text-xs text-muted-foreground">No published test matches.</span>
+          ) : moreTests ? (
+            <span className="text-xs text-muted-foreground">
+              Showing the first {options.length}. Type a title or code to find others.
+            </span>
+          ) : null}
         </Field>
         <Field label="Submitted from" htmlFor="export-from">
           <Input

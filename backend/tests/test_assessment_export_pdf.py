@@ -310,3 +310,23 @@ def test_unique_name_is_case_insensitive():
     assert export_pdf.unique_name("a.pdf", used) == "a.pdf"
     assert export_pdf.unique_name("A.pdf", used) == "A (2).pdf"
     assert export_pdf.unique_name("a.pdf", used) == "a (3).pdf"
+
+
+def test_even_slices_differ_by_at_most_one():
+    assert export_pdf._even_slices(13, 2) == [(0, 7), (7, 13)]
+    assert export_pdf._even_slices(5, 1) == [(0, 5)]
+    assert export_pdf._even_slices(2, 5) == [(0, 1), (1, 2)]
+    assert export_pdf._even_slices(0, 3) == [(0, 0)]
+
+
+def test_landscape_pages_are_evenly_filled(weasy):
+    """A landscape group whose rows need two pages fills both about evenly,
+    instead of a full page and one with a row or two."""
+    for people in (12, 13, 16):
+        data = export_data(people, 12)
+        pdf = export_pdf.comparison_pdf(data)
+        anchors = _assert_layout(pdf, people, groups=2)
+        for prefix in ("", "g2-"):
+            pages = [anchors[f"start-row-{prefix}{n}"] for n in range(1, people + 1)]
+            counts = sorted(pages.count(page) for page in set(pages))
+            assert counts[-1] - counts[0] <= 1, (people, prefix, counts)

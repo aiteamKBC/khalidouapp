@@ -293,8 +293,15 @@ def _person_view(
     }
 
 
-def comparison_context(data: dict, language: str = "en") -> dict:
-    """Template values for ``comparison_report.html.j2``."""
+def comparison_context(
+    data: dict, language: str = "en", row_pages: dict[str, int] | None = None
+) -> dict:
+    """Template values for ``comparison_report.html.j2``.
+
+    ``row_pages`` maps a landscape group's prefix to the number of pages its
+    rows took in a first layout; that group's rows are then cut into that many
+    even slices, each on its own page, so no page is left nearly empty.
+    """
     language = _lang(language)
     labels = LABELS[language]
     source = data.get("people") or []
@@ -312,9 +319,13 @@ def comparison_context(data: dict, language: str = "en") -> dict:
     table_groups = []
     first = 1
     for k, group in enumerate(groups):
+        prefix = "" if k == 0 else f"g{k + 1}-"
         table_groups.append(
             {
-                "prefix": "" if k == 0 else f"g{k + 1}-",
+                "prefix": prefix,
+                "slices": _even_slices(len(people), (row_pages or {}).get(prefix, 1))
+                if wide
+                else [(0, len(people))],
                 "columns": group,
                 "caption": labels["group"].format(
                     first=first, last=first + len(group) - 1, total=total
@@ -350,15 +361,61 @@ def comparison_context(data: dict, language: str = "en") -> dict:
     }
 
 
-def comparison_html(data: dict, language: str = "en") -> str:
+def _even_slices(count: int, pages: int) -> list[tuple[int, int]]:
+    """``count`` rows cut into ``pages`` runs whose sizes differ by at most one."""
+    pages = max(1, min(pages, count or 1))
+    size, extra = divmod(count, pages)
+    slices, start = [], 0
+    for index in range(pages):
+        end = start + size + (1 if index < extra else 0)
+        slices.append((start, end))
+        start = end
+    return slices
+
+
+def comparison_html(
+    data: dict, language: str = "en", row_pages: dict[str, int] | None = None
+) -> str:
     """The comparison report as one self-contained HTML document (nothing is fetched)."""
     template = render._env.get_template("comparison_report.html.j2")
-    return template.render(**comparison_context(data, language))
+    return template.render(**comparison_context(data, language, row_pages))
+
+
+def _group_pages(document, context: dict) -> dict[str, int]:
+    """Pages each landscape group's rows span in a rendered document."""
+    pages = render._page_of(document)
+    spans = {}
+    for group in context["groups"]:
+        prefix = group["prefix"]
+        found = [
+            pages[f"start-row-{prefix}{person['n']}"]
+            for person in context["people"]
+            if f"start-row-{prefix}{person['n']}" in pages
+        ]
+        if found:
+            spans[prefix] = max(found) - min(found) + 1
+    return spans
 
 
 def comparison_pdf(data: dict, language: str = "en") -> bytes:
-    """The comparison report as PDF (WeasyPrint; 503 ``REPORT_PDF_UNAVAILABLE`` without it)."""
-    return render.render_pdf(comparison_html(data, language))
+    """The comparison report as PDF (WeasyPrint; 503 ``REPORT_PDF_UNAVAILABLE`` without it).
+
+    Landscape tables are laid out twice: the first pass counts the pages each
+    column group's rows need, the second spreads the rows evenly over exactly
+    that many pages (13 rows on 2 pages become 7 and 6, not 12 and 1). If the
+    balanced layout would need more pages, the first one is kept.
+    """
+    first = render._document(comparison_html(data, language))
+    context = comparison_context(data, language)
+    if not context["wide"]:
+        return first.write_pdf()
+    spans = _group_pages(first, context)
+    if not any(pages > 1 for pages in spans.values()):
+        return first.write_pdf()
+    balanced = render._document(comparison_html(data, language, spans))
+    if len(balanced.pages) > len(first.pages):
+        return first.write_pdf()
+    return balanced.write_pdf()
 
 
 # ---- ZIP of person reports ---------------------------------------------------------------

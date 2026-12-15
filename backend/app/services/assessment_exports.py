@@ -651,3 +651,68 @@ def maintain_exports(
         "failed": len(stuck),
         "more_work_likely": len(expired) == limit or len(stuck) == limit,
     }
+
+
+def maintain_all_exports(db: Session, current: datetime | None = None) -> dict:
+    """``maintain_exports`` for every company that has an export needing it.
+
+    Runs inside the API process (``app.main.export_cleanup_worker``) on start
+    and every 15 minutes, so expiry does not depend on the optional HCI worker.
+    Also removes files in the storage folder that no ready job points to (left
+    behind by a crash between writing the file and saving the job). Bounded.
+    """
+    current = current or now()
+    cutoff = current - timedelta(minutes=STALE_MINUTES)
+    companies = list(
+        db.scalars(
+            select(AssessmentExport.company_id)
+            .where(
+                or_(
+                    (AssessmentExport.status == "ready") & (AssessmentExport.expires_at <= current),
+                    (AssessmentExport.status == "running")
+                    & (AssessmentExport.started_at <= cutoff),
+                    (AssessmentExport.status == "queued") & (AssessmentExport.created_at <= cutoff),
+                )
+            )
+            .distinct()
+            .limit(MAINTAIN_LIMIT)
+        )
+    )
+    totals = {"expired": 0, "failed": 0, "orphans": 0}
+    for company_id in companies:
+        result = maintain_exports(db, company_id, current)
+        totals["expired"] += result["expired"]
+        totals["failed"] += result["failed"]
+    totals["orphans"] = _remove_orphans(db, current)
+    return totals
+
+
+def _remove_orphans(db: Session, current: datetime, limit: int = 500) -> int:
+    """Delete stored files older than the TTL that no ready job points to."""
+    root = _root()
+    if not root.is_dir():
+        return 0
+    live = {
+        path
+        for path in db.scalars(
+            select(AssessmentExport.file_path).where(
+                AssessmentExport.status == "ready", AssessmentExport.file_path.is_not(None)
+            )
+        )
+    }
+    oldest = (current - timedelta(hours=settings.assessment_export_ttl_hours)).timestamp()
+    removed = 0
+    for path in root.glob("*/*"):
+        if removed >= limit:
+            break
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root).as_posix()
+        if relative in live or path.stat().st_mtime > oldest:
+            continue
+        try:
+            path.unlink()
+            removed += 1
+        except OSError:
+            logger.warning("Could not remove an expired export file")
+    return removed

@@ -67,6 +67,7 @@ td.cell.s-none .vd { color: var(--muted); font-weight: 400; }
 </style>
 {% macro t(text) %}<span dir="{{ tdir(text) }}">{{ text }}</span>{% endmacro %}
 {% macro grid(g) %}
+{% for sl in g.slices %}
 <section class="cmp-part{{ ' wide-part' if wide }}" data-head="{{ labels.title }}">
   <h2 class="part-title">{{ labels.results }}{% if g.caption %}<span class="group">{{ g.caption }}</span>{% endif %}</h2>
   {% if g.columns %}
@@ -80,7 +81,7 @@ td.cell.s-none .vd { color: var(--muted); font-weight: 400; }
       </tr>
     </thead>
     <tbody>
-      {% for p in people %}
+      {% for p in people[sl[0]:sl[1]] %}
       <tr>
         <td class="c-person"><span class="mk" id="start-row-{{ g.prefix }}{{ p.n }}"></span><b>{{ t(p.name) }}</b><span>{{ p.kind }}{% if p.role %}{{ labels.sep }}{{ t(p.role) }}{% endif %}</span></td>
         {% for c in g.columns %}
@@ -102,6 +103,7 @@ td.cell.s-none .vd { color: var(--muted); font-weight: 400; }
   <p class="empty">{{ labels.no_tests }}</p>
   {% endif %}
 </section>
+{% endfor %}
 {% endmacro %}
 <main>
 <article class="cover" data-head="{{ labels.title }}">
