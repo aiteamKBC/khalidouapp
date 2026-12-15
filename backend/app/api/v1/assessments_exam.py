@@ -6,6 +6,7 @@ Routes authenticate, validate and delegate. Employee routes use the portal
 token (``get_current_employee``); admin routes use ``access_for``.
 """
 
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -13,6 +14,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.assessment_deps import Access, Database, Person
 from app.api.hci_cache import no_store
+from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.schemas.assessments import (
     AiMarkChange,
@@ -28,6 +30,7 @@ from app.services import (
     assessment_ai_marking,
     assessment_exams,
     assessment_marking_ai,
+    assessment_overview,
     assessment_results,
 )
 from app.services.assessment_access import require_assessments_enabled
@@ -144,6 +147,44 @@ def close_exam_session(session_id: UUID, db: Database, access: Access):
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/reset")
 def reset_attempt(attempt_id: UUID, payload: AttemptReset, db: Database, access: Access):
     return success_response(assessment_exams.reset_attempt(db, access, attempt_id, payload))
+
+
+# ---- admin: overview (spec 019) ---------------------------------------------
+
+DAY_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+
+
+def _day(value: str | None, field: str) -> date | None:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ApiError(
+            "VALIDATION_ERROR", f"{field} must be a real date (YYYY-MM-DD).", 422
+        ) from None
+
+
+@router.get(f"{ADMIN}/overview/stats")
+def overview_stats(
+    db: Database,
+    access: Access,
+    date_from: str | None = Query(None, pattern=DAY_PATTERN),
+    date_to: str | None = Query(None, pattern=DAY_PATTERN),
+    team_id: UUID | None = None,
+    person_type: Literal["employee", "candidate"] | None = None,
+):
+    """Overview numbers for the admin's scope (HR: company, leader: his teams)."""
+    return success_response(
+        assessment_overview.overview_stats(
+            db,
+            access,
+            _day(date_from, "date_from"),
+            _day(date_to, "date_to"),
+            team_id,
+            person_type,
+        )
+    )
 
 
 # ---- admin: results, marking ------------------------------------------------

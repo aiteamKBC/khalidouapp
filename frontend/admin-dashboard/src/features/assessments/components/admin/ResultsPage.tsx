@@ -20,7 +20,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/admin/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/admin/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
@@ -65,19 +64,22 @@ export function ResultsPage() {
           : "Exam scores for your teams only. Questionnaire answers are private to HR."
       }
     >
-      <Tabs defaultValue="grid">
-        <TabsList className="mb-3">
-          <TabsTrigger value="grid">Team grid</TabsTrigger>
-          <TabsTrigger value="list">{isHr ? "All results" : "Exam results"}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="grid">
-          <TeamGrid isHr={isHr} />
-        </TabsContent>
-        <TabsContent value="list">
-          <ResultsList isHr={isHr} exporter={exporter} />
-        </TabsContent>
-      </Tabs>
+      <ResultsList isHr={isHr} exporter={exporter} />
       {exporter ? <ExportsPanel /> : null}
+    </AssessmentsPage>
+  );
+}
+
+/** Spec 019: the team grid, formerly a tab of Results, now its own page. */
+export function TeamGridPage() {
+  const access = useAssessmentAccess().data;
+  const isHr = has(access, "assessments.results.all");
+  return (
+    <AssessmentsPage
+      title="Team grid"
+      description="Each member of a team against every subject and level."
+    >
+      <TeamGrid isHr={isHr} />
     </AssessmentsPage>
   );
 }

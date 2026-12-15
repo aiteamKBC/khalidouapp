@@ -972,13 +972,15 @@ def _response_text(item: dict, value, language: str | None) -> str:
     return str(value)
 
 
-def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: int):
+def awaiting_marking_query(access: AssessmentAccess):
+    """The marking queue's rows (unordered, nothing undeferred), shared with the
+    overview's count: submitted, not released, not held, not reset; a person
+    who is not HR sees only tests naming him as marker."""
     company = access.admin.company_id
     query = (
         select(HciAssignment, AssessmentExamRequest, HciInstrument)
         .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
         .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
-        .options(undefer(HciAssignment.encrypted_form), undefer(HciAssignment.encrypted_answers))
         .where(
             HciAssignment.company_id == company,
             AssessmentExamRequest.company_id == company,
@@ -992,7 +994,16 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
     )
     if not access.is_hr:
         query = query.where(HciInstrument.marker_admin_user_id == access.admin.id)
-    query = query.order_by(HciAssignment.submitted_at, HciAssignment.id)
+    return query
+
+
+def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: int):
+    company = access.admin.company_id
+    query = (
+        awaiting_marking_query(access)
+        .options(undefer(HciAssignment.encrypted_form), undefer(HciAssignment.encrypted_answers))
+        .order_by(HciAssignment.submitted_at, HciAssignment.id)
+    )
     rows, meta = paged(db, query, page, page_size)
     employees = (
         dict(

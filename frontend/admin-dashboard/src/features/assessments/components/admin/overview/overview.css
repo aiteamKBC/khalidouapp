@@ -1,0 +1,433 @@
+/* Spec 019 Overview. Admin tokens from components/admin/admin.css only (light and dark). */
+
+.admin-ui .asm-ov {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.admin-ui [lang="ar"] .asm-ov,
+.admin-ui .asm-ov:lang(ar) {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+.admin-ui .asm-ov-body {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  transition: opacity 120ms ease;
+}
+.admin-ui .asm-ov-body[data-stale="true"] {
+  opacity: 0.72;
+}
+
+/* ---- filter bar ---- */
+.admin-ui .asm-ov-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+.admin-ui .asm-ov-filters-end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-inline-start: auto;
+}
+.admin-ui .asm-ov-updating {
+  min-width: 6rem;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+
+/* ---- headline tiles: one band split by hairlines ---- */
+.admin-ui .asm-ov-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--admin-card);
+}
+.admin-ui .asm-ov-tiles > li {
+  display: flex;
+  border-inline-end: 1px solid var(--admin-line);
+  border-block-end: 1px solid var(--admin-line);
+  margin-inline-end: -1px;
+  margin-block-end: -1px;
+  min-width: 0;
+}
+.admin-ui .asm-ov-tile {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 100%;
+  padding: 16px 18px 18px;
+  color: inherit;
+  text-decoration: none;
+}
+.admin-ui a.asm-ov-tile:hover {
+  background: var(--admin-hover);
+}
+.admin-ui a.asm-ov-tile:focus-visible,
+.admin-ui .asm-ov-person:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: -2px;
+}
+.admin-ui .asm-ov-tile-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-tile-value {
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-ov-tile-unit {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-tile-none {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  padding-block: 4px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ov-change {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-change[data-direction="up"],
+.admin-ui .asm-ov-change[data-direction="down"] {
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ov-change-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+/* ---- needs action + survey ---- */
+.admin-ui .asm-ov-work {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+}
+.admin-ui .asm-ov-work > :only-child {
+  grid-column: 1 / -1;
+}
+.admin-ui .asm-ov-needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-ui .asm-ov-need {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--admin-line-2);
+}
+.admin-ui .asm-ov-need:first-child {
+  border-top: 0;
+}
+.admin-ui .asm-ov-need-count {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1;
+  text-align: end;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-ov-need-count[data-zero="true"] {
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-need-label {
+  font-size: 14px;
+  color: var(--admin-ink);
+}
+
+/* ---- chart panels ---- */
+.admin-ui .asm-ov-charts {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.admin-ui .asm-ov-panel {
+  min-width: 0;
+  padding: 16px 18px 18px;
+}
+.admin-ui .asm-ov-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.admin-ui .asm-ov-panel > .asm-ov-panel-head {
+  margin-bottom: 12px;
+}
+.admin-ui .asm-ov-panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ov-panel-note {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-panel-empty {
+  margin: 0;
+  padding: 28px 0;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  background: var(--admin-field);
+}
+.admin-ui .asm-ov-toggle button {
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.admin-ui .asm-ov-toggle button[aria-pressed="true"] {
+  background: var(--admin-solid);
+  color: #fff;
+}
+.admin-ui .asm-ov-toggle button:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+/* The SVG is laid out left to right in both languages; Arabic mirrors by axis order. */
+.admin-ui .asm-ov-chart {
+  direction: ltr;
+  width: 100%;
+  min-width: 0;
+}
+.admin-ui .asm-ov-tip {
+  max-width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-card);
+  color: var(--admin-ink);
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 6px 18px -10px rgb(28 22 54 / 0.35);
+}
+.admin-ui [lang="ar"] .asm-ov-tip {
+  direction: rtl;
+  text-align: right;
+}
+
+/* ---- tables (chart table view, recent results) ---- */
+.admin-ui .asm-ov-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.admin-ui .asm-ov-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.admin-ui .asm-ov-table th,
+.admin-ui .asm-ov-table td {
+  padding: 8px 10px;
+  text-align: start;
+  border-bottom: 1px solid var(--admin-line-2);
+  vertical-align: top;
+}
+.admin-ui .asm-ov-table thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  white-space: nowrap;
+}
+.admin-ui .asm-ov-table tbody th {
+  font-weight: 500;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ov-table [data-num] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.admin-ui .asm-ov-recent th:first-child,
+.admin-ui .asm-ov-recent td:first-child {
+  padding-inline-start: 20px;
+}
+.admin-ui .asm-ov-recent th:last-child,
+.admin-ui .asm-ov-recent td:last-child {
+  padding-inline-end: 20px;
+}
+.admin-ui .asm-ov-code {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ov-muted {
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-person {
+  color: var(--admin-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--admin-line);
+  text-underline-offset: 3px;
+}
+.admin-ui .asm-ov-person:hover {
+  text-decoration-color: currentColor;
+}
+.admin-ui .asm-ov-tag {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--admin-pink);
+  background: var(--admin-pink-soft);
+}
+.admin-ui .asm-ov-outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.admin-ui .asm-ov-outcome svg {
+  width: 15px;
+  height: 15px;
+}
+.admin-ui .asm-ov-outcome[data-passed="true"] {
+  color: var(--admin-green);
+}
+.admin-ui .asm-ov-outcome[data-passed="false"] {
+  color: var(--admin-amber);
+}
+
+/* ---- empty, error, stale ---- */
+.admin-ui .asm-ov-empty {
+  padding: 32px 24px;
+  border: 1px dashed var(--admin-line);
+  border-radius: 14px;
+  text-align: center;
+}
+.admin-ui .asm-ov-empty h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ov-empty p {
+  max-width: 34rem;
+  margin: 6px auto 0;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.admin-ui .asm-ov-error,
+.admin-ui .asm-ov-stale {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--admin-rose) 30%, transparent);
+  border-radius: 10px;
+  background: var(--admin-rose-soft);
+  font-size: 13px;
+}
+
+/* ---- skeletons (static in reduced motion) ---- */
+.admin-ui .asm-ov-skel,
+.admin-ui .asm-ov-chart-skeleton span {
+  border-radius: 12px;
+  background: var(--admin-soft);
+}
+.admin-ui .asm-ov-skel-band {
+  height: 112px;
+  border-radius: 14px;
+}
+.admin-ui .asm-ov-chart-skeleton {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 8px 4px 0;
+}
+.admin-ui .asm-ov-chart-skeleton span {
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+}
+.admin-ui .asm-ov-chart-skeleton span:nth-child(1) {
+  height: 55%;
+}
+.admin-ui .asm-ov-chart-skeleton span:nth-child(2) {
+  height: 80%;
+}
+.admin-ui .asm-ov-chart-skeleton span:nth-child(3) {
+  height: 40%;
+}
+.admin-ui .asm-ov-chart-skeleton span:nth-child(4) {
+  height: 65%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-ui .asm-ov-skel,
+  .admin-ui .asm-ov-chart-skeleton span {
+    animation: asm-ov-pulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes asm-ov-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---- tablet (768px) ---- */
+@media (max-width: 1100px) {
+  .admin-ui .asm-ov-charts,
+  .admin-ui .asm-ov-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .admin-ui .asm-ov-need {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+  }
+  .admin-ui .asm-ov-need > a {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .admin-ui .asm-ov-filters-end {
+    margin-inline-start: 0;
+  }
+}

@@ -26,7 +26,7 @@ Five groups. Each existing page keeps its path, so every old URL keeps working.
 
 ## 2. Statistics endpoint (part B)
 
-`GET /api/v1/assessments/admin/overview/stats`
+`GET /api/v1/assessments/overview/stats`
 
 Query: `date_from`, `date_to` (YYYY-MM-DD, company time zone, inclusive; default last 30 days
 ending today), `team_id` (UUID, optional), `person_type` (`employee` | `candidate`, optional).

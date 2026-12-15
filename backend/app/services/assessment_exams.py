@@ -865,6 +865,16 @@ def admin_requests(
     page: int,
     page_size: int,
 ):
+    company = access.admin.company_id
+    query = admin_requests_query(access, stage, team_id).order_by(
+        AssessmentExamRequest.created_at.desc(), AssessmentExamRequest.id
+    )
+    rows, meta = paged(db, query, page, page_size)
+    return request_rows(db, company, [row[0] for row in rows], admin_view=access.is_hr), meta
+
+
+def admin_requests_query(access: AssessmentAccess, stage: str | None, team_id: UUID | None):
+    """The request list's rows (unordered), shared with the overview's counts."""
     access.require_leader_or_hr()
     company = access.admin.company_id
     query = select(AssessmentExamRequest).where(
@@ -885,9 +895,7 @@ def admin_requests(
         query = query.where(AssessmentExamRequest.team_id == team_id)
     if stage is not None:
         query = query.where(AssessmentExamRequest.status.in_(STAGES[stage]))
-    query = query.order_by(AssessmentExamRequest.created_at.desc(), AssessmentExamRequest.id)
-    rows, meta = paged(db, query, page, page_size)
-    return request_rows(db, company, [row[0] for row in rows], admin_view=access.is_hr), meta
+    return query
 
 
 def _decided_notice(db: Session, row: AssessmentExamRequest, approved: bool) -> None:
@@ -1167,12 +1175,8 @@ def _active_codes(db: Session, company_id: UUID, employee_ids, current: datetime
     return found
 
 
-def ready_for_code(
-    db: Session, access: AssessmentAccess, search: str | None, page: int, page_size: int
-):
-    """HR "Codes & sessions": employees with at least one exam ready for a code."""
-    access.require("assessments.codes.reveal")
-    company = access.admin.company_id
+def ready_for_code_query(company: UUID, search: str | None):
+    """Employees with an exam ready for a code (unordered), shared with the overview."""
     ready_people = (
         select(AssessmentExamRequest.employee_id)
         .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
@@ -1207,6 +1211,16 @@ def ready_for_code(
                 func.lower(Employee.employee_code).like(pattern),
             )
         )
+    return query
+
+
+def ready_for_code(
+    db: Session, access: AssessmentAccess, search: str | None, page: int, page_size: int
+):
+    """HR "Codes & sessions": employees with at least one exam ready for a code."""
+    access.require("assessments.codes.reveal")
+    company = access.admin.company_id
+    query = ready_for_code_query(company, search)
     rows, meta = paged(db, query.order_by(Employee.name, Employee.id), page, page_size)
     people = [row[0] for row in rows]
     ids = [person.id for person in people]

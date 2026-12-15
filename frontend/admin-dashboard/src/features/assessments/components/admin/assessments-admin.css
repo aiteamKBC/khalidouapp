@@ -1,14 +1,62 @@
 /* Spec 013 admin screens. Uses the admin tokens from components/admin/admin.css only. */
 
-.admin-ui .asm-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+/* ---- spec 019: two-level navigation ---- */
+.admin-ui .asm-nav2 {
   margin: -4px 0 18px;
-  padding-bottom: 10px;
   border-bottom: 1px solid var(--admin-line);
 }
+.admin-ui .asm-nav2-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* Row 1: groups, underlined like tabs; magenta marks the current group. */
+.admin-ui .asm-groups {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.admin-ui .asm-groups a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 8px 12px 10px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.admin-ui .asm-groups a:hover {
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-groups a[data-current] {
+  color: var(--admin-plum);
+  font-weight: 600;
+  border-bottom-color: var(--admin-pink);
+}
+/* Row 2: the current group's pages as pills; scrolls sideways instead of wrapping. */
+.admin-ui .asm-nav {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 10px 2px;
+  border-top: 1px solid var(--admin-line-2);
+}
 .admin-ui .asm-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
   border-radius: 999px;
   padding: 5px 12px;
   font-size: 12.5px;
@@ -20,15 +68,76 @@
   background: var(--admin-hover);
   color: var(--admin-ink-2);
 }
-.admin-ui .asm-nav a[data-status="active"] {
+.admin-ui .asm-nav a[data-current] {
   background: var(--admin-plum);
   color: #fff;
 }
-.dark .admin-ui .asm-nav a[data-status="active"],
-.admin-ui.dark .asm-nav a[data-status="active"] {
+.dark .admin-ui .asm-nav a[data-current],
+.admin-ui.dark .asm-nav a[data-current] {
   color: var(--admin-bg);
 }
-.admin-ui .asm-nav a:focus-visible,
+.admin-ui .asm-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--admin-pink-soft);
+  color: var(--admin-pink);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.admin-ui .asm-nav a[data-current] .asm-nav-badge {
+  background: var(--admin-card);
+}
+/* Language switch: EN | عربي, the chosen one filled. */
+.admin-ui .asm-lang {
+  display: inline-flex;
+  flex: none;
+  margin-bottom: 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.admin-ui .asm-lang button {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  background: transparent;
+}
+.admin-ui .asm-lang button[lang="ar"] {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+.admin-ui .asm-lang button + button {
+  border-inline-start: 1px solid var(--admin-line);
+}
+.admin-ui .asm-lang button:hover {
+  background: var(--admin-hover);
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-lang button[aria-pressed="true"] {
+  background: var(--admin-plum);
+  color: #fff;
+}
+.dark .admin-ui .asm-lang button[aria-pressed="true"],
+.admin-ui.dark .asm-lang button[aria-pressed="true"] {
+  color: var(--admin-bg);
+}
+.admin-ui [dir="rtl"] {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+.admin-ui .asm-groups a:focus-visible,
+.admin-ui .asm-lang button:focus-visible,
+.admin-ui .asm-nav a:focus-visible {
+  /* Inset: the rows scroll sideways and would clip an outer ring. */
+  outline: 2px solid var(--admin-pink);
+  outline-offset: -2px;
+}
 .admin-ui .asm-link:focus-visible {
   outline: 2px solid var(--admin-pink);
   outline-offset: 2px;
