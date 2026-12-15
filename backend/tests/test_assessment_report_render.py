@@ -348,7 +348,12 @@ def survey_reading(ready: bool = True) -> dict:
 def test_html_is_self_contained():
     html = render.render_person_html(report(), images())
     assert not re.search(r"""(?:src|href)\s*=\s*["']?\s*(?:https?:|//)""", html, re.I)
-    assert "@import" not in html and "url(" not in html
+    assert "@import" not in html
+    # Fonts are embedded: the only url() values are data: URIs.
+    assert re.findall(r"url\(\s*([a-z]+):", html) and set(
+        re.findall(r"url\(\s*([a-z]+):", html)
+    ) == {"data"}
+    assert not re.search(r"url\(\s*['\"]?(?!data:)", html)
     sources = re.findall(r"""<img[^>]+src="([^"]+)\"""", html)
     assert sources and all(source.startswith("data:image/") for source in sources)
     assert "Image unavailable" in html  # asset-missing on question 20
@@ -368,14 +373,16 @@ def test_english_report_footer_and_labels():
     assert '<html lang="en" dir="ltr">' in html
     assert FOOTER_EN in html and CONFIDENTIAL in html
     assert "Mark differs from answer key" in html
-    assert "Marked 2 (0 to 3)" in html and "Marked by AI" in html
+    # A mark with feedback text sits in the marker feedback box (spec 017).
+    assert '<b dir="ltr">2 / 3</b>' in html and "Clear, but misses the second cause." in html
+    assert "Marked by AI" in html
     assert "Correct answer" in html and "Answer given" in html
     assert "Left the exam page 2 times, 2 min 10 s in total" in html
     # The passage is printed once, above its first question.
     assert html.count("Kent Business College opened a new campus") == 1
     # Counts sentence per sheet adds up to the number of questions.
-    assert "out of 30 questions." in html
-    assert "من أصل 6 سؤالاً." in html
+    assert "out of 30 questions" in html
+    assert "من أصل 6 سؤالاً" in html
 
 
 def test_counts_sentence_adds_up():
@@ -410,15 +417,19 @@ def test_no_summary_line_and_stale_banner():
     assert "Results changed since this summary was written." in render.render_person_html(stale)
 
 
-def test_summary_text_is_cut_at_word_limits():
+def test_summary_text_is_never_cut():
+    """Spec 017 A1: the stored AI text is printed whole at every fit step."""
     data = report()
     data["summary"]["text"]["overview"] = " ".join(["word"] * 120)
-    data["summary"]["text"]["strengths"] = [" ".join(["good"] * 40)] * 5
-    view = render.person_context(data, density=0)["summary"]
-    assert len(view["overview"].split()) == render.OVERVIEW_WORDS
-    assert view["overview"].endswith("…")
-    assert len(view["strengths"]) == render.ITEMS_MAX
-    assert all(len(line.split()) == render.ITEM_WORDS for line in view["strengths"])
+    data["summary"]["text"]["strengths"] = [" ".join(["good"] * 40)] * 3
+    for density in range(render.FIT_MAX + 1):
+        view = render.person_context(data, density=density)["summary"]
+        assert len(view["overview"].split()) == 120
+        assert "…" not in view["overview"]
+        assert [len(line.split()) for line in view["strengths"]] == [40, 40, 40]
+    # Only the last step lets the panel continue on the next page.
+    assert render.person_context(data, density=render.FIT_MAX)["summary"]["flow"] is True
+    assert render.person_context(data, density=0)["summary"]["flow"] is False
 
 
 def test_question_blocks_carry_anchor_ids_and_no_marker_text():
@@ -446,7 +457,7 @@ def test_a_block_taller_than_a_page_may_break_between_options():
     assert view["questions"][0]["tall"] is True
     assert view["questions"][1]["tall"] is False
     html = render.render_person_html(report(sheets=[sheet]), images())
-    assert 'class="q q-tall"' in html
+    assert re.search(r'class="q o-[a-z]+ q-tall"', html)
 
 
 def test_file_names_and_content_disposition():
@@ -523,7 +534,7 @@ def assert_clean_text(pdf: bytes, data: dict) -> None:
         assert "…" not in text
 
 
-def assert_anchor_rules(anchors: dict[str, int], summary_pages=(1,)) -> None:
+def assert_anchor_rules(anchors: dict[str, int], summary_pages=(1,), ai_may_flow=False) -> None:
     """The page-placement contract (specs/017-report-design/contracts.md, Page anchors)."""
     assert anchors.get("summary-start") == 1
     assert anchors.get("summary-end") in summary_pages
@@ -545,7 +556,11 @@ def assert_anchor_rules(anchors: dict[str, int], summary_pages=(1,)) -> None:
         if name.startswith(("start-q-", "end-q-", "sheet-"))
     )
     if "start-ai" in anchors or "end-ai" in anchors:
-        assert anchors.get("start-ai") == anchors.get("end-ai")
+        if ai_may_flow:
+            # A summary too long for page 1 continues on page 2, never further.
+            assert anchors.get("start-ai") == 1 and anchors.get("end-ai") in summary_pages
+        else:
+            assert anchors.get("start-ai") == anchors.get("end-ai")
     for name, page in anchors.items():
         if name.startswith("start-row-"):
             assert anchors.get(f"end-row-{name[len('start-row-') :]}") == page, name
@@ -586,14 +601,18 @@ def test_pdf_page_rules(weasy, language):
     assert len(questions) == 36
     # The long question (tall picture and table) is whole on one page.
     assert anchors[f"start-q-{ATTEMPT_EN[:8]}-10"] == anchors[f"end-q-{ATTEMPT_EN[:8]}-10"]
-    # The fixed footer and page numbers are on every page.
-    footer = "AI-assisted reading" if language == "en" else "ليست قرار توظيف"
+    # The confidentiality line is on every page; the AI disclaimer only on page 1.
+    disclaimer = "AI-assisted reading" if language == "en" else "ليست قرار توظيف"
+    assert disclaimer in pages[0] or language == "ar"
+    assert all(disclaimer not in text for text in pages[1:])
     for text in pages:
-        assert footer in text or language == "ar"
         assert "Confidential" in text
+    # Page 2 is the test overview, one unsplit row per sheet.
+    for attempt in (ATTEMPT_EN, ATTEMPT_AR):
+        assert anchors[f"start-row-{attempt[:8]}"] == 2
 
 
-def test_pdf_page_one_shrinks_but_never_spills(weasy):
+def test_pdf_long_summary_is_never_cut_and_may_continue_on_page_two(weasy):
     data = report()
     data["summary"]["text"] = {
         "overview": " ".join(["Long overview text"] * 40),
@@ -602,12 +621,19 @@ def test_pdf_page_one_shrinks_but_never_spills(weasy):
         "next_step": " ".join(["step"] * 60),
     }
     data["tiles"] = data["tiles"] * 3
-    data["review_notes"] = data["review_notes"] * 12
     pdf = render.render_person_pdf(data, images())
     pages = _pdf_pages(pdf)
-    assert_anchor_rules(anchor_pages(pdf))
-    assert "⟦" not in "".join(pages) and "⟧" not in "".join(pages)
-    assert "more review notes did not fit on this page" in pages[0]
+    anchors = anchor_pages(pdf)
+    assert_anchor_rules(anchors, summary_pages=(1, 2), ai_may_flow=True)
+    assert_clean_text(pdf, data)
+    text = " ".join(" ".join(pages[:2]).split())
+    assert text.count("step") >= 60 and text.count("strength") >= 90
+
+
+def test_pdf_short_summary_stays_whole_on_page_one(weasy):
+    pdf = render.render_person_pdf(report(), images())
+    anchors = anchor_pages(pdf)
+    assert anchors["start-ai"] == anchors["end-ai"] == anchors["summary-end"] == 1
 
 
 def test_survey_pdf_keeps_each_dimension_whole(weasy):

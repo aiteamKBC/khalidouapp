@@ -117,12 +117,31 @@ def _sheet(attempt, code, title, language, score, passed, items, **extra):
 
 def sheets() -> list[dict]:
     qa_items = [
-        _choice_item(1, "Manual testing", "A user reports that saving a form sometimes fails. "
-                     "What do you do first?", "B", "B", "correct"),
-        _choice_item(2, "Manual testing", "Which check belongs in the smoke suite?", "A", "C",
-                     "wrong", flagged=True),
-        _choice_item(3, "Automation and API testing", "An API returns 200 with an error body. "
-                     "How do you report it?", None, "D", "blank"),
+        _choice_item(
+            1,
+            "Manual testing",
+            "A user reports that saving a form sometimes fails. What do you do first?",
+            "B",
+            "B",
+            "correct",
+        ),
+        _choice_item(
+            2,
+            "Manual testing",
+            "Which check belongs in the smoke suite?",
+            "A",
+            "C",
+            "wrong",
+            flagged=True,
+        ),
+        _choice_item(
+            3,
+            "Automation and API testing",
+            "An API returns 200 with an error body. How do you report it?",
+            None,
+            "D",
+            "blank",
+        ),
         {
             "number": 4,
             "kind": "single_choice",
@@ -189,10 +208,20 @@ def sheets() -> list[dict]:
             "feedback": "",
         }
         for n, prompt, asset, answer, mark in (
-            (1, "Which option completes the pattern? Give the letter and the rule.", "asset-nvr1",
-             "C, the square turns 90 degrees each step", 1),
-            (2, "Which figure is the odd one out? Give the letter and the rule.", "asset-nvr2",
-             "B because it is the only one with three sides", 0),
+            (
+                1,
+                "Which option completes the pattern? Give the letter and the rule.",
+                "asset-nvr1",
+                "C, the square turns 90 degrees each step",
+                1,
+            ),
+            (
+                2,
+                "Which figure is the odd one out? Give the letter and the rule.",
+                "asset-nvr2",
+                "B because it is the only one with three sides",
+                0,
+            ),
             (3, "Which option comes next in the sequence?", None, "D", 1),
         )
     ]
@@ -243,32 +272,84 @@ def sheets() -> list[dict]:
         },
     ]
     ver_items = [
-        _choice_item(n, "Verbal Reasoning", f"Read the statement and choose the best conclusion "
-                     f"(item {n}).", answer, key, outcome)
+        _choice_item(
+            n,
+            "Verbal Reasoning",
+            f"Read the statement and choose the best conclusion (item {n}).",
+            answer,
+            key,
+            outcome,
+        )
         for n, answer, key, outcome in (
-            (1, "A", "A", "correct"), (2, "B", "D", "wrong"), (3, "C", "C", "correct"),
-            (4, None, "B", "blank"), (5, "D", "D", "correct"), (6, "A", "C", "wrong"),
+            (1, "A", "A", "correct"),
+            (2, "B", "D", "wrong"),
+            (3, "C", "C", "correct"),
+            (4, None, "B", "blank"),
+            (5, "D", "D", "correct"),
+            (6, "A", "C", "wrong"),
         )
     ]
     return [
-        _sheet(ATTEMPTS["qa"], "QA-L2", "Software Testing Level 2", "en", 8.6, True, qa_items,
-               sections=[{"name": "Manual testing", "score": 8.8},
-                         {"name": "Automation and API testing", "score": 8.6}],
-               feedback="Strong practical answers. Keep the test data out of the test body.",
-               left_page={"count": 2, "seconds": 75}),
-        _sheet(ATTEMPTS["nvr"], "NVR-ADV", "Non-verbal and Figural Reasoning (Advanced 20)", "en",
-               4.8, False, nvr_items, subject="Reasoning", level=None, minutes=25,
-               sections=[{"name": "Non-verbal and Figural Reasoning", "score": 4.8}]),
-        _sheet(ATTEMPTS["ar"], "AR-1", "اختبار الفهم القرائي", "ar", 6.5, False, ar_items,
-               subject="اللغة العربية", level=1, minutes=20,
-               sections=[{"name": "الفهم القرائي", "score": 5.0}, {"name": "الكتابة", "score": 7.5}]),
-        _sheet(ATTEMPTS["ver"], "VER-ADV", "Verbal Reasoning (Advanced 20)", "en", 3.0, False,
-               ver_items, subject="Reasoning", level=None, minutes=20,
-               sections=[{"name": "Verbal Reasoning", "score": 3.0}]),
+        _sheet(
+            ATTEMPTS["qa"],
+            "QA-L2",
+            "Software Testing Level 2",
+            "en",
+            8.6,
+            True,
+            qa_items,
+            sections=[
+                {"name": "Manual testing", "score": 8.8},
+                {"name": "Automation and API testing", "score": 8.6},
+            ],
+            feedback="Strong practical answers. Keep the test data out of the test body.",
+            left_page={"count": 2, "seconds": 75},
+        ),
+        _sheet(
+            ATTEMPTS["nvr"],
+            "NVR-ADV",
+            "Non-verbal and Figural Reasoning (Advanced 20)",
+            "en",
+            4.8,
+            False,
+            nvr_items,
+            subject="Reasoning",
+            level=None,
+            minutes=25,
+            sections=[{"name": "Non-verbal and Figural Reasoning", "score": 4.8}],
+        ),
+        _sheet(
+            ATTEMPTS["ar"],
+            "AR-1",
+            "اختبار الفهم القرائي",
+            "ar",
+            6.5,
+            False,
+            ar_items,
+            subject="اللغة العربية",
+            level=1,
+            minutes=20,
+            sections=[{"name": "الفهم القرائي", "score": 5.0}, {"name": "الكتابة", "score": 7.5}],
+        ),
+        _sheet(
+            ATTEMPTS["ver"],
+            "VER-ADV",
+            "Verbal Reasoning (Advanced 20)",
+            "en",
+            3.0,
+            False,
+            ver_items,
+            subject="Reasoning",
+            level=None,
+            minutes=20,
+            sections=[{"name": "Verbal Reasoning", "score": 3.0}],
+        ),
     ]
 
 
 def report(language: str = "en", summary: bool = True, long_summary: bool = False) -> dict:
+    from app.services.assessment_report import FOOTER, _review_notes
+
     all_sheets = sheets()
     text = {
         "overview": (
@@ -313,15 +394,15 @@ def report(language: str = "en", summary: bool = True, long_summary: bool = Fals
     ]
     return {
         "language": language,
-        "person": {"name": "Asmaa Sample", "kind": "candidate", "role": "Tester", "team": "AI Team"},
+        "person": {
+            "name": "Asmaa Sample",
+            "kind": "candidate",
+            "role": "Tester",
+            "team": "AI Team",
+        },
         "attempts": [],
         "tiles": tiles,
-        "review_notes": [
-            {"kind": "no_key", "code": "NVR-ADV", "item_number": 1,
-             "text": "No answer key: marked by a person."},
-            {"kind": "no_key", "code": "NVR-ADV", "item_number": 2,
-             "text": "No answer key: marked by a person."},
-        ],
+        "review_notes": _review_notes([], all_sheets, language),
         "sheets": all_sheets,
         "summary": {
             "id": "s-1",
@@ -332,10 +413,47 @@ def report(language: str = "en", summary: bool = True, long_summary: bool = Fals
         }
         if summary
         else None,
-        "footer": {
-            "disclaimer": "AI-assisted reading; not a hiring decision or a psychological assessment.",
-            "confidentiality": "Confidential. Contains correct answers: do not share with the "
-            "person tested.",
-        },
+        "footer": dict(FOOTER[language]),
         "ai": {"configured": True},
     }
+
+
+def nvr20_report(language: str = "en") -> dict:
+    """The real NVR-ADV case: 20 picture questions, no answer key, no feedback text."""
+    from app.services.assessment_report import _review_notes
+
+    items = [
+        {
+            "number": n,
+            "kind": "free_text",
+            "section": "Non-verbal and Figural Reasoning",
+            "prompt": "Which option completes the pattern? Give the letter and the rule.",
+            "stimulus_asset_id": "asset-nvr1" if n % 2 else "asset-nvr2",
+            "answer_text": "C, the shape turns a quarter turn each step",
+            "outcome": "marked",
+            "mark": n % 2,
+            "mark_min": 0,
+            "mark_max": 1,
+            "mark_source": "person",
+            "feedback": "",
+        }
+        for n in range(1, 21)
+    ]
+    sheet = _sheet(
+        ATTEMPTS["nvr"],
+        "NVR-ADV",
+        "Non-verbal and Figural Reasoning (Advanced 20)",
+        "en",
+        5.0,
+        False,
+        items,
+        subject="Reasoning",
+        level=None,
+        minutes=25,
+        sections=[{"name": "Non-verbal and Figural Reasoning", "score": 5.0}],
+    )
+    base = report(language, summary=True)
+    base["sheets"] = [sheet]
+    base["tiles"] = [t for t in base["tiles"] if t["code"] == "NVR-ADV"]
+    base["review_notes"] = _review_notes([], [sheet], language)
+    return base

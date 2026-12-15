@@ -53,7 +53,7 @@
         <div class="res">
           {% if row.released %}
           <b>{{ row.score }}</b>
-          {% if row.passed is not none %}<span class="chip {{ 'st-pass' if row.passed else 'st-fail' }}">{{ icon('correct' if row.passed else 'wrong') }} {{ row.verdict }}</span>{% endif %}
+          {% if row.passed is not none %}<span class="chip {{ 'st-pass' if row.passed else 'st-fail' }}">{{ icon('correct' if row.passed else 'wrong', 'correct' if row.passed else 'wrong', true) }} {{ row.verdict }}</span>{% endif %}
           {% endif %}
         </div>
       </div>
@@ -75,27 +75,27 @@
       <span class="mk" id="start-ai"></span>
       <div class="head">
         <h2>{{ labels.summary }}</h2>
-        <span class="chip st-ai">{{ icon('ai') }} {{ labels.ai_label }}</span>
+        <span class="chip st-ai">{{ icon('ai', 'ai') }} {{ labels.ai_label }}</span>
       </div>
-      {% if summary.stale %}<p class="stale"><span class="chip st-amber">{{ icon('warn') }} {{ labels.stale }}</span></p>{% endif %}
+      {% if summary.stale %}<p class="stale"><span class="chip st-amber">{{ icon('warn', 'amber') }} {{ labels.stale }}</span></p>{% endif %}
       <p class="overview" dir="auto">{{ summary.overview }}</p>
       <div class="cols">
         <div>
           <h3>{{ labels.strengths }}</h3>
           {% if summary.strengths %}
-          <ul class="goods">{% for line in summary.strengths %}<li>{{ icon('correct') }}<span>{{ line }}</span></li>{% endfor %}</ul>
+          <ul class="goods">{% for line in summary.strengths %}<li>{{ icon('correct', 'correct') }}<span>{{ line }}</span></li>{% endfor %}</ul>
           {% else %}<p class="nil">{{ labels.none_listed }}</p>{% endif %}
         </div>
         <div>
           <h3>{{ labels.needs_checking }}</h3>
           {% if summary.needs_checking %}
-          <ul class="checks">{% for line in summary.needs_checking %}<li>{{ icon('warn') }}<span>{{ line }}</span></li>{% endfor %}</ul>
+          <ul class="checks">{% for line in summary.needs_checking %}<li>{{ icon('warn', 'amber') }}<span>{{ line }}</span></li>{% endfor %}</ul>
           {% else %}<p class="nil">{{ labels.none_listed }}</p>{% endif %}
         </div>
       </div>
       {% if summary.next_step %}
       <div class="next">
-        <h3>{{ icon('arrow') }} {{ labels.next_step }}</h3>
+        <h3>{{ icon('arrow', 'ai') }} {{ labels.next_step }}</h3>
         <p>{{ summary.next_step }}</p>
       </div>
       {% endif %}
@@ -117,13 +117,68 @@
     <ul class="notes">
       {% for note in notes %}<li data-kind="{{ note.kind }}"><span class="ref">{{ note.ref }}</span><span dir="auto">{{ note.text }}</span></li>{% endfor %}
     </ul>
-    {% if more_notes %}<p class="more">{{ more_notes }}</p>{% endif %}
     {% else %}
     <p class="notes-empty">{{ labels.no_notes }}</p>
     {% endif %}
   </section>
   <span id="summary-end" class="mk"></span>
 </article>
+
+{% if overview %}
+<article class="ov-page" data-head="{{ person.name }}">
+  <span class="mk" id="overview-start"></span>
+  {% if notes_more %}
+  <section class="notes-more">
+    <h2 class="part-title">{{ labels.notes_continued }}</h2>
+    <ul class="notes">
+      {% for note in notes_more %}<li data-kind="{{ note.kind }}"><span class="ref">{{ note.ref }}</span><span dir="auto">{{ note.text }}</span></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  <h2 class="part-title">{{ labels.overview }}</h2>
+  <table class="ov">
+    <thead>
+      <tr>
+        <th scope="col">{{ labels.col_test }}</th>
+        <th scope="col" class="c-score">{{ labels.col_score }}</th>
+        <th scope="col">{{ labels.col_sections }}</th>
+        <th scope="col">{{ labels.col_answers }}</th>
+        <th scope="col">{{ labels.col_details }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in overview %}
+      <tr>
+        <td class="c-test"><span class="mk" id="start-row-{{ row.id8 }}"></span><b dir="ltr">{{ row.code }}</b><span dir="auto" lang="{{ row.language }}">{{ row.title }}</span></td>
+        <td class="c-score">
+          {% if row.released %}
+          <b class="big">{{ row.score }}</b>
+          {% if row.passed is not none %}<span class="chip {{ 'st-pass' if row.passed else 'st-fail' }}">{{ icon('correct' if row.passed else 'wrong', 'correct' if row.passed else 'wrong', true) }} {{ labels.pass if row.passed else labels.not_yet }}</span>{% endif %}
+          <span class="sub">{{ labels.pass_mark_line.format(n=row.pass_mark) }}</span>
+          {% else %}<span class="sub">{{ labels.no_score }}</span>{% endif %}
+        </td>
+        <td class="c-sec">
+          {% for sec in row.sections %}
+          <div class="mini"><span class="nm" dir="auto">{{ sec.name }}</span><span class="bar"><span style="width: {{ sec.pct }}%"></span></span><b>{{ sec.score }}</b></div>
+          {% else %}<span class="sub">—</span>{% endfor %}
+        </td>
+        <td class="c-ans">
+          {% if row.withheld %}<span class="sub">—</span>{% else %}
+          {% for c in row.counts %}<span class="cnt st-{{ c.status }}">{{ icon(c.icon, c.status) }} {{ c.text }}</span>{% endfor %}
+          {% endif %}
+        </td>
+        <td class="c-det">
+          <span>{{ row.submitted }}</span>
+          <span class="sub">{{ row.allowed }}</span>
+          {% if row.left_page %}<span class="sub">{{ row.left_page }}</span>{% endif %}
+          <span class="mk" id="end-row-{{ row.id8 }}"></span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</article>
+{% endif %}
 
 {% for sheet in sheets %}
 {% set L = sheet.labels %}
@@ -138,9 +193,9 @@
       <div class="badge">
         {% if sheet.released %}
         <p class="score"><bdi dir="ltr">{{ sheet.score }}<small> / 10</small></bdi></p>
-        {% if sheet.passed is not none %}<span class="chip {{ 'st-pass' if sheet.passed else 'st-fail' }}">{{ icon('correct' if sheet.passed else 'wrong') }} {{ L.pass if sheet.passed else L.not_yet }}</span>{% endif %}
+        {% if sheet.passed is not none %}<span class="chip {{ 'st-pass' if sheet.passed else 'st-fail' }}">{{ icon('correct' if sheet.passed else 'wrong', 'correct' if sheet.passed else 'wrong', true) }} {{ L.pass if sheet.passed else L.not_yet }}</span>{% endif %}
         <p class="pm">{{ L.pass_mark }} {{ sheet.pass_mark }}</p>
-        {% if sheet.by_ai %}<p class="pm"><span class="chip st-ai">{{ icon('ai') }} {{ L.by_ai }}</span></p>{% endif %}
+        {% if sheet.by_ai %}<p class="pm"><span class="chip st-ai">{{ icon('ai', 'ai') }} {{ L.by_ai }}</span></p>{% endif %}
         {% else %}
         <p class="pm">{{ L.waiting }}</p>
         {% endif %}
@@ -161,7 +216,7 @@
     {% endif %}
     {% if not sheet.withheld %}
     <div class="counts">
-      {% for c in sheet.counts %}<span class="chip st-{{ c.status }}">{{ icon(c.icon) }} {{ c.text }}</span>{% endfor %}
+      {% for c in sheet.counts %}<span class="chip st-{{ c.status }}">{{ icon(c.icon, c.status) }} {{ c.text }}</span>{% endfor %}
       <span class="of">{{ sheet.counts_of }}</span>
     </div>
     <p class="keys-line">{{ sheet.keys_line }}</p>
@@ -181,9 +236,10 @@
         <span class="n">{{ q.n }}</span>
         {% if q.section %}<span class="section">{{ q.section }}</span>{% endif %}
         <span class="spacer"></span>
-        {% if q.flagged %}<span class="chip st-muted">{{ icon('flag') }} {{ L.flagged }}</span>{% endif %}
-        {% if q.differs %}<span class="chip st-amber">{{ icon('differs') }} {{ L.differs }}</span>{% endif %}
-        <span class="chip st-{{ q.chip }}">{{ icon(q.icon) }} {{ q.status_text }}</span>
+        {% if q.flagged %}<span class="chip st-muted">{{ icon('flag', 'muted') }} {{ L.flagged }}</span>{% endif %}
+        {% if q.differs %}<span class="chip st-amber">{{ icon('differs', 'amber') }} {{ L.differs }}</span>{% endif %}
+        <span class="chip st-{{ q.chip }}">{{ icon(q.icon, q.chip) }} {{ q.status_text }}</span>
+        {% if q.mark_chip %}<span class="chip plain st-mark"><bdi dir="ltr">{{ q.mark_chip }}</bdi></span>{% endif %}
       </div>
       {% if q.passage %}<div class="passage">{{ q.passage }}</div>{% endif %}
       {% if q.prompt %}<p class="prompt">{{ q.prompt }}</p>{% endif %}
@@ -221,7 +277,7 @@
       <div class="given"><span class="label">{{ L.answer_given }}</span>{% if q.given %}<p class="{{ 'code' if q.code }}">{{ q.given }}</p>{% else %}<p class="none">{{ L.blank }}</p>{% endif %}</div>
       {% endif %}
       {% if q.key_text %}<p class="key-line">{{ L.correct_answer }}: {{ q.key_text }}</p>{% endif %}
-      {% if q.feedback or q.mark_out %}
+      {% if q.feedback %}
       <div class="mfb">
         <p class="h"><span>{{ L.marker_feedback }}</span>{% if q.mark_out %}<b dir="ltr">{{ q.mark_out }}</b>{% endif %}</p>
         {% if q.feedback %}<p>{{ q.feedback }}</p>{% endif %}

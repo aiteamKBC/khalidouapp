@@ -56,15 +56,16 @@ NEXT_STEP_WORDS = 40
 # Normal, tighter spacing, 9.5 pt text, then the summary continues on page 2.
 # AI text is never cut.
 FIT_STEPS = (
-    (0, 10, False),
-    (1, 10, False),
-    (2, 10, False),
-    (2, 10, True),
+    (0, 6, False),
+    (1, 6, False),
+    (2, 6, False),
+    (2, 6, True),
 )
+NOTES_ON_COVER = 6
 FIT_MAX = len(FIT_STEPS) - 1
 # A4 content box: 297 mm minus 20 mm top and 18 mm bottom margins.
 CONTENT_HEIGHT_MM = 259
-IMAGE_MAX_MM = 116  # 45 % of the 259 mm printable height (spec 017)
+IMAGE_MAX_MM = 90  # 35 % of the 259 mm printable height (spec 017, owner 15 Dec)
 QUESTION_WIDTH_MM = 164  # A4 text column inside a question card
 OPTION_WIDTH_MM = 120
 TALL_BLOCK_MM = 250  # estimated block height that cannot fit on one page (HTML only)
@@ -87,6 +88,29 @@ LABELS = {
         "person": "Assessed as",
         "tests": "Tests",
         "pass_mark_line": "Pass mark {n}",
+        "overview": "Test overview",
+        "notes_continued": "Review notes, continued",
+        "col_test": "Test",
+        "col_score": "Score",
+        "col_sections": "Sections",
+        "col_answers": "Answers",
+        "col_details": "Taken",
+        "note_all_no_key": "all {n} questions have no answer key and were marked by {who}",
+        "note_some_no_key": "{q} {nums} {have} no answer key and {were} marked by {who}",
+        "note_differs": "on {q} {nums} the saved mark differs from the answer key",
+        "note_awaiting": "still waiting for marking",
+        "note_unreleased": "not released yet, so it is not in this report",
+        "q_one": "question",
+        "q_many": "questions",
+        "has": "has",
+        "have": "have",
+        "was": "was",
+        "were": "were",
+        "and": "and",
+        "who_person": "a person",
+        "who_ai": "AI",
+        "who_mixed": "a person or AI",
+        "who_nobody": "nobody yet",
         "none_listed": "None noted.",
         "employee": "Employee",
         "candidate": "Candidate",
@@ -121,6 +145,29 @@ LABELS = {
         "person": "الصفة",
         "tests": "الاختبارات",
         "pass_mark_line": "درجة النجاح {n}",
+        "overview": "ملخص الاختبارات",
+        "notes_continued": "ملاحظات المراجعة، تتمة",
+        "col_test": "الاختبار",
+        "col_score": "الدرجة",
+        "col_sections": "الأقسام",
+        "col_answers": "الإجابات",
+        "col_details": "الأداء",
+        "note_all_no_key": "كل الأسئلة ({n}) بلا مفتاح إجابة وصحّحها {who}",
+        "note_some_no_key": "{q} {nums} بلا مفتاح إجابة وصحّحها {who}",
+        "note_differs": "في {q} {nums} تخالف الدرجة المحفوظة مفتاح الإجابة",
+        "note_awaiting": "ما زال ينتظر التصحيح",
+        "note_unreleased": "لم تُعلن نتيجته بعد، لذلك ليس في هذا التقرير",
+        "q_one": "السؤال",
+        "q_many": "الأسئلة",
+        "has": "",
+        "have": "",
+        "was": "",
+        "were": "",
+        "and": "و",
+        "who_person": "مصحح",
+        "who_ai": "الذكاء الاصطناعي",
+        "who_mixed": "مصحح أو الذكاء الاصطناعي",
+        "who_nobody": "لم يُصحح بعد",
         "none_listed": "لا شيء.",
         "employee": "موظف",
         "candidate": "مرشّح",
@@ -534,8 +581,19 @@ def _tally(items: list[dict], labels: dict) -> str:
 
 
 CODE_HINTS = (
-    "def ", "class ", "import ", "return ", "function ", "const ", "=>", "{", "};",
-    "SELECT ", "assert ", "print(", "console.",
+    "def ",
+    "class ",
+    "import ",
+    "return ",
+    "function ",
+    "const ",
+    "=>",
+    "{",
+    "};",
+    "SELECT ",
+    "assert ",
+    "print(",
+    "console.",
 )
 
 
@@ -670,6 +728,7 @@ def _item_view(
         if has_mark and item.get("mark_max") is not None
         else ""
     )
+    view["mark_chip"] = view["mark_out"] if not view["feedback"] else ""
     view["code"] = looks_like_code(view["given"])
     if view["image"]:
         view["image_width_mm"] = _image_box(view["image"], QUESTION_WIDTH_MM)[0]
@@ -847,6 +906,128 @@ def _chart(tiles: list[dict], labels: dict) -> dict:
     return {"rows": rows, "common_pass": common, "ticks": [0, 2, 4, 6, 8, 10]}
 
 
+def number_list(numbers: list[int], language: str) -> str:
+    """[3, 5] -> "3 and 5"; [1, 2, 3, 4, 7, 9] -> "1–4, 7 and 9" (Arabic: "1–4، 7 و9")."""
+    runs: list[str] = []
+    values = sorted(set(numbers))
+    i = 0
+    while i < len(values):
+        j = i
+        while j + 1 < len(values) and values[j + 1] == values[j] + 1:
+            j += 1
+        if j - i >= 2:
+            runs.append(f"{values[i]}–{values[j]}")
+            i = j + 1
+        else:
+            runs.append(str(values[i]))
+            i += 1
+    if len(runs) <= 1:
+        return runs[0] if runs else ""
+    if language == "ar":
+        return "، ".join(runs[:-1]) + " و" + runs[-1]
+    return ", ".join(runs[:-1]) + " and " + runs[-1]
+
+
+def group_notes(notes: list[dict], sheets: list[dict], language: str) -> list[dict]:
+    """One line per test and reason (spec 017): never one line per question."""
+    labels = LABELS[_lang(language)]
+    totals = {str(s.get("attempt_id")): len(s.get("items") or []) for s in sheets or []}
+    sources = {
+        (str(s.get("attempt_id")), item.get("number")): (
+            "nobody"
+            if item.get("mark") is None
+            else "ai"
+            if item.get("mark_source") == "ai"
+            else "person"
+        )
+        for s in sheets or []
+        for item in s.get("items") or []
+    }
+    order: list[tuple] = []
+    groups: dict[tuple, dict] = {}
+    for note in notes or []:
+        key = (str(note.get("attempt_id") or note.get("code")), note.get("kind") or "")
+        if key not in groups:
+            groups[key] = {"code": note.get("code") or "", "kind": key[1], "numbers": []}
+            order.append(key)
+        if note.get("item_number") is not None:
+            groups[key]["numbers"].append(int(note["item_number"]))
+    lines = []
+    for key in order:
+        group = groups[key]
+        numbers = sorted(set(group["numbers"]))
+        many = len(numbers) != 1
+        q = labels["q_many"] if many else labels["q_one"]
+        nums = number_list(numbers, language)
+        kind = group["kind"]
+        if kind == "no_key":
+            who_set = {sources.get((key[0], n), "person") for n in numbers}
+            who = (
+                labels["who_mixed"]
+                if who_set >= {"person", "ai"}
+                else labels[f"who_{who_set.pop()}"]
+                if len(who_set) == 1
+                else labels["who_person"]
+            )
+            if numbers and len(numbers) == totals.get(key[0]) and len(numbers) > 1:
+                text = labels["note_all_no_key"].format(n=len(numbers), who=who)
+            else:
+                text = labels["note_some_no_key"].format(
+                    q=q,
+                    nums=nums,
+                    have=labels["have"] if many else labels["has"],
+                    were=labels["were"] if many else labels["was"],
+                    who=who,
+                )
+        elif kind == "mark_differs":
+            text = labels["note_differs"].format(q=q, nums=nums)
+        elif kind in ("awaiting", "unreleased"):
+            text = labels[f"note_{kind}"]
+        else:
+            text = ""
+        lines.append({"ref": group["code"], "kind": kind, "text": " ".join(text.split())})
+    return lines
+
+
+def _overview_rows(sheets: list[dict]) -> list[dict]:
+    """One row per answer sheet for the overview page (all values from the sheets)."""
+    rows = []
+    for sheet in sheets:
+        rows.append(
+            {
+                "id8": sheet["attempt_id"][:8],
+                "code": sheet["code"],
+                "title": sheet["title"],
+                "language": sheet["language"],
+                "released": sheet["released"],
+                "score": sheet["score"],
+                "passed": sheet["passed"],
+                "pass_mark": sheet["pass_mark"],
+                "sections": [
+                    {
+                        "name": section["name"],
+                        "score": section["score"],
+                        "pct": _pct(section["score"]),
+                    }
+                    for section in sheet["sections"]
+                ],
+                "counts": sheet["counts"],
+                "withheld": sheet["withheld"],
+                "submitted": sheet["submitted"],
+                "allowed": sheet["allowed"],
+                "left_page": sheet["left_page"],
+            }
+        )
+    return rows
+
+
+def _pct(text) -> float:
+    try:
+        return round(max(0.0, min(100.0, float(text) * 10)), 2)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def person_context(
     report: dict,
     images: dict | None = None,
@@ -861,7 +1042,9 @@ def person_context(
     show_sections = True
     person = report.get("person") or {}
     notes = report.get("review_notes") or []
+    grouped = group_notes(notes, report.get("sheets") or [], language)
     footer = report.get("footer") or {}
+    sheet_views = [_sheet_view(sheet, images or {}, tall) for sheet in report.get("sheets") or []]
     tiles = []
     for tile in report.get("tiles") or []:
         passed = tile.get("passed")
@@ -906,28 +1089,11 @@ def person_context(
         "logo_uri": logo_data_uri(),
         "font_css": font_face_css(),
         "footer_line": footer.get("confidentiality") or "",
-        "notes": [
-            {
-                "ref": " ".join(
-                    part
-                    for part in (
-                        note.get("code") or "",
-                        labels["question_short"].format(n=note["item_number"])
-                        if note.get("item_number") is not None
-                        else "",
-                    )
-                    if part
-                ),
-                "text": note.get("text") or "",
-                "kind": note.get("kind") or "",
-            }
-            for note in notes[:shown]
-        ],
-        "more_notes": labels["more_notes"].format(n=len(notes) - shown)
-        if len(notes) > shown
-        else "",
+        "notes": grouped[:shown],
+        "notes_more": grouped[shown:],
         "person_name": person.get("name") or "",
-        "sheets": [_sheet_view(sheet, images or {}, tall) for sheet in report.get("sheets") or []],
+        "sheets": sheet_views,
+        "overview": _overview_rows(sheet_views),
         "footer": {
             "disclaimer": footer.get("disclaimer") or "",
             "confidentiality": footer.get("confidentiality") or "",

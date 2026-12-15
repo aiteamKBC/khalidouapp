@@ -58,7 +58,9 @@ def test_logo_data_uri_is_a_wide_png():
     assert uri.startswith(prefix)
     image = Image.open(io.BytesIO(base64.b64decode(uri[len(prefix) :])))
     assert image.format == "PNG"
-    assert image.mode == "RGBA"
+    # A 128-colour palette PNG with transparency (about 30 KB, spec 017).
+    assert image.mode in ("RGBA", "P")
+    assert image.mode == "RGBA" or "transparency" in image.info
     assert image.width >= 600
 
 
