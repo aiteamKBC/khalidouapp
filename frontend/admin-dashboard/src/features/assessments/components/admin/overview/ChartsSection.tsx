@@ -13,8 +13,10 @@ import {
   formatNumber,
   formatPercent,
   labelColumnCh,
+  smallSampleNote,
   teamRows,
   testTone,
+  valuePlacement,
   weekLabel,
   type OverviewStats,
   type Tone,
@@ -98,16 +100,16 @@ type BarRow = {
   side?: ReactNode;
 };
 
-/** Below this share the value sits just after the bar instead of inside its end. */
-const INSIDE_SHARE = 0.2;
-/** Closer than this (share of the track) to the pass mark counts as touching it. */
-const NEAR_MARK = 0.1;
+/** Gap kept between a value and the pass-mark tick. */
+const MARK_GAP = "5px";
 
 /**
  * Horizontal bars in HTML: label column sized to the longest label (capped,
  * then cut with an ellipsis), the value at the bar's end, an optional pass-mark
- * marker drawn above and below the bar so it never covers the value, and a
- * right-hand column for extra words.
+ * marker drawn above and below the bar, and a right-hand column for extra
+ * words. ``valuePlacement`` keeps the value off the tick and inside the track;
+ * the track keeps end padding so a value placed after the bar never reaches
+ * the side column.
  */
 function BarList({ rows }: { rows: BarRow[] }) {
   const style = {
@@ -116,45 +118,46 @@ function BarList({ rows }: { rows: BarRow[] }) {
   return (
     <div className="asm-ov-bars" style={style}>
       {rows.map((row) => {
-        // A value next to the pass mark moves just past both the bar end and the
-        // mark, so the mark never sits under or through the number.
-        const mark = row.mark ?? null;
-        const nearMark = mark !== null && Math.abs(mark - row.share) < NEAR_MARK;
-        const inside = row.share >= INSIDE_SHARE && !nearMark;
-        const outsideAt = nearMark ? Math.max(row.share, mark) : row.share;
+        const place = valuePlacement(row.share, row.mark);
+        const valueStyle: CSSProperties =
+          place.kind === "inside"
+            ? {
+                insetInlineEnd: place.beforeMark
+                  ? `calc(${(1 - place.end) * 100}% + ${MARK_GAP})`
+                  : `${(1 - place.end) * 100}%`,
+              }
+            : {
+                insetInlineStart: place.afterMark
+                  ? `calc(${place.start * 100}% + ${MARK_GAP})`
+                  : `${place.start * 100}%`,
+              };
         return (
           <div key={row.key} className="asm-ov-bar-row">
             <span className="asm-ov-bar-label" title={row.fullLabel}>
               {row.label}
             </span>
             <span className="asm-ov-bar-track">
-              <span
-                className="asm-ov-bar"
-                data-tone={row.tone}
-                style={{ inlineSize: `${row.share * 100}%` }}
-              />
-              <span
-                className="asm-ov-bar-value"
-                data-inside={inside || undefined}
-                style={
-                  inside
-                    ? { insetInlineEnd: `${(1 - row.share) * 100}%` }
-                    : {
-                        insetInlineStart: nearMark
-                          ? `calc(${outsideAt * 100}% + 3px)`
-                          : `${outsideAt * 100}%`,
-                      }
-                }
-              >
-                {row.value}
-              </span>
-              {row.mark !== null && row.mark !== undefined ? (
+              <span className="asm-ov-bar-scale">
                 <span
-                  className="asm-ov-bar-mark"
-                  style={{ insetInlineStart: `${row.mark * 100}%` }}
-                  title={row.markLabel}
+                  className="asm-ov-bar"
+                  data-tone={row.tone}
+                  style={{ inlineSize: `${row.share * 100}%` }}
                 />
-              ) : null}
+                <span
+                  className="asm-ov-bar-value"
+                  data-inside={place.kind === "inside" || undefined}
+                  style={valueStyle}
+                >
+                  {row.value}
+                </span>
+                {row.mark !== null && row.mark !== undefined ? (
+                  <span
+                    className="asm-ov-bar-mark"
+                    style={{ insetInlineStart: `${row.mark * 100}%` }}
+                    title={row.markLabel}
+                  />
+                ) : null}
+              </span>
             </span>
             <span className="asm-ov-bar-side">{row.side}</span>
           </div>
@@ -205,7 +208,18 @@ export function ChartsSection({
             tone: testTone(row.average_score, row.pass_mark),
             mark: row.pass_mark === null ? null : barShare(row.pass_mark, 10),
             markLabel: row.pass_mark === null ? undefined : t.tiles.passMarkAt(n(row.pass_mark)),
-            side: row.pass_rate === null ? null : t.charts.passedShort(pct(row.pass_rate)),
+            side: (
+              <>
+                {row.pass_rate === null ? null : (
+                  <span>{t.charts.passedShort(pct(row.pass_rate))}</span>
+                )}
+                {smallSampleNote(t, row.taken) ? (
+                  <span className="asm-ov-muted asm-ov-bar-note">
+                    {smallSampleNote(t, row.taken)}
+                  </span>
+                ) : null}
+              </>
+            ),
           }))}
         />
       }
@@ -236,7 +250,12 @@ export function ChartsSection({
                 ) : null}
               </span>,
               n(row.pass_mark),
-              pct(row.pass_rate),
+              <span key="rate">
+                {pct(row.pass_rate)}
+                {smallSampleNote(t, row.taken) ? (
+                  <span className="asm-ov-muted"> ({smallSampleNote(t, row.taken)})</span>
+                ) : null}
+              </span>,
             ],
           }))}
         />

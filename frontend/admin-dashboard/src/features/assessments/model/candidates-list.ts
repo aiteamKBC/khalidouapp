@@ -93,6 +93,10 @@ export const CANDIDATE_FILTER_KEYS: readonly CandidateFilterKey[] = [
 export const activeCandidateFilters = (search: CandidatesSearch): CandidateFilterKey[] =>
   CANDIDATE_FILTER_KEYS.filter((key) => search[key] !== undefined);
 
+/** The filters as one value: ticked rows are cleared when it changes. */
+export const candidateFilterKey = (search: CandidatesSearch) =>
+  JSON.stringify(CANDIDATE_FILTER_KEYS.map((key) => search[key] ?? null));
+
 export const withCandidateFilters = (
   search: CandidatesSearch,
   patch: Partial<Pick<CandidatesSearch, CandidateFilterKey>>,

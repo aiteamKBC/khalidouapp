@@ -56,8 +56,8 @@ function SurveyCard({ t }: { t: OverviewStrings }) {
           <p>
             <b>{s.phase[current.status]}</b>:{" "}
             {s.window(
-              formatInstant(t.lang, current.opens_at, true),
-              formatInstant(t.lang, current.closes_at, true),
+              formatInstant(t.lang, current.opens_at),
+              formatInstant(t.lang, current.closes_at),
             )}
           </p>
           <p className="mt-1 text-muted-foreground">

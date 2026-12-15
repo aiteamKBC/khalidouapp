@@ -28,7 +28,7 @@ import {
 } from "../../model/exports";
 import { useRecentExports } from "../../queries/exports";
 import { Badge, QueryState } from "./AdminParts";
-import { formatWhen } from "./admin-ui";
+import { formatDayTime } from "../../model/list-search";
 import { useSaveExport } from "./export-ui";
 
 /** Status line plus a progress bar while the job is working. */
@@ -132,9 +132,9 @@ function ExportRow({
           <Badge status={statusTone(job)} label={statusText(job)} />
         )}
       </TableCell>
-      <TableCell className="whitespace-nowrap text-sm">{formatWhen(job.created_at)}</TableCell>
+      <TableCell className="whitespace-nowrap text-sm">{formatDayTime(job.created_at)}</TableCell>
       <TableCell className="whitespace-nowrap text-sm">
-        {summaries || !job.expires_at ? "—" : formatWhen(job.expires_at)}
+        {summaries || !job.expires_at ? "—" : formatDayTime(job.expires_at)}
       </TableCell>
       <TableCell className="text-right">
         {summaries ? null : canDownload(job) ? (
@@ -144,7 +144,7 @@ function ExportRow({
             loading={saving}
             disabled={busy && !saving}
             onClick={onSave}
-            aria-label={`Download ${formatLabel(job.format)} of ${formatWhen(job.created_at)}`}
+            aria-label={`Download ${formatLabel(job.format)} of ${formatDayTime(job.created_at)}`}
           >
             <Download className="h-4 w-4" /> Download
           </Button>

@@ -101,6 +101,7 @@ export const resultsEn = {
   export: {
     button: "Export",
     selected: (count: number) => `Export ${count} selected`,
+    stateNote: "The state filter narrows this table only: the export covers released results only.",
   },
 
   remove: {

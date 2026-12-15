@@ -23,15 +23,22 @@ import pytest
 from sqlalchemy import event, select
 
 from app.core.config import settings
-from app.models import AdminUser
+from app.models import AdminUser, Employee
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
 from app.services import assessment_results
+from app.services import assessment_overview as overview
 from app.services import assessment_results_list as listing
 from app.services.assessment_access import access_for
 from test_assessment_exam import exam, paper  # noqa: F401
-from test_assessment_overview import candidate, candidate_row, seed, seeded  # noqa: F401
+from test_assessment_overview import (  # noqa: F401
+    candidate,
+    candidate_row,
+    seed,
+    seeded,
+    stats,
+)
 from test_assessment_results_admin import roll_bft, submit_open
 from test_candidate_admin import cand  # noqa: F401
 from test_hci_foundation import hci_api  # noqa: F401
@@ -354,3 +361,73 @@ def test_instrument_filter_on_a_foreign_or_unknown_test_is_empty(example):
             select(HciInstrument.id).where(HciInstrument.company_id != h.company_id)
         )
     assert ids(h, instrument_id=str(foreign or UUID(int=1))) == []
+
+
+# ---- agreement with the overview (final review) -------------------------------------------
+
+
+def test_overview_tiles_equal_the_list_they_link_to(example):
+    """Exams taken = list total with state=released; pass rate's passes = the
+    same plus outcome=pass, for the same period, team and type (HR and leader)."""
+    h = example
+    overview.clear_cache()
+    period = {"date_from": "2026-11-04", "date_to": "2026-11-17"}
+    cases = [
+        ("hr", {}),
+        ("hr", {"team_id": str(h.team_id)}),
+        ("hr", {"team_id": str(h.other_team_id)}),
+        ("hr", {"person_type": "employee"}),
+        ("hr", {"person_type": "candidate"}),
+        ("lead", {}),
+        ("lead", {"team_id": str(h.team_id)}),
+    ]
+    for actor, extra in cases:
+        body = stats(
+            h,
+            actor,
+            team_id=UUID(extra["team_id"]) if "team_id" in extra else None,
+            person_type=extra.get("person_type"),
+        )
+        params = {**period, **extra, "state": "released"}
+        taken = listed(h, actor, **params)["meta"]["total"]
+        passes = listed(h, actor, outcome="pass", **params)["meta"]["total"]
+        judged = taken  # every released paper in the example has a pass/fail
+        assert body["tiles"]["exams_taken"]["value"] == taken, (actor, extra)
+        rate = round(passes * 100 / judged, 1) if judged else None
+        assert body["tiles"]["pass_rate"]["value"] == rate, (actor, extra)
+
+
+def test_held_results_count_equals_the_held_list(example):
+    h = example
+    overview.clear_cache()
+    # A candidate's held result now shows in HR's list, so it counts too.
+    seed(h, h.x, h.paper_b, h.team_id, date(2026, 11, 9), 9.0, True, held=True)
+    held = listed(h, state="held_for_review")["meta"]["total"]
+    assert held == 2
+    assert stats(h)["needs_action"]["held_results"] == held
+
+
+def test_candidates_switch_off_matches_everywhere(example, monkeypatch):
+    h = example
+    monkeypatch.setattr(settings, "candidates_enabled", False)
+    overview.clear_cache()
+    body = stats(h)
+    # X's paper leaves every number, as it leaves the list.
+    assert body["tiles"]["exams_taken"]["value"] == 5
+    assert body["tiles"]["candidates_in_progress"]["value"] is None
+    assert h.x not in {row["person_id"] for row in body["recent"]}
+    released = {**dict(date_from="2026-11-04", date_to="2026-11-17"), "state": "released"}
+    assert listed(h, **released)["meta"]["total"] == 5
+    candidates = stats(h, person_type="candidate")
+    assert candidates["tiles"]["exams_taken"]["value"] == 0
+    assert listed(h, person_type="candidate")["meta"]["total"] == 0
+
+
+def test_deleted_people_leave_the_list_like_the_export(example):
+    h = example
+    with h.factory() as db:
+        db.get(Employee, h.employees["hidden"].id).status = "deleted"
+        db.commit()
+    assert set(ids(h)) == everyone(h) - {h.ids[4], h.ids[5], h.prev}
+    overview.clear_cache()
+    assert stats(h)["tiles"]["exams_taken"]["value"] == 4

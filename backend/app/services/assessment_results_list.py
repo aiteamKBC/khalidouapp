@@ -168,6 +168,8 @@ def _query(db: Session, access: AssessmentAccess, filters: ResultFilters, search
             HciAssignment.company_id == company,
             HciInstrument.company_id == company,
             Employee.company_id == company,
+            # As the export and the overview: deleted people never appear.
+            Employee.status != "deleted",
             HciAssignment.status == "submitted",
             or_(exam_rows, open_rows) if open_allowed else exam_rows,
             # Rule 5 of the export: never a candidate past retention.

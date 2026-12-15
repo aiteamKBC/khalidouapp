@@ -14,6 +14,7 @@ import {
   candidatesExportFilters,
   candidatesExportIgnores,
   candidatesParams,
+  candidateFilterKey,
   candidateFirstDirection,
   parseCandidatesSearch,
   resetCandidateFilters,
@@ -26,6 +27,7 @@ import {
   clampRange,
   cleanSearch,
   formatDayNumeric,
+  formatDayTime,
   nextSort,
   parseRange,
 } from "./model/list-search.ts";
@@ -34,6 +36,7 @@ import {
   exportSkipsState,
   parseResultsSearch,
   resetResultFilters,
+  resultFilterKey,
   resultFirstDirection,
   resultSort,
   resultsExportFilters,
@@ -427,6 +430,30 @@ test("candidates filters, sort and export scope", () => {
   assert.equal(candidatesExportIgnores({ status: "all" }), false);
   assert.equal(candidatesExportIgnores({ status: "all", team: TEAM }), false);
   assert.equal(candidatesExportIgnores({ status: "all", q: "a" }), true);
+});
+
+test("ticks are cleared on a filter change, not on page, sort or the open person", () => {
+  const base = { q: "Sara", team: TEAM };
+  const key = resultFilterKey(base);
+  assert.equal(
+    resultFilterKey({ ...base, page: 3, sort: "name", dir: "asc", person: PERSON }),
+    key,
+  );
+  assert.notEqual(resultFilterKey({ ...base, outcome: "pass" }), key);
+  assert.notEqual(resultFilterKey({ q: "Sar", team: TEAM }), key);
+  assert.equal(resultFilterKey({ state: "released" }) === resultFilterKey({}), false);
+  const candidates = candidateFilterKey({ status: "all" });
+  assert.equal(candidateFilterKey({ status: "all", page: 2, sort: "name" }), candidates);
+  assert.notEqual(candidateFilterKey({ status: "hired" }), candidates);
+  assert.notEqual(candidateFilterKey({ status: "all", from: "2026-10-01" }), candidates);
+});
+
+test("recent exports dates read day/month/year with a 24-hour time", () => {
+  const local = new Date(2026, 11, 16, 22, 30).toISOString();
+  assert.equal(formatDayTime(local), "16/12/2026 22:30");
+  assert.equal(formatDayTime(new Date(2026, 0, 5, 9, 4).toISOString()), "05/01/2026 09:04");
+  assert.equal(formatDayTime(null), "—");
+  assert.equal(formatDayTime("nope"), "—");
 });
 
 // ---- strings ------------------------------------------------------------------------------

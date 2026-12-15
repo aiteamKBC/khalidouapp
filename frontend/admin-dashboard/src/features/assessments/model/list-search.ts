@@ -123,6 +123,16 @@ export function formatDayNumeric(value: string | null | undefined): string {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
 }
 
+/** A timestamp as day/month/year and 24-hour time, viewer's zone ("16/12/2026 22:30"). */
+export function formatDayTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return "—";
+  const date = new Date(time);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${formatDayNumeric(value)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /** Drops undefined keys so the URL stays short and equal searches compare equal. */
 export function compact<T extends Record<string, unknown>>(value: T): T {
   return Object.fromEntries(

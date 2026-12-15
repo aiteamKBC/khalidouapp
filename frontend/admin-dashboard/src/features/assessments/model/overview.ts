@@ -2,6 +2,7 @@
 // sections 2 and 3). No I/O, no framework; tested in overview.test.ts.
 import { overviewAr } from "../i18n/admin-overview-ar.ts";
 import { overviewEn, type OverviewStrings } from "../i18n/admin-overview-en.ts";
+import { formatDayNumeric } from "./list-search.ts";
 
 export type OverviewLang = "en" | "ar";
 export type PersonType = "employee" | "candidate";
@@ -250,6 +251,8 @@ export function tileLink(
   }
   if (filters.team_id) search.team = filters.team_id;
   if (filters.person_type) search.type = filters.person_type;
+  // These count released exam attempts only (contracts.md section 2), so the list does too.
+  search.state = "released";
   if (key === "pass_rate") search.outcome = "pass";
   return { to: "/assessments/results", search };
 }
@@ -295,15 +298,8 @@ export function formatDay(_lang: OverviewLang, day: string, withYear = true): st
   return withYear ? `${match[3]}/${match[2]}/${match[1]}` : `${match[3]}/${match[2]}`;
 }
 
-/** A timestamp as day/month/year in the viewer's time zone (like the other admin screens). */
-export function formatInstant(lang: OverviewLang, iso: string, withYear = true): string {
-  const time = Date.parse(iso);
-  if (!Number.isFinite(time)) return "";
-  const date = new Date(time);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  return formatDay(lang, day, withYear);
-}
+/** A timestamp as day/month/year, the same helper as the Results list (viewer's time zone). */
+export const formatInstant = (_lang: OverviewLang, iso: string): string => formatDayNumeric(iso);
 
 /** Percent change from previous to value; null when there is no base to compare. */
 export function percentChange(value: number | null, previous: number | null | undefined) {
@@ -440,6 +436,41 @@ export function changeTone(key: TileKey, direction: Change["direction"]): Change
 /** Share of a bar from 0 to 1, clamped (score out of 10, rate out of 100). */
 export const barShare = (value: number | null, max: number) =>
   value === null || max <= 0 ? 0 : Math.min(1, Math.max(0, value / max));
+
+// ---- value placement on a bar with a pass-mark tick -------------------------------
+
+/** Below this share the value sits just after the bar instead of inside its end. */
+export const INSIDE_SHARE = 0.2;
+/** Closer than this (share of the track) to the pass mark counts as touching it. */
+export const NEAR_MARK = 0.1;
+/** Furthest start (share of the track) for a value placed after the bar. */
+export const MAX_OUTSIDE = 0.85;
+
+export type ValuePlacement =
+  /** Inside the bar, its end at ``end``; ``beforeMark`` keeps a gap before the tick. */
+  | { kind: "inside"; end: number; beforeMark: boolean }
+  /** After the bar, starting at ``start``; ``afterMark`` keeps a gap after the tick. */
+  | { kind: "outside"; start: number; afterMark: boolean };
+
+/**
+ * Where a bar's value goes so it never sits under the pass-mark tick and never
+ * runs past the track into the side column. Shares are 0 to 1 of the track.
+ */
+export function valuePlacement(share: number, mark: number | null | undefined): ValuePlacement {
+  const round = (value: number) => Math.round(value * 1e6) / 1e6;
+  const bar = round(share);
+  const tick = mark === null || mark === undefined ? null : round(mark);
+  const near = tick !== null && round(Math.abs(tick - bar)) < NEAR_MARK;
+  if (!near)
+    return bar >= INSIDE_SHARE
+      ? { kind: "inside", end: bar, beforeMark: false }
+      : { kind: "outside", start: bar, afterMark: false };
+  const after = Math.max(bar, tick);
+  if (after <= MAX_OUTSIDE) return { kind: "outside", start: after, afterMark: true };
+  // Too close to the end: inside the bar, ending before the tick (or at the bar
+  // end when the bar stops short of it).
+  return { kind: "inside", end: Math.min(bar, tick), beforeMark: true };
+}
 
 // ---- layout -----------------------------------------------------------------------------
 

@@ -94,6 +94,20 @@
   max-height: min(70vh, 760px);
   overflow: auto;
   overscroll-behavior-x: contain;
+  /* Scroll cue: a soft edge shadow shows on a side only while more columns
+     are hidden there (the card-coloured covers scroll with the content and
+     hide the shadow at each end). Works the same left to right and right to left. */
+  --asm-dt-shade: color-mix(in srgb, var(--admin-ink) 16%, transparent);
+  background:
+    linear-gradient(to right, var(--admin-card) 40%, transparent) left center / 32px 100%
+      no-repeat local,
+    linear-gradient(to left, var(--admin-card) 40%, transparent) right center / 32px 100%
+      no-repeat local,
+    linear-gradient(to right, var(--asm-dt-shade), transparent) left center / 14px 100%
+      no-repeat scroll,
+    linear-gradient(to left, var(--asm-dt-shade), transparent) right center / 14px 100%
+      no-repeat scroll,
+    var(--admin-card);
 }
 .admin-ui .asm-dt-scroll:focus-visible {
   outline: 2px solid var(--admin-pink);

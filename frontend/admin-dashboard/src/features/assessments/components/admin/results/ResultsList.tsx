@@ -15,6 +15,7 @@ import {
   exportSkipsState,
   resetResultFilters,
   resultFirstDirection,
+  resultFilterKey,
   resultSort,
   resultsExportFilters,
   resultsParams,
@@ -67,6 +68,16 @@ export function ResultsList({
   // Ticked people (person ids, kept across pages) for the export.
   const [ticked, setTicked] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
+  // New filters clear the ticks (paging and sorting keep them), so the export
+  // never carries people the table no longer shows.
+  const filterKey = resultFilterKey(search);
+  const [tickedFor, setTickedFor] = useState(filterKey);
+  if (tickedFor !== filterKey) {
+    setTickedFor(filterKey);
+    setTicked([]);
+  }
+  // The row (attempt) whose name opened the panel, to give focus back to it.
+  const [openedFrom, setOpenedFrom] = useState<string | null>(null);
   const [picked, setPicked] = useState<PickedTest | null>(null);
   const dir = t.lang === "ar" ? "rtl" : "ltr";
 
@@ -94,7 +105,10 @@ export function ResultsList({
   const tickedSet = new Set(ticked);
   const toggle = (ids: string[], on: boolean) =>
     setTicked((current) => toggleTicked(current, ids, on));
-  const open = (person: string) => onSearch({ ...search, person });
+  const open = (person: string, attemptId: string) => {
+    setOpenedFrom(attemptId);
+    onSearch({ ...search, person });
+  };
   const panelRow = search.person
     ? rows.find((row) => row.employee.id === search.person)
     : undefined;
@@ -113,6 +127,7 @@ export function ResultsList({
         tt={tt}
         search={search}
         viewer={viewer}
+        canPickTest={isHr}
         updating={results.isFetching && !results.isPending}
         picked={picked}
         onPick={setPicked}
@@ -120,7 +135,13 @@ export function ResultsList({
       />
       <ListFrame label={t.caption} busy={results.isFetching}>
         <div className="asm-dt-head">
-          <span className="asm-dt-count" role="status" aria-live="polite">
+          <span
+            id="asm-res-count"
+            tabIndex={-1}
+            className="asm-dt-count"
+            role="status"
+            aria-live="polite"
+          >
             {results.data ? t.count(results.data.meta.total) : ""}
           </span>
           {ticked.length === 0 && exportButton ? (
@@ -247,17 +268,14 @@ export function ResultsList({
           ticked={ticked}
           filters={resultsExportFilters(search, viewer)}
           filterLines={exportLines(search, viewer, teamName, testName)}
-          ignoredNote={
-            exportSkipsState(search)
-              ? "The state filter narrows this table only: the export covers released results only."
-              : undefined
-          }
+          ignoredNote={exportSkipsState(search) ? t.export.stateNote : undefined}
           close={() => setExporting(false)}
         />
       ) : null}
 
       {search.person ? (
         <PersonPanel
+          openedFrom={openedFrom}
           t={t}
           tt={tt}
           personId={search.person}

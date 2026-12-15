@@ -1,7 +1,7 @@
 // Spec 019 part C: one Results row. The whole row opens the person panel; the
 // name is the keyboard way in (a button). Links and buttons inside the row keep
 // their own meaning. Outcome and state are an icon and a word, never colour only.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   CheckCircle2,
@@ -33,7 +33,8 @@ import { SelectCell } from "../table/DataTable";
 import { rowClick } from "../table/row-click";
 
 export type RowHandlers = {
-  open: (personId: string) => void;
+  /** Opens the person panel from one row (its attempt id, for focus return). */
+  open: (personId: string, attemptId: string) => void;
   /** HR only. */
   canManage: boolean;
   selection?: { ticked: Set<string>; toggle: (ids: string[], on: boolean) => void };
@@ -71,7 +72,7 @@ export function ResultRows({
               data-clickable=""
               data-state={ticked ? "selected" : undefined}
               data-current={current === person.id || undefined}
-              onClick={rowClick(() => handlers.open(person.id))}
+              onClick={rowClick(() => handlers.open(person.id, row.attempt_id))}
             >
               {selection ? (
                 <SelectCell
@@ -86,8 +87,9 @@ export function ResultRows({
                   type="button"
                   className="asm-dt-name"
                   data-person-trigger={person.id}
+                  data-attempt-trigger={row.attempt_id}
                   aria-label={t.row.open(person.name)}
-                  onClick={() => handlers.open(person.id)}
+                  onClick={() => handlers.open(person.id, row.attempt_id)}
                 >
                   {person.name}
                 </button>
@@ -172,10 +174,28 @@ export function ResultRows({
         </tbody>
       ) : null}
       {deleting ? (
-        <DeleteAttemptDialog t={t} dir={dir} row={deleting} close={() => setDeleting(null)} />
+        <DeleteAttemptDialog
+          t={t}
+          dir={dir}
+          row={deleting}
+          nextFocus={() => focusAfterRemoving(rows, deleting.attempt_id)}
+          close={() => setDeleting(null)}
+        />
       ) : null}
     </>
   );
+}
+
+/** The next row's name, else the previous one, else the results count. */
+function focusAfterRemoving(rows: AdminResult[], attemptId: string): HTMLElement | null {
+  const index = rows.findIndex((row) => row.attempt_id === attemptId);
+  const neighbour = rows[index + 1] ?? rows[index - 1];
+  const name = neighbour
+    ? document.querySelector<HTMLElement>(
+        `[data-attempt-trigger="${CSS.escape(neighbour.attempt_id)}"]`,
+      )
+    : null;
+  return name ?? document.getElementById("asm-res-count");
 }
 
 function Score({ t, row }: { t: ResultsStrings; row: AdminResult }) {
@@ -183,9 +203,10 @@ function Score({ t, row }: { t: ResultsStrings; row: AdminResult }) {
     row.track !== "open" && (row.state === "released" || row.state === "held_for_review");
   if (!scored || row.score_total === null)
     return (
-      <span aria-label={t.row.noScore} title={t.row.noScore}>
-        —
-      </span>
+      <>
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">{t.row.noScore}</span>
+      </>
     );
   return (
     <>
@@ -239,24 +260,42 @@ function DeleteAttemptDialog({
   t,
   dir,
   row,
+  nextFocus,
   close,
 }: {
   t: ResultsStrings;
   dir: "ltr" | "rtl";
   row: AdminResult;
+  /** Where focus goes once the row is gone (the next row's name, …). */
+  nextFocus: () => HTMLElement | null;
   close: () => void;
 }) {
   const remove = useDeleteAttempt();
+  const removed = useRef(false);
   const submit = () =>
     remove.mutate(row.attempt_id, {
       onSuccess: () => {
+        removed.current = true;
         toast.success(t.remove.done);
         close();
       },
     });
   return (
     <Dialog open onOpenChange={(value) => (!value ? close() : undefined)}>
-      <DialogContent dir={dir} lang={t.lang}>
+      <DialogContent
+        dir={dir}
+        lang={t.lang}
+        onCloseAutoFocus={(event) => {
+          // The deleted row (and its Delete button) leaves the table: focus
+          // the next row's name instead of falling back to the page.
+          if (!removed.current) return;
+          const target = nextFocus();
+          if (target) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t.remove.title(row.employee.name)}</DialogTitle>
           <DialogDescription>

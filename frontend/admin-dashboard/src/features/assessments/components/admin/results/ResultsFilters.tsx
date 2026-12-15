@@ -31,6 +31,7 @@ export function ResultsFilters({
   tt,
   search,
   viewer,
+  canPickTest,
   updating,
   picked,
   onPick,
@@ -40,6 +41,8 @@ export function ResultsFilters({
   tt: TableStrings;
   search: ResultsSearch;
   viewer: ResultsViewer;
+  /** HR: the bank lists every published test. */
+  canPickTest: boolean;
   updating: boolean;
   /** The chosen test's readable name, kept while the picker searches. */
   picked: PickedTest | null;
@@ -77,13 +80,17 @@ export function ResultsFilters({
         error={teams.isError ? t.filters.teamsFailed : null}
         className="w-48"
       />
-      <TestPicker
-        t={t}
-        value={search.test}
-        picked={picked}
-        onPick={onPick}
-        onChange={(test) => set({ test })}
-      />
+      {/* A leader's bank lists only the tests he wrote, so it can't offer the
+          tests his teams took: the picker is HR's. A test in the URL still filters. */}
+      {canPickTest ? (
+        <TestPicker
+          t={t}
+          value={search.test}
+          picked={picked}
+          onPick={onPick}
+          onChange={(test) => set({ test })}
+        />
+      ) : null}
       {viewer.canSeeCandidates ? (
         <SelectFilter
           id="asm-res-type"

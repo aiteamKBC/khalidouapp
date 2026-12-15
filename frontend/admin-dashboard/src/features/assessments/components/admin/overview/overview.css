@@ -40,9 +40,10 @@
 
 /* ---- headline tiles: one band split by hairlines ---- */
 .admin-ui .asm-ov-tiles {
-  /* Flex, not grid: a short last row stretches instead of leaving an empty cell. */
-  display: flex;
-  flex-wrap: wrap;
+  /* Grid: five in a row on a laptop, 3 + 2 on a tablet; a short last row
+     keeps the column width instead of one tile stretching across the row. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -53,7 +54,6 @@
 }
 .admin-ui .asm-ov-tiles > li {
   display: flex;
-  flex: 1 1 170px;
   border-inline-end: 1px solid var(--admin-line);
   border-block-end: 1px solid var(--admin-line);
   margin-inline-end: -1px;
@@ -337,21 +337,24 @@
   color: var(--admin-pink);
   background: var(--admin-pink-soft);
 }
+/* Same look as the Results list (table.css .asm-dt-outcome). */
 .admin-ui .asm-ov-outcome {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .admin-ui .asm-ov-outcome svg {
   width: 15px;
   height: 15px;
+  flex: none;
 }
 .admin-ui .asm-ov-outcome[data-passed="true"] {
   color: var(--admin-green);
 }
 .admin-ui .asm-ov-outcome[data-passed="false"] {
-  color: var(--admin-amber);
+  color: var(--admin-rose);
 }
 
 /* ---- empty, error, stale ---- */
@@ -490,9 +493,17 @@
   text-overflow: ellipsis;
   color: var(--admin-ink);
 }
+/* The end padding is room for a value placed after the bar (at most 85% along),
+   so it never reaches the side column. Bars, values and the tick sit on the scale. */
 .admin-ui .asm-ov-bar-track {
-  position: relative;
+  display: block;
   height: 30px;
+  padding-inline-end: 2.75rem;
+}
+.admin-ui .asm-ov-bar-scale {
+  position: relative;
+  display: block;
+  height: 100%;
 }
 .admin-ui .asm-ov-bar {
   position: absolute;
@@ -539,10 +550,15 @@
 }
 .admin-ui .asm-ov-bar-side {
   align-self: center;
+  display: grid;
   min-inline-size: 5.5rem;
+  line-height: 1.25;
   color: var(--admin-ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.admin-ui .asm-ov-bar-note {
+  font-size: 11.5px;
 }
 
 /* Period presets. */

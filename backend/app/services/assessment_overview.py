@@ -38,7 +38,8 @@ from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
 from app.services import assessment_export_data as export
 from app.services import assessment_results as results
-from app.services.assessment_access import AssessmentAccess
+from app.services import assessment_results_list as listing
+from app.services.assessment_access import AssessmentAccess, candidates_enabled
 from app.services.assessment_candidates import EXAM_REQUEST_STATUSES, _taken_condition
 
 PERSON_TYPES = ("employee", "candidate")
@@ -176,22 +177,11 @@ def _count(statement):
     )
 
 
-def _held_query(company: UUID):
-    """HR's held results: the results list rows in state ``held_for_review``."""
-    return (
-        select(HciAssignment)
-        .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
-        .where(
-            HciAssignment.company_id == company,
-            AssessmentExamRequest.company_id == company,
-            HciAssignment.track == "exam",
-            HciAssignment.status == "submitted",
-            HciAssignment.reset_at.is_(None),
-            HciAssignment.result_released_at.is_(None),
-            HciAssignment.result_held_at.is_not(None),
-            HciAssignment.employee_id.not_in(core.non_staff_ids(company)),
-        )
-    )
+def _held_query(db: Session, access: AssessmentAccess):
+    """HR's held results: exactly the Results list's ``state=held_for_review``
+    query (its own conditions: candidates while the switch is on, never past
+    retention, no deleted people)."""
+    return listing._query(db, access, listing.ResultFilters(state="held_for_review"), None)
 
 
 def _candidates_in_progress_query(company: UUID, team_id: UUID | None):
@@ -391,7 +381,7 @@ def _compute(
         )
     }
     capabilities = access.capabilities
-    if access.is_hr and person_type != "employee":
+    if access.is_hr and person_type != "employee" and candidates_enabled():
         counts["candidates_in_progress"] = _count(_candidates_in_progress_query(company, team_id))
     if "assessments.requests.hr_decide" in capabilities:
         counts["requests"] = _count(core.admin_requests_query(access, "hr", None))
@@ -402,7 +392,7 @@ def _compute(
     if "assessments.marking" in capabilities or access.is_leader:
         counts["to_mark"] = _count(results.awaiting_marking_query(access))
     if access.is_hr:
-        counts["held_results"] = _count(_held_query(company))
+        counts["held_results"] = _count(_held_query(db, access))
     point = db.execute(select(*(value.label(key) for key, value in counts.items()))).one()
     point = dict(zip(counts, (int(value or 0) for value in point), strict=True))
 
@@ -533,6 +523,8 @@ def overview_stats(
     key = (
         str(company),
         _scope_key(access),
+        # The candidates switch changes who counts.
+        candidates_enabled(),
         period[0].isoformat(),
         period[1].isoformat(),
         str(team_id) if team_id else None,

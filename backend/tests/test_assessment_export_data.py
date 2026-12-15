@@ -257,6 +257,22 @@ def test_search_filter_names_case_insensitive_and_literal(cand, ai):
     assert bad.value.status_code == 422
 
 
+def test_candidates_switch_off_leaves_candidates_out(cand, ai, monkeypatch):
+    """Final review: as the Results list, no candidate while the switch is off."""
+    from app.core.config import settings
+
+    h = cand
+    taken(h, answers=GOOD)
+    candidate = candidate_with_result(h, answers=GOOD)
+    assert {p["employee_id"] for p in run(h, export.collect)["people"]} == {emp(h), candidate}
+    monkeypatch.setattr(settings, "candidates_enabled", False)
+    assert {p["employee_id"] for p in run(h, export.collect)["people"]} == {emp(h)}
+    assert run(h, export.preview)["people_count"] == 1
+    # Ticked rows too.
+    ticked = run(h, export.collect, scope(people=[emp(h), candidate]))
+    assert {p["employee_id"] for p in ticked["people"]} == {emp(h)}
+
+
 def test_candidate_fields_and_retention(cand, ai):
     h = cand
     kept = candidate_with_result(h, name="Kept Candidate")

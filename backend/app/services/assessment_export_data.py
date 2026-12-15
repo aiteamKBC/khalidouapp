@@ -41,7 +41,7 @@ from app.services import assessment_exams as core
 from app.services import assessment_report as report
 from app.services import assessment_report_render as render
 from app.services import assessment_results as results
-from app.services.assessment_access import AssessmentAccess
+from app.services.assessment_access import AssessmentAccess, candidates_enabled
 from app.services.assessment_people import day_bounds
 
 MAX_PEOPLE = 2000
@@ -188,6 +188,9 @@ def _person_conditions(company: UUID, parsed: dict) -> list:
             AssessmentCandidate.delete_after > now,
         ),
     ]
+    if not candidates_enabled():
+        # Candidates switch off: no candidate counts or exports (the Results list rule).
+        conditions.append(~_is_candidate())
     person_type = parsed["person_type"]
     if parsed["people"] is not None:
         conditions.append(Employee.id.in_(parsed["people"]))

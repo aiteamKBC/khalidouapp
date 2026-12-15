@@ -1,6 +1,6 @@
 // The last 10 released results in scope, newest first, each opening its answer sheet.
 import { Link } from "@tanstack/react-router";
-import { CircleCheck, CircleDashed } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { Card } from "@/components/admin/card";
 import type { OverviewStrings } from "../../../i18n/admin-overview-en";
 import { formatInstant, formatNumber, type OverviewStats } from "../../../model/overview";
@@ -64,11 +64,11 @@ export function RecentResults({ t, rows }: { t: OverviewStrings; rows: OverviewS
                       "—"
                     ) : row.passed ? (
                       <span className="asm-ov-outcome" data-passed="true">
-                        <CircleCheck aria-hidden="true" /> {t.recent.passed}
+                        <CheckCircle2 aria-hidden="true" /> {t.recent.passed}
                       </span>
                     ) : (
                       <span className="asm-ov-outcome" data-passed="false">
-                        <CircleDashed aria-hidden="true" /> {t.recent.notYet}
+                        <XCircle aria-hidden="true" /> {t.recent.notYet}
                       </span>
                     )}
                   </td>

@@ -555,5 +555,14 @@ def test_list_filters_by_team_and_created_date_and_sorts(cand):
         params={"date_from": "2026-11-20", "date_to": "2026-11-01"},
     )
     assert error(backwards) == (400, "VALIDATION_ERROR")
+    too_long = h.api(
+        "GET",
+        "/assessments/candidates",
+        params={"date_from": "2025-01-01", "date_to": "2026-01-02"},
+    )
+    assert error(too_long) == (400, "VALIDATION_ERROR")
+    # 366 days is allowed.
+    allowed = {"date_from": "2025-01-01", "date_to": "2026-01-01"}
+    assert h.api("GET", "/assessments/candidates", params=allowed).status_code == 200
     # Still HR only.
     assert h.api("GET", "/assessments/candidates", "lead").status_code == 403

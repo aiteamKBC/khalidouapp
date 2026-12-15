@@ -9,6 +9,9 @@ import {
   NEEDS_LINKS,
   changeText,
   MAX_PERIOD_DAYS,
+  MAX_OUTSIDE,
+  formatInstant,
+  valuePlacement,
   SMALL_SAMPLE,
   activePreset,
   bandTone,
@@ -187,19 +190,26 @@ test("tile links carry the filters; pass rate adds outcome=pass", () => {
   const period = { from: "2026-12-01", to: "2026-12-10" };
   assert.deepEqual(tileLink("exams_taken", filters, period), {
     to: "/assessments/results",
-    search: { from: "2026-12-01", to: "2026-12-10", team: TEAM, type: "employee" },
+    search: {
+      from: "2026-12-01",
+      to: "2026-12-10",
+      team: TEAM,
+      type: "employee",
+      state: "released",
+    },
   });
   assert.deepEqual(tileLink("pass_rate", filters, period).search, {
     from: "2026-12-01",
     to: "2026-12-10",
     team: TEAM,
     type: "employee",
+    state: "released",
     outcome: "pass",
   });
   // Default period: the link carries the period the server counted.
   assert.deepEqual(tileLink("average_score", {}, { from: "2026-11-16", to: "2026-12-15" }), {
     to: "/assessments/results",
-    search: { from: "2026-11-16", to: "2026-12-15" },
+    search: { from: "2026-11-16", to: "2026-12-15", state: "released" },
   });
   assert.deepEqual(tileLink("waiting_marking", filters, period), { to: "/assessments/marking" });
   assert.deepEqual(tileLink("candidates_in_progress", filters, period), {
@@ -379,6 +389,37 @@ test("label column fits the longest label, within limits", () => {
   assert.equal(labelColumnCh(["x".repeat(80)]), 30);
   assert.equal(labelColumnCh([]), 6);
   assert.equal(labelColumnCh(["  padded  "], 2, 30), 7);
+});
+
+test("bar value placement keeps off the pass-mark tick and inside the track", () => {
+  // Far from the mark: inside the bar end, or just after a very short bar.
+  assert.deepEqual(valuePlacement(0.64, 0.3), { kind: "inside", end: 0.64, beforeMark: false });
+  assert.deepEqual(valuePlacement(0.1, 0.6), { kind: "outside", start: 0.1, afterMark: false });
+  assert.deepEqual(valuePlacement(0.5, null), { kind: "inside", end: 0.5, beforeMark: false });
+  // Just below the mark: after both the bar end and the tick.
+  assert.deepEqual(valuePlacement(0.55, 0.6), { kind: "outside", start: 0.6, afterMark: true });
+  // Just above the mark: after the bar end, which is past the tick.
+  assert.deepEqual(valuePlacement(0.65, 0.6), { kind: "outside", start: 0.65, afterMark: true });
+  // Both near 1.0: inside, ending before the tick.
+  assert.deepEqual(valuePlacement(0.95, 1), { kind: "inside", end: 0.95, beforeMark: true });
+  assert.deepEqual(valuePlacement(1, 0.95), { kind: "inside", end: 0.95, beforeMark: true });
+  // Exactly NEAR_MARK apart (0.9 vs 1.0, despite float error) is not "near": the
+  // value stays inside the bar end, a full 10% short of the tick.
+  assert.deepEqual(valuePlacement(0.9, 1), { kind: "inside", end: 0.9, beforeMark: false });
+  assert.deepEqual(valuePlacement(0.91, 1), { kind: "inside", end: 0.91, beforeMark: true });
+  // Very short bar next to a low mark: after the tick, well inside the track.
+  assert.deepEqual(valuePlacement(0.02, 0.08), { kind: "outside", start: 0.08, afterMark: true });
+  // Never placed after the bar beyond MAX_OUTSIDE.
+  for (let share = 0; share <= 1; share += 0.05)
+    for (let mark = 0; mark <= 1; mark += 0.05) {
+      const place = valuePlacement(share, mark);
+      if (place.kind === "outside") assert.ok(place.start <= MAX_OUTSIDE, `${share} ${mark}`);
+    }
+});
+
+test("timestamps use the Results list's day/month/year helper", () => {
+  assert.equal(formatInstant("en", "not a date"), "—");
+  assert.match(formatInstant("ar", "2026-12-14T10:00:00Z"), /^\d{2}\/12\/2026$/);
 });
 
 /** Key paths of a strings object; functions count as leaves. */

@@ -465,6 +465,8 @@ def _audit(
 # ---- list, options, detail ---------------------------------------------------------
 
 
+# Spec 019 part C: longest created-date period (as the Results list).
+MAX_LIST_DAYS = 366
 # Spec 019 part C: sort keys of the Candidates list (stable tiebreak: id).
 LIST_SORTS = {
     "created_at": AssessmentCandidate.created_at,
@@ -498,6 +500,10 @@ def list_candidates(
         raise ApiError("VALIDATION_ERROR", "Unknown sort.", 422)
     if date_from and date_to and date_from > date_to:
         raise ApiError("VALIDATION_ERROR", "date_from must not be after date_to.", 400)
+    if date_from and date_to and (date_to - date_from).days + 1 > MAX_LIST_DAYS:
+        raise ApiError(
+            "VALIDATION_ERROR", f"The period can cover at most {MAX_LIST_DAYS} days.", 400
+        )
     company = access.admin.company_id
     query = (
         select(Employee, AssessmentCandidate)

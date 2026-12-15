@@ -12,6 +12,7 @@ import { canManageCandidates, daysLeft, visibleRow } from "../../model/candidate
 import {
   CANDIDATE_STATUSES,
   activeCandidateFilters,
+  candidateFilterKey,
   candidateFirstDirection,
   candidateSort,
   candidatesExportFilters,
@@ -84,6 +85,13 @@ export function CandidatesBoard({
   const exporter = hr && canExport(access);
   const [ticked, setTicked] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
+  // New filters clear the ticks (paging and sorting keep them).
+  const filterKey = candidateFilterKey(search);
+  const [tickedFor, setTickedFor] = useState(filterKey);
+  if (tickedFor !== filterKey) {
+    setTickedFor(filterKey);
+    setTicked([]);
+  }
 
   const rows = list.data?.data ?? [];
   const pageIds = rows.map((row) => row.id);
@@ -284,11 +292,7 @@ export function CandidatesBoard({
           ticked={ticked}
           filters={candidatesExportFilters(search)}
           filterLines={search.team ? [candidatesEn.filterWords.team(teamName(search.team))] : []}
-          ignoredNote={
-            candidatesExportIgnores(search)
-              ? "Status, search and added dates narrow this list only. The export covers every candidate with released results whose details are still kept."
-              : undefined
-          }
+          ignoredNote={candidatesExportIgnores(search) ? t.export.ignoredNote : undefined}
           close={() => setExporting(false)}
         />
       ) : null}

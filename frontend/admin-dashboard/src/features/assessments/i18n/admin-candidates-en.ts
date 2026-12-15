@@ -85,6 +85,8 @@ export const candidatesEn = {
   export: {
     button: "Export",
     selected: (count: number) => `Export ${count} selected`,
+    ignoredNote:
+      "Status, search and added dates narrow this list only. The export covers every candidate with released results whose details are still kept.",
   },
 };
 

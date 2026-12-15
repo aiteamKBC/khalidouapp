@@ -22,6 +22,7 @@ export function PersonPanel({
   t,
   tt,
   personId,
+  openedFrom,
   known,
   isHr,
   close,
@@ -29,6 +30,8 @@ export function PersonPanel({
   t: ResultsStrings;
   tt: TableStrings;
   personId: string;
+  /** The attempt whose row opened the panel; focus goes back to that row's name. */
+  openedFrom?: string | null;
   /** Name, type and team from the row, when the person is on this page. */
   known?: { name: string; type?: "employee" | "candidate"; team?: string | null };
   isHr: boolean;
@@ -52,10 +55,15 @@ export function PersonPanel({
         lang={t.lang}
         className="asm-panel"
         onCloseAutoFocus={(event) => {
-          // Back to the name that opened the panel (it may have re-rendered).
-          const trigger = document.querySelector<HTMLElement>(
-            `[data-person-trigger="${CSS.escape(personId)}"]`,
-          );
+          // Back to the exact name that opened the panel (it may have
+          // re-rendered); the person's first row when opened from a link.
+          const trigger =
+            (openedFrom
+              ? document.querySelector<HTMLElement>(
+                  `[data-attempt-trigger="${CSS.escape(openedFrom)}"]`,
+                )
+              : null) ??
+            document.querySelector<HTMLElement>(`[data-person-trigger="${CSS.escape(personId)}"]`);
           if (trigger) {
             event.preventDefault();
             trigger.focus();

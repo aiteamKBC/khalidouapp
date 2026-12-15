@@ -100,6 +100,7 @@ export const resultsAr: ResultsStrings = {
   export: {
     button: "تصدير",
     selected: (count) => `تصدير ${count} محدد`,
+    stateNote: "فلتر الحالة يضيّق هذا الجدول فقط: التصدير يشمل النتائج المنشورة فقط.",
   },
 
   remove: {

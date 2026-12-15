@@ -15,7 +15,7 @@ import {
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import type { TableStrings } from "../../../i18n/admin-table-en";
-import { MAX_RANGE_DAYS, addDays, clampRange } from "../../../model/list-search";
+import { MAX_RANGE_DAYS, addDays, clampRange, cleanSearch } from "../../../model/list-search";
 import { Field } from "../AdminParts";
 import { useDebounced } from "../admin-ui";
 import "./table.css";
@@ -76,19 +76,27 @@ export function SearchFilter({
   // The latest applied value and callback, read by the effects without re-running them.
   const latest = useRef({ applied, onChange });
   latest.current = { applied, onChange };
+  // What this box last sent, in the form the URL keeps (trimmed, spaces collapsed).
+  const committed = useRef(applied);
 
+  // The text itself is never rewritten while typing; it is cleaned only here.
   const commit = (raw: string) => {
-    const clean = raw.trim();
-    if (clean !== latest.current.applied) latest.current.onChange(clean || undefined);
+    const clean = cleanSearch(raw) ?? "";
+    if (clean === latest.current.applied) return;
+    committed.current = clean;
+    latest.current.onChange(clean || undefined);
   };
 
   useEffect(() => {
     commit(settled);
   }, [settled]);
 
-  // Reset filters (or a link) changed the URL: show what is applied now.
+  // Only a change from elsewhere (Reset filters, a link) replaces the text; the
+  // URL echoing what this box sent leaves the typing alone.
   useEffect(() => {
-    setText((current) => (current.trim() === applied ? current : applied));
+    if (applied === committed.current) return;
+    committed.current = applied;
+    setText(applied);
   }, [applied]);
 
   return (

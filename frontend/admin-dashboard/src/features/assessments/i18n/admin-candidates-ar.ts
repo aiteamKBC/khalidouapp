@@ -86,5 +86,7 @@ export const candidatesAr: CandidatesStrings = {
   export: {
     button: "تصدير",
     selected: (count) => `تصدير ${count} محدد`,
+    ignoredNote:
+      "الحالة والبحث وتواريخ الإضافة تضيّق هذه القائمة فقط. يشمل التصدير كل مرشح لديه نتائج منشورة وما زالت بياناته محفوظة.",
   },
 };
