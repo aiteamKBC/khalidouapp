@@ -351,33 +351,54 @@ def test_retry_tells_the_ai_why_its_reply_was_refused(exam, ai):
     assert "73" not in ai.calls[1]["user"]  # the reason never echoes the reply
 
 
-def test_a_long_reply_is_trimmed_not_refused(exam, ai):
+def _sentence(words: int, end: str = ".") -> str:
+    """``words`` words of plain text ending in ``end``."""
+    return " ".join(["steady"] * (words - 1) + ["work" + end])
+
+
+def test_text_up_to_one_and_a_half_times_the_limit_is_kept_whole(exam, ai):
     h = exam
     attempt = taken(h)
-    long_overview = "The answers were steady across the test. " + "Detail " * 90
-    ai.replies = [
-        {
-            **VALID,
-            "overview": long_overview,
-            "strengths": ["One.", "Two.", "Three.", "Four."],
-            "next_step": "Talk " * 60,
-        }
-    ]
+    long = {
+        **VALID,
+        "overview": "  " + _sentence(105).replace(" ", "  ", 3) + " ",  # 1.5 x 70
+        "strengths": [_sentence(37), "Two.", "Three."],  # 37 = int(1.5 x 25)
+        "needs_checking": [_sentence(30, "")],  # no closing stop: kept as written
+        "next_step": _sentence(60),  # 1.5 x 40
+    }
+    ai.replies = [long]
     text = summarise(h, emp(h), [attempt])["summary"]["text"]
     assert len(ai.calls) == 1
-    assert len(text["overview"].split()) <= 70
-    assert text["strengths"] == ["One.", "Two.", "Three."]
-    assert len(text["next_step"].split()) <= 40 and text["next_step"].endswith("\u2026")
+    assert text["overview"] == _sentence(105)  # only the whitespace is normalised
+    assert text["strengths"] == [_sentence(37), "Two.", "Three."]
+    assert text["needs_checking"] == [_sentence(30, "")]
+    assert text["next_step"] == _sentence(60)
+    for value in (text["overview"], text["next_step"], *text["strengths"], *text["needs_checking"]):
+        assert "\u2026" not in value
 
 
-def test_fit_words_prefers_a_sentence_end():
-    from app.domain.assessments.report_ai import fit_words
+def test_text_past_one_and_a_half_times_the_limit_is_refused_and_retried(exam, ai):
+    h = exam
+    attempt = taken(h)
+    ai.replies = [{**VALID, "overview": _sentence(111, " secretword.")}, VALID]  # 1.6 x 70
+    body = summarise(h, emp(h), [attempt])
+    assert len(ai.calls) == 2
+    assert body["summary"]["text"] == VALID
+    retry = ai.calls[1]["user"]
+    assert "Your previous reply was refused: overview is longer than 70 words." in retry
+    assert "secretword" not in retry  # the reason never echoes the reply
 
-    assert fit_words("Short text.", 5) == "Short text."
-    cut = fit_words("First sentence is here. Second one goes on and on and on.", 6)
-    assert cut == "First sentence is here."
-    assert fit_words("a b c d e f g h", 4) == "a b c d\u2026"
-    assert fit_words("جملة أولى هنا. ثم كلام طويل جدا", 4) == "جملة أولى هنا."
+
+def test_four_points_are_refused_then_retried(exam, ai):
+    h = exam
+    attempt = taken(h)
+    ai.replies = [{**VALID, "strengths": ["One.", "Two.", "Three.", "Four."]}, VALID]
+    body = summarise(h, emp(h), [attempt])
+    assert len(ai.calls) == 2
+    assert body["summary"]["text"] == VALID
+    retry = ai.calls[1]["user"]
+    assert "Your previous reply was refused: strengths has more than 3 points." in retry
+    assert "Four." not in retry
 
 
 def test_two_bad_replies_give_502_and_keep_the_old_summary(exam, ai):
@@ -511,19 +532,35 @@ def test_validate_reply_digits_words_and_limits():
     for reply in bad:
         with pytest.raises(ValueError):
             report_ai.validate_reply(reply, PAYLOAD)
-    # Length alone is trimmed to the limits, never refused.
-    long = report_ai.validate_reply(
-        {
-            **VALID,
-            "overview": " ".join(["word"] * 71),
-            "strengths": [" ".join(["word"] * 26), "b", "c", "d"],
-            "next_step": " ".join(["word"] * 41),
-        },
-        PAYLOAD,
-    )
-    assert len(long["overview"].split()) == 70
-    assert len(long["strengths"]) == 3 and len(long["strengths"][0].split()) == 25
-    assert len(long["next_step"].split()) == 40
+    # Up to 1.5x a limit is kept whole; past it, or a fourth point, is refused.
+    whole = {
+        **VALID,
+        "overview": " ".join(["word"] * 105),
+        "strengths": [" ".join(["word"] * 37), "b", "c"],
+        "needs_checking": ["An unfinished point with no stop"],
+        "next_step": " ".join(["word"] * 60),
+    }
+    assert report_ai.validate_reply(whole, PAYLOAD) == whole
+    refused = [
+        ({**VALID, "overview": " ".join(["word"] * 106)}, "overview is longer than 70 words"),
+        ({**VALID, "strengths": [" ".join(["word"] * 38)]}, "strengths is longer than 25 words"),
+        (
+            {**VALID, "needs_checking": [" ".join(["word"] * 38)]},
+            "needs_checking is longer than 25 words",
+        ),
+        ({**VALID, "next_step": " ".join(["word"] * 61)}, "next_step is longer than 40 words"),
+        ({**VALID, "strengths": ["a", "b", "c", "d"]}, "strengths has more than 3 points"),
+        (
+            {**VALID, "needs_checking": ["a", "b", "c", "d"]},
+            "needs_checking has more than 3 points",
+        ),
+    ]
+    for reply, reason in refused:
+        with pytest.raises(ValueError) as caught:
+            report_ai.validate_reply(reply, PAYLOAD)
+        assert str(caught.value) == reason
+    assert "Write complete sentences; stay within the word limits." in report_ai.system_prompt("en")
+    assert "at most 70 words" in report_ai.system_prompt("ar")
 
 
 def test_build_payload_drops_ids_keys_and_pictures():
