@@ -1,0 +1,427 @@
+/* Spec 019 part C: shared list pieces (filter bar, framed table, selection,
+   pager, side panel). Admin tokens from components/admin/admin.css only, so
+   light and dark both work. Logical properties throughout, so Arabic mirrors. */
+
+.admin-ui [lang="ar"] :is(.asm-fb, .asm-dt-frame, .asm-panel),
+.admin-ui :is(.asm-fb, .asm-dt-frame):lang(ar),
+.asm-panel:lang(ar) {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+
+/* ---- filter bar (same rhythm as the Overview's) ---- */
+.admin-ui .asm-fb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  margin-block-end: 14px;
+  min-width: 0;
+}
+.admin-ui .asm-fb-end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-inline-start: auto;
+}
+.admin-ui .asm-fb-updating {
+  min-width: 6rem;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-fb-search {
+  position: relative;
+  width: 14rem;
+  max-width: 100%;
+}
+.admin-ui .asm-fb-search-icon {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--admin-muted);
+  pointer-events: none;
+}
+.admin-ui .asm-fb-search input {
+  padding-inline-start: 2.1rem;
+}
+.admin-ui .asm-fb-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.admin-ui .asm-fb-note {
+  max-width: 16rem;
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-fb-note[data-tone="bad"] {
+  color: var(--admin-rose);
+}
+
+/* ---- framed list ---- */
+.admin-ui .asm-dt-frame {
+  min-width: 0;
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  background: var(--admin-card);
+}
+.admin-ui .asm-dt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--admin-line);
+}
+.admin-ui .asm-dt-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--admin-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-dt-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.admin-ui .asm-dt-scroll {
+  max-height: min(70vh, 760px);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
+.admin-ui .asm-dt-scroll:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: -2px;
+}
+.admin-ui table.admin-table.asm-dt {
+  min-width: 860px;
+  transition: opacity 120ms ease;
+}
+.admin-ui table.asm-dt[data-stale] {
+  opacity: 0.6;
+}
+.admin-ui table.asm-dt thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--admin-card);
+  text-align: start;
+}
+.admin-ui table.asm-dt th[data-align="end"],
+.admin-ui table.asm-dt td[data-align="end"] {
+  text-align: end;
+}
+.admin-ui .asm-dt-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.admin-ui .asm-dt-sort:hover,
+.admin-ui .asm-dt-sort[data-active="true"] {
+  color: var(--admin-ink);
+}
+.admin-ui .asm-dt-sort:focus-visible,
+.admin-ui .asm-dt-name:focus-visible,
+.admin-ui .asm-dt-link:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+.admin-ui .asm-dt-sort-icon {
+  width: 13px;
+  height: 13px;
+  opacity: 0.55;
+}
+.admin-ui .asm-dt-sort[data-active="true"] .asm-dt-sort-icon {
+  opacity: 1;
+  color: var(--admin-pink);
+}
+.admin-ui table.asm-dt .asm-dt-check {
+  width: 40px;
+}
+.admin-ui table.asm-dt tbody tr[data-clickable] {
+  cursor: pointer;
+}
+.admin-ui table.asm-dt tbody tr[data-state="selected"] {
+  background: var(--admin-pink-soft);
+}
+.admin-ui table.asm-dt tbody tr[data-current] {
+  box-shadow: inset 3px 0 0 var(--admin-pink);
+}
+.admin-ui [dir="rtl"] table.asm-dt tbody tr[data-current],
+.admin-ui table.asm-dt:dir(rtl) tbody tr[data-current] {
+  box-shadow: inset -3px 0 0 var(--admin-pink);
+}
+.admin-ui .asm-dt-name {
+  border-radius: 4px;
+  color: var(--admin-ink);
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--admin-line);
+  text-underline-offset: 3px;
+}
+.admin-ui .asm-dt-name:hover {
+  text-decoration-color: currentColor;
+}
+.admin-ui .asm-dt-sub {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+.admin-ui .asm-dt-tag {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  color: var(--admin-ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+.admin-ui .asm-dt-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.admin-ui .asm-dt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-ui .asm-dt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+/* outcome and state: an icon and a word, colour is never the only signal */
+.admin-ui .asm-dt-outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-ui .asm-dt-outcome svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.admin-ui .asm-dt-outcome[data-tone="pass"] {
+  color: var(--admin-green);
+}
+.admin-ui .asm-dt-outcome[data-tone="bad"] {
+  color: var(--admin-rose);
+}
+.admin-ui .asm-dt-outcome[data-tone="wait"] {
+  color: var(--admin-amber);
+}
+.admin-ui .asm-dt-outcome[data-tone="none"],
+.admin-ui .asm-dt-outcome[data-tone="plain"] {
+  color: var(--admin-ink-2);
+  font-weight: 500;
+}
+
+/* skeleton rows (static in reduced motion) */
+.admin-ui .asm-dt-skel-row td {
+  height: 46px;
+}
+.admin-ui .asm-dt-skel {
+  display: block;
+  width: 70%;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--admin-soft);
+  opacity: 0;
+  animation: asm-dt-appear 1ms linear 150ms forwards;
+}
+.admin-ui .asm-dt-skel[data-wide] {
+  width: 90%;
+}
+@keyframes asm-dt-appear {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-ui .asm-dt-skel {
+    animation:
+      asm-dt-appear 1ms linear 150ms forwards,
+      asm-dt-pulse 1.4s ease-in-out 150ms infinite;
+  }
+}
+@keyframes asm-dt-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* empty and error states, inside the frame */
+.admin-ui .asm-dt-message-row:hover {
+  background: transparent !important;
+}
+.admin-ui .asm-dt-empty,
+.admin-ui .asm-dt-error {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 36px 16px;
+  text-align: center;
+  white-space: normal;
+  font-size: 13.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-dt-empty-title {
+  color: var(--admin-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.admin-ui .asm-dt-error {
+  color: var(--admin-ink);
+}
+.admin-ui .asm-dt-error[data-stale] {
+  max-width: none;
+  justify-items: start;
+  padding: 10px 16px;
+  text-align: start;
+  border-block-end: 1px solid var(--admin-line);
+  background: var(--admin-rose-soft);
+}
+.admin-ui .asm-dt-error-detail {
+  color: var(--admin-muted);
+}
+
+/* selection bar */
+.admin-ui .asm-dt-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  border-block-end: 1px solid var(--admin-line);
+  background: var(--admin-pink-soft);
+}
+.admin-ui .asm-dt-selection-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-dt-selection-actions {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+/* pager */
+.admin-ui .asm-dt-pager {
+  margin: 0;
+  padding: 10px 16px;
+  border-block-start: 1px solid var(--admin-line);
+}
+.admin-ui [dir="rtl"] .asm-dt-pager svg,
+.admin-ui .asm-dt-pager:dir(rtl) svg {
+  transform: scaleX(-1);
+}
+
+/* ---- person side panel (portalled, so it carries admin-ui itself) ---- */
+.admin-ui.admin-sheet.asm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(760px, calc(100vw - 24px));
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  overflow-y: auto;
+  padding: 22px 22px 28px;
+}
+.admin-ui.admin-sheet.asm-panel > button:first-of-type {
+  /* the close button: end side in both directions */
+  inset-inline-end: 16px;
+  inset-inline-start: auto;
+}
+.admin-ui.asm-panel :focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+.admin-ui .asm-panel-head {
+  display: grid;
+  gap: 4px;
+  padding-inline-end: 32px;
+  text-align: start;
+}
+.admin-ui .asm-panel-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-ui .asm-panel-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.admin-ui .asm-panel-section h3 {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.admin-ui .asm-panel-summary {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.admin-ui .asm-panel-summary h4 {
+  color: var(--admin-ink-2);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.admin-ui .asm-panel-summary ul {
+  padding-inline-start: 18px;
+  list-style: disc;
+}
+.admin-ui .asm-panel-meta {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+.admin-ui .asm-panel-stale {
+  color: var(--admin-amber);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .admin-ui .asm-fb-search {
+    width: 100%;
+  }
+  .admin-ui .asm-fb-end {
+    margin-inline-start: 0;
+  }
+}

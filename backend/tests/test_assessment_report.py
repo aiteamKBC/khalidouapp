@@ -10,6 +10,7 @@ test_assessment_station (WEAK -> 6.0 not yet, GOOD -> 8.0 pass).
 import json
 import random
 import string
+from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -19,8 +20,9 @@ from sqlalchemy import select
 
 from app.domain.assessments import report_ai
 from app.models import AuditLog, Employee
-from app.models.assessments import AssessmentReportSummary
+from app.models.assessments import AssessmentCandidate, AssessmentReportSummary
 from app.models.hci_delivery import HciAssignment
+from app.services import assessment_exams as core
 from app.services import assessment_openai
 from test_assessment_exam import KEYS, NUMERIC_KEY, exam, paper  # noqa: F401
 from test_assessment_station import GOOD, WEAK, approved_code, take
@@ -618,3 +620,63 @@ def test_build_payload_drops_ids_keys_and_pictures():
             "feedback": "Clear",
         },
     ]
+
+
+# ---- spec 019: the stored summary alone (Results side panel) -------------------------
+
+
+def stored(h, employee_id, actor="hr", status=200):
+    response = h.api("GET", f"/assessments/people/{employee_id}/summary", actor)
+    assert response.status_code == status, response.text
+    return response.json()["data"]["summary"] if status == 200 else response.json()["error"]["code"]
+
+
+def test_stored_summary_reads_without_generating_and_flags_stale(exam, ai):
+    h = exam
+    weak = taken(h, answers=WEAK)
+    # Nothing stored yet: null, and the AI is never asked.
+    assert stored(h, emp(h)) is None
+    assert ai.calls == []
+    summarise(h, emp(h), [weak])
+    calls = len(ai.calls)
+    body = stored(h, emp(h))
+    assert len(ai.calls) == calls
+    assert body["text"] == VALID
+    assert body["language"] == "en" and body["generated_at"]
+    assert body["attempt_ids"] == [weak]
+    # Same text and staleness as the full report with its default selection.
+    full = report(h, emp(h))["summary"]
+    assert body["stale"] is full["stale"] is False
+    assert (body["id"], body["generated_by"]) == (full["id"], full["generated_by"])
+    # Another released attempt: the default selection differs, so it is stale.
+    taken(h, answers=GOOD)
+    assert stored(h, emp(h))["stale"] is True
+    assert len(summary_rows(h, emp(h))) == 1
+    # Audited like the report view, once per read.
+    assert len(audits(h, "assessment_report_summary_viewed")) == 3
+
+
+def test_stored_summary_access(cand, ai):
+    h = cand
+    attempt = taken(h)
+    summarise(h, emp(h), [attempt])
+    # HR only, as the report: the person's own team leader is refused.
+    assert stored(h, emp(h), "lead", 403) == "ASSESSMENTS_HR_REQUIRED"
+    assert stored(h, emp(h), "empty", 403) in {"ASSESSMENTS_HR_REQUIRED", "ASSESSMENTS_FORBIDDEN"}
+    assert stored(h, uuid4(), status=404) == "ASSESSMENTS_NOT_FOUND"
+    # Another company's admin never finds the person.
+    assert stored(h, emp(h), "foreign", 404) == "ASSESSMENTS_NOT_FOUND"
+    path = f"/api/v1/assessments/people/{emp(h)}/summary"
+    assert h.client.get(path, headers=employee_headers(h, "visible")).status_code in (401, 403)
+    # A candidate past retention is not found.
+    candidate, _ = setup(h, exams=[h.paper_a])
+    with h.factory() as db:
+        row = db.scalar(
+            select(AssessmentCandidate).where(
+                AssessmentCandidate.employee_id == UUID(candidate["id"])
+            )
+        )
+        row.delete_after = core.now() - timedelta(minutes=1)
+        db.commit()
+    assert stored(h, candidate["id"], status=404) == "ASSESSMENTS_NOT_FOUND"
+    assert ai.calls[1:] == []

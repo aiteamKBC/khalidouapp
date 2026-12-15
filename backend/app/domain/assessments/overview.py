@@ -10,9 +10,11 @@ from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
-# A team's pass rate is shown only from this many results (spec 019, new rule).
-MIN_TEAM_RESULTS = 3
 DEFAULT_DAYS = 30
+# Period presets (contract section 5): the last N days ending today, or the
+# calendar year to today.
+PRESET_DAYS = {"7d": 7, "30d": 30, "90d": 90}
+PRESETS = (*PRESET_DAYS, "year")
 # Longest period one call may cover; bounds the weekly columns of one query.
 MAX_PERIOD_DAYS = 366
 SCORE_BUCKETS = 10
@@ -24,9 +26,21 @@ class PeriodError(ValueError):
     """A period the overview refuses (the service maps it to a 400)."""
 
 
-def resolve_period(today: date, date_from: date | None, date_to: date | None) -> tuple[date, date]:
+def resolve_period(
+    today: date, date_from: date | None, date_to: date | None, preset: str | None = None
+) -> tuple[date, date]:
     """The requested period, with the defaults: the last ``DEFAULT_DAYS`` days
-    ending today, or ``DEFAULT_DAYS`` days ending ``date_to``."""
+    ending today, or ``DEFAULT_DAYS`` days ending ``date_to``.
+
+    ``preset`` (``7d``, ``30d``, ``90d``, ``year``) applies only when neither
+    explicit date is given: explicit dates win.
+    """
+    if preset is not None and date_from is None and date_to is None:
+        if preset == "year":
+            return date(today.year, 1, 1), today
+        if preset not in PRESET_DAYS:
+            raise PeriodError(f"preset must be one of {', '.join(PRESETS)}.")
+        return today - timedelta(days=PRESET_DAYS[preset] - 1), today
     end = date_to or today
     start = date_from or (end - timedelta(days=DEFAULT_DAYS - 1))
     if start > end:
@@ -84,8 +98,9 @@ def average(value) -> float | None:
     return _one_decimal(Decimal(str(value)))
 
 
-def team_rate(taken: int, passes: int, judged: int) -> tuple[float | None, bool]:
-    """(pass rate, enough_data) for one team: no rate below ``MIN_TEAM_RESULTS``."""
-    if taken < MIN_TEAM_RESULTS:
-        return None, False
-    return rate(passes, judged), True
+def shared_pass_mark(lowest, highest, without_mark: int, taken: int):
+    """The one pass mark shared by every test taken in the period, else None
+    (nothing taken, tests with different pass marks, or a test without one)."""
+    if not taken or without_mark or lowest is None or lowest != highest:
+        return None
+    return lowest

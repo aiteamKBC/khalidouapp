@@ -31,7 +31,6 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ApiError
 from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import overview as rules
-from app.domain.assessments.overview import MIN_TEAM_RESULTS
 from app.models import Employee, Team
 from app.models.assessments import AssessmentCandidate, AssessmentExamRequest
 from app.models.hci_content import HciInstrument
@@ -277,6 +276,12 @@ def _compute(
 
     # 1. Period aggregate: tiles, distribution and weekly counts in one row.
     weeks = rules.week_starts(start, end)
+    pass_mark = HciInstrument.pass_mark
+    pass_mark_columns = (
+        func.min(case((current, pass_mark), else_=None)),
+        func.max(case((current, pass_mark), else_=None)),
+        func.sum(case((and_(current, pass_mark.is_(None)), 1), else_=0)),
+    )
     week_columns = []
     for monday in weeks:
         week_lower = max(rules.day_start(monday, zone), lower)
@@ -294,6 +299,7 @@ def _compute(
                 *_ratio_columns(current),
                 *_ratio_columns(previous),
                 *bucket_columns,
+                *pass_mark_columns,
                 *week_columns,
             ),
             company,
@@ -302,8 +308,10 @@ def _compute(
     values = list(row)
     taken, judged, passes, avg = values[0:4]
     prev_taken, prev_judged, prev_passes, prev_avg = values[4:8]
-    buckets = values[8 : 8 + rules.SCORE_BUCKETS]
-    weekly = values[8 + rules.SCORE_BUCKETS :]
+    marks_at = 8 + rules.SCORE_BUCKETS
+    buckets = values[8:marks_at]
+    lowest_mark, highest_mark, without_mark = values[marks_at : marks_at + 3]
+    weekly = values[marks_at + 3 :]
 
     # 2. By test (most taken first, at most 20).
     count_column = func.count(HciAssignment.id)
@@ -408,7 +416,6 @@ def _compute(
             "previous_to": previous_to.isoformat(),
         },
         "scope": "company" if access.is_hr else "teams",
-        "min_team_results": MIN_TEAM_RESULTS,
         "tiles": {
             "exams_taken": _tile(int(taken or 0), int(prev_taken or 0)),
             "pass_rate": {
@@ -440,6 +447,12 @@ def _compute(
             {"from": index, "to": index + 1, "count": int(value or 0)}
             for index, value in enumerate(buckets)
         ],
+        # The pass mark every test taken in the period shares, else null.
+        "distribution_pass_mark": core.score_number(
+            rules.shared_pass_mark(
+                lowest_mark, highest_mark, int(without_mark or 0), int(taken or 0)
+            )
+        ),
         "by_team": [
             _team_row(team, name, int(count), int(team_judged or 0), int(team_passes or 0))
             for team, name, count, team_judged, team_passes in by_team
@@ -484,13 +497,13 @@ def _next_day_start(day: date, zone: ZoneInfo, days: int = 1) -> datetime:
 
 
 def _team_row(team_id, name: str, taken: int, judged: int, passes: int) -> dict:
-    pass_rate, enough = rules.team_rate(taken, passes, judged)
+    """No minimum count (contract section 5): exam results are not anonymous.
+    The rate is null only when nothing of the team's was marked."""
     return {
         "team_id": str(team_id),
         "name": name,
         "taken": taken,
-        "pass_rate": pass_rate,
-        "enough_data": enough,
+        "pass_rate": rules.rate(passes, judged),
     }
 
 
@@ -504,14 +517,17 @@ def overview_stats(
     date_to: date | None,
     team_id: UUID | None,
     person_type: str | None,
+    preset: str | None = None,
 ) -> dict:
-    """The overview's numbers (contract section 2). Reads only."""
+    """The overview's numbers (contract sections 2 and 5). Reads only.
+
+    ``preset`` (``7d|30d|90d|year``) is used only without explicit dates."""
     _check_access(access, team_id, person_type)
     company = access.admin.company_id
     zone = _zone(db, company)
     today = core.now().astimezone(zone).date()
     try:
-        period = rules.resolve_period(today, date_from, date_to)
+        period = rules.resolve_period(today, date_from, date_to, preset)
     except rules.PeriodError as error:
         raise ApiError("VALIDATION_ERROR", str(error), 400) from None
     key = (
@@ -530,4 +546,4 @@ def overview_stats(
     return value
 
 
-__all__ = ["CACHE_SECONDS", "MIN_TEAM_RESULTS", "clear_cache", "overview_stats"]
+__all__ = ["CACHE_SECONDS", "clear_cache", "overview_stats"]

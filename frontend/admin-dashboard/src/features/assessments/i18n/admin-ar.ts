@@ -13,7 +13,7 @@ export const adminAr: AdminStrings = {
   group: {
     overview: "نظرة عامة",
     exams: "الامتحانات",
-    tests: "الاختبارات",
+    tests: "بنك الاختبارات",
     results: "النتائج",
     candidates: "المرشحون",
   },

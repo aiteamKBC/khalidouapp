@@ -25,6 +25,20 @@ export const overviewEn = {
     maxRange: (days: number) => `Up to ${days} days.`,
     showing: (from: string, to: string) => `Showing ${from} to ${to}`,
     lastDays: (days: number) => `last ${days} days`,
+    period: "Period",
+    custom: "Custom dates",
+    presets: {
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days",
+      year: "This year",
+    },
+    presetPhrase: {
+      "7d": "last 7 days",
+      "30d": "last 30 days",
+      "90d": "last 90 days",
+      year: "this year",
+    },
     range: (from: string, to: string) => `${from} to ${to}`,
   },
   tiles: {
@@ -45,10 +59,11 @@ export const overviewEn = {
     vsPrevious: (days: number) => `vs previous ${days} days`,
     points: (value: string) => `${value} points`,
     upCount: (value: string, percent: string | null) => (percent ? `${value} (${percent})` : value),
+    passMarkAt: (mark: string) => `Pass mark ${mark}`,
   },
   needs: {
     title: "Needs action",
-    allClear: "Nothing is waiting for you.",
+    allClear: "Nothing is waiting for you",
     countUnknown: "Couldn't load this count.",
     requests: "Exam requests to approve",
     requestsAction: "Review requests",
@@ -65,12 +80,17 @@ export const overviewEn = {
     table: "Table",
     loading: "Loading chart…",
     byTest: (period: string) => `Average score by test, ${period}`,
-    byTestNote: "Scores out of 10. The pink tick on each bar is that test's pass mark.",
+    byTestNote:
+      "Average score out of 10. Green bars are at or above the test's pass mark (the pink tick), red bars below it.",
+    atOrAbove: "At or above the pass mark",
+    below: "Below the pass mark",
     distribution: (period: string) => `How scores are spread, ${period}`,
-    distributionNote: "Number of results in each score band, out of 10.",
+    distributionNote: (mark: string) =>
+      `Number of results in each score band, out of 10. Green bands are at or above the pass mark (${mark}).`,
+    distributionMixed:
+      "Number of results in each score band, out of 10. Tests in this period have different pass marks, so no pass mark is drawn.",
     byTeam: (period: string) => `Pass rate by team, ${period}`,
-    byTeamNote: (min: number) =>
-      `Teams with fewer than ${min} results show "Not enough data" instead of a rate.`,
+    byTeamNote: (min: number) => `Teams with fewer than ${min} results say how many.`,
     weekly: (period: string) => `Exams taken per week, ${period}`,
     weeklyNote: "Weeks start on Monday.",
     test: "Test",
@@ -84,9 +104,6 @@ export const overviewEn = {
     weekOf: "Week of",
     partialWeek: (day: string, days: number) =>
       days === 1 ? `${day} (1 day)` : `${day} (${days} days)`,
-    notEnoughData: "Not enough data",
-    notEnoughDetail: (taken: number) =>
-      taken === 1 ? "Not enough data (1 result)" : `Not enough data (${taken} results)`,
     passedShort: (rate: string) => `${rate} passed`,
     emptyByTest: "No test has a released result in this period.",
     emptyDistribution: "No scores in this period.",

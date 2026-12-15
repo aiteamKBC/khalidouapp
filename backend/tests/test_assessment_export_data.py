@@ -234,6 +234,29 @@ def test_each_filter(cand, ai):
     assert bad.value.status_code == 422
 
 
+def test_search_filter_names_case_insensitive_and_literal(cand, ai):
+    """Spec 019: ``search`` narrows people by name (the Results list rule)."""
+    h = cand
+    taken(h, answers=GOOD)
+    candidate = candidate_with_result(h, name="Synthetic Candidate", answers=GOOD)
+
+    def people(**kwargs):
+        body = run(h, export.collect, scope(**kwargs))
+        return {p["employee_id"] for p in body["people"]}
+
+    assert people(search="SYNTHETIC cand") == {candidate}
+    assert people(search="fixture VIS") == {emp(h)}
+    # LIKE wildcards are taken literally.
+    assert people(search="%") == set() and people(search="_") == set()
+    assert people(search="Fixture", person_type="candidate") == set()
+    assert run(h, export.preview, scope(search="synthetic"))["people_count"] == 1
+    # Ticked rows are not narrowed by the search (like type and team).
+    assert people(people=[emp(h)], search="synthetic") == {emp(h)}
+    with pytest.raises(ApiError) as bad:
+        run(h, export.collect, scope(search="x" * 121))
+    assert bad.value.status_code == 422
+
+
 def test_candidate_fields_and_retention(cand, ai):
     h = cand
     kept = candidate_with_result(h, name="Kept Candidate")

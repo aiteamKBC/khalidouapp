@@ -9,6 +9,16 @@ import {
   NEEDS_LINKS,
   changeText,
   MAX_PERIOD_DAYS,
+  SMALL_SAMPLE,
+  activePreset,
+  bandTone,
+  barShare,
+  changeTone,
+  labelColumnCh,
+  needsView,
+  passMarkBand,
+  testTone,
+  withPreset,
   clampRange,
   daysBetween,
   daysInPeriod,
@@ -149,17 +159,22 @@ test("change text: up, down, same and nothing to compare", () => {
   assert.doesNotMatch(arabic, /[٠-٩]/, "Arabic keeps Latin digits");
 });
 
-test("teams below the minimum show not enough data, never 0", () => {
-  const rows = teamRows([
-    { team_id: "a", name: "AI", taken: 7, pass_rate: 71.4, enough_data: true },
-    { team_id: "b", name: "QA", taken: 2, pass_rate: null, enough_data: false },
-    { team_id: "c", name: "Ops", taken: 2, pass_rate: 0, enough_data: false },
+test("team rows always show the rate and note fewer than 5 results", () => {
+  const rows = teamRows(overviewEn, [
+    { team_id: "a", name: "AI", taken: 7, pass_rate: 71.4 },
+    { team_id: "b", name: "QA", taken: 2, pass_rate: 50 },
+    { team_id: "c", name: "Ops", taken: 4, pass_rate: 0 },
+    { team_id: "d", name: "HR", taken: 5, pass_rate: 80 },
   ]);
   assert.deepEqual(
-    rows.map((row) => row.rate),
-    [71.4, null, null],
+    rows.map((row) => [row.pass_rate, row.note]),
+    [
+      [71.4, null],
+      [50, "Based on 2 results"],
+      [0, "Based on 4 results"],
+      [80, null],
+    ],
   );
-  assert.equal(overviewEn.charts.notEnoughDetail(2), "Not enough data (2 results)");
 });
 
 test("tile links carry the filters; pass rate adds outcome=pass", () => {
@@ -214,8 +229,10 @@ test("numbers and dates: Latin digits in both languages", () => {
   assert.equal(formatNumber("en", 61.94), "61.9");
   assert.equal(formatNumber("ar", 61.94), "61.9");
   assert.equal(formatNumber("ar", 1234, 0), "1,234");
-  assert.equal(formatDay("en", "2026-11-16"), "16 Nov 2026");
+  assert.equal(formatDay("en", "2026-11-16"), "16/11/2026");
+  assert.equal(formatDay("en", "2026-11-16", false), "16/11");
   const arabicDay = formatDay("ar", "2026-11-16");
+  assert.equal(arabicDay, "16/11/2026");
   assert.match(arabicDay, /16/);
   assert.match(arabicDay, /2026/);
   assert.doesNotMatch(arabicDay, /[٠-٩]/);
@@ -225,17 +242,19 @@ test("numbers and dates: Latin digits in both languages", () => {
       { date_from: "2026-12-01", date_to: "2026-12-10" },
       { from: "2026-12-01", to: "2026-12-10" },
     ),
-    "1 Dec 2026 to 10 Dec 2026",
+    "01/12/2026 to 10/12/2026",
   );
 });
 
-test("few results behind the pass rate and average are said in words", () => {
-  assert.equal(smallSampleNote(overviewEn, 2, 3), "Based on 2 results");
-  assert.equal(smallSampleNote(overviewEn, 1, 3), "Based on 1 result");
-  assert.equal(smallSampleNote(overviewAr, 2, 3), "بناءً على 2 نتائج");
-  assert.equal(smallSampleNote(overviewEn, 3, 3), null);
-  assert.equal(smallSampleNote(overviewEn, 0, 3), null);
-  assert.equal(smallSampleNote(overviewEn, null, 3), null);
+test("fewer than 5 results behind a rate are said in words", () => {
+  assert.equal(SMALL_SAMPLE, 5);
+  assert.equal(smallSampleNote(overviewEn, 2), "Based on 2 results");
+  assert.equal(smallSampleNote(overviewEn, 1), "Based on 1 result");
+  assert.equal(smallSampleNote(overviewEn, 4), "Based on 4 results");
+  assert.equal(smallSampleNote(overviewAr, 2), "بناءً على 2 نتائج");
+  assert.equal(smallSampleNote(overviewEn, 5), null);
+  assert.equal(smallSampleNote(overviewEn, 0), null);
+  assert.equal(smallSampleNote(overviewEn, null), null);
 });
 
 test("weeks the period only partly covers are labelled with their days", () => {
@@ -243,18 +262,18 @@ test("weeks the period only partly covers are labelled with their days", () => {
   // 16 Nov 2026 is a Monday: a full week. 14 Dec: only 14 and 15 Dec are inside.
   assert.equal(daysInPeriod("2026-11-16", period.from, period.to), 7);
   assert.equal(daysInPeriod("2026-12-14", period.from, period.to), 2);
-  assert.equal(weekLabel(overviewEn, "2026-11-16", period), "16 Nov");
-  assert.equal(weekLabel(overviewEn, "2026-12-14", period), "14 Dec (2 days)");
-  assert.equal(weekLabel(overviewEn, "2026-12-14", period, true), "14 Dec 2026 (2 days)");
+  assert.equal(weekLabel(overviewEn, "2026-11-16", period), "16/11");
+  assert.equal(weekLabel(overviewEn, "2026-12-14", period), "14/12 (2 days)");
+  assert.equal(weekLabel(overviewEn, "2026-12-14", period, true), "14/12/2026 (2 days)");
   // A period starting mid-week: the first week counts from the start.
   assert.equal(daysInPeriod("2026-11-09", "2026-11-14", "2026-12-15"), 2);
   assert.equal(
     weekLabel(overviewEn, "2026-11-09", { from: "2026-11-14", to: "2026-12-15" }),
-    "9 Nov (2 days)",
+    "09/11 (2 days)",
   );
   assert.equal(
     weekLabel(overviewEn, "2026-11-09", { from: "2026-11-15", to: "2026-12-15" }),
-    "9 Nov (1 day)",
+    "09/11 (1 day)",
   );
   const arabic = weekLabel(overviewAr, "2026-12-14", period);
   assert.match(arabic, /\(2 أيام\)$/);
@@ -279,6 +298,87 @@ test("survey card strings: Arabic matches English and keeps Latin digits", () =>
   assert.equal(overviewAr.survey.participation(12, 40), "شارك 12 من 40");
   assert.equal(overviewAr.survey.responses(5), "5 ردود");
   assert.deepEqual(keyPaths(overviewAr.survey), keyPaths(overviewEn.survey));
+});
+
+test("presets: parsed from the URL, explicit dates win, sent as preset", () => {
+  assert.deepEqual(parseOverviewSearch({ range: "7d" }), { range: "7d" });
+  assert.deepEqual(parseOverviewSearch({ range: "year" }), { range: "year" });
+  assert.deepEqual(parseOverviewSearch({ range: "14d" }), {});
+  assert.deepEqual(parseOverviewSearch({ range: "7d", from: "2026-12-01", to: "2026-12-10" }), {
+    from: "2026-12-01",
+    to: "2026-12-10",
+  });
+  assert.deepEqual(resolveFilters({ range: "90d" }, HR), { preset: "90d" });
+  assert.deepEqual(resolveFilters({ range: "90d", from: "2026-12-01", to: "2026-12-10" }, HR), {
+    date_from: "2026-12-01",
+    date_to: "2026-12-10",
+  });
+  assert.equal(activePreset({}), "30d");
+  assert.equal(activePreset({ range: "year" }), "year");
+  assert.equal(activePreset({ from: "2026-12-01", to: "2026-12-10" }), null);
+  assert.deepEqual(withPreset({ from: "2026-12-01", to: "2026-12-10", team: TEAM }, "7d"), {
+    from: undefined,
+    to: undefined,
+    range: "7d",
+    team: TEAM,
+  });
+  // The default preset keeps the URL clean.
+  assert.equal(withPreset({ range: "7d" }, "30d").range, undefined);
+  assert.equal(hasActiveFilters({ range: "7d" }), true);
+  assert.equal(periodPhrase(overviewEn, { preset: "year" }, null), "this year");
+  assert.equal(periodPhrase(overviewEn, { preset: "7d" }, null), "last 7 days");
+  assert.equal(periodPhrase(overviewAr, {}, null), "آخر 30 يومًا");
+});
+
+test("needs action: collapse when all zero, otherwise non-zero rows highest first", () => {
+  assert.equal(
+    needsView({ requests: null, codes_ready: null, to_mark: null, held_results: null }).kind,
+    "hidden",
+  );
+  const clear = needsView({ requests: 0, codes_ready: null, to_mark: 0, held_results: 0 });
+  assert.deepEqual(clear, { kind: "clear", rows: [] });
+  const view = needsView({ requests: 1, codes_ready: 5, to_mark: 0, held_results: 3 });
+  assert.equal(view.kind, "rows");
+  assert.deepEqual(
+    view.rows.map((row) => [row.key, row.count]),
+    [
+      ["codes_ready", 5],
+      ["held_results", 3],
+      ["requests", 1],
+    ],
+  );
+});
+
+test("colour rules: pass or below by pass mark, neutral without one", () => {
+  assert.equal(testTone(6.4, 6), "pass");
+  assert.equal(testTone(6, 6), "pass");
+  assert.equal(testTone(5.9, 6), "below");
+  assert.equal(testTone(7, null), "neutral");
+  assert.equal(testTone(null, 6), "neutral");
+  assert.equal(bandTone({ from: 6 }, 6), "pass");
+  assert.equal(bandTone({ from: 5 }, 6), "neutral");
+  assert.equal(bandTone({ from: 9 }, null), "neutral");
+  const bands = Array.from({ length: 10 }, (_, index) => ({ from: index, to: index + 1 }));
+  assert.deepEqual(passMarkBand(bands, 6), { index: 6, position: "start" });
+  assert.deepEqual(passMarkBand(bands, 6.5), { index: 6, position: "middle" });
+  assert.deepEqual(passMarkBand(bands, 10), { index: 9, position: "end" });
+  assert.equal(passMarkBand(bands, null), null);
+  assert.equal(changeTone("pass_rate", "up"), "good");
+  assert.equal(changeTone("average_score", "down"), "bad");
+  assert.equal(changeTone("pass_rate", "same"), "neutral");
+  assert.equal(changeTone("exams_taken", "up"), "neutral");
+  assert.equal(changeTone("exams_taken", "down"), "neutral");
+  assert.equal(barShare(6.5, 10), 0.65);
+  assert.equal(barShare(120, 100), 1);
+  assert.equal(barShare(null, 10), 0);
+});
+
+test("label column fits the longest label, within limits", () => {
+  assert.equal(labelColumnCh(["AI", "QA"]), 6);
+  assert.equal(labelColumnCh(["Logic advanced", "AI"]), 15);
+  assert.equal(labelColumnCh(["x".repeat(80)]), 30);
+  assert.equal(labelColumnCh([]), 6);
+  assert.equal(labelColumnCh(["  padded  "], 2, 30), 7);
 });
 
 /** Key paths of a strings object; functions count as leaves. */

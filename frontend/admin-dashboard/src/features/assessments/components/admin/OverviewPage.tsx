@@ -8,14 +8,13 @@ import { overviewEn, type OverviewStrings } from "../../i18n/admin-overview-en";
 import { canSeeMarking, has } from "../../model/admin-access";
 import { candidatesSectionVisible } from "../../model/candidate-view";
 import {
-  WIDE_PERIOD_DAYS,
   formatInstant,
   hasActiveFilters,
   hasAnyResults,
-  periodEndingOn,
   periodPhrase,
   resolveFilters,
   shownPeriod,
+  withPreset,
   type OverviewSearch,
 } from "../../model/overview";
 import { useAssessmentAccess } from "../../queries/access";
@@ -145,11 +144,7 @@ export function OverviewPage({
   const shown = shownPeriod(filters, served);
   const period = periodPhrase(t, filters, shown);
   const setSearch = (next: OverviewSearch) => onSearch?.(next);
-  const widen = () => {
-    if (!shown) return;
-    const wide = periodEndingOn(shown.to, WIDE_PERIOD_DAYS);
-    setSearch({ ...search, from: wide.from, to: wide.to });
-  };
+  const widen = () => setSearch(withPreset(search, "90d"));
 
   return (
     <AssessmentsPage

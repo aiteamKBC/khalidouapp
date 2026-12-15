@@ -222,6 +222,9 @@ def _audit_scope(scope: export_scope.ExportScope) -> dict:
     """The validated scope: ids, filters and options, never names."""
     data = scope.to_json()
     data.pop("format", None)
+    # The typed search may be a name: the audit keeps only that one was used.
+    filters = data.get("filters") or {}
+    filters["search"] = bool(filters.get("search"))
     return data
 
 

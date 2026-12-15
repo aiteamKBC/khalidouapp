@@ -598,3 +598,34 @@ def test_the_api_starts_the_export_cleanup(monkeypatch):
     assert len(calls) == 1
     lifespan = open(main.__file__, encoding="utf8").read().split("async def lifespan")[1]
     assert "export_cleanup_worker()" in lifespan
+
+
+# ---- spec 019: the Results page's name search -------------------------------------
+
+
+def test_search_is_parsed_stored_reused_by_background_jobs_and_never_audited(h, fake):
+    parsed = export_scope.parse_scope(
+        {"filters": {"search": "  Ali  "}, "format": "csv"}, require_format=True
+    )
+    assert parsed.filters.search == "Ali" and parsed.to_json()["filters"]["search"] == "Ali"
+    blank = export_scope.parse_scope({"filters": {"search": "   "}}, require_format=False)
+    assert blank.filters.search is None
+    for bad in ({"search": "x" * 121}, {"search": 5}):
+        payload = body(filters=bad)
+        assert code(admin(h, "POST", BASE, json=payload), 400) == "EXPORT_SCOPE_INVALID"
+    # Preview and a sync export see it.
+    ok(admin(h, "POST", f"{BASE}/preview", json=body(filters={"search": SECRET})))
+    assert fake.scopes[-1].filters.search == SECRET
+    export(h, filters={"search": SECRET})
+    assert fake.scopes[-1].filters.search == SECRET
+    # A background job rebuilds its scope from the stored job and keeps it.
+    fake.people = 30
+    job = export(h, filters={"search": SECRET})
+    stored = next(row for row in rows(h, AssessmentExport) if str(row.id) == job["id"])
+    assert stored.scope["filters"]["search"] == SECRET
+    assert export_scope.parse_scope(stored.scope, require_format=True).filters.search == SECRET
+    # The audit keeps only that a search was used, never the typed text.
+    audited = rows(h, AuditLog, AuditLog.action == "assessment_results_exported")
+    assert len(audited) == 2
+    assert all(row.details["scope"]["filters"]["search"] is True for row in audited)
+    assert SECRET not in json.dumps([row.details for row in audited])

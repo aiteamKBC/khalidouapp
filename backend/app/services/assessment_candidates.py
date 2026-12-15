@@ -20,7 +20,7 @@ Rules kept here (all enforced on the server):
 """
 
 import math
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, delete, func, or_, select
@@ -313,6 +313,7 @@ def _rows(
             "days_left": _days_left(candidate.account_expires_at, current),
             "outcome": candidate.outcome,
             "outcome_at": core.iso(candidate.outcome_at),
+            "created_at": core.iso(candidate.created_at),
         }
         if hr:
             row.update(
@@ -464,6 +465,15 @@ def _audit(
 # ---- list, options, detail ---------------------------------------------------------
 
 
+# Spec 019 part C: sort keys of the Candidates list (stable tiebreak: id).
+LIST_SORTS = {
+    "created_at": AssessmentCandidate.created_at,
+    "name": func.lower(Employee.name),
+    "interview_date": AssessmentCandidate.interview_date,
+    "expires_at": AssessmentCandidate.account_expires_at,
+}
+
+
 def list_candidates(
     db: Session,
     access: AssessmentAccess,
@@ -471,10 +481,23 @@ def list_candidates(
     search: str | None,
     page: int,
     page_size: int,
+    *,
+    team_id: UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: str = "created_at",
+    direction: str = "desc",
 ):
+    """HR's candidates. ``team_id`` is the team applied to; ``date_from`` /
+    ``date_to`` the created day in the company zone (inclusive). Rows without
+    an interview date sort last whatever the direction."""
     _require_reader(access)
     if status not in LIST_STATUSES:
         raise ApiError("VALIDATION_ERROR", "Unknown candidate status filter.", 422)
+    if sort not in LIST_SORTS or direction not in ("asc", "desc"):
+        raise ApiError("VALIDATION_ERROR", "Unknown sort.", 422)
+    if date_from and date_to and date_from > date_to:
+        raise ApiError("VALIDATION_ERROR", "date_from must not be after date_to.", 400)
     company = access.admin.company_id
     query = (
         select(Employee, AssessmentCandidate)
@@ -500,7 +523,18 @@ def list_candidates(
                 func.lower(Employee.employee_code).like(pattern),
             ]
         query = query.where(or_(*fields))
-    query = query.order_by(AssessmentCandidate.created_at.desc(), AssessmentCandidate.id)
+    if team_id is not None:
+        query = query.where(AssessmentCandidate.applied_team_id == team_id)
+    if date_from or date_to:
+        lower, upper = assessment_people.day_bounds(db, company, date_from, date_to)
+        if lower is not None:
+            query = query.where(AssessmentCandidate.created_at >= lower)
+        if upper is not None:
+            query = query.where(AssessmentCandidate.created_at < upper)
+    column = LIST_SORTS[sort]
+    order = [column.is_(None).asc()] if sort == "interview_date" else []
+    order.append(column.desc() if direction == "desc" else column.asc())
+    query = query.order_by(*order, AssessmentCandidate.id)
     rows, meta = paged(db, query, page, page_size)
     return _rows(db, company, [(row[0], row[1]) for row in rows], access.is_hr), meta
 

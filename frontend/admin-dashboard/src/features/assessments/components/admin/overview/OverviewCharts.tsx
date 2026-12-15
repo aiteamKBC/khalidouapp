@@ -1,13 +1,13 @@
-// Spec 019 Overview charts. Loaded lazily (one chunk) by ChartPanel, so the
-// recharts code is fetched only when a chart is shown. Single series each:
-// plum bars on the card surface, the pass mark in magenta with a text label in
-// the note above the chart, and every number also in the Table view.
+// Spec 019 Overview column charts, loaded lazily as one chunk (ChartsSection):
+// the score spread and exams per week. The SVG is laid out left to right and
+// mirrored for Arabic by axis order. Every number is also in the Table view.
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   LabelList,
-  Rectangle,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -17,10 +17,9 @@ import type { ReactNode } from "react";
 import type { OverviewStrings } from "../../../i18n/admin-overview-en";
 import {
   bandLabel,
+  bandTone,
   formatNumber,
-  formatPercent,
-  shortTitle,
-  teamRows,
+  passMarkBand,
   weekLabel,
   type OverviewStats,
 } from "../../../model/overview";
@@ -30,8 +29,9 @@ type Common = { t: OverviewStrings; height: number };
 const rtlOf = (t: OverviewStrings) => t.lang === "ar";
 const tick = { fill: "var(--admin-muted)", fontSize: 12 };
 const BAR = "var(--admin-plum)";
+const PASS = "var(--admin-green)";
+const NEUTRAL = "var(--admin-muted)";
 const MARK = "var(--admin-pink)";
-const HALO = "var(--admin-card)";
 
 function Tip({ active, children }: { active?: boolean; children: ReactNode }) {
   if (!active) return null;
@@ -40,151 +40,35 @@ function Tip({ active, children }: { active?: boolean; children: ReactNode }) {
 
 type Payload<T> = { active?: boolean; payload?: { payload?: T }[] };
 
-// ---- average score by test ------------------------------------------------------
-
-type TestRow = OverviewStats["by_test"][number] & { label: string; name: string };
-
-type ShapeProps = {
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  fill?: string;
-  radius?: number | [number, number, number, number];
-  background?: { x: number; y: number; width: number; height: number };
-  payload?: TestRow;
-};
-
-/** The bar plus a magenta tick at this test's pass mark (0 to 10 axis). */
-function PassMarkBar({ rtl, ...props }: ShapeProps & { rtl: boolean }) {
-  const { background, payload } = props;
-  const mark = payload?.pass_mark;
-  let line: ReactNode = null;
-  if (background && typeof mark === "number") {
-    const share = Math.min(1, Math.max(0, mark / 10));
-    const x = background.x + background.width * (rtl ? 1 - share : share);
-    const y1 = background.y - 4;
-    const y2 = background.y + background.height + 4;
-    // A card-coloured halo under the tick keeps it >= 3:1 against both the
-    // plum bar and the card surface, in light and dark.
-    line = (
-      <>
-        <line x1={x} x2={x} y1={y1} y2={y2} stroke={HALO} strokeWidth={7} strokeLinecap="round" />
-        <line x1={x} x2={x} y1={y1} y2={y2} stroke={MARK} strokeWidth={3} strokeLinecap="round" />
-      </>
-    );
-  }
-  return (
-    <g>
-      <Rectangle
-        x={props.x}
-        y={props.y}
-        width={props.width}
-        height={props.height}
-        fill={props.fill}
-        radius={props.radius}
-      />
-      {line}
-    </g>
-  );
-}
-
-export function ByTestChart({ t, height, rows }: Common & { rows: OverviewStats["by_test"] }) {
-  const rtl = rtlOf(t);
-  const data: TestRow[] = rows
-    .filter((row) => row.average_score !== null)
-    .map((row) => ({
-      ...row,
-      name: shortTitle(row.title || row.code),
-      label:
-        row.pass_rate === null
-          ? formatNumber(t.lang, row.average_score ?? 0)
-          : `${formatNumber(t.lang, row.average_score ?? 0)}, ${t.charts.passedShort(
-              formatPercent(t.lang, row.pass_rate),
-            )}`,
-    }));
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <BarChart
-        data={data}
-        layout="vertical"
-        barCategoryGap={10}
-        margin={{ top: 6, bottom: 0, left: rtl ? 120 : 4, right: rtl ? 4 : 120 }}
-      >
-        <CartesianGrid horizontal={false} stroke="var(--admin-line)" />
-        <XAxis
-          type="number"
-          domain={[0, 10]}
-          ticks={[0, 2, 4, 6, 8, 10]}
-          reversed={rtl}
-          tick={tick}
-          axisLine={false}
-          tickLine={false}
-          tickFormatter={(value: number) => formatNumber(t.lang, value)}
-        />
-        <YAxis
-          type="category"
-          dataKey="name"
-          orientation={rtl ? "right" : "left"}
-          width={176}
-          tick={tick}
-          axisLine={false}
-          tickLine={false}
-        />
-        <Tooltip
-          cursor={{ fill: "var(--admin-hover)" }}
-          content={({ active, payload }: Payload<TestRow>) => {
-            const row = payload?.[0]?.payload;
-            return row ? (
-              <Tip active={active}>
-                <b>{row.title}</b> ({row.code})
-                <br />
-                {t.charts.average}: {formatNumber(t.lang, row.average_score ?? 0)}
-                <br />
-                {t.charts.passRate}:{" "}
-                {row.pass_rate === null ? t.charts.noValue : formatPercent(t.lang, row.pass_rate)}
-                <br />
-                {t.charts.passMark}:{" "}
-                {row.pass_mark === null ? "—" : formatNumber(t.lang, row.pass_mark)}
-                <br />
-                {t.charts.taken}: {formatNumber(t.lang, row.taken, 0)}
-              </Tip>
-            ) : null;
-          }}
-        />
-        <Bar
-          dataKey="average_score"
-          fill={BAR}
-          maxBarSize={20}
-          radius={rtl ? [4, 0, 0, 4] : [0, 4, 4, 0]}
-          isAnimationActive={false}
-          shape={(props: unknown) => <PassMarkBar {...(props as ShapeProps)} rtl={rtl} />}
-        >
-          <LabelList
-            dataKey="label"
-            position={rtl ? "left" : "right"}
-            offset={8}
-            fill="var(--admin-ink)"
-            fontSize={12}
-          />
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
-
 // ---- score distribution -----------------------------------------------------------
 
+/**
+ * Bands at or above the shared pass mark are green, the rest plum-grey, with a
+ * dashed, labelled pass-mark line. Without a shared pass mark: neutral bars only.
+ */
 export function DistributionChart({
   t,
   height,
   rows,
-}: Common & { rows: OverviewStats["distribution"] }) {
+  passMark,
+}: Common & { rows: OverviewStats["distribution"]; passMark: number | null }) {
   const rtl = rtlOf(t);
-  const data = rows.map((row) => ({ ...row, band: bandLabel(t.lang, row) }));
+  const data = rows.map((row) => ({
+    ...row,
+    band: bandLabel(t.lang, row),
+    tone: bandTone(row, passMark),
+  }));
+  const mark = passMarkBand(rows, passMark);
+  // In Arabic the axis runs right to left, so "start" of a band is its right edge.
+  const position =
+    mark && rtl && mark.position !== "middle"
+      ? mark.position === "start"
+        ? "end"
+        : "start"
+      : mark?.position;
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} barCategoryGap={4} margin={{ top: 18, left: 0, right: 0 }}>
+      <BarChart data={data} barCategoryGap={4} margin={{ top: 22, left: 0, right: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--admin-line)" />
         <XAxis
           dataKey="band"
@@ -212,11 +96,20 @@ export function DistributionChart({
                 {t.charts.band}: {row.band}
                 <br />
                 {t.charts.results}: {formatNumber(t.lang, row.count, 0)}
+                {passMark !== null ? (
+                  <>
+                    <br />
+                    {row.tone === "pass" ? t.charts.atOrAbove : t.charts.below}
+                  </>
+                ) : null}
               </Tip>
             ) : null;
           }}
         />
-        <Bar dataKey="count" fill={BAR} radius={[4, 4, 0, 0]} isAnimationActive={false}>
+        <Bar dataKey="count" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+          {data.map((row) => (
+            <Cell key={row.from} fill={row.tone === "pass" ? PASS : NEUTRAL} />
+          ))}
           <LabelList
             dataKey="count"
             position="top"
@@ -225,111 +118,22 @@ export function DistributionChart({
             formatter={(value: number) => (value > 0 ? formatNumber(t.lang, value, 0) : "")}
           />
         </Bar>
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
-
-// ---- pass rate by team ------------------------------------------------------------
-
-export function ByTeamChart({ t, height, rows }: Common & { rows: OverviewStats["by_team"] }) {
-  const rtl = rtlOf(t);
-  const data = teamRows(rows).map((row) => ({
-    ...row,
-    plot: row.rate ?? 0,
-    label:
-      row.rate === null ? t.charts.notEnoughDetail(row.taken) : formatPercent(t.lang, row.rate),
-  }));
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <BarChart
-        data={data}
-        layout="vertical"
-        barCategoryGap={10}
-        margin={{ top: 6, bottom: 0, left: rtl ? 8 : 4, right: rtl ? 4 : 8 }}
-      >
-        <CartesianGrid horizontal={false} stroke="var(--admin-line)" />
-        <XAxis
-          type="number"
-          domain={[0, 100]}
-          ticks={[0, 25, 50, 75, 100]}
-          reversed={rtl}
-          tick={tick}
-          axisLine={false}
-          tickLine={false}
-          tickFormatter={(value: number) => `${formatNumber(t.lang, value, 0)}%`}
-        />
-        <YAxis
-          type="category"
-          dataKey="name"
-          orientation={rtl ? "right" : "left"}
-          width={96}
-          tick={tick}
-          axisLine={false}
-          tickLine={false}
-        />
-        <Tooltip
-          cursor={{ fill: "var(--admin-hover)" }}
-          content={({ active, payload }: Payload<(typeof data)[number]>) => {
-            const row = payload?.[0]?.payload;
-            return row ? (
-              <Tip active={active}>
-                <b>{row.name}</b>
-                <br />
-                {t.charts.passRate}: {row.label}
-                <br />
-                {t.charts.taken}: {formatNumber(t.lang, row.taken, 0)}
-              </Tip>
-            ) : null;
-          }}
-        />
-        <Bar
-          dataKey="plot"
-          fill={BAR}
-          maxBarSize={20}
-          radius={rtl ? [4, 0, 0, 4] : [0, 4, 4, 0]}
-          isAnimationActive={false}
-        >
-          {/* "Not enough data" rows have a zero-width bar (nothing drawn) and say so in words. */}
-          <LabelList
-            dataKey="label"
-            content={(props: {
-              x?: number | string;
-              y?: number | string;
-              width?: number | string;
-              height?: number | string;
-              index?: number;
-            }) => {
-              const row = data[props.index ?? -1];
-              if (!row) return null;
-              // The chart box is always laid out left to right (overview.css);
-              // in Arabic the axis is reversed, so bars grow leftwards (negative width).
-              const end = Number(props.x ?? 0) + Number(props.width ?? 0);
-              const y = Number(props.y ?? 0) + Number(props.height ?? 0) / 2;
-              const inside = row.rate !== null && row.rate > 80;
-              const towardsStart = inside !== rtl;
-              return (
-                <text
-                  x={end + (towardsStart ? -8 : 8)}
-                  y={y}
-                  dominantBaseline="central"
-                  textAnchor={towardsStart ? "end" : "start"}
-                  fontSize={12}
-                  fill={
-                    inside
-                      ? "var(--admin-card)"
-                      : row.rate === null
-                        ? "var(--admin-muted)"
-                        : "var(--admin-ink)"
-                  }
-                  fontStyle={row.rate === null ? "italic" : undefined}
-                >
-                  {row.label}
-                </text>
-              );
+        {mark && passMark !== null ? (
+          <ReferenceLine
+            x={data[mark.index].band}
+            position={position}
+            stroke={MARK}
+            strokeWidth={2}
+            strokeDasharray="5 4"
+            ifOverflow="extendDomain"
+            label={{
+              value: t.tiles.passMarkAt(formatNumber(t.lang, passMark)),
+              position: "top",
+              fill: "var(--admin-ink)",
+              fontSize: 11,
             }}
           />
-        </Bar>
+        ) : null}
       </BarChart>
     </ResponsiveContainer>
   );

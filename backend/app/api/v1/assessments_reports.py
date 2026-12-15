@@ -36,6 +36,12 @@ def person_report(
     )
 
 
+@router.get("/{employee_id}/summary")
+def stored_summary(employee_id: UUID, db: Database, access: Access):
+    """Spec 019: ``{"summary": <stored AI summary> | null}``; never generates."""
+    return success_response({"summary": assessment_report.stored_summary(db, access, employee_id)})
+
+
 @router.post("/{employee_id}/report/summary")
 def generate_summary(
     employee_id: UUID, payload: ReportSummaryGenerate, db: Database, access: Access

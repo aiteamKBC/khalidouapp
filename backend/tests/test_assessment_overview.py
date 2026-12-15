@@ -18,6 +18,7 @@ from sqlalchemy import event, select
 from app.core.exceptions import ApiError
 from app.models import AdminUser
 from app.models.assessments import AssessmentCandidate, AssessmentExamRequest
+from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
 from app.services import assessment_overview as overview
@@ -195,7 +196,10 @@ def test_hr_company_numbers_on_the_worked_example(seeded):
         "previous_from": "2026-10-21",
         "previous_to": "2026-11-03",
     }
-    assert body["scope"] == "company" and body["min_team_results"] == 3
+    assert body["scope"] == "company"
+    assert "min_team_results" not in body
+    # Both papers pass at 8.0.
+    assert body["distribution_pass_mark"] == 8.0
     assert body["tiles"] == {
         "exams_taken": {"value": 6, "previous": 2},
         # 3 of 6 passed; (10 + 8 + 6 + 0.5 + 9 + 7) / 6 = 6.75 -> 6.8.
@@ -248,14 +252,13 @@ def test_hr_company_numbers_on_the_worked_example(seeded):
             "name": "Fixture team",
             "taken": 4,
             "pass_rate": 50.0,
-            "enough_data": True,
         },
+        # No minimum count any more (contract section 5): 0.5 fail, 9.0 pass.
         {
             "team_id": str(h.other_team_id),
             "name": "Other team",
             "taken": 2,
-            "pass_rate": None,
-            "enough_data": False,
+            "pass_rate": 50.0,
         },
     ]
     assert [row["attempt_id"] for row in body["recent"]] == [h.ids[n] for n in (6, 5, 4, 3, 2, 1)]
@@ -349,24 +352,41 @@ def test_nothing_taken_gives_null_rates(seeded):
     assert body["tiles"]["average_score"] == {"value": None, "previous": None}
     assert body["by_test"] == [] and body["by_team"] == [] and body["recent"] == []
     assert [row["count"] for row in body["distribution"]] == [0] * 10
+    assert body["distribution_pass_mark"] is None
     assert [row["week_start"] for row in body["weekly"]][0] == "2024-12-30"
     assert all(row["taken"] == 0 for row in body["weekly"])
     # Point-in-time numbers do not depend on the period.
     assert body["tiles"]["waiting_marking"]["value"] == 1
 
 
-def test_team_threshold_three_results(seeded):
+def test_team_rate_has_no_minimum_and_is_null_only_when_nothing_marked(seeded):
     h = seeded
-    seed(h, h.employees["hidden"].id, h.paper_a, h.other_team_id, date(2026, 11, 13), 8.5, True)
-    row = next(r for r in stats(h)["by_team"] if r["team_id"] == str(h.other_team_id))
-    # 0.5 fail, 9.0 pass, 8.5 pass: 2 of 3.
-    assert row == {
-        "team_id": str(h.other_team_id),
-        "name": "Other team",
-        "taken": 3,
-        "pass_rate": 66.7,
-        "enough_data": True,
-    }
+    # One result alone still has a rate.
+    one = stats(h, date_from=date(2026, 11, 12), date_to=date(2026, 11, 12))
+    assert one["by_team"] == [
+        {"team_id": str(h.team_id), "name": "Fixture team", "taken": 1, "pass_rate": 0.0}
+    ]
+    # A released paper without a pass/fail counts as taken but gives no rate.
+    seed(h, h.employees["hidden"].id, h.paper_a, h.other_team_id, date(2026, 11, 20), 5.0, None)
+    overview.clear_cache()
+    alone = stats(h, date_from=date(2026, 11, 20), date_to=date(2026, 11, 20))
+    assert alone["by_team"] == [
+        {"team_id": str(h.other_team_id), "name": "Other team", "taken": 1, "pass_rate": None}
+    ]
+
+
+def test_distribution_pass_mark_is_null_when_tests_differ(seeded):
+    h = seeded
+    assert stats(h)["distribution_pass_mark"] == 8.0
+    with h.factory() as db:
+        instrument = db.get(HciInstrument, UUID(h.paper_b))
+        instrument.pass_mark = Decimal("6.5")
+        db.commit()
+    overview.clear_cache()
+    assert stats(h)["distribution_pass_mark"] is None
+    # Only paper B taken in this period: its own mark.
+    only_b = stats(h, date_from=date(2026, 11, 6), date_to=date(2026, 11, 6))
+    assert only_b["distribution_pass_mark"] == 6.5
 
 
 # ---- leaders ---------------------------------------------------------------------------
@@ -389,7 +409,6 @@ def test_leader_sees_only_his_teams_and_never_candidates(seeded):
             "name": "Fixture team",
             "taken": 3,
             "pass_rate": 66.7,
-            "enough_data": True,
         }
     ]
     assert stats(h, "lead", team_id=h.team_id)["tiles"]["exams_taken"]["value"] == 3
@@ -542,3 +561,28 @@ def test_route_validation_and_default_period(seeded):
     assert get(date_from="2024-01-01", date_to="2026-01-01").status_code == 400
     assert get("lead", person_type="candidate").status_code == 403
     assert get("lead", team_id=str(h.other_team_id)).status_code == 404
+
+
+def test_presets_and_explicit_dates_win(seeded):
+    h = seeded
+
+    def period(**params):
+        response = h.api("GET", "/assessments/overview/stats", "hr", params=params)
+        assert response.status_code == 200, response.text
+        return data(response)["period"]
+
+    today = core.now().astimezone(ZONE).date()
+    for preset, days in (("7d", 7), ("30d", 30), ("90d", 90)):
+        found = period(preset=preset)
+        assert found["date_to"] == today.isoformat()
+        assert found["date_from"] == (today - timedelta(days=days - 1)).isoformat()
+    year = period(preset="year")
+    assert year["date_from"] == date(today.year, 1, 1).isoformat()
+    assert year["date_to"] == today.isoformat()
+    # Explicit dates win over the preset.
+    assert period(preset="7d", date_from="2026-11-04", date_to="2026-11-17")["date_from"] == (
+        "2026-11-04"
+    )
+    assert period(preset="year", date_to="2026-11-17")["date_from"] == "2026-10-19"
+    bad = h.api("GET", "/assessments/overview/stats", "hr", params={"preset": "2y"})
+    assert bad.status_code == 422

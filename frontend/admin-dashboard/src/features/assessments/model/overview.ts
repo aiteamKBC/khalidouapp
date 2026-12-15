@@ -13,7 +13,6 @@ export type TileValue = { value: number | null; previous?: number | null };
 export type OverviewStats = {
   period: { date_from: string; date_to: string; previous_from: string; previous_to: string };
   scope: "company" | "teams";
-  min_team_results: number;
   tiles: {
     exams_taken: TileValue;
     pass_rate: TileValue;
@@ -37,12 +36,13 @@ export type OverviewStats = {
     pass_mark: number | null;
   }[];
   distribution: { from: number; to: number; count: number }[];
+  /** Pass mark shared by every test in the period; null when they differ (contracts.md section 5). */
+  distribution_pass_mark?: number | null;
   by_team: {
     team_id: string;
     name: string;
     taken: number;
     pass_rate: number | null;
-    enough_data: boolean;
   }[];
   weekly: { week_start: string; taken: number }[];
   recent: {
@@ -126,9 +126,18 @@ export const periodEndingOn = (to: string, days = WIDE_PERIOD_DAYS) => ({
 
 // ---- URL state (contracts.md section 3) -----------------------------------------
 
+export const PRESETS = ["7d", "30d", "90d", "year"] as const;
+export type Preset = (typeof PRESETS)[number];
+/** The server's period when the URL has neither dates nor a preset. */
+export const DEFAULT_PRESET: Preset = "30d";
+const isPreset = (value: unknown): value is Preset =>
+  typeof value === "string" && (PRESETS as readonly string[]).includes(value);
+
 export type OverviewSearch = {
   from?: string;
   to?: string;
+  /** Preset period (contracts.md section 5); explicit from/to win over it. */
+  range?: Preset;
   team?: string;
   type?: PersonType;
 };
@@ -148,7 +157,7 @@ export function parseOverviewSearch(raw: Record<string, unknown>): OverviewSearc
   ) {
     result.from = raw.from;
     result.to = raw.to;
-  }
+  } else if (isPreset(raw.range)) result.range = raw.range;
   if (typeof raw.team === "string" && UUID.test(raw.team)) result.team = raw.team.toLowerCase();
   if (raw.type === "employee" || raw.type === "candidate") result.type = raw.type;
   return result;
@@ -158,6 +167,8 @@ export function parseOverviewSearch(raw: Record<string, unknown>): OverviewSearc
 export type OverviewFilters = {
   date_from?: string;
   date_to?: string;
+  /** Sent when the URL has a preset and no dates; the server works out the dates. */
+  preset?: Preset;
   team_id?: string;
   person_type?: PersonType;
 };
@@ -174,7 +185,7 @@ export function resolveFilters(
   if (search.from && search.to) {
     filters.date_from = search.from;
     filters.date_to = search.to;
-  }
+  } else if (search.range) filters.preset = search.range;
   if (search.team && (!options.leaderTeamIds || options.leaderTeamIds.includes(search.team)))
     filters.team_id = search.team;
   if (search.type && (options.canSeeCandidates || search.type === "employee"))
@@ -192,7 +203,19 @@ export function shownPeriod(
 }
 
 export const hasActiveFilters = (search: OverviewSearch) =>
-  Boolean(search.from || search.to || search.team || search.type);
+  Boolean(search.from || search.to || search.range || search.team || search.type);
+
+/** The pressed preset button: none when explicit dates are set. */
+export const activePreset = (search: OverviewSearch): Preset | null =>
+  search.from && search.to ? null : (search.range ?? DEFAULT_PRESET);
+
+/** Picking a preset clears explicit dates (they would win over it). */
+export const withPreset = (search: OverviewSearch, preset: Preset): OverviewSearch => ({
+  ...search,
+  from: undefined,
+  to: undefined,
+  range: preset === DEFAULT_PRESET ? undefined : preset,
+});
 
 /** "last 30 days" for the server's default period, otherwise the two dates. */
 export function periodPhrase(
@@ -201,7 +224,7 @@ export function periodPhrase(
   period: { from: string; to: string } | null,
 ) {
   if (!(filters.date_from && filters.date_to) || !period)
-    return t.filters.lastDays(DEFAULT_PERIOD_DAYS);
+    return t.filters.presetPhrase[filters.preset ?? DEFAULT_PRESET];
   return t.filters.range(formatDay(t.lang, period.from), formatDay(t.lang, period.to));
 }
 
@@ -265,28 +288,21 @@ export function formatNumber(lang: OverviewLang, value: number, digits = 1): str
 export const formatPercent = (lang: OverviewLang, value: number) =>
   `${formatNumber(lang, value, 1)}%`;
 
-/** A YYYY-MM-DD day in the page language ("16 Nov 2026" / "16 نوفمبر 2026"). */
-export function formatDay(lang: OverviewLang, day: string, withYear = true): string {
-  if (!isDay(day)) return day;
-  return new Intl.DateTimeFormat(locale(lang), {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "short",
-    ...(withYear ? { year: "numeric" } : {}),
-    numberingSystem: "latn",
-  }).format(new Date(`${day}T00:00:00Z`));
+/** A YYYY-MM-DD day as day/month/year in both languages ("15/12/2026"; "15/12" without the year). */
+export function formatDay(_lang: OverviewLang, day: string, withYear = true): string {
+  const match = DAY.exec(day);
+  if (!match || !isDay(day)) return day;
+  return withYear ? `${match[3]}/${match[2]}/${match[1]}` : `${match[3]}/${match[2]}`;
 }
 
-/** A timestamp as a day in the viewer's time zone (like the other admin screens). */
-export function formatInstant(lang: OverviewLang, iso: string, withYear = false): string {
+/** A timestamp as day/month/year in the viewer's time zone (like the other admin screens). */
+export function formatInstant(lang: OverviewLang, iso: string, withYear = true): string {
   const time = Date.parse(iso);
   if (!Number.isFinite(time)) return "";
-  return new Intl.DateTimeFormat(locale(lang), {
-    ...(withYear ? { year: "numeric" } : {}),
-    day: "numeric",
-    month: "short",
-    numberingSystem: "latn",
-  }).format(new Date(time));
+  const date = new Date(time);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return formatDay(lang, day, withYear);
 }
 
 /** Percent change from previous to value; null when there is no base to compare. */
@@ -334,23 +350,20 @@ export function changeText(
 
 // ---- chart rows -------------------------------------------------------------------
 
-/** Teams below the minimum show "Not enough data", never a bar of 0. */
-export function teamRows(rows: OverviewStats["by_team"]) {
-  return rows.map((row) => ({
-    ...row,
-    rate: row.enough_data && row.pass_rate !== null ? row.pass_rate : null,
-  }));
+/** Fewer results than this get a "Based on N results" note (web only; contracts.md section 5). */
+export const SMALL_SAMPLE = 5;
+
+/** Team rows with their small-sample note; the rate is always shown when there is one. */
+export function teamRows(t: OverviewStrings, rows: OverviewStats["by_team"]) {
+  return rows.map((row) => ({ ...row, note: smallSampleNote(t, row.taken) }));
 }
 
 export const bandLabel = (lang: OverviewLang, band: { from: number; to: number }) =>
   `${formatNumber(lang, band.from)}–${formatNumber(lang, band.to)}`;
 
-/**
- * Pass rate and average rest on few results: say how many, the way the team
- * chart's minimum does ("Based on 2 results"). Null when there are enough.
- */
-export function smallSampleNote(t: OverviewStrings, taken: number | null, minimum: number) {
-  if (taken === null || taken <= 0 || taken >= minimum) return null;
+/** "Based on 2 results" when a rate rests on fewer than SMALL_SAMPLE results; else null. */
+export function smallSampleNote(t: OverviewStrings, taken: number | null) {
+  if (taken === null || taken <= 0 || taken >= SMALL_SAMPLE) return null;
   return t.tiles.basedOn(taken);
 }
 
@@ -382,3 +395,74 @@ export function shortTitle(title: string, max = 28) {
 
 export const hasAnyResults = (stats: OverviewStats) =>
   (stats.tiles.exams_taken.value ?? 0) > 0 || stats.recent.length > 0;
+
+// ---- colour rules (017 report --ok / --bad); colour is never the only signal -------
+
+export type Tone = "pass" | "below" | "neutral";
+
+/** A test's bar: pass colour at or above its pass mark, below colour under it. */
+export function testTone(average: number | null, passMark: number | null): Tone {
+  if (average === null || passMark === null) return "neutral";
+  return average >= passMark ? "pass" : "below";
+}
+
+/** A score band is "at or above the pass mark" when it starts at or above it. */
+export function bandTone(band: { from: number }, passMark: number | null | undefined): Tone {
+  if (passMark === null || passMark === undefined) return "neutral";
+  return band.from >= passMark ? "pass" : "neutral";
+}
+
+/** Where the pass-mark line sits on the band axis: the band holding it, and where in that band. */
+export function passMarkBand(
+  bands: { from: number; to: number }[],
+  passMark: number | null | undefined,
+): { index: number; position: "start" | "middle" | "end" } | null {
+  if (passMark === null || passMark === undefined || bands.length === 0) return null;
+  const index = bands.findIndex((band) => passMark >= band.from && passMark < band.to);
+  if (index >= 0) return { index, position: passMark === bands[index].from ? "start" : "middle" };
+  const last = bands.length - 1;
+  return passMark >= bands[last].to ? { index: last, position: "end" } : null;
+}
+
+export type ChangeTone = "good" | "bad" | "neutral";
+
+/**
+ * Green or red only when the direction is clearly good or bad: a higher pass
+ * rate or average is good. Exams taken stays neutral either way.
+ */
+export function changeTone(key: TileKey, direction: Change["direction"]): ChangeTone {
+  if (key !== "pass_rate" && key !== "average_score") return "neutral";
+  if (direction === "up") return "good";
+  if (direction === "down") return "bad";
+  return "neutral";
+}
+
+/** Share of a bar from 0 to 1, clamped (score out of 10, rate out of 100). */
+export const barShare = (value: number | null, max: number) =>
+  value === null || max <= 0 ? 0 : Math.min(1, Math.max(0, value / max));
+
+// ---- layout -----------------------------------------------------------------------------
+
+/**
+ * Width of a bar chart's label column in ``ch``: the longest label, between
+ * ``min`` and ``max`` (longer labels are cut with an ellipsis and keep their
+ * full text in the title, tooltip and table).
+ */
+export function labelColumnCh(labels: string[], min = 6, max = 30) {
+  const longest = labels.reduce((width, label) => Math.max(width, label.trim().length), 0);
+  return Math.min(max, Math.max(min, longest + 1));
+}
+
+// ---- needs action ------------------------------------------------------------------------
+
+/**
+ * What the Needs action card shows: one "nothing is waiting" row when every
+ * visible count is 0, otherwise only the non-zero rows, highest first.
+ * ``hidden`` when the admin can act on none of them.
+ */
+export function needsView(needs: OverviewStats["needs_action"]) {
+  const visible = needsEntries(needs);
+  if (visible.length === 0) return { kind: "hidden" as const, rows: [] };
+  const rows = visible.filter((entry) => entry.count > 0).sort((a, b) => b.count - a.count);
+  return rows.length === 0 ? { kind: "clear" as const, rows } : { kind: "rows" as const, rows };
+}

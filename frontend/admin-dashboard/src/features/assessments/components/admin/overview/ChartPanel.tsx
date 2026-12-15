@@ -29,7 +29,8 @@ export function ChartPanel({
   t: OverviewStrings;
   title: string;
   note?: string;
-  height: number;
+  /** Fixed height for a drawn chart; bar lists grow with their rows. */
+  height?: number;
   empty: boolean;
   emptyText: string;
   chart: ReactNode;
@@ -61,10 +62,10 @@ export function ChartPanel({
         <p className="asm-ov-panel-empty">{emptyText}</p>
       ) : view === "chart" ? (
         // The drawing is hidden from screen readers; they get the same numbers
-        // as a table. The chart box is LTR, mirrored for Arabic by axis order.
+        // as a table. Recharts drawings are LTR, mirrored for Arabic by axis order.
         <>
           <div className="sr-only">{table}</div>
-          <div className="asm-ov-chart" style={{ height }} aria-hidden="true">
+          <div className="asm-ov-chart" style={height ? { height } : undefined} aria-hidden="true">
             {chart}
           </div>
         </>

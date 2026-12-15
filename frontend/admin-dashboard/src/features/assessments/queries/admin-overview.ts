@@ -22,6 +22,7 @@ export function useOverviewStats(filters: OverviewFilters) {
       scope,
       filters.date_from,
       filters.date_to,
+      filters.preset ?? "default",
       filters.team_id ?? "all",
       filters.person_type ?? "all",
     ],

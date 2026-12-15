@@ -2,10 +2,22 @@
 // counts (contracts.md section 3). Change vs the previous period is written in
 // words with a sign and an arrow, never colour alone.
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Minus } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CircleCheckBig,
+  ClipboardList,
+  Gauge,
+  Minus,
+  PenLine,
+  UserRoundSearch,
+  type LucideIcon,
+} from "lucide-react";
 import type { OverviewStrings } from "../../../i18n/admin-overview-en";
 import {
+  barShare,
   changeText,
+  changeTone,
   daysBetween,
   formatNumber,
   formatPercent,
@@ -26,13 +38,34 @@ type Tile = {
   pointInTime?: boolean;
   note?: string | null;
   linked: boolean;
+  icon: LucideIcon;
+  /** Thin bar: share 0 to 1, optional pass-mark marker 0 to 1. */
+  meter?: { share: number; mark?: number | null; markLabel?: string };
 };
 
-function ChangeLine({ change }: { change: NonNullable<Tile["change"]> }) {
+const ICONS: Record<TileKey, LucideIcon> = {
+  exams_taken: ClipboardList,
+  pass_rate: CircleCheckBig,
+  average_score: Gauge,
+  waiting_marking: PenLine,
+  candidates_in_progress: UserRoundSearch,
+};
+
+function ChangeLine({
+  change,
+  tileKey,
+}: {
+  change: NonNullable<Tile["change"]>;
+  tileKey: TileKey;
+}) {
   const Icon =
     change.direction === "up" ? ArrowUp : change.direction === "down" ? ArrowDown : Minus;
   return (
-    <span className="asm-ov-change" data-direction={change.direction}>
+    <span
+      className="asm-ov-change"
+      data-direction={change.direction}
+      data-tone={changeTone(tileKey, change.direction)}
+    >
       {change.direction === "none" ? null : (
         <Icon aria-hidden="true" className="asm-ov-change-icon" />
       )}
@@ -59,7 +92,8 @@ export function OverviewTiles({
   const compare = (kind: ChangeKind, tile: OverviewStats["tiles"]["exams_taken"]) =>
     changeText(t, kind, tile.value, tile.previous, days);
   const taken = tiles.exams_taken.value;
-  const fewResults = smallSampleNote(t, taken, stats.min_team_results);
+  const fewResults = smallSampleNote(t, taken);
+  const passMark = stats.distribution_pass_mark ?? null;
   const list: Tile[] = [
     {
       key: "exams_taken",
@@ -67,6 +101,7 @@ export function OverviewTiles({
       value: taken === null ? null : formatNumber(t.lang, taken, 0),
       change: compare("count", tiles.exams_taken),
       linked: true,
+      icon: ICONS.exams_taken,
     },
     {
       key: "pass_rate",
@@ -75,6 +110,11 @@ export function OverviewTiles({
       change: compare("rate", tiles.pass_rate),
       note: fewResults,
       linked: true,
+      icon: ICONS.pass_rate,
+      meter:
+        tiles.pass_rate.value === null
+          ? undefined
+          : { share: barShare(tiles.pass_rate.value, 100) },
     },
     {
       key: "average_score",
@@ -85,6 +125,17 @@ export function OverviewTiles({
       change: compare("score", tiles.average_score),
       note: fewResults,
       linked: true,
+      icon: ICONS.average_score,
+      meter:
+        tiles.average_score.value === null
+          ? undefined
+          : {
+              share: barShare(tiles.average_score.value, 10),
+              // A marker only when every test in the period shares one pass mark.
+              mark: passMark === null ? null : barShare(passMark, 10),
+              markLabel:
+                passMark === null ? undefined : t.tiles.passMarkAt(formatNumber(t.lang, passMark)),
+            },
     },
     {
       key: "waiting_marking",
@@ -95,6 +146,7 @@ export function OverviewTiles({
           : formatNumber(t.lang, tiles.waiting_marking.value, 0),
       pointInTime: true,
       linked: canOpenMarking,
+      icon: ICONS.waiting_marking,
     },
   ];
   const candidates = tiles.candidates_in_progress?.value;
@@ -105,6 +157,7 @@ export function OverviewTiles({
       value: formatNumber(t.lang, candidates, 0),
       pointInTime: true,
       linked: true,
+      icon: ICONS.candidates_in_progress,
     });
 
   return (
@@ -112,7 +165,10 @@ export function OverviewTiles({
       {list.map((tile) => {
         const body = (
           <>
-            <span className="asm-ov-tile-label">{tile.label}</span>
+            <span className="asm-ov-tile-label">
+              <tile.icon aria-hidden="true" className="asm-ov-tile-icon" />
+              {tile.label}
+            </span>
             {tile.value === null ? (
               <span className="asm-ov-tile-none">{t.tiles.noResults}</span>
             ) : (
@@ -121,12 +177,24 @@ export function OverviewTiles({
                 {tile.unit ? <span className="asm-ov-tile-unit"> {tile.unit}</span> : null}
               </span>
             )}
+            {tile.meter && tile.value !== null ? (
+              // Decorative: the number above says the same.
+              <span className="asm-ov-meter" aria-hidden="true">
+                <span style={{ inlineSize: `${tile.meter.share * 100}%` }} />
+                {tile.meter.mark !== null && tile.meter.mark !== undefined ? (
+                  <i
+                    style={{ insetInlineStart: `${tile.meter.mark * 100}%` }}
+                    title={tile.meter.markLabel}
+                  />
+                ) : null}
+              </span>
+            ) : null}
             {tile.pointInTime ? (
               <span className="asm-ov-change" data-direction="none">
                 {t.tiles.rightNow}
               </span>
             ) : tile.change && tile.value !== null ? (
-              <ChangeLine change={tile.change} />
+              <ChangeLine change={tile.change} tileKey={tile.key} />
             ) : null}
             {tile.note && tile.value !== null ? (
               <span className="asm-ov-tile-note">{tile.note}</span>

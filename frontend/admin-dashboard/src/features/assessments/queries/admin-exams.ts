@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/admin-exams";
 import type { ExamDecisionInput, HumanMarksInput, RequestStage } from "../model/admin-types";
+import type { ResultsParams } from "../model/results-list";
 import { adminKey, errorStatus, newRequestKey } from "./admin-common";
 
 const keys = {
@@ -180,19 +181,10 @@ export function useAnswerSheet(attemptId: string) {
   });
 }
 
-export function useResults(
-  params: { employee_id?: string; team_id?: string; kind?: string; page: number },
-  enabled = true,
-) {
+/** Spec 019: one bounded page of the Results list; the key holds every filter. */
+export function useResults(params: ResultsParams, enabled = true) {
   return useQuery({
-    queryKey: [
-      ...keys.results,
-      "list",
-      params.employee_id ?? "all",
-      params.team_id ?? "all",
-      params.kind ?? "all",
-      params.page,
-    ],
+    queryKey: [...keys.results, "list", JSON.stringify(params)],
     queryFn: ({ signal }) => api.listResults(params, signal),
     enabled,
     placeholderData: keepPreviousData,

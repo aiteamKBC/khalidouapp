@@ -22,7 +22,17 @@ LANGUAGES = ("en", "ar")
 PERSON_TYPES = ("employee", "candidate")
 OUTCOMES = ("pass", "not_yet")
 _TOP_KEYS = {"source", "people", "filters", "format", "language"}
-_FILTER_KEYS = {"team_id", "instrument_id", "date_from", "date_to", "person_type", "outcome"}
+_FILTER_KEYS = {
+    "team_id",
+    "instrument_id",
+    "date_from",
+    "date_to",
+    "person_type",
+    "outcome",
+    "search",
+}
+# Spec 019: the Results page's name search (same rule as the list).
+SEARCH_MAX = 120
 
 
 class ScopeTooLarge(ValueError):
@@ -56,6 +66,7 @@ class ExportFilters(_Readable):
     date_to: date | None = None
     person_type: str | None = None
     outcome: str | None = None
+    search: str | None = None
 
     def to_json(self) -> dict:
         return {
@@ -65,6 +76,7 @@ class ExportFilters(_Readable):
             "date_to": self.date_to.isoformat() if self.date_to else None,
             "person_type": self.person_type,
             "outcome": self.outcome,
+            "search": self.search,
         }
 
 
@@ -140,6 +152,18 @@ def _choice(value, allowed: tuple[str, ...], what: str, default=None):
     return value
 
 
+def _search(value) -> str | None:
+    """Name contains (case-insensitive); blank is no search."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("search must be text.")
+    text = value.strip()
+    if len(text) > SEARCH_MAX:
+        raise ValueError(f"search can be at most {SEARCH_MAX} characters.")
+    return text or None
+
+
 def _people(value, limit: int, too_many: type[ValueError]) -> tuple[UUID, ...]:
     if not isinstance(value, list):
         raise ValueError("people must be a list of ids.")
@@ -174,6 +198,7 @@ def parse_scope(body, *, require_format: bool) -> ExportScope:
         date_to=_day(raw_filters.get("date_to"), "date_to"),
         person_type=person_type,
         outcome=_choice(raw_filters.get("outcome"), OUTCOMES, "outcome"),
+        search=_search(raw_filters.get("search")),
     )
     if filters.date_from and filters.date_to and filters.date_from > filters.date_to:
         raise ValueError("date_from must not be after date_to.")

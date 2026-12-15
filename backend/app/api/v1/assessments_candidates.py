@@ -6,6 +6,7 @@ logged. Spec 015 removed the candidate code (POST ``/{id}/code``); "Reset
 password" also ends the candidate's open exam sessions.
 """
 
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -13,6 +14,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 
 from app.api.assessment_deps import Access, Database
 from app.api.hci_cache import no_store
+from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.schemas.assessment_candidates import (
     CandidateCreate,
@@ -39,16 +41,48 @@ router = APIRouter(
 )
 
 
+DAY_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+
+
+def _day(value: str | None, field: str) -> date | None:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ApiError(
+            "VALIDATION_ERROR", f"{field} must be a real date (YYYY-MM-DD).", 422
+        ) from None
+
+
 @router.get("")
 def list_candidates(
     db: Database,
     access: Access,
     status: Literal["open", "hired", "not_hired", "all"] = "open",
     search: str | None = Query(None, max_length=120),
+    team_id: UUID | None = None,
+    date_from: str | None = Query(None, pattern=DAY_PATTERN),
+    date_to: str | None = Query(None, pattern=DAY_PATTERN),
+    sort: Literal["created_at", "name", "interview_date", "expires_at"] = "created_at",
+    direction: Literal["desc", "asc"] = "desc",
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
 ):
-    rows, meta = assessment_candidates.list_candidates(db, access, status, search, page, page_size)
+    """Spec 019 part C adds the applied team, created dates and sorting."""
+    rows, meta = assessment_candidates.list_candidates(
+        db,
+        access,
+        status,
+        search,
+        page,
+        page_size,
+        team_id=team_id,
+        date_from=_day(date_from, "date_from"),
+        date_to=_day(date_to, "date_to"),
+        sort=sort,
+        direction=direction,
+    )
     return success_response(rows, meta)
 
 

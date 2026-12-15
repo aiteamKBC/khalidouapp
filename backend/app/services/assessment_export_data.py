@@ -21,7 +21,7 @@ from collections.abc import Mapping
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, undefer
 
 from app.core.config import settings
@@ -52,6 +52,7 @@ MISSING_LIST_LIMIT = 50
 SOURCES = ("results", "candidates")
 PERSON_TYPES = ("employee", "candidate")
 OUTCOMES = ("pass", "not_yet")
+SEARCH_MAX = 120
 
 
 # ---- scope -------------------------------------------------------------------------
@@ -102,6 +103,15 @@ def _field(container, key: str):
         return getattr(container, key, None)
 
 
+def _search(value) -> str | None:
+    if value in (None, ""):
+        return None
+    text = str(value).strip()
+    if len(text) > SEARCH_MAX:
+        raise _invalid(f"search can be at most {SEARCH_MAX} characters.")
+    return text or None
+
+
 def parse_scope(scope) -> dict:
     """The request scope (a mapping, a pydantic model or an ``ExportScope``) as
     plain, checked values."""
@@ -123,6 +133,7 @@ def parse_scope(scope) -> dict:
         "date_to": _day(_field(filters, "date_to"), "date_to"),
         "person_type": _choice(_field(filters, "person_type"), PERSON_TYPES, "person_type"),
         "outcome": _choice(_field(filters, "outcome"), OUTCOMES, "outcome"),
+        "search": _search(_field(filters, "search")),
     }
     if source == "candidates":
         parsed["person_type"] = "candidate"
@@ -157,6 +168,13 @@ def _is_candidate():
     )
 
 
+def name_contains(text: str):
+    """Spec 019 search rule (Results list and export): the person's name
+    contains ``text``, case-insensitive, LIKE wildcards taken literally."""
+    escaped = text.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return func.lower(Employee.name).like(f"%{escaped}%", escape="\\")
+
+
 def _person_conditions(company: UUID, parsed: dict) -> list:
     """Who may appear at all, plus the person filters (type, team) without ticked rows."""
     now = core.now()
@@ -181,6 +199,9 @@ def _person_conditions(company: UUID, parsed: dict) -> list:
         conditions.append(_is_candidate())
     elif person_type == "employee":
         conditions.append(~_is_candidate())
+    # Spec 019: the name search, like the type and team, only without ticked rows.
+    if parsed.get("search"):
+        conditions.append(name_contains(parsed["search"]))
     return conditions
 
 

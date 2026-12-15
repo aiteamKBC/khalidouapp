@@ -32,6 +32,7 @@ from app.services import (
     assessment_marking_ai,
     assessment_overview,
     assessment_results,
+    assessment_results_list,
 )
 from app.services.assessment_access import require_assessments_enabled
 
@@ -173,8 +174,11 @@ def overview_stats(
     date_to: str | None = Query(None, pattern=DAY_PATTERN),
     team_id: UUID | None = None,
     person_type: Literal["employee", "candidate"] | None = None,
+    preset: Literal["7d", "30d", "90d", "year"] | None = None,
 ):
-    """Overview numbers for the admin's scope (HR: company, leader: his teams)."""
+    """Overview numbers for the admin's scope (HR: company, leader: his teams).
+
+    ``preset`` picks the period when no explicit date is given."""
     return success_response(
         assessment_overview.overview_stats(
             db,
@@ -183,6 +187,7 @@ def overview_stats(
             _day(date_to, "date_to"),
             team_id,
             person_type,
+            preset,
         )
     )
 
@@ -204,10 +209,34 @@ def results(
     employee_id: UUID | None = None,
     team_id: UUID | None = None,
     kind: str | None = Query(None, max_length=20),
+    search: str | None = Query(None, max_length=120),
+    instrument_id: UUID | None = None,
+    person_type: Literal["employee", "candidate"] | None = None,
+    outcome: Literal["pass", "not_yet"] | None = None,
+    state: Literal["released", "awaiting_marking", "held_for_review"] | None = None,
+    date_from: str | None = Query(None, pattern=DAY_PATTERN),
+    date_to: str | None = Query(None, pattern=DAY_PATTERN),
+    sort: Literal["submitted_at", "name", "test", "score"] = "submitted_at",
+    direction: Literal["desc", "asc"] = "desc",
     page: int = Page,
     page_size: int = PageSize,
 ):
-    rows, meta = assessment_results.results(db, access, employee_id, team_id, kind, page, page_size)
+    """Spec 019 Results list: filters, sorting, candidates for HR (contract section 6)."""
+    filters = assessment_results_list.ResultFilters(
+        employee_id=employee_id,
+        team_id=team_id,
+        kind=kind,
+        search=search,
+        instrument_id=instrument_id,
+        person_type=person_type,
+        outcome=outcome,
+        state=state,
+        date_from=_day(date_from, "date_from"),
+        date_to=_day(date_to, "date_to"),
+        sort=sort,
+        direction=direction,
+    )
+    rows, meta = assessment_results_list.results(db, access, filters, page, page_size)
     return success_response(rows, meta)
 
 

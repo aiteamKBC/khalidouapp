@@ -27,6 +27,20 @@ export function useAssessmentReport(employeeId: string, params: ReportParams, en
 }
 
 /**
+ * Spec 019 Results side panel: the stored AI summary only (HR). A server
+ * without the route answers 404, which the panel shows as "no summary yet".
+ */
+export function usePersonSummary(employeeId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...adminKey, "report", employeeId, "stored-summary"],
+    queryFn: ({ signal }) => api.getPersonSummary(employeeId, signal),
+    enabled: enabled && Boolean(employeeId),
+    staleTime: 60_000,
+    retry: (count, error) => count < 1 && ![403, 404].includes(errorStatus(error) ?? 0),
+  });
+}
+
+/**
  * Writes a new summary for the attempts on screen. The answer is the report
  * view, stored under the selection it was asked for (not whatever is picked
  * when it returns).

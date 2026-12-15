@@ -20,6 +20,8 @@ export type ExportFilters = {
   date_to: string | null;
   person_type: PersonType | null;
   outcome: ExportOutcome | null;
+  /** Spec 019: name contains (as the Results list). Left out when there is no search. */
+  search?: string;
 };
 
 export type ExportScope = {
@@ -322,6 +324,8 @@ export type PageFilters = {
   dateTo?: string;
   personType?: string;
   outcome?: string;
+  /** Spec 019: the Results page's name search. */
+  search?: string;
 };
 
 const ANY = new Set(["", "all"]);
@@ -334,6 +338,7 @@ export function exportFilters(page: PageFilters, source: ExportSource): ExportFi
   const outcome = value(page.outcome);
   const from = value(page.dateFrom);
   const to = value(page.dateTo);
+  const search = (page.search ?? "").trim().replace(/\s+/g, " ").slice(0, SEARCH_MAX).trim();
   return {
     team_id: value(page.teamId),
     instrument_id: value(page.instrumentId),
@@ -347,8 +352,12 @@ export function exportFilters(page: PageFilters, source: ExportSource): ExportFi
           ? personType
           : null,
     outcome: outcome === "pass" || outcome === "not_yet" ? outcome : null,
+    ...(search ? { search } : {}),
   };
 }
+
+/** Longest search the server takes (spec 019, same rule as the Results list). */
+const SEARCH_MAX = 120;
 
 /**
  * The request scope. Ticked rows send those people (filters still narrow

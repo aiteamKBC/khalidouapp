@@ -353,9 +353,13 @@ def test_two_exams_never_a_result_and_sign_in_closes_after_the_last(cand):
             .select_from(AssessmentDevPlan)
             .where(AssessmentDevPlan.employee_id == employee_id)
         )
-    # Spec 013 staff results leave him out.
+    # Spec 019: HR's Results list now shows his exams as candidate rows; the
+    # staff filter (person_type=employee) and leaders still leave him out.
     results = data(h.api("GET", "/assessments/results?page_size=100"))
-    assert candidate["id"] not in {row["employee"]["id"] for row in results}
+    mine = [row for row in results if row["employee"]["id"] == candidate["id"]]
+    assert len(mine) == 2 and {row["person_type"] for row in mine} == {"candidate"}
+    staff = data(h.api("GET", "/assessments/results?page_size=100&person_type=employee"))
+    assert candidate["id"] not in {row["employee"]["id"] for row in staff}
     lead_results = data(h.api("GET", "/assessments/results?page_size=100", "lead"))
     assert candidate["id"] not in {row["employee"]["id"] for row in lead_results}
 

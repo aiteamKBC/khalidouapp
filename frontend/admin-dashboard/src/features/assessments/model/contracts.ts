@@ -166,6 +166,10 @@ export type AttemptResult = {
   revision?: number;
   /** Always "exam" on exam attempts (admin lists mix in open-track rows). */
   track?: "exam";
+  /** Spec 019, admin list only: candidates' exam attempts are listed for HR too. */
+  person_type?: "employee" | "candidate";
+  /** Spec 019, admin list only: employee: request's frozen team; candidate: applied team. */
+  team?: { id: Uuid; name: string } | null;
 };
 
 /**
@@ -193,6 +197,9 @@ export type OpenTrackResult = {
   sections: SectionScore[];
   feedback: "";
   state: "submitted";
+  /** Spec 019: open-track rows are employees' only. */
+  person_type?: "employee";
+  team?: { id: Uuid; name: string } | null;
 };
 
 /** One row of GET /assessments/results (admin). */

@@ -1,25 +1,31 @@
-// The four Overview charts. Each chart view loads from the one lazy chunk
-// (OverviewCharts); the table views are plain HTML and need no chunk.
-import { lazy, Suspense, type ReactNode } from "react";
+// The four Overview charts. "By test" and "by team" are horizontal bar lists
+// drawn in HTML: they use the full card width, size their label column to the
+// longest name and mirror for Arabic on their own. The two column charts load
+// recharts from one lazy chunk (OverviewCharts). Every chart has a table view
+// with the same numbers, and colour is never the only signal.
+import { lazy, Suspense, type CSSProperties, type ReactNode } from "react";
 import type { OverviewStrings } from "../../../i18n/admin-overview-en";
 import {
+  SMALL_SAMPLE,
   bandLabel,
-  weekLabel,
+  bandTone,
+  barShare,
   formatNumber,
   formatPercent,
+  labelColumnCh,
   teamRows,
+  testTone,
+  weekLabel,
   type OverviewStats,
+  type Tone,
 } from "../../../model/overview";
 import { ChartPanel, ChartSkeleton } from "./ChartPanel";
 
 const charts = () => import("./OverviewCharts");
-const ByTestChart = lazy(() => charts().then((m) => ({ default: m.ByTestChart })));
 const DistributionChart = lazy(() => charts().then((m) => ({ default: m.DistributionChart })));
-const ByTeamChart = lazy(() => charts().then((m) => ({ default: m.ByTeamChart })));
 const WeeklyChart = lazy(() => charts().then((m) => ({ default: m.WeeklyChart })));
 
-const COLUMN_HEIGHT = 240;
-const rowsHeight = (count: number) => Math.max(140, count * 36 + 40);
+const COLUMN_HEIGHT = 220;
 
 function Lazy({
   height,
@@ -79,6 +85,74 @@ function DataTable({
   );
 }
 
+type BarRow = {
+  key: string;
+  label: string;
+  fullLabel: string;
+  share: number;
+  value: string;
+  tone: Tone | "plum";
+  /** Pass-mark marker position, 0 to 1. */
+  mark?: number | null;
+  markLabel?: string;
+  side?: ReactNode;
+};
+
+/** Below this share the value sits just after the bar instead of inside its end. */
+const INSIDE_SHARE = 0.2;
+
+/**
+ * Horizontal bars in HTML: label column sized to the longest label (capped,
+ * then cut with an ellipsis), the value at the bar's end, an optional pass-mark
+ * marker drawn above and below the bar so it never covers the value, and a
+ * right-hand column for extra words.
+ */
+function BarList({ rows }: { rows: BarRow[] }) {
+  const style = {
+    "--asm-ov-label-ch": labelColumnCh(rows.map((row) => row.label)),
+  } as CSSProperties;
+  return (
+    <div className="asm-ov-bars" style={style}>
+      {rows.map((row) => {
+        const inside = row.share >= INSIDE_SHARE;
+        return (
+          <div key={row.key} className="asm-ov-bar-row">
+            <span className="asm-ov-bar-label" title={row.fullLabel}>
+              {row.label}
+            </span>
+            <span className="asm-ov-bar-track">
+              <span
+                className="asm-ov-bar"
+                data-tone={row.tone}
+                style={{ inlineSize: `${row.share * 100}%` }}
+              />
+              <span
+                className="asm-ov-bar-value"
+                data-inside={inside || undefined}
+                style={
+                  inside
+                    ? { insetInlineEnd: `${(1 - row.share) * 100}%` }
+                    : { insetInlineStart: `${row.share * 100}%` }
+                }
+              >
+                {row.value}
+              </span>
+              {row.mark !== null && row.mark !== undefined ? (
+                <span
+                  className="asm-ov-bar-mark"
+                  style={{ insetInlineStart: `${row.mark * 100}%` }}
+                  title={row.markLabel}
+                />
+              ) : null}
+            </span>
+            <span className="asm-ov-bar-side">{row.side}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ChartsSection({
   t,
   stats,
@@ -92,134 +166,197 @@ export function ChartsSection({
     value === null ? t.charts.noValue : formatNumber(t.lang, value, digits);
   const pct = (value: number | null) =>
     value === null ? t.charts.noValue : formatPercent(t.lang, value);
+  const toneWord = (tone: Tone) =>
+    tone === "pass" ? t.charts.atOrAbove : tone === "below" ? t.charts.below : "—";
 
-  const tests = stats.by_test;
-  const testHeight = rowsHeight(tests.filter((row) => row.average_score !== null).length);
-  const teams = teamRows(stats.by_team);
-  const teamHeight = rowsHeight(teams.length);
-  const distributionEmpty = stats.distribution.every((band) => band.count === 0);
+  const tests = stats.by_test.filter((row) => row.average_score !== null);
+  const teams = teamRows(t, stats.by_team);
   const served = { from: stats.period.date_from, to: stats.period.date_to };
+  const passMark = stats.distribution_pass_mark ?? null;
+  const distributionEmpty = stats.distribution.every((band) => band.count === 0);
   const weeklyEmpty = stats.weekly.every((week) => week.taken === 0);
 
+  const byTest = (
+    <ChartPanel
+      t={t}
+      title={t.charts.byTest(period)}
+      note={t.charts.byTestNote}
+      empty={tests.length === 0}
+      emptyText={t.charts.emptyByTest}
+      chart={
+        <BarList
+          rows={tests.map((row) => ({
+            key: row.instrument_id,
+            label: row.title || row.code,
+            fullLabel: `${row.title} (${row.code})`,
+            share: barShare(row.average_score, 10),
+            value: n(row.average_score),
+            tone: testTone(row.average_score, row.pass_mark),
+            mark: row.pass_mark === null ? null : barShare(row.pass_mark, 10),
+            markLabel: row.pass_mark === null ? undefined : t.tiles.passMarkAt(n(row.pass_mark)),
+            side: row.pass_rate === null ? null : t.charts.passedShort(pct(row.pass_rate)),
+          }))}
+        />
+      }
+      table={
+        <DataTable
+          caption={t.charts.byTest(period)}
+          head={[
+            t.charts.test,
+            t.charts.taken,
+            t.charts.average,
+            t.charts.passMark,
+            t.charts.passRate,
+          ]}
+          rows={stats.by_test.map((row) => ({
+            key: row.instrument_id,
+            cells: [
+              <span key="name">
+                {row.title} <span className="asm-ov-code">{row.code}</span>
+              </span>,
+              formatNumber(t.lang, row.taken, 0),
+              <span key="avg">
+                {n(row.average_score)}
+                {row.average_score !== null && row.pass_mark !== null ? (
+                  <span className="asm-ov-muted">
+                    {" "}
+                    ({toneWord(testTone(row.average_score, row.pass_mark))})
+                  </span>
+                ) : null}
+              </span>,
+              n(row.pass_mark),
+              pct(row.pass_rate),
+            ],
+          }))}
+        />
+      }
+    />
+  );
+
+  const byTeam = (
+    <ChartPanel
+      t={t}
+      title={t.charts.byTeam(period)}
+      note={teams.some((row) => row.note) ? t.charts.byTeamNote(SMALL_SAMPLE) : undefined}
+      empty={teams.length === 0}
+      emptyText={t.charts.emptyByTeam}
+      chart={
+        <BarList
+          rows={teams.map((row) => ({
+            key: row.team_id,
+            label: row.name,
+            fullLabel: row.name,
+            share: barShare(row.pass_rate, 100),
+            value: pct(row.pass_rate),
+            tone: "plum",
+            side: row.note ? <span className="asm-ov-muted">{row.note}</span> : null,
+          }))}
+        />
+      }
+      table={
+        <DataTable
+          caption={t.charts.byTeam(period)}
+          head={[t.charts.team, t.charts.taken, t.charts.passRate]}
+          rows={teams.map((row) => ({
+            key: row.team_id,
+            cells: [
+              row.name,
+              formatNumber(t.lang, row.taken, 0),
+              <span key="rate">
+                {pct(row.pass_rate)}
+                {row.note ? <span className="asm-ov-muted"> ({row.note})</span> : null}
+              </span>,
+            ],
+          }))}
+        />
+      }
+    />
+  );
+
+  const distribution = (
+    <ChartPanel
+      t={t}
+      title={t.charts.distribution(period)}
+      note={
+        passMark === null
+          ? t.charts.distributionMixed
+          : t.charts.distributionNote(formatNumber(t.lang, passMark))
+      }
+      height={COLUMN_HEIGHT}
+      empty={distributionEmpty}
+      emptyText={t.charts.emptyDistribution}
+      chart={
+        <Lazy height={COLUMN_HEIGHT} t={t}>
+          <DistributionChart
+            t={t}
+            height={COLUMN_HEIGHT}
+            rows={stats.distribution}
+            passMark={passMark}
+          />
+        </Lazy>
+      }
+      table={
+        <DataTable
+          caption={t.charts.distribution(period)}
+          head={
+            passMark === null
+              ? [t.charts.band, t.charts.results]
+              : [t.charts.band, t.charts.results, t.charts.passMark]
+          }
+          rows={stats.distribution.map((band) => ({
+            key: `${band.from}`,
+            cells: [
+              bandLabel(t.lang, band),
+              formatNumber(t.lang, band.count, 0),
+              ...(passMark === null
+                ? []
+                : [bandTone(band, passMark) === "pass" ? t.charts.atOrAbove : t.charts.below]),
+            ],
+          }))}
+        />
+      }
+    />
+  );
+
+  const weekly = (
+    <ChartPanel
+      t={t}
+      title={t.charts.weekly(period)}
+      note={t.charts.weeklyNote}
+      height={COLUMN_HEIGHT}
+      empty={weeklyEmpty}
+      emptyText={t.charts.emptyWeekly}
+      chart={
+        <Lazy height={COLUMN_HEIGHT} t={t}>
+          <WeeklyChart t={t} height={COLUMN_HEIGHT} rows={stats.weekly} period={served} />
+        </Lazy>
+      }
+      table={
+        <DataTable
+          caption={t.charts.weekly(period)}
+          head={[t.charts.weekOf, t.charts.taken]}
+          rows={stats.weekly.map((week) => ({
+            key: week.week_start,
+            cells: [
+              weekLabel(t, week.week_start, served, true),
+              formatNumber(t.lang, week.taken, 0),
+            ],
+          }))}
+        />
+      }
+    />
+  );
+
+  // Bar lists are full width and as tall as their rows; the two column charts
+  // share a row at the same fixed height, so no card is left mostly empty.
   return (
     <div className="asm-ov-charts">
-      <ChartPanel
-        t={t}
-        title={t.charts.byTest(period)}
-        note={t.charts.byTestNote}
-        height={testHeight}
-        empty={!tests.some((row) => row.average_score !== null)}
-        emptyText={t.charts.emptyByTest}
-        chart={
-          <Lazy height={testHeight} t={t}>
-            <ByTestChart t={t} height={testHeight} rows={tests} />
-          </Lazy>
-        }
-        table={
-          <DataTable
-            caption={t.charts.byTest(period)}
-            head={[
-              t.charts.test,
-              t.charts.taken,
-              t.charts.average,
-              t.charts.passRate,
-              t.charts.passMark,
-            ]}
-            rows={tests.map((row) => ({
-              key: row.instrument_id,
-              cells: [
-                <span key="name">
-                  {row.title} <span className="asm-ov-code">{row.code}</span>
-                </span>,
-                formatNumber(t.lang, row.taken, 0),
-                n(row.average_score),
-                pct(row.pass_rate),
-                n(row.pass_mark),
-              ],
-            }))}
-          />
-        }
-      />
-      <ChartPanel
-        t={t}
-        title={t.charts.distribution(period)}
-        note={t.charts.distributionNote}
-        height={COLUMN_HEIGHT}
-        empty={distributionEmpty}
-        emptyText={t.charts.emptyDistribution}
-        chart={
-          <Lazy height={COLUMN_HEIGHT} t={t}>
-            <DistributionChart t={t} height={COLUMN_HEIGHT} rows={stats.distribution} />
-          </Lazy>
-        }
-        table={
-          <DataTable
-            caption={t.charts.distribution(period)}
-            head={[t.charts.band, t.charts.results]}
-            rows={stats.distribution.map((band) => ({
-              key: `${band.from}`,
-              cells: [bandLabel(t.lang, band), formatNumber(t.lang, band.count, 0)],
-            }))}
-          />
-        }
-      />
-      <ChartPanel
-        t={t}
-        title={t.charts.byTeam(period)}
-        note={t.charts.byTeamNote(stats.min_team_results)}
-        height={teamHeight}
-        empty={teams.length === 0}
-        emptyText={t.charts.emptyByTeam}
-        chart={
-          <Lazy height={teamHeight} t={t}>
-            <ByTeamChart t={t} height={teamHeight} rows={stats.by_team} />
-          </Lazy>
-        }
-        table={
-          <DataTable
-            caption={t.charts.byTeam(period)}
-            head={[t.charts.team, t.charts.taken, t.charts.passRate]}
-            rows={teams.map((row) => ({
-              key: row.team_id,
-              cells: [
-                row.name,
-                formatNumber(t.lang, row.taken, 0),
-                row.rate === null ? (
-                  <i key="rate">{t.charts.notEnoughData}</i>
-                ) : (
-                  formatPercent(t.lang, row.rate)
-                ),
-              ],
-            }))}
-          />
-        }
-      />
-      <ChartPanel
-        t={t}
-        title={t.charts.weekly(period)}
-        note={t.charts.weeklyNote}
-        height={COLUMN_HEIGHT}
-        empty={weeklyEmpty}
-        emptyText={t.charts.emptyWeekly}
-        chart={
-          <Lazy height={COLUMN_HEIGHT} t={t}>
-            <WeeklyChart t={t} height={COLUMN_HEIGHT} rows={stats.weekly} period={served} />
-          </Lazy>
-        }
-        table={
-          <DataTable
-            caption={t.charts.weekly(period)}
-            head={[t.charts.weekOf, t.charts.taken]}
-            rows={stats.weekly.map((week) => ({
-              key: week.week_start,
-              cells: [
-                weekLabel(t, week.week_start, served, true),
-                formatNumber(t.lang, week.taken, 0),
-              ],
-            }))}
-          />
-        }
-      />
+      {byTest}
+      {byTeam}
+      <div className="asm-ov-chart-pair">
+        {distribution}
+        {weekly}
+      </div>
     </div>
   );
 }

@@ -24,6 +24,7 @@ import type {
   HumanMarksInput,
   RequestStage,
 } from "../model/admin-types";
+import type { ResultsParams } from "../model/results-list";
 import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
 
 const base = "/assessments";
@@ -103,11 +104,12 @@ export const getResultsGrid = (
   signal?: AbortSignal,
 ) => apiFetch<ResultsGrid>(withQuery(`${base}/results/grid`, params), { signal });
 
-/** HR rows include submitted questionnaires and conduct papers (track "open"). */
-export const listResults = (
-  params: { employee_id?: string; team_id?: string; kind?: string; page: number },
-  signal?: AbortSignal,
-) => paged<AdminResult>(withQuery(`${base}/results`, params), signal);
+/**
+ * HR rows include submitted questionnaires and conduct papers (track "open")
+ * and, spec 019, candidates' exam attempts (row field person_type).
+ */
+export const listResults = (params: ResultsParams, signal?: AbortSignal) =>
+  paged<AdminResult>(withQuery(`${base}/results`, params), signal);
 
 /** HR only: releases a result held for HR review (the test is set to "after HR review"). */
 export const releaseHeldResult = (attemptId: string, expectedRevision: number) =>

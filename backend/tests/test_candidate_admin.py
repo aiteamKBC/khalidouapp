@@ -482,3 +482,78 @@ def test_candidate_is_not_a_staff_member_in_spec_013_lists(cand):
     # No development plan can be generated for him.
     plan = h.api("POST", "/assessments/plans/generate", json={"employee_id": candidate["id"]})
     assert error(plan) == (404, "ASSESSMENTS_NOT_FOUND")
+
+
+# ---- spec 019 part C: list filters and sorting ------------------------------------
+
+
+def test_list_filters_by_team_and_created_date_and_sorts(cand):
+    h = cand
+    noon = "12:00:00+00:00"
+    plan = [
+        # name, team, created (UTC noon), interview, account expires
+        ("Delta Synthetic", h.team_id, "2026-11-01", "2026-12-20", "2027-01-05"),
+        ("alpha Synthetic", h.other_team_id, "2026-11-10", None, "2027-01-01"),
+        ("Charlie Synthetic", h.team_id, "2026-11-20", "2026-12-01", "2027-01-09"),
+        ("bravo Synthetic", None, "2026-11-20", "2026-12-10", "2027-01-03"),
+    ]
+    ids, row_ids = {}, {}
+    for name, team, created, interview, expires in plan:
+        ids[name] = new_candidate(h, team=team, name=name)["candidate"]["id"]
+    with h.factory() as db:
+        for name, _, created, interview, expires in plan:
+            row = db.scalar(
+                select(AssessmentCandidate).where(
+                    AssessmentCandidate.employee_id == UUID(ids[name])
+                )
+            )
+            row.created_at = datetime.fromisoformat(f"{created}T{noon}")
+            row.interview_date = datetime.fromisoformat(interview).date() if interview else None
+            row.account_expires_at = datetime.fromisoformat(f"{expires}T{noon}")
+            row_ids[ids[name]] = row.id
+        db.commit()
+    d, a, c, b = (ids[name] for name, *_ in plan)
+    # The two created on 20 Nov tie: id breaks it in the same direction every time.
+    tie = sorted([c, b], key=lambda value: row_ids[value])
+
+    def names(**params):
+        response = h.api("GET", "/assessments/candidates", params={"status": "all", **params})
+        assert response.status_code == 200, response.text
+        return [row["id"] for row in data(response)]
+
+    # Default: newest created first, then id.
+    assert names() == [*tie, a, d]
+    listed = data(h.api("GET", "/assessments/candidates", params={"status": "all"}))
+    added = {row["id"]: datetime.fromisoformat(row["created_at"]) for row in listed}
+    assert added[d] == datetime.fromisoformat(f"2026-11-01T{noon}")
+    assert added[a] == datetime.fromisoformat(f"2026-11-10T{noon}")
+    assert names(direction="asc") == [d, a, *tie]
+    assert names(sort="name", direction="asc") == [a, b, c, d]  # case-insensitive
+    assert names(sort="name") == [d, c, b, a]
+    # No interview date sorts last in both directions.
+    assert names(sort="interview_date", direction="asc") == [c, b, d, a]
+    assert names(sort="interview_date") == [d, b, c, a]
+    assert names(sort="expires_at", direction="asc") == [a, b, d, c]
+    assert set(names(team_id=str(h.team_id))) == {d, c}
+    assert names(team_id=str(h.other_team_id)) == [a]
+    # Created day in the company zone (London, UTC in November), inclusive.
+    assert set(names(date_from="2026-11-10", date_to="2026-11-20")) == {a, b, c}
+    assert names(date_from="2026-11-11", date_to="2026-11-19") == []
+    assert names(date_to="2026-11-01") == [d]
+    assert names(team_id=str(h.team_id), date_from="2026-11-02", search="charlie") == [c]
+    paged = h.api(
+        "GET", "/assessments/candidates", params={"status": "all", "page_size": 3, "page": 2}
+    )
+    assert [row["id"] for row in data(paged)] == [d]
+    assert paged.json()["meta"]["total"] == 4
+
+    for params in ({"sort": "age"}, {"direction": "up"}, {"date_from": "2026-13-01"}):
+        assert h.api("GET", "/assessments/candidates", params=params).status_code == 422
+    backwards = h.api(
+        "GET",
+        "/assessments/candidates",
+        params={"date_from": "2026-11-20", "date_to": "2026-11-01"},
+    )
+    assert error(backwards) == (400, "VALIDATION_ERROR")
+    # Still HR only.
+    assert h.api("GET", "/assessments/candidates", "lead").status_code == 403

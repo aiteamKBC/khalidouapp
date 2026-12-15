@@ -10,13 +10,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/admin/select";
-import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import type { OverviewStrings } from "../../../i18n/admin-overview-en";
 import {
   MAX_PERIOD_DAYS,
+  PRESETS,
+  activePreset,
   clampRange,
   hasActiveFilters,
   rangeLimits,
+  withPreset,
   type OverviewFilters,
   type OverviewSearch,
 } from "../../../model/overview";
@@ -55,36 +58,56 @@ export function OverviewFilterBar({
       changed === "from"
         ? clampRange(value, to || value, "from")
         : clampRange(from || value, value, "to");
-    onChange({ ...search, ...next });
+    // Explicit dates replace a preset (they would win over it anyway).
+    onChange({ ...search, range: undefined, ...next });
   };
+  const pressed = activePreset(search);
   return (
     <section className="asm-ov-filters" aria-label={t.filters.label}>
       <span id="asm-ov-range-hint" className="sr-only">
         {t.filters.maxRange(MAX_PERIOD_DAYS)}
       </span>
+      <div className="grid gap-1.5">
+        <span id="asm-ov-period-label" className="text-xs font-medium text-muted-foreground">
+          {t.filters.period}
+        </span>
+        <div className="asm-ov-presets" role="group" aria-labelledby="asm-ov-period-label">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={pressed === preset}
+              onClick={() => onChange(withPreset(search, preset))}
+            >
+              {t.filters.presets[preset]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {/* Day/month/year in both languages (a native date field follows the browser's locale). */}
       <Field label={t.filters.from} htmlFor="asm-ov-from">
-        <Input
-          id="asm-ov-from"
-          type="date"
-          className="w-40"
-          value={from}
-          aria-describedby="asm-ov-range-hint"
-          min={limits?.fromMin}
-          max={limits?.fromMax}
-          onChange={(event) => setRange("from", event.target.value)}
-        />
+        <div className="w-40" dir="ltr">
+          <DateInput
+            id="asm-ov-from"
+            value={from}
+            aria-describedby="asm-ov-range-hint"
+            min={limits?.fromMin}
+            max={limits?.fromMax}
+            onChange={(event) => setRange("from", event.target.value)}
+          />
+        </div>
       </Field>
       <Field label={t.filters.to} htmlFor="asm-ov-to">
-        <Input
-          id="asm-ov-to"
-          type="date"
-          className="w-40"
-          value={to}
-          aria-describedby="asm-ov-range-hint"
-          min={limits?.toMin}
-          max={limits?.toMax}
-          onChange={(event) => setRange("to", event.target.value)}
-        />
+        <div className="w-40" dir="ltr">
+          <DateInput
+            id="asm-ov-to"
+            value={to}
+            aria-describedby="asm-ov-range-hint"
+            min={limits?.toMin}
+            max={limits?.toMax}
+            onChange={(event) => setRange("to", event.target.value)}
+          />
+        </div>
       </Field>
       <Field
         label={t.filters.team}
