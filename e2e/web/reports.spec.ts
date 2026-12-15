@@ -20,7 +20,7 @@ import {
   type EmployeeKey,
 } from "../fixtures/api.ts";
 import { openSurveyWindowNow } from "../fixtures/db.ts";
-import { markerPages, pdfPageTexts, splitBlocks } from "../fixtures/pdf.ts";
+import { MARKER_TEXT, pdfAnchorPages, pdfPageTexts, questionBlocks, splitBlocks } from "../fixtures/pdf.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
 import { API_URL } from "../lib/env.ts";
 
@@ -331,8 +331,8 @@ async function openReport(page: Page, employeeId: string) {
   await expect(page.getByRole("button", { name: "Download PDF", exact: true })).toBeEnabled();
 }
 
-/** The attempt a block marker belongs to: q-<attempt>-<n> -> <attempt>. */
-const attemptOf = (blockId: string) => blockId.replace(/^\/?q-?/, "").replace(/-\d+$/, "");
+/** The attempt a question block belongs to: q-<id8>-<n> -> <id8>. */
+const attemptOf = (blockId: string) => blockId.replace(/^q-/, "").replace(/-\d+$/, "");
 
 const REPORT_NAME = /^.+ - Assessment report - \d{4}-\d{2}-\d{2}\.(pdf|html)$/;
 
@@ -353,29 +353,43 @@ test("report PDF: page 1 is the summary, each answer sheet starts a page, no que
 
   const pages = pdfPageTexts(file);
   expect(pages.length).toBeGreaterThan(2);
-  const markers = markerPages(pages);
-  const blocks = [...markers.keys()].filter((id) => id.startsWith("q"));
+  // No marker text leaks into the PDF text layer (bug A2).
+  expect(pages.filter((text) => MARKER_TEXT.test(text)).length, "pages with marker text").toBe(0);
+  const anchors = pdfAnchorPages(file);
+  const blocks = questionBlocks(anchors);
   // 26 + 2 questions of this person's two exams (older released attempts add more).
-  expect(blocks.length, "question markers in the PDF text").toBeGreaterThanOrEqual(QUESTIONS + 2);
+  expect(blocks.length, "question anchors in the PDF").toBeGreaterThanOrEqual(QUESTIONS + 2);
 
-  // No question block spans two pages: start and end markers on the same page.
-  expect(splitBlocks(markers), "question blocks split across pages").toEqual([]);
+  // No question block spans two pages: start and end anchors on the same page.
+  expect(splitBlocks(anchors), "blocks split across pages").toEqual([]);
 
-  // Page 1: the manager summary only; no question of any answer sheet.
+  // Page 1: the manager summary only; no question or sheet of any answer sheet.
   expect(pages[0]).toMatch(/No summary yet/i);
-  expect([...markers.values()].filter((entry) => entry.starts.includes(1))).toEqual([]);
+  expect(anchors.get("summary-start")).toBe(1);
+  expect(anchors.get("summary-end")).toBe(1);
+  expect(
+    [...anchors.entries()].filter(([id, at]) => at === 1 && /^(start-q-|end-q-|sheet-)/.test(id)).map(([id]) => id),
+  ).toEqual([]);
 
-  // Each answer sheet starts on a new page: no page holds blocks of two attempts.
+  // Each answer sheet starts on a new page: its sheet anchor's page holds no block
+  // of another attempt, and no page holds blocks of two attempts.
   const attemptsByPage = new Map<number, Set<string>>();
   for (const id of blocks) {
-    for (const pageNumber of markers.get(id)!.starts) {
-      const set = attemptsByPage.get(pageNumber) ?? new Set<string>();
-      set.add(attemptOf(id));
-      attemptsByPage.set(pageNumber, set);
-    }
+    const pageNumber = anchors.get(`start-${id}`)!;
+    const set = attemptsByPage.get(pageNumber) ?? new Set<string>();
+    set.add(attemptOf(id));
+    attemptsByPage.set(pageNumber, set);
   }
   const shared = [...attemptsByPage.entries()].filter(([, set]) => set.size > 1);
   expect(shared.map(([pageNumber, set]) => `page ${pageNumber}: ${[...set].join(", ")}`)).toEqual([]);
+  const sheets = [...anchors.entries()].filter(([id]) => id.startsWith("sheet-"));
+  for (const [id, pageNumber] of sheets) {
+    const attempt = id.slice("sheet-".length);
+    const others = [...(attemptsByPage.get(pageNumber) ?? [])].filter((other) => other !== attempt);
+    expect(others, `${id} starts page ${pageNumber}`).toEqual([]);
+    expect(sheets.filter(([, at]) => at === pageNumber).length, `one sheet on page ${pageNumber}`).toBe(1);
+  }
+  expect(sheets.length).toBeGreaterThanOrEqual(2);
   // Both of today's exams have their own sheet in the file.
   const attempts = new Set(blocks.map(attemptOf));
   expect(attempts.size).toBeGreaterThanOrEqual(2);
@@ -385,7 +399,7 @@ test("report PDF: page 1 is the summary, each answer sheet starts a page, no que
   const bigPages = new Set(
     blocks
       .filter((id) => attemptOf(id) === attemptOf(bigAttempt!))
-      .flatMap((id) => markers.get(id)!.starts),
+      .map((id) => anchors.get(`start-${id}`)!),
   );
   expect(bigPages.size).toBeGreaterThan(1);
   await watch.assertClean();
@@ -555,8 +569,9 @@ test("survey insights: HR downloads PDF and HTML with the page's response counts
   expect(fs.readFileSync(pdf.file).subarray(0, 5).toString("latin1")).toBe("%PDF-");
   const pdfPages = pdfPageTexts(pdf.file);
   expect(pdfPages.join("\n")).toContain(String(insights.company.response_count));
+  expect(pdfPages.filter((text) => MARKER_TEXT.test(text)).length, "pages with marker text").toBe(0);
   // One chart or question with its results per unbreakable block (if the template marks them).
-  expect(splitBlocks(markerPages(pdfPages)), "survey blocks split across pages").toEqual([]);
+  expect(splitBlocks(pdfAnchorPages(pdf.file)), "survey blocks split across pages").toEqual([]);
 
   const html = await saveDownload(page, "Download HTML", testInfo);
   expect(html.name).toMatch(/\.html$/);

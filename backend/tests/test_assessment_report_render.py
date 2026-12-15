@@ -421,11 +421,16 @@ def test_summary_text_is_cut_at_word_limits():
     assert all(len(line.split()) == render.ITEM_WORDS for line in view["strengths"])
 
 
-def test_question_blocks_carry_ids_and_markers():
+def test_question_blocks_carry_anchor_ids_and_no_marker_text():
     html = render.render_person_html(report(), images())
     for n in (1, 10, 30):
-        assert f'data-block="q-{ATTEMPT_EN}-{n}"' in html
-        assert f"⟦q-{ATTEMPT_EN[:8]}-{n}⟧" in html and f"⟦/q-{ATTEMPT_EN[:8]}-{n}⟧" in html
+        block = f"q-{ATTEMPT_EN[:8]}-{n}"
+        assert f'data-block="{block}"' in html
+        assert f'id="start-{block}"' in html and f'id="end-{block}"' in html
+    for anchor in ("summary-start", "summary-end", "start-ai", "end-ai"):
+        assert f'id="{anchor}"' in html
+    assert f'id="sheet-{ATTEMPT_EN[:8]}"' in html and f'id="sheet-{ATTEMPT_AR[:8]}"' in html
+    assert "⟦" not in html and "⟧" not in html
 
 
 def test_a_block_taller_than_a_page_may_break_between_options():
@@ -490,6 +495,71 @@ def _pdf_pages(pdf: bytes) -> list[str]:
     return [page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages]
 
 
+def anchor_pages(pdf: bytes) -> dict[str, int]:
+    """Element ids of the PDF (WeasyPrint named destinations) and their 1-based page."""
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(pdf))
+    return {
+        str(name): reader.get_destination_page_number(dest) + 1
+        for name, dest in reader.named_destinations.items()
+    }
+
+
+def _data_text(data) -> str:
+    """Every string in a report dict (to tell input characters from added ones)."""
+    if isinstance(data, dict):
+        return " ".join(_data_text(value) for value in data.values())
+    if isinstance(data, list | tuple):
+        return " ".join(_data_text(value) for value in data)
+    return data if isinstance(data, str) else ""
+
+
+def assert_clean_text(pdf: bytes, data: dict) -> None:
+    """No marker text leaks into the PDF text layer and no "…" is added."""
+    text = "".join(_pdf_pages(pdf))
+    assert "⟦" not in text and "⟧" not in text
+    if "…" not in _data_text(data):
+        assert "…" not in text
+
+
+def assert_anchor_rules(anchors: dict[str, int], summary_pages=(1,)) -> None:
+    """The page-placement contract (specs/017-report-design/contracts.md, Page anchors)."""
+    assert anchors.get("summary-start") == 1
+    assert anchors.get("summary-end") in summary_pages
+    starts = {
+        name[len("start-q-") :]: page
+        for name, page in anchors.items()
+        if name.startswith("start-q-")
+    }
+    ends = {
+        name[len("end-q-") :]: page for name, page in anchors.items() if name.startswith("end-q-")
+    }
+    assert set(starts) == set(ends)
+    for block, page in starts.items():
+        assert ends[block] == page, f"question {block} split over pages {page}-{ends[block]}"
+    # Page 1 holds the summary only: no question and no sheet.
+    assert all(
+        page != 1
+        for name, page in anchors.items()
+        if name.startswith(("start-q-", "end-q-", "sheet-"))
+    )
+    if "start-ai" in anchors or "end-ai" in anchors:
+        assert anchors.get("start-ai") == anchors.get("end-ai")
+    for name, page in anchors.items():
+        if name.startswith("start-row-"):
+            assert anchors.get(f"end-row-{name[len('start-row-') :]}") == page, name
+    # Each sheet starts its page: no question anchor before it on that page.
+    for name, page in anchors.items():
+        if name.startswith("sheet-"):
+            sheet = name[len("sheet-") :]
+            on_page = [block for block, where in starts.items() if where == page]
+            assert all(block.startswith(f"{sheet}-") for block in on_page), name
+            assert [n for n, at in anchors.items() if n.startswith("sheet-") and at == page] == [
+                name
+            ]
+
+
 @pytest.fixture(scope="module")
 def weasy():
     try:
@@ -500,32 +570,22 @@ def weasy():
 
 @pytest.mark.parametrize("language", ["en", "ar"])
 def test_pdf_page_rules(weasy, language):
-    pdf = render.render_person_pdf(report(language), images())
+    data = report(language)
+    pdf = render.render_person_pdf(data, images())
     pages = _pdf_pages(pdf)
     assert len(pages) >= 4
-    # Page 1 is the summary, alone: it ends on page 1 and holds no question.
-    assert "⟦/summary⟧" in pages[0]
-    assert "⟦q-" not in pages[0] and "⟦sheet-" not in pages[0]
+    assert_clean_text(pdf, data)
+    anchors = anchor_pages(pdf)
+    # Page 1 is the summary, alone; sheets start pages; no question block is split.
+    assert_anchor_rules(anchors)
+    assert anchors["start-ai"] == 1
     assert ("Sara did well" if language == "en" else "أظهرت") in pages[0] or language == "ar"
-    # Each answer sheet starts a page: its marker is the first marker on that page.
     for attempt in (ATTEMPT_EN, ATTEMPT_AR):
-        marker = f"⟦sheet-{attempt[:8]}⟧"
-        hits = [i for i, text in enumerate(pages) if marker in text]
-        assert len(hits) == 1
-        first = re.search(r"⟦[^⟧]+⟧", pages[hits[0]])
-        assert first and first.group(0) == marker
-    # No question block spans two pages: start and end markers share a page.
-    starts, ends = {}, {}
-    for index, text in enumerate(pages):
-        for marker in re.findall(r"⟦(q-[0-9a-f]{8}-\d+)⟧", text):
-            starts.setdefault(marker, []).append(index)
-        for marker in re.findall(r"⟦/(q-[0-9a-f]{8}-\d+)⟧", text):
-            ends.setdefault(marker, []).append(index)
-    assert len(starts) == 36 and set(starts) == set(ends)
-    for marker, where in starts.items():
-        assert len(where) == 1 and ends[marker] == where, marker
+        assert f"sheet-{attempt[:8]}" in anchors
+    questions = [name for name in anchors if name.startswith("start-q-")]
+    assert len(questions) == 36
     # The long question (tall picture and table) is whole on one page.
-    assert f"q-{ATTEMPT_EN[:8]}-10" in starts
+    assert anchors[f"start-q-{ATTEMPT_EN[:8]}-10"] == anchors[f"end-q-{ATTEMPT_EN[:8]}-10"]
     # The fixed footer and page numbers are on every page.
     footer = "AI-assisted reading" if language == "en" else "ليست قرار توظيف"
     for text in pages:
@@ -543,9 +603,10 @@ def test_pdf_page_one_shrinks_but_never_spills(weasy):
     }
     data["tiles"] = data["tiles"] * 3
     data["review_notes"] = data["review_notes"] * 12
-    pages = _pdf_pages(render.render_person_pdf(data, images()))
-    assert "⟦/summary⟧" in pages[0]
-    assert "⟦q-" not in pages[0]
+    pdf = render.render_person_pdf(data, images())
+    pages = _pdf_pages(pdf)
+    assert_anchor_rules(anchor_pages(pdf))
+    assert "⟦" not in "".join(pages) and "⟧" not in "".join(pages)
     assert "more review notes did not fit on this page" in pages[0]
 
 
@@ -591,13 +652,12 @@ def test_pdf_block_taller_than_a_page_breaks_only_there(weasy):
     )
     data = report(sheets=[sheet])
     document = render._document(render.render_person_html(data, images(), 0, tall=set()))
-    assert render.split_blocks(document) == {f"q-{ATTEMPT_EN}-2"}
-    pages = _pdf_pages(render.render_person_pdf(data, images()))
-    marker = f"q-{ATTEMPT_EN[:8]}-"
-    start = next(i for i, text in enumerate(pages) if f"⟦{marker}2⟧" in text)
-    end = next(i for i, text in enumerate(pages) if f"⟦/{marker}2⟧" in text)
-    assert end > start  # it had to break
+    block = f"q-{ATTEMPT_EN[:8]}-"
+    assert render.split_blocks(document) == {f"{block}2"}
+    pdf = render.render_person_pdf(data, images())
+    assert_clean_text(pdf, data)
+    anchors = anchor_pages(pdf)
+    assert anchors[f"end-{block}2"] > anchors[f"start-{block}2"]  # it had to break
     # Its neighbours stay whole.
     for n in (1, 3):
-        hits = [i for i, text in enumerate(pages) if f"{marker}{n}⟧" in text]
-        assert len(set(hits)) == 1
+        assert anchors[f"start-{block}{n}"] == anchors[f"end-{block}{n}"]
