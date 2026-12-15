@@ -2,7 +2,7 @@
 {% block body %}
 <main>
 <article class="cover d{{ density }}" id="summary-page" data-page="summary">
-  <header class="mast">
+  <header class="mast" id="summary-start">
     <p class="org">{{ labels.college }}</p>
     <h1>{{ person.name }}</h1>
     <p class="doc">{{ labels.report }}</p>
@@ -41,7 +41,7 @@
   <section>
     {% if summary %}
     <div class="panel">
-      <div class="panel-head">
+      <div class="panel-head" id="start-ai">
         <h2 class="block-title">{{ labels.summary }}</h2>
         <span class="tag tag-ai">{{ labels.ai_label }}</span>
       </div>
@@ -65,7 +65,7 @@
         <p>{{ summary.next_step }}</p>
       </div>
       {% endif %}
-      <p class="byline">{{ summary.byline }}</p>
+      <p class="byline" id="end-ai">{{ summary.byline }}</p>
     </div>
     {% else %}
     <h2 class="block-title">{{ labels.summary }}</h2>
@@ -84,13 +84,13 @@
     <p class="empty">{{ labels.no_notes }}</p>
     {% endif %}
   </section>
-  <a id="summary-end" class="mk" dir="ltr">⟦/summary⟧</a>
+  <span id="summary-end" class="mk"></span>
 </article>
 
 {% for sheet in sheets %}
 {% set L = sheet.labels %}
 <article class="sheet q-wrap" lang="{{ sheet.language }}" dir="{{ sheet.dir }}" data-sheet="{{ sheet.attempt_id }}">
-  <span class="mk" dir="ltr">⟦sheet-{{ sheet.attempt_id[:8] }}⟧</span>
+  <span class="mk" id="sheet-{{ sheet.attempt_id[:8] }}"></span>
   <header class="sheet-head">
     <div class="what">
       <p class="kicker">{{ L.answer_sheet }}: <b>{{ person_name }}</b></p>
@@ -130,7 +130,7 @@
   <div class="items">
     {% for q in sheet.questions %}
     <section class="q{{ ' q-tall' if q.tall }}" data-block="{{ q.block }}" data-outcome="{{ q.outcome }}">
-      <span class="mk" dir="ltr" id="start-{{ q.block }}">⟦{{ q.marker }}⟧</span>
+      <span class="mk" id="start-{{ q.block }}"></span>
       <div class="q-margin" aria-hidden="true"><span class="num">{{ q.n }}</span><span class="glyph">{{ q.glyph }}</span></div>
       <div class="q-head">
         <span class="label">{{ q.heading }}</span>
@@ -178,7 +178,7 @@
       {% endif %}
       {% if q.key_text %}<p class="key-line">{{ L.correct_answer }}: <b>{{ q.key_text }}</b></p>{% endif %}
       {% if q.feedback %}<p class="feedback">{{ q.feedback }}</p>{% endif %}
-      <span class="mk" dir="ltr" id="end-{{ q.block }}">⟦/{{ q.marker }}⟧</span>
+      <span class="mk" id="end-{{ q.block }}"></span>
     </section>
     {% endfor %}
   </div>

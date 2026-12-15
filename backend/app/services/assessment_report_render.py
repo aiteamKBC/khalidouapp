@@ -557,8 +557,7 @@ def _item_view(
         given = f"{given} ({labels['scale'].format(low=item['scale_min'], high=item['scale_max'])})"
     view = {
         "n": n,
-        "block": f"q-{attempt}-{n}",
-        "marker": f"q-{attempt[:8]}-{n}",
+        "block": f"q-{attempt[:8]}-{n}",
         "kind": item.get("kind"),
         "outcome": outcome,
         "glyph": OUTCOME_GLYPH.get(outcome, "·"),
@@ -923,11 +922,11 @@ def _page_of(document) -> dict[str, int]:
 
 
 def split_blocks(document) -> set[str]:
-    """Question blocks whose start and end fall on different pages of a laid-out PDF."""
+    """Question blocks (``q-<id8>-<n>``) whose start and end fall on different pages."""
     pages = _page_of(document)
     split = set()
     for anchor, page in pages.items():
-        if anchor.startswith("start-"):
+        if anchor.startswith("start-q-"):
             block = anchor[len("start-") :]
             if pages.get(f"end-{block}", page) != page:
                 split.add(block)

@@ -1,60 +1,73 @@
-// PDF text per page, for the spec 016 report checks. No PDF library is in the
-// e2e node_modules, so this asks the backend test Python (pypdf, from
-// requirements-test.txt) for each page's text. The file is our own download.
+// PDF text and page anchors, for the spec 016/017 report checks. No PDF library
+// is in the e2e node_modules, so this asks the backend test Python (pypdf, from
+// requirements-test.txt). The file is our own download.
 import { execFileSync } from "node:child_process";
 import { PYTHON, RUNTIME_DIR } from "../lib/env.ts";
 
-const SCRIPT = [
-  "import json, sys",
-  "from pypdf import PdfReader",
-  "reader = PdfReader(sys.argv[1])",
-  "print(json.dumps([page.extract_text() or '' for page in reader.pages]))",
-].join("\n");
-
-/** The text of every page of a PDF file, page 1 first. */
-export function pdfPageTexts(file: string): string[] {
+function runPython(script: string, file: string): string {
   // -I: isolated, so nothing next to the file or in the cwd is imported.
-  const out = execFileSync(PYTHON, ["-I", "-c", SCRIPT, file], {
+  return execFileSync(PYTHON, ["-I", "-c", script, file], {
     cwd: RUNTIME_DIR,
     windowsHide: true,
     encoding: "utf8",
     env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
     maxBuffer: 64 * 1024 * 1024,
   });
-  return JSON.parse(out) as string[];
 }
 
-export type MarkerPages = Map<string, { starts: number[]; ends: number[] }>;
+const TEXT_SCRIPT = [
+  "import json, sys",
+  "from pypdf import PdfReader",
+  "reader = PdfReader(sys.argv[1])",
+  "print(json.dumps([page.extract_text() or '' for page in reader.pages]))",
+].join("\n");
+
+const ANCHOR_SCRIPT = [
+  "import json, sys",
+  "from pypdf import PdfReader",
+  "reader = PdfReader(sys.argv[1])",
+  "print(json.dumps({str(name): reader.get_destination_page_number(dest) + 1",
+  "                  for name, dest in reader.named_destinations.items()}))",
+].join("\n");
+
+/** The text of every page of a PDF file, page 1 first. */
+export function pdfPageTexts(file: string): string[] {
+  return JSON.parse(runPython(TEXT_SCRIPT, file)) as string[];
+}
+
+/** Element id -> 1-based page. */
+export type AnchorPages = Map<string, number>;
 
 /**
- * Where each block's invisible start and end markers sit: `⟦q-<attempt>-<n>⟧`
- * opens block q-<attempt>-<n> and `⟦/q-<attempt>-<n>⟧` closes it. Text
- * extraction may put spaces or line breaks inside tiny text, so whitespace
- * inside a marker is ignored. Page numbers are 1-based.
+ * Where each element id of the report sits. WeasyPrint writes every element
+ * id as a PDF named destination (specs/017-report-design/contracts.md, "Page
+ * anchors"): summary-start, summary-end, sheet-<id8>, start-q-<id8>-<n> /
+ * end-q-<id8>-<n>, start-row-<id8> / end-row-<id8>, start-ai / end-ai.
  */
-export function markerPages(pages: string[]): MarkerPages {
-  const found: MarkerPages = new Map();
-  pages.forEach((text, index) => {
-    for (const match of text.matchAll(/⟦\s*(\/?)\s*([^⟦⟧]+?)\s*⟧/g)) {
-      const id = match[2].replace(/\s+/g, "");
-      const entry = found.get(id) ?? { starts: [], ends: [] };
-      (match[1] ? entry.ends : entry.starts).push(index + 1);
-      found.set(id, entry);
-    }
-  });
-  return found;
+export function pdfAnchorPages(file: string): AnchorPages {
+  const raw = JSON.parse(runPython(ANCHOR_SCRIPT, file)) as Record<string, number>;
+  return new Map(Object.entries(raw));
+}
+
+/** Question block ids (q-<id8>-<n>) found as start-q-… anchors. */
+export function questionBlocks(anchors: AnchorPages): string[] {
+  return [...anchors.keys()].filter((id) => id.startsWith("start-q-")).map((id) => id.slice("start-".length));
 }
 
 /**
- * Question blocks (ids starting "q-") whose start and end markers are not
- * exactly once each on one page. Single anchors such as ⟦/summary⟧ and
- * ⟦sheet-…⟧ are page landmarks, not blocks, and are checked separately.
+ * Paired blocks (start-<x> / end-<x>: questions, rows, the AI panel) whose
+ * start and end are missing one side or on different pages.
  */
-export function splitBlocks(markers: MarkerPages): string[] {
-  return [...markers.entries()]
-    .filter(([id]) => id.startsWith("q-"))
-    .filter(
-      ([, { starts, ends }]) => starts.length !== 1 || ends.length !== 1 || starts[0] !== ends[0],
-    )
-    .map(([id, { starts, ends }]) => `${id}: starts on ${starts.join(",") || "-"}, ends on ${ends.join(",") || "-"}`);
+export function splitBlocks(anchors: AnchorPages): string[] {
+  const blocks = new Set<string>();
+  for (const id of anchors.keys()) {
+    const match = /^(?:start|end)-(.+)$/.exec(id);
+    if (match) blocks.add(match[1]);
+  }
+  return [...blocks]
+    .filter((block) => anchors.get(`start-${block}`) === undefined || anchors.get(`start-${block}`) !== anchors.get(`end-${block}`))
+    .map((block) => `${block}: starts on ${anchors.get(`start-${block}`) ?? "-"}, ends on ${anchors.get(`end-${block}`) ?? "-"}`);
 }
+
+/** Marker text that must never reach the PDF text layer. */
+export const MARKER_TEXT = /[⟦⟧]/;
