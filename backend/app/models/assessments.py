@@ -726,3 +726,41 @@ class AssessmentItemMark(UUIDPrimaryKeyMixin, Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentExport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Spec 018: one bulk export of assessment results, or one "generate
+    missing summaries" job (``kind``). See migration 20261216_000089.
+
+    ``scope`` is the validated export request (filters or ticked people, the
+    format, and for ``summaries`` the person ids to generate). The file is
+    under ``settings.assessment_export_storage_path`` and is removed when
+    ``expires_at`` passes (status ``expired``).
+    """
+
+    __tablename__ = "assessment_exports"
+    __table_args__ = (
+        CheckConstraint("kind in ('export','summaries')", name="ck_assessment_exports_kind"),
+        CheckConstraint(
+            "status in ('queued','running','ready','failed','expired')",
+            name="ck_assessment_exports_status",
+        ),
+        Index("ix_assessment_exports_admin_created", "requested_by_admin_user_id", "created_at"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    requested_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    kind: Mapped[str] = mapped_column(String(12))
+    format: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    scope: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(12), default="queued", index=True)
+    progress_done: Mapped[int] = mapped_column(Integer, default=0)
+    progress_total: Mapped[int] = mapped_column(Integer, default=0)
+    people_count: Mapped[int] = mapped_column(Integer, default=0)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    row_count: Mapped[int] = mapped_column(Integer, default=0)
+    file_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    error: Mapped[str] = mapped_column(String(500), default="")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

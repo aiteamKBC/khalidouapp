@@ -88,6 +88,18 @@ class Settings(BaseSettings):
     openai_report_timeout_seconds: float = Field(
         default=90, ge=5, le=180, alias="OPENAI_REPORT_TIMEOUT_SECONDS"
     )
+    # Spec 018: bulk result exports. Files live here and are deleted 24 h after
+    # they are ready. Up to ASSESSMENT_EXPORT_SYNC_LIMIT people build in the
+    # request; more run in the background.
+    assessment_export_storage_path: Path = Field(
+        default=Path("./storage/assessment-exports"), alias="ASSESSMENT_EXPORT_STORAGE_PATH"
+    )
+    assessment_export_sync_limit: int = Field(
+        default=25, ge=1, le=200, alias="ASSESSMENT_EXPORT_SYNC_LIMIT"
+    )
+    assessment_export_ttl_hours: int = Field(
+        default=24, ge=1, le=168, alias="ASSESSMENT_EXPORT_TTL_HOURS"
+    )
     cors_origins: list[str] = Field(
         default=[
             "http://localhost:5173",
