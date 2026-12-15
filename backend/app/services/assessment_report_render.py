@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ApiError
 from app.domain.assessments.survey_reading import round1
 from app.models.hci_content import HciContentAsset
+from app.services.report_assets import font_face_css, logo_data_uri
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "reports"
 MSYS2_BIN = Path(r"C:\msys64\mingw64\bin")
@@ -51,18 +52,21 @@ NEXT_STEP_WORDS = 40
 # d0 to d2), then fewer review notes, then AI text is cut shorter. Per step:
 # (css level, notes shown, overview words, list items, item words, next step
 # words, tile sections shown). Step 0 keeps the contract's word limits.
+# Page 1 fit steps (spec 017): (css level, review notes shown, summary may flow on).
+# Normal, tighter spacing, 9.5 pt text, then the summary continues on page 2.
+# AI text is never cut.
 FIT_STEPS = (
-    (0, 10, 70, 3, 25, 40, True),
-    (1, 8, 70, 3, 25, 40, True),
-    (2, 6, 55, 3, 18, 30, True),
-    (2, 3, 45, 3, 15, 25, True),
-    (2, 0, 40, 2, 15, 20, False),
-    (2, 0, 30, 1, 12, 15, False),
+    (0, 10, False),
+    (1, 10, False),
+    (2, 10, False),
+    (2, 10, True),
 )
 FIT_MAX = len(FIT_STEPS) - 1
-# A4 content box: 297 mm minus 16 mm top and 22 mm bottom margins.
+# A4 content box: 297 mm minus 20 mm top and 18 mm bottom margins.
 CONTENT_HEIGHT_MM = 259
-IMAGE_MAX_MM = 150  # about 58 % of the content height
+IMAGE_MAX_MM = 116  # 45 % of the 259 mm printable height (spec 017)
+QUESTION_WIDTH_MM = 164  # A4 text column inside a question card
+OPTION_WIDTH_MM = 120
 TALL_BLOCK_MM = 250  # estimated block height that cannot fit on one page (HTML only)
 
 IMAGE_TYPES = {"PNG": "image/png", "JPEG": "image/jpeg", "GIF": "image/gif", "WEBP": "image/webp"}
@@ -79,6 +83,11 @@ LABELS = {
     "en": {
         "college": "Kent Business College",
         "report": "Assessment report",
+        "confidential": "Confidential",
+        "person": "Assessed as",
+        "tests": "Tests",
+        "pass_mark_line": "Pass mark {n}",
+        "none_listed": "None noted.",
         "employee": "Employee",
         "candidate": "Candidate",
         "role": "Role",
@@ -108,6 +117,11 @@ LABELS = {
     "ar": {
         "college": "Kent Business College",
         "report": "تقرير التقييم",
+        "confidential": "سري",
+        "person": "الصفة",
+        "tests": "الاختبارات",
+        "pass_mark_line": "درجة النجاح {n}",
+        "none_listed": "لا شيء.",
         "employee": "موظف",
         "candidate": "مرشّح",
         "role": "الوظيفة",
@@ -174,12 +188,18 @@ SHEET_LABELS = {
         "option": "Option {id}",
         "withheld": "Questions and answers of this test are not included.",
         "keys_shown": "Correct answers are shown under each question.",
+        "no_key": "This test has no answer key; every question was marked by a person.",
+        "some_keys": "Correct answers are shown under each question that has an answer key.",
+        "person": "Name",
+        "marker_feedback": "Marker feedback",
+        "waiting_chip": "Waiting for marking",
+        "marked_short": "Marked by a person",
         "tally_correct": "{n} correct",
         "tally_wrong": "{n} wrong",
         "tally_blank": "{n} not answered",
         "tally_person": "{n} marked by a person",
         "tally_ai": "{n} marked by AI",
-        "tally_total": "out of {n} questions.",
+        "tally_total": "out of {n} questions",
         "left_none": "Did not leave the exam page",
         "left_once": "Left the exam page once, {time} in total",
         "left_many": "Left the exam page {n} times, {time} in total",
@@ -221,12 +241,18 @@ SHEET_LABELS = {
         "option": "الخيار {id}",
         "withheld": "أسئلة هذا الاختبار وإجاباته غير مضمّنة.",
         "keys_shown": "الإجابات الصحيحة مبيّنة تحت كل سؤال.",
+        "no_key": "لا يوجد مفتاح إجابة لهذا الاختبار؛ صحّح شخص كل الأسئلة.",
+        "some_keys": "الإجابات الصحيحة مبيّنة تحت كل سؤال له مفتاح إجابة.",
+        "person": "الاسم",
+        "marker_feedback": "ملاحظات المصحّح",
+        "waiting_chip": "بانتظار التصحيح",
+        "marked_short": "صحّحه شخص",
         "tally_correct": "{n} صحيحة",
         "tally_wrong": "{n} خاطئة",
         "tally_blank": "{n} بلا إجابة",
         "tally_person": "{n} صحّحها شخص",
         "tally_ai": "{n} صحّحها الذكاء الاصطناعي",
-        "tally_total": "من أصل {n} سؤالاً.",
+        "tally_total": "من أصل {n} سؤالاً",
         "left_none": "لم يغادر صفحة الاختبار",
         "left_once": "غادر صفحة الاختبار مرة واحدة، {time} إجمالاً",
         "left_many": "غادر صفحة الاختبار {n} مرات، {time} إجمالاً",
@@ -340,14 +366,6 @@ def away_text(total_seconds, language: str) -> str:
     return f"{minutes} {m}" if rest == 0 else f"{minutes} {m} {rest} {s}"
 
 
-def words(text, limit: int) -> str:
-    """At most ``limit`` words; a cut text ends with an ellipsis."""
-    parts = str(text or "").split()
-    if len(parts) <= limit:
-        return " ".join(parts)
-    return " ".join(parts[:limit]).rstrip(".,;:،؛") + "…"
-
-
 def _word_count(text) -> int:
     return len(str(text or "").split())
 
@@ -445,17 +463,25 @@ def load_images(db: Session, company_id: UUID, sheets: list[dict]) -> dict[str, 
     return images
 
 
-def _image_mm(entry: dict | None, width_mm: float) -> float:
-    """Printed height of a picture in mm: scaled to the column, capped like the CSS."""
+def _image_box(entry: dict | None, width_mm: float) -> tuple[float, float]:
+    """Printed (width, height) of a picture in mm.
+
+    Natural size at 96 dpi, made smaller (never larger) to fit the column and
+    the 45 % height cap, aspect ratio kept.
+    """
     if not entry:
-        return 8
-    # Pictures print at their natural size at 96 dpi, or narrower to fit the column.
+        return 0.0, 8.0
     natural_w = entry["width"] * 25.4 / 96
-    scale = min(1.0, width_mm / natural_w) if natural_w else 1.0
-    height = entry["height"] * 25.4 / 96 * scale
-    if height > IMAGE_MAX_MM:
-        height = IMAGE_MAX_MM
-    return height + 3
+    natural_h = entry["height"] * 25.4 / 96
+    scale = min(1.0, width_mm / natural_w if natural_w else 1.0)
+    if natural_h * scale > IMAGE_MAX_MM:
+        scale = IMAGE_MAX_MM / natural_h
+    return round(natural_w * scale, 1), round(natural_h * scale, 1)
+
+
+def _image_mm(entry: dict | None, width_mm: float) -> float:
+    """Printed height of a picture in mm plus its spacing (for the tall-block estimate)."""
+    return _image_box(entry, width_mm)[1] + 6
 
 
 # ---- person report ------------------------------------------------------------------
@@ -468,7 +494,11 @@ def _lines(text, chars_per_line: int = 95) -> int:
     return sum(max(1, math.ceil(len(part) / chars_per_line)) for part in text.split("\n"))
 
 
-def _tally(items: list[dict], labels: dict) -> str:
+def _counts(items: list[dict], labels: dict) -> list[dict]:
+    """Counts chips: correct, wrong, not answered, then marked by a person / by AI.
+
+    The four groups add up to the number of questions (spec 016 part 0).
+    """
     correct = wrong = blank = person = ai = 0
     for item in items:
         outcome = item.get("outcome")
@@ -482,17 +512,53 @@ def _tally(items: list[dict], labels: dict) -> str:
             ai += 1
         else:
             person += 1
-    parts = [
-        labels["tally_correct"].format(n=correct),
-        labels["tally_wrong"].format(n=wrong),
-        labels["tally_blank"].format(n=blank),
+    counts = [
+        {"status": "correct", "icon": "correct", "text": labels["tally_correct"].format(n=correct)},
+        {"status": "wrong", "icon": "wrong", "text": labels["tally_wrong"].format(n=wrong)},
+        {"status": "blank", "icon": "blank", "text": labels["tally_blank"].format(n=blank)},
     ]
     if person:
-        parts.append(labels["tally_person"].format(n=person))
+        counts.append(
+            {"status": "person", "icon": "person", "text": labels["tally_person"].format(n=person)}
+        )
     if ai:
-        parts.append(labels["tally_ai"].format(n=ai))
+        counts.append({"status": "ai", "icon": "ai", "text": labels["tally_ai"].format(n=ai)})
+    return counts
+
+
+def _tally(items: list[dict], labels: dict) -> str:
+    """The counts as one sentence (kept for the HTML-on-screen tests and screen readers)."""
     separator = "، " if labels is SHEET_LABELS["ar"] else ", "
+    parts = [c["text"] for c in _counts(items, labels)]
     return separator.join(parts) + separator + labels["tally_total"].format(n=len(items))
+
+
+CODE_HINTS = (
+    "def ", "class ", "import ", "return ", "function ", "const ", "=>", "{", "};",
+    "SELECT ", "assert ", "print(", "console.",
+)
+
+
+def looks_like_code(text: str) -> bool:
+    """A written answer is shown in a monospace font only when it reads as code."""
+    text = str(text or "")
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) < 2:
+        return False
+    hits = sum(1 for hint in CODE_HINTS if hint in text)
+    indented = sum(1 for line in lines if line.startswith(("    ", "\t")))
+    return hits >= 2 or (hits >= 1 and indented >= 1)
+
+
+STATUS = {
+    # outcome -> (stripe/status, chip class, icon)
+    "correct": ("correct", "correct", "correct"),
+    "wrong": ("wrong", "wrong", "wrong"),
+    "blank": ("blank", "blank", "blank"),
+    "marked": ("person", "person", "person"),
+    "awaiting_marking": ("blank", "amber", "person"),
+    "unscored": ("blank", "blank", "blank"),
+}
 
 
 def _left_page(left, labels: dict, language: str) -> str | None:
@@ -586,6 +652,39 @@ def _item_view(
         else "",
         "feedback": item.get("feedback") or "",
     }
+    status, chip, glyph = STATUS.get(outcome, STATUS["unscored"])
+    view["status"] = status
+    view["chip"] = chip
+    view["icon"] = glyph
+    if outcome == "marked" and view["by_ai"]:
+        view["status_text"] = labels["by_ai"]
+        view["chip"], view["icon"] = "ai", "ai"
+    elif outcome == "marked":
+        view["status_text"] = labels["marked_short"]
+    elif outcome == "awaiting_marking":
+        view["status_text"] = labels["waiting_chip"]
+    else:
+        view["status_text"] = labels.get(outcome, outcome)
+    view["mark_out"] = (
+        f"{number(item.get('mark'))} / {number(item.get('mark_max'))}"
+        if has_mark and item.get("mark_max") is not None
+        else ""
+    )
+    view["code"] = looks_like_code(view["given"])
+    if view["image"]:
+        view["image_width_mm"] = _image_box(view["image"], QUESTION_WIDTH_MM)[0]
+    for choice in choices:
+        choice["cls"] = (
+            "is-key"
+            if choice["key"]
+            else "is-wrong"
+            if choice["picked"] and keys and "correct_answer" in item
+            else "is-picked"
+            if choice["picked"]
+            else ""
+        )
+        if choice["image"]:
+            choice["image_width_mm"] = _image_box(choice["image"], OPTION_WIDTH_MM)[0]
     # Estimated printed height: a block taller than a page may break between options.
     height = 12 + 5 * (
         _lines(view["prompt"]) + _lines(view["stimulus_text"]) + _lines(view["feedback"])
@@ -602,6 +701,16 @@ def _item_view(
     view["tall"] = height > TALL_BLOCK_MM if tall is None else view["block"] in tall
     view["estimate_mm"] = round(height)
     return view
+
+
+def _keys_line(items: list[dict], keys: bool, labels: dict) -> str:
+    """What the sheet says about answer keys: only true statements (spec 017 A3)."""
+    keyed = [item for item in items if "correct_answer" in item]
+    if not keys or not keyed:
+        return labels["no_key"]
+    if len(keyed) < len(items):
+        return labels["some_keys"]
+    return labels["keys_shown"]
 
 
 def _sheet_view(sheet: dict, images: dict, tall: set[str] | None = None) -> dict:
@@ -651,23 +760,25 @@ def _sheet_view(sheet: dict, images: dict, tall: set[str] | None = None) -> dict
         "withheld": bool(sheet.get("content_withheld")),
         "keys": keys,
         "tally": _tally(items, labels),
+        "counts": _counts(items, labels),
+        "counts_of": labels["tally_total"].format(n=len(items)),
+        "keys_line": _keys_line(items, keys, labels),
         "questions": rows,
     }
 
 
 def _summary_view(summary: dict | None, language: str, labels: dict, density: int) -> dict | None:
+    """The stored AI summary exactly as written: no word is cut (spec 017 A1)."""
     if not summary:
         return None
     text = summary.get("text") or {}
-    _css, _notes, overview, count, item_words, next_words, _sections = FIT_STEPS[density]
     return {
         "stale": bool(summary.get("stale")),
-        "overview": words(text.get("overview"), overview),
-        "strengths": [words(s, item_words) for s in (text.get("strengths") or [])[:count]],
-        "needs_checking": [
-            words(s, item_words) for s in (text.get("needs_checking") or [])[:count]
-        ],
-        "next_step": words(text.get("next_step"), next_words),
+        "flow": FIT_STEPS[density][2],
+        "overview": " ".join(str(text.get("overview") or "").split()),
+        "strengths": [" ".join(str(s).split()) for s in text.get("strengths") or []],
+        "needs_checking": [" ".join(str(s).split()) for s in text.get("needs_checking") or []],
+        "next_step": " ".join(str(text.get("next_step") or "").split()),
         "byline": labels["written_by"].format(
             by=summary.get("generated_by") or "HR",
             at=day_text(summary.get("generated_at"), language),
@@ -676,26 +787,64 @@ def _summary_view(summary: dict | None, language: str, labels: dict, density: in
 
 
 def auto_density(report: dict) -> int:
-    """First fit step to try (0 normal, 1 compact, 2 tight), estimated from the content.
+    """First fit step to try (0 normal, 1 tighter spacing, 2 9.5 pt), estimated from the content.
 
     The PDF checks the real layout and goes further down ``FIT_STEPS`` if needed.
     """
     summary = report.get("summary") or {}
     text = summary.get("text") or {}
     load = _word_count(text.get("overview")) + _word_count(text.get("next_step"))
-    load += sum(_word_count(s) for s in (text.get("strengths") or [])[:ITEMS_MAX])
-    load += sum(_word_count(s) for s in (text.get("needs_checking") or [])[:ITEMS_MAX])
-    tiles = report.get("tiles") or []
-    rows_of_tiles = math.ceil(len(tiles) / 3) if tiles else 0
-    load += 55 * rows_of_tiles
-    load += 6 * max((len(t.get("sections") or []) for t in tiles), default=0) * rows_of_tiles
+    load += sum(_word_count(s) for s in text.get("strengths") or [])
+    load += sum(_word_count(s) for s in text.get("needs_checking") or [])
+    load += 14 * len(report.get("tiles") or [])
     notes = report.get("review_notes") or []
     load += sum(4 + _word_count(n.get("text")) for n in notes[: FIT_STEPS[0][1]])
-    if load > 420:
+    if load > 330:
         return 2
-    if load > 300:
+    if load > 250:
         return 1
     return 0
+
+
+def _chart(tiles: list[dict], labels: dict) -> dict:
+    """Score bars on a 0 to 10 scale, highest first; tests without a score last."""
+    rows = []
+    for tile in tiles:
+        score = tile.get("score_total")
+        pass_mark = tile.get("pass_mark")
+        released = score is not None
+        try:
+            pct = max(0.0, min(100.0, float(score) * 10)) if released else 0.0
+            pass_pct = max(0.0, min(100.0, float(pass_mark) * 10)) if pass_mark is not None else 0.0
+        except (TypeError, ValueError):
+            pct = pass_pct = 0.0
+        passed = tile.get("passed")
+        rows.append(
+            {
+                "code": tile.get("code") or "",
+                "title": tile.get("title") or "",
+                "released": released,
+                "sort": float(score) if released else -1.0,
+                "score": number(score),
+                "pct": round(pct, 2),
+                "pass_pct": round(pass_pct, 2),
+                "pass_mark": number(pass_mark),
+                "pass_label": labels["pass_mark_line"].format(n=number(pass_mark)),
+                "passed": passed,
+                "verdict": labels["pass"] if passed else labels["not_yet"],
+            }
+        )
+    rows.sort(key=lambda row: row["sort"], reverse=True)
+    marks = {row["pass_mark"] for row in rows if row["released"]}
+    common = None
+    if len(marks) == 1:
+        row = next(r for r in rows if r["released"])
+        common = {
+            "pct": row["pass_pct"],
+            "label": row["pass_label"],
+            "side": "at-end" if row["pass_pct"] > 70 else "at-start",
+        }
+    return {"rows": rows, "common_pass": common, "ticks": [0, 2, 4, 6, 8, 10]}
 
 
 def person_context(
@@ -708,7 +857,8 @@ def person_context(
     language = _lang(report.get("language"))
     labels = LABELS[language]
     density = auto_density(report) if density is None else max(0, min(FIT_MAX, density))
-    css_level, shown, *_rest, show_sections = FIT_STEPS[density]
+    css_level, shown, _flow = FIT_STEPS[density]
+    show_sections = True
     person = report.get("person") or {}
     notes = report.get("review_notes") or []
     footer = report.get("footer") or {}
@@ -752,6 +902,10 @@ def person_context(
         "prepared": day_text(date.today(), language),
         "tiles": tiles,
         "summary": _summary_view(report.get("summary"), language, labels, density),
+        "chart": _chart(report.get("tiles") or [], labels),
+        "logo_uri": logo_data_uri(),
+        "font_css": font_face_css(),
+        "footer_line": footer.get("confidentiality") or "",
         "notes": [
             {
                 "ref": " ".join(
@@ -872,6 +1026,9 @@ def survey_context(insights: dict, reading: dict | None) -> dict:
         if result
         else None,
         "footer": SURVEY_FOOTER,
+        "footer_line": SURVEY_FOOTER["confidentiality"],
+        "logo_uri": logo_data_uri(),
+        "font_css": font_face_css(),
         "page_label": "Page",
         "of_label": "of",
     }
@@ -936,8 +1093,9 @@ def split_blocks(document) -> set[str]:
 def render_person_pdf(report: dict, images: dict | None = None) -> bytes:
     """The person report as PDF.
 
-    1. Page 1 goes down ``FIT_STEPS`` (tighter spacing, then fewer review
-       notes, then shorter AI text) until the summary ends on page 1.
+    1. Page 1 goes down ``FIT_STEPS`` (tighter spacing, then 9.5 pt text)
+       until the summary ends on page 1; if it still does not, the summary
+       continues on page 2. AI text is never cut.
     2. Every question block first keeps together. A block that still lands on
        two pages is taller than a page: only those are laid out again with
        breaks allowed between their parts and options (never inside a picture,
