@@ -225,7 +225,8 @@ function TestPicker({
           dir={rtl ? "rtl" : "ltr"}
           lang={t.lang}
         >
-          <Command shouldFilter={false} label={t.filters.test}>
+          {/* No cmdk label: it would name the search box "Test" like the trigger. */}
+          <Command shouldFilter={false}>
             <CommandInput
               value={text}
               onValueChange={setText}

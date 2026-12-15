@@ -163,8 +163,8 @@ async function openResults(page: Page) {
 async function pickTest(page: Page, code: string, title: string) {
   // Spec 019: one searchable test dropdown (server search by title or code).
   await page.getByRole("combobox", { name: "Test", exact: true }).click();
-  await page.getByRole("combobox", { name: "Search tests" }).or(page.getByLabel("Search tests")).first().fill(code);
-  await page.getByRole("option", { name: new RegExp(`${title} \\(${code}\\)`) }).click();
+  await page.getByRole("combobox", { name: "Search tests" }).fill(code);
+  await page.getByRole("option", { name: `${title} ${code}`, exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Test", exact: true })).toContainText(code);
 }
 
