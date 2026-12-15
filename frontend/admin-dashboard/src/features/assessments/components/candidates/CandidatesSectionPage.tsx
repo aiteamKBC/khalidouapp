@@ -1,7 +1,9 @@
 import { canManageCandidates } from "../../model/candidate-view";
 import { scopeLabel } from "../../model/admin-access";
 import { useAssessmentAccess } from "../../queries/access";
+import { canExport } from "../../model/exports";
 import { AssessmentsPage } from "../admin/AdminParts";
+import { ExportsPanel } from "../admin/ExportsPanel";
 import { AddCandidateButton } from "./AddCandidateDialog";
 import { CandidatesBoard } from "./CandidatesList";
 
@@ -20,6 +22,7 @@ export function CandidatesSectionPage() {
       actions={hr ? <AddCandidateButton /> : undefined}
     >
       <CandidatesBoard />
+      {hr && canExport(access) ? <ExportsPanel /> : null}
     </AssessmentsPage>
   );
 }

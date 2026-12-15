@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { FileDown, Search } from "lucide-react";
+import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -21,10 +23,12 @@ import {
   outcomeText,
   visibleRow,
 } from "../../model/candidate-view";
+import { canExport, pageTickState, toggleTicked } from "../../model/exports";
 import { useAssessmentAccess } from "../../queries/access";
 import { useCandidates } from "../../queries/candidates";
 import { Badge, Empty, Pager, QueryState } from "../admin/AdminParts";
 import { useDebounced } from "../admin/admin-ui";
+import { ExportDialog } from "../admin/ExportDialog";
 import { dayText } from "./format";
 import "./candidates.css";
 
@@ -64,6 +68,11 @@ export function CandidatesBoard() {
   const [page, setPage] = useState(1);
   const term = useDebounced(search, 300);
   const list = useCandidates({ status, search: term, page });
+  // Spec 018: HR only; leaders never see Export (the server refuses them too).
+  const exporter = hr && canExport(access);
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const pageIds = (list.data?.data ?? []).map((row) => row.id);
 
   return (
     <Card className="p-0">
@@ -83,23 +92,50 @@ export function CandidatesBoard() {
             ))}
           </TabsList>
         </Tabs>
-        <div className="cand-search relative">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            aria-label="Search candidates"
-            placeholder={hr ? "Search name, email or position" : "Search name or position"}
-            className="pl-9"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setPage(1);
-            }}
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="cand-search relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              aria-label="Search candidates"
+              placeholder={hr ? "Search name, email or position" : "Search name or position"}
+              className="pl-9"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          {exporter ? (
+            <>
+              {ticked.length > 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  {ticked.length} ticked{" "}
+                  <button type="button" className="underline" onClick={() => setTicked([])}>
+                    Clear
+                  </button>
+                </span>
+              ) : null}
+              <Button variant="outline" onClick={() => setExporting(true)}>
+                <FileDown className="h-4 w-4" /> Export
+              </Button>
+            </>
+          ) : null}
         </div>
       </div>
+      {exporting ? (
+        <ExportDialog
+          source="candidates"
+          ticked={ticked}
+          filters={{}}
+          filterLines={[]}
+          ignoredNote="The status tabs and search narrow this list only. The export covers every candidate with released results whose details are still kept."
+          close={() => setExporting(false)}
+        />
+      ) : null}
       <QueryState query={list} subject="candidates">
         {(result) =>
           result.data.length === 0 ? (
@@ -119,6 +155,17 @@ export function CandidatesBoard() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {exporter ? (
+                      <TableHead className="w-10">
+                        <Checkbox
+                          aria-label="Tick every candidate on this page"
+                          checked={pageTickState(ticked, pageIds)}
+                          onCheckedChange={(value) =>
+                            setTicked((current) => toggleTicked(current, pageIds, value === true))
+                          }
+                        />
+                      </TableHead>
+                    ) : null}
                     <TableHead>Candidate</TableHead>
                     <TableHead>Position</TableHead>
                     <TableHead>Team applied to</TableHead>
@@ -130,7 +177,20 @@ export function CandidatesBoard() {
                 </TableHeader>
                 <TableBody>
                   {result.data.map((row) => (
-                    <CandidateLine key={row.id} row={visibleRow(row, hr)} hr={hr} />
+                    <CandidateLine
+                      key={row.id}
+                      row={visibleRow(row, hr)}
+                      hr={hr}
+                      tick={
+                        exporter
+                          ? {
+                              on: ticked.includes(row.id),
+                              set: (on) =>
+                                setTicked((current) => toggleTicked(current, [row.id], on)),
+                            }
+                          : undefined
+                      }
+                    />
                   ))}
                 </TableBody>
               </Table>
@@ -145,11 +205,28 @@ export function CandidatesBoard() {
   );
 }
 
-function CandidateLine({ row, hr }: { row: CandidateRow; hr: boolean }) {
+function CandidateLine({
+  row,
+  hr,
+  tick,
+}: {
+  row: CandidateRow;
+  hr: boolean;
+  tick?: { on: boolean; set: (on: boolean) => void };
+}) {
   const outcome = outcomeText(row);
   const days = daysLeft(row);
   return (
-    <TableRow>
+    <TableRow data-state={tick?.on ? "selected" : undefined}>
+      {tick ? (
+        <TableCell>
+          <Checkbox
+            aria-label={`Tick ${row.name} for export`}
+            checked={tick.on}
+            onCheckedChange={(value) => tick.set(value === true)}
+          />
+        </TableCell>
+      ) : null}
       <TableCell>
         <Link
           to="/assessments/candidates/$candidateId"

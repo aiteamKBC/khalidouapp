@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { FileText, Trash2 } from "lucide-react";
+import { FileDown, FileText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
@@ -21,6 +21,8 @@ import {
   TableRow,
 } from "@/components/admin/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/admin/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -40,8 +42,11 @@ import {
   useResults,
   useResultsGrid,
 } from "../../queries/admin-exams";
-import { useSubjects } from "../../queries/admin-bank";
-import { AssessmentsPage, Badge, Empty, Pager, QueryState } from "./AdminParts";
+import { usePublishedTests, useSubjects } from "../../queries/admin-bank";
+import { canExport, pageTickState, toggleTicked, type PageFilters } from "../../model/exports";
+import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState } from "./AdminParts";
+import { ExportDialog } from "./ExportDialog";
+import { ExportsPanel } from "./ExportsPanel";
 import { formatDay } from "./admin-ui";
 
 const ALL = "all";
@@ -49,6 +54,8 @@ const ALL = "all";
 export function ResultsPage() {
   const access = useAssessmentAccess().data;
   const isHr = has(access, "assessments.results.all");
+  // Spec 018: HR and general admin only; leaders never see Export (the server refuses them too).
+  const exporter = canExport(access);
   return (
     <AssessmentsPage
       title="Results"
@@ -67,9 +74,10 @@ export function ResultsPage() {
           <TeamGrid isHr={isHr} />
         </TabsContent>
         <TabsContent value="list">
-          <ResultsList isHr={isHr} />
+          <ResultsList isHr={isHr} exporter={exporter} />
         </TabsContent>
       </Tabs>
+      {exporter ? <ExportsPanel /> : null}
     </AssessmentsPage>
   );
 }
@@ -237,8 +245,13 @@ function GridTable({ data, linkProfiles }: { data: ResultsGrid; linkProfiles: bo
   );
 }
 
-function ResultsList({ isHr }: { isHr: boolean }) {
+function ResultsList({ isHr, exporter }: { isHr: boolean; exporter: boolean }) {
   const [teamId, setTeamId] = useState(ALL);
+  // Spec 018 export-only filters and ticked people (employee ids, kept across pages).
+  const [exportFilters, setExportFilters] = useState<ExportOnlyFilters>(NO_EXPORT_FILTERS);
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const teams = useTeamOptions();
   const [employeeId, setEmployeeId] = useState(ALL);
   // Leaders always get exam results of their own teams only (server-scoped).
   const [kind, setKind] = useState(ALL);
@@ -253,6 +266,20 @@ function ResultsList({ isHr }: { isHr: boolean }) {
   const visibleEmployees = (employees.data ?? []).filter(
     (employee) => teamId === ALL || employee.teamIds.includes(teamId),
   );
+  const tests = usePublishedTests("", exporter);
+  const testTitles = new Map(
+    (tests.data?.data ?? []).map((row) => [row.instrument_id, `${row.title} (${row.code})`]),
+  );
+  const pageFilters: PageFilters = { teamId, employeeId, ...exportFilters };
+  const filterLines = [
+    teamId !== ALL
+      ? `team ${(teams.data ?? []).find((team) => team.id === teamId)?.name ?? "chosen"}`
+      : null,
+    employeeId !== ALL
+      ? `employee ${visibleEmployees.find((row) => row.id === employeeId)?.name ?? "chosen"}`
+      : null,
+    ...exportFilterLines(exportFilters, (id) => testTitles.get(id)),
+  ].filter((line): line is string => Boolean(line));
   return (
     <>
       <div className="mb-3 flex flex-wrap gap-2">
@@ -307,7 +334,44 @@ function ResultsList({ isHr }: { isHr: boolean }) {
             </SelectContent>
           </Select>
         ) : null}
+        {exporter ? (
+          <div className="ms-auto flex items-center gap-2">
+            {ticked.length > 0 ? (
+              <span className="text-xs text-muted-foreground">
+                {ticked.length} ticked{" "}
+                <button type="button" className="underline" onClick={() => setTicked([])}>
+                  Clear
+                </button>
+              </span>
+            ) : null}
+            <Button onClick={() => setExporting(true)}>
+              <FileDown className="h-4 w-4" /> Export
+            </Button>
+          </div>
+        ) : null}
       </div>
+      {exporter ? (
+        <ExportFiltersRow
+          value={exportFilters}
+          onChange={setExportFilters}
+          tests={tests.data?.data ?? []}
+          testsLoading={tests.isPending}
+        />
+      ) : null}
+      {exporting ? (
+        <ExportDialog
+          source="results"
+          ticked={ticked}
+          filters={pageFilters}
+          filterLines={filterLines}
+          ignoredNote={
+            kind !== ALL
+              ? "The kind filter applies to the table only; the export covers every kind of released result."
+              : undefined
+          }
+          close={() => setExporting(false)}
+        />
+      ) : null}
       <Card className="p-0">
         <QueryState query={results} subject="results">
           {(result) =>
@@ -322,6 +386,15 @@ function ResultsList({ isHr }: { isHr: boolean }) {
                   showEmployee
                   linkProfiles={isHr}
                   canDelete={isHr}
+                  selection={
+                    exporter
+                      ? {
+                          ticked,
+                          toggle: (ids, on) =>
+                            setTicked((current) => toggleTicked(current, ids, on)),
+                        }
+                      : undefined
+                  }
                 />
                 <div className="px-4 pb-3">
                   <Pager meta={result.meta} onPage={setPage} />
@@ -335,6 +408,136 @@ function ResultsList({ isHr }: { isHr: boolean }) {
   );
 }
 
+// ---- spec 018 export filters ------------------------------------------------------
+
+type ExportOnlyFilters = Required<
+  Pick<PageFilters, "instrumentId" | "dateFrom" | "dateTo" | "personType" | "outcome">
+>;
+
+const NO_EXPORT_FILTERS: ExportOnlyFilters = {
+  instrumentId: ALL,
+  dateFrom: "",
+  dateTo: "",
+  personType: ALL,
+  outcome: ALL,
+};
+
+function exportFilterLines(
+  filters: ExportOnlyFilters,
+  testTitle: (id: string) => string | undefined,
+): (string | null)[] {
+  return [
+    filters.instrumentId !== ALL ? `test ${testTitle(filters.instrumentId) ?? "chosen"}` : null,
+    filters.dateFrom ? `submitted from ${filters.dateFrom}` : null,
+    filters.dateTo ? `submitted to ${filters.dateTo}` : null,
+    filters.personType !== ALL
+      ? filters.personType === "candidate"
+        ? "candidates only"
+        : "employees only"
+      : null,
+    filters.outcome !== ALL ? (filters.outcome === "pass" ? "passed only" : "not yet only") : null,
+  ];
+}
+
+/**
+ * Test, date range, person type and pass/not yet. The results list endpoint
+ * doesn't take these, so they narrow the export only, and the row says so.
+ */
+function ExportFiltersRow({
+  value,
+  onChange,
+  tests,
+  testsLoading,
+}: {
+  value: ExportOnlyFilters;
+  onChange: (value: ExportOnlyFilters) => void;
+  tests: { instrument_id: string; code: string; title: string; kind: string }[];
+  testsLoading: boolean;
+}) {
+  const set = (patch: Partial<ExportOnlyFilters>) => onChange({ ...value, ...patch });
+  const used = Object.entries(value).some(
+    ([key, entry]) => entry !== NO_EXPORT_FILTERS[key as keyof ExportOnlyFilters],
+  );
+  return (
+    <fieldset className="mb-3 rounded-lg border border-dashed border-border px-3 pb-3 pt-1">
+      <legend className="px-1 text-xs font-medium text-muted-foreground">
+        Export filters (narrow the export only, not this table)
+      </legend>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Test" htmlFor="export-test">
+          <Select
+            value={value.instrumentId}
+            onValueChange={(instrumentId) => set({ instrumentId })}
+          >
+            <SelectTrigger id="export-test" className="w-56">
+              <SelectValue placeholder={testsLoading ? "Loading tests…" : "All tests"} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All tests</SelectItem>
+              {tests
+                .filter((test) => test.kind !== "staff_survey")
+                .map((test) => (
+                  <SelectItem key={test.instrument_id} value={test.instrument_id}>
+                    {test.title} ({test.code})
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Submitted from" htmlFor="export-from">
+          <Input
+            id="export-from"
+            type="date"
+            className="w-40"
+            value={value.dateFrom}
+            max={value.dateTo || undefined}
+            onChange={(event) => set({ dateFrom: event.target.value })}
+          />
+        </Field>
+        <Field label="Submitted to" htmlFor="export-to">
+          <Input
+            id="export-to"
+            type="date"
+            className="w-40"
+            value={value.dateTo}
+            min={value.dateFrom || undefined}
+            onChange={(event) => set({ dateTo: event.target.value })}
+          />
+        </Field>
+        <Field label="Person type" htmlFor="export-person-type">
+          <Select value={value.personType} onValueChange={(personType) => set({ personType })}>
+            <SelectTrigger id="export-person-type" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Everyone</SelectItem>
+              <SelectItem value="employee">Employees</SelectItem>
+              <SelectItem value="candidate">Candidates</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Outcome" htmlFor="export-outcome">
+          <Select value={value.outcome} onValueChange={(outcome) => set({ outcome })}>
+            <SelectTrigger id="export-outcome" className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any outcome</SelectItem>
+              <SelectItem value="pass">Passed</SelectItem>
+              <SelectItem value="not_yet">Not yet</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        {used ? (
+          <Button size="sm" variant="ghost" onClick={() => onChange(NO_EXPORT_FILTERS)}>
+            Clear export filters
+          </Button>
+        ) : null}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Kinds that can have a result row: exams, and HR-only questionnaires and conduct papers. */
 const RESULT_KINDS: string[] = ["exam", "reasoning", "conduct", "questionnaire"];
 
@@ -345,21 +548,35 @@ export function ResultsTable({
   showEmployee,
   linkProfiles,
   canDelete = false,
+  selection,
 }: {
   rows: ResultRowData[];
   showEmployee: boolean;
   linkProfiles: boolean;
   /** HR only: erase an attempt's answers and result. Leaders never get this. */
   canDelete?: boolean;
+  /** Spec 018, HR only: tick people for an export (a row ticks its person). */
+  selection?: { ticked: string[]; toggle: (employeeIds: string[], on: boolean) => void };
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ResultRowData | null>(null);
   const release = useReleaseHeldResult();
+  const pageIds = rows.map((row) => row.employee.id);
+  const tickedSet = new Set(selection?.ticked ?? []);
   return (
     <>
       <Table>
         <TableHeader>
           <TableRow>
+            {selection ? (
+              <TableHead className="w-10">
+                <Checkbox
+                  aria-label="Tick everyone on this page"
+                  checked={pageTickState(selection.ticked, pageIds)}
+                  onCheckedChange={(value) => selection.toggle(pageIds, value === true)}
+                />
+              </TableHead>
+            ) : null}
             {showEmployee ? <TableHead>Employee</TableHead> : null}
             <TableHead>Assessment</TableHead>
             <TableHead>Submitted</TableHead>
@@ -374,6 +591,14 @@ export function ResultsTable({
               row={row}
               showEmployee={showEmployee}
               linkProfiles={linkProfiles}
+              tick={
+                selection
+                  ? {
+                      on: tickedSet.has(row.employee.id),
+                      set: (on) => selection.toggle([row.employee.id], on),
+                    }
+                  : undefined
+              }
               open={open === row.attempt_id}
               toggle={() => setOpen(open === row.attempt_id ? null : row.attempt_id)}
               onDelete={canDelete ? () => setDeleting(row) : undefined}
@@ -448,10 +673,12 @@ function ResultRow({
   onDelete,
   onRelease,
   releasing = false,
+  tick,
 }: {
   row: ResultRowData;
   showEmployee: boolean;
   linkProfiles: boolean;
+  tick?: { on: boolean; set: (on: boolean) => void };
   open: boolean;
   toggle: () => void;
   onDelete?: () => void;
@@ -462,7 +689,16 @@ function ResultRow({
   const hasDetail = row.sections.length > 0 || Boolean(row.feedback);
   return (
     <>
-      <TableRow>
+      <TableRow data-state={tick?.on ? "selected" : undefined}>
+        {tick ? (
+          <TableCell>
+            <Checkbox
+              aria-label={`Tick ${row.employee.name} for export`}
+              checked={tick.on}
+              onCheckedChange={(value) => tick.set(value === true)}
+            />
+          </TableCell>
+        ) : null}
         {showEmployee ? (
           <TableCell>
             {linkProfiles ? (
@@ -552,7 +788,7 @@ function ResultRow({
       </TableRow>
       {open ? (
         <TableRow>
-          <TableCell colSpan={showEmployee ? 5 : 4} className="bg-muted/40">
+          <TableCell colSpan={(showEmployee ? 5 : 4) + (tick ? 1 : 0)} className="bg-muted/40">
             {row.sections.length > 0 ? (
               <ul className="grid gap-1 text-sm sm:grid-cols-2">
                 {row.sections.map((section) => (
