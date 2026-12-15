@@ -383,6 +383,7 @@ def test_no_answer_keys_questions_or_answers_in_the_data(exam, ai):
         "wrong",
         "not_answered",
         "person_marked",
+        "ai_marked",
         "submitted_at",
         "time_allowed_minutes",
         "left_page_count",

@@ -245,7 +245,9 @@ def _audit_export(db: Session, admin: AdminUser, job: AssessmentExport, scope) -
 # ---- building -------------------------------------------------------------------
 
 
-def _content(db: Session, access: AssessmentAccess, scope, data: dict) -> bytes:
+def _content(
+    db: Session, access: AssessmentAccess, scope, data: dict, job: AssessmentExport | None = None
+) -> bytes:
     file_format = scope.format
     if file_format == "xlsx":
         return assessment_export_files.xlsx(data)
@@ -254,7 +256,15 @@ def _content(db: Session, access: AssessmentAccess, scope, data: dict) -> bytes:
     if file_format == "pdf":
         return assessment_export_pdf.comparison_pdf(data, scope.language)
     employee_ids = [UUID(str(person["employee_id"])) for person in data.get("people") or []]
-    return assessment_export_pdf.zip_bytes(db, access, employee_ids, scope.language)
+
+    def progress(done: int) -> None:
+        if job is not None:
+            job.progress_done = done
+            db.commit()
+
+    return assessment_export_pdf.zip_bytes(
+        db, access, employee_ids, scope.language, on_progress=progress
+    )
 
 
 def _build(db: Session, access: AssessmentAccess, job: AssessmentExport, scope) -> None:
@@ -265,7 +275,7 @@ def _build(db: Session, access: AssessmentAccess, job: AssessmentExport, scope) 
     job.attempt_count = int(data.get("attempt_count", 0))
     job.progress_total = max(job.progress_total or 0, job.people_count)
     db.commit()  # never hold a transaction while the file is laid out
-    content = _content(db, access, scope, data)
+    content = _content(db, access, scope, data, job)
     if scope.format in {"xlsx", "csv"}:
         job.row_count = sum(len(person.get("attempts") or []) for person in people)
     else:

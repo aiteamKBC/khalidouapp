@@ -415,9 +415,9 @@ def _items(
 
 def counts(items: list[dict]) -> dict[str, int]:
     """Spec 016 Part 0 groups (``assessment_report_render._counts``): correct,
-    wrong, not answered, marked by a person (AI-marked answers are not counted
-    as marked by a person)."""
-    output = {"correct": 0, "wrong": 0, "not_answered": 0, "person_marked": 0}
+    wrong, not answered, marked by a person, plus marked by AI, so the five
+    add up to the number of questions."""
+    output = {"correct": 0, "wrong": 0, "not_answered": 0, "person_marked": 0, "ai_marked": 0}
     for item in items:
         outcome = item.get("outcome")
         if outcome == "correct":
@@ -426,7 +426,9 @@ def counts(items: list[dict]) -> dict[str, int]:
             output["wrong"] += 1
         elif outcome == "blank":
             output["not_answered"] += 1
-        elif item.get("mark_source") != "ai":
+        elif item.get("mark_source") == "ai":
+            output["ai_marked"] += 1
+        else:
             output["person_marked"] += 1
     return output
 

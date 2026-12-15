@@ -81,6 +81,7 @@ Attempt = {
   "pass_mark": float|None, "passed": bool|None,
   "sections": [{"name": str, "score": float|None}],
   "correct": int, "wrong": int, "not_answered": int, "person_marked": int,
+  "ai_marked": int,          # lead, at merge: the five counts add up to the questions
   "submitted_at": iso, "time_allowed_minutes": int|None,
   "left_page_count": int|None, "left_page_seconds": int|None,
   "marking_mode": "auto"|"mixed"|"ai"|"human",

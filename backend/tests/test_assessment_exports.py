@@ -71,7 +71,7 @@ def fake(monkeypatch, tmp_path):
             "attempt_count": 2 * len(people),
         }
 
-    def zip_bytes(db, access, employee_ids, language):
+    def zip_bytes(db, access, employee_ids, language, on_progress=None):
         state.zip_ids = (employee_ids, language)
         return b"PK-zip"
 
