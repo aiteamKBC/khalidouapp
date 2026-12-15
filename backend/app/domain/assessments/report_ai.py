@@ -6,7 +6,9 @@ rendered by the backend from saved results; the AI is given those figures
 
 - the agreed shape ``{overview, strengths[], needs_checking[], next_step}``;
 - word limits: overview <= 70 words, at most 3 strengths and 3 points to
-  check of <= 25 words each, next step <= 40 words;
+  check of <= 25 words each, next step <= 40 words. Text over a limit is cut
+  back to the limit (at a sentence end where one fits) and extra points are
+  dropped: length alone never costs a summary;
 - no digit string (Western, Arabic-Indic or Eastern Arabic-Indic, normalised
   to ASCII first) that is not in the supplied payload;
 - no hiring decision, personality or psychological wording in either language.
@@ -192,12 +194,27 @@ def _words(text: str) -> int:
     return len(text.split())
 
 
+_SENTENCE_END = re.compile(r"[.!?؟۔](?=\s|$)")
+
+
+def fit_words(text: str, limit: int) -> str:
+    """``text`` cut to at most ``limit`` words: at the last sentence end inside
+    the limit when that keeps at least half of it, else at a word, with an
+    ellipsis."""
+    words = text.split()
+    if len(words) <= limit:
+        return " ".join(words)
+    head = " ".join(words[:limit])
+    ends = [match.end() for match in _SENTENCE_END.finditer(head)]
+    if ends and _words(head[: ends[-1]]) >= limit // 2:
+        return head[: ends[-1]].strip()
+    return head.rstrip(",;:،؛") + "…"
+
+
 def _check_text(text: str, allowed: set[str], limit: int, field: str) -> str:
     if not isinstance(text, str):
         raise ValueError(f"{field} is not text")
-    cleaned = " ".join(text.split())
-    if _words(cleaned) > limit:
-        raise ValueError(f"{field} is too long")
+    cleaned = fit_words(" ".join(text.split()), limit)
     invented = _runs(cleaned) - allowed
     if invented:
         raise ValueError(f"{field} states a number that is not in the results")
@@ -207,7 +224,8 @@ def _check_text(text: str, allowed: set[str], limit: int, field: str) -> str:
 
 
 def validate_reply(reply, payload: dict) -> dict:
-    """The checked reply, or ValueError. Never repairs a reply; the caller retries."""
+    """The checked reply, or ValueError. Length is trimmed; an invented number or
+    a refused word is never repaired: the caller retries."""
     if not isinstance(reply, dict) or set(reply) != set(REPLY_FIELDS):
         raise ValueError("reply does not have the agreed fields")
     allowed = allowed_numbers(payload)
@@ -220,8 +238,9 @@ def validate_reply(reply, payload: dict) -> dict:
     lists = {}
     for field in ("strengths", "needs_checking"):
         points = reply[field]
-        if not isinstance(points, list) or len(points) > POINTS_MAX:
-            raise ValueError(f"{field} is not a list of at most {POINTS_MAX}")
+        if not isinstance(points, list):
+            raise ValueError(f"{field} is not a list")
+        points = points[:POINTS_MAX]
         checked = [_check_text(point, allowed, POINT_WORDS, field) for point in points]
         lists[field] = [point for point in checked if point]
     return {

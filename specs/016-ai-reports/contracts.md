@@ -23,7 +23,7 @@ the lead and the parallel agents. AGENTS.md rules apply. Branch:
   `AssessmentReportSummary` (`assessment_report_summaries`). Agents never add
   migrations.
 - Settings: `OPENAI_REPORT_MODEL` (empty = `OPENAI_PLAN_MODEL`; both empty =
-  not set up), `OPENAI_REPORT_TIMEOUT_SECONDS` (default 60). Key stays
+  not set up), `OPENAI_REPORT_TIMEOUT_SECONDS` (default 90). Key stays
   `OPENAI_API_KEY`, backend only, never logged, never VITE_*.
 - Dependencies: `Jinja2==3.1.6`, `weasyprint==70.0` (requirements.txt),
   `pypdf==7.4.0` (requirements-test.txt).

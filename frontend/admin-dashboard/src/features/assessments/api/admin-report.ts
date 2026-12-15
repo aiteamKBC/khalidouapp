@@ -8,7 +8,8 @@ import { apiDownload, apiFetch, jsonBody } from "./http";
 const base = (employeeId: string) => `/assessments/people/${encodeURIComponent(employeeId)}/report`;
 
 /** The summary call waits for OpenAI (timeout setting, one retry) on the server. */
-const SUMMARY_TIMEOUT_MS = 150_000;
+// Two server tries of up to 90 s each (OPENAI_REPORT_TIMEOUT_SECONDS), plus margin.
+const SUMMARY_TIMEOUT_MS = 200_000;
 /** PDF rendering of every answer sheet can take longer than an ordinary read. */
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 

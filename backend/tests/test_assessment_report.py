@@ -341,6 +341,45 @@ def test_invented_number_is_rejected_and_retried_once(exam, ai):
     assert body["summary"]["attempt_ids"] == [attempt]
 
 
+def test_retry_tells_the_ai_why_its_reply_was_refused(exam, ai):
+    h = exam
+    attempt = taken(h)
+    ai.replies = [{**VALID, "overview": "Scored 73 overall, a weak result."}, VALID]
+    summarise(h, emp(h), [attempt])
+    assert "refused" not in ai.calls[0]["user"]
+    assert "Your previous reply was refused: overview states a number" in ai.calls[1]["user"]
+    assert "73" not in ai.calls[1]["user"]  # the reason never echoes the reply
+
+
+def test_a_long_reply_is_trimmed_not_refused(exam, ai):
+    h = exam
+    attempt = taken(h)
+    long_overview = "The answers were steady across the test. " + "Detail " * 90
+    ai.replies = [
+        {
+            **VALID,
+            "overview": long_overview,
+            "strengths": ["One.", "Two.", "Three.", "Four."],
+            "next_step": "Talk " * 60,
+        }
+    ]
+    text = summarise(h, emp(h), [attempt])["summary"]["text"]
+    assert len(ai.calls) == 1
+    assert len(text["overview"].split()) <= 70
+    assert text["strengths"] == ["One.", "Two.", "Three."]
+    assert len(text["next_step"].split()) <= 40 and text["next_step"].endswith("\u2026")
+
+
+def test_fit_words_prefers_a_sentence_end():
+    from app.domain.assessments.report_ai import fit_words
+
+    assert fit_words("Short text.", 5) == "Short text."
+    cut = fit_words("First sentence is here. Second one goes on and on and on.", 6)
+    assert cut == "First sentence is here."
+    assert fit_words("a b c d e f g h", 4) == "a b c d\u2026"
+    assert fit_words("جملة أولى هنا. ثم كلام طويل جدا", 4) == "جملة أولى هنا."
+
+
 def test_two_bad_replies_give_502_and_keep_the_old_summary(exam, ai):
     h = exam
     attempt = taken(h)
@@ -463,10 +502,6 @@ def test_validate_reply_digits_words_and_limits():
         {**VALID, "next_step": "نقترح تعيينه."},
         {**VALID, "next_step": "يُنصح برفض الطلب."},
         {**VALID, "next_step": "حالته النفسية جيدة."},
-        {**VALID, "overview": " ".join(["word"] * 71)},
-        {**VALID, "strengths": [" ".join(["word"] * 26)]},
-        {**VALID, "strengths": ["a", "b", "c", "d"]},
-        {**VALID, "next_step": " ".join(["word"] * 41)},
         {**VALID, "overview": ""},
         {key: value for key, value in VALID.items() if key != "next_step"},
         {**VALID, "extra": "x"},
@@ -476,6 +511,19 @@ def test_validate_reply_digits_words_and_limits():
     for reply in bad:
         with pytest.raises(ValueError):
             report_ai.validate_reply(reply, PAYLOAD)
+    # Length alone is trimmed to the limits, never refused.
+    long = report_ai.validate_reply(
+        {
+            **VALID,
+            "overview": " ".join(["word"] * 71),
+            "strengths": [" ".join(["word"] * 26), "b", "c", "d"],
+            "next_step": " ".join(["word"] * 41),
+        },
+        PAYLOAD,
+    )
+    assert len(long["overview"].split()) == 70
+    assert len(long["strengths"]) == 3 and len(long["strengths"][0].split()) == 25
+    assert len(long["next_step"].split()) == 40
 
 
 def test_build_payload_drops_ids_keys_and_pictures():

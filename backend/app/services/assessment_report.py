@@ -21,6 +21,7 @@ and POST .../report/summary). HR and general admin only.
 
 import hashlib
 import json
+import logging
 from uuid import UUID, uuid4
 
 from sqlalchemy import select, update
@@ -38,6 +39,8 @@ from app.services import assessment_openai, assessment_results
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit
+
+logger = logging.getLogger(__name__)
 
 ATTEMPT_LIMIT = 50
 HISTORY_LIMIT = 20
@@ -432,10 +435,15 @@ def report_view(
 
 
 def _ask(payload: dict, language: str, model: str) -> dict:
-    """One validated reply, trying twice. Raises ApiError (503 / 502)."""
+    """One validated reply, trying twice. Raises ApiError (503 / 502).
+
+    A refused reply is retried with the reason (a fixed sentence, never the
+    reply or the person's data). Each failure is logged by reason only.
+    """
     system = report_ai.system_prompt(language)
-    user = json.dumps(payload, ensure_ascii=False, sort_keys=True)
-    for _ in range(2):
+    data = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    user = data
+    for attempt in (1, 2):
         try:
             reply = assessment_openai.complete_json(
                 system,
@@ -448,10 +456,18 @@ def _ask(payload: dict, language: str, model: str) -> dict:
         except assessment_openai.OpenAIUnavailable as error:
             if error.code == "not_configured":
                 raise _not_configured() from None
+            logger.warning(
+                "report summary attempt %s failed: openai %s (model %s)", attempt, error.code, model
+            )
             continue
         try:
             return report_ai.validate_reply(reply, payload)
-        except ValueError:
+        except ValueError as refused:
+            logger.warning("report summary attempt %s refused: %s", attempt, refused)
+            user = (
+                f"{data}\n\nYour previous reply was refused: {refused}. "
+                "Write it again following every rule; use no digits at all."
+            )
             continue
     raise ApiError(
         "REPORT_AI_FAILED",
