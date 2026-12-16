@@ -243,6 +243,7 @@ function EmployeesList({
                 onSort={onSort}
                 label={t.columns.done}
                 hint={tt.sortHint}
+                align="end"
               />
               <Header align="end">{t.columns.passed}</Header>
               <SortHeader

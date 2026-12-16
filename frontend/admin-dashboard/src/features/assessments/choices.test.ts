@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { EditorChoice, EditorItem } from "./model/admin-types";
 import {
+  KEYS_NOT_FOLLOWED,
   MAX_CHOICES,
   addChoice,
   blankItem,
@@ -14,6 +15,8 @@ import {
   itemsForSave,
   keyFollowProblems,
   moveChoice,
+  optionUncovered,
+  publishBlock,
   removeChoice,
   withKind,
 } from "./model/admin-editor.ts";
@@ -143,6 +146,17 @@ test("editor-only fields never reach the server", () => {
   assert.ok(moved.choices.every((choice) => "origin" in choice));
   const [saved] = itemsForSave([moved]);
   assert.ok(saved.choices.every((choice) => !("origin" in choice)));
+  // Rows keep a stable key (uid) through moves; it never reaches the server either.
+  const fresh = blankItem("single_choice", []);
+  const uids = fresh.choices.map((choice) => choice.uid);
+  assert.equal(new Set(uids).size, uids.length);
+  const swapped = moveChoice(fresh.choices, 0, 1);
+  assert.deepEqual(
+    swapped.map((choice) => choice.uid),
+    [uids[1], uids[0], ...uids.slice(2)],
+  );
+  const [stripped] = itemsForSave([{ ...fresh, choices: swapped }]);
+  assert.ok(stripped.choices.every((choice) => !("uid" in choice)));
   assert.deepEqual(
     saved.choices.map((choice) => [choice.id, choice.text]),
     [
@@ -171,6 +185,21 @@ test("letter-only options need a picture on the question", () => {
     arabic.map((problem) => [problem.level, problem.message]),
     [["warning", "Option B has no Arabic text."]],
   );
+});
+
+test("options with their own pictures are covered without a question picture", () => {
+  const pictures = question(["", "", ""]);
+  pictures.choices = pictures.choices.map((choice) => ({
+    ...choice,
+    stimulus_asset_id: `asset-${choice.id}`,
+  }));
+  assert.equal(pictures.stimulus_asset_id, null);
+  assert.deepEqual(errors(pictures), []);
+  assert.equal(optionUncovered(pictures, pictures.choices[0]), false);
+  // One option still without text or any picture blocks publishing.
+  pictures.choices[2] = { ...pictures.choices[2], stimulus_asset_id: null };
+  assert.ok(errors(pictures).includes("Options without text need a picture that shows them."));
+  assert.equal(optionUncovered(pictures, pictures.choices[2]), true);
 });
 
 test("changing written to single choice keeps text, picture, section and Arabic", () => {
@@ -216,4 +245,25 @@ test("section label: hidden when blank or switched off", () => {
   assert.equal(sectionLabel("   "), null);
   assert.equal(sectionLabel(undefined), null);
   assert.equal(sectionLabel("Numbers", false), null);
+});
+
+test("publish is refused while answer keys may point at the wrong options", () => {
+  const ok = { dirty: false, keysNotFollowed: false, problems: [] };
+  assert.equal(publishBlock(ok), null);
+  assert.equal(
+    publishBlock({ ...ok, keysNotFollowed: true }),
+    "Check and save the answer keys first.",
+  );
+  assert.equal(
+    publishBlock({ ...ok, dirty: true, keysNotFollowed: true }),
+    "Save the draft first.",
+  );
+  const broken = itemProblems(question(["", ""]), ["en"], []);
+  assert.match(publishBlock({ ...ok, problems: broken }) ?? "", /Fix the problems/);
+  // Warnings alone never block.
+  assert.equal(
+    publishBlock({ ...ok, problems: [{ item_id: "Q1", level: "warning", message: "w" }] }),
+    null,
+  );
+  assert.match(KEYS_NOT_FOLLOWED, /Check Answer keys/);
 });

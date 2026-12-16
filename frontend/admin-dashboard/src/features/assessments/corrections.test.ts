@@ -6,8 +6,10 @@ import {
   conflictText,
   correctedDate,
   draftOf,
+  errorIdOf,
   formatMark,
   historyBatches,
+  invalidFields,
   markProblems,
   reasonProblem,
   type CorrectionHistoryRow,
@@ -42,6 +44,7 @@ const view: CorrectionView = {
       mark: 3,
       feedback: "Clear.",
       keyed: false,
+      mark_step: 0.25,
     },
   ],
 };
@@ -76,6 +79,39 @@ test("marks must sit inside each question's range with two decimals at most", ()
     "Enter a mark.",
   );
   assert.equal(markProblems(view, { ...draft, W1: { mark: "2.25", feedback: "" } }).W1, null);
+});
+
+test("a keyed mark is 1 or 0 and a person mark follows its marking step", () => {
+  const draft = draftOf(view);
+  const at = (patch: Record<string, string>) =>
+    markProblems(view, {
+      ...draft,
+      ...Object.fromEntries(
+        Object.entries(patch).map(([id, mark]) => [id, { mark, feedback: "" }]),
+      ),
+    });
+  assert.equal(at({ Q3: "0.5" }).Q3, "Use 1 (right) or 0 (wrong).");
+  assert.equal(at({ Q3: "1" }).Q3, null);
+  assert.equal(at({ W1: "2.3" }).W1, "Use steps of 0.25 from 0.");
+  assert.equal(at({ W1: "3.75" }).W1, null);
+  const whole = { ...view, items: view.items.map((item) => ({ ...item, mark_step: undefined })) };
+  assert.equal(
+    markProblems(whole, { ...draft, W1: { mark: "2.5", feedback: "" } }).W1,
+    "Use steps of 1 from 0.",
+  );
+  // An unchanged saved mark is never refused.
+  const legacy = { ...view, items: [{ ...view.items[0], mark: 0.5 }] };
+  assert.equal(markProblems(legacy, { Q3: { mark: "0.5", feedback: "" } }).Q3, null);
+});
+
+test("a failed submit lists invalid fields in screen order with their inputs", () => {
+  const problems = { Q3: "Use 1 (right) or 0 (wrong).", W1: "Enter a mark." };
+  assert.deepEqual(
+    invalidFields(view, problems, "Give a reason").map((field) => field.id),
+    ["correct-mark-Q3", "correct-mark-W1", "correct-reason"],
+  );
+  assert.deepEqual(invalidFields(view, { Q3: null, W1: null }, null), []);
+  assert.equal(errorIdOf("correct-reason"), "correct-reason-error");
 });
 
 test("a reason of 3 to 1000 characters is required", () => {

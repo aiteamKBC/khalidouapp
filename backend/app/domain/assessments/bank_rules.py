@@ -54,6 +54,16 @@ def default_show_sections(kind: str) -> bool:
     return kind in SECTIONS_SHOWN_KINDS
 
 
+def option_uncovered(item: dict, choice: dict) -> bool:
+    """True when an option has no text, no picture of its own and the question
+    has no picture that could show it (spec 020)."""
+    return (
+        not (choice.get("text") or "").strip()
+        and not choice.get("stimulus_asset_id")
+        and not item.get("stimulus_asset_id")
+    )
+
+
 def choice_problems(item: dict, number: int) -> list[str]:
     """Why a single-choice question's options cannot be published (spec 020)."""
     choices = item.get("choices", [])
@@ -62,9 +72,7 @@ def choice_problems(item: dict, number: int) -> list[str]:
         problems.append(f"Question {number}: a question has 2 to 8 options (A to H).")
     elif [choice.get("id") for choice in choices] != list(CHOICE_LETTERS[: len(choices)]):
         problems.append(f"Question {number}: options must be lettered A, B, C ... in order.")
-    if not item.get("stimulus_asset_id") and any(
-        not (choice.get("text") or "").strip() for choice in choices
-    ):
+    if any(option_uncovered(item, choice) for choice in choices):
         problems.append(f"Question {number}: options without text need a picture that shows them.")
     return problems
 

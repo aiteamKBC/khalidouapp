@@ -21,8 +21,10 @@ import {
   conflictText,
   correctedDate,
   draftOf,
+  errorIdOf,
   formatMark,
   historyBatches,
+  invalidFields,
   markProblems,
   reasonProblem,
   type CorrectionDraft,
@@ -171,8 +173,10 @@ function CorrectionFields({
   const [overall, setOverall] = useState(view.feedback);
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
+  const summaryRef = useRef<HTMLDivElement>(null);
   const problems = markProblems(view, draft);
   const reasonError = reasonProblem(reason);
+  const invalid = invalidFields(view, problems, reasonError);
   const marks = changedMarks(view, draft);
   const overallChanged = overall.trim() !== view.feedback.trim();
   const nothing = marks.length === 0 && !overallChanged;
@@ -181,7 +185,15 @@ function CorrectionFields({
     setDraft((current) => ({ ...current, [itemId]: { ...current[itemId], ...patch } }));
   const submit = () => {
     setTouched(true);
-    if (reasonError || nothing || Object.values(problems).some(Boolean)) return;
+    if (invalid.length > 0) {
+      // Focus the first invalid field; the summary region announces the rest.
+      document.getElementById(invalid[0].id)?.focus();
+      return;
+    }
+    if (nothing) {
+      summaryRef.current?.focus();
+      return;
+    }
     // mutateAsync, not per-call callbacks: the save refreshes the sheet, which
     // remounts this form (keyed by revision) and would drop an onSuccess callback.
     save
@@ -216,6 +228,7 @@ function CorrectionFields({
           const question = questions.get(item.item_id);
           const answer = question?.answer_text || (question?.answer ?? "");
           const error = touched ? problems[item.item_id] : null;
+          const markId = `correct-mark-${item.item_id}`;
           return (
             <li
               key={item.item_id}
@@ -234,15 +247,26 @@ function CorrectionFields({
               </p>
               <div className="grid gap-3 md:grid-cols-[10rem_1fr]">
                 <Field
-                  label={`Mark (${item.min_mark} to ${item.max_mark})`}
-                  htmlFor={`correct-mark-${item.item_id}`}
+                  label={
+                    item.keyed
+                      ? "Mark (1 is right, 0 is wrong)"
+                      : `Mark (${item.min_mark} to ${item.max_mark}${
+                          item.mark_step && item.mark_step !== 1
+                            ? `, steps of ${item.mark_step}`
+                            : ""
+                        })`
+                  }
+                  htmlFor={markId}
                   error={error}
+                  errorId={errorIdOf(markId)}
+                  announce={false}
                 >
                   <Input
-                    id={`correct-mark-${item.item_id}`}
+                    id={markId}
                     inputMode="decimal"
                     value={draft[item.item_id]?.mark ?? ""}
                     aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? errorIdOf(markId) : undefined}
                     onChange={(event) => set(item.item_id, { mark: event.target.value })}
                   />
                 </Field>
@@ -277,6 +301,8 @@ function CorrectionFields({
           label="Reason for the correction (HR only, kept in the history)"
           htmlFor="correct-reason"
           error={touched ? reasonError : null}
+          errorId={errorIdOf("correct-reason")}
+          announce={false}
         >
           <Textarea
             id="correct-reason"
@@ -284,14 +310,41 @@ function CorrectionFields({
             maxLength={REASON_MAX}
             value={reason}
             aria-invalid={touched && reasonError ? true : undefined}
+            aria-describedby={touched && reasonError ? errorIdOf("correct-reason") : undefined}
             onChange={(event) => setReason(event.target.value)}
           />
         </Field>
-        {touched && nothing ? (
-          <p role="alert" className="text-sm text-destructive">
-            Change at least one mark or feedback before saving.
-          </p>
-        ) : null}
+        {/* One summary region for the form's errors (not one alert per field). */}
+        <div ref={summaryRef} tabIndex={-1} role="alert" className="text-sm text-destructive">
+          {touched && invalid.length > 0 ? (
+            <>
+              <p>
+                {invalid.length === 1
+                  ? "Fix 1 field before saving:"
+                  : `Fix ${invalid.length} fields before saving:`}
+              </p>
+              <ul className="mt-1 list-disc ps-5">
+                {invalid.map((field) => (
+                  <li key={field.id}>
+                    <a
+                      href={`#${field.id}`}
+                      className="underline"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        document.getElementById(field.id)?.focus();
+                      }}
+                    >
+                      {field.label}
+                    </a>
+                    : {field.message}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : touched && nothing ? (
+            <p>Change at least one mark or feedback before saving.</p>
+          ) : null}
+        </div>
         {save.isError ? <Conflict error={save.error} onRefresh={() => void refresh()} /> : null}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onDone}>
@@ -407,12 +460,14 @@ function RemarkDialog({ attemptId, onClose }: { attemptId: string; onClose: () =
                 label="Reason for re-marking (HR only, kept in the history)"
                 htmlFor="remark-reason"
                 error={touched ? reasonError : null}
+                errorId={errorIdOf("remark-reason")}
               >
                 <Input
                   id="remark-reason"
                   value={reason}
                   maxLength={REASON_MAX}
                   aria-invalid={touched && reasonError ? true : undefined}
+                  aria-describedby={touched && reasonError ? errorIdOf("remark-reason") : undefined}
                   onChange={(event) => setReason(event.target.value)}
                 />
               </Field>

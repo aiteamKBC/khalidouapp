@@ -10,8 +10,10 @@ export type CorrectionItem = {
   max_mark: number;
   mark: number | null;
   feedback: string;
-  /** Scored from an answer key (0 or 1 unless corrected). */
+  /** Scored from an answer key: corrected to 1 (right) or 0 (wrong) only. */
   keyed: boolean;
+  /** A person-marked question moves in this step from min_mark (1 for keyed ones). */
+  mark_step?: number;
 };
 
 export type CorrectionView = {
@@ -130,7 +132,11 @@ export function changedMarks(
   return output;
 }
 
-/** Problems per question id (two decimals at most, inside the range). */
+/**
+ * Problems per question id: inside the range, two decimals at most; a changed
+ * keyed mark is 1 (right) or 0 (wrong); a changed person mark sits on the
+ * question's marking step from its lowest mark (the server checks the same).
+ */
 export function markProblems(
   view: CorrectionView,
   draft: CorrectionDraft,
@@ -145,6 +151,13 @@ export function markProblems(
         return [item.item_id, `Use a mark from ${item.min_mark} to ${item.max_mark}.`];
       if (Math.abs(mark * 100 - Math.round(mark * 100)) > 1e-9)
         return [item.item_id, "Use at most two decimal places."];
+      if (mark === item.mark) return [item.item_id, null];
+      if (item.keyed)
+        return [item.item_id, mark === 0 || mark === 1 ? null : "Use 1 (right) or 0 (wrong)."];
+      const step = item.mark_step && item.mark_step > 0 ? item.mark_step : 1;
+      const units = (mark - item.min_mark) / step;
+      if (Math.abs(units - Math.round(units)) > 1e-9)
+        return [item.item_id, `Use steps of ${step} from ${item.min_mark}.`];
       return [item.item_id, null];
     }),
   );
@@ -175,6 +188,32 @@ export function historyBatches(rows: CorrectionHistoryRow[]): CorrectionHistoryR
     else groups.set(row.batch_id, [row]);
   }
   return [...groups.values()];
+}
+
+/** Where an error is shown, so its input can point at it (aria-describedby). */
+export const errorIdOf = (fieldId: string) => `${fieldId}-error`;
+
+/**
+ * The invalid fields of a failed submit in screen order (marks, then the
+ * reason), each with its input id and message, for the summary and focus.
+ */
+export function invalidFields(
+  view: CorrectionView,
+  problems: Record<string, string | null>,
+  reasonError: string | null,
+): { id: string; label: string; message: string }[] {
+  const out: { id: string; label: string; message: string }[] = [];
+  for (const item of view.items) {
+    const message = problems[item.item_id];
+    if (message)
+      out.push({
+        id: `correct-mark-${item.item_id}`,
+        label: `Question ${item.number} mark`,
+        message,
+      });
+  }
+  if (reasonError) out.push({ id: "correct-reason", label: "Reason", message: reasonError });
+  return out;
 }
 
 export const formatMark = (value: number | null | undefined) =>

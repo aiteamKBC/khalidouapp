@@ -32,11 +32,16 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   free_text: "Free text (marked by a person)",
 };
 
+let lastChoiceUid = 0;
+/** A stable editor-only key for an option row (stripped by itemsForSave). */
+export const choiceUid = () => `option-${(lastChoiceUid += 1)}`;
+
 export const blankChoice = (id: ChoiceId): EditorChoice => ({
   id,
   text: "",
   text_ar: "",
   stimulus_asset_id: null,
+  uid: choiceUid(),
 });
 
 export function blankItem(kind: ItemKind, existing: readonly EditorItem[]): EditorItem {
@@ -163,11 +168,34 @@ export function keyFollowProblems(
   return out;
 }
 
+/**
+ * Shown on the editor (not only as a toast) when a save moved options but the
+ * answer keys could not follow them; it stays until the keys are saved again.
+ */
+export const KEYS_NOT_FOLLOWED =
+  "The questions were saved, but the answer keys didn't follow the moved options, so some keys may point at the wrong option. Check Answer keys and save them before publishing.";
+
+/**
+ * Why Publish is refused right now, or null when it may be pressed. Unsaved
+ * changes come first, then answer keys that may point at the wrong option,
+ * then editor problems that block publishing.
+ */
+export function publishBlock(state: {
+  dirty: boolean;
+  keysNotFollowed: boolean;
+  problems: readonly EditorProblem[];
+}): string | null {
+  if (state.dirty) return "Save the draft first.";
+  if (state.keysNotFollowed) return "Check and save the answer keys first.";
+  if (blocking(state.problems)) return "Fix the problems listed on the questions first.";
+  return null;
+}
+
 /** The items as the server takes them (editor-only fields removed). */
 export function itemsForSave(items: readonly EditorItem[]): EditorItem[] {
   return items.map((item) => ({
     ...item,
-    choices: item.choices.map(({ origin: _origin, ...choice }) => choice),
+    choices: item.choices.map(({ origin: _origin, uid: _uid, ...choice }) => choice),
   }));
 }
 
@@ -253,6 +281,13 @@ export type EditorProblem = {
   message: string;
 };
 
+/**
+ * An option nobody could read: no text, no picture of its own and no question
+ * picture that could show it. Mirrors bank_rules.option_uncovered.
+ */
+export const optionUncovered = (item: EditorItem, choice: EditorChoice): boolean =>
+  !choice.text.trim() && !choice.stimulus_asset_id && !item.stimulus_asset_id;
+
 export function itemProblems(
   item: EditorItem,
   languages: readonly string[],
@@ -277,7 +312,7 @@ export function itemProblems(
     else if (ids.some((id, position) => id !== CHOICE_IDS[position]))
       error("Options must be lettered A, B, C … in order.");
     if (new Set(ids).size !== ids.length) error("Two options share the same letter.");
-    if (!item.stimulus_asset_id && item.choices.some((choice) => !choice.text.trim()))
+    if (item.choices.some((choice) => optionUncovered(item, choice)))
       error("Options without text need a picture that shows them.");
     item.choices.forEach((choice) => {
       // A letter-only option (no English text) needs no Arabic text either.
@@ -366,6 +401,7 @@ export function normalizeItem(
       text: choice.text ?? "",
       text_ar: choice.text_ar ?? "",
       stimulus_asset_id: choice.stimulus_asset_id ?? null,
+      uid: choice.uid ?? choiceUid(),
     })),
     scale_labels:
       raw.kind === "scale"

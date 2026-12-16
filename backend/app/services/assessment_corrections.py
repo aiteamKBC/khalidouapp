@@ -166,6 +166,9 @@ def correction(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dict:
                 "kind": row["kind"],
                 "min_mark": float(row["low"]),
                 "max_mark": float(row["high"]),
+                "mark_step": 1.0
+                if row["keyed"]
+                else float(results.mark_step(packet, row["item_id"]) or 1),
                 "mark": _number(row["mark"]),
                 "feedback": item_feedback.get(row["item_id"], ""),
                 "keyed": row["keyed"],
@@ -319,6 +322,29 @@ def _record(
     return batch
 
 
+def _check_step(packet: dict, row: dict, new: Decimal) -> None:
+    """A keyed question is right (1) or wrong (0); a person-marked one moves in
+    its marking step from the bottom of its range (same step as AI marking)."""
+    if row["keyed"]:
+        if new not in (Decimal(0), Decimal(1)):
+            raise ApiError(
+                "ASSESSMENT_MARK_OFF_STEP",
+                f"Question {row['number']} is right (1) or wrong (0).",
+                422,
+            )
+        return
+    step = Decimal(str(results.mark_step(packet, row["item_id"])))
+    if step <= 0:
+        step = Decimal(1)
+    units = (new - row["low"]) / step
+    if units != units.to_integral_value():
+        raise ApiError(
+            "ASSESSMENT_MARK_OFF_STEP",
+            f"The mark for question {row['number']} must move in steps of {step.normalize()}.",
+            422,
+        )
+
+
 def correct(
     db: Session, access: AssessmentAccess, attempt_id: UUID, payload: ResultCorrection
 ) -> dict:
@@ -350,6 +376,8 @@ def correct(
                 f"The mark for question {row['number']} is outside its range.",
                 422,
             )
+        if new != row["mark"]:
+            _check_step(packet, row, new)
         feedback_changed = False
         if mark.feedback is not None:
             text = mark.feedback.strip()
@@ -458,6 +486,7 @@ def _plan(db: Session, attempt: HciAssignment, instrument: HciInstrument) -> dic
             answer=answers.get(key),
             latest_item=latest_items.get(key),
             latest_key=latest_keys.get(key),
+            then_item=row["item"],
         )
         after = _decimal(after)
         rows.append(

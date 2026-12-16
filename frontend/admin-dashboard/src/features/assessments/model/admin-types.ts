@@ -53,6 +53,8 @@ export type EditorChoice = {
    * removed or moved, so the saved answer key can follow its option.
    */
   origin?: string;
+  /** Editor only, never sent: a stable React key for the option's row. */
+  uid?: string;
 };
 
 export type ScaleLabels = { min: string; max: string; min_ar: string; max_ar: string };

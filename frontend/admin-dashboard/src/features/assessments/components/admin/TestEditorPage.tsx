@@ -28,11 +28,13 @@ import type { AssessmentKind, Language, Track } from "../../model/contracts";
 import type { TestDetail, TestMetadataInput } from "../../model/admin-types";
 import { has } from "../../model/admin-access";
 import {
+  KEYS_NOT_FOLLOWED,
   blocking,
   draftProblems,
   itemsForSave,
   keyFollowProblems,
   normalizeItem,
+  publishBlock,
 } from "../../model/admin-editor";
 import {
   CONTENT_WITHHELD_TEXT,
@@ -71,6 +73,8 @@ export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
   const test = useTest(instrumentId);
   // Kept here: saving keys re-reads the test and remounts the editor.
   const [tab, setTab] = useState("questions");
+  // The version whose answer keys failed to follow moved options (kept across remounts).
+  const [keysNotFollowed, setKeysNotFollowed] = useState<string | null>(null);
   return (
     <AssessmentsPage
       title={test.data?.title ?? "Test editor"}
@@ -94,6 +98,8 @@ export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
             detail={detail}
             tab={tab}
             setTab={setTab}
+            keysNotFollowed={keysNotFollowed}
+            setKeysNotFollowed={setKeysNotFollowed}
           />
         )}
       </QueryState>
@@ -105,10 +111,14 @@ function Editor({
   detail,
   tab,
   setTab,
+  keysNotFollowed,
+  setKeysNotFollowed,
 }: {
   detail: TestDetail;
   tab: string;
   setTab: (tab: string) => void;
+  keysNotFollowed: string | null;
+  setKeysNotFollowed: (versionId: string | null) => void;
 }) {
   const access = useAssessmentAccess().data;
   const actions = useTestActions(detail.instrument_id);
@@ -168,6 +178,8 @@ function Editor({
     ...draftProblems(draft.items, draft.passages, detail.languages),
     ...keyFollowProblems(draft.items, keyMap),
   ];
+  const keysWarning = current !== null && keysNotFollowed === current.id;
+  const publishBlocked = publishBlock({ dirty, keysNotFollowed: keysWarning, problems });
 
   const save = () => {
     const items = draft.items;
@@ -191,19 +203,25 @@ function Editor({
           try {
             if (await actions.followKeys(versionId, items))
               toast.success("Answer keys moved with their options.");
+            setKeysNotFollowed(null);
           } catch (error) {
-            toast.error(
-              errorMessage(
-                error,
-                "The questions were saved, but the answer keys didn't follow the moved options. Check Answer keys.",
-              ),
-            );
+            // A persistent warning on the editor (below), not only a toast.
+            setKeysNotFollowed(versionId);
+            toast.error(errorMessage(error, KEYS_NOT_FOLLOWED));
           }
         },
         (error) => toast.error(conflictText(error, "Couldn't save the draft.")),
       );
   };
-  const publish = () =>
+  const publish = () => {
+    if (publishBlocked) {
+      setPublishError(publishBlocked);
+      setConfirm(null);
+      return;
+    }
+    publishVersion();
+  };
+  const publishVersion = () =>
     actions.publish.mutate(current?.revision ?? 0, {
       onSuccess: () => {
         setConfirm(null);
@@ -267,9 +285,10 @@ function Editor({
             </Button>
             {current?.status === "draft" ? (
               <Button
-                disabled={dirty || blocking(problems)}
+                disabled={publishBlocked !== null}
                 onClick={() => setConfirm("publish")}
-                title={dirty ? "Save the draft first" : undefined}
+                title={publishBlocked ?? undefined}
+                aria-describedby={publishBlocked ? "publish-blocked-reason" : undefined}
               >
                 <Send className="h-4 w-4" /> Publish
               </Button>
@@ -282,6 +301,23 @@ function Editor({
           </div>
         ) : null}
       </Card>
+      {!readOnly && current?.status === "draft" && publishBlocked ? (
+        <p id="publish-blocked-reason" className="sr-only">
+          Publish is unavailable: {publishBlocked}
+        </p>
+      ) : null}
+      {keysWarning ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-400/50 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100"
+        >
+          <p className="font-medium">Answer keys may point at the wrong options</p>
+          <p className="mt-1">{KEYS_NOT_FOLLOWED}</p>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => setTab("keys")}>
+            Open Answer keys
+          </Button>
+        </div>
+      ) : null}
       {publishError || (serverProblems.length > 0 && !dirty) ? (
         <div
           role={publishError ? "alert" : "status"}
@@ -418,6 +454,7 @@ function Editor({
               items={draft.items}
               canEdit={detail.can_edit}
               dirty={dirty}
+              onSaved={() => setKeysNotFollowed(null)}
             />
           </TabsContent>
         ) : null}
@@ -480,7 +517,12 @@ function Editor({
                 Cancel
               </Button>
               {confirm === "publish" ? (
-                <Button loading={actions.publish.isPending} onClick={publish}>
+                <Button
+                  loading={actions.publish.isPending}
+                  disabled={publishBlocked !== null}
+                  title={publishBlocked ?? undefined}
+                  onClick={publish}
+                >
                   Publish
                 </Button>
               ) : (

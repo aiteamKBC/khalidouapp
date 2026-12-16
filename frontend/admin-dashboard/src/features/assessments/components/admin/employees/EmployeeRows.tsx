@@ -84,7 +84,7 @@ export function EmployeeRows({
             <td className="asm-dt-flex">
               <FitText text={row.job_title ?? "—"} />
             </td>
-            <td className="asm-dt-num">
+            <td data-align="end" className="asm-dt-num">
               {done ? (
                 <span className="asm-emp-done">
                   <bdi dir="ltr" aria-hidden="true">

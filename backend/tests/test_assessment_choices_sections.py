@@ -122,6 +122,17 @@ def test_empty_option_text_needs_the_question_picture():
     assert arabic == []
 
 
+def test_options_with_their_own_pictures_publish_without_a_question_picture():
+    pictured = question(3, texts=["", "", ""])
+    pictured["choices"] = [{**choice, "stimulus_asset_id": ASSET} for choice in pictured["choices"]]
+    assert pictured["stimulus_asset_id"] is None
+    assert PICTURE_MESSAGE.format(n=1) not in problems_of(pictured)
+    assert bank_rules.choice_problems(pictured, 1) == []
+    # One option with neither text nor any picture still blocks.
+    pictured["choices"][1] = {"id": "B", "text": ""}
+    assert bank_rules.choice_problems(pictured, 1) == [PICTURE_MESSAGE.format(n=1)]
+
+
 def test_key_outside_the_options_says_a_to_h_and_old_a_to_d_items_stay_valid():
     assert KEY_MESSAGE in problems_of(question(4), keys={"Q1": "E"})
     assert bank_rules.key_problem(question(8), "H") is None
@@ -521,8 +532,20 @@ def test_exam_station_packet_follows_show_sections_and_scoring_keeps_them(exam, 
     assert [row["outcome"] for row in rows] == ["correct", "correct", "wrong", "correct", "correct"]
 
 
-def test_open_track_packet_blanks_sections_when_off(hci_api, monkeypatch):  # noqa: F811
+def _open_track_form(h, assignment_id):
+    with h.factory() as db:
+        row = db.scalar(
+            select(HciAssignment)
+            .options(undefer(HciAssignment.encrypted_form))
+            .where(HciAssignment.id == UUID(assignment_id))
+        )
+        return row, unseal(row.encrypted_form, row.company_id, row.id, "form")
+
+
+@pytest.mark.parametrize("shown", [False, True])
+def test_open_track_packet_freezes_show_sections_at_start(hci_api, monkeypatch, shown):  # noqa: F811
     from app.core.config import settings
+    from test_hci_delivery import assert_public_part_has_no_scoring_material
 
     monkeypatch.setattr(settings, "hci_collection_enabled", True)
     h = hci_api
@@ -530,25 +553,36 @@ def test_open_track_packet_blanks_sections_when_off(hci_api, monkeypatch):  # no
     version = source(h, code="PCO", bilingual=True)
     h.request = plain
     _c, a, me = assigned(h, version=version)
+    _set_show(h, version["instrument_id"], shown)
     started = data(me("POST", f"/{a['id']}/start", json={"expected_revision": 1, "consent": True}))
     assert started["status"] == "in_progress"
-    _set_show(h, version["instrument_id"], False)
-    hidden = data(me("GET", "/" + a["id"]))
-    assert hidden["items"] and all(
-        (item["section"], item["section_ar"], item["section_en"]) == ("", "", "")
-        for item in hidden["items"]
-    )
-    _set_show(h, version["instrument_id"], True)
-    shown = data(me("GET", "/" + a["id"]))
-    assert {item["section"] for item in shown["items"]} == {"Orientation"}
+    row, packet = _open_track_form(h, a["id"])
+    assert packet["show_sections"] is shown
+    # The public fingerprint still covers the frozen form (rules excluded).
+    assert_public_part_has_no_scoring_material(packet, row.form_sha256)
+
+    def sections(view):
+        return {
+            (item["section"], item.get("section_ar", ""), item.get("section_en", ""))
+            for item in view["items"]
+        }
+
+    expected = {("Orientation", "", "")} if shown else {("", "", "")}
+    before = data(me("GET", "/" + a["id"]))
+    assert sections(before) == expected
+    # HR flips the setting mid-attempt: the person's packet does not change.
+    _set_show(h, version["instrument_id"], not shown)
+    after = data(me("GET", "/" + a["id"]))
+    assert sections(after) == expected
+    assert after["items"] == before["items"]
+    assert _open_track_form(h, a["id"])[1]["show_sections"] is shown
     # Scoring still groups by the real dimension: (6 + 7 + 8 + 8) / 4 = 7.25 -> 7.3.
-    _set_show(h, version["instrument_id"], False)
     answers = {"Q1": 6, "Q2": 7, "Q3": 8, "Q4": 3}
     saved = data(
         me(
             "PUT",
             f"/{a['id']}/answers",
-            json={"expected_revision": shown["revision"], "answers": answers},
+            json={"expected_revision": after["revision"], "answers": answers},
         )
     )
     submitted = data(

@@ -149,7 +149,7 @@ test("8-option picture question: built in the editor, sat as letter buttons, mar
   expect(Number(attempt.score_total)).toBe(0);
   await page.goto(`/assessments/results/answers/${attempt.attempt_id}`);
   await page.getByRole("button", { name: "Correct marks", exact: true }).click();
-  const mark = page.getByRole("textbox", { name: "Mark (0 to 1)", exact: true });
+  const mark = page.getByRole("textbox", { name: "Mark (1 is right, 0 is wrong)", exact: true });
   await mark.fill("1");
   await page.getByLabel(/Reason for the correction/).fill("The printed figure C was ambiguous.");
   await page.getByRole("button", { name: "Save corrections", exact: true }).click();

@@ -161,12 +161,18 @@ export function Field({
   error,
   children,
   htmlFor,
+  errorId,
+  announce = true,
 }: {
   label: string;
   hint?: ReactNode;
   error?: string | null;
   children: ReactNode;
   htmlFor?: string;
+  /** id of the error text, for the input's aria-describedby. */
+  errorId?: string;
+  /** false when one summary region announces the form's errors instead. */
+  announce?: boolean;
 }) {
   return (
     <div className="grid gap-1.5">
@@ -175,7 +181,7 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <p className="text-xs text-destructive" role="alert">
+        <p id={errorId} className="text-xs text-destructive" role={announce ? "alert" : undefined}>
           {error}
         </p>
       ) : hint ? (

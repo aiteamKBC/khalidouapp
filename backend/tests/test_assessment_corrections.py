@@ -298,11 +298,90 @@ def test_remark_item_statuses():
         low=zero,
         high=one,
         latest_key="A",
+        then_item={**CHOICE, "original_id": "Q3"},
     ) == ("changed", one)
     numeric = {"original_id": "Q5", "kind": "numeric_entry"}
     assert remark_rules.typed_answer_matches(numeric, " 3/4 ", "0.75") is True
     assert remark_rules.typed_answer_verdict(numeric, "0.5", "0.75") is False
     assert remark_rules.typed_answer_verdict(numeric, "three quarters", "0.75") is None
+
+
+def _options(*texts):
+    return {
+        "original_id": "Q1",
+        "kind": "single_choice",
+        "choices": [{"id": "ABCDEFGH"[i], "text": t} for i, t in enumerate(texts)],
+    }
+
+
+FROZEN = _options("Red", "Green", "Blue", "Black")
+
+
+@pytest.mark.parametrize(
+    ("latest", "answer", "key", "expected"),
+    [
+        # Unchanged options: letters compared directly.
+        (FROZEN, "B", "B", ("same", 1)),
+        (FROZEN, "A", "B", ("changed", 0)),
+        # Reordered: "Green" was B, is D now and is the key -> still right.
+        (_options("Red", "Blue", "Black", "Green"), "B", "D", ("same", 1)),
+        # Reordered: the saved B is "Green", the key D is "Black" now -> wrong.
+        (_options("Red", "Blue", "Green", "Black"), "B", "D", ("changed", 0)),
+        # Case and spaces in option texts do not matter.
+        (_options(" black", "RED ", "green", "Blue"), "B", "C", ("same", 1)),
+        # An option was removed or added, or a text changed: a person decides.
+        (_options("Red", "Green", "Blue"), "B", "B", ("needs_person", 1)),
+        (_options("Red", "Green", "Blue", "Black", "White"), "B", "B", ("needs_person", 1)),
+        (_options("Red", "Lime", "Blue", "Black"), "B", "B", ("needs_person", 1)),
+        # The saved letter is not one of the frozen options.
+        (_options("Black", "Green", "Blue", "Red"), "Z", "B", ("needs_person", 1)),
+        # Nothing answered stays wrong whatever the options did.
+        (_options("Black", "Green", "Blue", "Red"), None, "B", ("changed", 0)),
+    ],
+)
+def test_choice_answer_follows_its_frozen_option_to_the_latest_version(
+    latest, answer, key, expected
+):
+    from decimal import Decimal
+
+    status, after = remark_rules.remark_item(
+        then_kind="single_choice",
+        person_marked=False,
+        before=Decimal(1),
+        low=Decimal(0),
+        high=Decimal(1),
+        answer=answer,
+        latest_item=latest,
+        latest_key=key,
+        then_item=FROZEN,
+    )
+    assert (status, after) == (expected[0], Decimal(expected[1]))
+
+
+def test_letter_only_options_remark_only_when_unchanged():
+    from decimal import Decimal
+
+    letters = _options("", "", "", "")
+    common = {
+        "then_kind": "single_choice",
+        "person_marked": False,
+        "before": Decimal(0),
+        "low": Decimal(0),
+        "high": Decimal(1),
+        "answer": "C",
+        "then_item": letters,
+    }
+    # Unchanged letter-only question: re-marked from the new key.
+    assert remark_rules.remark_item(**common, latest_item=letters, latest_key="C") == (
+        "changed",
+        Decimal(1),
+    )
+    # Letter-only options cannot be carried once the options change.
+    changed = _options("", "", "", "", "")
+    assert remark_rules.remark_item(**common, latest_item=changed, latest_key="C") == (
+        "needs_person",
+        Decimal(0),
+    )
 
 
 # ---- permissions -------------------------------------------------------------------
@@ -369,6 +448,7 @@ def test_correction_recalculates_with_the_release_formula_and_keeps_history(exam
         "kind": "free_text",
         "min_mark": 0.0,
         "max_mark": 4.0,
+        "mark_step": 1.0,
         "mark": 3.0,
         "feedback": "",
         "keyed": False,
@@ -383,6 +463,14 @@ def test_correction_recalculates_with_the_release_formula_and_keeps_history(exam
     assert error(
         post_correction(h, attempt_id, view["revision"], [{"item_id": "Q1", "mark": 1.5}])
     ) == (422, "ASSESSMENT_MARK_OUT_OF_RANGE")
+    # Off the marking step (W1 moves in whole marks) or a keyed half mark: refused.
+    assert error(
+        post_correction(h, attempt_id, view["revision"], [{"item_id": "W1", "mark": 2.5}])
+    ) == (422, "ASSESSMENT_MARK_OFF_STEP")
+    assert error(
+        post_correction(h, attempt_id, view["revision"], [{"item_id": "Q3", "mark": 0.5}])
+    ) == (422, "ASSESSMENT_MARK_OFF_STEP")
+    assert items["Q3"]["mark_step"] == 1.0
     assert error(
         post_correction(h, attempt_id, view["revision"], [{"item_id": "Z9", "mark": 1}])
     ) == (422, "ASSESSMENT_MARK_UNKNOWN_ITEM")
@@ -672,6 +760,29 @@ def test_a_different_valid_letter_is_marked_wrong_not_sent_to_a_person(exam):
     assert (preview["before_total"], preview["after_total"]) == (7.5, 6.7)
 
 
+def test_reordered_options_keep_right_answers_and_removed_options_need_a_person(exam):  # noqa: F811
+    h = exam
+    instrument_id, attempt_id = released_attempt(h, "PY-RO", w1="b", w1_mark=2)
+    items, _ = v2_items(w1_kind="none")
+    dimensions = [
+        {"name": "All questions", "item_ids": [f"Q{i}" for i in range(1, 6)], "method": "objective"}
+    ]
+    by_id = {item["original_id"]: item for item in items}
+    # Q1 (answered A = "Option A", right): options reversed, the key follows to D.
+    by_id["Q1"]["choices"] = [
+        {"id": letter, "text": f"Option {text}"} for letter, text in zip("ABCD", "DCBA")
+    ]
+    # Q2 (answered B): option D removed.
+    by_id["Q2"]["choices"] = [{"id": c, "text": f"Option {c}"} for c in "ABC"]
+    publish_version(h, instrument_id, items, {**KEYS, "Q1": "D"}, dimensions, "v2")
+    preview = data(h.api("POST", f"/assessments/attempts/{attempt_id}/remark/preview"))
+    rows = {row["item_id"]: row for row in preview["rows"]}
+    assert (rows["Q1"]["status"], rows["Q1"]["after"]) == ("same", 1.0)
+    assert (rows["Q2"]["status"], rows["Q2"]["after"]) == ("needs_person", 1.0)
+    assert rows["W1"]["status"] == "not_in_latest"
+    assert preview["before_total"] == preview["after_total"]
+
+
 def test_export_counts_and_report_outcomes_follow_a_keyed_correction(exam):
     from app.services import assessment_export_data as export
     from app.services import assessment_report_render as render
@@ -680,18 +791,18 @@ def test_export_counts_and_report_outcomes_follow_a_keyed_correction(exam):
     h = exam
     _, attempt_id = released_attempt(h, "PY-EX")
     view = correction_view(h, attempt_id)
-    # Q3 (wrong by the frozen key) to right; Q1 (right) to half a mark.
+    # Q3 (wrong by the frozen key) to right; Q1 (right) to wrong.
     data(
         post_correction(
             h,
             attempt_id,
             view["revision"],
-            [{"item_id": "Q3", "mark": 1}, {"item_id": "Q1", "mark": 0.5}],
+            [{"item_id": "Q3", "mark": 1}, {"item_id": "Q1", "mark": 0}],
         )
     )
     sheet = data(h.api("GET", f"/assessments/attempts/{attempt_id}/answers"))
     outcomes = {item["item_id"]: item["outcome"] for item in sheet["items"]}
-    assert (outcomes["Q3"], outcomes["Q1"], outcomes["W1"]) == ("correct", "marked", "marked")
+    assert (outcomes["Q3"], outcomes["Q1"], outcomes["W1"]) == ("correct", "wrong", "marked")
     with h.factory() as db:
         access = access_for(db, db.get(AdminUser, h.admins["hr"].id))
         body = export.collect(db, access, {"source": "results"})
@@ -702,11 +813,11 @@ def test_export_counts_and_report_outcomes_follow_a_keyed_correction(exam):
         for attempt in person["attempts"]
         if attempt["attempt_id"] == attempt_id
     )
-    # Q2, Q3, Q4, Q5 right; Q1 and W1 marked by a person; nothing wrong or blank.
-    expected = {"correct": 4, "wrong": 0, "not_answered": 0, "person_marked": 2, "ai_marked": 0}
+    # Q2, Q3, Q4, Q5 right; Q1 wrong; W1 marked by a person; nothing blank.
+    expected = {"correct": 4, "wrong": 1, "not_answered": 0, "person_marked": 1, "ai_marked": 0}
     assert {key: row[key] for key in expected} == expected == export.counts(sheet["items"])
-    # (Q2..Q5 = 4 + Q1 0.5 + W1 0.75) / 6 x 10 = 8.75 -> 8.8
-    assert row["score"] == 8.8 == sheet["score_total"]
+    # (Q2..Q5 = 4 + Q1 0 + W1 0.75) / 6 x 10 = 7.92 -> 7.9
+    assert row["score"] == 7.9 == sheet["score_total"]
     built = next(s for s in report["sheets"] if s["attempt_id"] == attempt_id)
     questions = {q["n"]: q["outcome"] for q in render._sheet_view(built, {})["questions"]}
     assert [questions[n] for n in range(1, 7)] == [

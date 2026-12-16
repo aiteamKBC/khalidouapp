@@ -416,7 +416,7 @@ function ChoicesField({
         const hintId = `option-${index}-hint`;
         return (
           <div
-            key={index}
+            key={choice.uid ?? `${index}`}
             data-option={index}
             className="grid gap-2 rounded-md border border-border p-3"
           >

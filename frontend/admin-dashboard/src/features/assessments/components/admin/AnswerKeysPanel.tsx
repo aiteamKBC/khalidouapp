@@ -34,13 +34,18 @@ function ChoiceKey({
 }) {
   const letters = item.choices.map((choice) => choice.id);
   const stale = value !== "" && !letters.includes(value);
+  const staleId = `key-${item.original_id}-no-option`;
   return (
     <div className="grid gap-1">
       <Select
         value={value || NO_KEY}
         onValueChange={(next) => onChange(next === NO_KEY ? "" : next)}
       >
-        <SelectTrigger aria-label={`Answer for ${item.original_id}`} aria-invalid={stale}>
+        <SelectTrigger
+          aria-label={`Answer for ${item.original_id}`}
+          aria-invalid={stale}
+          aria-describedby={stale ? staleId : undefined}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -58,7 +63,7 @@ function ChoiceKey({
         </SelectContent>
       </Select>
       {stale ? (
-        <span className="text-xs text-destructive">
+        <span id={staleId} className="text-xs text-destructive">
           This question has no option {value}. Pick one of {letters.join(", ")}.
         </span>
       ) : null}
@@ -98,12 +103,14 @@ export function AnswerKeysPanel({
   items,
   canEdit,
   dirty,
+  onSaved,
 }: {
   instrumentId: string;
   versionId: string;
   items: EditorItem[];
   canEdit: boolean;
   dirty: boolean;
+  onSaved?: () => void;
 }) {
   const keys = useAnswerKeys(instrumentId, versionId, true);
   if (keys.isPending) return <p className="text-sm text-muted-foreground">Loading answer keys…</p>;
@@ -131,6 +138,7 @@ export function AnswerKeysPanel({
       items={items}
       canEdit={canEdit}
       dirty={dirty}
+      onSaved={onSaved}
     />
   );
 }
@@ -141,12 +149,14 @@ function KeysForm({
   items,
   canEdit,
   dirty,
+  onSaved,
 }: {
   instrumentId: string;
   data: AnswerKeys;
   items: EditorItem[];
   canEdit: boolean;
   dirty: boolean;
+  onSaved?: () => void;
 }) {
   const actions = useTestActions(instrumentId);
   const [rows, setRows] = useState<Record<string, AnswerKeyRow>>(() =>
@@ -203,7 +213,10 @@ function KeysForm({
         },
       },
       {
-        onSuccess: () => toast.success("Answer keys saved."),
+        onSuccess: () => {
+          onSaved?.();
+          toast.success("Answer keys saved.");
+        },
         onError: (error) => toast.error(errorMessage(error, "Couldn't save the answer keys.")),
       },
     );
