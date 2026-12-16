@@ -61,7 +61,7 @@ from app.services import (
     assessment_plans,
 )
 from app.services.assessment_access import AssessmentAccess, withheld_instrument_ids
-from app.services.assigned_device import assigned_device, device_view
+from app.services.assigned_device import device_view, exam_device, exam_device_view
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, paged, revision_matches
 
@@ -857,7 +857,8 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
         # Spec 013/014 unified per-person table (same rows as the candidate page).
         "assessments": _person_rows(db, access, employee),
         # Spec 022: the computer his own-device exams open on (None = none).
-        "assigned_device": device_view(assigned_device(db, employee)),
+        "assigned_device": device_view(exam_device(db, employee).device),
+        "exam_device": exam_device_view(exam_device(db, employee)),
     }
     if access.is_hr:
         # Status only; questionnaire answers stay in the existing HCI screens.

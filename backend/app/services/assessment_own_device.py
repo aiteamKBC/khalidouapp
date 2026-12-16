@@ -41,9 +41,11 @@ from app.services import assessment_log, assessment_station
 from app.services.agent_versions import is_agent_version_supported
 from app.services.assessment_access import AssessmentAccess
 from app.services.assigned_device import (
+    UNCHOSEN,
     assigned_device,
     assigned_devices,
     device_change_pending,
+    exam_device,
 )
 from app.services.audit import record_audit_log
 
@@ -188,7 +190,16 @@ def issue_ticket(db: Session, device: Device, window_key: str, agent_version: st
         raise _refuse_ticket(
             db, device, "inactive", "EMPLOYEE_NOT_ACTIVE", "This account cannot open exams."
         )
-    assigned = assigned_device(db, employee)
+    decision = exam_device(db, employee)
+    if decision.state == UNCHOSEN:
+        raise _refuse_ticket(
+            db,
+            device,
+            "exam_device_unconfirmed",
+            "EXAM_DEVICE_NOT_CONFIRMED",
+            "Ask HR to confirm your exam device. Until then, ask HR for a code.",
+        )
+    assigned = decision.device
     if assigned is None or assigned.id != device.id:
         raise _refuse_ticket(
             db,

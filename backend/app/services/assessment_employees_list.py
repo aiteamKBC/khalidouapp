@@ -37,7 +37,12 @@ from app.services import assessment_exams as core
 from app.services import assessment_export_data as export
 from app.services import assessment_results as base
 from app.services.assessment_access import AssessmentAccess
-from app.services.assigned_device import assigned_devices, device_view
+from app.services.assigned_device import (
+    device_view,
+    exam_device_view,
+    exam_devices,
+    unchosen_employee_ids,
+)
 from app.services.employee_archive import current_employee_clause
 from app.services.hci_foundation import paged
 
@@ -59,6 +64,8 @@ class EmployeeFilters:
     date_to: date | None = None
     sort: str = "name"
     direction: str = "asc"
+    # Spec 022: "unchosen" = several active devices and no exam device chosen.
+    exam_device: str | None = None
 
 
 def _invalid(message: str, status: int = 422) -> ApiError:
@@ -70,6 +77,8 @@ def check(access: AssessmentAccess, filters: EmployeeFilters) -> str | None:
     access.require_leader_or_hr()
     if filters.status is not None and filters.status not in STATUSES:
         raise _invalid(f"status must be one of {', '.join(STATUSES)}.")
+    if filters.exam_device is not None and filters.exam_device != "unchosen":
+        raise _invalid("Unknown exam device filter.")
     if filters.sort not in SORTS:
         raise _invalid(f"sort must be one of {', '.join(SORTS)}.")
     if filters.direction not in DIRECTIONS:
@@ -252,6 +261,8 @@ def _statement(db: Session, access: AssessmentAccess, filters: EmployeeFilters, 
         query = query.where(waiting_count > 0)
     elif filters.status == "all_done":
         query = query.where(done_count > 0, waiting_count == 0)
+    if filters.exam_device == "unchosen":
+        query = query.where(Employee.id.in_(unchosen_employee_ids(access.admin.company_id)))
     return query, done, waiting_count, team_name
 
 
@@ -297,7 +308,7 @@ def employees(
     search = check(access, filters)
     rows, meta = paged(db, ordered_query(db, access, filters, search), page, page_size)
     # Spec 022: one query for the page's assigned devices.
-    devices = assigned_devices(db, access.admin.company_id, [row[0] for row in rows])
+    decisions = exam_devices(db, access.admin.company_id, [row[0] for row in rows])
     output = []
     for (
         employee_id,
@@ -324,7 +335,8 @@ def employees(
                 "average_score": period_rules.average(average) if done else None,
                 "last_exam_at": core.iso(last_exam_at) if done else None,
                 "waiting": waiting,
-                "assigned_device": device_view(devices.get(employee_id)),
+                "assigned_device": device_view(decisions[employee_id].device),
+                "exam_device": exam_device_view(decisions[employee_id]),
             }
         )
     return output, meta

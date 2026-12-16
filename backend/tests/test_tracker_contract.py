@@ -41,6 +41,7 @@ TICKET_REFUSAL_CODES = {
     "DEVICE_NOT_ASSIGNED",
     "DEVICE_CHANGE_PENDING",
     "TRACKER_TOO_OLD",
+    "EXAM_DEVICE_NOT_CONFIRMED",
 }
 # src/types/spec022.ts ExamState
 EXAM_STATES = {"ready", "waiting_hr", "scheduled", "closed", "in_progress", "done"}
@@ -124,14 +125,29 @@ def test_exam_ticket_answer_and_refusal_codes(tracker):
     assert code_of(old) == "TRACKER_TOO_OLD" and code_of(old) in TICKET_REFUSAL_CODES
     assert old.json()["error"]["details"]["minimum"] == NEW
 
-    # Another, older computer of his is not the assigned one.
+    # A second computer of his: none is the exam device until HR chooses.
     _, other = make_device(h, seen_minutes_ago=120, version=NEW)
-    refused = h.client.post(
-        f"{API}/exam-ticket",
-        headers=other,
-        json={"window_key": window_key(), "agent_version": NEW},
-    )
+
+    def ticket_from(headers):
+        return h.client.post(
+            f"{API}/exam-ticket",
+            headers=headers,
+            json={"window_key": window_key(), "agent_version": NEW},
+        )
+
+    unconfirmed = ticket_from(other)
+    assert unconfirmed.status_code == 403
+    assert code_of(unconfirmed) == "EXAM_DEVICE_NOT_CONFIRMED"
+    assert code_of(unconfirmed) in TICKET_REFUSAL_CODES
+    summary = data(agent(h, "GET", "/me/assessments/summary"))
+    assert summary["exam_device"] == {"state": "unchosen", "this_device": False}
+    # HR marks the first one: the other is not the exam device.
+    marked = h.client.post(f"/api/v1/devices/{h.device_id}/exam-device", headers=h.headers["hr"])
+    assert marked.status_code == 200, marked.text
+    refused = ticket_from(other)
     assert refused.status_code == 403 and code_of(refused) == "DEVICE_NOT_ASSIGNED"
+    summary = data(agent(h, "GET", "/me/assessments/summary"))
+    assert summary["exam_device"] == {"state": "chosen", "this_device": True}
 
 
 def test_exam_hold_and_focus_event_shapes(tracker):

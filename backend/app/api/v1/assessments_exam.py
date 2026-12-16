@@ -304,6 +304,7 @@ def employees_list(
     date_to: str | None = Query(None, pattern=DAY_PATTERN),
     sort: Literal["name", "team", "done", "average", "last_exam"] = "name",
     direction: Literal["asc", "desc"] = "asc",
+    exam_device: Literal["unchosen"] | None = None,
     page: int = Page,
     page_size: int = PageSize,
 ):
@@ -317,6 +318,7 @@ def employees_list(
         date_to=_day(date_to, "date_to"),
         sort=sort,
         direction=direction,
+        exam_device=exam_device,
     )
     rows, meta = assessment_employees_list.employees(db, access, filters, page, page_size)
     return success_response(rows, meta)

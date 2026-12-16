@@ -1,7 +1,16 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, UniqueConstraint, false
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -17,6 +26,14 @@ class Device(UUIDPrimaryKeyMixin, Base):
             "company_id",
             "employee_id",
             "last_seen_at",
+        ),
+        # Spec 022: at most one "Exam device" per employee.
+        Index(
+            "uq_devices_exam_device_employee",
+            "employee_id",
+            unique=True,
+            postgresql_where=text("exam_device_marked_at IS NOT NULL"),
+            sqlite_where=text("exam_device_marked_at IS NOT NULL"),
         ),
     )
 
@@ -42,6 +59,14 @@ class Device(UUIDPrimaryKeyMixin, Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Spec 022: HR marked this computer as the employee's exam device.
+    exam_device_marked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    exam_device_marked_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id", name="fk_devices_exam_device_marked_by", ondelete="SET NULL"),
+        nullable=True,
+    )
     legacy_token_bootstrap_allowed: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

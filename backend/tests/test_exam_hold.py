@@ -336,9 +336,11 @@ def test_only_the_tracking_computer_excuses_an_exit(exam, monkeypatch):
     """H2: in a code session only the employee's assigned computer's windows
     count; another install of his (or another person's) does not."""
     h = exam
-    # The assigned device (seen most recently) and an older second install.
-    _, assigned_headers = make_device(h, seen_minutes_ago=1)
+    # The exam device HR chose and a second install of his.
+    assigned_id, assigned_headers = make_device(h, seen_minutes_ago=1)
     _, other_headers = make_device(h, seen_minutes_ago=600)
+    marked = h.client.post(f"/api/v1/devices/{assigned_id}/exam-device", headers=h.headers["hr"])
+    assert marked.status_code == 200, marked.text
     clock(monkeypatch, 0)
     token, _ = started(h, limit=3)
     clock(monkeypatch, 2)

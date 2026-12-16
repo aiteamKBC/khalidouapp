@@ -102,6 +102,8 @@ def serialize_device(device: Device) -> dict[str, Any]:
             device.timezone_checked_at.isoformat() if device.timezone_checked_at else None
         ),
         "status": device.status,
+        # Spec 022: HR marked this computer as the employee's exam device.
+        "exam_device_marked": device.exam_device_marked_at is not None,
         "last_seen_at": device.last_seen_at.isoformat() if device.last_seen_at else None,
         "registered_at": device.registered_at.isoformat(),
         "revoked_at": device.revoked_at.isoformat() if device.revoked_at else None,

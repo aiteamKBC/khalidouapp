@@ -177,7 +177,12 @@ def test_ticket_refusals_in_contract_order_each_logged_once(ready):
     old_id, old_headers = make_device(h, seen_minutes_ago=60, name="Invented old laptop")
     new_id, new_headers = make_device(h, seen_minutes_ago=1, name="Invented new laptop")
 
-    # Not the assigned device: he has a more recently seen one.
+    # Two active computers and none chosen: neither opens exams without a code.
+    _refused(h, ask_ticket(h, new_headers), "EXAM_DEVICE_NOT_CONFIRMED")
+    _refused(h, ask_ticket(h, old_headers), "EXAM_DEVICE_NOT_CONFIRMED")
+    # HR marks the new laptop; the old one is not the exam device.
+    marked = h.client.post(f"/api/v1/devices/{new_id}/exam-device", headers=h.headers["hr"])
+    assert marked.status_code == 200, marked.text
     _refused(h, ask_ticket(h, old_headers), "DEVICE_NOT_ASSIGNED")
     # Tracker too old (unparsable counts as below).
     err = _refused(h, ask_ticket(h, new_headers, version="2.0.23"), "TRACKER_TOO_OLD")
@@ -208,6 +213,8 @@ def test_ticket_refusals_in_contract_order_each_logged_once(ready):
     reasons = [row.details["reason"] for row in error_logs(h, "own_device_ticket_refused")]
     assert sorted(reasons) == sorted(
         [
+            "exam_device_unconfirmed",
+            "exam_device_unconfirmed",
             "not_assigned",
             "tracker_too_old",
             "tracker_too_old",
@@ -369,7 +376,13 @@ def test_every_later_request_needs_the_window_key(ready):
 def test_assigned_device_on_the_employees_list_and_person_panel(ready):
     h = ready
     make_device(h, seen_minutes_ago=90, name="Invented spare laptop")
-    make_device(h, seen_minutes_ago=2, name="Invented main laptop", version="2.0.20")
+    main_id, _ = make_device(h, seen_minutes_ago=2, name="Invented main laptop", version="2.0.20")
+    # Two computers: none is the exam device until HR chooses.
+    rows = {row["name"]: row for row in data(h.api("GET", "/assessments/employees"))}
+    assert rows["Fixture visible"]["assigned_device"] is None
+    assert rows["Fixture visible"]["exam_device"]["state"] == "unchosen"
+    marked = h.client.post(f"/api/v1/devices/{main_id}/exam-device", headers=h.headers["hr"])
+    assert marked.status_code == 200, marked.text
     rows = {row["name"]: row for row in data(h.api("GET", "/assessments/employees"))}
     assert rows["Fixture visible"]["assigned_device"] == {
         "name": "Invented main laptop",
@@ -391,7 +404,11 @@ def test_tracker_readiness_counts_people_below_the_minimum(ready):
     }
     make_device(h, version="2.0.23")
     assert data(h.api("GET", path))["below_count"] == 1
-    make_device(h, version="2.0.24", seen_minutes_ago=0)
+    newer_id, _ = make_device(h, version="2.0.24", seen_minutes_ago=0)
+    # Two computers and none chosen: still counted (no exam device yet).
+    assert data(h.api("GET", path))["below_count"] == 1
+    marked = h.client.post(f"/api/v1/devices/{newer_id}/exam-device", headers=h.headers["hr"])
+    assert marked.status_code == 200, marked.text
     assert data(h.api("GET", path))["below_count"] == 0
     assign_direct(h, "hidden", h.exam_id)
     assert data(h.api("GET", path)) == {

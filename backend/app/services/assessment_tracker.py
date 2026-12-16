@@ -23,6 +23,7 @@ from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
 from app.services import assessment_open, assessment_results
+from app.services.assigned_device import exam_device
 
 # Exams taken longer ago than this leave the tracker's list (they stay in results).
 DONE_SHOWN_DAYS = 30
@@ -125,7 +126,20 @@ def _due(db: Session, employee: Employee) -> list[dict]:
     return due
 
 
-def summary(db: Session, employee: Employee) -> dict:
+def _exam_device(db: Session, employee: Employee, device: Device | None) -> dict:
+    """Spec 022: may this computer open exams without a code? ``state`` is
+    chosen | only | unchosen | none; ``this_device`` is True when it is the
+    employee's exam device."""
+    decision = exam_device(db, employee)
+    return {
+        "state": decision.state,
+        "this_device": bool(
+            device is not None and decision.device is not None and decision.device.id == device.id
+        ),
+    }
+
+
+def summary(db: Session, employee: Employee, device: Device | None = None) -> dict:
     core.void_unstarted_attempts(db, employee.company_id, employee_id=employee.id)
     exams = _exams(db, employee)
     requests, _meta = core.own_requests(db, employee, 1, 25)
@@ -142,6 +156,7 @@ def summary(db: Session, employee: Employee) -> dict:
         "due": due,
         "results": results,
         "time_zone": core.company_time_zone(db, employee.company_id),
+        "exam_device": _exam_device(db, employee, device),
         "badge": sum(1 for row in exams if row["state"] == "ready") + len(due),
     }
 

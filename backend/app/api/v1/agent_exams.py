@@ -74,7 +74,7 @@ def focus_event(payload: TrackerFocusEvent, db: Database, auth: Device):
 @router.get(f"{ME}/summary")
 def summary(db: Database, auth: Device):
     employee = assessment_tracker.employee_of(db, auth.device)
-    return success_response(assessment_tracker.summary(db, employee))
+    return success_response(assessment_tracker.summary(db, employee, auth.device))
 
 
 @router.get(f"{ME}/catalogue")

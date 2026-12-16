@@ -185,6 +185,8 @@ def h(monkeypatch):
         company_id=company.id, employee_id=mona.id, device_name="Mona desktop",
         installation_id=str(uuid4()), operating_system="Windows", agent_version="2.0.23",
         status="active", last_seen_at=datetime(2026, 12, 1, tzinfo=UTC),
+        # Two active computers: HR chose this one as the exam device.
+        exam_device_marked_at=datetime(2026, 12, 3, tzinfo=UTC),
     )
     revoked = Device(
         company_id=company.id, employee_id=mona.id, device_name="Revoked one",
@@ -272,7 +274,7 @@ def test_self_sees_own_profile_and_no_pay_data(h):
     assert profile["professional"] == {
         "specialisation": "design", "seniority": "mid", "stack": "Figma",
     }
-    # The most recently seen active, non-revoked device.
+    # The exam device HR marked (two active computers, one revoked).
     assert profile["device"] == {"name": "Mona desktop", "agent_version": "2.0.23"}
     assert profile["editable"] == {"about_me": True, "photo": True}
     assert profile["corrections"] == []
