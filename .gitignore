@@ -80,3 +80,6 @@ HANDOVER.md
 !docs/manager-handoff.md
 !docs/protected-rules.md
 !docs/manager-codex-prompt.md
+
+# Spec 022: never commit a loose log file (e.g. backend/api.log).
+*.log

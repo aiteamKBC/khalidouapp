@@ -126,6 +126,10 @@ class AssessmentExamRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("admin_users.id"), nullable=True
     )
     encrypted_exit_exempt_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Spec 022: optional availability window (company time zone in the UI).
+    # Outside it the exam is listed but cannot be started, with or without a code.
+    available_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    available_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AssessmentExamCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -212,6 +216,14 @@ class AssessmentExamStationSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     exam_code_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("assessment_exam_codes.id", ondelete="SET NULL"), nullable=True
     )
+    # Spec 022: "code" (HR code or candidate) | "own_device" (tracker ticket).
+    access: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    tracker_device_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
+    )
+    # sha256 of the tracker window key; an own-device session is accepted only
+    # when every request carries that key (X-Khaliduo-Window).
+    window_key_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class AssessmentAttemptReset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -773,6 +785,8 @@ class AssessmentExamExit(UUIDPrimaryKeyMixin, Base):
     returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     seconds_away: Mapped[Decimal] = mapped_column(Numeric(8, 1))
     counted: Mapped[bool] = mapped_column(Boolean)
+    # Spec 022: overlapped a tracker window shown during the exam; never counted.
+    tracker_window: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -862,3 +876,51 @@ class AssessmentExport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AssessmentDeviceTicket(UUIDPrimaryKeyMixin, Base):
+    """Spec 022: single-use ticket (60 s) the tracker gets for its own employee
+    and device; redeemed only with the tracker window key. Hashes only."""
+
+    __tablename__ = "assessment_device_tickets"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    ticket_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    window_key_hash: Mapped[str] = mapped_column(String(64))
+    agent_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    session_id: Mapped[UUID | None] = mapped_column(nullable=True)
+
+
+class AssessmentTrackerFocusEvent(UUIDPrimaryKeyMixin, Base):
+    """Spec 022: the tracker showed a window that can take focus while an exam
+    was running; an exit overlapping it is recorded but not counted."""
+
+    __tablename__ = "assessment_tracker_focus_events"
+    __table_args__ = (
+        UniqueConstraint("device_id", "client_event_id", name="uq_tracker_focus_event_client"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    client_event_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(30))
+    shown_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentCompanySettings(UUIDPrimaryKeyMixin, Base):
+    """Spec 022: per-company assessment switches. A missing row means defaults."""
+
+    __tablename__ = "assessment_company_settings"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), unique=True)
+    # "Allow exams without a code on the employee's assigned device" (default ON).
+    own_device_exams: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )

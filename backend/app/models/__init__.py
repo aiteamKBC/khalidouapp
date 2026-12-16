@@ -161,10 +161,20 @@ from app.models.assessments import (  # noqa: E402
     AssessmentExport,
     AssessmentMarkCorrection,
     AssessmentExamExit,
+    AssessmentDeviceTicket,
+    AssessmentTrackerFocusEvent,
+    AssessmentCompanySettings,
     AssessmentLogEvent,
     AssessmentProblemReport,
     AssessmentReportSummary,
     AssessmentSurveyReading,
     AssessmentSurveyResponse,
     AssessmentSurveyWindow,
+)
+from app.models.job_description import (  # noqa: E402
+    EmployeeProfileCorrection,
+    JobDescription,
+    JobDescriptionEvent,
+    JobDescriptionRequest,
+    JobDescriptionVersion,
 )
