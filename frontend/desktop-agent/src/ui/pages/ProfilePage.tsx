@@ -340,7 +340,7 @@ export function ProfilePage({
                     <div className="s22-row-main">
                       <strong>{t("pr.docs.item", { number: doc.number })}</strong>
                       <span>
-                        {doc.title ? `${doc.title}, ` : ""}
+                        {doc.job_title ? `${doc.job_title}, ` : ""}
                         {doc.approved_at ? t("pr.docs.approved", { date: date(doc.approved_at) }) : ""}
                       </span>
                     </div>
@@ -348,7 +348,7 @@ export function ProfilePage({
                       type="button"
                       className="pg-btn pg-btn-xs"
                       aria-label={`${t("pr.docs.save")}: ${t("pr.docs.item", { number: doc.number })}`}
-                      onClick={() => void saveDocument(doc.version_id, doc.number, doc.title)}
+                      onClick={() => void saveDocument(doc.version_id, doc.number, doc.job_title)}
                     >
                       <i className="ri-file-pdf-2-line" aria-hidden="true" />
                       {t("pr.docs.save")}

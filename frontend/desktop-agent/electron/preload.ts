@@ -118,7 +118,8 @@ contextBridge.exposeInMainWorld("khaliduo", {
   requestProfileCorrection: (input: { field: string; requestedValue: string; comment?: string }) =>
     ipcRenderer.invoke("agent:profile-correction", input),
   getJobDescription: () => ipcRenderer.invoke("agent:jd-get"),
-  approveJobDescription: (versionId: string) => ipcRenderer.invoke("agent:jd-approve", versionId),
+  approveJobDescription: (versionId: string, contentHash?: string | null) =>
+    ipcRenderer.invoke("agent:jd-approve", versionId, contentHash ?? null),
   requestJobDescriptionChanges: (input: { versionId: string; comment: string; section?: string | null }) =>
     ipcRenderer.invoke("agent:jd-request-changes", input),
   requestJobDescriptionEdit: (input: { comment: string; section?: string | null }) =>

@@ -1,6 +1,9 @@
 // Spec 022 payloads as the tracker reads them (contracts.md §3–§5). Every
 // field the server may leave out is optional so an older or partial answer
 // still renders.
+//
+// Kept in step with the server by backend/tests/test_tracker_contract.py:
+// change a field here and there together.
 
 export type IpcResult<T> = { success: boolean; data?: T; message?: string; code?: string };
 
@@ -13,6 +16,8 @@ export type SummaryExam = {
   state: ExamState | string;
   available_from: string | null;
   available_until: string | null;
+  /** "open" | "not_yet" | "closed" (the availability window alone). */
+  window_state?: string;
   due_at: string | null;
 };
 
@@ -47,6 +52,8 @@ export type AssessmentsSummary = {
   due: DueItem[];
   results: ResultRow[];
   badge: number;
+  /** Company time zone (IANA); exam windows and due dates are shown in it. */
+  time_zone?: string | null;
 };
 
 export type CatalogueExam = {
@@ -85,6 +92,8 @@ export type JdVersion = {
   id: string;
   number: number;
   state: string;
+  /** Sent back on approve so the server refuses a version HR changed since (JD_CHANGED). */
+  content_hash?: string | null;
   job_title?: string | null;
   department?: string | null;
   language?: string | null;
@@ -98,7 +107,10 @@ export type JdVersion = {
 export type JdDocument = {
   version_id: string;
   number: number;
+  /** The server's English label ("Job description, version n"); the tracker builds its own. */
   title?: string | null;
+  job_title?: string | null;
+  in_force?: boolean;
   approved_at?: string | null;
   download_path?: string | null;
 };
@@ -109,6 +121,8 @@ export type JobDescriptionView = {
   previous_seen: JdVersion | null;
   what_changed?: string | null;
   open_request?: { kind?: string; comment?: string; section?: string | null; created_at?: string; status?: string } | null;
+  /** He asked for changes and HR has not sent a new version yet. */
+  waiting_for_hr?: boolean;
   documents?: JdDocument[];
 };
 

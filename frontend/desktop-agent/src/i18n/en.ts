@@ -164,6 +164,7 @@ export const en = {
 
   "jd.heading": "Job description",
   "jd.none": "HR has not sent you a job description yet.",
+  "jd.waitingForHr": "You asked for changes. HR will send you a new version here.",
   "jd.version": "Version {number}",
   "jd.waiting": "Waiting for your approval",
   "jd.inForce": "In force",

@@ -163,6 +163,7 @@ export const ar: Record<MessageKey, string> = {
 
   "jd.heading": "الوصف الوظيفي",
   "jd.none": "لم ترسل إليك الموارد البشرية وصفًا وظيفيًا بعد.",
+  "jd.waitingForHr": "طلبت تعديلات. سترسل إليك الموارد البشرية إصدارًا جديدًا هنا.",
   "jd.version": "الإصدار {number}",
   "jd.waiting": "بانتظار موافقتك",
   "jd.inForce": "ساري",

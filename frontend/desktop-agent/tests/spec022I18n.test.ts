@@ -31,3 +31,14 @@ test("the ticket refusal messages exist for every code the tracker shows", () =>
     assert.ok(`as.refusal.${code}` in en, code);
   }
 });
+
+test("exam times can be shown in the company time zone; an unknown zone falls back", async () => {
+  const { formatDate, formatDateTime } = await import("../src/i18n/index.ts");
+  // 22:30 UTC on 1 March is already 2 March, 00:30 in Cairo (UTC+2).
+  const value = "2027-03-01T22:30:00+00:00";
+  assert.match(formatDateTime("en", value, "Africa/Cairo"), /2 Mar.*00:30/);
+  assert.match(formatDateTime("en", value, "UTC"), /1 Mar.*22:30/);
+  assert.equal(formatDate("en", value, "Africa/Cairo"), "2 Mar 2027");
+  assert.equal(formatDateTime("en", value, "Not/AZone"), formatDateTime("en", value));
+  assert.equal(formatDateTime("en", "not a date", "UTC"), "");
+});

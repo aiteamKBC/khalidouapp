@@ -416,6 +416,7 @@ test("idle sign-out everywhere but a running exam", () => {
 test("steps name where each person is", () => {
   assert.deepEqual(stepsFor({ phase: "code", person: "employee" }), {
     labels: EMPLOYEE_STEPS,
+    noCode: false,
     step: 2,
   });
   assert.deepEqual(
@@ -431,6 +432,27 @@ test("steps name where each person is", () => {
     [1, 2, 3, 4, null, null],
   );
   assert.equal(stepsFor({ phase: "list", person: "candidate" }).labels, CANDIDATE_STEPS);
+  // Spec 022: the tracker opened the page; an employee never saw a code step.
+  assert.deepEqual(stepsFor({ phase: "list", person: "employee", access: "own_device" }), {
+    labels: CANDIDATE_STEPS,
+    noCode: true,
+    step: 2,
+  });
+  assert.deepEqual(
+    ["signIn", "code", "list", "confirm", "exam"].map((phase) =>
+      stationStep(phase as StationState["phase"], "employee", "own_device"),
+    ),
+    [1, null, 2, 3, 4],
+  );
+  const tracked = stationReducer(initialStation(), {
+    type: "SIGNED_IN",
+    name: "Invented Person",
+    listOpen: true,
+    access: "own_device",
+  });
+  assert.equal(tracked.access, "own_device");
+  assert.equal(tracked.phase, "list");
+  assert.equal(stationReducer(initialStation(), { type: "SIGNED_IN", name: "X" }).access, "code");
   assert.equal(CANDIDATE_STEPS.includes("Exam code"), false);
   assert.equal(en.station.steps.length, EMPLOYEE_STEPS.length);
   assert.equal(en.station.candidateSteps.length, CANDIDATE_STEPS.length);
