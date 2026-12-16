@@ -29,6 +29,7 @@ from app.api.v1 import (
     employee_portal,
     employees,
     employee_profiles,
+    employee_profile_page,
     health,
     hci_foundation,
     hci_profiles,
@@ -57,6 +58,10 @@ from app.api.v1 import (
 
 api_router = APIRouter()
 api_router.include_router(employee_profiles.router)
+# Spec 022 Profile and HR queue; before employees/people so their literal paths win.
+api_router.include_router(employee_profile_page.portal_router)
+api_router.include_router(employee_profile_page.agent_router)
+api_router.include_router(employee_profile_page.admin_router)
 api_router.include_router(hci_foundation.router)
 api_router.include_router(hci_profiles.router)
 api_router.include_router(hci_content.router)
