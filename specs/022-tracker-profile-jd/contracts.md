@@ -150,6 +150,38 @@ have no assigned device. Shown beside "Exits allowed": "Employees need tracker
 <version> or later for this limit to be fair on tracked computers. <n> of <m>
 assigned employees are below it."
 
+### As built (review fixes, backend)
+- Focus events (`record_focus_event`): `sent_at` shifts the times only when
+  within 60 s of the server clock (else the raw times are used); `hidden_at`
+  is clamped to at most server time + 5 s and at most 30 min after `shown_at`
+  on insert and update; no event counts for more than 30 min, open or closed
+  (`exam_exits.focus_event_end`). Once `hidden_at` is set the event is final
+  (later reports: `accepted: false`). An open event can be closed only within
+  32 min of `shown_at` (30 min open limit + 2 min live delay; refusing a close
+  sooner would leave it open, which uncounts more exits, not fewer).
+- `record_exit` only reads focus events of one computer: an own-device session
+  uses its `tracker_device_id`; a code session uses the employee's current
+  `assigned_device` (the computer HR knows as his tracking computer; another
+  install of his cannot excuse exits). No assigned device: no tracker window.
+- Own-device sessions re-check on the exam list, opening and starting a new
+  attempt: switch on, `assigned_device(employee).id == tracker_device_id`, no
+  pending change; else 401 `EXAM_SESSION_INVALID` ("Exams without a code are
+  no longer available on this computer. Ask HR for a code."). An attempt
+  already in progress continues (reopen, save, submit). Turning the switch off
+  ends open own-device sessions (`closed`) except one with an attempt in
+  progress; the audit carries `own_device_sessions_closed`.
+- Availability window (M6): the window lives on the requests only, so a rule
+  that carries one delivers once, to everyone, inline (bulk assign never leaves
+  the rest to the worker). `apply_rule_window` answers 422
+  `ASSESSMENT_WINDOW_NOT_ALLOWED` for a rule that repeats, includes people who
+  join later or has a worker run pending; editing, pausing or resuming a rule
+  whose requests carry a window is 409 `ASSESSMENT_RULE_HAS_WINDOW` (ending it
+  is allowed; assign again for other people).
+- Redeem of an unknown ticket is refused without a log entry (no known owner).
+  Tickets older than 1 day are deleted by the Logs retention step
+  (`assessment_logs.cleanup`, result key `device_tickets`).
+- Tracker Profile / Assessments routes refuse archived employees too.
+
 ### Logs
 Activity types added to `assessment_log.ACTIVITY_TYPES`:
 `own_device_ticket_issued`, `own_device_session_started`. Error types:
@@ -357,7 +389,21 @@ page). Footer line "Approved in Khaliduo by <name> on <date, time>, version
   Response also has `job_description_id` and `waiting_for_hr`.
   `documents_for(db, employee, *, download_base)` rows also carry `job_title`
   and `in_force`.
-- Approve accepts optional `{content_hash}` (409 `JD_CHANGED` on mismatch).
+- Approve requires `{content_hash}` (422 `JD_CONTENT_HASH_REQUIRED` when
+  missing, 409 `JD_CHANGED` on mismatch). Approve, request changes, send,
+  withdraw and draft edits lock the job description then the version and check
+  the state after the lock: a second approve gets 409 `JD_NOT_WAITING` with no
+  second event or notification.
+- `POST /job-descriptions/send` (not dry run) also returns `sent_ids` (job
+  description ids sent) and `skipped_ids` `{code: [ids]}`; the web clears only
+  the `sent_ids` ticks.
+- The automatic reminder is once per sending (dedupe key carries `sent_at`), so
+  a withdrawn and re-sent version is reminded again.
+- Import confirm claims the preview file atomically (rename) before applying:
+  a concurrent second confirm gets 409 `JD_IMPORT_USED`; a used or expired
+  token 410 `JD_IMPORT_EXPIRED`. A refusal before anything is created (422/409
+  on decisions) puts the preview back so HR can correct and confirm again.
+- CSV export neutralises cells starting with `= + - @`, tab or carriage return.
   Tracker: app version = the device row's `agent_version` (body
   `agent_version` only when the row has none); portal: User-Agent, 80 chars.
 - Import: an employee whose job description already has a Draft makes the

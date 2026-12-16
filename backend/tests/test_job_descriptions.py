@@ -86,8 +86,13 @@ def sent_jd(h, key="visible"):
     return detail["id"], draft_id(detail)
 
 
+def pending_hash(h, key="visible"):
+    return data(portal(h, "GET", key=key))["pending"]["content_hash"]
+
+
 def approve(h, version_id, key="visible"):
-    return data(portal(h, "POST", f"/versions/{version_id}/approve", key=key, json={}))
+    body = {"content_hash": pending_hash(h, key)}
+    return data(portal(h, "POST", f"/versions/{version_id}/approve", key=key, json=body))
 
 
 # ---- visibility ----------------------------------------------------------------------
@@ -236,8 +241,17 @@ def test_tracker_approval_records_hash_device_and_version_in_one_call(h):
         f"{AGENT}/versions/{version_id}/approve", headers=headers, json={"content_hash": "0" * 64, "agent_version": "2.0.24"}
     )
     assert response.status_code == 409 and response.json()["error"]["code"] == "JD_CHANGED"
-    # The tracker sends an empty body; the version comes from the device row.
-    result = data(h.client.post(f"{AGENT}/versions/{version_id}/approve", headers=headers, json={}))
+    # No hash (an old client): a clear 422, nothing recorded.
+    missing = h.client.post(f"{AGENT}/versions/{version_id}/approve", headers=headers, json={})
+    assert missing.status_code == 422 and missing.json()["error"]["code"] == "JD_CONTENT_HASH_REQUIRED"
+    # The tracker sends the hash it showed; the app version comes from the device row.
+    result = data(
+        h.client.post(
+            f"{AGENT}/versions/{version_id}/approve",
+            headers=headers,
+            json={"content_hash": view["pending"]["content_hash"]},
+        )
+    )
     assert result["documents"][0]["download_path"] == f"/agent/me/job-description/versions/{version_id}/pdf"
     with h.factory() as db:
         version = db.get(JobDescriptionVersion, UUID(version_id))
@@ -258,6 +272,7 @@ def test_portal_approval_records_browser_and_no_device(h):
         h.client.post(
             f"{PORTAL}/versions/{version_id}/approve",
             headers={**employee_headers(h), "User-Agent": long_agent},
+            json={"content_hash": pending_hash(h)},
         )
     )
     with h.factory() as db:
@@ -515,3 +530,126 @@ def test_list_and_detail_carry_what_the_web_needs(h):
     assert kinds["sent"]["actor_kind"] == "admin" and kinds["sent"]["actor"]
     assert kinds["changes_requested"]["actor_kind"] == "employee"
     assert kinds["changes_requested"]["comment"] == f"Please add a duty {MARK}"
+
+
+# ---- review fixes (M4, reminders, bulk send, CSV) --------------------------------------
+
+
+def test_double_approve_records_one_approval_event_and_notification(h):
+    """M4: the second approve (double click, second tab) gets JD_NOT_WAITING
+    and adds no event or HR notification."""
+    jd_id, version_id = sent_jd(h)
+    body = {"content_hash": pending_hash(h)}
+    first = portal(h, "POST", f"/versions/{version_id}/approve", json=body)
+    second = portal(h, "POST", f"/versions/{version_id}/approve", json=body)
+    assert first.status_code == 200
+    assert second.status_code == 409 and second.json()["error"]["code"] == "JD_NOT_WAITING"
+    with h.factory() as db:
+        events = db.scalars(
+            select(JobDescriptionEvent.event).where(
+                JobDescriptionEvent.job_description_id == UUID(jd_id),
+                JobDescriptionEvent.event == "approved",
+            )
+        ).all()
+        assert events == ["approved"]
+        notes = db.scalars(
+            select(TaskNotification.admin_user_id).where(
+                TaskNotification.notification_type == "job_description.approved"
+            )
+        ).all()
+        assert len(notes) == len(set(notes)) >= 1
+
+
+def test_approve_needs_the_hash_and_refuses_a_changed_one(h):
+    _, version_id = sent_jd(h)
+    missing = portal(h, "POST", f"/versions/{version_id}/approve", json={})
+    assert missing.status_code == 422 and missing.json()["error"]["code"] == "JD_CONTENT_HASH_REQUIRED"
+    no_body = portal(h, "POST", f"/versions/{version_id}/approve")
+    assert no_body.status_code == 422
+    changed = portal(h, "POST", f"/versions/{version_id}/approve", json={"content_hash": "1" * 64})
+    assert changed.status_code == 409 and changed.json()["error"]["code"] == "JD_CHANGED"
+    with h.factory() as db:
+        assert db.get(JobDescriptionVersion, UUID(version_id)).state == "sent"
+
+
+def test_state_checks_after_the_lock_refuse_a_second_withdraw_send_and_change_request(h):
+    _, version_id = sent_jd(h)
+    assert hr(h, "POST", f"/versions/{version_id}/withdraw").status_code == 200
+    again = hr(h, "POST", f"/versions/{version_id}/withdraw")
+    assert again.status_code == 409 and again.json()["error"]["code"] == "JD_NOT_SENT"
+    assert hr(h, "POST", f"/versions/{version_id}/send").status_code == 200
+    twice = hr(h, "POST", f"/versions/{version_id}/send")
+    assert twice.status_code == 409 and twice.json()["error"]["code"] == "JD_NOT_DRAFT"
+    comment = {"comment": "Please change the second duty " + "x" * 10}
+    assert portal(h, "POST", f"/versions/{version_id}/request-changes", json=comment).status_code == 200
+    second = portal(h, "POST", f"/versions/{version_id}/request-changes", json=comment)
+    assert second.status_code == 409 and second.json()["error"]["code"] == "JD_NOT_WAITING"
+
+
+def test_a_resent_version_gets_its_own_automatic_reminder(h):
+    _, version_id = sent_jd(h)
+    now = datetime.now(UTC)
+    with h.factory() as db:
+        assert job_descriptions.send_due_reminders(db, now + timedelta(days=4)) == 1
+    # HR withdraws and sends the same version again: a new sending, a new reminder.
+    data(hr(h, "POST", f"/versions/{version_id}/withdraw"))
+    data(hr(h, "POST", f"/versions/{version_id}/send"))
+    with h.factory() as db:
+        assert job_descriptions.send_due_reminders(db, now + timedelta(days=4)) == 1
+        reminders = db.scalars(
+            select(TaskNotification).where(
+                TaskNotification.notification_type == "job_description.reminder",
+                TaskNotification.employee_id == h.employees["visible"].id,
+            )
+        ).all()
+    assert len(reminders) == 2
+
+
+def test_bulk_send_reads_in_batches(h):
+    """Low: a fixed number of reads however many drafts (no per-row queries)."""
+    from sqlalchemy import event
+
+    from app.models import AdminUser
+
+    create(h, "visible")
+    create(h, "hidden")
+    statements = []
+
+    def seen(conn, cursor, statement, *args):
+        if statement.lstrip().upper().startswith("SELECT"):
+            statements.append(statement)
+
+    with h.factory() as db:
+        admin = db.get(AdminUser, h.admins["hr"].id)
+        event.listen(h.engine, "before_cursor_execute", seen)
+        try:
+            result = job_descriptions.bulk_send(db, admin, ids=None, all_drafts=True, dry_run=True)
+        finally:
+            event.remove(h.engine, "before_cursor_execute", seen)
+    assert result == {"dry_run": True, "count": 2, "skipped": {}}
+    # drafts, employees, versions, open requests
+    assert len(statements) <= 4, statements
+    sent = data(hr(h, "POST", "/send", json={"all_drafts": True, "dry_run": False}))
+    assert sent["count"] == 2
+
+
+def test_bulk_send_returns_the_ids_sent_and_skipped(h):
+    """The web clears only the ticks in ``sent_ids``."""
+    ready = create(h, "visible")
+    blocked = create(h, "hidden")
+    with h.factory() as db:
+        db.get(Employee, h.employees["hidden"].id).status = "inactive"
+        db.commit()
+    body = {"ids": [ready["id"], blocked["id"]], "all_drafts": False, "dry_run": False}
+    sent = data(hr(h, "POST", "/send", json=body))
+    assert sent["count"] == 1 and sent["skipped"] == {"JD_EMPLOYEE_INACTIVE": 1}
+    assert sent["sent_ids"] == [ready["id"]]
+    assert sent["skipped_ids"] == {"JD_EMPLOYEE_INACTIVE": [blocked["id"]]}
+    preview = data(hr(h, "POST", "/send", json={**body, "dry_run": True}))
+    assert "sent_ids" not in preview
+
+
+def test_csv_safe_neutralises_tab_and_carriage_return():
+    for value in ("=1+1", "+1", "-1", "@x", "\tcmd", "\rcmd"):
+        assert job_descriptions._csv_safe(value).startswith("'")
+    assert job_descriptions._csv_safe("Plain") == "Plain"

@@ -203,7 +203,9 @@ def test_approval_stores_the_pdf_and_hr_downloads_it(weasy, hci_api, tmp_path, m
     assert h.client.post(f"{api}/versions/{version_id}/send", headers=h.headers["hr"]).status_code == 200
     assert h.client.get(f"{api}/versions/{version_id}/pdf", headers=h.headers["hr"]).status_code == 409
     portal = "/api/v1/employee-portal/job-description"
-    assert h.client.post(f"{portal}/versions/{version_id}/approve", headers=employee_headers(h)).status_code == 200
+    view = h.client.get(portal, headers=employee_headers(h)).json()["data"]
+    body = {"content_hash": view["pending"]["content_hash"]}
+    assert h.client.post(f"{portal}/versions/{version_id}/approve", headers=employee_headers(h), json=body).status_code == 200
     stored = list((tmp_path / "jd").rglob("*.pdf"))
     assert len(stored) == 1
     response = h.client.get(f"{api}/versions/{version_id}/pdf", headers=h.headers["hr"])

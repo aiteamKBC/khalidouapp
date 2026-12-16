@@ -273,3 +273,49 @@ def test_parse_helpers():
     with pytest.raises(Exception) as caught:
         importer.parse({"job_descriptions": []})
     assert caught.value.details == {"field": "handbook", "problem": "required"}
+
+
+# ---- review fix M5: one confirm per preview -------------------------------------------
+
+
+def test_a_confirm_running_claims_the_token_so_a_second_one_is_refused(h, monkeypatch):
+    """M5: the preview file is claimed (renamed) before apply, so a second
+    confirm of the same token (double click, second tab) imports nothing."""
+    token = preview(h)["file_token"]
+    decisions = [{"index": i, "skip": True} for i in range(6)]
+    real_apply = importer.apply
+    inner = {}
+
+    def apply_and_race(*args, **kwargs):
+        # While the first confirm applies, the second one arrives.
+        inner["response"] = hr(h, "POST", "/import/confirm", json={"file_token": token, "decisions": decisions})
+        return real_apply(*args, **kwargs)
+
+    monkeypatch.setattr(importer, "apply", apply_and_race)
+    result = data(hr(h, "POST", "/import/confirm", json={"file_token": token, "decisions": decisions}))
+    assert result is not None
+    assert inner["response"].status_code in (409, 410)
+    assert jd_count(h) == 1  # record 6 only, once
+    tmp = settings.job_description_storage_path / "tmp"
+    assert list(tmp.glob("*.json")) == [] and list(tmp.glob("*.claimed")) == []
+
+
+def test_a_lost_claim_is_409_and_creates_nothing(h, monkeypatch):
+    token = preview(h)["file_token"]
+
+    def taken(*_args):
+        raise FileNotFoundError("claimed by the other request")
+
+    monkeypatch.setattr(importer.os, "replace", taken)
+    response = hr(h, "POST", "/import/confirm", json={"file_token": token, "decisions": []})
+    assert response.status_code == 409 and response.json()["error"]["code"] == "JD_IMPORT_USED"
+    assert jd_count(h) == 0
+
+
+def test_a_refused_confirm_keeps_the_preview_for_a_corrected_try(h):
+    token = preview(h)["file_token"]
+    bad = [{"index": 0, "employee_id": str(h.people["lina"].id)}, {"index": 1, "employee_id": str(h.people["lina"].id)}]
+    assert hr(h, "POST", "/import/confirm", json={"file_token": token, "decisions": bad}).status_code == 422
+    tmp = settings.job_description_storage_path / "tmp"
+    assert list(tmp.glob("*.claimed")) == []
+    assert data(hr(h, "POST", "/import/confirm", json={"file_token": token, "decisions": []}))

@@ -273,9 +273,10 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
         rules._apply(rule, timing, definition, saved_id)
         db.add(rule)
         db.flush()
-        if _has_window(payload) and count > policy.INLINE_DELIVERY_LIMIT:
-            # Spec 022: the window is put on the requests made now, so a large
-            # audience is delivered here rather than by the worker.
+        if _has_window(payload):
+            # Spec 022 (M6): the window is put on the requests made now, so
+            # everyone is delivered here (no limit), never left to the worker;
+            # ``apply_rule_window`` refuses if anything would still be left.
             outcome = delivery.deliver(db, rule, instrument, current)
             delivery.schedule_next(rule, current, outcome)
             delivery.refresh_reached(db, rule, instrument, current)

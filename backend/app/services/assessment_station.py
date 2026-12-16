@@ -85,6 +85,7 @@ from app.services import assessment_exams as core
 from app.services import assessment_log
 from app.services import assessment_results as results
 from app.services.assessment_access import candidates_enabled
+from app.services.assigned_device import assigned_device, device_change_pending
 from app.services.hci_attempts import available_languages
 from app.services.hci_configuration import source_rules
 
@@ -276,6 +277,41 @@ def _log_window_mismatch(db: Session, row: AssessmentExamStationSession) -> None
         details={"error_code": "EXAM_SESSION_INVALID", "status": 401},
         group_key="own_device_window_mismatch:EXAM_SESSION_INVALID",
     )
+
+
+def _own_device_revoked() -> ApiError:
+    return ApiError(
+        "EXAM_SESSION_INVALID",
+        "Exams without a code are no longer available on this computer. Ask HR for a code.",
+        401,
+    )
+
+
+def own_device_still_allowed(db: Session, session: AssessmentExamStationSession) -> bool:
+    """Spec 022 (R05/R08): an own-device session lists and opens exams only
+    while HR's switch is on and its computer is still the employee's assigned
+    device with no change pending. A code session is not affected."""
+    if session.access != OWN_DEVICE:
+        return True
+    from app.services.assessment_own_device import own_device_exams_enabled
+
+    if not own_device_exams_enabled(db, session.company_id):
+        return False
+    device = assigned_device(db, session.employee_id, session.company_id)
+    return (
+        device is not None
+        and device.id == session.tracker_device_id
+        and not device_change_pending(db, device)
+    )
+
+
+def _guard_own_device(db: Session, session: AssessmentExamStationSession) -> None:
+    """Refuse the list, opening and starting once the session's computer is
+    no longer allowed. An attempt already in progress keeps saving and can be
+    submitted (``open_exam`` lets it continue; answers are never lost)."""
+    if not own_device_still_allowed(db, session):
+        db.commit()
+        raise _own_device_revoked()
 
 
 def authenticate_session(
@@ -1489,6 +1525,7 @@ def redeem(db: Session, session: AssessmentExamStationSession, code: str) -> dic
 
 
 def exams(db: Session, session: AssessmentExamStationSession) -> dict:
+    _guard_own_device(db, session)
     _settle(db, session)
     data = _exam_list(db, session)
     _log_list_opened(db, session, len(data.get("exams") or []))
@@ -1500,6 +1537,7 @@ def open_exam(db: Session, session: AssessmentExamStationSession, request_id: UU
     """Open one exam from the person's list (the packet is frozen now)."""
     candidate = is_candidate_session(db, session)
     company = session.company_id
+    allowed = own_device_still_allowed(db, session)
     _settle(db, session)
     if not candidate and request_id not in {row.id for row in _list_requests(db, session, False)}:
         db.commit()
@@ -1520,6 +1558,10 @@ def open_exam(db: Session, session: AssessmentExamStationSession, request_id: UU
     if request.status == "completed" or (live is not None and live.status == "submitted"):
         db.commit()
         raise _taken()
+    if not allowed and (live is None or live.status != "in_progress"):
+        # Spec 022: revoked own-device session; only a running attempt continues.
+        db.commit()
+        raise _own_device_revoked()
     if live is not None:
         # Opened earlier (for example before a sign-out): continue it here.
         if session.attempt_id != live.id:
@@ -1678,6 +1720,7 @@ def start(db: Session, session: AssessmentExamStationSession, payload: StationSt
         return _attempt_view(db, attempt, packet)
     if attempt.status != "assigned":
         raise _expired() if attempt.status == "submitted" else _no_attempt()
+    _guard_own_device(db, session)
     window_request = db.scalar(
         select(AssessmentExamRequest).where(
             AssessmentExamRequest.id == attempt.exam_request_id,
@@ -1807,25 +1850,47 @@ def _exit_view(row, used: int, limit: int | None, forced: bool) -> dict:
     }
 
 
+def _focus_device_id(db: Session, session: AssessmentExamStationSession) -> UUID | None:
+    """Spec 022 (R05/R08): whose tracker windows may excuse an exit.
+
+    An own-device session: only the tracker computer that opened it. A code
+    session (any browser): only the employee's assigned computer now
+    (``assigned_device``), the one HR knows as his tracking computer; another
+    install of his (an old laptop, a second sign-in) cannot excuse exits.
+    Candidates have no tracker: None."""
+    if session.access == OWN_DEVICE:
+        return session.tracker_device_id
+    device = assigned_device(db, session.employee_id, session.company_id)
+    return device.id if device is not None else None
+
+
 def _tracker_window_overlap(
-    db: Session, attempt: HciAssignment, left: datetime, returned: datetime, current: datetime
+    db: Session,
+    session: AssessmentExamStationSession,
+    attempt: HciAssignment,
+    left: datetime,
+    returned: datetime,
+    current: datetime,
 ) -> bool:
-    """Spec 022: did a tracker window of this employee overlap the exit? (One
-    indexed, bounded query; the rule itself is ``exit_rules.overlaps_focus_event``.)"""
+    """Spec 022: did a tracker window of this employee's tracking computer
+    overlap the exit? (One indexed, bounded query; the rule itself is
+    ``exit_rules.overlaps_focus_event``.) No event covers more than
+    ``OPEN_FOCUS_EVENT_MAX`` (open or closed), so older ones are not read."""
+    device_id = _focus_device_id(db, session)
+    if device_id is None:
+        return False
     earliest = left - exit_rules.OPEN_FOCUS_EVENT_MAX - exit_rules.FOCUS_MARGIN
     rows = db.execute(
         select(AssessmentTrackerFocusEvent.shown_at, AssessmentTrackerFocusEvent.hidden_at)
         .where(
             AssessmentTrackerFocusEvent.company_id == attempt.company_id,
             AssessmentTrackerFocusEvent.employee_id == attempt.employee_id,
+            AssessmentTrackerFocusEvent.device_id == device_id,
             AssessmentTrackerFocusEvent.shown_at <= returned + exit_rules.FOCUS_MARGIN,
+            AssessmentTrackerFocusEvent.shown_at >= earliest,
             or_(
                 AssessmentTrackerFocusEvent.hidden_at.is_(None),
                 AssessmentTrackerFocusEvent.hidden_at >= left - exit_rules.FOCUS_MARGIN,
-            ),
-            or_(
-                AssessmentTrackerFocusEvent.hidden_at.is_not(None),
-                AssessmentTrackerFocusEvent.shown_at >= earliest,
             ),
         )
         .limit(20)
@@ -1877,7 +1942,7 @@ def record_exit(db: Session, session: AssessmentExamStationSession, payload: Sta
     )
     counted = exit_rules.is_counted(seconds, settings.assessment_exit_threshold_seconds)
     # Spec 022: a tracker window (idle alert, update, ...) took focus meanwhile.
-    tracker_window = _tracker_window_overlap(db, attempt, left, returned, current)
+    tracker_window = _tracker_window_overlap(db, session, attempt, left, returned, current)
     if tracker_window:
         counted = False
     row = AssessmentExamExit(

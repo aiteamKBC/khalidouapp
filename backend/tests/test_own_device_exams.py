@@ -316,8 +316,9 @@ def test_redeem_refusals_one_message_one_log_entry_each(ready, monkeypatch):
         db.get(Employee, h.employees["visible"].id).status = "inactive"
         db.commit()
     expected.append(refused(redeem(h, ticket, key), "inactive"))
-    # Unknown ticket with a known window key: filed under that person.
-    expected.append(refused(redeem(h, "kxt_" + "A" * 43, key), "unknown"))
+    # Unknown ticket, even with a known window key: refused with the same
+    # message but not logged (it has no known owner, R08).
+    refused(redeem(h, "kxt_" + "A" * 43, key), "unknown")
 
     reasons = [row.details["reason"] for row in error_logs(h, "own_device_ticket_refused")]
     assert sorted(reasons) == sorted(expected)
@@ -478,3 +479,127 @@ def test_switch_turned_off_after_issue_refuses_the_ticket(ready):
     assert [row.details["reason"] for row in error_logs(h, "own_device_ticket_refused")] == [
         "setting_off"
     ]
+
+
+# ---- review fix M3: later revocation ------------------------------------------------------
+
+
+def _start(h, token, key, request_id):
+    window = {WINDOW: key}
+    intro = data(station(h, "POST", f"/exams/{request_id}/open", token, headers=window))
+    body = {"language": "en", "expected_revision": intro["revision"]}
+    return data(station(h, "POST", "/attempt/start", token, json=body, headers=window))
+
+
+@pytest.mark.parametrize("change", ["revoked", "newer_device", "pending", "switch_off"])
+def test_a_revoked_own_device_session_cannot_list_or_open(ready, change):
+    """M3: after the session opened, the computer stops being the assigned
+    one (or HR turns the switch off): list and open are refused."""
+    h = ready
+    device_id, headers = make_device(h)
+    body, key = own_session(h, headers)
+    token, window = body["session_token"], {WINDOW: key}
+    assert data(station(h, "GET", "/exams", token, headers=window))["exams"]
+    with h.factory() as db:
+        if change == "revoked":
+            device = db.get(Device, device_id)
+            device.status, device.revoked_at = "revoked", datetime.now(UTC)
+        elif change == "pending":
+            db.add(
+                DeviceSignInAttempt(
+                    company_id=h.company_id,
+                    device_id=device_id,
+                    employee_id=h.employees["hidden"].id,
+                    owner_employee_id=h.employees["visible"].id,
+                )
+            )
+        elif change == "switch_off":
+            db.add(AssessmentCompanySettings(company_id=h.company_id, own_device_exams=False))
+        db.commit()
+    if change == "newer_device":
+        make_device(h, seen_minutes_ago=0)
+    assert error(station(h, "GET", "/exams", token, headers=window)) == (
+        401,
+        "EXAM_SESSION_INVALID",
+    )
+    response = station(h, "POST", f"/exams/{h.ready_request['id']}/open", token, headers=window)
+    assert error(response) == (401, "EXAM_SESSION_INVALID")
+
+
+def test_an_attempt_in_progress_continues_after_revocation(ready):
+    """M3: answers are never lost; the running attempt reopens and saves."""
+    h = ready
+    device_id, headers = make_device(h)
+    body, key = own_session(h, headers)
+    token, window = body["session_token"], {WINDOW: key}
+    attempt = _start(h, token, key, h.ready_request["id"])
+    with h.factory() as db:
+        device = db.get(Device, device_id)
+        device.status, device.revoked_at = "revoked", datetime.now(UTC)
+        db.commit()
+    reopened = station(h, "POST", f"/exams/{h.ready_request['id']}/open", token, headers=window)
+    assert reopened.status_code == 200, reopened.text
+    current = data(station(h, "GET", "/attempt", token, headers=window))
+    assert current["attempt_id"] == attempt["attempt_id"]
+
+
+def test_switch_off_keeps_a_session_with_a_running_exam(ready):
+    """M3: HR turns the switch off while an own-device exam runs: that session
+    stays open (answers keep saving), and the audit counts what was closed."""
+    h = ready
+    _, headers = make_device(h)
+    body, key = own_session(h, headers)
+    _start(h, body["session_token"], key, h.ready_request["id"])
+    assert (
+        data(h.api("PUT", "/assessments/settings", json={"own_device_exams": False}))[
+            "own_device_exams"
+        ]
+        is False
+    )
+    with h.factory() as db:
+        open_rows = db.scalars(
+            select(AssessmentExamStationSession).where(
+                AssessmentExamStationSession.ended_at.is_(None)
+            )
+        ).all()
+        assert len(open_rows) == 1 and open_rows[0].attempt_id is not None
+        audit = db.scalars(
+            select(AuditLog).where(AuditLog.action == "assessment_settings_updated")
+        ).all()
+        assert audit[-1].details["own_device_sessions_closed"] == 0
+    window = {WINDOW: key}
+    current = data(station(h, "GET", "/attempt", body["session_token"], headers=window))
+    assert current["attempt_id"]
+
+
+def test_switch_off_ends_a_session_without_an_attempt(ready):
+    h = ready
+    _, headers = make_device(h)
+    own_session(h, headers)
+    data(h.api("PUT", "/assessments/settings", json={"own_device_exams": False}))
+    with h.factory() as db:
+        rows = db.scalars(select(AssessmentExamStationSession)).all()
+        assert [(row.access, row.end_reason) for row in rows] == [("own_device", "closed")]
+
+
+def test_log_cleanup_purges_tickets_older_than_a_day(ready):
+    """Review fix: tickets (60 s) are deleted a day after issue by the Logs
+    retention step that the API loop and the worker already run."""
+    from app.services import assessment_logs
+
+    h = ready
+    _, headers = make_device(h)
+    data(ask_ticket(h, headers))
+    with h.factory() as db:
+        issued = db.scalar(select(AssessmentDeviceTicket.issued_at))
+        assert (
+            assessment_logs.cleanup(db, assessment_exams.utc(issued) + timedelta(hours=23))[
+                "device_tickets"
+            ]
+            == 0
+        )
+        removed = assessment_logs.cleanup(
+            db, assessment_exams.utc(issued) + timedelta(days=1, minutes=1), company_id=h.company_id
+        )
+        assert removed["device_tickets"] == 1
+        assert db.scalar(select(AssessmentDeviceTicket.id)) is None

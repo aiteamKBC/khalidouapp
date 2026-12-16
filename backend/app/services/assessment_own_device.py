@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.assessment_secrets import new_secret_token, token_hash
@@ -32,8 +32,10 @@ from app.models.assessments import (
     AssessmentCompanySettings,
     AssessmentDeviceTicket,
     AssessmentExamRequest,
+    AssessmentExamStationSession,
 )
 from app.models.hci_content import HciInstrument
+from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
 from app.services import assessment_log, assessment_station
 from app.services.agent_versions import is_agent_version_supported
@@ -87,6 +89,32 @@ def get_settings(db: Session, access: AssessmentAccess) -> dict:
     }
 
 
+def _close_own_device_sessions(db: Session, company: UUID) -> int:
+    """Switch turned off (R05): end the company's open own-device sessions
+    (``closed``), except one whose attempt is in progress: that attempt keeps
+    saving and is submitted as usual (it cannot open another exam)."""
+    running = select(HciAssignment.id).where(
+        HciAssignment.company_id == company, HciAssignment.status == "in_progress"
+    )
+    current = core.now()
+    rows = db.scalars(
+        select(AssessmentExamStationSession)
+        .where(
+            AssessmentExamStationSession.company_id == company,
+            AssessmentExamStationSession.access == assessment_station.OWN_DEVICE,
+            AssessmentExamStationSession.ended_at.is_(None),
+            or_(
+                AssessmentExamStationSession.attempt_id.is_(None),
+                AssessmentExamStationSession.attempt_id.not_in(running),
+            ),
+        )
+        .with_for_update()
+    ).all()
+    for row in rows:
+        row.ended_at, row.end_reason = current, "closed"
+    return len(rows)
+
+
 def update_settings(db: Session, access: AssessmentAccess, own_device_exams: bool) -> dict:
     access.require_hr()
     company = access.admin.company_id
@@ -102,12 +130,16 @@ def update_settings(db: Session, access: AssessmentAccess, own_device_exams: boo
     row.own_device_exams = bool(own_device_exams)
     row.updated_at = core.now()
     row.updated_by_admin_user_id = access.admin.id
+    closed = 0 if own_device_exams else _close_own_device_sessions(db, company)
     record_audit_log(
         db,
         access.admin,
         "assessment_settings_updated",
         "assessment_company_settings",
-        details={"own_device_exams": {"from": before, "to": bool(own_device_exams)}},
+        details={
+            "own_device_exams": {"from": before, "to": bool(own_device_exams)},
+            "own_device_sessions_closed": closed,
+        },
     )
     db.commit()
     return {
@@ -270,16 +302,8 @@ def redeem_ticket(db: Session, ticket: str, window_key: str | None) -> dict:
             .with_for_update()
         )
     if row is None:
-        # Filed under the person whose window key came with it, if any.
-        owner = None
-        if window_key and len(window_key) <= 200:
-            owner = db.execute(
-                select(AssessmentDeviceTicket.company_id, AssessmentDeviceTicket.employee_id)
-                .where(AssessmentDeviceTicket.window_key_hash == key_hash(window_key))
-                .limit(1)
-            ).first()
-        if owner is not None:
-            _log_redeem_refused(db, owner[0], owner[1], "unknown")
+        # An unknown ticket has no known owner: refused without a log entry
+        # (a window key sent with it proves nothing about whose it is, R08).
         db.commit()
         raise _ticket_invalid()
     reason = _redeem_refusal(db, row, window_key, current)

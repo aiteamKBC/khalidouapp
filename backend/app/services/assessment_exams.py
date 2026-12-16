@@ -1187,9 +1187,21 @@ def check_window(available_from, available_until, current: datetime) -> None:
 
 
 def apply_rule_window(db: Session, rule, available_from, available_until) -> int:
-    """Put the window on the requests this rule has just created (flush only)."""
+    """Put the window on the requests this rule has just created (flush only).
+
+    Spec 022 (M6): the window is stored on the requests, not on the rule, so
+    it is refused (422) for a rule that would deliver again later (a repeat,
+    people who join later, or the rest left to the worker): those requests
+    would have no window. Callers deliver everyone inline before this."""
     if available_from is None and available_until is None:
         return 0
+    if rule.repeat != "once" or rule.include_future or rule.next_run_at is not None:
+        raise ApiError(
+            "ASSESSMENT_WINDOW_NOT_ALLOWED",
+            "An availability window can only be set on a one-time assignment that is "
+            "given to everyone now. Remove the window or assign the exam again later.",
+            422,
+        )
     rows = list(
         db.scalars(
             select(AssessmentExamRequest).where(
