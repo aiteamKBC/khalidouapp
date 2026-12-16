@@ -1,0 +1,169 @@
+/* Spec 022: the employee's job description section (portal Profile). Portal
+   tokens (--k-*) with fixed brand fallbacks; logical properties so Arabic
+   mirrors. The document itself is styled by components/jd-document.css. */
+
+.jd-emp {
+  --jde-ink: var(--k-ink, #1c1636);
+  --jde-ink-2: var(--k-ink-2, #3a2f5c);
+  --jde-muted: var(--k-muted, #6f6790);
+  --jde-line: var(--k-line, #e4ddf0);
+  --jde-card: var(--k-card, #fff);
+  --jde-plum: var(--k-plum, #2e2355);
+  --jde-pink: var(--k-pink, #9d145e);
+  --jde-pink-soft: var(--k-pink-2, #fbe6f0);
+  --jde-amber: var(--k-amber, #96660f);
+  --jde-amber-soft: var(--k-amber-2, #fbeed6);
+  --jde-rose: var(--k-rose, #a8223f);
+  --jde-rose-soft: var(--k-rose-2, #fbe3e7);
+  --jde-green: var(--k-green, #17795a);
+  --jde-green-soft: var(--k-green-2, #e2f3ea);
+
+  display: grid;
+  gap: 16px;
+  color: var(--jde-ink);
+}
+.jd-emp:lang(ar) {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+.jd-emp-title {
+  margin: 0;
+  color: var(--jde-plum);
+  font-size: 18px;
+  font-weight: 700;
+}
+.jd-emp-muted {
+  margin: 0;
+  color: var(--jde-muted);
+  font-size: 13px;
+}
+.jd-emp-label {
+  margin: 0 0 4px;
+  color: var(--jde-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.jd-emp-error {
+  margin: 0;
+  color: var(--jde-rose);
+  font-size: 13px;
+}
+
+/* The banner stays until the employee answers. */
+.jd-emp-banner {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--jde-line);
+  border-inline-start: 4px solid var(--jde-plum);
+  border-radius: 10px;
+  background: var(--jde-card);
+}
+.jd-emp-banner p {
+  margin: 0;
+}
+.jd-emp-banner[data-tone="action"] {
+  border-inline-start-color: var(--jde-pink);
+  background: var(--jde-pink-soft);
+}
+.jd-emp-banner[data-tone="wait"] {
+  border-inline-start-color: var(--jde-amber);
+  background: var(--jde-amber-soft);
+}
+.jd-emp-banner[data-tone="bad"] {
+  border-inline-start-color: var(--jde-rose);
+  background: var(--jde-rose-soft);
+}
+.jd-emp-banner-text {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--jde-ink);
+}
+.jd-emp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.jd-emp-pending,
+.jd-emp-inforce {
+  display: grid;
+  gap: 14px;
+}
+.jd-emp-changed {
+  max-width: 46rem;
+  padding: 12px 14px;
+  border: 1px solid var(--jde-line);
+  border-radius: 10px;
+  background: var(--jde-card);
+  white-space: pre-line;
+}
+.jd-emp-changed p {
+  margin: 0;
+}
+.jd-emp-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.jd-emp-check input {
+  width: 18px;
+  height: 18px;
+  margin-block-start: 2px;
+  accent-color: var(--jde-plum);
+}
+.jd-emp-legend {
+  display: block;
+}
+.jd-emp-quote {
+  margin: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--jde-line);
+  color: var(--jde-ink-2);
+  white-space: pre-line;
+}
+.jd-emp-inforce-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.jd-emp-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--jde-ink-2);
+  font-weight: 600;
+}
+.jd-emp-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--jde-green-soft);
+  color: var(--jde-green);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.jd-emp-form {
+  display: grid;
+  gap: 14px;
+}
+.jd-emp-field {
+  display: grid;
+  gap: 4px;
+}
+.jd-emp-field-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.jd-emp-field-foot [data-over] {
+  color: var(--jde-rose);
+}
+.jd-emp-actions-end {
+  max-width: 46rem;
+  width: 100%;
+  margin-inline: auto;
+  justify-content: flex-end;
+}

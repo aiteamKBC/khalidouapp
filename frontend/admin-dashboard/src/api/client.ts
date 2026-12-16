@@ -640,14 +640,22 @@ async function fileResponse(
   signal?: AbortSignal,
   tokenOverride?: string,
   timeoutMs?: number,
+  /** A JSON body sends the request as POST (a file built from a list of ids). */
+  jsonBody?: unknown,
 ): Promise<Response> {
   const authLocation = tokenOverride ? null : readAuth();
   const token = tokenOverride ?? authLocation?.auth.accessToken;
+  const post = jsonBody !== undefined;
   const fetchFile = (token?: string) =>
     fetchWithTimeout(
       apiUrl(path),
       {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        method: post ? "POST" : "GET",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(post ? { "Content-Type": "application/json" } : {}),
+        },
+        body: post ? JSON.stringify(jsonBody) : undefined,
         signal,
       },
       timeoutMs,
@@ -685,9 +693,15 @@ export async function apiFile(
  */
 export async function apiDownload(
   path: string,
-  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+  options: { signal?: AbortSignal; timeoutMs?: number; jsonBody?: unknown } = {},
 ): Promise<{ blob: Blob; contentDisposition: string | null }> {
-  const res = await fileResponse(path, options.signal, undefined, options.timeoutMs);
+  const res = await fileResponse(
+    path,
+    options.signal,
+    undefined,
+    options.timeoutMs,
+    options.jsonBody,
+  );
   return { blob: await res.blob(), contentDisposition: res.headers.get("Content-Disposition") };
 }
 
