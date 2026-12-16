@@ -259,7 +259,8 @@ test("leaving the exam page: warnings, final warning, forced submit, and what HR
   const resultRow = page.getByRole("row").filter({ hasText: published.title });
   await expect(resultRow).toHaveCount(1);
   await expect(
-    resultRow.getByText("Force-submitted", { exact: true }),
+    // The chip also carries screen-reader text explaining it.
+    resultRow.getByText(/^Force-submitted/).first(),
   ).toBeVisible();
 
   // The answer sheet lists each exit with its times and whether it counted.
