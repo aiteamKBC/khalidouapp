@@ -77,6 +77,8 @@ export const resultsAr: ResultsStrings = {
     answers: "الإجابات",
     answersOf: (name, code) => `إجابات ${name} في ${code}`,
     release: "نشر النتيجة",
+    releaseOf: (name, code) => `نشر نتيجة ${name} في ${code}`,
+    heldHint: "محجوزة للموارد البشرية: يراها الشخص بعد نشرها.",
     releasing: "جارٍ النشر…",
     releaseFailed: "تعذّر نشر النتيجة. حدّث الصفحة وحاول مرة أخرى.",
     more: (name, code) => `إجراءات أخرى لـ ${name} ${code}`,

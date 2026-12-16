@@ -174,7 +174,7 @@ export function ResultsList({
               ) : null}
               <SortHeader
                 column="name"
-                width="21%"
+                width="18%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.name}
@@ -183,7 +183,7 @@ export function ResultsList({
               <Header width="10%">{t.columns.team}</Header>
               <SortHeader
                 column="test"
-                width="20%"
+                width="17%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.test}
@@ -199,10 +199,10 @@ export function ResultsList({
                 align="end"
               />
               <Header width="10%">{t.columns.outcome}</Header>
-              <Header width="10%">{t.columns.state}</Header>
+              <Header width="17%">{t.columns.state}</Header>
               <SortHeader
                 column="submitted_at"
-                width="10%"
+                width="9%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.submitted}

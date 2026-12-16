@@ -292,6 +292,69 @@ test("Journey: overview tile → filtered results → person panel → export th
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+test("A held result shows a visible Release button in its row; released rows show none", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  await prepare();
+  const hr = await asAdmin("hr");
+  const tag = crypto.randomBytes(2).toString("hex").toUpperCase();
+  const code = `OVH${tag}`;
+  const exam = await publishExam(hr, code, `Synthetic held ${tag}`);
+  const fresh = await hr.get(`/assessments/bank/${exam.instrument_id}`);
+  await hr.patch(`/assessments/bank/tests/${exam.instrument_id}/limits`, {
+    expected_revision: fresh.revision,
+    result_release: "hr_review",
+  });
+  const person = seed().employees.day;
+  await hr.post("/assessments/exam-assignments", {
+    instrument_id: exam.instrument_id,
+    employee_ids: [person.id],
+    request_key: `overview-held-${tag}`,
+  });
+  const { code: examCode } = await hr.post(`/assessments/employees/${person.id}/exam-code`);
+  await take({ portal: await employeeLogin("day"), code: examCode }, KEYS);
+  await expect
+    .poll(
+      async () =>
+        ((await hr.get(`/assessments/results?state=held_for_review&search=${encodeURIComponent(person.name)}`)) as {
+          exam: { code: string };
+        }[]).some((row) => row.exam.code === code),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+
+  await signInAs(page, "hr");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/assessments/results?state=held_for_review");
+  const release = page.getByRole("button", { name: `Release result for ${person.name} ${code}`, exact: true });
+  await expect(release).toBeVisible({ timeout: 15_000 });
+  await expect(release).toHaveText("Release result");
+  // The label is shown in full, not cut with an ellipsis.
+  expect(await release.locator("span").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // One line per row at 1280 px, with the button in it.
+  const row = page.locator("tr", { has: release });
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(56);
+  await page.screenshot({ path: testInfo.outputPath("results-held-en-1280.png"), fullPage: false });
+  // Delete stays in the ⋯ menu, not in the row.
+  await expect(row.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+
+  await release.click();
+  await expect(release).toHaveCount(0, { timeout: 15_000 });
+  await expect
+    .poll(
+      async () =>
+        ((await hr.get(`/assessments/results?state=released&search=${encodeURIComponent(person.name)}`)) as {
+          exam: { code: string };
+        }[]).some((entry) => entry.exam.code === code),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+
+  // Released rows carry no Release button.
+  await page.goto("/assessments/results?state=released");
+  await expect(page.getByRole("link", { name: /^Answers of / }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /^Release result for / })).toHaveCount(0);
+});
+
 test("Leader results: his team only, no selection, no export, candidates refused", async ({ page }, testInfo) => {
   await prepare();
   await signInAs(page, "lead");

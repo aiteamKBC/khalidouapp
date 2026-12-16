@@ -191,6 +191,37 @@
   color: var(--admin-muted);
   font-size: 12px;
 }
+/* Release on a held row: a compact primary button in the State cell. */
+.admin-ui .asm-dt-release {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 30px;
+  padding-inline: 10px;
+  border-radius: 6px;
+  background: var(--admin-plum);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dark .admin-ui .asm-dt-release,
+.admin-ui.dark .asm-dt-release {
+  /* Dark theme: plum is light there, so use dark text on it (as the nav does). */
+  color: var(--admin-bg);
+}
+.admin-ui .asm-dt-release:hover {
+  filter: brightness(1.15);
+}
+.admin-ui .asm-dt-release:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+.admin-ui .asm-dt-release:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
 .admin-ui .asm-dt-more {
   display: inline-flex;
   align-items: center;

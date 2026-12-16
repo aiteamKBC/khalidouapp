@@ -129,7 +129,32 @@ export function ResultRows({
                 <Outcome t={t} row={row} />
               </td>
               <td>
-                <StateWord t={t} row={row} />
+                {canManage && exam && row.state === "held_for_review" ? (
+                  // Held results show Release as a visible button where the state
+                  // word would be (the button says what is waiting); Delete stays in ⋯.
+                  <button
+                    type="button"
+                    className="asm-dt-release"
+                    disabled={release.isPending}
+                    title={t.row.heldHint}
+                    aria-label={t.row.releaseOf(person.name, row.exam.code)}
+                    onClick={() =>
+                      release.mutate({
+                        attemptId: row.attempt_id,
+                        revision: (row as AttemptResult).revision ?? 1,
+                      })
+                    }
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="asm-dt-trunc">
+                      {release.isPending && release.variables?.attemptId === row.attempt_id
+                        ? t.row.releasing
+                        : t.row.release}
+                    </span>
+                  </button>
+                ) : (
+                  <StateWord t={t} row={row} />
+                )}
               </td>
               <td className="asm-dt-num">
                 <bdi dir="ltr">{formatDayNumeric(row.submitted_at)}</bdi>
@@ -147,8 +172,7 @@ export function ResultRows({
                     </Link>
                   ) : null}
                   {canManage ? (
-                    // HR only, as before: Release (held results) and Delete live in
-                    // the row's "more" menu so the row stays on one line.
+                    // HR only, as before: Delete lives in the row's "more" menu.
                     <DropdownMenu modal={false} dir={dir}>
                       <DropdownMenuTrigger asChild>
                         <button
@@ -161,22 +185,6 @@ export function ResultRows({
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" lang={t.lang}>
-                        {exam && row.state === "held_for_review" ? (
-                          <DropdownMenuItem
-                            disabled={release.isPending}
-                            onSelect={() =>
-                              release.mutate({
-                                attemptId: row.attempt_id,
-                                revision: (row as AttemptResult).revision ?? 1,
-                              })
-                            }
-                          >
-                            <Send className="h-4 w-4" aria-hidden="true" />
-                            {release.isPending && release.variables?.attemptId === row.attempt_id
-                              ? t.row.releasing
-                              : t.row.release}
-                          </DropdownMenuItem>
-                        ) : null}
                         <DropdownMenuItem
                           className="text-destructive focus:text-destructive"
                           onSelect={() => setDeleting(row)}
