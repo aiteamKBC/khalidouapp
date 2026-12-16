@@ -269,6 +269,12 @@ test("Bulk assign and export from ticked rows", async ({ page }) => {
       return rows.find((row) => row.employee_id === seed().employees.day.id)?.waiting ?? 0;
     })
     .toBeGreaterThanOrEqual(1);
+  // Both take it now, so no unfinished exam is left on shared test employees
+  // (another journey's code would otherwise open this exam too).
+  for (const key of TAKERS) {
+    const { code } = await hr.post(`/assessments/employees/${seed().employees[key].id}/exam-code`);
+    await take(await employeeLogin(key), code, KEYS);
+  }
 
   // Export the same two people: the dialog counts exactly those.
   for (const key of TAKERS) {

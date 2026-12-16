@@ -182,15 +182,17 @@ function CorrectionFields({
   const submit = () => {
     setTouched(true);
     if (reasonError || nothing || Object.values(problems).some(Boolean)) return;
-    save.mutate(
-      {
+    // mutateAsync, not per-call callbacks: the save refreshes the sheet, which
+    // remounts this form (keyed by revision) and would drop an onSuccess callback.
+    save
+      .mutateAsync({
         expected_revision: view.revision,
         reason: reason.trim(),
         marks,
         ...(overallChanged ? { feedback: overall.trim() } : {}),
-      },
-      {
-        onSuccess: (saved) => {
+      })
+      .then(
+        (saved) => {
           toast.success(
             `Result corrected: ${formatScore(saved.score_total)} out of 10${
               saved.passed === null ? "" : saved.passed ? ", passed" : ", not yet"
@@ -198,8 +200,8 @@ function CorrectionFields({
           );
           onDone();
         },
-      },
-    );
+        () => undefined, // shown by the form from save.error
+      );
   };
   return (
     <Card className="asm-correction p-5">
@@ -325,19 +327,19 @@ function RemarkDialog({ attemptId, onClose }: { attemptId: string; onClose: () =
   const confirm = () => {
     setTouched(true);
     if (!data || reasonError || changes === 0) return;
-    apply.mutate(
-      {
+    apply
+      .mutateAsync({
         expected_revision: data.revision,
         reason: reason.trim(),
         preview_hash: data.preview_hash,
-      },
-      {
-        onSuccess: (saved) => {
+      })
+      .then(
+        (saved) => {
           toast.success(`Re-marked: ${formatScore(saved.score_total)} out of 10.`);
           onClose();
         },
-      },
-    );
+        () => undefined, // shown in the dialog from apply.error
+      );
   };
   const again = () => {
     apply.reset();
