@@ -327,13 +327,22 @@ test("A held result shows a visible Release button in its row; released rows sho
   await page.goto("/assessments/results?state=held_for_review");
   const release = page.getByRole("button", { name: `Release result for ${person.name} ${code}`, exact: true });
   await expect(release).toBeVisible({ timeout: 15_000 });
-  await expect(release).toHaveText("Release result");
-  // The label is shown in full, not cut with an ellipsis.
-  expect(await release.locator("span").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // At 1280 px (narrow table) the button shows the short word, never cut; its
+  // accessible name stays "Release result for …". Wider screens show "Release result".
+  expect(await release.evaluate((el) => (el as HTMLElement).innerText.trim())).toBe("Release");
+  expect(await release.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   // One line per row at 1280 px, with the button in it.
   const row = page.locator("tr", { has: release });
   expect((await row.boundingBox())!.height).toBeLessThanOrEqual(56);
+  // With the wider Release button the table still fits its box at 1280 px.
+  const fits = await page
+    .locator("table.asm-dt")
+    .evaluate((t) => t.getBoundingClientRect().width <= t.parentElement!.getBoundingClientRect().width + 1);
+  expect(fits).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("results-held-en-1280.png"), fullPage: false });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect.poll(() => release.evaluate((el) => (el as HTMLElement).innerText.trim())).toBe("Release result");
+  await page.setViewportSize({ width: 1280, height: 900 });
   // Delete stays in the ⋯ menu, not in the row.
   await expect(row.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
 

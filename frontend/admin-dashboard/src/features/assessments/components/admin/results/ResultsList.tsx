@@ -174,16 +174,16 @@ export function ResultsList({
               ) : null}
               <SortHeader
                 column="name"
-                width="18%"
+                flex={{ share: "40%", min: "12.75rem" }}
                 current={sort}
                 onSort={onSort}
                 label={t.columns.name}
                 hint={tt.sortHint}
               />
-              <Header width="10%">{t.columns.team}</Header>
+              <Header>{t.columns.team}</Header>
               <SortHeader
                 column="test"
-                width="17%"
+                flex={{ share: "60%", min: "11rem" }}
                 current={sort}
                 onSort={onSort}
                 label={t.columns.test}
@@ -191,24 +191,22 @@ export function ResultsList({
               />
               <SortHeader
                 column="score"
-                width="7%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.score}
                 hint={tt.sortHint}
                 align="end"
               />
-              <Header width="10%">{t.columns.outcome}</Header>
-              <Header width="17%">{t.columns.state}</Header>
+              <Header>{t.columns.outcome}</Header>
+              <Header>{t.columns.state}</Header>
               <SortHeader
                 column="submitted_at"
-                width="9%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.submitted}
                 hint={tt.sortHint}
               />
-              <Header width="12%">
+              <Header>
                 <span className="sr-only">{t.columns.actions}</span>
               </Header>
             </tr>

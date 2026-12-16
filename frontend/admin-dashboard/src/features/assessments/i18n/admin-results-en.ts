@@ -78,6 +78,7 @@ export const resultsEn = {
     answers: "Answers",
     answersOf: (name: string, code: string) => `Answers of ${name} for ${code}`,
     release: "Release result",
+    releaseShort: "Release",
     releaseOf: (name: string, code: string) => `Release result for ${name} ${code}`,
     heldHint: "Held for HR: the person sees this result once it is released.",
     releasing: "Releasing…",

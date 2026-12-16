@@ -152,7 +152,8 @@
 }
 .admin-ui table.admin-table.asm-dt {
   min-width: 860px;
-  table-layout: fixed;
+  /* Columns fit their content; the flexible ones share what is left (below). */
+  table-layout: auto;
   transition: opacity 120ms ease;
 }
 /* One line per row: cells cut long text with an ellipsis (full text in a title). */
@@ -166,6 +167,52 @@
 .admin-ui table.asm-dt thead th {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.admin-ui table.asm-dt :is(th, td) {
+  padding-inline: 8px;
+}
+/* Narrow tables (1280 px with the sidebar): the Answers link shows its icon only. */
+.admin-ui .asm-dt-scroll {
+  container: asm-dt / inline-size;
+}
+@container asm-dt (max-width: 1150px) {
+  .admin-ui .asm-dt-link-word {
+    display: none;
+  }
+  .admin-ui .asm-dt-link {
+    padding: 4px;
+    text-decoration: none;
+  }
+  .admin-ui .asm-dt-release .asm-dt-release-long {
+    display: none;
+  }
+  .admin-ui .asm-dt-release .asm-dt-release-short {
+    display: inline;
+  }
+}
+.admin-ui table.asm-dt th.asm-dt-fitcol {
+  width: 1px;
+  white-space: nowrap;
+}
+/* Flexible cells take no width of their own: the header's share decides. */
+.admin-ui table.asm-dt td.asm-dt-flex {
+  max-width: 0;
+}
+.admin-ui table.asm-dt th.asm-dt-flexcol {
+  white-space: nowrap;
+}
+.admin-ui .asm-dt-minw {
+  display: block;
+  height: 0;
+  overflow: hidden;
+}
+/* Team (and other short labels in a fitted column) are capped, then cut. */
+.admin-ui .asm-dt-cap {
+  max-width: 11rem;
+}
+/* The Candidate tag shrunk to an icon (its word stays for screen readers). */
+.admin-ui .asm-dt-tag-icon {
+  padding-inline: 4px;
 }
 .admin-ui .asm-dt-line {
   display: flex;
@@ -192,6 +239,9 @@
   font-size: 12px;
 }
 /* Release on a held row: a compact primary button in the State cell. */
+.admin-ui .asm-dt-release-short {
+  display: none;
+}
 .admin-ui .asm-dt-release {
   display: inline-flex;
   align-items: center;

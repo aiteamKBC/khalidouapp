@@ -11,6 +11,7 @@ import {
   MoreHorizontal,
   PauseCircle,
   Send,
+  UserRound,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -31,6 +32,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/admin/dropdown-menu";
 import type { AdminResult, AttemptResult } from "../../../model/contracts";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { FitText } from "../table/FitText";
 import type { ResultsStrings } from "../../../i18n/admin-results-en";
 import type { TableStrings } from "../../../i18n/admin-table-en";
 import { formatScore } from "../../../model/admin-results";
@@ -74,6 +77,8 @@ export function ResultRows({
           const person = row.employee;
           const exam = row.track !== "open";
           const ticked = selection?.ticked.has(person.id) ?? false;
+          const candidate = row.person_type === "candidate";
+          const code = `${row.exam.code}${row.exam.level ? ` · L${row.exam.level}` : ""}`;
           return (
             <tr
               key={row.attempt_id}
@@ -90,37 +95,45 @@ export function ResultRows({
                   onChange={(on) => selection.toggle([person.id], on)}
                 />
               ) : null}
-              <td>
-                <div className="asm-dt-line">
-                  <button
-                    type="button"
-                    className="asm-dt-name"
-                    data-person-trigger={person.id}
-                    data-attempt-trigger={row.attempt_id}
-                    aria-label={t.row.open(person.name)}
-                    title={person.name}
-                    onClick={() => handlers.open(person.id, row.attempt_id)}
-                  >
-                    {person.name}
-                  </button>
-                  {row.person_type === "candidate" ? (
-                    <span className="asm-dt-tag">{t.row.candidate}</span>
-                  ) : null}
-                </div>
+              <td className="asm-dt-flex">
+                <FitText
+                  text={person.name}
+                  tooltip={candidate ? `${person.name} (${t.row.candidate})` : person.name}
+                  trigger={
+                    <button
+                      type="button"
+                      className="asm-dt-name"
+                      data-person-trigger={person.id}
+                      data-attempt-trigger={row.attempt_id}
+                      aria-label={t.row.open(person.name)}
+                      onClick={() => handlers.open(person.id, row.attempt_id)}
+                    />
+                  }
+                  extra={
+                    candidate ? <span className="asm-dt-tag">{t.row.candidate}</span> : undefined
+                  }
+                  compact={
+                    candidate ? (
+                      <span className="asm-dt-tag asm-dt-tag-icon" title={t.row.candidate}>
+                        <UserRound className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                    ) : undefined
+                  }
+                />
               </td>
               <td>
-                <span className="asm-dt-trunc" title={row.team?.name ?? undefined}>
-                  {row.team?.name ?? "—"}
-                </span>
+                <FitText text={row.team?.name ?? "—"} className="asm-dt-cap" />
               </td>
-              <td>
-                <div className="asm-dt-line" title={`${row.exam.title} (${row.exam.code})`}>
-                  <span className="asm-dt-trunc">{row.exam.title}</span>
-                  <bdi dir="ltr" className="asm-dt-code">
-                    {row.exam.code}
-                    {row.exam.level ? ` · L${row.exam.level}` : ""}
-                  </bdi>
-                </div>
+              <td className="asm-dt-flex">
+                <FitText
+                  text={row.exam.title}
+                  tooltip={`${row.exam.title} (${code})`}
+                  extra={
+                    <bdi dir="ltr" className="asm-dt-code">
+                      {code}
+                    </bdi>
+                  }
+                />
               </td>
               <td data-align="end" className="asm-dt-num">
                 <Score t={t} row={row} />
@@ -136,7 +149,7 @@ export function ResultRows({
                     type="button"
                     className="asm-dt-release"
                     disabled={release.isPending}
-                    title={t.row.heldHint}
+                    title={`${t.row.release}. ${t.row.heldHint}`}
                     aria-label={t.row.releaseOf(person.name, row.exam.code)}
                     onClick={() =>
                       release.mutate({
@@ -146,11 +159,15 @@ export function ResultRows({
                     }
                   >
                     <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="asm-dt-trunc">
-                      {release.isPending && release.variables?.attemptId === row.attempt_id
-                        ? t.row.releasing
-                        : t.row.release}
-                    </span>
+                    {release.isPending && release.variables?.attemptId === row.attempt_id ? (
+                      <span>{t.row.releasing}</span>
+                    ) : (
+                      <>
+                        <span className="asm-dt-release-long">{t.row.release}</span>
+                        {/* Narrow tables (1280 px with the sidebar) show the short word. */}
+                        <span className="asm-dt-release-short">{t.row.releaseShort}</span>
+                      </>
+                    )}
                   </button>
                 ) : (
                   <StateWord t={t} row={row} />
@@ -162,14 +179,23 @@ export function ResultRows({
               <td>
                 <div className="asm-dt-actions asm-dt-line">
                   {exam ? (
-                    <Link
-                      to="/assessments/results/answers/$attemptId"
-                      params={{ attemptId: row.attempt_id }}
-                      className="asm-dt-link"
-                      aria-label={t.row.answersOf(person.name, row.exam.code)}
-                    >
-                      <FileText className="h-3.5 w-3.5" aria-hidden="true" /> {t.row.answers}
-                    </Link>
+                    <TooltipProvider delayDuration={250}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Link
+                            to="/assessments/results/answers/$attemptId"
+                            params={{ attemptId: row.attempt_id }}
+                            className="asm-dt-link"
+                            aria-label={t.row.answersOf(person.name, row.exam.code)}
+                          >
+                            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                            {/* Hidden when the table is narrow: the icon and tooltip remain. */}
+                            <span className="asm-dt-link-word">{t.row.answers}</span>
+                          </Link>
+                        </TooltipTrigger>
+                        <TooltipContent className="asm-fit-tip">{t.row.answers}</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
                   ) : null}
                   {canManage ? (
                     // HR only, as before: Delete lives in the row's "more" menu.

@@ -317,6 +317,29 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Recent results: name and test share the leftover width and cut at the end;
+   the other columns fit their content (spec 019). */
+.admin-ui .asm-ov-recent {
+  table-layout: auto;
+}
+.admin-ui .asm-ov-recent :is(th, td):not(.asm-ov-flex) {
+  width: 1px;
+  white-space: nowrap;
+}
+.admin-ui .asm-ov-recent tbody .asm-ov-flex {
+  max-width: 0;
+}
+.admin-ui .asm-ov-recent tbody :is(th, td) {
+  vertical-align: middle;
+}
+.admin-ui .asm-ov-minw {
+  display: block;
+  height: 0;
+  overflow: hidden;
+}
+.admin-ui .asm-ov-tag-icon {
+  padding-inline: 4px;
+}
 .admin-ui .asm-ov-recent th:first-child,
 .admin-ui .asm-ov-recent td:first-child {
   padding-inline-start: 20px;

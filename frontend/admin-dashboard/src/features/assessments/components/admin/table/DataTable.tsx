@@ -69,7 +69,7 @@ export function SortHeader<K extends string>({
   hint,
   align = "start",
   className,
-  width,
+  flex,
 }: {
   column: K;
   current: { sort: K; dir: SortDirection };
@@ -79,8 +79,8 @@ export function SortHeader<K extends string>({
   hint: string;
   align?: "start" | "end";
   className?: string;
-  /** Column width (the table has a fixed layout), e.g. "18%". */
-  width?: string;
+  /** A flexible column (shares the leftover width); others fit their content. */
+  flex?: ColumnFlex;
 }) {
   const sort = ariaSort(current, column);
   const Icon = sort === "ascending" ? ArrowUp : sort === "descending" ? ArrowDown : ArrowUpDown;
@@ -88,9 +88,9 @@ export function SortHeader<K extends string>({
     <th
       scope="col"
       aria-sort={sort}
-      className={className}
+      className={columnClass(className, flex)}
       data-align={align}
-      style={width ? { width } : undefined}
+      style={flex ? { width: flex.share } : undefined}
     >
       <button
         type="button"
@@ -102,6 +102,7 @@ export function SortHeader<K extends string>({
         <Icon className="asm-dt-sort-icon" aria-hidden="true" />
         <span className="sr-only">, {hint}</span>
       </button>
+      {flex ? <MinWidth min={flex.min} /> : null}
     </th>
   );
 }
@@ -111,19 +112,40 @@ export function Header({
   children,
   align = "start",
   className,
-  width,
+  flex,
 }: {
   children: ReactNode;
   align?: "start" | "end";
   className?: string;
-  /** Column width (the table has a fixed layout), e.g. "12%". */
-  width?: string;
+  /** A flexible column (shares the leftover width); others fit their content. */
+  flex?: ColumnFlex;
 }) {
   return (
-    <th scope="col" data-align={align} className={className} style={width ? { width } : undefined}>
+    <th
+      scope="col"
+      data-align={align}
+      className={columnClass(className, flex)}
+      style={flex ? { width: flex.share } : undefined}
+    >
       {children}
+      {flex ? <MinWidth min={flex.min} /> : null}
     </th>
   );
+}
+
+/**
+ * Column sizing (spec 019): every column fits its content and does not grow,
+ * except the flexible ones (name, test, position), which share the leftover
+ * width by `share` and never go below `min` before cutting text.
+ */
+export type ColumnFlex = { share: string; min: string };
+
+const columnClass = (className: string | undefined, flex: ColumnFlex | undefined) =>
+  [className, flex ? "asm-dt-flexcol" : "asm-dt-fitcol"].filter(Boolean).join(" ");
+
+/** Holds a flexible column open at its minimum width (no text, no height). */
+function MinWidth({ min }: { min: string }) {
+  return <span className="asm-dt-minw" style={{ width: min }} aria-hidden="true" />;
 }
 
 /** The select-all-on-this-page box (indeterminate when some rows are ticked). */

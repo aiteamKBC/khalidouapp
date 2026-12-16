@@ -32,6 +32,7 @@ import { useTeamOptions } from "../../queries/admin-common";
 import { useCandidates } from "../../queries/candidates";
 import { Badge } from "../admin/AdminParts";
 import { ExportDialog } from "../admin/ExportDialog";
+import { FitText } from "../admin/table/FitText";
 import {
   Header,
   ListFrame,
@@ -198,17 +199,16 @@ export function CandidatesBoard({
               ) : null}
               <SortHeader
                 column="name"
-                width="24%"
+                flex={{ share: "55%", min: "11.5rem" }}
                 current={sort}
                 onSort={onSort}
                 label={t.columns.name}
                 hint={tt.sortHint}
               />
-              <Header width="14%">{t.columns.position}</Header>
-              <Header width="13%">{t.columns.team}</Header>
+              <Header flex={{ share: "45%", min: "8rem" }}>{t.columns.position}</Header>
+              <Header>{t.columns.team}</Header>
               <SortHeader
                 column="created_at"
-                width="9%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.added}
@@ -216,24 +216,20 @@ export function CandidatesBoard({
               />
               <SortHeader
                 column="interview_date"
-                width="9%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.interview}
                 hint={tt.sortHint}
               />
-              <Header align="end" width="9%">
-                {t.columns.exams}
-              </Header>
+              <Header align="end">{t.columns.exams}</Header>
               <SortHeader
                 column="expires_at"
-                width="10%"
                 current={sort}
                 onSort={onSort}
                 label={t.columns.daysLeft}
                 hint={tt.sortHint}
               />
-              <Header width="12%">{t.columns.outcome}</Header>
+              <Header>{t.columns.outcome}</Header>
             </tr>
           </thead>
           {list.isPending ? (
@@ -356,34 +352,31 @@ function CandidateLine({
   return (
     <tr data-state={tick?.on ? "selected" : undefined}>
       {tick ? <SelectCell t={tt} name={row.name} on={tick.on} onChange={tick.set} /> : null}
-      <td>
-        <div
-          className="asm-dt-line"
-          title={hr && row.email ? `${row.name}, ${row.email}` : row.name}
-        >
-          <Link
-            to="/assessments/candidates/$candidateId"
-            params={{ candidateId: row.id }}
-            className="cand-name-link asm-dt-name"
-          >
-            {row.name}
-          </Link>
-          {hr && row.email ? (
-            <bdi dir="ltr" className="asm-dt-code asm-dt-trunc">
-              {row.email}
-            </bdi>
-          ) : null}
-        </div>
+      <td className="asm-dt-flex">
+        <FitText
+          text={row.name}
+          tooltip={hr && row.email ? `${row.name}, ${row.email}` : row.name}
+          trigger={
+            <Link
+              to="/assessments/candidates/$candidateId"
+              params={{ candidateId: row.id }}
+              className="cand-name-link asm-dt-name"
+            />
+          }
+          extra={
+            hr && row.email ? (
+              <bdi dir="ltr" className="asm-dt-code">
+                {row.email}
+              </bdi>
+            ) : undefined
+          }
+        />
+      </td>
+      <td className="asm-dt-flex">
+        <FitText text={row.position} />
       </td>
       <td>
-        <span className="asm-dt-trunc" title={row.position}>
-          {row.position}
-        </span>
-      </td>
-      <td>
-        <span className="asm-dt-trunc" title={row.applied_team?.name ?? undefined}>
-          {row.applied_team?.name ?? "—"}
-        </span>
+        <FitText text={row.applied_team?.name ?? "—"} className="asm-dt-cap" />
       </td>
       <td className="asm-dt-num">
         <bdi dir="ltr">{formatDayNumeric(row.created_at)}</bdi>
