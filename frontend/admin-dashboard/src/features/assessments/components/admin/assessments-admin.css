@@ -384,6 +384,23 @@
 .admin-ui .asm-preview-choice b {
   color: var(--admin-plum-2);
 }
+/* letter-only options (spec 020): the picture shows them, so only letters. */
+.admin-ui .asm-preview-letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.admin-ui .asm-preview-letters b {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  font-size: 18px;
+  color: var(--admin-plum-2);
+}
 .admin-ui .asm-passage {
   padding: 12px 14px;
   border-left: 3px solid var(--admin-plum-2);

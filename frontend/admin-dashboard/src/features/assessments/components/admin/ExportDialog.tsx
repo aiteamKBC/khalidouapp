@@ -154,7 +154,12 @@ export function ExportDialog({
     );
   };
 
-  const title = source === "candidates" ? "Export candidate results" : "Export results";
+  const title =
+    source === "candidates"
+      ? "Export candidate results"
+      : source === "employees"
+        ? "Export employees' results"
+        : "Export results";
 
   return (
     <Dialog open onOpenChange={(open) => (!open && !starting ? close() : undefined)}>

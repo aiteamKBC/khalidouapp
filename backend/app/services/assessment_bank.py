@@ -587,6 +587,7 @@ def list_bank(
                 "level": instrument.level,
                 "track": instrument.track,
                 "kind": instrument.assessment_kind,
+                "show_sections": bool(instrument.show_sections),
                 "state": row_state,
                 "has_draft": bool(row.is_published and bank_rules.is_draft(row.latest_status)),
                 "author": {"id": str(instrument.author_admin_user_id), "name": row.author_name}
@@ -758,6 +759,8 @@ def _apply_metadata(
         instrument.pass_mark = Decimal(str(payload.pass_mark)).quantize(Decimal("0.1"))
     if "languages" in fields and payload.languages is not None:
         instrument.languages = list(dict.fromkeys(payload.languages))
+    if "show_sections" in fields and payload.show_sections is not None:
+        instrument.show_sections = payload.show_sections
     if targets is not None:
         _replace_targets(db, access, instrument, targets)
 
@@ -791,6 +794,8 @@ def new_instrument(
         pass_mark=Decimal("8.0"),
         languages=["en"],
         marker_mode="auto",
+        # Spec 020: exams show section names by default, surveys do not.
+        show_sections=bank_rules.default_show_sections(kind),
         author_admin_user_id=access.admin.id,
     )
     if copied_from is not None:
@@ -801,6 +806,7 @@ def new_instrument(
         instrument.time_limit_minutes = copied_from.time_limit_minutes
         instrument.languages = list(copied_from.languages or ["en"])
         instrument.marker_mode = copied_from.marker_mode
+        instrument.show_sections = bool(copied_from.show_sections)
     db.add(instrument)
     try:
         db.flush()
@@ -869,6 +875,7 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
         "time_limit_minutes": instrument.time_limit_minutes,
         "languages": list(instrument.languages or ["en"]),
         "marker_mode": instrument.marker_mode,
+        "show_sections": bool(instrument.show_sections),
         # Owner request 14 Dec: a "human" test whose choice questions have keys
         # could score those automatically. Shown to HR as a hint to switch.
         "could_be_mixed": access.is_hr
@@ -1156,7 +1163,11 @@ def preview(
         )
         or (version.source_metadata or {}).get("instructions", ""),
         "passages": projection.employee_passages(passages, language),
-        "items": [projection.employee_item(item, language) for item in version.items],
+        # Spec 020: the preview hides section names when the person would not see them.
+        "items": [
+            projection.employee_item(item, language, show_sections=bool(instrument.show_sections))
+            for item in version.items
+        ],
         "content_withheld": False,
     }
 

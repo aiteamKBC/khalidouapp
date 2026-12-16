@@ -15,6 +15,7 @@ export const adminEn = {
     exams: "Exams",
     tests: "Tests",
     results: "Results",
+    employees: "Employees",
     candidates: "Candidates",
   },
   item: {
@@ -31,6 +32,7 @@ export const adminEn = {
     marking: "Marking",
     plans: "Development plans",
     insights: "Survey insights",
+    employees: "Employees",
     candidates: "Candidates",
   },
 

@@ -1,11 +1,12 @@
-// Spec 019 part A: the two-level Assessments navigation. Pure: five groups of
+// Spec 019 part A: the two-level Assessments navigation. Pure: six groups (spec
+// 020 adds Employees between Results and Candidates) of
 // the existing sections. Item visibility is exactly today's sectionVisible, so
 // nobody gains or loses a page; a group shows when one of its items does.
 
 import type { AssessmentAccess } from "./contracts";
 import { sectionFor, sectionVisible, type AdminSectionKey } from "./admin-access.ts";
 
-export type AdminGroupKey = "overview" | "exams" | "tests" | "results" | "candidates";
+export type AdminGroupKey = "overview" | "exams" | "tests" | "results" | "employees" | "candidates";
 /** Every section key, plus "grid": the team grid page split out of Results. */
 export type AdminNavItemKey = AdminSectionKey | "grid";
 
@@ -54,6 +55,7 @@ export const ADMIN_GROUPS: readonly AdminNavGroup[] = [
       item("insights"),
     ],
   },
+  { key: "employees", path: "/assessments/employees", items: [item("employees")] },
   { key: "candidates", path: "/assessments/candidates", items: [item("candidates")] },
 ];
 

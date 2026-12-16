@@ -1,11 +1,23 @@
 // Pure rules for the test editor: blank items, table editing and validation.
 // Bounds mirror contracts.md section 5 (tables <= 12 columns, <= 50 rows,
-// cells <= 500 characters; single choice A-D; 1-10 scale with worded anchors).
+// cells <= 500 characters; single choice 2-8 options A-H (spec 020); 1-10 scale
+// with worded anchors).
 
 import type { TableBlock } from "./contracts";
-import type { ChoiceId, EditorChoice, EditorItem, ItemKind, Passage } from "./admin-types";
+import type {
+  AnswerKeyRow,
+  ChoiceId,
+  EditorChoice,
+  EditorItem,
+  ItemKind,
+  Passage,
+} from "./admin-types";
 
-export const CHOICE_IDS: readonly ChoiceId[] = ["A", "B", "C", "D"];
+export const CHOICE_IDS: readonly ChoiceId[] = ["A", "B", "C", "D", "E", "F", "G", "H"];
+export const MIN_CHOICES = 2;
+export const MAX_CHOICES = CHOICE_IDS.length;
+/** A new single-choice question starts with four options (A-D). */
+export const NEW_ITEM_CHOICES = 4;
 export const TABLE_MAX_COLUMNS = 12;
 export const TABLE_MAX_ROWS = 50;
 export const TABLE_MAX_CELL = 500;
@@ -14,7 +26,7 @@ export const SCALE_MAX = 10;
 export const MAX_ITEMS = 400;
 
 export const KIND_LABEL: Record<ItemKind, string> = {
-  single_choice: "Single choice (A-D)",
+  single_choice: "Single choice (A-H)",
   numeric_entry: "Typed number",
   scale: "Scale 1-10",
   free_text: "Free text (marked by a person)",
@@ -35,7 +47,7 @@ export function blankItem(kind: ItemKind, existing: readonly EditorItem[]): Edit
     prompt_ar: "",
     section: "",
     numeric_format: "exact",
-    choices: kind === "single_choice" ? CHOICE_IDS.map(blankChoice) : [],
+    choices: kind === "single_choice" ? CHOICE_IDS.slice(0, NEW_ITEM_CHOICES).map(blankChoice) : [],
     scale_min: kind === "scale" ? SCALE_MIN : null,
     scale_max: kind === "scale" ? SCALE_MAX : null,
     scale_labels: kind === "scale" ? { min: "", max: "", min_ar: "", max_ar: "" } : null,
@@ -65,6 +77,98 @@ export function withKind(item: EditorItem, kind: ItemKind): EditorItem {
     table: item.table,
     table_ar: item.table_ar,
   };
+}
+
+// ---- options (spec 020) -----------------------------------------------------
+
+/** Letters follow position; each option remembers the letter it was loaded with. */
+function reletter(choices: readonly EditorChoice[]): EditorChoice[] {
+  return choices.map((choice, position) => ({
+    ...choice,
+    id: CHOICE_IDS[position] ?? choice.id,
+    origin: choice.origin ?? choice.id,
+  }));
+}
+
+export function addChoice(choices: readonly EditorChoice[]): EditorChoice[] {
+  if (choices.length >= MAX_CHOICES) return [...choices];
+  const added = { ...blankChoice(CHOICE_IDS[choices.length]), origin: "" };
+  return reletter([...reletter(choices), added]);
+}
+
+export function removeChoice(choices: readonly EditorChoice[], index: number): EditorChoice[] {
+  if (choices.length <= MIN_CHOICES || index < 0 || index >= choices.length) return [...choices];
+  return reletter(reletter(choices).filter((_, position) => position !== index));
+}
+
+/** Move one option up (-1) or down (+1); texts move, letters stay in order. */
+export function moveChoice(
+  choices: readonly EditorChoice[],
+  index: number,
+  delta: number,
+): EditorChoice[] {
+  const target = index + delta;
+  if (index < 0 || index >= choices.length || target < 0 || target >= choices.length)
+    return [...choices];
+  const next = reletter(choices);
+  [next[index], next[target]] = [next[target], next[index]];
+  return reletter(next);
+}
+
+/**
+ * Where a saved key letter now points: the same option's new letter, null when
+ * that option was removed, undefined when the options were never rearranged.
+ */
+export function followKey(item: EditorItem, answer: string): string | null | undefined {
+  if (item.kind !== "single_choice") return undefined;
+  if (!item.choices.some((choice) => choice.origin !== undefined)) return undefined;
+  return item.choices.find((choice) => choice.origin === answer)?.id ?? null;
+}
+
+/** Saved keys rewritten so each follows its option; removed options lose their key. */
+export function followKeys(
+  rows: readonly AnswerKeyRow[],
+  items: readonly EditorItem[],
+): { rows: AnswerKeyRow[]; changed: boolean } {
+  const byId = new Map(items.map((item) => [item.original_id, item]));
+  let changed = false;
+  const out: AnswerKeyRow[] = [];
+  for (const row of rows) {
+    const item = byId.get(row.item_id);
+    const next = item ? followKey(item, row.answer) : undefined;
+    if (next === undefined || next === row.answer) out.push(row);
+    else {
+      changed = true;
+      if (next !== null) out.push({ ...row, answer: next });
+    }
+  }
+  return { rows: out, changed };
+}
+
+/** Editor problems from the saved keys: an option that was the key has been removed. */
+export function keyFollowProblems(
+  items: readonly EditorItem[],
+  keys: Readonly<Record<string, string>>,
+): EditorProblem[] {
+  const out: EditorProblem[] = [];
+  for (const item of items) {
+    const answer = keys[item.original_id];
+    if (answer && followKey(item, answer) === null)
+      out.push({
+        item_id: item.original_id,
+        level: "warning",
+        message: `Option ${answer} was the answer key and was removed, so the key is cleared. Save, then pick a new key in Answer keys before publishing.`,
+      });
+  }
+  return out;
+}
+
+/** The items as the server takes them (editor-only fields removed). */
+export function itemsForSave(items: readonly EditorItem[]): EditorItem[] {
+  return items.map((item) => ({
+    ...item,
+    choices: item.choices.map(({ origin: _origin, ...choice }) => choice),
+  }));
 }
 
 export function nextItemId(existing: readonly { original_id: string }[]): string {
@@ -166,16 +270,18 @@ export function itemProblems(
   if (arabic && !item.prompt_ar.trim()) warn("The Arabic question is empty.");
 
   if (item.kind === "single_choice") {
+    // Mirrors bank_rules.choice_problems so the editor shows publish blockers early.
     const ids = item.choices.map((choice) => choice.id);
-    if (item.choices.length < 2) error("A single-choice question needs at least two options.");
-    if (item.choices.length > CHOICE_IDS.length) error("Use at most four options (A-D).");
-    if (ids.some((id) => !CHOICE_IDS.includes(id as ChoiceId)))
-      error("Option letters must be A, B, C or D.");
+    if (item.choices.length < MIN_CHOICES || item.choices.length > MAX_CHOICES)
+      error("A question has 2 to 8 options (A to H).");
+    else if (ids.some((id, position) => id !== CHOICE_IDS[position]))
+      error("Options must be lettered A, B, C … in order.");
     if (new Set(ids).size !== ids.length) error("Two options share the same letter.");
+    if (!item.stimulus_asset_id && item.choices.some((choice) => !choice.text.trim()))
+      error("Options without text need a picture that shows them.");
     item.choices.forEach((choice) => {
-      if (!choice.text.trim() && !choice.stimulus_asset_id)
-        error(`Option ${choice.id} has no English text or image.`);
-      if (arabic && !choice.text_ar.trim() && !choice.stimulus_asset_id)
+      // A letter-only option (no English text) needs no Arabic text either.
+      if (arabic && choice.text.trim() && !choice.text_ar.trim())
         warn(`Option ${choice.id} has no Arabic text.`);
     });
   }

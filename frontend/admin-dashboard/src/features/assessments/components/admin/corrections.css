@@ -1,0 +1,44 @@
+/* Spec 020 part 3: correcting a released result (HR only). Existing admin tokens. */
+
+.admin-ui .asm-correction-bar {
+  margin-bottom: 16px;
+  border-inline-start: 3px solid var(--admin-plum);
+}
+
+.admin-ui .asm-correction-alert {
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--admin-rose);
+  background: var(--admin-rose-soft);
+  color: var(--admin-ink);
+}
+
+.admin-ui .asm-remark-table th,
+.admin-ui .asm-remark-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--admin-line);
+  text-align: start;
+}
+
+.admin-ui .asm-remark-table th {
+  font-weight: 600;
+  color: var(--admin-muted);
+}
+
+.admin-ui .asm-remark-table tr[data-status="changed"] td {
+  font-weight: 600;
+}
+
+.admin-ui .asm-remark-table tr[data-status="needs_person"] td {
+  background: var(--admin-amber-soft);
+}
+
+.admin-ui .asm-remark-table tr[data-status="needs_person"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--admin-amber);
+}
+
+.admin-ui .asm-remark-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-inline-start: 3px solid var(--admin-amber);
+  background: var(--admin-amber-soft);
+}

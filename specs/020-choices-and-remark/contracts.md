@@ -66,10 +66,14 @@ One migration: `20261217_000090` (head, after 000089). Agents never add migratio
   status: `changed | same | needs_person | written_unchanged | not_in_latest`.
 - `POST /assessments/attempts/{id}/remark` body `{expected_revision, reason, preview_hash}` →
   applies (409 if the hash no longer matches); rows kind `remark`, `keys_version_id`.
-- Rules: keyed items re-marked from the latest published version's keys; an answer typed to a
-  question that was written then and is single_choice/numeric now matches after trim + case
-  fold (a single letter matches the option letter); anything else `needs_person`, unchanged.
-  Written questions unchanged.
+- Rules: keyed items re-marked from the latest published version's keys. An answer typed to a
+  question that was written then and is single_choice now is a clean match to one option when,
+  after trim + case fold, it is a single letter that exists among that question's options, or
+  exactly one option's text; it is then scored against the key (full mark if that option is the
+  key, the lowest mark otherwise; status `changed`/`same`). Numeric now: a clean number under the
+  existing numeric rule is compared with the key the same way. Anything that does not cleanly
+  identify one option or number (empty, several letters, prose, a letter with no option) is
+  `needs_person`, unchanged. Written questions unchanged.
 - Answer sheet (HR view) gains `corrected_at` and `can_correct`; the person's own result views
   never include history or correct answers.
 - A correction changes the attempt's revision/score/marks, so the stored AI summary fingerprint

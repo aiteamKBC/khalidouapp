@@ -1,6 +1,6 @@
 // Every string the employee-facing assessment screens show, in Arabic.
 // Same keys as en.ts (enforced by the Strings type). Western digits and the
-// letters A-D are kept so they match the answer controls.
+// letters A-H are kept so they match the answer controls.
 import type { Strings } from "./en.ts";
 
 const minutesAr = (minutes: number) =>
@@ -43,6 +43,7 @@ export const ar: Strings = {
   imageLoading: "جارٍ تحميل الصورة…",
   imageForQuestion: "صورة لهذا السؤال",
   imageForChoice: (letter: string) => `صورة للخيار ${letter}`,
+  choiceLetter: (letter: string) => `الخيار ${letter}`,
   tableForQuestion: "جدول لهذا السؤال",
   readingPassage: "نص القراءة",
   languageLabel: "اللغة",

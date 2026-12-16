@@ -24,6 +24,7 @@ import {
   useStationFigure,
 } from "../../queries/station";
 import { PassagePanel, QuestionBody } from "./QuestionBody";
+import { sectionLabel } from "../../model/choice-display";
 
 type Handlers = {
   reviewing: boolean;
@@ -537,9 +538,9 @@ function ExamScreen({
               heading={
                 <h1 id="xs-q-heading" className="xs-q-heading">
                   {t.station.questionOf(index + 1, items.length)}
-                  {item.section ? (
+                  {sectionLabel(item.section) ? (
                     <span className="xs-q-section" dir="auto">
-                      {item.section}
+                      {sectionLabel(item.section)}
                     </span>
                   ) : null}
                 </h1>

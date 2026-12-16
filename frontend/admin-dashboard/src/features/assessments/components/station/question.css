@@ -149,6 +149,64 @@
   opacity: 0.75;
 }
 
+/* letter-only options (spec 020): the question's picture shows A, B, C…, so the
+   answer is one row of large letters, wrapping on narrow screens. */
+.aq-letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.aq-letter {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1.5px solid var(--k-control, var(--k-line));
+  border-radius: 12px;
+  background: var(--k-card);
+  color: var(--k-ink);
+  cursor: pointer;
+  transition:
+    border-color 120ms,
+    background-color 120ms;
+}
+.aq-letter span {
+  font:
+    600 24px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  line-height: 1;
+}
+.aq-letter:hover {
+  border-color: var(--k-control-strong, var(--k-dot));
+}
+.aq-letter[data-checked] {
+  border-color: var(--k-selected, var(--k-plum-2));
+  background: var(--k-selected, var(--k-plum-2));
+  color: var(--k-on-selected, #fff);
+}
+.aq-letter input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.aq-letter:has(input:focus-visible) {
+  outline: 2px solid var(--k-pink);
+  outline-offset: 2px;
+}
+.aq-letter:has(input:disabled) {
+  cursor: default;
+  opacity: 0.75;
+}
+@media (max-width: 420px) {
+  .aq-letter {
+    width: 56px;
+    height: 56px;
+  }
+}
+
 /* numeric and text */
 .aq-field {
   display: grid;
@@ -321,7 +379,8 @@
   max-width: 70ch;
 }
 @media (prefers-reduced-motion: reduce) {
-  .aq-choice {
+  .aq-choice,
+  .aq-letter {
     transition: none;
   }
 }

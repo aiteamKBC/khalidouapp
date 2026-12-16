@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { stringsFor, type Strings } from "../../i18n";
 import type { Language, TableBlock } from "../../model/contracts";
+import { choiceText, isLetterRow } from "../../model/choice-display";
 import { NA_ANSWER, type PlayerItem } from "../../model/employeeAssessments";
 import { langAttr, scaleAnchors, textDirection } from "../../model/employeeLanguage";
 import { numericDraft } from "../../model/stationAnswers";
@@ -121,10 +122,41 @@ export function QuestionBody({
       {table && <QuestionTable table={table} language={language} label={t.tableForQuestion} />}
 
       <div className="aq-answer">
-        {item.kind === "single_choice" && (
+        {item.kind === "single_choice" && isLetterRow(item.choices, language) && (
+          // Letter-only options (the picture shows them): one row of large
+          // letters that wraps on narrow screens; Arabic runs it right to left.
+          <div
+            role="radiogroup"
+            aria-labelledby={promptId}
+            className="aq-letters"
+            dir={language === "ar" ? "rtl" : "ltr"}
+          >
+            {item.choices.map((choice) => {
+              const checked = value === choice.id;
+              return (
+                <label key={choice.id} className="aq-letter" data-checked={checked || undefined}>
+                  <input
+                    type="radio"
+                    name={`${id}-choice`}
+                    value={choice.id}
+                    aria-label={t.choiceLetter(choice.id)}
+                    checked={checked}
+                    disabled={disabled}
+                    onChange={() => onChange(choice.id)}
+                  />
+                  <span aria-hidden="true" dir="ltr">
+                    {choice.id}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+
+        {item.kind === "single_choice" && !isLetterRow(item.choices, language) && (
           <div role="radiogroup" aria-labelledby={promptId} className="aq-choices" dir={promptDir}>
-            {item.choices.map((choice, index) => {
-              const text = (language === "ar" && choice.text_ar) || choice.text;
+            {item.choices.map((choice) => {
+              const text = choiceText(choice, language);
               const checked = value === choice.id;
               return (
                 <label key={choice.id} className="aq-choice" data-checked={checked || undefined}>
@@ -137,16 +169,17 @@ export function QuestionBody({
                     onChange={() => onChange(choice.id)}
                   />
                   <span className="aq-choice-mark" aria-hidden="true">
-                    {String.fromCharCode(65 + index)}
+                    {choice.id}
                   </span>
                   <span className="aq-choice-body">
-                    {text && <Bidi as="span" text={text} language={language} />}
+                    {text ? (
+                      <Bidi as="span" text={text} language={language} />
+                    ) : choice.stimulus_asset_id ? null : (
+                      <span className="aq-sr">{t.choiceLetter(choice.id)}</span>
+                    )}
                     {choice.stimulus_asset_id && (
                       <span className="aq-choice-figure">
-                        {renderFigure(
-                          choice.stimulus_asset_id,
-                          t.imageForChoice(String.fromCharCode(65 + index)),
-                        )}
+                        {renderFigure(choice.stimulus_asset_id, t.imageForChoice(choice.id))}
                       </span>
                     )}
                   </span>

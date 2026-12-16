@@ -8,6 +8,7 @@ from app.api.v1 import (
     assessments_access,
     assessments_candidates,
     assessments_content,
+    assessments_corrections,
     assessments_exam,
     assessments_exports,
     assessments_open,
@@ -65,6 +66,8 @@ api_router.include_router(hci_workspace.router)
 # Spec 013 employee assessments (feature-flagged; see contracts.md).
 api_router.include_router(assessments_access.router)
 api_router.include_router(assessments_exam.router)
+# Spec 020 part 3: corrections to a released result (HR only).
+api_router.include_router(assessments_corrections.router)
 api_router.include_router(exam_station.router)
 api_router.include_router(assessments_open.router)
 api_router.include_router(agent_capture_pause.router)

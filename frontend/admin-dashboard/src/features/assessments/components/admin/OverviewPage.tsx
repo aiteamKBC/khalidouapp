@@ -26,6 +26,7 @@ import { ChartsSection } from "./overview/ChartsSection";
 import { NeedsAction } from "./overview/NeedsAction";
 import { OverviewFilterBar } from "./overview/OverviewFilterBar";
 import { OverviewTiles } from "./overview/OverviewTiles";
+import { EmployeesAssessedLine } from "./employees/EmployeesAssessedLine";
 import { RecentResults } from "./overview/RecentResults";
 import "./overview/overview.css";
 
@@ -187,6 +188,7 @@ export function OverviewPage({
               filters={filters}
               canOpenMarking={canSeeMarking(access)}
             />
+            <EmployeesAssessedLine stats={stats.data} teamId={filters.team_id} />
             <div className="asm-ov-work">
               <NeedsAction t={t} needs={stats.data.needs_action} />
               <SurveyCard t={t} />

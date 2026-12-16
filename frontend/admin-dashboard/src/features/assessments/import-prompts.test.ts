@@ -16,18 +16,20 @@ const survey = { code: "", title: "", track: "open", kind: "questionnaire" } as 
 test("spreadsheet prompt carries the exact header row and the brief", () => {
   const text = spreadsheetPrompt(exam);
   assert.ok(text.includes(TEMPLATE_COLUMNS.join(",")));
-  assert.equal(TEMPLATE_COLUMNS.length, 28);
+  assert.equal(TEMPLATE_COLUMNS.length, 36);
   assert.ok(text.includes("- Title: Python basics"));
   assert.ok(text.includes("- Code: PYS-02"));
   assert.ok(text.includes("single_choice, numeric, scale, free_text"));
-  assert.ok(text.includes("one capital letter A, B, C or D"));
+  assert.ok(text.includes("one capital letter from A to H"));
+  assert.ok(text.includes("choice_a .. choice_h"));
+  assert.ok(text.includes("letter-only option"));
 });
 
 test("a questionnaire prompt asks for no answer keys and keeps placeholders", () => {
   const text = spreadsheetPrompt(survey);
   assert.ok(text.includes("leave empty for every row"));
   assert.ok(text.includes("[write the test title]"));
-  assert.ok(!text.includes("one capital letter A, B, C or D"));
+  assert.ok(!text.includes("one capital letter from A to H"));
 });
 
 test("word prompt uses a letters-only question code and a separate key file", () => {
@@ -38,6 +40,8 @@ test("word prompt uses a letters-only question code and a separate key file", ()
   assert.ok(text.includes("PYS01 Which keyword"));
   assert.ok(text.includes("A. func; B. def; C. function; D. lambda"));
   assert.ok(text.includes("ID | Key | Rationale"));
+  assert.ok(text.includes("2 to 8 options"));
+  assert.ok(!text.includes("A to D"));
   const rating = wordPrompt(survey);
   assert.ok(rating.includes("ID | English | Arabic"));
   assert.ok(rating.includes("Reverse scoring:"));

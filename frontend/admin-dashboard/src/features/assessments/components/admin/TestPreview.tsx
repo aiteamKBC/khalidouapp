@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import type { TableBlock } from "../../model/contracts";
 import type { EditorItem, Passage } from "../../model/admin-types";
 import { normalizeItem } from "../../model/admin-editor";
+import { isLetterRow, sectionLabel } from "../../model/choice-display";
 import { langAttr, textDirection } from "../../model/employeeLanguage";
 import { useTestImage, useTestPreview } from "../../queries/admin-bank";
 import { Empty, QueryState } from "./AdminParts";
@@ -68,11 +69,14 @@ export function PreviewItem({
   index,
   language,
   passages,
+  showSections = true,
 }: {
   item: EditorItem;
   index: number;
   language: "en" | "ar";
   passages: Passage[];
+  /** False when the test hides section names from the person answering. */
+  showSections?: boolean;
 }) {
   const ar = language === "ar";
   const passage = item.passage_id
@@ -81,6 +85,7 @@ export function PreviewItem({
   const table = ar && item.table_ar ? item.table_ar : item.table;
   const prompt = ar && item.prompt_ar ? item.prompt_ar : item.prompt;
   const labels = item.scale_labels;
+  const section = sectionLabel(item.section, showSections);
   return (
     <article
       className={`asm-preview-item ${ar ? "asm-rtl" : ""}`}
@@ -89,10 +94,10 @@ export function PreviewItem({
     >
       <p className="mb-1 text-xs text-muted-foreground">
         {ar ? `السؤال ${index + 1}` : `Question ${index + 1}`}
-        {item.section ? (
+        {section ? (
           <>
             {ar ? "، " : ", "}
-            <bdi dir={textDirection(item.section, null)}>{item.section}</bdi>
+            <bdi dir={textDirection(section, null)}>{section}</bdi>
           </>
         ) : null}
       </p>
@@ -106,7 +111,16 @@ export function PreviewItem({
         <TestImage assetId={item.stimulus_asset_id} alt={`Figure for question ${index + 1}`} />
       ) : null}
       {table ? <TableView table={table} rtl={ar} /> : null}
-      {item.kind === "single_choice"
+      {item.kind === "single_choice" && isLetterRow(item.choices, language) ? (
+        <div className="asm-preview-letters" role="group" aria-label="Options">
+          {item.choices.map((choice) => (
+            <b key={choice.id} dir="ltr">
+              {choice.id}
+            </b>
+          ))}
+        </div>
+      ) : null}
+      {item.kind === "single_choice" && !isLetterRow(item.choices, language)
         ? item.choices.map((choice) => (
             <div key={choice.id} className="asm-preview-choice">
               <b>{choice.id}</b>
@@ -183,10 +197,12 @@ export function PreviewPanel({
   instrumentId,
   arabic,
   dirty,
+  showSections = true,
 }: {
   instrumentId: string;
   arabic: boolean;
   dirty: boolean;
+  showSections?: boolean;
 }) {
   const [language, setLanguage] = useState<"en" | "ar">("en");
   const preview = useTestPreview(instrumentId, language, true);
@@ -261,6 +277,7 @@ export function PreviewPanel({
                   })}
                   index={index}
                   language={data.language}
+                  showSections={showSections}
                   passages={(data.passages ?? []).map((passage) => ({ ...passage, text_ar: "" }))}
                 />
               ))}

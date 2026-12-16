@@ -22,10 +22,18 @@ export const TEMPLATE_COLUMNS = [
   "choice_b",
   "choice_c",
   "choice_d",
+  "choice_e",
+  "choice_f",
+  "choice_g",
+  "choice_h",
   "choice_a_ar",
   "choice_b_ar",
   "choice_c_ar",
   "choice_d_ar",
+  "choice_e_ar",
+  "choice_f_ar",
+  "choice_g_ar",
+  "choice_h_ar",
   "answer",
   "rationale",
   "numeric_format",
@@ -100,18 +108,18 @@ COLUMNS
 - section: optional group name, for example "Debugging". Questions with the same section are scored together as a section score. Keep the same spelling for every row of a section.
 - item_id: a unique ID per question, for example Q01, Q02 ... Never reuse an ID.
 - kind: exactly one of single_choice, numeric, scale, free_text.
-  - single_choice: a question with 2 to 4 options in choice_a..choice_d (fill them in order, A first).
+  - single_choice: a question with 2 to 8 options in choice_a..choice_h (fill them in order, A first; leave the unused ones at the end empty).
   - numeric: the person types a number; answer is that number.
   - scale: a rating from scale_min to scale_max (default 1 to 10). No right answer.
   - free_text: a written answer${scored ? " that HR or the named marker marks by hand" : ""}. No answer key.
 - prompt: the question in English (required, under 8000 characters).
 - prompt_ar: the same question in Arabic, or empty.
-- choice_a, choice_b, choice_c, choice_d: the options of a single_choice question, in English. Leave them empty for every other kind. Do not put the letter in the cell (write "Paris", not "A. Paris").
-- choice_a_ar .. choice_d_ar: the same options in Arabic, or empty.
+- choice_a .. choice_h: the options of a single_choice question, in English. Leave them empty for every other kind. Do not put the letter in the cell (write "Paris", not "A. Paris"). An option left empty before a filled one becomes a letter-only option: only use that when the question's picture shows the options, and attach the picture in the editor after import.
+- choice_a_ar .. choice_h_ar: the same options in Arabic, or empty.
 - answer: ${
     scored
       ? `the answer key.
-  - single_choice: one capital letter A, B, C or D, matching a filled option. Exactly one correct option per question.
+  - single_choice: one capital letter from A to H, matching one of the question's options. Exactly one correct option per question.
   - numeric: the exact number or fraction, for example 42, -3.5, 3/4. With numeric_format two_decimal it must have exactly two decimals, for example 0.75.
   - scale and free_text: leave empty.
 - rationale: one or two sentences on why the key is right. Only HR sees it; never visible to the person tested.`
@@ -130,7 +138,7 @@ ${COMMON_RULES.map((rule) => `- ${rule}`).join("\n")}
 ${
   scored
     ? `- Mix difficulty from easy to hard. Wrong options must be plausible but clearly wrong to someone who knows the subject.
-- Spread the correct letter across A, B, C and D; do not favour one letter.
+- Spread the correct letter across the options (A to H); do not favour one letter.
 - The system scores the test out of 10 from the answer keys; HR sets the pass mark. free_text questions need a person to mark them, so use them only when the brief asks.`
     : `- Use scale for statements people rate and free_text for open questions. Phrase statements in the first person, for example "I know what is expected of me at work."`
 }
@@ -161,16 +169,16 @@ ${
    a. One paragraph that starts with the ID, a space, then the English question:
       ${code}01 Which keyword defines a function in Python?
    b. Optional: one paragraph with the Arabic question.
-   c. One paragraph with all four English options on the same line, separated by semicolons, each starting with a capital letter and a full stop:
+   c. One paragraph with all the English options on the same line, separated by semicolons, each starting with a capital letter and a full stop:
       A. func; B. def; C. function; D. lambda
-   d. Optional: one paragraph with the four Arabic options in the same form, still using the Latin letters A. B. C. D.
-3. Every question has exactly four options, A to D. Exactly one is correct.
+   d. Optional: one paragraph with the same Arabic options in the same form, still using the Latin letters A. B. C. ...
+3. Every question has 2 to 8 options, lettered in order from A (A to H at most). Exactly one is correct.
 
 ANSWER KEY (a SEPARATE .docx file, so the key is never inside the paper)
 - Name it: ${code} - ${title} - keys.docx
 - It contains one table. First row (header): ID | Key | Rationale
 - Then one row per question: ${code}01 | B | def is the keyword that starts a function definition.
-- Key is a single capital letter A to D. Rationale is one short sentence; only HR sees it.`
+- Key is a single capital letter A to H, matching one of the question's options. Rationale is one short sentence; only HR sees it.`
     : `LAYOUT (rating questionnaire, every question rated 1 to 10)
 1. Optional instructions: normal paragraphs at the top.
 2. One table for the questions. First row (header): ID | English | Arabic
@@ -186,13 +194,13 @@ ${COMMON_RULES.map((rule) => `- ${rule}`).join("\n")}
 - Nothing after the last question except, if you need it, a heading "Administrator guide" followed by notes for HR (the importer stops reading questions there).
 ${
   scored
-    ? "- Mix difficulty from easy to hard and spread the correct letter across A to D. Wrong options must be plausible but clearly wrong to someone who knows the subject.\n- Images can't be imported from Word; if a question needs a figure, describe it in words or leave the question out."
+    ? "- Mix difficulty from easy to hard and spread the correct letter across the options (A to H). Wrong options must be plausible but clearly wrong to someone who knows the subject.\n- Images can't be imported from Word; if a question needs a figure, describe it in words or leave the question out."
     : "- Phrase statements in the first person."
 }
 
 Before you answer, check that every question ID is ${code} plus two digits with no gaps or repeats${
     scored
-      ? ", every question has four options A to D on one line, and the key file lists every ID"
+      ? ", every question has 2 to 8 options from A (at most A to H) on one line, and the key file lists every ID"
       : ""
   }.`;
 }

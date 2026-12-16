@@ -28,6 +28,7 @@ from app.schemas.assessments import (
 )
 from app.services import (
     assessment_ai_marking,
+    assessment_employees_list,
     assessment_exams,
     assessment_marking_ai,
     assessment_overview,
@@ -237,6 +238,36 @@ def results(
         direction=direction,
     )
     rows, meta = assessment_results_list.results(db, access, filters, page, page_size)
+    return success_response(rows, meta)
+
+
+@router.get(f"{ADMIN}/employees")
+def employees_list(
+    db: Database,
+    access: Access,
+    search: str | None = Query(None, max_length=120),
+    team_id: UUID | None = None,
+    status: Literal["waiting", "all_done", "never"] | None = None,
+    instrument_id: UUID | None = None,
+    date_from: str | None = Query(None, pattern=DAY_PATTERN),
+    date_to: str | None = Query(None, pattern=DAY_PATTERN),
+    sort: Literal["name", "team", "done", "average", "last_exam"] = "name",
+    direction: Literal["asc", "desc"] = "asc",
+    page: int = Page,
+    page_size: int = PageSize,
+):
+    """Spec 020 Employees list: every employee in scope with exam counts (section 4)."""
+    filters = assessment_employees_list.EmployeeFilters(
+        search=search,
+        team_id=team_id,
+        status=status,
+        instrument_id=instrument_id,
+        date_from=_day(date_from, "date_from"),
+        date_to=_day(date_to, "date_to"),
+        sort=sort,
+        direction=direction,
+    )
+    rows, meta = assessment_employees_list.employees(db, access, filters, page, page_size)
     return success_response(rows, meta)
 
 

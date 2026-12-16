@@ -162,7 +162,7 @@ export function ResultsFilters({
  * combobox; inside, cmdk gives the input role=combobox with
  * aria-activedescendant over a listbox, so arrows, Enter and Esc work.
  */
-function TestPicker({
+export function TestPicker({
   t,
   value,
   picked,

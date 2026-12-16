@@ -94,7 +94,25 @@ const EmployeeAssessmentsTab = lazy(() =>
   })),
 );
 
+// Spec 020: ?tab=assessments (or another tab name) opens that tab first.
+const PROFILE_TABS = [
+  "profile",
+  "professional",
+  "workday",
+  "schedule",
+  "attendance",
+  "requests",
+  "payroll",
+  "sessions",
+  "assessments",
+] as const;
+type ProfileSearch = { tab?: (typeof PROFILE_TABS)[number] };
+
 export const Route = createFileRoute("/_app/employees/$employeeId")({
+  validateSearch: (search: Record<string, unknown>): ProfileSearch =>
+    PROFILE_TABS.includes(search.tab as (typeof PROFILE_TABS)[number])
+      ? { tab: search.tab as (typeof PROFILE_TABS)[number] }
+      : {},
   component: EmployeeDetailPage,
 });
 const TaskPointHistory = lazy(() => import("@/features/task-delivery/components/TaskHistory"));
@@ -104,7 +122,8 @@ function EmployeeDetailPage() {
   const { can, scopedTeamIds, user: currentUser } = useAuth();
   const queryClient = useQueryClient();
   const assessmentAccess = useAssessmentAccess();
-  const [activeTab, setActiveTab] = useState("profile");
+  const { tab: firstTab } = Route.useSearch();
+  const [activeTab, setActiveTab] = useState<string>(firstTab ?? "profile");
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [previewScreenshotId, setPreviewScreenshotId] = useState<string | null>(null);
   const [downloadingScreenshotId, setDownloadingScreenshotId] = useState<string | null>(null);
@@ -330,12 +349,17 @@ function EmployeeDetailPage() {
         </TabsList>
 
         <TabsContent value="professional">
-          {activeTab === "professional" && <ProfessionalProfile key={employeeId} employeeId={employeeId} />}
+          {activeTab === "professional" && (
+            <ProfessionalProfile key={employeeId} employeeId={employeeId} />
+          )}
         </TabsContent>
         <TabsContent value="profile">
           <div className="space-y-5">
             {ts.isError && (
-              <div role="alert" className="flex items-center justify-between rounded-lg border p-3 text-sm">
+              <div
+                role="alert"
+                className="flex items-center justify-between rounded-lg border p-3 text-sm"
+              >
                 <span>Recorded time totals could not be loaded or refreshed.</span>
                 <Button variant="outline" onClick={() => void ts.refetch()}>
                   Retry time totals
@@ -343,13 +367,17 @@ function EmployeeDetailPage() {
               </div>
             )}
             <div className="grid gap-4 lg:grid-cols-3">
-              {([
-                ["Today", Clock3, todaySummary],
-                ["This week", CalendarDays, weekSummary],
-                ["This month", Star, monthSummary],
-              ] as const).map(([title, icon, total]) => (
+              {(
+                [
+                  ["Today", Clock3, todaySummary],
+                  ["This week", CalendarDays, weekSummary],
+                  ["This month", Star, monthSummary],
+                ] as const
+              ).map(([title, icon, total]) => (
                 <EmployeeMetricCard
-                  key={title} title={title} icon={icon}
+                  key={title}
+                  title={title}
+                  icon={icon}
                   totalSeconds={total?.totalSeconds}
                   activeSeconds={total?.activeSeconds}
                   idleSeconds={total?.idleSeconds}
@@ -372,8 +400,15 @@ function EmployeeDetailPage() {
               </CardContent>
             </Card>
 
-            {can("projects.view") && <Suspense fallback={<p role="status">Loading task history…</p>}><TaskPointHistory key={employeeId}
-              employeeId={employeeId} identity={`${currentUser?.id}:${scope?.join(",") ?? "company"}`} /></Suspense>}
+            {can("projects.view") && (
+              <Suspense fallback={<p role="status">Loading task history…</p>}>
+                <TaskPointHistory
+                  key={employeeId}
+                  employeeId={employeeId}
+                  identity={`${currentUser?.id}:${scope?.join(",") ?? "company"}`}
+                />
+              </Suspense>
+            )}
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
               <Card>
                 <CardHeader>

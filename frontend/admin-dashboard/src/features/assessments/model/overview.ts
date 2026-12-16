@@ -21,6 +21,8 @@ export type OverviewStats = {
     waiting_marking: TileValue;
     candidates_in_progress: TileValue | null;
   };
+  /** Spec 020: Employees list people, and those of them assessed in the period; null for candidates only. */
+  employees_assessed?: { assessed: number; total: number } | null;
   needs_action: {
     requests: number | null;
     codes_ready: number | null;

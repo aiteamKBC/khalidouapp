@@ -40,6 +40,7 @@ import {
 import { PassagePanel, QuestionBody } from "../station/QuestionBody";
 import { CapturePauseNotice } from "./CapturePauseNotice";
 import { Localized, PlayerFrame } from "./PlayerFrame";
+import { sectionLabel } from "../../model/choice-display";
 
 type Props = {
   token: string;
@@ -701,7 +702,11 @@ function Answering({
             renderFigure={(asset, alt) => (
               <PlayerFigure t={t} token={token} id={initial.id} asset={asset} alt={alt} />
             )}
-            heading={item.section ? <p className="ea-q-section">{item.section}</p> : undefined}
+            heading={
+              sectionLabel(item.section) ? (
+                <p className="ea-q-section">{sectionLabel(item.section)}</p>
+              ) : undefined
+            }
           />
         </div>
       ) : (

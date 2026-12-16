@@ -40,20 +40,16 @@ MAX_COLUMNS = 60
 MAX_CELL = 20000
 MAX_PROBLEMS = 200
 
+# Spec 020: up to eight options, columns choice_a..choice_h (old a-d files still import).
+CHOICE_COLUMNS = bank_rules.CHOICE_LETTERS.lower()
 COLUMNS = [
     "section",
     "item_id",
     "kind",
     "prompt",
     "prompt_ar",
-    "choice_a",
-    "choice_b",
-    "choice_c",
-    "choice_d",
-    "choice_a_ar",
-    "choice_b_ar",
-    "choice_c_ar",
-    "choice_d_ar",
+    *(f"choice_{letter}" for letter in CHOICE_COLUMNS),
+    *(f"choice_{letter}_ar" for letter in CHOICE_COLUMNS),
     "answer",
     "rationale",
     "numeric_format",
@@ -87,8 +83,12 @@ GUIDE = [
     ("item_id", "Optional unique question ID. Blank rows get Q01, Q02 ..."),
     ("kind", "single_choice, numeric, scale or free_text."),
     ("prompt / prompt_ar", "The question in English and, optionally, Arabic."),
-    ("choice_a..choice_d", "Options for single_choice (A-D). _ar columns for Arabic."),
-    ("answer", "Answer key: a letter A-D, or the number for numeric questions."),
+    (
+        "choice_a..choice_h",
+        "Options for single_choice (2 to 8, A-H). _ar columns for Arabic. Leave an option "
+        "blank for a letter-only option; the question's picture must show it.",
+    ),
+    ("answer", "Answer key: a letter A-H, or the number for numeric questions."),
     ("rationale", "Why the key is right. Seen only by people allowed to see keys."),
     ("numeric_format", "exact (default) or two_decimal."),
     ("scale_min / scale_max", "1 and 10 for scale questions (default)."),
@@ -311,14 +311,20 @@ def parse_rows(rows: list[list[str]]) -> Parsed:
             "section": cell.get("section", ""),
         }
         if kind == "single_choice":
+            # Options run from A to the last filled column; blank ones before it are
+            # letter-only options (their text is in the question's picture).
+            filled = [
+                index
+                for index, letter in enumerate(CHOICE_COLUMNS)
+                if cell.get(f"choice_{letter}") or cell.get(f"choice_{letter}_ar")
+            ]
             item["choices"] = [
                 {
                     "id": letter.upper(),
                     "text": cell.get(f"choice_{letter}", ""),
                     "text_ar": cell.get(f"choice_{letter}_ar", ""),
                 }
-                for letter in "abcd"
-                if cell.get(f"choice_{letter}") or cell.get(f"choice_{letter}_ar")
+                for letter in CHOICE_COLUMNS[: filled[-1] + 1 if filled else 0]
             ]
         if kind == "numeric_entry" and cell.get("numeric_format"):
             item["numeric_format"] = cell["numeric_format"]
@@ -418,10 +424,16 @@ def _tables(document) -> list[list[list[str]]]:
 
 
 def _choices(line: str) -> dict:
-    values = re.split(r"(?:^|[;؛]\s*)([A-D])\.\s*", line)
-    result = dict(zip(values[1::2], [value.rstrip(";؛ ") for value in values[2::2]]))
-    if set(result) != {"A", "B", "C", "D"}:
-        raise ValueError("Preserve all four source options; do not infer missing choices.")
+    """Options "A. ...; B. ..." on one line: 2 to 8 of them, lettered A.. in order."""
+    # Any capital letter splits, so a ninth option (I.) is refused, not merged into H.
+    values = re.split(r"(?:^|[;؛]\s*)([A-Z])\.\s*", line)
+    letters = values[1::2]
+    result = dict(zip(letters, [value.rstrip(";؛ ") for value in values[2::2]]))
+    if not (
+        bank_rules.MIN_CHOICES <= len(letters) <= bank_rules.MAX_CHOICES
+        and letters == list(bank_rules.CHOICE_LETTERS[: len(letters)])
+    ):
+        raise ValueError("Preserve every source option in order; do not infer missing choices.")
     return result
 
 
@@ -573,8 +585,12 @@ def _write_instructions(parsed: Parsed, participant: list[str]) -> None:
             item_count=len(parsed.items),
         )
     else:
+        letters = [c["id"] for item in parsed.items for c in item.get("choices", [])]
         english, arabic = clean.choice_instructions(
-            title=parsed.title, title_ar=parsed.title_ar, item_count=len(parsed.items)
+            title=parsed.title,
+            title_ar=parsed.title_ar,
+            item_count=len(parsed.items),
+            last_letter=max(letters, default="D"),
         )
     parsed.instructions = english[:20000]
     parsed.instructions_ar = arabic[:20000]
@@ -666,7 +682,18 @@ def parse_word(filename: str, content: bytes, keys_content: bytes | None = None)
                 english = _choices(block[options[0]])
                 arabic = _choices(block[options[1]]) if len(options) >= 2 else {}
             except ValueError:
-                _problem(parsed, "This question needs all four options A to D.", item_id=key)
+                _problem(
+                    parsed,
+                    "This question needs 2 to 8 options lettered A to H in order.",
+                    item_id=key,
+                )
+                continue
+            if arabic and set(arabic) != set(english):
+                _problem(
+                    parsed,
+                    "The Arabic options do not match the English options.",
+                    item_id=key,
+                )
                 continue
             parsed.items.append(
                 {
@@ -676,7 +703,7 @@ def parse_word(filename: str, content: bytes, keys_content: bytes | None = None)
                     "kind": "single_choice",
                     "choices": [
                         {"id": letter, "text": english[letter], "text_ar": arabic.get(letter, "")}
-                        for letter in "ABCD"
+                        for letter in english
                     ],
                 }
             )

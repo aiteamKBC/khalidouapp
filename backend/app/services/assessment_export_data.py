@@ -49,7 +49,9 @@ MAX_PEOPLE = 2000
 MAX_ATTEMPTS = 20000
 # Ids listed for "Generate missing summaries first" (one summaries job holds 50).
 MISSING_LIST_LIMIT = 50
-SOURCES = ("results", "candidates")
+SOURCES = ("results", "candidates", "employees")
+# Spec 020: the Employees list status filter.
+EMPLOYEE_STATUSES = ("waiting", "all_done", "never")
 PERSON_TYPES = ("employee", "candidate")
 OUTCOMES = ("pass", "not_yet")
 SEARCH_MAX = 120
@@ -134,9 +136,13 @@ def parse_scope(scope) -> dict:
         "person_type": _choice(_field(filters, "person_type"), PERSON_TYPES, "person_type"),
         "outcome": _choice(_field(filters, "outcome"), OUTCOMES, "outcome"),
         "search": _search(_field(filters, "search")),
+        "status": _choice(_field(filters, "status"), EMPLOYEE_STATUSES, "status"),
     }
     if source == "candidates":
         parsed["person_type"] = "candidate"
+    elif source == "employees":
+        # Spec 020: the Employees list's people are staff only.
+        parsed["person_type"] = "employee"
     if parsed["date_from"] and parsed["date_to"] and parsed["date_from"] > parsed["date_to"]:
         raise _invalid("date_from must not be after date_to.")
     return parsed
@@ -194,9 +200,11 @@ def _person_conditions(company: UUID, parsed: dict) -> list:
     person_type = parsed["person_type"]
     if parsed["people"] is not None:
         conditions.append(Employee.id.in_(parsed["people"]))
-        # Ticked rows on the Candidates screen stay candidates.
+        # Ticked rows on the Candidates screen stay candidates (Employees: staff).
         if parsed["source"] == "candidates":
             conditions.append(_is_candidate())
+        elif parsed["source"] == "employees":
+            conditions.append(~_is_candidate())
         return conditions
     if person_type == "candidate":
         conditions.append(_is_candidate())
@@ -260,6 +268,12 @@ def _plan(db: Session, access: AssessmentAccess, scope) -> dict:
     company = access.admin.company_id
     parsed = parse_scope(scope)
     where = _person_conditions(company, parsed) + _attempt_conditions(db, company, parsed)
+    listed = None
+    if parsed["source"] == "employees" and parsed["people"] is None:
+        # Spec 020: the Employees list's own query decides who is in, never
+        # assessed people included; their attempts follow the same filters.
+        listed = _employees_listed(db, access, parsed)
+        where.append(HciAssignment.employee_id.in_(listed))
     keys = db.execute(
         _joined(select(HciAssignment.id, HciAssignment.employee_id), company)
         .where(*where)
@@ -268,7 +282,12 @@ def _plan(db: Session, access: AssessmentAccess, scope) -> dict:
     ).all()
     if len(keys) > MAX_ATTEMPTS:
         raise _too_large()
-    wanted = set(parsed["people"]) if parsed["people"] is not None else {row[1] for row in keys}
+    if listed is not None:
+        wanted = set(listed)
+    elif parsed["people"] is not None:
+        wanted = set(parsed["people"])
+    else:
+        wanted = {row[1] for row in keys}
     if len(wanted) > MAX_PEOPLE:
         raise _too_large()
     people = _people(db, company, parsed, wanted)
@@ -282,6 +301,24 @@ def _plan(db: Session, access: AssessmentAccess, scope) -> dict:
         "people": people,
         "attempt_ids": attempts,
     }
+
+
+def _employees_listed(db: Session, access: AssessmentAccess, parsed: dict) -> list[UUID]:
+    """The Employees list's people for these filters (at most ``MAX_PEOPLE``)."""
+    from app.services import assessment_employees_list as listing
+
+    filters = listing.EmployeeFilters(
+        search=parsed["search"],
+        team_id=parsed["team_id"],
+        status=parsed["status"],
+        instrument_id=parsed["instrument_id"],
+        date_from=parsed["date_from"],
+        date_to=parsed["date_to"],
+    )
+    ids = listing.employee_ids(db, access, filters, MAX_PEOPLE + 1)
+    if len(ids) > MAX_PEOPLE:
+        raise _too_large()
+    return ids
 
 
 def _people(db: Session, company: UUID, parsed: dict, wanted: set[UUID]) -> dict[UUID, dict]:
@@ -433,6 +470,8 @@ def _items(
             for number, item in enumerate(packet["items"], start=1)
         ],
     }
+    # Spec 020: a keyed question HR corrected or re-marked counts as on the sheet.
+    results._add_overrides(sheet, packet, result, attempt.language == "ar", True)
     results._add_ai_marks(sheet, attempt, marks_rows, result, True)
     return sheet["items"]
 

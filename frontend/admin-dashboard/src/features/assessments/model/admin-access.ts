@@ -26,6 +26,7 @@ export type AdminSectionKey =
   | "insights"
   | "plans"
   | "candidates"
+  | "employees"
   | "settings";
 
 export type AdminSection = {
@@ -102,6 +103,14 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       "assessments.plans.team",
       "assessments.plans.all",
     ],
+  },
+  {
+    // Spec 020 part 4: every employee in scope with exam counts. Same readers
+    // as Results (HR company-wide, a leader his team members; the server scopes).
+    key: "employees",
+    path: "/assessments/employees",
+    label: "Employees",
+    anyOf: ["assessments.results.team", "assessments.results.all"],
   },
   {
     key: "candidates",

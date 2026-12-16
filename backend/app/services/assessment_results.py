@@ -136,9 +136,17 @@ def _total(packet: dict, shares: dict):
     )
 
 
-def _shares(packet: dict, answers: dict, marker_mode: str, marks: dict) -> dict[str, object]:
-    """0-1 share per scored item. ``marks`` maps item id to a human mark."""
+def _shares(
+    packet: dict, answers: dict, marker_mode: str, marks: dict, overrides: dict | None = None
+) -> dict[str, object]:
+    """0-1 share per scored item. ``marks`` maps item id to a human mark.
+
+    ``overrides`` (spec 020): a keyed question's 0-1 mark set by HR's
+    correction or a re-mark from the current keys, used instead of the
+    frozen key.
+    """
     keys = packet["rules"].get("keys", {})
+    overrides = overrides or {}
     human = {
         item["original_id"]: (low, high) for item, low, high in human_items(packet, marker_mode)
     }
@@ -148,6 +156,8 @@ def _shares(packet: dict, answers: dict, marker_mode: str, marks: dict) -> dict[
         if key in human:
             low, high = human[key]
             shares[key] = levels.mark_fraction(marks[key], low, high)
+        elif item["kind"] in AUTO_KINDS and key in overrides:
+            shares[key] = Decimal(str(overrides[key]))
         elif item["kind"] in AUTO_KINDS:
             correct = levels.is_objective_correct(item, answers.get(key), keys.get(key))
             shares[key] = 1 if correct else 0
@@ -1142,7 +1152,7 @@ def _rescore(
 ) -> None:
     """Recalculate a scored result after a mark changed. No new notice is sent."""
     marks = {key: Decimal(value) for key, value in result.get("marks", {}).items()}
-    shares = _shares(packet, answers, instrument.marker_mode, marks)
+    shares = _shares(packet, answers, instrument.marker_mode, marks, result.get("key_overrides"))
     total = _total(packet, shares) if shares else None
     result["sections"] = _sections(packet, result.get("dimensions", {}), shares)
     result["score_total"] = str(total) if total is not None else None
@@ -1527,6 +1537,36 @@ def _add_ai_marks(sheet: dict, attempt: HciAssignment, rows: dict, result: dict,
             )
 
 
+def _add_overrides(sheet: dict, packet: dict, result: dict, arabic: bool, with_keys: bool):
+    """Spec 020: a keyed question whose mark HR corrected or re-marked shows
+    that mark (0 to 1); after a re-mark HR sees the key it was marked with."""
+    overrides = result.get("key_overrides") or {}
+    if not overrides:
+        return
+    remark_keys = result.get("remark_keys") or {}
+    items = {item["original_id"]: item for item in packet["items"]}
+    for entry in sheet["items"]:
+        key_id = entry["item_id"]
+        if key_id not in overrides or entry["kind"] not in AUTO_KINDS or "mark_min" in entry:
+            continue
+        share = Decimal(str(overrides[key_id]))
+        entry.update(mark=float(share), mark_min=0, mark_max=1)
+        if share == 1:
+            entry["outcome"] = "correct"
+        elif share > 0:
+            entry["outcome"] = "marked"
+        elif entry["outcome"] != "blank":
+            entry["outcome"] = "wrong"
+        if with_keys and key_id in remark_keys:
+            key = remark_keys[key_id]
+            entry["correct_answer"] = key
+            entry["correct_answer_text"] = (
+                _choice_text(items[key_id], key, arabic)
+                if entry["kind"] == "single_choice"
+                else (key or "")
+            )
+
+
 def answer_sheet(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dict:
     """One submitted exam attempt, question by question, for HR and leaders.
 
@@ -1660,6 +1700,12 @@ def build_sheet(
         "can_reset": "assessments.attempts.reset" in access.capabilities
         and attempt.reset_at is None
         and attempt.exam_request_id is not None,
+        # Spec 020: HR (and general admin) correct a released result; the
+        # date shows to them only, never to a leader or the person.
+        "corrected_at": core.iso(attempt.result_corrected_at) if access.is_hr else None,
+        "can_correct": access.is_hr
+        and attempt.result_released_at is not None
+        and attempt.reset_at is None,
         "passages": [],
         "items": [],
     }
@@ -1691,6 +1737,7 @@ def build_sheet(
             )
             for number, item in enumerate(packet["items"], start=1)
         ]
+        _add_overrides(sheet, packet, result, arabic, with_keys)
         rows = marks_rows if marks_rows is not None else item_marks(db, company, [attempt.id])
         _add_ai_marks(sheet, attempt, rows, result, access.is_hr)
         if access.is_hr and attempt.result_released_at is None and attempt.result_held_at is None:

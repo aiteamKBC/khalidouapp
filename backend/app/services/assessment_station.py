@@ -724,9 +724,9 @@ def _languages(packet: dict) -> list[str]:
     return [language for language in ("en", "ar") if language in offered and language in supported]
 
 
-def _public_item(item: dict, language: str | None) -> dict:
+def _public_item(item: dict, language: str | None, show_sections: bool = True) -> dict:
     # Same projection as the bank preview, so "preview as the employee" is exact.
-    return employee_item(item, language or "en")
+    return employee_item(item, language or "en", show_sections=show_sections)
 
 
 def _start_by(attempt: HciAssignment) -> str | None:
@@ -778,7 +778,11 @@ def _attempt_view(db: Session, attempt: HciAssignment, packet: dict | None = Non
     }
     if status != "in_progress":
         return data
-    data["items"] = [_public_item(item, attempt.language) for item in packet["items"]]
+    # Spec 020: frozen when the attempt starts; packets from before it showed sections.
+    show_sections = bool(packet.get("show_sections", True))
+    data["items"] = [
+        _public_item(item, attempt.language, show_sections) for item in packet["items"]
+    ]
     used = {item.get("passage_id") for item in packet["items"] if item.get("passage_id")}
     data["passages"] = [
         {
@@ -1226,6 +1230,9 @@ def _open_attempt(
         # Frozen like the pass mark: switching the test's marking later never
         # changes which questions of an attempt already taken a person marks.
         "marker_mode": instrument.marker_mode,
+        # Spec 020: whether the person sees section names (display only; the
+        # sealed items above keep their sections for scoring and reports).
+        "show_sections": bool(instrument.show_sections),
     }
     # Public integrity values must not become an oracle for the sealed keys.
     public_packet = {key: value for key, value in packet.items() if key != "rules"}

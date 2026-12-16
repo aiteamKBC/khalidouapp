@@ -15,6 +15,13 @@ WRITTEN_MARKING = ("ai", "mixed", "human")
 MAX_WEIGHT = 20
 MAX_GUIDE_LENGTH = 4000
 DEFAULT_SECTION = "Total"
+# Spec 020: a single-choice question has 2 to 8 options lettered A, B, ... in order.
+CHOICE_LETTERS = "ABCDEFGH"
+MIN_CHOICES = 2
+MAX_CHOICES = len(CHOICE_LETTERS)
+KEY_NOT_AN_OPTION = "The key must be one of the question's option letters (A to H)."
+# Kinds whose sections are shown to the person answering by default (spec 020).
+SECTIONS_SHOWN_KINDS = frozenset({"exam", "reasoning", "conduct"})
 
 # Which existing HCI module/privacy class a new test is stored under.
 _STORAGE = {
@@ -42,6 +49,26 @@ def team_paper_role(kind: str) -> str:
     return _TEAM_ROLE.get(kind, "other")
 
 
+def default_show_sections(kind: str) -> bool:
+    """Whether a new test of this kind shows its section names to the person."""
+    return kind in SECTIONS_SHOWN_KINDS
+
+
+def choice_problems(item: dict, number: int) -> list[str]:
+    """Why a single-choice question's options cannot be published (spec 020)."""
+    choices = item.get("choices", [])
+    problems = []
+    if not MIN_CHOICES <= len(choices) <= MAX_CHOICES:
+        problems.append(f"Question {number}: a question has 2 to 8 options (A to H).")
+    elif [choice.get("id") for choice in choices] != list(CHOICE_LETTERS[: len(choices)]):
+        problems.append(f"Question {number}: options must be lettered A, B, C ... in order.")
+    if not item.get("stimulus_asset_id") and any(
+        not (choice.get("text") or "").strip() for choice in choices
+    ):
+        problems.append(f"Question {number}: options without text need a picture that shows them.")
+    return problems
+
+
 def is_draft(status: str | None) -> bool:
     return status in DRAFT_STATES
 
@@ -56,7 +83,7 @@ def key_problem(item: dict | None, answer) -> str | None:
         return "This key refers to a question that is not in the test."
     if item["kind"] == "single_choice":
         if answer not in {choice["id"] for choice in item.get("choices", [])}:
-            return "The key must be one of the question's option letters."
+            return KEY_NOT_AN_OPTION
     elif item["kind"] == "numeric_entry":
         try:
             numeric_value(answer)
@@ -91,11 +118,14 @@ def publish_problems(
         problems.append(_problem(None, "An exam needs a time limit."))
     passage_ids = {passage["id"] for passage in passages}
     passage_ar = {passage["id"] for passage in passages if passage.get("text_ar")}
-    for item in items:
+    for number, item in enumerate(items, start=1):
         identity = item["original_id"]
         kind = item["kind"]
         if not item.get("is_active", True):
             problems.append(_problem(identity, "Remove or restore the inactive question."))
+        if kind == "single_choice":
+            for message in choice_problems(item, number):
+                problems.append(_problem(identity, message))
         if kind in OBJECTIVE_KINDS:
             if identity not in keys:
                 problems.append(_problem(identity, "This question has no answer key."))
@@ -124,7 +154,11 @@ def publish_problems(
         if "ar" in languages:
             missing = (
                 not item.get("prompt_ar")
-                or any(not choice.get("text_ar") for choice in item.get("choices", []))
+                or any(
+                    # A letter-only option (no English text) needs no Arabic text either.
+                    (choice.get("text") or "").strip() and not choice.get("text_ar")
+                    for choice in item.get("choices", [])
+                )
                 or (item.get("table") and not item.get("table_ar"))
                 or (item.get("passage_id") and item["passage_id"] not in passage_ar)
             )

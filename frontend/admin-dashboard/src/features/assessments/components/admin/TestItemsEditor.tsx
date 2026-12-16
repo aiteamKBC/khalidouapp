@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
@@ -16,18 +16,21 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { TableBlock } from "../../model/contracts";
 import type { EditorChoice, EditorItem, ItemKind, Passage } from "../../model/admin-types";
 import {
-  CHOICE_IDS,
   KIND_LABEL,
+  MAX_CHOICES,
+  MIN_CHOICES,
   SCALE_MAX,
   SCALE_MIN,
   TABLE_MAX_COLUMNS,
   TABLE_MAX_ROWS,
   addColumn,
+  addChoice,
   addRow,
-  blankChoice,
   blankItem,
   blankTable,
+  moveChoice,
   nextPassageId,
+  removeChoice,
   removeColumn,
   removeRow,
   setCell,
@@ -277,6 +280,7 @@ export function TestItemsEditor({
               {current.kind === "single_choice" ? (
                 <ChoicesField
                   choices={current.choices}
+                  hasPicture={Boolean(current.stimulus_asset_id)}
                   arabic={arabic}
                   readOnly={readOnly}
                   upload={upload}
@@ -360,79 +364,163 @@ export function ProblemList({ problems }: { problems: EditorProblem[] }) {
 
 function ChoicesField({
   choices,
+  hasPicture,
   arabic,
   readOnly,
   upload,
   onChange,
 }: {
   choices: EditorChoice[];
+  hasPicture: boolean;
   arabic: boolean;
   readOnly: boolean;
   upload: (file: File) => Promise<{ id: string }>;
   onChange: (choices: EditorChoice[]) => void;
 }) {
-  const set = (id: string, patch: Partial<EditorChoice>) =>
-    onChange(choices.map((choice) => (choice.id === id ? { ...choice, ...patch } : choice)));
-  const missing = CHOICE_IDS.find((id) => !choices.some((choice) => choice.id === id));
+  const list = useRef<HTMLDivElement>(null);
+  // After a move, focus stays on the same button of the option that moved.
+  const [focus, setFocus] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!focus || !list.current) return;
+    const [position, direction] = focus.split(":");
+    const row = list.current.querySelector(`[data-option="${position}"]`);
+    const button =
+      row?.querySelector<HTMLButtonElement>(`[data-move="${direction}"]:not(:disabled)`) ??
+      row?.querySelector<HTMLButtonElement>("[data-move]:not(:disabled)");
+    button?.focus();
+    setFocus(null);
+  }, [focus]);
+  const set = (index: number, patch: Partial<EditorChoice>) =>
+    onChange(
+      choices.map((choice, position) => (position === index ? { ...choice, ...patch } : choice)),
+    );
+  const move = (index: number, delta: number) => {
+    const next = moveChoice(choices, index, delta);
+    onChange(next);
+    setFocus(`${index + delta}:${delta < 0 ? "up" : "down"}`);
+    setSaid(`Option moved to ${next[index + delta].id}.`);
+  };
+  const remove = (index: number) => {
+    onChange(removeChoice(choices, index));
+    setSaid(`Option ${choices[index].id} removed; the options after it moved up a letter.`);
+  };
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" ref={list}>
       <p className="text-xs font-medium text-muted-foreground">
-        Options (the correct one is set in Answer keys)
+        Options, {MIN_CHOICES} to {MAX_CHOICES} (the correct one is set in Answer keys). Leave an
+        option&apos;s text empty when the question&apos;s picture shows it.
       </p>
-      {choices.map((choice) => (
-        <div key={choice.id} className="grid gap-2 rounded-md border border-border p-3">
+      {choices.map((choice, index) => {
+        const empty = !choice.text.trim();
+        const hintId = `option-${index}-hint`;
+        return (
           <div
-            className={`grid items-start gap-2 ${arabic ? "md:grid-cols-[2rem_1fr_1fr_auto]" : "md:grid-cols-[2rem_1fr_auto]"}`}
+            key={index}
+            data-option={index}
+            className="grid gap-2 rounded-md border border-border p-3"
           >
-            <b className="pt-2 text-center text-[var(--admin-plum-2)]">{choice.id}</b>
-            <Input
-              aria-label={`Option ${choice.id} in English`}
-              value={choice.text}
-              onChange={(event) => set(choice.id, { text: event.target.value })}
+            <div
+              className={`grid items-start gap-2 ${arabic ? "md:grid-cols-[2rem_1fr_1fr_auto]" : "md:grid-cols-[2rem_1fr_auto]"}`}
+            >
+              <b className="pt-2 text-center text-[var(--admin-plum-2)]">{choice.id}</b>
+              <div className="grid gap-1">
+                <Input
+                  aria-label={`Option ${choice.id} in English`}
+                  aria-describedby={empty ? hintId : undefined}
+                  value={choice.text}
+                  onChange={(event) => set(index, { text: event.target.value })}
+                />
+                {empty ? (
+                  <span
+                    id={hintId}
+                    className={`text-xs ${hasPicture ? "text-muted-foreground" : "text-destructive"}`}
+                  >
+                    Letter only: the picture shows this option
+                    {hasPicture ? "." : ". Add an image on the question first."}
+                  </span>
+                ) : null}
+              </div>
+              {arabic ? (
+                <Input
+                  aria-label={`Option ${choice.id} in Arabic`}
+                  dir="rtl"
+                  lang="ar"
+                  className="asm-rtl"
+                  value={choice.text_ar}
+                  onChange={(event) => set(index, { text_ar: event.target.value })}
+                />
+              ) : null}
+              {!readOnly ? (
+                <div className="flex gap-0.5">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    data-move="up"
+                    aria-label={`Move option ${choice.id} up`}
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    data-move="down"
+                    aria-label={`Move option ${choice.id} down`}
+                    disabled={index === choices.length - 1}
+                    onClick={() => move(index, 1)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remove option ${choice.id}`}
+                    disabled={choices.length <= MIN_CHOICES}
+                    title={
+                      choices.length <= MIN_CHOICES
+                        ? `A question needs at least ${MIN_CHOICES} options`
+                        : undefined
+                    }
+                    onClick={() => remove(index)}
+                  >
+                    <X />
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            <ImageField
+              label={`Image for option ${choice.id}`}
+              compact
+              assetId={choice.stimulus_asset_id}
+              readOnly={readOnly}
+              upload={upload}
+              onChange={(id) => set(index, { stimulus_asset_id: id })}
             />
-            {arabic ? (
-              <Input
-                aria-label={`Option ${choice.id} in Arabic`}
-                dir="rtl"
-                lang="ar"
-                className="asm-rtl"
-                value={choice.text_ar}
-                onChange={(event) => set(choice.id, { text_ar: event.target.value })}
-              />
-            ) : null}
-            {!readOnly && choices.length > 2 ? (
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={`Remove option ${choice.id}`}
-                onClick={() => onChange(choices.filter((entry) => entry.id !== choice.id))}
-              >
-                <X />
-              </Button>
-            ) : null}
           </div>
-          <ImageField
-            label={`Image for option ${choice.id}`}
-            compact
-            assetId={choice.stimulus_asset_id}
-            readOnly={readOnly}
-            upload={upload}
-            onChange={(id) => set(choice.id, { stimulus_asset_id: id })}
-          />
-        </div>
-      ))}
-      {!readOnly && missing ? (
+        );
+      })}
+      {!readOnly ? (
         <Button
           size="sm"
           variant="outline"
           className="justify-self-start"
-          onClick={() =>
-            onChange([...choices, blankChoice(missing)].sort((a, b) => a.id.localeCompare(b.id)))
+          disabled={choices.length >= MAX_CHOICES}
+          title={
+            choices.length >= MAX_CHOICES ? `At most ${MAX_CHOICES} options (A to H)` : undefined
           }
+          onClick={() => {
+            onChange(addChoice(choices));
+            setSaid(`Option ${String.fromCharCode(65 + choices.length)} added.`);
+          }}
         >
-          <Plus className="h-4 w-4" /> Add option {missing}
+          <Plus className="h-4 w-4" /> Add option
         </Button>
       ) : null}
+      <p className="sr-only" aria-live="polite">
+        {said}
+      </p>
     </div>
   );
 }

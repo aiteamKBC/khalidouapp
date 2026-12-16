@@ -1,6 +1,6 @@
 // Every string the employee-facing assessment screens show, in English.
 // ar.ts must have exactly the same keys (the type checker enforces it).
-// Numbers stay Western digits and the answer letters stay A-D in both files.
+// Numbers stay Western digits and the answer letters stay A-H in both files.
 
 export const en = {
   dir: "ltr" as "ltr" | "rtl",
@@ -16,6 +16,7 @@ export const en = {
   imageLoading: "Loading image…",
   imageForQuestion: "Image for this question",
   imageForChoice: (letter: string) => `Image for choice ${letter}`,
+  choiceLetter: (letter: string) => `Choice ${letter}`,
   tableForQuestion: "Table for this question",
   readingPassage: "Reading passage",
   languageLabel: "Language",

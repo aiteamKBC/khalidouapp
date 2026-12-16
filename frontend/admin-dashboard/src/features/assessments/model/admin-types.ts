@@ -38,14 +38,21 @@ export type ExamDirectAssignInput = {
 
 // ---- test bank and editor -------------------------------------------------
 
-export type ChoiceId = "A" | "B" | "C" | "D";
+export type ChoiceId = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H";
 export type ItemKind = "single_choice" | "numeric_entry" | "scale" | "free_text";
 
 export type EditorChoice = {
   id: string;
+  /** Empty for a letter-only option (the question's picture shows it). */
   text: string;
   text_ar: string;
   stimulus_asset_id: Uuid | null;
+  /**
+   * Editor only, never sent: the letter this option had when the test was
+   * loaded ("" for an option added since). Set once options are added,
+   * removed or moved, so the saved answer key can follow its option.
+   */
+  origin?: string;
 };
 
 export type ScaleLabels = { min: string; max: string; min_ar: string; max_ar: string };
@@ -115,6 +122,12 @@ export type TestDetail = {
   time_limit_minutes: number | null;
   languages: Language[];
   marker_mode: "auto" | "mixed" | "human" | "ai";
+  /**
+   * Spec 020: section names are shown to the person answering. When false the
+   * server sends every item with an empty section; HR reports keep them.
+   * Optional until every server returns it (missing reads as true).
+   */
+  show_sections?: boolean;
   /** HR only: a "human" test whose choice questions have keys could be mixed. */
   could_be_mixed?: boolean;
   marker: { id: Uuid; name: string } | null;
@@ -150,6 +163,7 @@ export type TestMetadataInput = {
   marker_mode?: "auto" | "mixed" | "human" | "ai";
   marker_admin_user_id?: Uuid | null;
   target_team_ids?: Uuid[];
+  show_sections?: boolean;
   expected_revision: number;
 };
 
@@ -529,6 +543,10 @@ export type AnswerSheet = {
   revision?: number;
   /** HR: this attempt can be reset so the person may take the exam again. */
   can_reset?: boolean;
+  /** Spec 020, HR only: when the released result was last corrected. */
+  corrected_at?: Iso | null;
+  /** Spec 020, HR only: "Correct marks" and "Re-mark from current keys". */
+  can_correct?: boolean;
   /** HR, attempt waiting for marks: "Mark with AI now" can mark or retry answers. */
   can_mark_with_ai?: boolean;
   ai_set_up?: boolean;

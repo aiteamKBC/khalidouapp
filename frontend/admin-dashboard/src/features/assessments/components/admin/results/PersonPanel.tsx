@@ -4,7 +4,7 @@
 // only: the unified person table (014) and the stored AI summary (never writes
 // one). The summary and the full report are HR only.
 import { Link } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
+import { FileText, UserRound } from "lucide-react";
 import { Button } from "@/components/admin/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/admin/sheet";
 import type { ResultsStrings } from "../../../i18n/admin-results-en";
@@ -25,6 +25,7 @@ export function PersonPanel({
   openedFrom,
   known,
   isHr,
+  profileLabel,
   close,
 }: {
   t: ResultsStrings;
@@ -35,6 +36,8 @@ export function PersonPanel({
   /** Name, type and team from the row, when the person is on this page. */
   known?: { name: string; type?: "employee" | "candidate"; team?: string | null };
   isHr: boolean;
+  /** Spec 020 (Employees list): shows "Open profile" (the profile's Assessments tab). */
+  profileLabel?: string;
   close: () => void;
 }) {
   const rtl = t.lang === "ar";
@@ -75,13 +78,26 @@ export function PersonPanel({
           <SheetDescription>{sub || t.panel.description}</SheetDescription>
         </div>
 
-        {isHr ? (
+        {isHr || profileLabel ? (
           <div className="asm-panel-links">
-            <Button size="sm" variant="outline" asChild>
-              <Link to="/assessments/people/$employeeId/report" params={{ employeeId: personId }}>
-                <FileText className="h-4 w-4" aria-hidden="true" /> {t.panel.fullReport}
-              </Link>
-            </Button>
+            {profileLabel ? (
+              <Button size="sm" variant="outline" asChild>
+                <Link
+                  to="/employees/$employeeId"
+                  params={{ employeeId: personId }}
+                  search={{ tab: "assessments" }}
+                >
+                  <UserRound className="h-4 w-4" aria-hidden="true" /> {profileLabel}
+                </Link>
+              </Button>
+            ) : null}
+            {isHr ? (
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/assessments/people/$employeeId/report" params={{ employeeId: personId }}>
+                  <FileText className="h-4 w-4" aria-hidden="true" /> {t.panel.fullReport}
+                </Link>
+              </Button>
+            ) : null}
           </div>
         ) : null}
 

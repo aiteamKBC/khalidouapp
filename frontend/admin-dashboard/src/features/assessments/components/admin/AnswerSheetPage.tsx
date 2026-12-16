@@ -19,6 +19,7 @@ import {
 } from "@/components/admin/dialog";
 import { AssessmentsPage, QueryState } from "./AdminParts";
 import { AnswerSheetBody } from "./AnswerSheetBody";
+import { CorrectionBar, CorrectionForm } from "./CorrectionPanel";
 import { TestImageScope } from "./test-image-scope";
 import "./answer-sheet.css";
 
@@ -30,6 +31,8 @@ import "./answer-sheet.css";
 
 export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
   const sheet = useAnswerSheet(attemptId);
+  // Spec 020: HR's correction mode replaces the sheet until saved or cancelled.
+  const [correcting, setCorrecting] = useState(false);
   const router = useRouter();
   const back = () => {
     if (window.history.length > 1) router.history.back();
@@ -52,7 +55,16 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
       <QueryState query={sheet} subject="the answer sheet">
         {(data) => (
           <TestImageScope.Provider value={data.exam.instrument_id}>
-            <AnswerSheetBody sheet={data} />
+            {data.can_correct && correcting ? (
+              <CorrectionForm sheet={data} onDone={() => setCorrecting(false)} />
+            ) : (
+              <>
+                {data.can_correct ? (
+                  <CorrectionBar sheet={data} onCorrect={() => setCorrecting(true)} />
+                ) : null}
+                <AnswerSheetBody sheet={data} />
+              </>
+            )}
             <PrintCopy sheet={data} />
           </TestImageScope.Provider>
         )}

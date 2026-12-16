@@ -36,6 +36,7 @@ from app.models.assessments import AssessmentCandidate, AssessmentExamRequest
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
+from app.services import assessment_employees_list as employees_list
 from app.services import assessment_export_data as export
 from app.services import assessment_results as results
 from app.services import assessment_results_list as listing
@@ -393,11 +394,29 @@ def _compute(
         counts["to_mark"] = _count(results.awaiting_marking_query(access))
     if access.is_hr:
         counts["held_results"] = _count(_held_query(db, access))
+    if person_type != "candidate":
+        # Spec 020: the Employees list's people, and those of them with an
+        # attempt taken in the period (the tiles' own conditions).
+        listed = employees_list.people_conditions(access, team_id, None)
+        tested = (
+            export._joined(select(HciAssignment.employee_id), company)
+            .where(*where, current)
+            .correlate(None)
+        )
+        counts["employees_total"] = _count(select(Employee.id).where(*listed))
+        counts["employees_assessed"] = _count(
+            select(Employee.id).where(*listed, Employee.id.in_(tested))
+        )
     point = db.execute(select(*(value.label(key) for key, value in counts.items()))).one()
     point = dict(zip(counts, (int(value or 0) for value in point), strict=True))
 
     # None (tile hidden) for leaders and when the filter leaves candidates out.
     candidates_in_progress = point.get("candidates_in_progress")
+    employees_assessed = (
+        {"assessed": point["employees_assessed"], "total": point["employees_total"]}
+        if "employees_total" in point
+        else None
+    )
     return {
         "period": {
             "date_from": start.isoformat(),
@@ -416,6 +435,8 @@ def _compute(
             "waiting_marking": {"value": point["waiting_marking"]},
             "candidates_in_progress": {"value": candidates_in_progress},
         },
+        # Spec 020: null when only candidates are asked for.
+        "employees_assessed": employees_assessed,
         "needs_action": {
             key: point.get(key) for key in ("requests", "codes_ready", "to_mark", "held_results")
         },

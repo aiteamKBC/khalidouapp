@@ -5,7 +5,9 @@ error is a ``ValueError`` with a short message that is safe to show; the
 service maps it to 400 ``EXPORT_SCOPE_INVALID`` (``ScopeTooLarge`` to
 ``EXPORT_TOO_LARGE`` and ``TooManySummaries`` to ``EXPORT_SUMMARIES_TOO_MANY``).
 
-``source = candidates`` forces ``person_type = candidate``. The parsed values
+``source = candidates`` forces ``person_type = candidate``; spec 020
+``source = employees`` forces ``person_type = employee`` and takes the
+Employees list's ``status`` filter. The parsed values
 read as attributes (``scope.filters.team_id``) or as keys
 (``scope["filters"]["team_id"]``); ``to_json`` gives the stored form.
 """
@@ -16,11 +18,13 @@ from uuid import UUID
 
 MAX_PEOPLE = 2000
 MAX_SUMMARY_PEOPLE = 50
-SOURCES = ("results", "candidates")
+SOURCES = ("results", "candidates", "employees")
 FORMATS = ("xlsx", "csv", "pdf", "zip")
 LANGUAGES = ("en", "ar")
 PERSON_TYPES = ("employee", "candidate")
 OUTCOMES = ("pass", "not_yet")
+# Spec 020: the Employees list's status filter (source = employees only).
+EMPLOYEE_STATUSES = ("waiting", "all_done", "never")
 _TOP_KEYS = {"source", "people", "filters", "format", "language"}
 _FILTER_KEYS = {
     "team_id",
@@ -30,6 +34,7 @@ _FILTER_KEYS = {
     "person_type",
     "outcome",
     "search",
+    "status",
 }
 # Spec 019: the Results page's name search (same rule as the list).
 SEARCH_MAX = 120
@@ -67,6 +72,7 @@ class ExportFilters(_Readable):
     person_type: str | None = None
     outcome: str | None = None
     search: str | None = None
+    status: str | None = None
 
     def to_json(self) -> dict:
         return {
@@ -77,6 +83,7 @@ class ExportFilters(_Readable):
             "person_type": self.person_type,
             "outcome": self.outcome,
             "search": self.search,
+            "status": self.status,
         }
 
 
@@ -191,6 +198,11 @@ def parse_scope(body, *, require_format: bool) -> ExportScope:
     person_type = _choice(raw_filters.get("person_type"), PERSON_TYPES, "person_type")
     if source == "candidates":
         person_type = "candidate"
+    elif source == "employees":
+        person_type = "employee"
+    status = _choice(raw_filters.get("status"), EMPLOYEE_STATUSES, "status")
+    if status is not None and source != "employees":
+        raise ValueError("status is a filter of the Employees list only.")
     filters = ExportFilters(
         team_id=_uuid(raw_filters.get("team_id"), "team_id"),
         instrument_id=_uuid(raw_filters.get("instrument_id"), "instrument_id"),
@@ -199,6 +211,7 @@ def parse_scope(body, *, require_format: bool) -> ExportScope:
         person_type=person_type,
         outcome=_choice(raw_filters.get("outcome"), OUTCOMES, "outcome"),
         search=_search(raw_filters.get("search")),
+        status=status,
     )
     if filters.date_from and filters.date_to and filters.date_from > filters.date_to:
         raise ValueError("date_from must not be after date_to.")

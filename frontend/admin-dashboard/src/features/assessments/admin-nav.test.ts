@@ -80,9 +80,23 @@ const itemKeys = (access: AssessmentAccess, key: Parameters<typeof groupFor>[0])
   visibleItems(access, groupFor(key)).map((item) => item.key);
 
 test("groups per role", () => {
-  assert.deepEqual(groupKeys(HR), ["overview", "exams", "tests", "results", "candidates"]);
-  assert.deepEqual(groupKeys(HR_NO_CANDIDATES), ["overview", "exams", "tests", "results"]);
-  assert.deepEqual(groupKeys(LEADER), ["overview", "exams", "tests", "results"]);
+  // Spec 020: Employees sits between Results and Candidates, for Results' readers.
+  assert.deepEqual(groupKeys(HR), [
+    "overview",
+    "exams",
+    "tests",
+    "results",
+    "employees",
+    "candidates",
+  ]);
+  assert.deepEqual(groupKeys(HR_NO_CANDIDATES), [
+    "overview",
+    "exams",
+    "tests",
+    "results",
+    "employees",
+  ]);
+  assert.deepEqual(groupKeys(LEADER), ["overview", "exams", "tests", "results", "employees"]);
   assert.deepEqual(groupKeys(LEADER_MARKING_ONLY), ["overview", "exams", "results"]);
   assert.deepEqual(groupKeys(NOBODY), []);
   assert.deepEqual(groupKeys(OFF), []);
@@ -137,6 +151,7 @@ test("path to group, including nested pages and redirect-only URLs", () => {
     ["/assessments/tests", "tests"],
     ["/assessments/bank/i1", "tests"],
     ["/assessments/candidates/c1", "candidates"],
+    ["/assessments/employees", "employees"],
     ["/assessments/results/grid", "results"],
     ["/assessments/results/answers/a1", "results"],
     ["/assessments/people/e1/report", "results"],

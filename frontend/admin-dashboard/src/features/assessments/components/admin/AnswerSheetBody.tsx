@@ -18,6 +18,7 @@ import { formatScore, markProblem } from "../../model/admin-results";
 import { errorMessage } from "../../queries/admin-common";
 import { useChangeAiMark } from "../../queries/admin-exams";
 import { formatWhen } from "./admin-ui";
+import { isLetterRow } from "../../model/choice-display";
 import { TableView, TestImage } from "./TestPreview";
 import { MarkWithAiButton } from "./MarkWithAi";
 import "./answer-sheet.css";
@@ -258,7 +259,11 @@ function AnswerRow({
         {item.table ? <TableView table={item.table} rtl={rtl} /> : null}
 
         {item.kind === "single_choice" ? (
-          <ul className="asm-ans-choices" dir={dir}>
+          <ul
+            className="asm-ans-choices"
+            dir={dir}
+            data-letters={isLetterRow(item.choices, null) || undefined}
+          >
             {item.choices.map((choice) => {
               const picked = item.answer === choice.id;
               const key = showKey && item.correct_answer === choice.id;

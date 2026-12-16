@@ -3,6 +3,13 @@ import { Lock } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/admin/select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { AnswerKeyRow, AnswerKeys, EditorItem } from "../../model/admin-types";
@@ -13,6 +20,51 @@ import { ErrorNote } from "./AdminParts";
 
 const MAX_WEIGHT = 20;
 const MAX_GUIDE = 4000;
+const NO_KEY = "none";
+
+/** A choice key is one of the question's own option letters (A to H). */
+function ChoiceKey({
+  item,
+  value,
+  onChange,
+}: {
+  item: EditorItem;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const letters = item.choices.map((choice) => choice.id);
+  const stale = value !== "" && !letters.includes(value);
+  return (
+    <div className="grid gap-1">
+      <Select
+        value={value || NO_KEY}
+        onValueChange={(next) => onChange(next === NO_KEY ? "" : next)}
+      >
+        <SelectTrigger aria-label={`Answer for ${item.original_id}`} aria-invalid={stale}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_KEY}>No key yet</SelectItem>
+          {stale ? (
+            <SelectItem value={value} disabled>
+              {value} (no such option)
+            </SelectItem>
+          ) : null}
+          {letters.map((letter) => (
+            <SelectItem key={letter} value={letter}>
+              Option {letter}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {stale ? (
+        <span className="text-xs text-destructive">
+          This question has no option {value}. Pick one of {letters.join(", ")}.
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 function WeightInput({
   itemId,
@@ -161,9 +213,10 @@ function KeysForm({
         <div>
           <h3 className="text-sm font-semibold">Answer keys, weights and marking guides</h3>
           <p className="max-w-xl text-xs text-muted-foreground">
-            Never shown to employees. Choice questions take a letter (A-D); typed numbers take the
-            exact value, such as 3/4 or 12.50. A weight says how many questions this one counts as
-            (1 unless you change it). Written questions take a marking guide instead of a key.
+            Never shown to employees. Choice questions take one of their option letters (A to H);
+            typed numbers take the exact value, such as 3/4 or 12.50. A weight says how many
+            questions this one counts as (1 unless you change it). Written questions take a marking
+            guide instead of a key.
           </p>
         </div>
         {editable ? (
@@ -215,19 +268,20 @@ function KeysForm({
           >
             <b className="pt-2 text-sm">{item.original_id}</b>
             <span className="truncate pt-2 text-sm text-muted-foreground">{item.prompt}</span>
-            <Input
-              aria-label={`Answer for ${item.original_id}`}
-              value={rows[item.original_id]?.answer ?? ""}
-              placeholder={item.kind === "single_choice" ? "A-D" : "Value"}
-              onChange={(event) =>
-                set(item.original_id, {
-                  answer:
-                    item.kind === "single_choice"
-                      ? event.target.value.toUpperCase().slice(0, 1)
-                      : event.target.value,
-                })
-              }
-            />
+            {item.kind === "single_choice" ? (
+              <ChoiceKey
+                item={item}
+                value={rows[item.original_id]?.answer ?? ""}
+                onChange={(answer) => set(item.original_id, { answer })}
+              />
+            ) : (
+              <Input
+                aria-label={`Answer for ${item.original_id}`}
+                value={rows[item.original_id]?.answer ?? ""}
+                placeholder="Value"
+                onChange={(event) => set(item.original_id, { answer: event.target.value })}
+              />
+            )}
             <WeightInput
               itemId={item.original_id}
               value={weightOf(item.original_id)}

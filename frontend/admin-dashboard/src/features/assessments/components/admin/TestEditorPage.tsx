@@ -23,10 +23,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import type { AssessmentKind, Language, Track } from "../../model/contracts";
 import type { TestDetail, TestMetadataInput } from "../../model/admin-types";
 import { has } from "../../model/admin-access";
-import { blocking, draftProblems, normalizeItem } from "../../model/admin-editor";
+import {
+  blocking,
+  draftProblems,
+  itemsForSave,
+  keyFollowProblems,
+  normalizeItem,
+} from "../../model/admin-editor";
 import {
   CONTENT_WITHHELD_TEXT,
   KIND_TEXT,
@@ -39,7 +46,13 @@ import { useAssessmentAccess } from "../../queries/access";
 import { TestPeopleTab } from "./TestPeopleTab";
 import { TestAudienceTab } from "./TestAudienceTab";
 import { errorCode, errorMessage, useTeamOptions } from "../../queries/admin-common";
-import { useMarkers, useSubjects, useTest, useTestActions } from "../../queries/admin-bank";
+import {
+  useAnswerKeys,
+  useMarkers,
+  useSubjects,
+  useTest,
+  useTestActions,
+} from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Field, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { AnswerKeysPanel } from "./AnswerKeysPanel";
@@ -121,7 +134,6 @@ function Editor({
     setDraftState(next);
     setDirty(true);
   };
-  const problems = draftProblems(draft.items, draft.passages, detail.languages);
   const readOnly = !detail.can_edit;
   // A leader who can be given this test sees its details and versions only.
   const withheld = detail.content_withheld;
@@ -143,26 +155,54 @@ function Editor({
   const published = detail.versions.find((version) => version.status === "published");
   const showKeys = !withheld && (detail.can_view_keys || has(access, "assessments.keys.view_all"));
   const serverProblems = current?.status === "draft" ? current.problems : [];
+  // Saved keys (same query as the Answer keys tab) so a moved option keeps its key.
+  const savedKeys = useAnswerKeys(detail.instrument_id, current?.id, showKeys && !readOnly);
+  const keyMap = useMemo(
+    () =>
+      Object.fromEntries(
+        (savedKeys.data?.answer_keys ?? []).map((row) => [row.item_id, row.answer]),
+      ),
+    [savedKeys.data],
+  );
+  const problems = [
+    ...draftProblems(draft.items, draft.passages, detail.languages),
+    ...keyFollowProblems(draft.items, keyMap),
+  ];
 
-  const save = () =>
-    actions.draft.mutate(
-      {
+  const save = () => {
+    const items = draft.items;
+    // A promise chain, not mutate callbacks: the editor remounts once the saved test arrives.
+    actions.draft
+      .mutateAsync({
         expected_revision: latest?.revision ?? 0,
         instructions,
         ...(detail.languages.includes("ar") ? { instructions_ar: instructionsAr } : {}),
-        items: draft.items,
+        items: itemsForSave(items),
         passages: draft.passages,
-      },
-      {
-        onSuccess: () => {
+      })
+      .then(
+        async (saved) => {
           setDirty(false);
           toast.success(
             editingPublished ? `Saved as draft version ${nextVersion}.` : "Draft saved.",
           );
+          const versionId = saved?.current_version?.id;
+          if (!versionId || !showKeys) return;
+          try {
+            if (await actions.followKeys(versionId, items))
+              toast.success("Answer keys moved with their options.");
+          } catch (error) {
+            toast.error(
+              errorMessage(
+                error,
+                "The questions were saved, but the answer keys didn't follow the moved options. Check Answer keys.",
+              ),
+            );
+          }
         },
-        onError: (error) => toast.error(conflictText(error, "Couldn't save the draft.")),
-      },
-    );
+        (error) => toast.error(conflictText(error, "Couldn't save the draft.")),
+      );
+  };
   const publish = () =>
     actions.publish.mutate(current?.revision ?? 0, {
       onSuccess: () => {
@@ -365,6 +405,7 @@ function Editor({
             <PreviewPanel
               instrumentId={detail.instrument_id}
               arabic={detail.languages.includes("ar")}
+              showSections={detail.show_sections ?? true}
               dirty={dirty}
             />
           </TabsContent>
@@ -473,6 +514,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
     marker_mode: detail.marker_mode,
     marker: detail.marker?.id ?? "",
     target_team_ids: detail.target_team_ids ?? [],
+    show_sections: detail.show_sections ?? true,
   }));
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const passMark = Number(form.pass_mark);
@@ -509,6 +551,8 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
       marker_admin_user_id: personMarks ? form.marker || null : null,
       expected_revision: detail.revision,
       ...(isHr ? { target_team_ids: form.target_team_ids } : {}),
+      // Older servers don't know the setting; send it only when the test reports it.
+      ...(detail.show_sections !== undefined ? { show_sections: form.show_sections } : {}),
     };
     actions.metadata.mutate(body, {
       onSuccess: () => toast.success("Details saved."),
@@ -685,6 +729,24 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
               </SelectContent>
             </Select>
           </Field>
+        ) : null}
+        {detail.show_sections !== undefined ? (
+          <div className="md:col-span-3">
+            <Field
+              label="Section names"
+              hint="Off: the person sees only “Question 4”. HR results and reports keep the sections either way."
+            >
+              <label className="flex w-fit items-center gap-2 text-sm">
+                <Switch
+                  checked={form.show_sections}
+                  onCheckedChange={(checked) => set({ show_sections: checked })}
+                  disabled={readOnly}
+                  aria-label="Show section names to the person answering"
+                />
+                Show section names to the person answering
+              </label>
+            </Field>
+          </div>
         ) : null}
         {isHr ? (
           <div className="md:col-span-3">

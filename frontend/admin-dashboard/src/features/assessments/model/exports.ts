@@ -7,7 +7,8 @@ import type { AssessmentAccess, Iso, Uuid } from "./contracts";
 
 // ---- contract shapes ------------------------------------------------------------
 
-export type ExportSource = "results" | "candidates";
+/** Spec 020: "employees" is the Employees list (people resolved by the server). */
+export type ExportSource = "results" | "candidates" | "employees";
 export type ExportFormat = "xlsx" | "csv" | "pdf" | "zip";
 export type ExportLanguage = "en" | "ar";
 export type PersonType = "employee" | "candidate";
@@ -22,6 +23,8 @@ export type ExportFilters = {
   outcome: ExportOutcome | null;
   /** Spec 019: name contains (as the Results list). Left out when there is no search. */
   search?: string;
+  /** Spec 020: the Employees list's status (source "employees" only). */
+  status?: "waiting" | "all_done" | "never";
 };
 
 export type ExportScope = {
@@ -326,6 +329,8 @@ export type PageFilters = {
   outcome?: string;
   /** Spec 019: the Results page's name search. */
   search?: string;
+  /** Spec 020: the Employees list's status. */
+  status?: string;
 };
 
 const ANY = new Set(["", "all"]);
@@ -339,6 +344,19 @@ export function exportFilters(page: PageFilters, source: ExportSource): ExportFi
   const from = value(page.dateFrom);
   const to = value(page.dateTo);
   const search = (page.search ?? "").trim().replace(/\s+/g, " ").slice(0, SEARCH_MAX).trim();
+  const status = value(page.status);
+  if (source === "employees")
+    // Spec 020: staff only, no outcome; the status says who is listed.
+    return {
+      team_id: value(page.teamId),
+      instrument_id: value(page.instrumentId),
+      date_from: isDay(from) ? from : null,
+      date_to: isDay(to) ? to : null,
+      person_type: "employee",
+      outcome: null,
+      ...(search ? { search } : {}),
+      ...(status === "waiting" || status === "all_done" || status === "never" ? { status } : {}),
+    };
   return {
     team_id: value(page.teamId),
     instrument_id: value(page.instrumentId),
@@ -396,7 +414,11 @@ export function scopeProblems(scope: ExportScope): string[] {
 /** The scope radio labels. */
 export const tickedLabel = (count: number) => `Ticked rows (${peopleText(count)})`;
 export const filtersLabel = (source: ExportSource) =>
-  source === "candidates" ? "All candidates" : "Everything matching the filters";
+  source === "candidates"
+    ? "All candidates"
+    : source === "employees"
+      ? "Everyone the list shows"
+      : "Everything matching the filters";
 
 /** Add or remove ids (one row, or every row of the page). */
 export function toggleTicked(current: readonly Uuid[], ids: readonly Uuid[], on: boolean): Uuid[] {

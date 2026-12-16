@@ -167,6 +167,8 @@ class TestMetadata(HciInput):
     marker_mode: Literal["auto", "mixed", "human", "ai"] | None = None
     marker_admin_user_id: UUID | None = None
     target_team_ids: list[UUID] | None = Field(default=None, max_length=100)
+    # Spec 020: whether the person answering sees section names.
+    show_sections: bool | None = None
 
 
 class TestCreate(TestMetadata):

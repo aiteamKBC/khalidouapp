@@ -411,7 +411,9 @@ test("team leader writes, previews and publishes his own test in the editor", as
   await expect(page.getByRole("tab", { name: "Questions (1)" })).toBeVisible();
 
   await page.getByRole("tab", { name: "Answer keys" }).click();
-  await page.getByLabel("Answer for Q1").fill("C");
+  // Spec 020: a choice key is picked from the question's own letters.
+  await page.getByRole("combobox", { name: "Answer for Q1" }).click();
+  await page.getByRole("option", { name: "Option C" }).click();
   await page.getByRole("button", { name: "Save keys and guides", exact: true }).click();
   await expect(page.getByText(/answer keys incomplete/)).toHaveCount(0);
 

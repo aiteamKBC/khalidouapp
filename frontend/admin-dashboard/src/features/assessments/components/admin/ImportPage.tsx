@@ -364,7 +364,7 @@ function WordCard({ done }: { done: (outcome: Outcome) => void }) {
       <FileText className="h-5 w-5 text-[var(--admin-plum-2)]" aria-hidden="true" />
       <h2 className="text-sm font-semibold">Word (KBC layout)</h2>
       <p className="text-sm text-muted-foreground">
-        A .docx paper in the KBC layout: numbered questions, options A to D. Whatever can't be read
+        A .docx paper in the KBC layout: numbered questions, 2 to 8 options A to H. Whatever can't be read
         is listed as a problem instead of guessed. Check the answer keys in the editor afterwards.
       </p>
       <AiPromptPanel source="word" details={details} />

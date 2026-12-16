@@ -15,6 +15,7 @@ export const adminAr: AdminStrings = {
     exams: "الامتحانات",
     tests: "بنك الاختبارات",
     results: "النتائج",
+    employees: "الموظفون",
     candidates: "المرشحون",
   },
   item: {
@@ -31,6 +32,7 @@ export const adminAr: AdminStrings = {
     marking: "التصحيح",
     plans: "خطط التطوير",
     insights: "نتائج الاستبيانات",
+    employees: "الموظفون",
     candidates: "المرشحون",
   },
 
