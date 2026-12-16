@@ -7,6 +7,7 @@ EXAM_NOT_AVAILABLE_YET / EXAM_WINDOW_CLOSED), never put on a code, listed with
 ``available_from``, ``available_until`` and ``window_state``.
 """
 
+import pytest
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -22,6 +23,13 @@ from test_hci_foundation import data, hci_api  # noqa: F401
 from test_own_device_exams import WINDOW, make_device, own_session
 
 REAL = datetime.now(UTC)
+
+
+@pytest.fixture(autouse=True)
+def fresh_clock():
+    """A clock per test: one taken at import goes stale behind slow files."""
+    global REAL
+    REAL = datetime.now(UTC)
 
 
 def at(minutes):
