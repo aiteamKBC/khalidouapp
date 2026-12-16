@@ -273,6 +273,26 @@ def test_overview_employees_assessed(seeded):
     assert stats(h, person_type="candidate")["employees_assessed"] is None
 
 
+def test_overview_employees_assessed_counts_current_staff_only(seeded):
+    """An archived employee who was assessed is in neither N nor M, so the
+    Overview line matches the Employees list it links to."""
+    h = seeded
+    before = stats(h)["employees_assessed"]
+    rows, _ = listed(h)
+    gone = next(row for row in rows if row["exams_done"] > 0)
+    with h.factory() as db:
+        db.get(Employee, UUID(str(gone["employee_id"]))).status = "archived"
+        db.commit()
+    overview.clear_cache()
+    after = stats(h)["employees_assessed"]
+    assert after == {"assessed": before["assessed"] - 1, "total": before["total"] - 1}
+    rows, meta = listed(h)
+    assert gone["name"] not in names(rows)
+    never = listed(h, status="never")[1]["total"]
+    assert after["total"] == meta["total"] == len(rows)
+    assert after["assessed"] == after["total"] - never
+
+
 def test_overview_query_count_is_unchanged(seeded):
     """The two new numbers ride in the point-in-time statement (no extra query)."""
     from test_assessment_overview import count_selects
