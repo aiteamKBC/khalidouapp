@@ -76,6 +76,9 @@ class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=True,
     )
     result_release: Mapped[str] = mapped_column(String(12), default="automatic")  # | hr_review
+    # Spec 020: whether the person answering sees section names. On by default
+    # for exam, reasoning and conduct; off for the questionnaire kinds.
+    show_sections: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class HciContentVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):

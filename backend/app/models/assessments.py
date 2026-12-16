@@ -728,6 +728,30 @@ class AssessmentItemMark(UUIDPrimaryKeyMixin, Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class AssessmentMarkCorrection(UUIDPrimaryKeyMixin, Base):
+    """Spec 020: one question whose mark changed when HR corrected a released
+    result or re-marked it from the current keys. Old and new mark, the
+    totals before and after, who and when; the reason is sealed. Kept for
+    as long as the attempt; never shown to the person tested.
+    See migration 20261217_000090.
+    """
+
+    __tablename__ = "assessment_mark_corrections"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    attempt_id: Mapped[UUID] = mapped_column(ForeignKey("hci_assignments.id", ondelete="CASCADE"))
+    batch_id: Mapped[UUID] = mapped_column()
+    kind: Mapped[str] = mapped_column(String(12))  # correction | remark
+    item_id: Mapped[str] = mapped_column(String(120))
+    old_mark: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    new_mark: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    old_total: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
+    new_total: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
+    keys_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    encrypted_reason: Mapped[str] = mapped_column(Text)
+    corrected_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    corrected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class AssessmentExport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Spec 018: one bulk export of assessment results, or one "generate
     missing summaries" job (``kind``). See migration 20261216_000089.

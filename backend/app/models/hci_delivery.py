@@ -166,6 +166,10 @@ class HciAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     result_released_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Spec 020: when HR last corrected the released result (HR only).
+    result_corrected_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     marked_by_admin_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("admin_users.id"), nullable=True
     )
