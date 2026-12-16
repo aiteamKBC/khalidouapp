@@ -6,6 +6,13 @@
    quiet list inside the usual cards.
    ============================================================ */
 
+/* The page is a scrolling column: cards keep their height instead of
+   shrinking (a squashed "Ready to start" card hid its Start button). */
+.s22-page > *,
+.s22-page section > * {
+  flex-shrink: 0;
+}
+
 .s22-page {
   width: 100%;
   min-width: 0;
@@ -148,6 +155,7 @@
   gap: 12px;
   padding: 18px 20px 16px;
   overflow: hidden;
+  flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--k-plum-2) 35%, var(--k-line));
   border-radius: 18px;
   background:

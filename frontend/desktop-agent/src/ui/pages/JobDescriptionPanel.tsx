@@ -39,7 +39,13 @@ function JdDocument({ version, previous, showChanges }: { version: JdVersion; pr
   const comparison = compareJobDescriptions(version.content ?? null, showChanges ? (previous?.content ?? null) : null);
   const content = version.content ?? {};
   return (
-    <article className="s22-jd-doc" lang={version.language === "ar" ? "ar" : version.language === "en" ? "en" : undefined}>
+    <article
+      className="s22-jd-doc"
+      lang={version.language === "ar" ? "ar" : version.language === "en" ? "en" : undefined}
+      // The document keeps its own direction: an English job description
+      // stays left-to-right on the Arabic screen.
+      dir={version.language === "ar" ? "rtl" : version.language === "en" ? "ltr" : "auto"}
+    >
       <header className="s22-jd-doc-head">
         <h3>{version.job_title}</h3>
         <dl className="s22-facts">
@@ -297,7 +303,7 @@ export function JobDescriptionPanel({
       {pending && whatChanged ? (
         <section className="s22-jd-changed" aria-labelledby={`${ids}-changed`}>
           <h4 id={`${ids}-changed`}>{t("jd.whatChanged")}</h4>
-          <p>{whatChanged}</p>
+          <p dir="auto">{whatChanged}</p>
         </section>
       ) : null}
 

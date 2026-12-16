@@ -12,6 +12,19 @@ import { InlineMessage, LanguageToggle, Section, StatePill } from "./Spec022Comm
 import { spec022ErrorText } from "./spec022Errors";
 import "./spec022.css";
 
+const STATUS_KEYS: Record<string, MessageKey> = {
+  active: "pr.work.status.active",
+  inactive: "pr.work.status.inactive",
+  on_leave: "pr.work.status.on_leave",
+};
+
+/** Known statuses in the screen language; anything else as the server sent it. */
+function statusLabel(t: (key: MessageKey) => string, status: string | null | undefined): string {
+  if (!status) return "";
+  const key = STATUS_KEYS[status];
+  return key ? t(key) : status;
+}
+
 function initialsOf(name: string) {
   return name
     .split(/\s+/)
@@ -254,7 +267,7 @@ export function ProfilePage({
                   t("pr.work.service"),
                   work?.service ? t("pr.work.serviceValue", { years: work.service.years, months: work.service.months }) : "",
                 ],
-                [t("pr.work.status"), work?.status ?? ""],
+                [t("pr.work.status"), statusLabel(t, work?.status)],
                 [t("pr.work.timeZone"), work?.time_zone ?? ""],
                 [
                   t("pr.work.schedule"),
@@ -317,6 +330,7 @@ export function ProfilePage({
             >
               <label htmlFor={`${ids}-about-text`}>{t("pr.about.label")}</label>
               <textarea
+                dir="auto"
                 id={`${ids}-about-text`}
                 rows={5}
                 aria-invalid={textLength(aboutMe.trim()) > ABOUT_ME_MAX ? true : undefined}
