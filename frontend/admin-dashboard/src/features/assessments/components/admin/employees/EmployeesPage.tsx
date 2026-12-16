@@ -340,6 +340,7 @@ function EmployeesList({
           personId={search.person}
           isHr={isHr}
           profileLabel={t.actions.openProfile}
+          employeeProfileLabel={t.actions.employeeProfile}
           known={
             panelRow
               ? { name: panelRow.name, type: "employee", team: panelRow.team?.name ?? null }

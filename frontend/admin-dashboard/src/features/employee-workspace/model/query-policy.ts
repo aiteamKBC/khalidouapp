@@ -1,5 +1,12 @@
 export type WorkspaceTab =
-  "overview" | "tasks" | "attendance" | "requests" | "screenshots" | "deductions" | "assessments";
+  | "overview"
+  | "tasks"
+  | "attendance"
+  | "requests"
+  | "screenshots"
+  | "deductions"
+  | "assessments"
+  | "profile";
 export type WorkspaceDrawer =
   "none" | "breakdown" | "task" | "add-task" | "manual" | "holiday" | "profile" | "request-detail";
 

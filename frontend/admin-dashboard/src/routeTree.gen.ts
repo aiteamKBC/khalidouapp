@@ -63,6 +63,7 @@ import { Route as AppAssessmentsSettingsRouteImport } from './routes/_app.assess
 import { Route as AppAssessmentsTestsRouteImport } from './routes/_app.assessments.tests'
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
+import { Route as AppPeopleQueueRouteImport } from './routes/_app.people_.queue'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/_app.projects.$projectId'
 import { Route as AppSettingsTrackingRouteImport } from './routes/_app.settings.tracking'
 import { Route as AppTeamsTeamIdRouteImport } from './routes/_app.teams.$teamId'
@@ -81,6 +82,7 @@ import { Route as AppAssessmentsBankInstrumentIdRouteImport } from './routes/_ap
 import { Route as AppAssessmentsCandidatesIndexRouteImport } from './routes/_app.assessments.candidates.index'
 import { Route as AppAssessmentsCandidatesCandidateIdRouteImport } from './routes/_app.assessments.candidates.$candidateId'
 import { Route as AppAssessmentsResultsGridRouteImport } from './routes/_app.assessments.results_.grid'
+import { Route as AppPeopleProfileEmployeeIdRouteImport } from './routes/_app.people_.profile.$employeeId'
 import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspace.hci.content.index'
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
 import { Route as WorkspaceHciEmployeesIndexRouteImport } from './routes/_workspace.hci.employees.index'
@@ -358,6 +360,11 @@ const AppEmployeesEmployeeIdRoute = AppEmployeesEmployeeIdRouteImport.update({
   path: '/$employeeId',
   getParentRoute: () => AppEmployeesRoute,
 } as any)
+const AppPeopleQueueRoute = AppPeopleQueueRouteImport.update({
+  id: '/people_/queue',
+  path: '/people/queue',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProjectsProjectIdRoute = AppProjectsProjectIdRouteImport.update({
   id: '/$projectId',
   path: '/$projectId',
@@ -451,6 +458,12 @@ const AppAssessmentsResultsGridRoute =
     id: '/results_/grid',
     path: '/results/grid',
     getParentRoute: () => AppAssessmentsRoute,
+  } as any)
+const AppPeopleProfileEmployeeIdRoute =
+  AppPeopleProfileEmployeeIdRouteImport.update({
+    id: '/people_/profile/$employeeId',
+    path: '/people/profile/$employeeId',
+    getParentRoute: () => AppRoute,
   } as any)
 const WorkspaceHciContentIndexRoute =
   WorkspaceHciContentIndexRouteImport.update({
@@ -547,6 +560,7 @@ export interface FileRoutesByFullPath {
   '/assessments/tests': typeof AppAssessmentsTestsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
+  '/people/queue': typeof AppPeopleQueueRoute
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/settings/tracking': typeof AppSettingsTrackingRoute
   '/teams/$teamId': typeof AppTeamsTeamIdRoute
@@ -564,6 +578,7 @@ export interface FileRoutesByFullPath {
   '/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/assessments/results/grid': typeof AppAssessmentsResultsGridRoute
+  '/people/profile/$employeeId': typeof AppPeopleProfileEmployeeIdRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
   '/assessments/bank/': typeof AppAssessmentsBankIndexRoute
@@ -624,6 +639,7 @@ export interface FileRoutesByTo {
   '/assessments/tests': typeof AppAssessmentsTestsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
+  '/people/queue': typeof AppPeopleQueueRoute
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/settings/tracking': typeof AppSettingsTrackingRoute
   '/teams/$teamId': typeof AppTeamsTeamIdRoute
@@ -639,6 +655,7 @@ export interface FileRoutesByTo {
   '/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/assessments/results/grid': typeof AppAssessmentsResultsGridRoute
+  '/people/profile/$employeeId': typeof AppPeopleProfileEmployeeIdRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
   '/assessments/bank': typeof AppAssessmentsBankIndexRoute
@@ -704,6 +721,7 @@ export interface FileRoutesById {
   '/_app/assessments/tests': typeof AppAssessmentsTestsRoute
   '/_app/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
+  '/_app/people_/queue': typeof AppPeopleQueueRoute
   '/_app/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/_app/settings/tracking': typeof AppSettingsTrackingRoute
   '/_app/teams/$teamId': typeof AppTeamsTeamIdRoute
@@ -721,6 +739,7 @@ export interface FileRoutesById {
   '/_app/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/_app/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/_app/assessments/results_/grid': typeof AppAssessmentsResultsGridRoute
+  '/_app/people_/profile/$employeeId': typeof AppPeopleProfileEmployeeIdRoute
   '/_workspace/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/_workspace/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
   '/_app/assessments/bank/': typeof AppAssessmentsBankIndexRoute
@@ -785,6 +804,7 @@ export interface FileRouteTypes {
     | '/assessments/tests'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
+    | '/people/queue'
     | '/projects/$projectId'
     | '/settings/tracking'
     | '/teams/$teamId'
@@ -802,6 +822,7 @@ export interface FileRouteTypes {
     | '/assessments/bank/$instrumentId'
     | '/assessments/candidates/$candidateId'
     | '/assessments/results/grid'
+    | '/people/profile/$employeeId'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
     | '/assessments/bank/'
@@ -862,6 +883,7 @@ export interface FileRouteTypes {
     | '/assessments/tests'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
+    | '/people/queue'
     | '/projects/$projectId'
     | '/settings/tracking'
     | '/teams/$teamId'
@@ -877,6 +899,7 @@ export interface FileRouteTypes {
     | '/assessments/bank/$instrumentId'
     | '/assessments/candidates/$candidateId'
     | '/assessments/results/grid'
+    | '/people/profile/$employeeId'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
     | '/assessments/bank'
@@ -941,6 +964,7 @@ export interface FileRouteTypes {
     | '/_app/assessments/tests'
     | '/_app/devices/$deviceId'
     | '/_app/employees/$employeeId'
+    | '/_app/people_/queue'
     | '/_app/projects/$projectId'
     | '/_app/settings/tracking'
     | '/_app/teams/$teamId'
@@ -958,6 +982,7 @@ export interface FileRouteTypes {
     | '/_app/assessments/bank/$instrumentId'
     | '/_app/assessments/candidates/$candidateId'
     | '/_app/assessments/results_/grid'
+    | '/_app/people_/profile/$employeeId'
     | '/_workspace/hci/content/$versionId'
     | '/_workspace/hci/employees/$employeeId'
     | '/_app/assessments/bank/'
@@ -1362,6 +1387,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEmployeesEmployeeIdRouteImport
       parentRoute: typeof AppEmployeesRoute
     }
+    '/_app/people_/queue': {
+      id: '/_app/people_/queue'
+      path: '/people/queue'
+      fullPath: '/people/queue'
+      preLoaderRoute: typeof AppPeopleQueueRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/projects/$projectId': {
       id: '/_app/projects/$projectId'
       path: '/$projectId'
@@ -1487,6 +1519,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/assessments/results/grid'
       preLoaderRoute: typeof AppAssessmentsResultsGridRouteImport
       parentRoute: typeof AppAssessmentsRoute
+    }
+    '/_app/people_/profile/$employeeId': {
+      id: '/_app/people_/profile/$employeeId'
+      path: '/people/profile/$employeeId'
+      fullPath: '/people/profile/$employeeId'
+      preLoaderRoute: typeof AppPeopleProfileEmployeeIdRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_workspace/hci/content/': {
       id: '/_workspace/hci/content/'
@@ -1671,7 +1710,9 @@ interface AppRouteChildren {
   AppTeamsRoute: typeof AppTeamsRouteWithChildren
   AppTimeAdjustmentsRoute: typeof AppTimeAdjustmentsRoute
   AppTimesheetsRoute: typeof AppTimesheetsRoute
+  AppPeopleQueueRoute: typeof AppPeopleQueueRoute
   AppSettingsTrackingRoute: typeof AppSettingsTrackingRoute
+  AppPeopleProfileEmployeeIdRoute: typeof AppPeopleProfileEmployeeIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -1700,7 +1741,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppTeamsRoute: AppTeamsRouteWithChildren,
   AppTimeAdjustmentsRoute: AppTimeAdjustmentsRoute,
   AppTimesheetsRoute: AppTimesheetsRoute,
+  AppPeopleQueueRoute: AppPeopleQueueRoute,
   AppSettingsTrackingRoute: AppSettingsTrackingRoute,
+  AppPeopleProfileEmployeeIdRoute: AppPeopleProfileEmployeeIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

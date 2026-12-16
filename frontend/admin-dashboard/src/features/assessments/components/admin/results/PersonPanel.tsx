@@ -4,7 +4,7 @@
 // only: the unified person table (014) and the stored AI summary (never writes
 // one). The summary and the full report are HR only.
 import { Link } from "@tanstack/react-router";
-import { FileText, UserRound } from "lucide-react";
+import { FileText, IdCard, UserRound } from "lucide-react";
 import { Button } from "@/components/admin/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/admin/sheet";
 import type { ResultsStrings } from "../../../i18n/admin-results-en";
@@ -26,6 +26,7 @@ export function PersonPanel({
   known,
   isHr,
   profileLabel,
+  employeeProfileLabel,
   close,
 }: {
   t: ResultsStrings;
@@ -38,6 +39,8 @@ export function PersonPanel({
   isHr: boolean;
   /** Spec 020 (Employees list): shows "Open profile" (the profile's Assessments tab). */
   profileLabel?: string;
+  /** Spec 022 (Employees list): the employee's Profile page. */
+  employeeProfileLabel?: string;
   close: () => void;
 }) {
   const rtl = t.lang === "ar";
@@ -88,6 +91,13 @@ export function PersonPanel({
                   search={{ tab: "assessments" }}
                 >
                   <UserRound className="h-4 w-4" aria-hidden="true" /> {profileLabel}
+                </Link>
+              </Button>
+            ) : null}
+            {employeeProfileLabel ? (
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/people/profile/$employeeId" params={{ employeeId: personId }}>
+                  <IdCard className="h-4 w-4" aria-hidden="true" /> {employeeProfileLabel}
                 </Link>
               </Button>
             ) : null}
