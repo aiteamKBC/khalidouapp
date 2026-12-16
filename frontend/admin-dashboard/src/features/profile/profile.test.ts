@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ar } from "./i18n/ar.ts";
 import { en } from "./i18n/en.ts";
+import { formatDay } from "./i18n/index.ts";
+import {
+  ARABIC_LOCALE,
+  arabicDays,
+  formatDisplayDay,
+  formatDisplayDayTime,
+} from "../../lib/display-dates.ts";
+import { jdAdminAr } from "../job-descriptions/i18n/admin-ar.ts";
 import {
   ABOUT_ME_MAX,
   CORRECTION_FIELDS,
@@ -149,4 +157,45 @@ test("Arabic has every English string, right to left", () => {
   assert.equal(en.work.serviceText(0, 0), "0 months");
   assert.equal(en.work.serviceText(1, 0), "1 year");
   assert.equal(ar.work.serviceText(2, 1), "سنتان وشهر");
+});
+
+test("Profile and job descriptions share one date format and one Arabic locale", () => {
+  assert.equal(ar.locale, ARABIC_LOCALE);
+  assert.equal(ARABIC_LOCALE, "ar-EG-u-nu-latn");
+  // A plain day reads the same in every zone; English is "16 Dec 2026".
+  assert.equal(formatDisplayDay("2026-12-16", "en"), "16 Dec 2026");
+  assert.equal(formatDay(en, "2026-12-16"), formatDisplayDay("2026-12-16", "en"));
+  // Arabic keeps Latin digits (no ٠-٩).
+  const arabic = formatDay(ar, "2026-12-16") ?? "";
+  assert.match(arabic, /16/);
+  assert.match(arabic, /2026/);
+  assert.doesNotMatch(arabic, /[\u0660-\u0669]/);
+  assert.equal(formatDisplayDay(null), null);
+  assert.equal(formatDisplayDay("not a date"), null);
+  assert.equal(en.documents.approved("16 Dec 2026"), "Approved on 16 Dec 2026");
+});
+
+test("HR timestamps are shown in the company time zone", () => {
+  // 23:30 UTC on 15 Dec is 16 Dec in Cairo (UTC+2).
+  const iso = "2026-12-15T23:30:00Z";
+  assert.equal(formatDisplayDay(iso, "en", "Africa/Cairo"), "16 Dec 2026");
+  assert.equal(formatDisplayDay(iso, "en", "UTC"), "15 Dec 2026");
+  assert.equal(formatDisplayDayTime(iso, "en", "Africa/Cairo"), "16 Dec 2026, 01:30");
+  assert.doesNotMatch(formatDisplayDayTime(iso, "ar", "Africa/Cairo") ?? "", /[\u0660-\u0669]/);
+  // An unknown zone falls back to the viewer's zone instead of failing.
+  assert.ok(formatDisplayDay(iso, "en", "Not/AZone"));
+});
+
+test("Arabic day counts use the Arabic plural rules", () => {
+  assert.equal(arabicDays(1), "يوم واحد");
+  assert.equal(arabicDays(2), "يومان");
+  assert.equal(arabicDays(3), "3 أيام");
+  assert.equal(arabicDays(10), "10 أيام");
+  assert.equal(arabicDays(11), "11 يومًا");
+  assert.equal(arabicDays(99), "99 يومًا");
+  assert.equal(arabicDays(100), "100 يوم");
+  assert.equal(arabicDays(103), "103 أيام");
+  assert.equal(ar.queue.daysText(0), "اليوم");
+  assert.equal(ar.queue.daysText(2), "يومان");
+  assert.equal(jdAdminAr.list.row.days(11), "11 يومًا");
 });

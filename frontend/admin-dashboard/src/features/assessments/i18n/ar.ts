@@ -299,6 +299,11 @@ export const ar: Strings = {
     trackerRefused:
       "لا يُفتح هذا الاختبار إلا من متتبّع Khaliduo. اطلب رمزاً من الموارد البشرية واستخدم رابط الاختبار.",
     examLink: "افتح رابط الاختبار",
+    trackerTemporaryTitle: "لم تُفتح اختباراتك",
+    trackerTemporary: "تعذّر الوصول إلى Khaliduo لفتح اختباراتك. تحقّق من اتصالك وحاول مرة أخرى.",
+    trackerRetry: "حاول مرة أخرى",
+    trackerReopen:
+      "ما زال تعذّر فتح اختباراتك. أغلق هذه النافذة وافتح الاختبار من جديد من متتبّع Khaliduo.",
     openingExam: "جارٍ الفتح…",
     updatingList: "جارٍ تحديث قائمتك…",
     level: (level: number) => `المستوى ${level}`,

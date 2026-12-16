@@ -54,8 +54,8 @@ import { usePublishedTests } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState } from "./AdminParts";
 import { formatWhen, useDebounced } from "./admin-ui";
 import { ExamWindowFields, RequestWindowDialog, RequestWindowLine } from "./ExamWindowFields";
-import { NO_WINDOW, windowBody } from "../../model/own-device";
-import { useCompanyTimeZone } from "../../queries/own-device";
+import { NO_WINDOW, windowBody, ZONE_PENDING } from "../../model/own-device";
+import { useCompanyTimeZone, useCompanyZone } from "../../queries/own-device";
 
 /** Spec 022: requests whose window HR may still change. */
 const WINDOW_EDITABLE = new Set(["pending_leader", "pending_hr", "approved"]);
@@ -74,7 +74,8 @@ export function RequestsPage() {
   const [assigning, setAssigning] = useState(false);
   const [timing, setTiming] = useState<ExamRequest | null>(null);
   const isHr = Boolean(access?.is_hr);
-  const timeZone = useCompanyTimeZone(isHr);
+  // Leaders read the zone too (the server allows them GET /assessments/settings).
+  const timeZone = useCompanyTimeZone();
   const teams = useTeamOptions();
   const requests = useExamRequests(
     { stage, team_id: teamId === "all" ? undefined : teamId, page },
@@ -359,8 +360,8 @@ function AssignDialog({ close }: { close: () => void }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [requestKey] = useState(newRequestKey);
   const [slot, setSlot] = useState(NO_WINDOW);
-  const timeZone = useCompanyTimeZone();
-  const timing = windowBody(slot.from, slot.until, timeZone);
+  const zone = useCompanyZone();
+  const timing = windowBody(slot.from, slot.until, zone.timeZone);
   const examSearch = useDebounced(search, 300);
   const exams = usePublishedTests("", true, examSearch);
   const employees = useEmployeeOptions();
@@ -501,13 +502,8 @@ function AssignDialog({ close }: { close: () => void }) {
               )}
             </div>
           </Field>
-          <ExamWindowFields
-            value={slot}
-            onChange={setSlot}
-            timeZone={timeZone}
-            idPrefix="assign-window"
-          />
-          {timing.problems.length > 0 ? (
+          <ExamWindowFields value={slot} onChange={setSlot} zone={zone} idPrefix="assign-window" />
+          {timing.problems.length > 0 && timing.problems[0] !== ZONE_PENDING ? (
             <p role="alert" className="text-sm text-destructive">
               {timing.problems[0]}
             </p>

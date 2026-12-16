@@ -325,6 +325,16 @@
   color: var(--admin-muted);
   font-size: 12.5px;
 }
+/* A disabled Save stays readable (ink-2 on the soft surface, >= 3:1); the
+   dashed edge and flat fill say it can't be pressed. "All changes saved"
+   beside it says why. */
+.admin-ui .jd-version-actions .admin-button:disabled {
+  opacity: 1;
+  border: 1px dashed var(--admin-muted);
+  background: var(--admin-soft);
+  color: var(--admin-ink-2);
+  box-shadow: none;
+}
 .admin-ui .jd-modes {
   display: inline-flex;
   padding: 2px;

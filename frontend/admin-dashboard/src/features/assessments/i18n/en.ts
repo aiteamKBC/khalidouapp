@@ -272,6 +272,12 @@ export const en = {
     trackerRefused:
       "This exam can only be opened from the Khaliduo tracker. Ask HR for a code and use the exam link.",
     examLink: "Open the exam link",
+    trackerTemporaryTitle: "Your exams didn't open",
+    trackerTemporary:
+      "Khaliduo couldn't be reached to open your exams. Check your connection and try again.",
+    trackerRetry: "Try again",
+    trackerReopen:
+      "Your exams still couldn't open. Close this window and open the exam again from the Khaliduo tracker.",
     openingExam: "Opening…",
     updatingList: "Updating your list…",
     level: (level: number) => `Level ${level}`,

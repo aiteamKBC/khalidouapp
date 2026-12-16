@@ -4,7 +4,12 @@
 import { Link } from "@tanstack/react-router";
 import { BackButton } from "@/components/ui/back-button";
 import { useAuth } from "@/lib/auth";
-import { errorStatus, useAdminProfile, useDocumentDownload } from "../queries/profile";
+import {
+  errorStatus,
+  useAdminProfile,
+  useCompanyTimeZone,
+  useDocumentDownload,
+} from "../queries/profile";
 import { LanguageSwitch, useProfileLanguage } from "./ProfileLanguage";
 import {
   AboutText,
@@ -23,6 +28,8 @@ export function AdminProfile({ employeeId }: { employeeId: string }) {
   const { language, setLanguage, t } = useProfileLanguage();
   const profile = useAdminProfile(user?.id, employeeId);
   const pdf = useDocumentDownload();
+  // HR timestamps read in the company zone, like the other HR screens.
+  const timeZone = useCompanyTimeZone(profile.data?.viewer === "hr");
   const status = profile.isError ? errorStatus(profile.error) : null;
 
   return (
@@ -63,6 +70,7 @@ export function AdminProfile({ employeeId }: { employeeId: string }) {
                   <DocumentsSection
                     t={t}
                     documents={profile.data.documents ?? []}
+                    timeZone={timeZone}
                     download={{
                       run: (document) => pdf.mutate(document),
                       pending: pdf.isPending ? (pdf.variables?.version_id ?? null) : null,
@@ -87,6 +95,7 @@ export function AdminProfile({ employeeId }: { employeeId: string }) {
                     t={t}
                     corrections={profile.data.corrections ?? []}
                     emptyText={t.corrections.emptyOther}
+                    timeZone={timeZone}
                   />
                 </section>
               ) : null}

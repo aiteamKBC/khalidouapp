@@ -83,24 +83,30 @@ function zoneOffset(ms: number, timeZone: string) {
   );
 }
 
-const safeZone = (timeZone: string | null | undefined) => {
-  if (!timeZone) return "UTC";
+/** The zone if Intl knows it, else null. Writes never guess a zone. */
+export function usableZone(timeZone: string | null | undefined): string | null {
+  if (!timeZone) return null;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone });
     return timeZone;
   } catch {
-    return "UTC";
+    return null;
   }
-};
+}
+
+/** For display only: an unknown zone reads as UTC rather than failing. */
+const safeZone = (timeZone: string | null | undefined) => usableZone(timeZone) ?? "UTC";
 
 /**
  * "2027-01-14T09:00" typed in a datetime input, read as a wall-clock time in
- * the company's zone, as an ISO instant (UTC). "" or a bad value gives null.
+ * the company's zone, as an ISO instant (UTC). "", a bad value or a zone that
+ * isn't known yet gives null (never a UTC guess).
  */
 export function zonedInputToIso(local: string, timeZone: string | null | undefined): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local.trim());
   if (!match) return null;
-  const zone = safeZone(timeZone);
+  const zone = usableZone(timeZone);
+  if (!zone) return null;
   const [, y, mo, d, h, mi] = match.map(Number);
   const wall = Date.UTC(y, mo - 1, d, h, mi);
   if (Number.isNaN(wall)) return null;
@@ -111,14 +117,11 @@ export function zonedInputToIso(local: string, timeZone: string | null | undefin
 }
 
 /** An ISO instant as the company zone's "YYYY-MM-DDTHH:mm" (for a datetime input). */
-export function isoToZonedInput(
-  iso: string | null | undefined,
-  timeZone: string | null | undefined,
-) {
+export function isoToZonedInput(iso: string | null | undefined, timeZone: string) {
   if (!iso) return "";
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "";
-  const p = zoneParts(ms, safeZone(timeZone));
+  const p = zoneParts(ms, timeZone);
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
@@ -152,6 +155,24 @@ export function windowSummary(slot: ExamWindow, timeZone: string | null | undefi
 export const windowStateText = (state: ExamWindow["window_state"]) =>
   state === "not_yet" ? "Not open yet" : state === "closed" ? "Window closed" : "Open";
 
+/**
+ * A request's saved window as the two inputs, or null while the company zone
+ * is unknown (the fields stay disabled and are filled once it loads).
+ */
+export function windowInputsFor(
+  slot: ExamWindow,
+  timeZone: string | null | undefined,
+): WindowInputs | null {
+  const zone = usableZone(timeZone);
+  if (!zone) return null;
+  return {
+    from: isoToZonedInput(slot.available_from, zone),
+    until: isoToZonedInput(slot.available_until, zone),
+  };
+}
+
+export const ZONE_PENDING = "Waiting for the company time zone before times can be saved.";
+
 /** The body of an optional window from two datetime inputs; problems block saving. */
 export function windowBody(
   fromInput: string,
@@ -159,6 +180,8 @@ export function windowBody(
   timeZone: string | null | undefined,
   now = Date.now(),
 ): { body: { available_from: string | null; available_until: string | null }; problems: string[] } {
+  if (!usableZone(timeZone))
+    return { body: { available_from: null, available_until: null }, problems: [ZONE_PENDING] };
   const problems: string[] = [];
   const from = fromInput.trim() ? zonedInputToIso(fromInput, timeZone) : null;
   const until = untilInput.trim() ? zonedInputToIso(untilInput, timeZone) : null;

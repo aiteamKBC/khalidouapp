@@ -296,14 +296,20 @@ function AboutMeEditor({
             {t.about.counter(check.count, ABOUT_ME_MAX)}
           </span>
           <span className="flex items-center gap-2">
-            <span role="status" className="pf-status">
+            <span id={`${id}-about-state`} role="status" className="pf-status">
               {justSaved && !busy && !failed && !check.changed ? t.about.saved : ""}
             </span>
+            {!check.changed && !justSaved ? (
+              <span id={`${id}-about-nochange`} className="pf-hint">
+                {t.about.noChanges}
+              </span>
+            ) : null}
             <button
               type="submit"
               className="pf-btn"
               data-primary="true"
               disabled={busy || check.tooLong || !check.changed}
+              aria-describedby={!check.changed && !justSaved ? `${id}-about-nochange` : undefined}
             >
               {busy ? t.about.saving : t.about.save}
             </button>

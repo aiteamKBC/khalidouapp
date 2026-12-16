@@ -9,6 +9,8 @@ import type { JdParams } from "../model/list-search";
 import type { DraftInput, ImportDecision } from "../model/types";
 
 export type { BulkSendResult, BulkSendScope } from "../api/admin";
+/** The company zone for HR timestamps (GET /assessments/settings). */
+export { useCompanyTimeZone } from "../../assessments/queries/own-device";
 export type { PersonOption, TeamOption } from "../api/directory";
 
 const root = ["job-descriptions", "admin"] as const;
@@ -145,7 +147,7 @@ export function useBulkSend() {
   const send = useMutation({
     mutationFn: async (scope: api.BulkSendScope) => {
       try {
-        return (await api.bulkSend(scope, false)).count;
+        return await api.bulkSend(scope, false);
       } finally {
         refresh();
       }

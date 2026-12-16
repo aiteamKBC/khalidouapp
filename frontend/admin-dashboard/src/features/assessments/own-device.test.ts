@@ -7,8 +7,11 @@ import {
   readinessNote,
   windowBody,
   windowStateText,
+  windowInputsFor,
   windowSummary,
+  usableZone,
   zonedInputToIso,
+  ZONE_PENDING,
 } from "./model/own-device.ts";
 
 test("Codes & sessions chip says how the session was opened", () => {
@@ -41,9 +44,10 @@ test("datetime inputs are read in the company time zone", () => {
   // Cairo is UTC+2 in January.
   assert.equal(zonedInputToIso("2027-01-14T09:00", "Africa/Cairo"), "2027-01-14T07:00:00.000Z");
   assert.equal(isoToZonedInput("2027-01-14T07:00:00Z", "Africa/Cairo"), "2027-01-14T09:00");
-  // London in summer (BST, UTC+1) and an unknown zone (UTC).
+  // London in summer (BST, UTC+1). An unknown or missing zone is never read as UTC.
   assert.equal(zonedInputToIso("2027-07-01T12:30", "Europe/London"), "2027-07-01T11:30:00.000Z");
-  assert.equal(zonedInputToIso("2027-07-01T12:30", "Not/AZone"), "2027-07-01T12:30:00.000Z");
+  assert.equal(zonedInputToIso("2027-07-01T12:30", "Not/AZone"), null);
+  assert.equal(zonedInputToIso("2027-07-01T12:30", null), null);
   assert.equal(zonedInputToIso("14/01/2027", "UTC"), null);
   assert.equal(
     windowSummary({ available_from: "2027-01-14T07:00:00Z" }, "Africa/Cairo"),
@@ -68,5 +72,37 @@ test("a window must end after it starts and in the future", () => {
   assert.deepEqual(windowBody("2027-01-14T09:00", "", "UTC", now).body, {
     available_from: "2027-01-14T09:00:00.000Z",
     available_until: null,
+  });
+});
+
+test("window times are not written or filled until the company zone is known", () => {
+  const now = Date.parse("2027-01-10T00:00:00Z");
+  assert.equal(usableZone(null), null);
+  assert.equal(usableZone("Not/AZone"), null);
+  assert.equal(usableZone("Africa/Cairo"), "Africa/Cairo");
+  // Saving is blocked (even an empty window, which would clear a saved one).
+  for (const zone of [null, undefined, "Not/AZone"]) {
+    assert.deepEqual(windowBody("2027-01-14T09:00", "", zone, now), {
+      body: { available_from: null, available_until: null },
+      problems: [ZONE_PENDING],
+    });
+    assert.deepEqual(windowBody("", "", zone, now).problems, [ZONE_PENDING]);
+  }
+  // A saved window is filled only once the zone is known, in that zone.
+  const saved = {
+    available_from: "2027-01-14T07:00:00Z",
+    available_until: "2027-01-14T15:00:00Z",
+  };
+  assert.equal(windowInputsFor(saved, null), null);
+  assert.deepEqual(windowInputsFor(saved, "Africa/Cairo"), {
+    from: "2027-01-14T09:00",
+    until: "2027-01-14T17:00",
+  });
+  assert.deepEqual(windowInputsFor({}, "Africa/Cairo"), { from: "", until: "" });
+  // Round trip: the filled inputs save back to the same instants.
+  const inputs = windowInputsFor(saved, "Africa/Cairo")!;
+  assert.deepEqual(windowBody(inputs.from, inputs.until, "Africa/Cairo", now).body, {
+    available_from: "2027-01-14T07:00:00.000Z",
+    available_until: "2027-01-14T15:00:00.000Z",
   });
 });

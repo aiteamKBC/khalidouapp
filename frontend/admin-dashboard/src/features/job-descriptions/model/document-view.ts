@@ -5,6 +5,7 @@
 // (components/JobDescriptionDocument.tsx) draws only this, so the HR preview
 // and the employee's page cannot differ. Pure; tested in diff.test.ts.
 
+import { displayLocale } from "../../../lib/display-dates.ts";
 import { isListSection } from "./content.ts";
 import {
   changed,
@@ -177,7 +178,7 @@ export function formatEffectiveDate(value: string | null, language: JdDocument["
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const day = new Date(`${value}T00:00:00Z`);
   if (!Number.isFinite(day.getTime())) return value;
-  return new Intl.DateTimeFormat(language === "ar" ? "ar-u-nu-latn" : "en-GB", {
+  return new Intl.DateTimeFormat(displayLocale(language), {
     day: "numeric",
     month: "long",
     year: "numeric",

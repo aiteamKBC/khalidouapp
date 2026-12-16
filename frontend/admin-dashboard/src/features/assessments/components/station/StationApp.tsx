@@ -11,9 +11,17 @@ import {
   rememberStationList,
   restoreStationSession,
   stationErrorCode,
+  stationErrorStatus,
   stationOutcome,
 } from "../../queries/station";
-import { openedByTracker, trackerTicketFrom, withoutFragment } from "../../model/stationTicket";
+import {
+  createTicketMemory,
+  openedByTracker,
+  ticketFailureKind,
+  trackerTicketFrom,
+  withoutFragment,
+  TICKET_RETRIES,
+} from "../../model/stationTicket";
 import { StationTrackerRefused } from "./StationTrackerRefused";
 import {
   IDLE_SIGN_OUT_MS,
@@ -43,16 +51,16 @@ const UI_LANGUAGES: Language[] = ["en", "ar"];
 
 // Spec 022: the tracker's ticket, read once per page load from the fragment,
 // which is removed from the address straight away (never kept in history).
-let trackerTicket: string | null | undefined;
-function takeTrackerTicket(): string | null {
-  if (trackerTicket !== undefined) return trackerTicket;
-  if (typeof window === "undefined") return (trackerTicket = null);
+// It is forgotten once its redeem settles, so a later mount never reuses it.
+const trackerTicket = createTicketMemory(() => {
+  if (typeof window === "undefined") return null;
   const { pathname, search, hash } = window.location;
-  trackerTicket = trackerTicketFrom(search, hash);
+  const ticket = trackerTicketFrom(search, hash);
   if (hash && openedByTracker(search))
     window.history.replaceState(window.history.state, "", withoutFragment(pathname, search));
-  return trackerTicket;
-}
+  return ticket;
+});
+const takeTrackerTicket = () => trackerTicket.take();
 
 /**
  * The first screen: after a page reload with a session this tab still holds,
@@ -83,10 +91,11 @@ export default function StationApp() {
   const screenLanguage = useStationLanguageState();
   const { t, language, setLanguage } = screenLanguage;
   const [ticket] = useState(takeTrackerTicket);
-  const [ticketStep, setTicketStep] = useState<"pending" | "refused" | "done">(
+  const [ticketStep, setTicketStep] = useState<"pending" | "refused" | "temporary" | "done">(
     ticket ? "pending" : "done",
   );
   const [ticketMessage, setTicketMessage] = useState<string | null>(null);
+  const [ticketRetries, setTicketRetries] = useState(TICKET_RETRIES);
 
   // Spec 022: redeem the tracker's ticket; an own-device session skips the code screen.
   useEffect(() => {
@@ -95,6 +104,7 @@ export default function StationApp() {
     redeemTrackerTicket(ticket).then(
       (result) => {
         if (!live) return;
+        trackerTicket.forget();
         setTicketStep("done");
         dispatch({
           type: "SIGNED_IN",
@@ -107,8 +117,15 @@ export default function StationApp() {
       },
       (failure: unknown) => {
         if (!live) return;
-        // A refused ticket gets the one tracker sentence; offline and others say what happened.
         const code = stationErrorCode(failure);
+        // Offline or a server error: the ticket stays in memory for one more try.
+        if (ticketFailureKind(code, stationErrorStatus(failure)) === "temporary") {
+          if (ticketRetries <= 0) trackerTicket.forget();
+          setTicketStep("temporary");
+          return;
+        }
+        // A refused ticket gets the one tracker sentence; others say what happened.
+        trackerTicket.forget();
         setTicketMessage(
           code === "EXAM_TICKET_INVALID" || code === "VALIDATION_ERROR"
             ? null
@@ -120,7 +137,12 @@ export default function StationApp() {
     return () => {
       live = false;
     };
-  }, [ticket, ticketStep]);
+  }, [ticket, ticketStep, ticketRetries]);
+
+  const retryTicket = useCallback(() => {
+    setTicketRetries((left) => left - 1);
+    setTicketStep("pending");
+  }, []);
 
   // Whenever no exam session should be open, make sure the server agrees
   // (sign-out, all exams done). Idle and ended sessions forget the token
@@ -266,6 +288,13 @@ export default function StationApp() {
               </p>
             )}
             {ticketStep === "refused" && <StationTrackerRefused message={ticketMessage} />}
+            {ticketStep === "temporary" && (
+              <StationTrackerRefused
+                temporary
+                message={null}
+                retry={ticketRetries > 0 ? retryTicket : undefined}
+              />
+            )}
             {ticketStep === "done" && phase === "signIn" && (
               <StationSignIn
                 notice={state.notice}

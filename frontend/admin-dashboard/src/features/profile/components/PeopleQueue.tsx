@@ -30,7 +30,7 @@ import {
   type QueueItem,
   type QueueKind,
 } from "../model/profile";
-import { useMarkCorrectionDone, usePeopleQueue } from "../queries/profile";
+import { useCompanyTimeZone, useMarkCorrectionDone, usePeopleQueue } from "../queries/profile";
 import { LanguageSwitch, useProfileLanguage } from "./ProfileLanguage";
 import "./profile.css";
 
@@ -51,6 +51,7 @@ export function PeopleQueue({
   const { language, setLanguage, t } = useProfileLanguage();
   const queue = usePeopleQueue(user?.id, isHr);
   const done = useMarkCorrectionDone(user?.id);
+  const timeZone = useCompanyTimeZone(isHr);
   const [marking, setMarking] = useState<QueueItem | null>(null);
   const [notice, setNotice] = useState("");
   const id = useId();
@@ -166,6 +167,7 @@ export function PeopleQueue({
                 t={t}
                 item={item}
                 now={now}
+                timeZone={timeZone}
                 onMark={() => {
                   done.reset();
                   setMarking(item);
@@ -204,11 +206,13 @@ function QueueRow({
   t,
   item,
   now,
+  timeZone,
   onMark,
 }: {
   t: ProfileStrings;
   item: QueueItem;
   now: number;
+  timeZone: string | null;
   onMark: () => void;
 }) {
   const waited = daysWaiting(item.created_at, now);
@@ -244,7 +248,7 @@ function QueueRow({
           ? waited === null
             ? ""
             : t.queue.daysText(waited)
-          : t.queue.handledOn(formatDay(t, item.handled_at) ?? "")}
+          : t.queue.handledOn(formatDay(t, item.handled_at, timeZone) ?? "")}
       </TableCell>
       <TableCell className="whitespace-nowrap">
         <span className="flex flex-wrap gap-2">

@@ -43,7 +43,7 @@ import {
   type JdFilterKey,
   type JdSearch,
 } from "../../model/list-search";
-import { FILTER_STATES, canSendRow, type RowAction } from "../../model/states";
+import { FILTER_STATES, canSendRow, ticksAfterSend, type RowAction } from "../../model/states";
 import type { JdListRow } from "../../model/types";
 import {
   errorText,
@@ -143,8 +143,11 @@ function JdList({
   const columns = 10;
   const toggle = (ids: string[], on: boolean) =>
     setTicked((current) => toggleTicked(current, ids, on));
-  const tickedRows = rows.filter((row) => row.id && ticked.includes(row.id));
-  const sendable = tickedRows.filter(canSendRow).map((row) => row.id as string);
+  // "Send ticked" sends every ticked id (on any page); the server's dry run
+  // says how many are ready and why the rest are skipped.
+  const knownUnsent = rows
+    .filter((row) => row.id && ticked.includes(row.id) && !canSendRow(row))
+    .map((row) => row.id as string);
   const working = (id: string, on: boolean) =>
     setBusy((current) => {
       const next = new Set(current);
@@ -385,11 +388,11 @@ function JdList({
         <SelectionBar t={tt} count={ticked.length} onClear={() => setTicked([])}>
           <Button
             size="sm"
-            disabled={sendable.length === 0}
-            onClick={() => startBulk({ ids: sendable }, t.send.titleSelected(sendable.length))}
+            disabled={ticked.length === 0}
+            onClick={() => startBulk({ ids: [...ticked] }, t.send.titleSelected(ticked.length))}
           >
             <Send className="h-4 w-4" aria-hidden="true" />{" "}
-            {t.list.actions.sendSelected(sendable.length)}
+            {t.list.actions.sendSelected(ticked.length)}
           </Button>
           <Button
             size="sm"
@@ -509,9 +512,11 @@ function JdList({
           onClose={() => setPending(null)}
           onConfirm={() =>
             bulk.send.mutate(pending.scope, {
-              onSuccess: (sent) => {
-                toast.success(t.send.sent(sent));
-                setTicked([]);
+              onSuccess: (result) => {
+                toast.success(t.send.sent(result.count));
+                // Only what was sent is un-ticked; skipped rows stay ticked.
+                if ("ids" in pending.scope)
+                  setTicked((current) => ticksAfterSend(current, result.sentIds, knownUnsent));
                 setPending(null);
               },
               onError: (error) => toast.error(errorText(error, t.send.failed)),

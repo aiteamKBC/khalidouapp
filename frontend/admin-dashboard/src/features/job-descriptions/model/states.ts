@@ -57,6 +57,26 @@ export function rowActions(row: JdListRow): RowAction[] {
 export const canSendRow = (row: JdListRow) =>
   Boolean(row.id && row.draft_version_id && row.employee);
 
+/**
+ * The ticks left after "Send ticked" (every ticked id is sent to the server,
+ * which sends the ready drafts and counts the rest in `skipped`). With the
+ * server's `sentIds`, exactly those are cleared. Without them, every tick is
+ * cleared except rows known not to have been sent (`knownUnsent`: visible
+ * rows with no sendable draft).
+ */
+export function ticksAfterSend(
+  ticked: readonly string[],
+  sentIds: readonly string[] | null,
+  knownUnsent: readonly string[],
+): string[] {
+  if (sentIds) {
+    const sent = new Set(sentIds);
+    return ticked.filter((id) => !sent.has(id));
+  }
+  const unsent = new Set(knownUnsent);
+  return ticked.filter((id) => unsent.has(id));
+}
+
 // ---- versions of one job description ------------------------------------------------
 
 export const draftOf = (versions: JdVersion[]) => versions.find((v) => v.state === "draft") ?? null;
