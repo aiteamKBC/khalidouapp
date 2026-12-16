@@ -137,6 +137,8 @@ def parse_scope(scope) -> dict:
         "outcome": _choice(_field(filters, "outcome"), OUTCOMES, "outcome"),
         "search": _search(_field(filters, "search")),
         "status": _choice(_field(filters, "status"), EMPLOYEE_STATUSES, "status"),
+        # Spec 022: the Employees list's "Several devices, none chosen".
+        "exam_device": _choice(_field(filters, "exam_device"), ("unchosen",), "exam_device"),
     }
     if source == "candidates":
         parsed["person_type"] = "candidate"
@@ -311,6 +313,7 @@ def _employees_listed(db: Session, access: AssessmentAccess, parsed: dict) -> li
         search=parsed["search"],
         team_id=parsed["team_id"],
         status=parsed["status"],
+        exam_device=parsed["exam_device"],
         instrument_id=parsed["instrument_id"],
         date_from=parsed["date_from"],
         date_to=parsed["date_to"],

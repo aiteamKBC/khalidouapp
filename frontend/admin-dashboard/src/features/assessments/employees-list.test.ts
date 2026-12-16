@@ -197,9 +197,11 @@ test("spec 022: exam device filter in the URL, the API params and the filter key
   assert.notEqual(employeeFilterKey(search), employeeFilterKey({ team: TEAM }));
   assert.deepEqual(withEmployeeFilters(search, { exam: undefined }), { team: TEAM });
   assert.deepEqual(resetEmployeeFilters(search), {});
-  // The export does not take it: neither its filters nor its filter lines.
-  assert.deepEqual(exportableEmployeeFilters(search), ["team"]);
-  assert.equal("exam_device" in exportFilters(employeesExportFilters(search), "employees"), false);
+  // The export applies it too, so "everyone the list shows" stays true.
+  assert.deepEqual(exportableEmployeeFilters(search), ["team", "exam"]);
+  assert.equal(exportFilters(employeesExportFilters(search), "employees").exam_device, "unchosen");
+  // Other sources never send it.
+  assert.equal("exam_device" in exportFilters({ examDevice: "unchosen" }, "results"), false);
 });
 
 test("spec 022: 'several devices, none chosen' strings", () => {

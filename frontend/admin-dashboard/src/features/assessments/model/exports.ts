@@ -25,6 +25,8 @@ export type ExportFilters = {
   search?: string;
   /** Spec 020: the Employees list's status (source "employees" only). */
   status?: "waiting" | "all_done" | "never";
+  /** Spec 022: "Several devices, none chosen" (source "employees" only). */
+  exam_device?: "unchosen";
 };
 
 export type ExportScope = {
@@ -331,6 +333,8 @@ export type PageFilters = {
   search?: string;
   /** Spec 020: the Employees list's status. */
   status?: string;
+  /** Spec 022: the Employees list's "Several devices, none chosen". */
+  examDevice?: string;
 };
 
 const ANY = new Set(["", "all"]);
@@ -356,6 +360,7 @@ export function exportFilters(page: PageFilters, source: ExportSource): ExportFi
       outcome: null,
       ...(search ? { search } : {}),
       ...(status === "waiting" || status === "all_done" || status === "never" ? { status } : {}),
+      ...(value(page.examDevice) === "unchosen" ? { exam_device: "unchosen" } : {}),
     };
   return {
     team_id: value(page.teamId),

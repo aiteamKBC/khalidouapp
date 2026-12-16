@@ -35,6 +35,7 @@ _FILTER_KEYS = {
     "outcome",
     "search",
     "status",
+    "exam_device",
 }
 # Spec 019: the Results page's name search (same rule as the list).
 SEARCH_MAX = 120
@@ -73,6 +74,8 @@ class ExportFilters(_Readable):
     outcome: str | None = None
     search: str | None = None
     status: str | None = None
+    # Spec 022: "unchosen" = several devices, none chosen (Employees list only).
+    exam_device: str | None = None
 
     def to_json(self) -> dict:
         return {
@@ -84,6 +87,7 @@ class ExportFilters(_Readable):
             "outcome": self.outcome,
             "search": self.search,
             "status": self.status,
+            "exam_device": self.exam_device,
         }
 
 
@@ -203,6 +207,9 @@ def parse_scope(body, *, require_format: bool) -> ExportScope:
     status = _choice(raw_filters.get("status"), EMPLOYEE_STATUSES, "status")
     if status is not None and source != "employees":
         raise ValueError("status is a filter of the Employees list only.")
+    exam_device = _choice(raw_filters.get("exam_device"), ("unchosen",), "exam_device")
+    if exam_device is not None and source != "employees":
+        raise ValueError("exam_device is a filter of the Employees list only.")
     filters = ExportFilters(
         team_id=_uuid(raw_filters.get("team_id"), "team_id"),
         instrument_id=_uuid(raw_filters.get("instrument_id"), "instrument_id"),
@@ -212,6 +219,7 @@ def parse_scope(body, *, require_format: bool) -> ExportScope:
         outcome=_choice(raw_filters.get("outcome"), OUTCOMES, "outcome"),
         search=_search(raw_filters.get("search")),
         status=status,
+        exam_device=exam_device,
     )
     if filters.date_from and filters.date_to and filters.date_from > filters.date_to:
         raise ValueError("date_from must not be after date_to.")

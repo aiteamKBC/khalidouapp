@@ -81,6 +81,7 @@ def test_hr_sees_every_current_employee_with_the_worked_numbers(seeded):
         "waiting": 4,
         # Spec 022: no tracker registered for him in this fixture.
         "assigned_device": None,
+        "exam_device": {"state": "none", "active_devices": 0},
     }
     hidden = rows[HIDDEN]
     assert (hidden["exams_done"], hidden["passed"], hidden["average_score"]) == (2, 1, 4.8)
@@ -99,6 +100,7 @@ def test_hr_sees_every_current_employee_with_the_worked_numbers(seeded):
         "last_exam_at": None,
         "waiting": 0,
         "assigned_device": None,
+        "exam_device": {"state": "none", "active_devices": 0},
     }
 
 
@@ -331,6 +333,29 @@ def test_export_employees_with_filters_matches_the_list(seeded):
     assert (team["people_count"], team["attempt_count"]) == (1, 2)
     searched = preview(h, {"source": "employees", "filters": {**filters, "search": "visible"}})
     assert (searched["people_count"], searched["attempt_count"]) == (1, 3)
+
+
+def test_export_with_the_exam_device_filter_matches_the_list(seeded):
+    """Spec 022: "Several devices, none chosen" narrows the export exactly as
+    it narrows the list."""
+    from test_own_device_exams import make_device
+
+    h = seeded
+    filters = {"date_from": "2026-11-04", "date_to": "2026-11-17"}
+    assert preview(h, {"source": "employees", "filters": {**filters, "exam_device": "unchosen"}})[
+        "people_count"
+    ] == 0
+    make_device(h, "visible", name="Invented office PC")
+    make_device(h, "visible", name="Invented home laptop")
+    unchosen = preview(
+        h, {"source": "employees", "filters": {**filters, "exam_device": "unchosen"}}
+    )
+    rows = data(h.api("GET", "/assessments/employees", params={"exam_device": "unchosen"}))
+    assert unchosen["people_count"] == len(rows) == 1
+    with pytest.raises(ValueError):
+        export_scope.parse_scope(
+            {"source": "results", "filters": {"exam_device": "unchosen"}}, require_format=False
+        )
 
 
 def test_export_employees_ticked_people(seeded):

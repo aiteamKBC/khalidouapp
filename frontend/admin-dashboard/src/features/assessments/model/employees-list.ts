@@ -125,12 +125,9 @@ export const EMPLOYEE_FILTER_KEYS: readonly EmployeeFilterKey[] = [
   "exam",
 ];
 
-/**
- * The filters the 018 export understands. The exam device filter is a list
- * view only: the export endpoint does not take it (see employeesExportFilters).
- */
+/** The filters the 018 export applies (all of the list's, the exam device one included). */
 export const exportableEmployeeFilters = (search: EmployeesSearch): EmployeeFilterKey[] =>
-  activeEmployeeFilters(search).filter((key) => key !== "exam");
+  activeEmployeeFilters(search);
 
 export const activeEmployeeFilters = (search: EmployeesSearch): EmployeeFilterKey[] =>
   EMPLOYEE_FILTER_KEYS.filter((key) => search[key] !== undefined);
@@ -198,6 +195,7 @@ export function employeesExportFilters(search: EmployeesSearch): PageFilters {
     dateTo: search.to,
     status: search.status,
     search: search.q,
+    examDevice: search.exam,
   });
 }
 
