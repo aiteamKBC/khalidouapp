@@ -97,3 +97,34 @@ def rule_ar(limit: int) -> str:
     else:
         times = f"{limit} مرة"
     return f"إذا غادرت هذه الصفحة {times}، يُسلَّم اختبارك تلقائياً."
+
+
+# ---- spec 022: tracker windows shown during an exam ---------------------------------
+
+# A focus event the tracker never closed (crash, lost upload) is treated as
+# open until now, but never for longer than this, so one stale event cannot
+# make every later exit uncounted.
+OPEN_FOCUS_EVENT_MAX = timedelta(minutes=30)
+# Tracker and page clocks are both corrected to the server, but loosely.
+FOCUS_MARGIN = timedelta(seconds=5)
+FOCUS_EVENT_KINDS = ("idle_alert", "update", "tracking_start", "pause_reminder", "other")
+
+
+def focus_event_end(shown_at: datetime, hidden_at: datetime | None, now: datetime) -> datetime:
+    if hidden_at is not None:
+        return max(hidden_at, shown_at)
+    return max(shown_at, min(now, shown_at + OPEN_FOCUS_EVENT_MAX))
+
+
+def overlaps_focus_event(
+    left_at: datetime,
+    returned_at: datetime,
+    shown_at: datetime,
+    hidden_at: datetime | None,
+    now: datetime,
+) -> bool:
+    """True when the exit [left, returned] overlaps the tracker window
+    [shown, hidden or now], within ``FOCUS_MARGIN``. Such an exit is stored
+    with ``tracker_window`` and never counted."""
+    end = focus_event_end(shown_at, hidden_at, now)
+    return shown_at - FOCUS_MARGIN <= returned_at and end + FOCUS_MARGIN >= left_at

@@ -35,8 +35,14 @@ from app.schemas.assessments import (
     StationRedeem,
     StationSignIn,
     StationStart,
+    StationTicketRedeem,
 )
-from app.services import assessment_ai_marking, assessment_station, assessment_station_logging
+from app.services import (
+    assessment_ai_marking,
+    assessment_own_device,
+    assessment_station,
+    assessment_station_logging,
+)
 from app.services.assessment_access import require_assessments_enabled
 from app.services.rate_limit import enforce_rate_limit
 
@@ -53,10 +59,17 @@ def _bearer(authorization: str | None) -> str | None:
     return authorization.split(" ", 1)[1].strip()
 
 
+# Spec 022: the tracker's exam window adds this header to every API request.
+WindowKey = Annotated[str | None, Header(alias="X-Khaliduo-Window")]
+
+
 def station_session(
-    request: Request, db: Database, authorization: Annotated[str | None, Header()] = None
+    request: Request,
+    db: Database,
+    authorization: Annotated[str | None, Header()] = None,
+    window_key: WindowKey = None,
 ) -> AssessmentExamStationSession:
-    session = assessment_station.authenticate_session(db, _bearer(authorization))
+    session = assessment_station.authenticate_session(db, _bearer(authorization), window_key)
     # Spec 021: a 5xx later in this request is filed under this person.
     request.state.log_company_id = session.company_id
     request.state.log_employee_id = session.employee_id
@@ -123,6 +136,28 @@ def sign_in_portal(request: Request, db: Database, person: Person, tasks: Backgr
     """Skip the password with a valid employee portal token; the code is still needed."""
     enforce_rate_limit(request, action="exam-station-login", limit=10, window_seconds=60)
     return _answer(_call(db, tasks, assessment_station.sign_in_portal, person))
+
+
+@router.post("/sign-in/ticket")
+def sign_in_ticket(
+    payload: StationTicketRedeem,
+    request: Request,
+    db: Database,
+    tasks: BackgroundTasks,
+    window_key: WindowKey = None,
+):
+    """Spec 022: the tracker's single-use ticket opens an own-device session
+    (no code). Refused unless the tracker window key comes with it."""
+    enforce_rate_limit(request, action="exam-station-login", limit=10, window_seconds=60)
+    return _answer(
+        _call(db, tasks, assessment_own_device.redeem_ticket, payload.ticket, window_key)
+    )
+
+
+@router.get("/session")
+def current_session(db: Database, session: StationSession):
+    """Who this exam session is for and how it was opened (``access``)."""
+    return success_response(assessment_station.session_view(db, session))
 
 
 @router.post("/sign-out", status_code=204)

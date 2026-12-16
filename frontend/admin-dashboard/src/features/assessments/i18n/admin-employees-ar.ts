@@ -32,6 +32,7 @@ export const employeesAr: EmployeesStrings = {
     name: "الاسم",
     team: "الفريق",
     jobTitle: "المسمى الوظيفي",
+    device: "الجهاز المخصّص",
     done: "الامتحانات المنجزة",
     passed: "ناجح",
     average: "المتوسط / 10",
@@ -40,6 +41,7 @@ export const employeesAr: EmployeesStrings = {
   },
 
   row: {
+    noDevice: "لا يوجد جهاز مخصّص",
     open: (name) => `فتح نتائج ${name}`,
     doneOf: (done, total) => `${done} من ${total}`,
     doneSr: (done, total) => `${done} من ${total} امتحانات منجزة`,

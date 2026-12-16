@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, KeyRound, Search, XCircle } from "lucide-react";
+import { Check, Copy, KeyRound, Laptop, Search, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/admin/card";
 import { Button } from "@/components/admin/button";
@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/admin/dialog";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import type { ActiveExamSession, EmployeeExamCode, ExamCodeReady } from "../../model/contracts";
 import { has } from "../../model/admin-access";
 import {
@@ -40,6 +41,9 @@ import {
 import { AssessmentsPage, CodePlate, Empty, Pager, QueryState } from "./AdminParts";
 import { formatWhen, useDebounced } from "./admin-ui";
 import { ExitExemptionControl } from "./ExitExemption";
+import { accessChip, type SessionAccess } from "../../model/own-device";
+import { useAssessmentSettings, useSaveAssessmentSettings } from "../../queries/own-device";
+import "./own-device.css";
 
 // Spec 015: no exam devices. HR reveals one code per employee (it covers every
 // exam ready for him at that moment) and can close an open exam session.
@@ -57,6 +61,7 @@ export function SessionsPage() {
     <AssessmentsPage
       title="Codes & sessions"
       description="Reveal one code per employee for the exams ready for them, and see who is taking exams now."
+      actions={allowed ? <OwnDeviceSwitch /> : undefined}
     >
       <ExamLink />
       {allowed ? (
@@ -68,6 +73,63 @@ export function SessionsPage() {
         <Empty title="Only HR can reveal exam codes and close exam sessions" />
       )}
     </AssessmentsPage>
+  );
+}
+
+/**
+ * Spec 022: the company switch. On: an employee's assigned computer opens his
+ * ready exams from the Khaliduo tracker without a code. Off: the tracker opens
+ * /exam and asks for the code as before.
+ */
+function OwnDeviceSwitch() {
+  const settings = useAssessmentSettings();
+  const save = useSaveAssessmentSettings();
+  const on = settings.data?.own_device_exams ?? false;
+  const change = (next: boolean) =>
+    save.mutate(next, {
+      onSuccess: (saved) =>
+        toast.success(
+          saved.own_device_exams
+            ? "Exams can open without a code on assigned computers."
+            : "Every exam needs an HR code now.",
+        ),
+      onError: (error) => toast.error(errorMessage(error, "Couldn't save the setting.")),
+    });
+  return (
+    <label className="asm-own-switch" htmlFor="asm-own-device">
+      <Switch
+        id="asm-own-device"
+        checked={on}
+        disabled={!settings.data || save.isPending}
+        onCheckedChange={change}
+      />
+      <span>
+        Allow exams without a code on the employee's assigned device
+        <small>From the Khaliduo tracker only. Other computers still need a code.</small>
+      </span>
+    </label>
+  );
+}
+
+/** Spec 022: "Own device" or "HR code", and the computer for an own-device session. */
+function AccessLine({
+  session,
+}: {
+  session: { access?: SessionAccess; device_name?: string | null };
+}) {
+  const chip = accessChip(session);
+  return (
+    <div className="asm-access-line">
+      <span className="asm-access-chip" data-tone={chip.tone}>
+        {chip.tone === "own" ? <Laptop aria-hidden="true" /> : <KeyRound aria-hidden="true" />}
+        {chip.label}
+      </span>
+      {chip.device ? (
+        <span className="asm-truncate" title={chip.device}>
+          {chip.device}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -371,6 +433,7 @@ function OpenSessions() {
                         <div className="text-xs font-normal text-muted-foreground">
                           {sessionPersonText(session.person)}
                         </div>
+                        {session.person === "employee" ? <AccessLine session={session} /> : null}
                       </TableCell>
                       <TableCell className="text-sm">{examsLeftText(session.exams_left)}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm">

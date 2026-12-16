@@ -46,10 +46,44 @@ class ExamDecision(Revisioned):
         return self
 
 
+class ExamWindow(HciInput):
+    """Spec 022: optional availability window of an exam request (UTC)."""
+
+    available_from: datetime | None = None
+    available_until: datetime | None = None
+
+
 class ExamDirectAssign(HciInput):
     instrument_id: UUID
     employee_ids: list[UUID] = Field(min_length=1, max_length=200)
     request_key: str = Field(min_length=8, max_length=80)
+    # Spec 022: optional window on every request this assignment creates.
+    available_from: datetime | None = None
+    available_until: datetime | None = None
+
+
+class AssessmentSettingsUpdate(HciInput):
+    """Spec 022: company switches for assessments."""
+
+    own_device_exams: bool
+
+
+class DeviceExamTicket(HciInput):
+    """Spec 022: POST /agent/exam-ticket (device authenticated)."""
+
+    window_key: str = Field(min_length=43, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    agent_version: str = Field(min_length=1, max_length=40)
+
+
+class TrackerFocusEvent(HciInput):
+    """Spec 022: a tracker window that could take focus during an exam."""
+
+    client_event_id: str = Field(min_length=1, max_length=64)
+    kind: Literal["idle_alert", "update", "tracking_start", "pause_reminder", "other"]
+    shown_at: datetime
+    hidden_at: datetime | None = None
+    # Optional: the tracker's wall clock when sent; corrects a wrong computer clock.
+    sent_at: datetime | None = None
 
 
 class AttemptReset(Revisioned):
@@ -59,6 +93,12 @@ class AttemptReset(Revisioned):
 class StationSignIn(HciInput):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=256)
+
+
+class StationTicketRedeem(HciInput):
+    """Spec 022: the tracker's single-use ticket; the window key is a header."""
+
+    ticket: str = Field(min_length=8, max_length=200)
 
 
 class StationRedeem(HciInput):
@@ -360,6 +400,9 @@ class BulkAssign(HciInput):
     employee_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=BULK_MAX_PEOPLE)
     team_id: UUID | None = None
     due_at: datetime | None = None
+    # Spec 022: optional window on every exam request this creates (UTC).
+    available_from: datetime | None = None
+    available_until: datetime | None = None
 
     @model_validator(mode="after")
     def one_audience(self):

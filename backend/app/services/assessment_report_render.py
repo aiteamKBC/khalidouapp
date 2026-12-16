@@ -263,6 +263,7 @@ SHEET_LABELS = {
         "exit_row": "Exit {n}: {time} away, {state}",
         "exit_counted": "counted",
         "exit_not_counted": "not counted",
+        "exit_tracker_window": "Tracker window (not counted)",
         "exit_unsent": "The page also reported {n} leaves that were not sent as exits",
     },
     "ar": {
@@ -329,6 +330,7 @@ SHEET_LABELS = {
         "exit_row": "المغادرة {n}: {time} خارج الصفحة، {state}",
         "exit_counted": "محتسبة",
         "exit_not_counted": "غير محتسبة",
+        "exit_tracker_window": "نافذة المتتبع (غير محتسبة)",
         "exit_unsent": "سجّلت الصفحة أيضاً {n} مغادرات لم تُرسل كمغادرات",
     },
 }
@@ -679,7 +681,10 @@ def _exit_lines(log, labels: dict, language: str) -> list[str]:
         head = labels["exit_count_only"].format(used=used)
     lines = [head]
     for n, row in enumerate(exits, start=1):
-        state = labels["exit_counted"] if row.get("counted") else labels["exit_not_counted"]
+        if row.get("tracker_window"):
+            state = labels["exit_tracker_window"]
+        else:
+            state = labels["exit_counted"] if row.get("counted") else labels["exit_not_counted"]
         lines.append(
             labels["exit_row"].format(
                 n=n, time=away_text(row.get("seconds_away"), language), state=state

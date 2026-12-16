@@ -32,6 +32,7 @@ export const employeesEn = {
     name: "Name",
     team: "Team",
     jobTitle: "Job title",
+    device: "Assigned device",
     done: "Exams done",
     passed: "Passed",
     average: "Average / 10",
@@ -40,6 +41,7 @@ export const employeesEn = {
   },
 
   row: {
+    noDevice: "No assigned device",
     open: (name: string) => `Open ${name}'s results`,
     doneOf: (done: number, total: number) => `${done} of ${total}`,
     doneSr: (done: number, total: number) => `${done} of ${total} exams done`,

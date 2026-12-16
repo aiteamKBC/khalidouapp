@@ -129,7 +129,7 @@ function EmployeesList({
   const onSort = (column: EmployeeSort) =>
     onSearch(withEmployeeSort(search, nextSort(sort, column, employeeFirstDirection)));
   const selecting = exporter || assigner;
-  const columns = 8 + (selecting ? 1 : 0);
+  const columns = 9 + (selecting ? 1 : 0);
   const pageIds = rows.map((row) => row.employee_id);
   const toggle = (ids: string[], on: boolean) =>
     setTicked((current) => toggleTicked(current, ids, on));
@@ -236,7 +236,8 @@ function EmployeesList({
                 label={t.columns.team}
                 hint={tt.sortHint}
               />
-              <Header flex={{ share: "30%", min: "8rem" }}>{t.columns.jobTitle}</Header>
+              <Header flex={{ share: "20%", min: "8rem" }}>{t.columns.jobTitle}</Header>
+              <Header flex={{ share: "18%", min: "7rem" }}>{t.columns.device}</Header>
               <SortHeader
                 column="done"
                 current={sort}

@@ -19,10 +19,12 @@ from app.core.responses import success_response
 from app.schemas.assessments import (
     AiMarkChange,
     AiMarkingBatch,
+    AssessmentSettingsUpdate,
     AttemptReset,
     ExamDecision,
     ExamDirectAssign,
     ExamRequestCreate,
+    ExamWindow,
     ExitExemption,
     HumanMarks,
     Revisioned,
@@ -34,6 +36,7 @@ from app.services import (
     assessment_exams,
     assessment_marking_ai,
     assessment_overview,
+    assessment_own_device,
     assessment_results,
     assessment_results_list,
 )
@@ -127,6 +130,35 @@ def set_request_exit_exemption(
 @router.delete(f"{ADMIN}/exam-requests/{{request_id}}/exit-exemption")
 def clear_request_exit_exemption(request_id: UUID, db: Database, access: Access):
     return success_response(assessment_exam_exits.clear_request_exemption(db, access, request_id))
+
+
+# Spec 022: optional availability window (UTC); 409 once the attempt started.
+@router.put(f"{ADMIN}/exam-requests/{{request_id}}/availability")
+def set_availability(request_id: UUID, payload: ExamWindow, db: Database, access: Access):
+    return success_response(
+        assessment_exams.set_availability(
+            db, access, request_id, payload.available_from, payload.available_until
+        )
+    )
+
+
+# Spec 022: company switches (HR and general admin).
+@router.get(f"{ADMIN}/settings")
+def assessment_settings(db: Database, access: Access):
+    return success_response(assessment_own_device.get_settings(db, access))
+
+
+@router.put(f"{ADMIN}/settings")
+def update_assessment_settings(payload: AssessmentSettingsUpdate, db: Database, access: Access):
+    return success_response(
+        assessment_own_device.update_settings(db, access, payload.own_device_exams)
+    )
+
+
+# Spec 022: the editor note beside "Exits allowed".
+@router.get(f"{ADMIN}/tests/{{instrument_id}}/tracker-readiness")
+def tracker_readiness(instrument_id: UUID, db: Database, access: Access):
+    return success_response(assessment_own_device.tracker_readiness(db, access, instrument_id))
 
 
 @router.post(f"{ADMIN}/exam-assignments", status_code=201)

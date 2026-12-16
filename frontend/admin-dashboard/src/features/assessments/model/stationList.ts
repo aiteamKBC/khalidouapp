@@ -25,10 +25,27 @@ export type ExamCard = {
   action: "Start" | "Resume" | null;
   /** What a screen reader hears for the card's state. */
   stateLabel: string;
+  /** Spec 022: the window (UTC), shown in the company's time zone. */
+  availableFrom: string | null;
+  availableUntil: string | null;
   languages: Language[];
 };
 
-const STATES: StationListExam["state"][] = ["available", "in_progress", "taken"];
+const STATES: StationListExam["state"][] = [
+  "available",
+  "in_progress",
+  "taken",
+  "scheduled",
+  "closed",
+];
+
+const STATE_LABELS: Record<StationListExam["state"], string> = {
+  available: "Ready to take",
+  in_progress: "Open, not finished",
+  taken: "Taken",
+  scheduled: "Not open yet",
+  closed: "Closed",
+};
 
 /** One card per exam on the list, copying only the allowed fields. */
 export function examCard(exam: StationListExam): ExamCard {
@@ -46,12 +63,9 @@ export function examCard(exam: StationListExam): ExamCard {
     facts,
     state,
     action: state === "available" ? "Start" : state === "in_progress" ? "Resume" : null,
-    stateLabel:
-      state === "available"
-        ? "Ready to take"
-        : state === "in_progress"
-          ? "Open, not finished"
-          : "Taken",
+    stateLabel: STATE_LABELS[state],
+    availableFrom: exam.available_from ?? null,
+    availableUntil: exam.available_until ?? null,
     languages: Array.isArray(exam.languages) ? [...exam.languages] : [],
   };
 }
@@ -70,8 +84,14 @@ export type ExamListView = {
 /** The exam list screen: open exams first, taken ones last, server order kept within each. */
 export function examListView(list: StationExamList): ExamListView {
   const cards = (list.exams ?? []).map(examCard);
-  const rank = (card: ExamCard) =>
-    card.state === "in_progress" ? 0 : card.state === "available" ? 1 : 2;
+  const RANK: Record<ExamCard["state"], number> = {
+    in_progress: 0,
+    available: 1,
+    scheduled: 2,
+    closed: 3,
+    taken: 4,
+  };
+  const rank = (card: ExamCard) => RANK[card.state];
   const ordered = cards
     .map((card, index) => ({ card, index }))
     .sort((a, b) => rank(a.card) - rank(b.card) || a.index - b.index)
@@ -83,8 +103,11 @@ export function examListView(list: StationExamList): ExamListView {
     cards: ordered,
     left,
     total: ordered.length,
-    // Trust the server's flag; a list with exams and none left is done too.
-    allDone: list.all_done === true || (ordered.length > 0 && left === 0),
+    // Trust the server's flag; a list whose exams are all taken is done too.
+    // Spec 022: a scheduled or closed exam is not taken, so it never finishes the list.
+    allDone:
+      list.all_done === true ||
+      (ordered.length > 0 && ordered.every((card) => card.state === "taken")),
   };
 }
 
@@ -118,4 +141,48 @@ export function candidateFinishedView(reason: FinishReason): CandidateFinishedVi
     lead: reason === "time_up" ? "The time for this exam ran out." : null,
     action: "Back to my exams",
   };
+}
+
+// ---- spec 022: availability window ------------------------------------------------
+
+/**
+ * "14 Jan, 09:00" in the company's time zone, in the screen language. An
+ * unknown zone falls back to the computer's own clock.
+ */
+export function windowTime(
+  iso: string | null | undefined,
+  language: Language,
+  timeZone?: string | null,
+): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const options: Intl.DateTimeFormatOptions = {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  };
+  const locale = language === "ar" ? "ar-EG" : "en-GB";
+  try {
+    return date.toLocaleString(locale, timeZone ? { ...options, timeZone } : options);
+  } catch {
+    return date.toLocaleString(locale, options);
+  }
+}
+
+/** Which window sentence an exam needs, with its formatted times; null for none. */
+export function windowLine(
+  card: Pick<ExamCard, "state" | "availableFrom" | "availableUntil">,
+  language: Language,
+  timeZone?: string | null,
+): { kind: "opens" | "closed" | "until"; time: string } | null {
+  if (card.state === "scheduled" && card.availableFrom)
+    return { kind: "opens", time: windowTime(card.availableFrom, language, timeZone) };
+  if (card.state === "closed" && card.availableUntil)
+    return { kind: "closed", time: windowTime(card.availableUntil, language, timeZone) };
+  if (card.state === "available" && card.availableUntil)
+    return { kind: "until", time: windowTime(card.availableUntil, language, timeZone) };
+  return null;
 }

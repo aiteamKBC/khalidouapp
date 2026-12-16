@@ -163,6 +163,8 @@ def exit_log(db: Session, attempt: HciAssignment, rows: list | None = None) -> d
                 "returned_at": core.iso(row.returned_at),
                 "seconds_away": float(row.seconds_away),
                 "counted": bool(row.counted),
+                # Spec 022: a tracker window took focus; stored, never counted.
+                "tracker_window": bool(row.tracker_window),
             }
             for row in rows
         ],

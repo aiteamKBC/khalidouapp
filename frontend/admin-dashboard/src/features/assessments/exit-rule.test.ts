@@ -322,3 +322,28 @@ test("exemption route: the opened attempt first, else the exam request", () => {
   assert.equal(exemptionPath({ requestId: "r1" }), "/exam-requests/r1/exit-exemption");
   assert.equal(exemptionPath({}), null);
 });
+
+test("spec 022: tracker-window exits are listed and never counted", async () => {
+  const { exitCountedText, exitSummary } = await import("./model/exit-rule.ts");
+  const at = "2027-01-14T09:00:00Z";
+  const row = (counted: boolean, tracker_window = false) => ({
+    left_at: at,
+    returned_at: at,
+    seconds_away: 12,
+    counted,
+    tracker_window,
+  });
+  assert.equal(exitCountedText(row(false, true)), "Tracker window (not counted)");
+  assert.equal(exitCountedText(row(true)), "Yes");
+  assert.equal(exitCountedText(row(false)), "No, too short");
+  assert.equal(
+    exitSummary({
+      limit: 3,
+      exempt: false,
+      acknowledged_at: null,
+      submit_reason: null,
+      exits: [row(true), row(false), row(false, true)],
+    }),
+    "1 of 3 counted exits, 1 short exit not counted, 1 tracker window not counted",
+  );
+});

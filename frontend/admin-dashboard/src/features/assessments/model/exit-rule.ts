@@ -86,7 +86,13 @@ export type ExitEntry = {
   returned_at: string;
   seconds_away: number;
   counted: boolean;
+  /** Spec 022: a Khaliduo tracker window took focus (never counted). */
+  tracker_window?: boolean;
 };
+
+/** The "Counted" cell of one exit row. */
+export const exitCountedText = (exit: Pick<ExitEntry, "counted" | "tracker_window">) =>
+  exit.tracker_window ? "Tracker window (not counted)" : exit.counted ? "Yes" : "No, too short";
 
 /** HR only on the answer sheet; absent or null for anyone else. */
 export type ExitLog = {
@@ -124,10 +130,12 @@ export function exitSummary(log: ExitLog): string {
   const all = log.exits.length;
   const counted = typeof log.limit === "number" ? `${used} of ${log.limit}` : String(used);
   const exits = `${counted} counted exit${(log.limit ?? used) === 1 ? "" : "s"}`;
-  const ignored = all - used;
-  return ignored > 0
-    ? `${exits}, ${ignored} short exit${ignored === 1 ? "" : "s"} not counted`
-    : exits;
+  const tracker = log.exits.filter((exit) => exit.tracker_window).length;
+  const ignored = all - used - tracker;
+  const parts = [exits];
+  if (ignored > 0) parts.push(`${ignored} short exit${ignored === 1 ? "" : "s"} not counted`);
+  if (tracker > 0) parts.push(`${tracker} tracker window${tracker === 1 ? "" : "s"} not counted`);
+  return parts.join(", ");
 }
 
 /** The note under the summary when the page counted more leaves than it sent, else null. */

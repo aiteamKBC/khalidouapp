@@ -2,14 +2,19 @@
 // State lives in one reducer; every screen is keyed by the session key, so
 // each sign-in mounts a new component tree inside a new query cache (see
 // StationQueryScope).
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import {
   dropStationSession,
   endStationSession,
+  redeemTrackerTicket,
   rememberStationList,
   restoreStationSession,
+  stationErrorCode,
+  stationOutcome,
 } from "../../queries/station";
+import { openedByTracker, trackerTicketFrom, withoutFragment } from "../../model/stationTicket";
+import { StationTrackerRefused } from "./StationTrackerRefused";
 import {
   IDLE_SIGN_OUT_MS,
   hasSession,
@@ -36,6 +41,19 @@ import "./station.css";
 
 const UI_LANGUAGES: Language[] = ["en", "ar"];
 
+// Spec 022: the tracker's ticket, read once per page load from the fragment,
+// which is removed from the address straight away (never kept in history).
+let trackerTicket: string | null | undefined;
+function takeTrackerTicket(): string | null {
+  if (trackerTicket !== undefined) return trackerTicket;
+  if (typeof window === "undefined") return (trackerTicket = null);
+  const { pathname, search, hash } = window.location;
+  trackerTicket = trackerTicketFrom(search, hash);
+  if (hash && openedByTracker(search))
+    window.history.replaceState(window.history.state, "", withoutFragment(pathname, search));
+  return trackerTicket;
+}
+
 /**
  * The first screen: after a page reload with a session this tab still holds,
  * the resume check (running exam, opened exam, or the list or code screen);
@@ -43,6 +61,8 @@ const UI_LANGUAGES: Language[] = ["en", "ar"];
  */
 function restoredStation() {
   const start = initialStation();
+  // A new ticket from the tracker starts a new session; an older one is not resumed.
+  if (takeTrackerTicket()) return start;
   const restored = restoreStationSession();
   if (!restored) return start;
   return stationReducer(start, {
@@ -61,6 +81,44 @@ export default function StationApp() {
   const isCandidate = person === "candidate";
   const screenLanguage = useStationLanguageState();
   const { t, language, setLanguage } = screenLanguage;
+  const [ticket] = useState(takeTrackerTicket);
+  const [ticketStep, setTicketStep] = useState<"pending" | "refused" | "done">(
+    ticket ? "pending" : "done",
+  );
+  const [ticketMessage, setTicketMessage] = useState<string | null>(null);
+
+  // Spec 022: redeem the tracker's ticket; an own-device session skips the code screen.
+  useEffect(() => {
+    if (!ticket || ticketStep !== "pending") return;
+    let live = true;
+    redeemTrackerTicket(ticket).then(
+      (result) => {
+        if (!live) return;
+        setTicketStep("done");
+        dispatch({
+          type: "SIGNED_IN",
+          name: result.name,
+          person: result.person,
+          attemptId: result.attempt_id,
+          listOpen: result.list_open,
+        });
+      },
+      (failure: unknown) => {
+        if (!live) return;
+        // A refused ticket gets the one tracker sentence; offline and others say what happened.
+        const code = stationErrorCode(failure);
+        setTicketMessage(
+          code === "EXAM_TICKET_INVALID" || code === "VALIDATION_ERROR"
+            ? null
+            : stationOutcome(failure, "list").message,
+        );
+        setTicketStep("refused");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [ticket, ticketStep]);
 
   // Whenever no exam session should be open, make sure the server agrees
   // (sign-out, all exams done). Idle and ended sessions forget the token
@@ -200,7 +258,13 @@ export default function StationApp() {
         )}
         <StationQueryScope sessionKey={sessionKey}>
           <main className="xs-main" key={sessionKey}>
-            {phase === "signIn" && (
+            {ticketStep === "pending" && (
+              <p className="xs-quiet" role="status">
+                {t.station.trackerOpening}
+              </p>
+            )}
+            {ticketStep === "refused" && <StationTrackerRefused message={ticketMessage} />}
+            {ticketStep === "done" && phase === "signIn" && (
               <StationSignIn
                 notice={state.notice}
                 onSignedIn={(result) =>

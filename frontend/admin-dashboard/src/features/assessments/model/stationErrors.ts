@@ -36,6 +36,12 @@ export const VOIDED_MESSAGE =
 export const OFFLINE_MESSAGE = "Can't reach Khaliduo. Check the connection, then try again.";
 export const FAILED_MESSAGE = "Something went wrong. Try again, or ask HR for help.";
 export const RATE_LIMITED_MESSAGE = "Too many attempts. Wait a minute, then try again.";
+/** Spec 022: the tracker's ticket was refused (one message for every reason). */
+export const TICKET_REFUSED_MESSAGE =
+  "This exam can only be opened from the Khaliduo tracker. Ask HR for a code and use the exam link.";
+export const NOT_AVAILABLE_YET_MESSAGE =
+  "This exam is not open yet. Your list shows when it opens.";
+export const WINDOW_CLOSED_MESSAGE = "The time to take this exam is over. Ask HR for help.";
 
 export function stationErrorOutcome(
   code: string | null | undefined,
@@ -88,6 +94,12 @@ export function stationErrorOutcome(
       return { message: "Press Start before answering.", action: "refresh" };
     case "RATE_LIMITED":
       return { message: RATE_LIMITED_MESSAGE, action: "stay" };
+    case "EXAM_TICKET_INVALID":
+      return { message: TICKET_REFUSED_MESSAGE, action: "stay" };
+    case "EXAM_NOT_AVAILABLE_YET":
+      return { message: NOT_AVAILABLE_YET_MESSAGE, action: "list" };
+    case "EXAM_WINDOW_CLOSED":
+      return { message: WINDOW_CLOSED_MESSAGE, action: "list" };
   }
   if (status === 0 || status === undefined || status === null)
     return { message: OFFLINE_MESSAGE, action: "stay" };

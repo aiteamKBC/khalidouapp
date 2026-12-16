@@ -216,6 +216,7 @@ function signedIn(result: StationSignInView): StationSignedIn {
     expires_at: result.expires_at,
     attempt_id: result.attempt_id ?? null,
     list_open: person === "candidate" || result.list_open === true,
+    access: result.access === "own_device" ? "own_device" : "code",
   };
   writeStored({ ...view, token: result.session_token });
   return view;
@@ -239,6 +240,21 @@ export async function stationSignInPortal(portalToken: string) {
     await call<StationSignInView>("/exam-station/sign-in/portal", {
       method: "POST",
       bearer: portalToken,
+    }),
+  );
+}
+
+/**
+ * Spec 022: the Khaliduo tracker's single-use ticket opens an own-device
+ * session (no code). The tracker's exam window adds its window key header to
+ * every request itself; this page never sees or sends the key.
+ */
+export async function stationSignInTicket(ticket: string) {
+  clearStationSession();
+  return signedIn(
+    await call<StationSignInView>("/exam-station/sign-in/ticket", {
+      method: "POST",
+      body: { ticket },
     }),
   );
 }

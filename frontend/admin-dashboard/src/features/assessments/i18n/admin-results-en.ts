@@ -131,6 +131,8 @@ export const resultsEn = {
     title: (name: string) => name,
     description: "Scores across every test, the stored AI summary and links to the full report.",
     loading: "Loading this person's results…",
+    assignedDevice: (name: string) => `Assigned device: ${name}`,
+    noDevice: "No assigned device",
     subject: "this person's results",
     scores: "Scores across tests",
     noTests: "Nothing assigned or taken yet.",

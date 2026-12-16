@@ -105,6 +105,10 @@ export type ExamRequest = {
   hr: { name: string; decided_at: Iso | null } | null;
   created_at: Iso;
   revision: number;
+  /** Spec 022: optional window in which the exam can be opened. */
+  available_from?: Iso | null;
+  available_until?: Iso | null;
+  window_state?: "open" | "not_yet" | "closed";
 };
 
 // ---- spec 015: codes and exam sessions (agent D) ---------------------------
@@ -142,6 +146,9 @@ export type ActiveExamSession = {
   started_at: Iso;
   expires_at: Iso;
   running: { title: string; deadline: Iso } | null;
+  /** Spec 022: "own_device" = opened from the tracker on the assigned computer. */
+  access?: "code" | "own_device";
+  device_name?: string | null;
   /**
    * Spec 021: an exam opened but not started, where HR may still turn off the
    * forced submit. exit_limit null = count only (or already exempt).

@@ -145,9 +145,9 @@ test("filters and tabs", () => {
 });
 
 test("type lists match the server and never overlap", () => {
-  assert.equal(ACTIVITY_TYPES.length, 23);
-  assert.equal(ERROR_TYPES.length, 10);
-  assert.equal(new Set([...ACTIVITY_TYPES, ...ERROR_TYPES]).size, 33);
+  assert.equal(ACTIVITY_TYPES.length, 25);
+  assert.equal(ERROR_TYPES.length, 12);
+  assert.equal(new Set([...ACTIVITY_TYPES, ...ERROR_TYPES]).size, 37);
 });
 
 test("cells", () => {

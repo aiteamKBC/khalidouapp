@@ -68,6 +68,7 @@ import { formatDay } from "./admin-ui";
 import { AnswerKeysPanel } from "./AnswerKeysPanel";
 import { ProblemList, TestItemsEditor, type DraftState } from "./TestItemsEditor";
 import { PreviewPanel } from "./TestPreview";
+import { TrackerReadinessNote } from "./TrackerReadinessNote";
 import { TestImageScope } from "./test-image-scope";
 
 const conflictText = (error: unknown, fallback: string) =>
@@ -823,6 +824,9 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
                 <SelectItem value={COUNT_ONLY}>Count only, never submit</SelectItem>
               </SelectContent>
             </Select>
+            {form.exam_exit_limit !== null ? (
+              <TrackerReadinessNote instrumentId={detail.instrument_id} />
+            ) : null}
           </Field>
         ) : null}
         {isHr ? (

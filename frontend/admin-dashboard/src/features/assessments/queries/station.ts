@@ -67,6 +67,17 @@ export const endStationSession = () => api.stationSignOut();
 export const dropStationSession = () => api.clearStationSession();
 /** The session this tab had before a page reload, if it is still valid. */
 export const restoreStationSession = () => api.restoreStationSession();
+
+// Spec 022: one redeem per ticket, even when React mounts the page twice.
+const ticketRedeems = new Map<string, ReturnType<typeof api.stationSignInTicket>>();
+export function redeemTrackerTicket(ticket: string) {
+  let pending = ticketRedeems.get(ticket);
+  if (!pending) {
+    pending = api.stationSignInTicket(ticket);
+    ticketRedeems.set(ticket, pending);
+  }
+  return pending;
+}
 /** Records whether an employee's list is open, for the next page reload. */
 export const rememberStationList = (listOpen: boolean) => api.rememberStationList(listOpen);
 
