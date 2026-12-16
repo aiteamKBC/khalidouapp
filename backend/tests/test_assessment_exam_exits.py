@@ -47,7 +47,12 @@ REAL = datetime.now(UTC)
 
 @pytest.fixture(autouse=True)
 def marking_calls(monkeypatch):
-    """Record the after-submit AI marking task instead of running it."""
+    """Record the after-submit AI marking task instead of running it.
+
+    Also restarts the test clock: a clock taken once at import went stale when
+    slower test files ran first (tokens and codes then looked expired)."""
+    global REAL
+    REAL = datetime.now(UTC)
     calls = []
     monkeypatch.setattr(
         assessment_ai_marking, "after_submit", lambda bind, company, attempt: calls.append(attempt)
