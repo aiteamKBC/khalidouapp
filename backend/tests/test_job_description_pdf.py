@@ -119,6 +119,24 @@ def test_content_signature_block_and_approval_line(weasy):
     assert found["doc-start"] == 1 and len(pages_text(content)) >= 2
 
 
+def test_duties_are_numbered_and_numbering_restarts_per_section():
+    """Owner: people refer to "duty 4" when they ask for a change, so each
+    section's items print as 1, 2, 3... in the handbook's order."""
+    html = pdf.render_html([pdf.document_view(version(last_items=4), person())])
+    numbered = re.findall(r'<li class="item"><span class="n">(\d+)\.</span><span class="t">([^<]*)', html)
+    assert [int(n) for n, _ in numbered] == [1, 2, 3, 4, 5, 6, 7] * 3 + [1, 2, 3, 4]
+    # Text and order unchanged: item n is the n-th duty of its section.
+    assert [text.split(" ")[1] for _, text in numbered[:7]] == [f"0.{i}" for i in range(7)]
+    assert "<ul" not in html
+
+
+def test_numbers_survive_the_signature_block_split(weasy):
+    """The last item pulled next to the signature keeps its own number."""
+    view, content = render(version(last_items=10))
+    text = "\n".join(pages_text(content))
+    assert re.search(r"10\.\s*Final duty 9", text)
+
+
 @pytest.mark.parametrize("last_items", [2, 6, 10])
 def test_no_block_splits_across_pages(weasy, last_items):
     view, content = render(version(last_items=last_items))

@@ -28,8 +28,11 @@ final report and below.
 ## Decisions made without the owner
 - "Approved device" = `devices.status == active` and not revoked (there is no
   approval state); "pending a change" = an unresolved sign-in attempt by
-  another employee on that computer. The assigned device is the employee's
-  most recently seen active device.
+  another employee on that computer.
+- Exam device (owner's rule of 16 Dec, replacing "most recently seen"): the
+  device HR or a general admin marked "Exam device"; else the only active
+  device; else none ("several devices, none chosen", HR code path only).
+  Revoke and reassign clear the mark; registering never sets or moves it.
 - The ticket is bound to a per-window key that only the tracker's main
   process knows and adds as a request header in its own isolated window; an
   own-device session keeps requiring it, so a copied session token is useless

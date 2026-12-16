@@ -32,7 +32,9 @@ must be deployed to the environment the installer points at.
    Within 5 minutes (or when the tracker window gets focus) a dot appears on
    the **Profile** tab and a banner "HR sent you a job description…" appears
    above the page. The tracker keeps tracking.
-7. Open Profile, read the job description. Press **Approve**; one
+7. Open Profile, read the job description. Each section's duties are
+   numbered 1, 2, 3… (restarting per section), on screen and in the PDF.
+   Press **Approve**; one
    confirmation says "You are approving this job description". Confirm.
    Check "Approved on <date>", the dot and banner disappear, and the web shows
    it approved via the tracker with this device and version.
@@ -84,9 +86,26 @@ must be deployed to the environment the installer points at.
     On the web, the exit list shows any exit caused by a tracker window as
     "Tracker window" and does not count it.
 
+## Exam device with several computers
+
+18a. Give the test employee a second active computer (sign in on another
+     test machine). On the web, Employees list and Devices page show
+     "Several devices, none chosen"; the filter lists him. On either
+     computer the tracker's Assessments page says **Ask HR to confirm your
+     exam device**, and Start exam does not open an exam without a code.
+     An HR code still works at `/exam`.
+18b. On the Devices page, as HR, press **Mark as exam device** on the first
+     computer and confirm. It shows **Exam device**; he leaves the filter.
+     On that computer Start exam opens without a code; on the other the
+     tracker says exams without a code open on his exam device. Mark the
+     second computer: the mark moves (check the audit log).
+18c. Revoke the marked computer. With one active computer left, that one
+     is the exam device again; with two or more left, "Ask HR to confirm
+     your exam device" returns.
+
 ## Refusal on an old or other device
 
-18. On a computer that is not the employee's assigned device (or with HR's
+18. On a computer that is not the employee's exam device (or with HR's
     "Allow exams without a code" switched off), press **Start exam**. A plain
     message explains why, with "Ask HR for a code and use the exam link." and
     **Open the exam link**, which opens `/exam` in the browser.

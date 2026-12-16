@@ -44,13 +44,37 @@ AssessmentTrackerFocusEvent, AssessmentCompanySettings, new columns) and
 
 ## 2. Own-device exams (agent X: backend + web HR bits)
 
-### Assigned device
-`assigned_device(db, employee)` = the employee's `devices` row with
-`status == "active"`, `revoked_at IS NULL`, ordered by `last_seen_at DESC NULLS
-LAST, registered_at DESC`, first row. "Pending a change" = an unresolved
-`device_sign_in_attempts` row (`resolved_at IS NULL`) for that device: then no
-ticket. One helper in `app/services/assigned_device.py`, used by tickets, the
-Employees list/panel and the Profile.
+### Assigned device (the exam device)
+Usable device = `devices` row with `status == "active"`, `revoked_at IS NULL`.
+`exam_device(db, employee)` (`app/services/assigned_device.py`) decides, with
+`state`:
+
+| state | when | exam device |
+|---|---|---|
+| `chosen` | a usable device has `exam_device_marked_at` | that device |
+| `only` | exactly one usable device, none marked | that device |
+| `unchosen` | two or more usable devices, none marked | none |
+| `none` | no usable device | none |
+
+`assigned_device()` returns the exam device (or None) and is used by tickets,
+the Employees list/panel, the Devices page, the Profile and the exit check.
+"Pending a change" = an unresolved `device_sign_in_attempts` row
+(`resolved_at IS NULL`) for that device: then no ticket.
+
+Marking (migration `20261220_000093`: `devices.exam_device_marked_at`,
+`exam_device_marked_by_admin_user_id`, partial unique index
+`uq_devices_exam_device_employee` on `employee_id` where marked):
+`POST /devices/{id}/exam-device`, HR or general admin (403 `HR_REQUIRED`),
+active devices only (409 `DEVICE_NOT_ACTIVE`). One per employee: marking
+another moves the mark; audit `exam_device_marked` with
+`previous_device_id`. Registering never creates or moves the mark. Revoke and
+reassign clear it (audit detail `exam_device_mark_cleared`); reactivate does
+not restore it.
+
+Device rows (`GET /devices`, `GET /devices/{id}`, the mark answer) carry
+`exam_device_marked: bool` and `employee_exam_device: {state,
+active_devices}`. `GET /devices?exam_device=unchosen` lists the active
+devices of people in state `unchosen`.
 
 ### Ticket
 `POST /agent/exam-ticket` (device auth `get_current_device`). Body
@@ -63,7 +87,8 @@ the page. Checks, in order, each refusal logged as an error
 |---|---|
 | company setting `own_device_exams` false | `OWN_DEVICE_EXAMS_OFF` |
 | employee not active (archived, candidate, inactive) | `EMPLOYEE_NOT_ACTIVE` |
-| device is not the employee's assigned device | `DEVICE_NOT_ASSIGNED` |
+| several active devices and none chosen by HR | `EXAM_DEVICE_NOT_CONFIRMED` |
+| device is not the employee's exam device | `DEVICE_NOT_ASSIGNED` |
 | device pending a change (open sign-in attempt) | `DEVICE_CHANGE_PENDING` |
 | agent_version below the minimum (semantic compare; unparsable = below) | `TRACKER_TOO_OLD` (detail `minimum`) |
 
@@ -125,7 +150,12 @@ a code on the employee's assigned device").
 `exam_sessions` rows gain `access` and `device_name`; HR can close any session
 (existing). Employees list rows and the person panel gain `assigned_device:
 {name, agent_version} | null` ("Assigned device: <name>" / "No assigned
-device").
+device") and `exam_device: {state, active_devices}`; state `unchosen` shows
+"Several devices, none chosen". `GET /assessments/employees?exam_device=unchosen`
+lists only those people. The tracker summary
+(`GET /agent/me/assessments/summary`) carries `exam_device: {state,
+this_device}`; with `unchosen` the tracker says "Ask HR to confirm your exam
+device".
 
 ### Exam hold (idle alert) and tracker exits
 `GET /agent/exam-hold` (device auth) → `{active: bool, hold_until: iso|null,

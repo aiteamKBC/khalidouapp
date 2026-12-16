@@ -15,8 +15,17 @@ Branch `feat/022-tracker-profile-jd` from `feat/021-exam-rules-and-logs`
 - HR / general admin: reassign (`POST /devices/{id}/reassign`, closes work
   sessions and revokes tokens), revoke, reactivate (`api/v1/devices.py`).
 - An employee can own more than one active device (old laptops are rarely
-  revoked). **Assigned device** = his active, non-revoked device seen most
-  recently (`last_seen_at`, then `registered_at`).
+  revoked; on the live system 13 employees have two or more active devices).
+  "Most recently seen" was too loose to decide which one may open exams
+  without a code, so the owner set the rule (16 Dec): the **exam device** is
+  the device HR or a general admin marked "Exam device"; else his only active,
+  non-revoked device; else none. Two or more active devices and no mark =
+  "several devices, none chosen": no computer opens exams without a code
+  until HR chooses; the HR code path still works. One mark per employee
+  (marking another moves it, audit `exam_device_marked`); registering a
+  device never creates or moves it; revoking or reassigning the marked
+  device clears it (with exactly one active device left, rule 1 applies
+  again); reactivating does not bring it back.
 
 ## What the tracker holds
 - A device JWT (`type=device`) stored encrypted with `safeStorage` in
