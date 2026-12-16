@@ -5,11 +5,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
 import { DateInput } from "@/components/ui/date-input";
-import { formatDayNumeric, formatDayTime } from "../../../assessments/model/list-search";
 import type { JdAdminStrings } from "../../i18n/admin-en";
 import type { JdDetail, JdEvent, JdRequest } from "../../model/types";
 import { errorText, useJdActions } from "../../queries/admin";
 import { StateChip } from "./JdShell";
+import { useJdDates } from "./strings";
 
 export function RequestCards({ t, detail }: { t: JdAdminStrings; detail: JdDetail }) {
   const { requestDone } = useJdActions();
@@ -48,13 +48,14 @@ function RequestCard({
   busy: boolean;
   onDone: () => void;
 }) {
+  const dates = useJdDates();
   return (
     <article className="jd-request" data-kind={request.kind}>
       <h2 className="jd-side-h">
         {request.kind === "edit" ? t.requests.edit : t.requests.changes}
       </h2>
       <p className="jd-side-meta">
-        {t.requests.asked(formatDayNumeric(request.created_at))}
+        {t.requests.asked(dates.dayTime(request.created_at))}
         {request.section ? (
           <>
             <br />
@@ -74,6 +75,7 @@ function RequestCard({
 
 export function SignedOnPaper({ t, detail }: { t: JdAdminStrings; detail: JdDetail }) {
   const { signedOnPaper } = useJdActions();
+  const dates = useJdDates();
   const [day, setDay] = useState(detail.signed_on_paper_on ?? "");
   const save = (value: string | null) =>
     signedOnPaper.mutate(
@@ -90,7 +92,7 @@ export function SignedOnPaper({ t, detail }: { t: JdAdminStrings; detail: JdDeta
       </h2>
       <p className="jd-side-meta" role="status">
         {detail.signed_on_paper_on
-          ? t.signed.recorded(formatDayNumeric(detail.signed_on_paper_on), detail.signed_marked_by)
+          ? t.signed.recorded(dates.day(detail.signed_on_paper_on), detail.signed_marked_by)
           : t.signed.none}
       </p>
       <p className="jd-field-hint">{t.signed.hint}</p>
@@ -141,6 +143,7 @@ export function VersionHistory({
   shown: string | null;
   onShow: (versionId: string) => void;
 }) {
+  const dates = useJdDates();
   return (
     <section className="jd-side-card" aria-labelledby="jd-history-h">
       <h2 id="jd-history-h" className="jd-side-h">
@@ -164,10 +167,10 @@ export function VersionHistory({
                 </span>
                 <span className="jd-side-meta">
                   {version.approved_at
-                    ? t.history.approved(formatDayNumeric(version.approved_at))
+                    ? t.history.approved(dates.day(version.approved_at))
                     : version.sent_at
-                      ? t.history.sent(formatDayNumeric(version.sent_at))
-                      : t.history.created(formatDayNumeric(version.created_at))}
+                      ? t.history.sent(dates.day(version.sent_at))
+                      : t.history.created(dates.day(version.created_at))}
                   {current ? `, ${t.history.viewing}` : ""}
                 </span>
               </button>
@@ -192,6 +195,7 @@ function eventComment(event: JdEvent, detail: JdDetail): string | null {
 }
 
 export function Timeline({ t, detail }: { t: JdAdminStrings; detail: JdDetail }) {
+  const dates = useJdDates();
   const numberOf = (event: JdEvent) =>
     event.version_number ??
     detail.versions.find((version) => version.id === event.version_id)?.number ??
@@ -217,7 +221,7 @@ export function Timeline({ t, detail }: { t: JdAdminStrings; detail: JdDetail })
                   ) : null}
                 </p>
                 <p className="jd-side-meta">
-                  <bdi dir="ltr">{formatDayTime(event.created_at)}</bdi>{" "}
+                  <bdi>{dates.dayTime(event.created_at)}</bdi>{" "}
                   {event.actor_name ? t.timeline.by(event.actor_name) : t.timeline.system}
                 </p>
                 {comment ? (

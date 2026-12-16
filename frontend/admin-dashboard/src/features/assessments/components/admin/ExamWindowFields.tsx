@@ -16,33 +16,40 @@ import {
 import { Input } from "@/components/ui/input";
 import type { ExamRequest } from "../../model/contracts";
 import {
-  isoToZonedInput,
+  NO_WINDOW,
+  usableZone,
   windowBody,
+  windowInputsFor,
   windowStateText,
   windowSummary,
   type ExamWindow,
   type WindowInputs,
 } from "../../model/own-device";
 import { errorMessage } from "../../queries/admin-common";
-import { useCompanyTimeZone, useSetRequestWindow } from "../../queries/own-device";
+import { useCompanyZone, useSetRequestWindow, type CompanyZone } from "../../queries/own-device";
 import "./own-device.css";
 
-/** The two optional inputs; `problems` come from windowBody(). */
+/**
+ * The two optional inputs; `problems` come from windowBody(). They stay
+ * disabled until the company zone is known, so nothing is typed (or saved)
+ * against a guessed zone.
+ */
 export function ExamWindowFields({
   value,
   onChange,
-  timeZone,
+  zone,
   idPrefix,
   disabled = false,
 }: {
   value: WindowInputs;
   onChange: (next: WindowInputs) => void;
-  timeZone: string | null;
+  zone: CompanyZone;
   idPrefix: string;
   disabled?: boolean;
 }) {
+  const timeZone = usableZone(zone.timeZone);
   return (
-    <fieldset className="grid gap-1.5" disabled={disabled}>
+    <fieldset className="grid gap-1.5" disabled={disabled || !timeZone} aria-busy={!timeZone}>
       <legend className="text-xs font-medium text-muted-foreground">
         When it can be taken (optional)
       </legend>
@@ -68,10 +75,21 @@ export function ExamWindowFields({
           />
         </label>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Times are in the company time zone ({timeZone ?? "loading…"}). Leave both empty to keep it
-        open until it is taken.
-      </p>
+      {timeZone ? (
+        <p className="text-xs text-muted-foreground">
+          Times are in the company time zone ({timeZone}). Leave both empty to keep it open until it
+          is taken.
+        </p>
+      ) : zone.failed ? (
+        <p role="alert" className="text-xs text-destructive">
+          Couldn't load the company time zone, so times can't be set yet.{" "}
+          <button type="button" className="font-medium underline" onClick={zone.retry}>
+            Retry
+          </button>
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">Loading the company time zone…</p>
+      )}
     </fieldset>
   );
 }
@@ -103,12 +121,12 @@ export function RequestWindowDialog({
   request: ExamRequest & ExamWindow;
   close: () => void;
 }) {
-  const timeZone = useCompanyTimeZone();
+  const zone = useCompanyZone();
+  const timeZone = zone.timeZone;
   const save = useSetRequestWindow();
-  const [value, setValue] = useState<WindowInputs>(() => ({
-    from: isoToZonedInput(request.available_from, timeZone),
-    until: isoToZonedInput(request.available_until, timeZone),
-  }));
+  // Filled from the saved window once the zone is known; edits take over after.
+  const [edited, setValue] = useState<WindowInputs | null>(null);
+  const value = edited ?? windowInputsFor(request, timeZone) ?? NO_WINDOW;
   const { body, problems } = windowBody(value.from, value.until, timeZone);
   const submit = () =>
     save.mutate(
@@ -130,13 +148,8 @@ export function RequestWindowDialog({
             codes.
           </DialogDescription>
         </DialogHeader>
-        <ExamWindowFields
-          value={value}
-          onChange={setValue}
-          timeZone={timeZone}
-          idPrefix="request-window"
-        />
-        {problems.length > 0 && (value.from || value.until) ? (
+        <ExamWindowFields value={value} onChange={setValue} zone={zone} idPrefix="request-window" />
+        {problems.length > 0 && usableZone(timeZone) && (value.from || value.until) ? (
           <p role="alert" className="text-sm text-destructive">
             {problems[0]}
           </p>

@@ -75,6 +75,7 @@ export const en = {
     save: "Save",
     saving: "Saving…",
     saved: "Saved.",
+    noChanges: "No changes to save yet.",
     updated: (when: string) => `Last changed ${when}`,
   },
   device: {
@@ -94,7 +95,7 @@ export const en = {
   documents: {
     empty: "No documents yet. An approved job description appears here as a PDF.",
     version: (number: number) => `Version ${number}`,
-    approved: (when: string) => `Approved ${when}`,
+    approved: (when: string) => `Approved on ${when}`,
     download: (title: string) => `Download ${title} (PDF)`,
     downloading: "Preparing the PDF…",
     failed: "The PDF didn't download. Try again.",
@@ -106,7 +107,7 @@ export const en = {
     emptyOther: "No correction requests.",
     open: "Waiting for HR",
     done: "Handled",
-    sent: (when: string) => `Sent ${when}`,
+    sent: (when: string) => `Sent on ${when}`,
   },
   dialog: {
     title: "Request a correction",
@@ -166,7 +167,7 @@ export const en = {
     request: "Request",
     waited: "Waiting",
     daysText: (days: number) => (days === 0 ? "Today" : days === 1 ? "1 day" : `${days} days`),
-    handledOn: (when: string) => `Handled ${when}`,
+    handledOn: (when: string) => `Handled on ${when}`,
     action: "Action",
     open: "Open",
     markDone: "Mark done",

@@ -9,6 +9,9 @@ import type { CorrectionCreate, Profile, ProfileDocument, ProfileUpdate } from "
 const quiet = { retry: false, refetchOnWindowFocus: false } as const;
 const portalKey = (token: string) => ["employee-profile", jwtSubjectScopeKey(token)] as const;
 
+/** The company zone for HR timestamps (GET /assessments/settings; HR and leaders). */
+export { useCompanyTimeZone } from "../../assessments/queries/own-device";
+
 export const errorStatus = (error: unknown) =>
   error instanceof ApiClientError ? error.status : null;
 

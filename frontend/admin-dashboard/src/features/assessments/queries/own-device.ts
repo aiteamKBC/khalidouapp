@@ -11,7 +11,7 @@ const keys = {
   codes: [...adminKey, "exam-codes"] as const,
 };
 
-/** HR only: the company switch and the company's time zone. */
+/** The company switch and the company's time zone (HR and team leaders may read it). */
 export function useAssessmentSettings(enabled = true) {
   return useQuery({
     queryKey: keys.settings,
@@ -24,6 +24,18 @@ export function useAssessmentSettings(enabled = true) {
 /** The company's zone for window inputs; null until settings load. */
 export function useCompanyTimeZone(enabled = true) {
   return useAssessmentSettings(enabled).data?.time_zone ?? null;
+}
+
+/** The zone plus whether loading it failed, so window fields can offer Retry. */
+export type CompanyZone = { timeZone: string | null; failed: boolean; retry: () => void };
+
+export function useCompanyZone(enabled = true): CompanyZone {
+  const settings = useAssessmentSettings(enabled);
+  return {
+    timeZone: settings.data?.time_zone ?? null,
+    failed: settings.isError && !settings.data,
+    retry: () => void settings.refetch(),
+  };
 }
 
 export function useSaveAssessmentSettings() {

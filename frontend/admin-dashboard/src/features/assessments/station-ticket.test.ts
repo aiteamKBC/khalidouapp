@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openedByTracker, trackerTicketFrom, withoutFragment } from "./model/stationTicket.ts";
+import {
+  createTicketMemory,
+  createTicketRedeemer,
+  openedByTracker,
+  ticketFailureKind,
+  trackerTicketFrom,
+  withoutFragment,
+  TICKET_RETRIES,
+} from "./model/stationTicket.ts";
 import { examListView, windowLine, windowTime } from "./model/stationList.ts";
 import type { StationExamList, StationListExam } from "./model/stationView.ts";
 
@@ -80,4 +88,68 @@ test("the window is shown in the company's time zone and the screen language", (
     { kind: "closed", time: "14 Jan, 07:00" },
     null,
   ]);
+});
+
+test("a ticket is redeemed once while in flight and never replayed after it settles", async () => {
+  const calls: string[] = [];
+  let settle: (value: string) => void = () => {};
+  const redeemer = createTicketRedeemer(
+    (ticket: string) =>
+      new Promise<string>((resolve) => {
+        calls.push(ticket);
+        settle = resolve;
+      }),
+  );
+  // React mounting the page twice shares one request.
+  const first = redeemer.run(TICKET);
+  const second = redeemer.run(TICKET);
+  assert.equal(first, second);
+  assert.equal(calls.length, 1);
+  settle("signed in");
+  assert.equal(await first, "signed in");
+  await Promise.resolve();
+  assert.equal(redeemer.inFlight(), 0);
+  // After it settled nothing is kept: a new run asks the server again
+  // (which refuses a used ticket) instead of replaying the old sign-in.
+  void redeemer.run(TICKET);
+  assert.equal(calls.length, 2);
+});
+
+test("a failed redeem is cleared too, so the one retry is a real new request", async () => {
+  let calls = 0;
+  const redeemer = createTicketRedeemer(() => {
+    calls += 1;
+    return Promise.reject(new Error("offline"));
+  });
+  await assert.rejects(redeemer.run(TICKET));
+  await Promise.resolve();
+  assert.equal(redeemer.inFlight(), 0);
+  await assert.rejects(redeemer.run(TICKET));
+  assert.equal(calls, 2);
+});
+
+test("the ticket is read once per page load and forgotten after the redeem", () => {
+  let reads = 0;
+  const memory = createTicketMemory(() => {
+    reads += 1;
+    return TICKET;
+  });
+  assert.equal(memory.take(), TICKET);
+  assert.equal(memory.take(), TICKET);
+  assert.equal(reads, 1);
+  memory.forget();
+  // A remount after sign-out finds no ticket and does not read the address again.
+  assert.equal(memory.take(), null);
+  assert.equal(reads, 1);
+});
+
+test("offline and server errors may be retried; a refused ticket may not", () => {
+  assert.equal(ticketFailureKind(null, 0), "temporary");
+  assert.equal(ticketFailureKind(null, undefined), "temporary");
+  assert.equal(ticketFailureKind("SERVER_ERROR", 503), "temporary");
+  assert.equal(ticketFailureKind("EXAM_TICKET_INVALID", 401), "refused");
+  assert.equal(ticketFailureKind("VALIDATION_ERROR", 422), "refused");
+  assert.equal(ticketFailureKind("EXAM_TICKET_INVALID", 500), "refused");
+  assert.equal(ticketFailureKind("FORBIDDEN", 403), "refused");
+  assert.equal(TICKET_RETRIES, 1);
 });

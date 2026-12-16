@@ -1,5 +1,6 @@
 // Spec 022: Arabic strings of the HR job description screens (same keys as
 // admin-en.ts; the type checker enforces it). Numbers stay Western digits.
+import { arabicDays } from "../../../lib/display-dates.ts";
 import type { JdAdminStrings } from "./admin-en.ts";
 
 const count = (n: number, one: string, two: string, few: string, many: string) =>
@@ -83,7 +84,7 @@ export const jdAdminAr: JdAdminStrings = {
       unnamed: "سجل بلا اسم",
       version: (number: number) => `v${number}`,
       versionSr: (number: number) => `الإصدار ${number}`,
-      days: (days: number) => (days === 1 ? "يوم واحد" : days === 2 ? "يومان" : `${days} أيام`),
+      days: (days: number) => arabicDays(days),
       reminded: (day: string) => `ذُكّر في ${day}`,
       notSent: "لم يُرسل",
       notSigned: "لم يُوقّع ورقيًا",
@@ -193,7 +194,7 @@ export const jdAdminAr: JdAdminStrings = {
     unassignedTitle: (name: string) => `${name} (غير مرتبط)`,
     handbookRef: (ref: string) => `مرجع الدليل ${ref}`,
     currentTitle: (title: string) => `المسمى الوظيفي في Khaliduo: ${title}`,
-    team: (team: string) => `الفريق ${team}`,
+    team: (team: string) => `الفريق: ${team}`,
     unassignedNote: "سجل الدليل هذا غير مرتبط بأي موظف بعد. اربطه بموظف قبل الإرسال.",
     viewing: (number: number) => `الإصدار ${number}`,
     tabEdit: "تعديل",
@@ -208,6 +209,10 @@ export const jdAdminAr: JdAdminStrings = {
     saveFailed: "تعذّر حفظ المسودة.",
     unsaved: "تغييرات غير محفوظة",
     allSaved: "كل التغييرات محفوظة",
+    leaveTitle: "المغادرة دون حفظ؟",
+    leaveBody: "لم تُحفظ تغييراتك على هذه المسودة. إذا غادرت الآن فستضيع.",
+    leaveConfirm: "مغادرة وتجاهل التغييرات",
+    leaveStay: "متابعة التعديل",
     send: "إرسال إلى الموظف",
     sending: "جارٍ الإرسال…",
     sendTitle: (number: number, name: string) => `إرسال الإصدار ${number} إلى ${name}؟`,
@@ -320,9 +325,9 @@ export const jdAdminAr: JdAdminStrings = {
     version: (number: number) => `الإصدار ${number}`,
     show: (number: number) => `عرض الإصدار ${number}`,
     viewing: "معروض",
-    created: (day: string) => `أُنشئ ${day}`,
-    sent: (day: string) => `أُرسل ${day}`,
-    approved: (day: string) => `وُوفق عليه ${day}`,
+    created: (day: string) => `أُنشئ في ${day}`,
+    sent: (day: string) => `أُرسل في ${day}`,
+    approved: (day: string) => `وُوفق عليه في ${day}`,
   },
   timeline: {
     heading: "الخط الزمني",

@@ -4,14 +4,14 @@
 // version that follows an earlier one or a request is sent, "What changed" is
 // required and the employee's comment stays beside the editor. The side
 // column holds requests, "Signed on paper", the versions and the timeline.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useBlocker } from "@tanstack/react-router";
 import { FileDown, Link2, PencilLine, Save, Send, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
-import { formatDayNumeric } from "../../../assessments/model/list-search";
 import type { JdAdminStrings } from "../../i18n/admin-en";
 import { cleanDraft, draftFromVersion, draftProblems, sameDraft } from "../../model/content";
-import type { DetailSearch } from "../../model/detail-search";
+import { staysOnDraft, type DetailSearch } from "../../model/detail-search";
 import { documentView } from "../../model/document-view";
 import {
   answeringRequest,
@@ -29,7 +29,7 @@ import { AttachDialog } from "./AttachDialog";
 import { RequestCards, SignedOnPaper, Timeline, VersionHistory } from "./DetailAside";
 import { DraftEditor } from "./DraftEditor";
 import { ConfirmDialog, JdPage, StateChip } from "./JdShell";
-import { useJdStrings } from "./strings";
+import { useJdDates, useJdStrings } from "./strings";
 
 export function JobDescriptionDetailPage({
   id,
@@ -139,6 +139,7 @@ function DetailBody({
   onPdf: (version: JdVersion) => void;
 }) {
   const actions = useJdActions();
+  const dates = useJdDates();
   const draft = draftOf(detail.versions);
   const sent = sentOf(detail.versions);
   const shown =
@@ -189,13 +190,13 @@ function DetailBody({
               </div>
               <p className="jd-side-meta">
                 {shown.approved_at
-                  ? `${t.detail.approvedState(formatDayNumeric(shown.approved_at))}${
+                  ? `${t.detail.approvedState(dates.day(shown.approved_at))}${
                       shown.approved_via ? ` (${t.detail.approvedVia[shown.approved_via]})` : ""
                     }`
                   : shown.sent_at
-                    ? `${t.detail.sentState(formatDayNumeric(shown.sent_at))}${
+                    ? `${t.detail.sentState(dates.day(shown.sent_at))}${
                         shown.viewed_at
-                          ? ` ${t.detail.viewedState(formatDayNumeric(shown.viewed_at))}`
+                          ? ` ${t.detail.viewedState(dates.day(shown.viewed_at))}`
                           : ""
                       }`
                     : null}
@@ -325,15 +326,15 @@ function DraftWorkspace({
   );
   const busy = actions.saveDraft.isPending || actions.send.isPending;
 
-  // Leaving with unsaved edits asks first (browser prompt).
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  // Leaving with unsaved edits asks first: in-app (another version, Back, the
+  // sidebar) with our dialog; closing or reloading the tab with the browser's.
+  // Switching Edit/Preview keeps the draft open and is not blocked.
+  const leaving = useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      dirty && !staysOnDraft(current, { pathname: next.pathname, search: next.search }, version.id),
+    enableBeforeUnload: () => dirty,
+    withResolver: true,
+  });
 
   // A saved draft is refetched with a new updated_at, which remounts this
   // workspace; the promise still runs `then` (Send after Save) afterwards.
@@ -386,7 +387,7 @@ function DraftWorkspace({
         <div className="jd-version-id">
           <h2 id="jd-version-h">{t.detail.viewing(version.number)}</h2>
           <StateChip state="draft" label={t.versionStates.draft} />
-          <span className="jd-save-state" role="status" aria-live="polite">
+          <span id="jd-save-state" className="jd-save-state" role="status" aria-live="polite">
             {dirty ? t.detail.unsaved : t.detail.allSaved}
           </span>
         </div>
@@ -399,7 +400,13 @@ function DraftWorkspace({
           </button>
         </div>
         <div className="jd-version-actions">
-          <Button size="sm" variant="outline" disabled={!dirty || busy} onClick={() => save()}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!dirty || busy}
+            aria-describedby="jd-save-state"
+            onClick={() => save()}
+          >
             <Save className="h-4 w-4" aria-hidden="true" />{" "}
             {actions.saveDraft.isPending ? t.detail.saving : t.detail.save}
           </Button>
@@ -449,6 +456,19 @@ function DraftWorkspace({
           currentTitle={detail.employee?.job_title ?? null}
         />
       )}
+
+      {leaving.status === "blocked" ? (
+        <ConfirmDialog
+          open
+          destructive
+          title={t.detail.leaveTitle}
+          body={t.detail.leaveBody}
+          confirm={t.detail.leaveConfirm}
+          cancel={t.detail.leaveStay}
+          onConfirm={() => leaving.proceed()}
+          onClose={() => leaving.reset()}
+        />
+      ) : null}
 
       {confirming && detail.employee ? (
         <ConfirmDialog

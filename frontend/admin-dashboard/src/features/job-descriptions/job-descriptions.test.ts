@@ -63,7 +63,9 @@ import {
   needsWhatChanged,
   rowActions,
   stateTone,
+  ticksAfterSend,
 } from "./model/states.ts";
+import { staysOnDraft } from "./model/detail-search.ts";
 import type { DraftInput, JdDetail, JdListRow, JdVersion } from "./model/types";
 
 const TEAM = "6f1c2b9e-1d2a-4b4c-9a51-0c7e2f3a4b5c";
@@ -678,4 +680,29 @@ test("count wording", () => {
   );
   assert.equal(jdAdminEn.send.confirm(3), "Send to 3 people");
   assert.match(jdAdminAr.send.confirm(1), /شخص واحد/);
+});
+
+test("Send ticked clears only what was sent", () => {
+  const ticked = ["a", "b", "c", "d"];
+  // The server lists what it sent: skipped ones stay ticked.
+  assert.deepEqual(ticksAfterSend(ticked, ["a", "c"], []), ["b", "d"]);
+  assert.deepEqual(ticksAfterSend(ticked, [], ["b"]), ticked);
+  // Without the list: rows known to have nothing to send stay ticked.
+  assert.deepEqual(ticksAfterSend(ticked, null, ["b"]), ["b"]);
+  assert.deepEqual(ticksAfterSend(ticked, null, []), []);
+});
+
+test("only Edit/Preview on the same draft skips the unsaved-changes question", () => {
+  const here = { pathname: "/people/job-descriptions/jd-1" };
+  const go = (pathname: string, search: Record<string, unknown> = {}) => ({ pathname, search });
+  assert.equal(staysOnDraft(here, go(here.pathname, { mode: "preview" }), "draft-1"), true);
+  assert.equal(staysOnDraft(here, go(here.pathname, { v: "draft-1" }), "draft-1"), true);
+  assert.equal(staysOnDraft(here, go(here.pathname, { v: "version-1" }), "draft-1"), false);
+  assert.equal(staysOnDraft(here, go("/people/job-descriptions"), "draft-1"), false);
+  assert.equal(staysOnDraft(here, go("/dashboard"), "draft-1"), false);
+});
+
+test("the detail subtitle names the team with a label", () => {
+  assert.equal(jdAdminEn.detail.team("Team Alpha"), "Team: Team Alpha");
+  assert.equal(jdAdminAr.detail.team("ألفا"), "الفريق: ألفا");
 });

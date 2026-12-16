@@ -30,8 +30,8 @@ import {
   type BulkPreview,
   type BulkTarget,
 } from "../../model/assignments";
-import { NO_WINDOW, windowBody } from "../../model/own-device";
-import { useCompanyTimeZone } from "../../queries/own-device";
+import { NO_WINDOW, windowBody, ZONE_PENDING } from "../../model/own-device";
+import { useCompanyZone } from "../../queries/own-device";
 import { useAssessmentAccess } from "../../queries/access";
 import { usePublishedTests } from "../../queries/admin-bank";
 import { errorCode, newRequestKey } from "../../queries/admin-common";
@@ -69,14 +69,16 @@ export function AssignTestsDialog({
   const [tests, setTests] = useState<PickedTest[]>([]);
   const [dueOn, setDueOn] = useState("");
   const [slot, setSlot] = useState(NO_WINDOW);
-  const timeZone = useCompanyTimeZone();
-  const timing = windowBody(slot.from, slot.until, timeZone);
+  const zone = useCompanyZone();
+  const timing = windowBody(slot.from, slot.until, zone.timeZone);
   const [step, setStep] = useState<Step>("choose");
   const [error, setError] = useState<string | null>(null);
   const [requestKey, setRequestKey] = useState(newRequestKey);
   const today = localDay(new Date().toISOString());
   const testIds = tests.map((test) => test.id);
   const problems = [...bulkProblems(target, testIds, dueOn, today), ...timing.problems];
+  // The window fields say themselves that the zone is loading.
+  const shownProblems = problems.filter((problem) => problem !== ZONE_PENDING);
   const body =
     problems.length === 0 ? withWindow(bulkBody(target, testIds, dueOn), timing.body) : null;
   const preview = useBulkPreview(body);
@@ -162,12 +164,12 @@ export function AssignTestsDialog({
               <ExamWindowFields
                 value={slot}
                 onChange={setSlot}
-                timeZone={timeZone}
+                zone={zone}
                 idPrefix="bulk-window"
               />
-              {tests.length > 0 && problems.length > 0 ? (
+              {tests.length > 0 && shownProblems.length > 0 ? (
                 <ul className="grid list-disc gap-0.5 ps-5 text-sm text-destructive" role="alert">
-                  {problems.map((problem) => (
+                  {shownProblems.map((problem) => (
                     <li key={problem}>{problem}</li>
                   ))}
                 </ul>

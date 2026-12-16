@@ -19,3 +19,18 @@ export type CreateSearch = { employee?: string };
 export function parseCreateSearch(raw: Record<string, unknown>): CreateSearch {
   return compact<CreateSearch>({ employee: uuidOrNothing(raw.employee) });
 }
+
+/**
+ * True when an in-app navigation keeps the same draft open (only Edit/Preview
+ * changes), so unsaved edits are not at risk. Anything else (another version
+ * with ?v=, Back, the sidebar) asks before leaving a dirty draft.
+ */
+export function staysOnDraft(
+  current: { pathname: string },
+  next: { pathname: string; search: Record<string, unknown> },
+  draftId: string,
+): boolean {
+  if (next.pathname !== current.pathname) return false;
+  const v = typeof next.search.v === "string" ? next.search.v : undefined;
+  return v === undefined || v === draftId;
+}

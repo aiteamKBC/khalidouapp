@@ -61,7 +61,11 @@ export function SessionsPage() {
     <AssessmentsPage
       title="Codes & sessions"
       description="Reveal one code per employee for the exams ready for them, and see who is taking exams now."
-      actions={allowed ? <OwnDeviceSwitch /> : undefined}
+      actions={
+        access?.is_hr || access?.is_leader ? (
+          <OwnDeviceSwitch editable={Boolean(access.is_hr)} />
+        ) : undefined
+      }
     >
       <ExamLink />
       {allowed ? (
@@ -79,35 +83,96 @@ export function SessionsPage() {
 /**
  * Spec 022: the company switch. On: an employee's assigned computer opens his
  * ready exams from the Khaliduo tracker without a code. Off: the tracker opens
- * /exam and asks for the code as before.
+ * /exam and asks for the code as before. HR and general admins change it
+ * (after a confirmation); team leaders see it read-only.
  */
-function OwnDeviceSwitch() {
+function OwnDeviceSwitch({ editable }: { editable: boolean }) {
   const settings = useAssessmentSettings();
   const save = useSaveAssessmentSettings();
+  const [asking, setAsking] = useState<boolean | null>(null);
   const on = settings.data?.own_device_exams ?? false;
-  const change = (next: boolean) =>
-    save.mutate(next, {
-      onSuccess: (saved) =>
+  if (settings.isError && !settings.data)
+    return (
+      <p className="asm-own-switch text-destructive" role="alert">
+        <span>
+          Couldn't load whether exams can open without a code.{" "}
+          <button
+            type="button"
+            className="font-medium underline"
+            onClick={() => void settings.refetch()}
+          >
+            Retry
+          </button>
+        </span>
+      </p>
+    );
+  const confirm = () => {
+    if (asking === null) return;
+    save.mutate(asking, {
+      onSuccess: (saved) => {
+        setAsking(null);
         toast.success(
           saved.own_device_exams
-            ? "Exams can open without a code on assigned computers."
+            ? "Exams can now open without a code on assigned computers."
             : "Every exam needs an HR code now.",
-        ),
-      onError: (error) => toast.error(errorMessage(error, "Couldn't save the setting.")),
+        );
+      },
     });
+  };
   return (
-    <label className="asm-own-switch" htmlFor="asm-own-device">
-      <Switch
-        id="asm-own-device"
-        checked={on}
-        disabled={!settings.data || save.isPending}
-        onCheckedChange={change}
-      />
-      <span>
-        Allow exams without a code on the employee's assigned device
-        <small>From the Khaliduo tracker only. Other computers still need a code.</small>
-      </span>
-    </label>
+    <>
+      <label className="asm-own-switch" htmlFor="asm-own-device">
+        <Switch
+          id="asm-own-device"
+          checked={on}
+          disabled={!editable || !settings.data || save.isPending}
+          aria-describedby="asm-own-device-note"
+          onCheckedChange={(next) => {
+            save.reset();
+            setAsking(next);
+          }}
+        />
+        <span>
+          Allow exams without a code on the employee's assigned device
+          <small id="asm-own-device-note">
+            {!settings.data
+              ? "Loading the setting…"
+              : editable
+                ? "From the Khaliduo tracker only. Other computers still need a code."
+                : `${on ? "On" : "Off"}. Only HR can change this.`}
+          </small>
+        </span>
+      </label>
+      {asking !== null ? (
+        <Dialog open onOpenChange={(open) => (!open && !save.isPending ? setAsking(null) : null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                {asking ? "Allow exams without a code?" : "Require a code for every exam?"}
+              </DialogTitle>
+              <DialogDescription>
+                {asking
+                  ? "Employees will open their ready exams from the Khaliduo tracker on their assigned computer without asking HR for a code. Any other computer still needs a code."
+                  : "Employees will need a code from HR for every exam, also on their assigned computer."}
+              </DialogDescription>
+            </DialogHeader>
+            {save.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {errorMessage(save.error, "Couldn't save the setting.")}
+              </p>
+            ) : null}
+            <DialogFooter>
+              <Button variant="outline" disabled={save.isPending} onClick={() => setAsking(null)}>
+                Cancel
+              </Button>
+              <Button loading={save.isPending} onClick={confirm}>
+                {asking ? "Allow without a code" : "Require a code"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
   );
 }
 

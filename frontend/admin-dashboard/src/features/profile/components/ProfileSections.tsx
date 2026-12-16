@@ -60,15 +60,21 @@ export function IdentityBand({
         <Photo t={t} name={identity.name} url={identity.photo_url} />
       </div>
       <div className="min-w-0">
-        <Heading id="pf-name" className="pf-name" dir="auto">
-          {identity.name}
+        {/* <bdi> isolates a Latin name inside an Arabic page without turning the
+            whole line LTR, so the name block stays aligned beside the avatar. */}
+        <Heading id="pf-name" className="pf-name">
+          <bdi>{identity.name}</bdi>
         </Heading>
-        <p className="pf-title" dir="auto">
-          {identity.job_title || <span className="pf-empty">{t.identity.noTitle}</span>}
+        <p className="pf-title">
+          {identity.job_title ? (
+            <bdi>{identity.job_title}</bdi>
+          ) : (
+            <span className="pf-empty">{t.identity.noTitle}</span>
+          )}
           {team ? (
             <>
               <span aria-hidden="true">{t.dir === "rtl" ? "، " : ", "}</span>
-              {team}
+              <bdi>{team}</bdi>
             </>
           ) : null}
         </p>
@@ -86,11 +92,15 @@ export function IdentityBand({
         <dl className="pf-ids">
           <div>
             <dt>{t.identity.code}</dt>
-            <dd dir="ltr">{identity.employee_code}</dd>
+            <dd>
+              <bdi dir="ltr">{identity.employee_code}</bdi>
+            </dd>
           </div>
           <div>
             <dt>{t.identity.email}</dt>
-            <dd dir="ltr">{identity.email}</dd>
+            <dd>
+              <bdi dir="ltr">{identity.email}</bdi>
+            </dd>
           </div>
         </dl>
         {photoTools}
@@ -248,9 +258,12 @@ export function DocumentsSection({
   t,
   documents,
   download,
+  timeZone,
 }: {
   t: ProfileStrings;
   documents: ProfileDocument[];
+  /** The company zone on HR screens; the viewer's zone otherwise. */
+  timeZone?: string | null;
   /** PDFs need the signed-in session, so they are fetched, never plain links. */
   download: DocumentDownload;
 }) {
@@ -267,7 +280,7 @@ export function DocumentsSection({
             const title = document.job_title
               ? `${t.sections.jobDescription}: ${document.job_title}`
               : t.sections.jobDescription;
-            const approved = formatDay(t, document.approved_at);
+            const approved = formatDay(t, document.approved_at, timeZone);
             return (
               <li key={document.version_id}>
                 <div className="pf-list-main">
@@ -309,10 +322,13 @@ export function CorrectionsList({
   t,
   corrections,
   emptyText,
+  timeZone,
 }: {
   t: ProfileStrings;
   corrections: ProfileCorrection[];
   emptyText: string;
+  /** The company zone on HR screens; the viewer's zone otherwise. */
+  timeZone?: string | null;
 }) {
   if (!corrections.length) return <p className="pf-empty m-0">{emptyText}</p>;
   return (
@@ -328,7 +344,9 @@ export function CorrectionsList({
               {item.status === "open" ? t.corrections.open : t.corrections.done}
             </span>
           </div>
-          <div className="pf-meta">{t.corrections.sent(formatDay(t, item.created_at) ?? "")}</div>
+          <div className="pf-meta">
+            {t.corrections.sent(formatDay(t, item.created_at, timeZone) ?? "")}
+          </div>
         </li>
       ))}
     </ul>

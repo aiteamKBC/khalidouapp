@@ -52,11 +52,16 @@ export const withdrawVersion = (versionId: string) =>
 
 export type BulkSendScope = { ids: string[] } | { all_drafts: true };
 
-export type BulkSendResult = { count: number; skipped: Record<string, number> };
+export type BulkSendResult = {
+  count: number;
+  skipped: Record<string, number>;
+  /** The ids actually sent, when the server lists them (null otherwise). */
+  sentIds: string[] | null;
+};
 
 /** Dry run first, then the real send. Drafts the server cannot send are counted in `skipped`. */
 export async function bulkSend(scope: BulkSendScope, dryRun: boolean): Promise<BulkSendResult> {
-  const data = await apiFetch<{ count?: unknown; skipped?: unknown }>(
+  const data = await apiFetch<{ count?: unknown; skipped?: unknown; sent_ids?: unknown }>(
     `${base}/send`,
     json("POST", { ...scope, dry_run: dryRun }),
   );
@@ -64,7 +69,10 @@ export async function bulkSend(scope: BulkSendScope, dryRun: boolean): Promise<B
   if (data?.skipped && typeof data.skipped === "object")
     for (const [code, value] of Object.entries(data.skipped as Record<string, unknown>))
       if (typeof value === "number" && value > 0) skipped[code] = value;
-  return { count: typeof data?.count === "number" ? data.count : 0, skipped };
+  const sentIds = Array.isArray(data?.sent_ids)
+    ? data.sent_ids.filter((id): id is string => typeof id === "string")
+    : null;
+  return { count: typeof data?.count === "number" ? data.count : 0, skipped, sentIds };
 }
 
 export const remind = (jdId: string) =>

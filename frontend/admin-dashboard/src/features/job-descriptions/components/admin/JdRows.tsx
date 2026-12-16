@@ -17,12 +17,11 @@ import { SelectCell } from "../../../assessments/components/admin/table/DataTabl
 import { FitText } from "../../../assessments/components/admin/table/FitText";
 import { rowClick } from "../../../assessments/components/admin/table/row-click";
 import type { TableStrings } from "../../../assessments/i18n/admin-table-en";
-import { formatDayNumeric } from "../../../assessments/model/list-search";
 import type { JdAdminStrings } from "../../i18n/admin-en";
 import { canSendRow, rowActions, type RowAction } from "../../model/states";
 import type { JdListRow } from "../../model/types";
 import { StateChip } from "./JdShell";
-import { rowName } from "./strings";
+import { rowName, useJdDates } from "./strings";
 
 export type RowHandlers = {
   open: (row: JdListRow) => void;
@@ -56,6 +55,7 @@ export function JdRows({
   handlers: RowHandlers;
 }) {
   const { selection } = handlers;
+  const dates = useJdDates();
   const label: Record<RowAction, string> = {
     open: t.list.actions.open,
     edit: t.list.actions.edit,
@@ -134,7 +134,7 @@ export function JdRows({
             </td>
             <td className="asm-dt-num">
               {row.sent_at ? (
-                <bdi dir="ltr">{formatDayNumeric(row.sent_at)}</bdi>
+                <bdi>{dates.day(row.sent_at)}</bdi>
               ) : (
                 <Dash said={t.list.row.notSent} />
               )}
@@ -147,7 +147,7 @@ export function JdRows({
                   </span>
                   {notResponded && row.reminder_sent_at ? (
                     <span className="jd-wait-note">
-                      {t.list.row.reminded(formatDayNumeric(row.reminder_sent_at))}
+                      {t.list.row.reminded(dates.day(row.reminder_sent_at))}
                     </span>
                   ) : null}
                 </span>
@@ -157,7 +157,7 @@ export function JdRows({
             </td>
             <td className="asm-dt-num">
               {row.signed_on_paper_on ? (
-                <bdi dir="ltr">{formatDayNumeric(row.signed_on_paper_on)}</bdi>
+                <bdi>{dates.day(row.signed_on_paper_on)}</bdi>
               ) : (
                 <Dash said={t.list.row.notSigned} />
               )}

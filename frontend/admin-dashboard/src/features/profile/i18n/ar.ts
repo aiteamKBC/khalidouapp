@@ -1,19 +1,11 @@
 // Spec 022 Profile strings, Arabic (right to left). Same keys as en.ts.
+import { ARABIC_LOCALE, arabicDays } from "../../../lib/display-dates.ts";
 import type { ProfileStrings } from "./en.ts";
-
-const days = (count: number) =>
-  count === 1
-    ? "يوم واحد"
-    : count === 2
-      ? "يومان"
-      : count <= 10
-        ? `${count} أيام`
-        : `${count} يومًا`;
 
 export const ar: ProfileStrings = {
   lang: "ar",
   dir: "rtl",
-  locale: "ar-EG",
+  locale: ARABIC_LOCALE,
   languageSwitch: "لغة الملف الشخصي",
   english: "English",
   arabic: "العربية",
@@ -98,6 +90,7 @@ export const ar: ProfileStrings = {
     save: "حفظ",
     saving: "جارٍ الحفظ…",
     saved: "تم الحفظ.",
+    noChanges: "لا توجد تغييرات لحفظها بعد.",
     updated: (when) => `آخر تعديل ${when}`,
   },
   device: {
@@ -117,7 +110,7 @@ export const ar: ProfileStrings = {
   documents: {
     empty: "لا توجد مستندات بعد. يظهر الوصف الوظيفي المعتمد هنا كملف PDF.",
     version: (number) => `النسخة ${number}`,
-    approved: (when) => `اعتُمد ${when}`,
+    approved: (when) => `اعتُمد في ${when}`,
     download: (title) => `تنزيل ${title} (PDF)`,
     downloading: "جارٍ تجهيز ملف PDF…",
     failed: "تعذّر تنزيل ملف PDF. حاول مرة أخرى.",
@@ -129,7 +122,7 @@ export const ar: ProfileStrings = {
     emptyOther: "لا توجد طلبات تصحيح.",
     open: "بانتظار HR",
     done: "تمت المعالجة",
-    sent: (when) => `أُرسل ${when}`,
+    sent: (when) => `أُرسل في ${when}`,
   },
   dialog: {
     title: "طلب تصحيح",
@@ -187,8 +180,8 @@ export const ar: ProfileStrings = {
     employee: "الموظف",
     request: "الطلب",
     waited: "مدة الانتظار",
-    daysText: (count) => (count === 0 ? "اليوم" : days(count)),
-    handledOn: (when) => `عولج ${when}`,
+    daysText: (count) => (count === 0 ? "اليوم" : arabicDays(count)),
+    handledOn: (when) => `عولج في ${when}`,
     action: "الإجراء",
     open: "فتح",
     markDone: "تمت المعالجة",

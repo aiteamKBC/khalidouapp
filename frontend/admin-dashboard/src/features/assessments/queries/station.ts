@@ -27,6 +27,7 @@ import {
 } from "../model/stationAutosave";
 import { isOfflineStatus, stationErrorOutcome } from "../model/stationErrors";
 import { toggleFlag } from "../model/stationAnswers";
+import { createTicketRedeemer } from "../model/stationTicket";
 import {
   leaveTotals,
   observeLeave,
@@ -68,16 +69,10 @@ export const dropStationSession = () => api.clearStationSession();
 /** The session this tab had before a page reload, if it is still valid. */
 export const restoreStationSession = () => api.restoreStationSession();
 
-// Spec 022: one redeem per ticket, even when React mounts the page twice.
-const ticketRedeems = new Map<string, ReturnType<typeof api.stationSignInTicket>>();
-export function redeemTrackerTicket(ticket: string) {
-  let pending = ticketRedeems.get(ticket);
-  if (!pending) {
-    pending = api.stationSignInTicket(ticket);
-    ticketRedeems.set(ticket, pending);
-  }
-  return pending;
-}
+// Spec 022: one redeem per ticket while it is in flight (React may mount the
+// page twice); nothing is kept once it settles.
+const ticketRedeemer = createTicketRedeemer(api.stationSignInTicket);
+export const redeemTrackerTicket = (ticket: string) => ticketRedeemer.run(ticket);
 /** Records whether an employee's list is open, for the next page reload. */
 export const rememberStationList = (listOpen: boolean) => api.rememberStationList(listOpen);
 

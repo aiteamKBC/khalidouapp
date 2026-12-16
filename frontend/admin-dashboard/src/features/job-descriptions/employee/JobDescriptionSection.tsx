@@ -33,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDayNumeric } from "../../assessments/model/list-search";
+import { formatDisplayDay } from "@/lib/display-dates";
 import { JobDescriptionDocument } from "../components/JobDescriptionDocument";
 import { stringsFor, type EmployeeJdStrings } from "../i18n";
 import { LIMITS, commentProblem } from "../model/content";
@@ -91,7 +91,7 @@ function OpenRequest({ t }: { t: EmployeeJdStrings }) {
   const { data } = useMyJobDescription("portal");
   const request = data?.open_request;
   if (!request) return null;
-  const day = formatDayNumeric(request.created_at);
+  const day = formatDisplayDay(request.created_at, t.lang) ?? "";
   return (
     <div className="jd-emp-banner" data-tone="wait" role="status">
       <p>{request.kind === "edit" ? t.editWaitingBanner(day) : t.waitingBanner(day)}</p>
@@ -130,7 +130,9 @@ function Content({ t }: { t: EmployeeJdStrings }) {
               {seen ? t.pendingBannerNew(pending.number) : t.pendingBanner}
             </p>
             {pending.sent_at ? (
-              <p className="jd-emp-muted">{t.sentOn(formatDayNumeric(pending.sent_at))}</p>
+              <p className="jd-emp-muted">
+                {t.sentOn(formatDisplayDay(pending.sent_at, t.lang) ?? "")}
+              </p>
             ) : null}
             <div className="jd-emp-actions">
               <Button onClick={() => setApproving(true)}>
@@ -180,7 +182,9 @@ function Content({ t }: { t: EmployeeJdStrings }) {
           <div className="jd-emp-inforce-bar">
             <p className="jd-emp-status">
               <span className="jd-emp-pill">{t.inForce}</span>
-              {inForce.approved_at ? t.approvedOn(formatDayNumeric(inForce.approved_at)) : null}
+              {inForce.approved_at
+                ? t.approvedOn(formatDisplayDay(inForce.approved_at, t.lang) ?? "")
+                : null}
             </p>
             <div className="jd-emp-actions">
               <Button
