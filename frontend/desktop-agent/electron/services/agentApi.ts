@@ -1431,3 +1431,154 @@ export async function cancelShiftReschedule(requestId: string) {
   );
   return response.data.data;
 }
+
+// ---- Spec 022: Assessments, exam window, exam hold, Profile, job description ----
+// All device-authenticated; the device token never leaves the main process.
+
+export async function getMyAssessmentsSummary() {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/assessments/summary`,
+    { headers: getAuthHeaders(), timeout: 10_000 },
+  );
+  return response.data.data;
+}
+
+export async function getMyAssessmentCatalogue() {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/assessments/catalogue`,
+    { headers: getAuthHeaders(), timeout: 10_000 },
+  );
+  return response.data.data;
+}
+
+export async function createMyExamRequest(payload: { instrument_id: string; note: string; request_key: string }) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/assessments/exam-requests`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+export async function cancelMyExamRequest(requestId: string, expectedRevision: number) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/assessments/exam-requests/${encodeURIComponent(requestId)}/cancel`,
+    { expected_revision: expectedRevision },
+    { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+export async function createExamTicket(windowKey: string, agentVersion: string) {
+  const response = await axios.post<
+    ApiSuccess<{ ticket: string; expires_at: string; exam_path?: string }>
+  >(
+    `${getApiBaseUrl()}/agent/exam-ticket`,
+    { window_key: windowKey, agent_version: agentVersion },
+    { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+export async function getExamHold() {
+  const response = await axios.get<
+    ApiSuccess<{ active: boolean; hold_until: string | null; attempt_id: string | null; server_time: string }>
+  >(`${getApiBaseUrl()}/agent/exam-hold`, { headers: getAuthHeaders(), timeout: 10_000 });
+  return response.data.data;
+}
+
+export async function postFocusEvent(event: {
+  client_event_id: string;
+  kind: string;
+  shown_at: string;
+  hidden_at: string | null;
+}) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/focus-events`,
+    event,
+    { headers: getAuthHeaders(), timeout: 10_000 },
+  );
+  return response.data.data;
+}
+
+export async function getMyProfile() {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/profile`,
+    { headers: getAuthHeaders(), timeout: 10_000 },
+  );
+  return response.data.data;
+}
+
+export async function updateMyProfile(payload: { about_me: string }) {
+  const response = await axios.patch<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/profile`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+export async function createMyProfileCorrection(payload: {
+  field: string;
+  requested_value: string;
+  comment: string | null;
+}) {
+  const body: Record<string, string> = { field: payload.field, requested_value: payload.requested_value };
+  if (payload.comment) body.comment = payload.comment;
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/profile/corrections`,
+    body,
+    { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+export async function getMyJobDescription() {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/job-description`,
+    { headers: getAuthHeaders(), timeout: 10_000 },
+  );
+  return response.data.data;
+}
+
+export async function approveMyJobDescription(versionId: string) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/approve`,
+    {},
+    { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+function jdCommentBody(payload: { comment: string; section: string | null }) {
+  return payload.section ? { comment: payload.comment, section: payload.section } : { comment: payload.comment };
+}
+
+export async function requestMyJobDescriptionChanges(
+  versionId: string,
+  payload: { comment: string; section: string | null },
+) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/request-changes`,
+    jdCommentBody(payload),
+    { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+export async function requestMyJobDescriptionEdit(payload: { comment: string; section: string | null }) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/job-description/request-edit`,
+    jdCommentBody(payload),
+    { headers: getAuthHeaders() },
+  );
+  return response.data.data;
+}
+
+export async function downloadMyJobDescriptionPdf(versionId: string): Promise<Buffer> {
+  const response = await axios.get<ArrayBuffer>(
+    `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/pdf`,
+    { headers: getAuthHeaders(), responseType: "arraybuffer", timeout: 60_000, maxContentLength: 25 * 1024 * 1024 },
+  );
+  return Buffer.from(response.data);
+}

@@ -233,8 +233,35 @@ export function context(overrides: Record<string, unknown> = {}) {
       stop: noop,
       reset: noop,
     },
+    // Spec 022 exam hold (electron/services/examHold.ts): never held unless a
+    // test says otherwise, so idle prompts behave exactly as before.
+    heartbeatAsksForExamHoldPoll: (raw: unknown) =>
+      typeof raw === "object" && raw !== null &&
+      (raw as { exam_hold_check?: unknown }).exam_hold_check === true,
+    attentionDecision: (held: boolean) => (held ? "hold" : "show"),
+    examHold: {
+      poll: async () => {},
+      isHeld: () => false,
+      examMayBeActive: () => false,
+      serverHoldActive: () => false,
+      examWindowChanged: noop,
+      reset: noop,
+      stop: noop,
+    },
+    focusEvents: { shown: () => "focus-event", hidden: noop, flush: async () => {}, pendingCount: () => 0 },
+    examFocusReportable: () => false,
+    idleAlertFocusKind: () => "idle_alert",
+    resetExamState: noop,
+    heldIdleAlertId: null,
+    updateAttentionHeld: false,
+    idleAlertFocusEventId: null,
+    updateFocusEventId: null,
+    isExamWindowOpen: () => false,
     ...overrides,
   });
+  // The real spec 022 prompt presenter: with no hold it does exactly what the
+  // four idle prompts did inline before.
+  if (!overrides.presentIdleAlert) functions(c, "presentIdleAlert");
   moduleSource(c, "electron/services/trackingStateSnapshot.ts");
   moduleSource(c, "electron/services/syncIdentity.ts");
   moduleSource(c, "electron/services/syncStorageEvidence.ts");

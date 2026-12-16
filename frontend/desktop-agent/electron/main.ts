@@ -59,6 +59,21 @@ import {
   reportScreenshotSkip,
   getCapturePause,
   getAssessmentNotifications,
+  getMyAssessmentsSummary,
+  getMyAssessmentCatalogue,
+  createMyExamRequest,
+  cancelMyExamRequest,
+  createExamTicket,
+  getExamHold,
+  postFocusEvent,
+  getMyProfile,
+  updateMyProfile,
+  createMyProfileCorrection,
+  getMyJobDescription,
+  approveMyJobDescription,
+  requestMyJobDescriptionChanges,
+  requestMyJobDescriptionEdit,
+  downloadMyJobDescriptionPdf,
   listTimeAdjustmentRequests,
   sendQueuedRequest,
   sendActivityEvent,
@@ -187,6 +202,31 @@ import {
   heartbeatAsksForPausePoll,
 } from "./services/capturePause.js";
 import { createAssessmentNoticeMonitor, createJsonFileStore } from "./services/assessmentNotifications.js";
+import {
+  attentionDecision,
+  createExamHoldMonitor,
+  createFocusEventTracker,
+  heartbeatAsksForExamHoldPoll,
+  type FocusEventKind,
+} from "./services/examHold.js";
+import {
+  buildExamLinkUrl,
+  classifyTicketError,
+  examOriginFrom,
+  originOf,
+} from "./services/examWindowPolicy.js";
+import {
+  checkAboutMe,
+  checkCancelRequest,
+  checkCorrection,
+  checkExamRequest,
+  checkJdComment,
+  checkLanguage,
+  checkUuid,
+  jdPdfFileName,
+  looksLikePdf,
+} from "./services/agentInputValidation.js";
+import { destroyExamWindow, isExamWindowOpen, openExamWindow } from "./examWindow.js";
 import { sessionSnapshotIsApplicable } from "./services/sessionSnapshotGuard.js";
 import {
   mergeRecoveredCounters,
@@ -559,6 +599,102 @@ const assessmentNotices = createAssessmentNoticeMonitor({
     notice.show();
   },
 });
+// Spec 022 (R03/R09): while an exam is in progress the idle alert, the
+// tracking-start and manual-pause prompts and update attention are held (not
+// shown, no focus taken). Idle is still measured and recorded exactly as
+// before; only the presentation waits. A failed poll means no hold.
+let heldIdleAlertId: string | null = null;
+let updateAttentionHeld = false;
+let updateInstallDeferredForExam = false;
+let idleAlertFocusEventId: string | null = null;
+let updateFocusEventId: string | null = null;
+const examHold = createExamHoldMonitor({
+  fetchState: () => (runtimeStatus.enrolled ? getExamHold() : Promise.resolve(null)),
+  examWindowOpen: () => isExamWindowOpen(),
+  onChange: (held) => {
+    log.info(held ? "Exam hold started: focus-taking prompts wait" : "Exam hold ended");
+    if (held) lowerAttentionForExam();
+    else releaseHeldAttention();
+    notifyRendererStatus();
+  },
+});
+const focusEvents = createFocusEventTracker({
+  post: (event) => postFocusEvent(event),
+  newId: () => randomUUID(),
+  nowIso: () => trackingNowDate().toISOString(),
+});
+const focusEventFlushTimer = setInterval(() => {
+  if (runtimeStatus.enrolled && focusEvents.pendingCount() > 0) void focusEvents.flush();
+}, 60_000);
+focusEventFlushTimer.unref();
+
+/** A focus-taking prompt during an exam is reported so the exit is not counted. */
+function examFocusReportable() {
+  return examHold.examMayBeActive();
+}
+
+function idleAlertFocusKind(kind: string | undefined): FocusEventKind {
+  if (kind === "tracking_start") return "tracking_start";
+  if (kind === "manual_pause_reminder") return "pause_reminder";
+  return "idle_alert";
+}
+
+/**
+ * Show the pending idle alert as before, unless an exam hold is active: then
+ * keep it pending (runtimeStatus.lastIdleAlert stays set, so every idle rule
+ * sees exactly what it saw before) and show it when the hold ends.
+ */
+function presentIdleAlert() {
+  const alert = runtimeStatus.lastIdleAlert;
+  if (!alert) return;
+  if (attentionDecision(examHold.isHeld()) === "hold") {
+    if (heldIdleAlertId !== alert.id) {
+      log.info("Idle prompt held during an exam", { kind: alert.kind });
+    }
+    heldIdleAlertId = alert.id;
+    return;
+  }
+  heldIdleAlertId = null;
+  setIdleAlertAttention(true);
+  showMainWindow({ forceForeground: true, centerOnPointerDisplay: true });
+  mainWindow?.webContents.send("agent:idle-alert", alert);
+}
+
+/** Hold started while a prompt already had attention: stop keeping it on top. */
+function lowerAttentionForExam() {
+  const window = mainWindow;
+  if (runtimeStatus.lastIdleAlert && idleAlertAttentionActive) {
+    heldIdleAlertId = runtimeStatus.lastIdleAlert.id;
+  }
+  if (updateAttentionActive) updateAttentionHeld = true;
+  if (!window || window.isDestroyed()) return;
+  if (idleAlertAttentionActive || updateAttentionActive) {
+    window.setAlwaysOnTop(false);
+    window.flashFrame(false);
+  }
+}
+
+/** Hold ended: show whatever is still pending, exactly as it would have been shown. */
+function releaseHeldAttention() {
+  const alert = runtimeStatus.lastIdleAlert;
+  if (alert && (heldIdleAlertId === alert.id || idleAlertAttentionActive)) {
+    heldIdleAlertId = null;
+    presentIdleAlert();
+  } else {
+    heldIdleAlertId = null;
+  }
+  if (updateAttentionHeld) {
+    updateAttentionHeld = false;
+    setUpdateAttention(true);
+  }
+}
+
+function resetExamState() {
+  destroyExamWindow();
+  examHold.reset();
+  heldIdleAlertId = null;
+  updateAttentionHeld = false;
+}
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 let pendingQueueSyncPromise: Promise<number | undefined> | null = null;
 let immediateQueueSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1057,6 +1193,7 @@ function resetForDeviceReenrollment() {
   freshSessionStartConfirmed = false;
   freshSessionStartPromptActive = false;
   Object.assign(runtimeStatus, clearedPersonalRuntimeStatus());
+  resetExamState();
   tray?.setImage(createTrayImage("#b7791f"));
   rebuildTrayMenu();
   showMainWindow({ forceForeground: true });
@@ -2694,9 +2831,7 @@ function showIdleLossAlert(lostSeconds: number, eligibleLostSeconds: number) {
     outsideScheduledShift: eligibleLostSeconds <= 0,
     endedAt: trackingNowDate().toISOString(),
   };
-  setIdleAlertAttention(true);
-  showMainWindow({ forceForeground: true, centerOnPointerDisplay: true });
-  mainWindow?.webContents.send("agent:idle-alert", runtimeStatus.lastIdleAlert);
+  presentIdleAlert();
 }
 
 function showFreshSessionStartConfirmation(outsideScheduledShift: boolean) {
@@ -2714,9 +2849,7 @@ function showFreshSessionStartConfirmation(outsideScheduledShift: boolean) {
     outsideScheduledShift,
     endedAt: trackingNowDate().toISOString(),
   };
-  setIdleAlertAttention(true);
-  showMainWindow({ forceForeground: true, centerOnPointerDisplay: true });
-  mainWindow?.webContents.send("agent:idle-alert", runtimeStatus.lastIdleAlert);
+  presentIdleAlert();
   notifyRendererStatus();
   rebuildTrayMenu();
 }
@@ -3219,9 +3352,7 @@ function showIdleStartedReview() {
     outsideScheduledShift,
     endedAt: trackingNowDate().toISOString(),
   };
-  setIdleAlertAttention(true);
-  showMainWindow({ forceForeground: true, centerOnPointerDisplay: true });
-  mainWindow?.webContents.send("agent:idle-alert", runtimeStatus.lastIdleAlert);
+  presentIdleAlert();
 }
 
 function finishAutomaticIdleAfterVerification(
@@ -3922,9 +4053,7 @@ function maybeShowManualPauseReminder() {
     outsideScheduledShift: !scheduledIdleIsCountable(trackingNowDate()),
     endedAt: trackingNowDate().toISOString(),
   };
-  setIdleAlertAttention(true);
-  showMainWindow({ forceForeground: true, centerOnPointerDisplay: true });
-  mainWindow?.webContents.send("agent:idle-alert", runtimeStatus.lastIdleAlert);
+  presentIdleAlert();
   notifyRendererStatus();
 }
 
@@ -4569,6 +4698,12 @@ async function heartbeatTickOnce(options: { refreshMetadata?: boolean } = {}) {
       if (heartbeatAsksForPausePoll(result)) void capturePause.poll();
     } catch (error) {
       log.warn("Could not start the screenshot pause check after a heartbeat", safeErrorForLog(error));
+    }
+    // Spec 022: an exam is in progress; check whether idle prompts must wait.
+    try {
+      if (heartbeatAsksForExamHoldPoll(result)) void examHold.poll();
+    } catch (error) {
+      log.warn("Could not start the exam hold check after a heartbeat", safeErrorForLog(error));
     }
     if (!currentSessionId) {
       if (serverClosedDuringNonWorking) {
@@ -6278,6 +6413,7 @@ async function logoutDevice() {
     screenshotWindowEndsAt = null;
     saveScreenshotSchedule(null);
     Object.assign(runtimeStatus, clearedPersonalRuntimeStatus());
+    resetExamState();
     // Enrollment identity is now fully cleared, so the enrolled guard alone keeps
     // capture blocked; release the sign-out gate for the next enrollment.
     isSigningOut = false;
@@ -6474,6 +6610,17 @@ function showMainWindow(
 }
 
 function setIdleAlertAttention(active: boolean) {
+  if (active && attentionDecision(examHold.isHeld()) === "hold") {
+    // Spec 022 (R03/R09): the prompt waits for the end of the exam hold.
+    if (runtimeStatus.lastIdleAlert) heldIdleAlertId = runtimeStatus.lastIdleAlert.id;
+    return;
+  }
+  if (active && !idleAlertFocusEventId && examFocusReportable()) {
+    idleAlertFocusEventId = focusEvents.shown(idleAlertFocusKind(runtimeStatus.lastIdleAlert?.kind));
+  } else if (!active && idleAlertFocusEventId) {
+    focusEvents.hidden(idleAlertFocusEventId);
+    idleAlertFocusEventId = null;
+  }
   idleAlertAttentionActive = active;
   if (!active) {
     runtimeStatus.lastIdleAlert = null;
@@ -6499,6 +6646,18 @@ function setIdleAlertAttention(active: boolean) {
 }
 
 function setUpdateAttention(active: boolean) {
+  if (active && attentionDecision(examHold.isHeld()) === "hold") {
+    // Spec 022: update attention waits for the end of the exam hold.
+    updateAttentionHeld = true;
+    return;
+  }
+  if (!active) updateAttentionHeld = false;
+  if (active && !updateFocusEventId && examFocusReportable()) {
+    updateFocusEventId = focusEvents.shown("update");
+  } else if (!active && updateFocusEventId) {
+    focusEvents.hidden(updateFocusEventId);
+    updateFocusEventId = null;
+  }
   updateAttentionActive = active;
   const window = mainWindow;
   if (!window || window.isDestroyed()) {
@@ -6590,6 +6749,12 @@ function runtimeStatusPayload() {
       : 0;
   return {
     ...runtimeStatus,
+    // Spec 022: a prompt held during an exam is not shown by the renderer yet.
+    lastIdleAlert:
+      runtimeStatus.lastIdleAlert && runtimeStatus.lastIdleAlert.id === heldIdleAlertId
+        ? null
+        : runtimeStatus.lastIdleAlert,
+    examHoldActive: examHold.isHeld(),
     trackingHealth: currentTrackingHealth(),
     serverTime: trackingClockSynchronized() ? trackingNowDate().toISOString() : undefined,
     currentIdleSeconds,
@@ -7218,6 +7383,15 @@ function notifyUpdateDownloading(version: string | null) {
 async function installDownloadedUpdate(): Promise<UpdateActionResult> {
   if (isInstallingUpdate || runtimeStatus.updateStatus === "installing") {
     return { success: true, message: "The update installation has started." };
+  }
+  if (isExamWindowOpen() && runtimeStatus.updateStatus === "ready") {
+    // Spec 022: installing restarts Khaliduo and would close the exam window.
+    updateInstallDeferredForExam = true;
+    log.info("Update installation waits until the exam window closes");
+    return {
+      success: false,
+      message: "The update will install after you close the exam window.",
+    };
   }
   if (runtimeStatus.updateStatus !== "ready") {
     return {
@@ -8224,6 +8398,176 @@ async function openEmployeePortal(section?: string, taskId?: string, notificatio
 }
 
 ipcMain.handle("agent:open-employee-dashboard", async (_, section?: string, taskId?: string) => openEmployeePortal(section, taskId));
+
+// ---- Spec 022: Assessments, exam window, Profile and job description -------
+// Every call runs here with the device token; the renderer only sees results.
+// Input is validated before it reaches the API (agentInputValidation.ts).
+
+type Spec022Result = { success: boolean; data?: unknown; message?: string; code?: string };
+
+function fromMainWindow(event: Electron.IpcMainInvokeEvent): boolean {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+}
+
+function spec022ErrorCode(error: unknown): string | undefined {
+  if (!axios.isAxiosError(error)) return undefined;
+  if (!error.response) return "NETWORK";
+  const code = apiErrorCode(error);
+  return typeof code === "string" ? code : undefined;
+}
+
+async function spec022Call(
+  event: Electron.IpcMainInvokeEvent,
+  label: string,
+  fallback: string,
+  call: () => Promise<unknown>,
+): Promise<Spec022Result> {
+  if (!fromMainWindow(event)) return { success: false, code: "FORBIDDEN", message: fallback };
+  if (!runtimeStatus.enrolled) return { success: false, code: "NOT_SIGNED_IN", message: "Sign in first." };
+  try {
+    return { success: true, data: await call() };
+  } catch (error) {
+    log.warn(`${label} failed`, safeErrorForLog(error));
+    return { success: false, code: spec022ErrorCode(error), message: getUserFacingError(error, fallback) };
+  }
+}
+
+const invalidInput = (code: string): Spec022Result => ({ success: false, code, message: "Check the details and try again." });
+
+ipcMain.handle("agent:assessments-summary", (event) =>
+  spec022Call(event, "Assessments summary", "Could not load your assessments.", getMyAssessmentsSummary),
+);
+ipcMain.handle("agent:assessments-catalogue", (event) =>
+  spec022Call(event, "Exam catalogue", "Could not load the exam list.", getMyAssessmentCatalogue),
+);
+ipcMain.handle("agent:assessments-request-exam", (event, input: unknown) => {
+  const checked = checkExamRequest(input);
+  if (!checked.ok) return invalidInput(checked.error);
+  return spec022Call(event, "Exam request", "Could not send the request.", () => createMyExamRequest(checked.value));
+});
+ipcMain.handle("agent:assessments-cancel-request", (event, input: unknown) => {
+  const checked = checkCancelRequest(input);
+  if (!checked.ok) return invalidInput(checked.error);
+  return spec022Call(event, "Exam request cancel", "Could not cancel the request.", () =>
+    cancelMyExamRequest(checked.value.requestId, checked.value.expectedRevision),
+  );
+});
+ipcMain.handle("agent:open-portal-assessments", async (event) => {
+  if (!fromMainWindow(event)) return { success: false };
+  return openEmployeePortal("assessments");
+});
+
+function notifyExamWindowState(open: boolean) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:exam-window-state", { open });
+}
+
+ipcMain.handle("agent:open-exam-window", async (event, input: unknown) => {
+  if (!fromMainWindow(event)) return { success: false, code: "FORBIDDEN" };
+  const options = (input && typeof input === "object" ? input : {}) as { language?: unknown; mode?: unknown };
+  const language = checkLanguage(options.language);
+  const examOrigin = examOriginFrom(process.env.KHALIDUO_EMPLOYEE_PORTAL_URL);
+  if (!examOrigin) return { success: false, code: "UNKNOWN" };
+  if (options.mode === "link") {
+    // The HR-code route: the plain exam link in the default browser.
+    await shell.openExternal(buildExamLinkUrl(examOrigin));
+    return { success: true };
+  }
+  if (!runtimeStatus.enrolled) return { success: false, code: "NOT_SIGNED_IN" };
+  try {
+    const result = await openExamWindow({
+      examOrigin,
+      apiOrigin: originOf(getApiBaseUrl()),
+      requestTicket: (windowKey) => createExamTicket(windowKey, app.getVersion()),
+      language,
+      iconPath: getAppIconPath(),
+      isQuitting: () => isQuitting,
+      onStateChange: (open) => {
+        examHold.examWindowChanged();
+        notifyExamWindowState(open);
+        if (!open && updateInstallDeferredForExam) {
+          updateInstallDeferredForExam = false;
+          if (runtimeStatus.updateStatus === "ready" && !isInstallingUpdate) void installDownloadedUpdate();
+        }
+      },
+      log: (message, details) => log.info(message, details ?? {}),
+    });
+    return { success: true, alreadyOpen: result.alreadyOpen };
+  } catch (error) {
+    const code = classifyTicketError(error);
+    log.warn("Exam window could not open", { code });
+    return { success: false, code };
+  }
+});
+
+ipcMain.handle("agent:profile", (event) =>
+  spec022Call(event, "Profile", "Could not load your profile.", getMyProfile),
+);
+ipcMain.handle("agent:profile-update", (event, input: unknown) => {
+  const checked = checkAboutMe((input as { aboutMe?: unknown } | null)?.aboutMe);
+  if (!checked.ok) return invalidInput(checked.error);
+  return spec022Call(event, "Profile update", "Could not save your profile.", () =>
+    updateMyProfile({ about_me: checked.value }),
+  );
+});
+ipcMain.handle("agent:profile-correction", (event, input: unknown) => {
+  const checked = checkCorrection(input);
+  if (!checked.ok) return invalidInput(checked.error);
+  return spec022Call(event, "Profile correction", "Could not send the correction.", () =>
+    createMyProfileCorrection(checked.value),
+  );
+});
+ipcMain.handle("agent:jd-get", (event) =>
+  spec022Call(event, "Job description", "Could not load your job description.", getMyJobDescription),
+);
+ipcMain.handle("agent:jd-approve", (event, versionId: unknown) => {
+  const checked = checkUuid(versionId);
+  if (!checked.ok) return invalidInput(checked.error);
+  return spec022Call(event, "Job description approval", "Could not approve the job description.", () =>
+    approveMyJobDescription(checked.value),
+  );
+});
+ipcMain.handle("agent:jd-request-changes", (event, input: unknown) => {
+  const id = checkUuid((input as { versionId?: unknown } | null)?.versionId);
+  if (!id.ok) return invalidInput(id.error);
+  const checked = checkJdComment(input);
+  if (!checked.ok) return invalidInput(checked.error);
+  return spec022Call(event, "Job description change request", "Could not send your request.", () =>
+    requestMyJobDescriptionChanges(id.value, checked.value),
+  );
+});
+ipcMain.handle("agent:jd-request-edit", (event, input: unknown) => {
+  const checked = checkJdComment(input);
+  if (!checked.ok) return invalidInput(checked.error);
+  return spec022Call(event, "Job description edit request", "Could not send your request.", () =>
+    requestMyJobDescriptionEdit(checked.value),
+  );
+});
+ipcMain.handle("agent:jd-save-pdf", async (event, input: unknown) => {
+  const options = (input && typeof input === "object" ? input : {}) as { versionId?: unknown; number?: unknown; title?: unknown };
+  const id = checkUuid(options.versionId);
+  if (!id.ok) return invalidInput(id.error);
+  const loaded = await spec022Call(event, "Job description PDF", "Could not download the PDF.", () =>
+    downloadMyJobDescriptionPdf(id.value),
+  );
+  if (!loaded.success) return loaded;
+  const bytes = loaded.data as Buffer;
+  if (!looksLikePdf(bytes)) return { success: false, code: "NOT_PDF", message: "The PDF is not ready yet. Try again later." };
+  const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const saveOptions = {
+    title: "Save job description",
+    defaultPath: path.join(app.getPath("documents"), jdPdfFileName({ number: options.number, title: options.title })),
+    filters: [{ name: "PDF", extensions: ["pdf"] }],
+  };
+  const choice = owner ? await dialog.showSaveDialog(owner, saveOptions) : await dialog.showSaveDialog(saveOptions);
+  if (choice.canceled || !choice.filePath) return { success: true, data: { saved: false } };
+  try {
+    await fs.promises.writeFile(choice.filePath, bytes);
+    return { success: true, data: { saved: true } };
+  } catch (error) {
+    log.warn("Job description PDF could not be written", safeErrorForLog(error));
+    return { success: false, code: "WRITE_FAILED", message: "The file could not be saved there. Choose another folder." };
+  }
+});
 
 const taskNoticeMonitor = new TaskNotificationMonitor({
   capture: captureSyncContext,

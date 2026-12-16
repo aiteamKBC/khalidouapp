@@ -98,6 +98,33 @@ contextBridge.exposeInMainWorld("khaliduo", {
   }) => ipcRenderer.invoke("agent:create-shift-reschedule", input),
   cancelShiftReschedule: (requestId: string) =>
     ipcRenderer.invoke("agent:cancel-shift-reschedule", requestId),
+  // Spec 022: Assessments, exam window, Profile and job description.
+  assessmentsSummary: () => ipcRenderer.invoke("agent:assessments-summary"),
+  assessmentsCatalogue: () => ipcRenderer.invoke("agent:assessments-catalogue"),
+  requestExam: (input: { instrumentId: string; note: string; requestKey: string }) =>
+    ipcRenderer.invoke("agent:assessments-request-exam", input),
+  cancelExamRequest: (input: { requestId: string; expectedRevision: number }) =>
+    ipcRenderer.invoke("agent:assessments-cancel-request", input),
+  openExamWindow: (input: { language: "en" | "ar"; mode?: "tracker" | "link" }) =>
+    ipcRenderer.invoke("agent:open-exam-window", input),
+  openPortalAssessments: () => ipcRenderer.invoke("agent:open-portal-assessments"),
+  onExamWindowState: (callback: (state: { open: boolean }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: { open: boolean }) => callback(state);
+    ipcRenderer.on("agent:exam-window-state", listener);
+    return () => ipcRenderer.removeListener("agent:exam-window-state", listener);
+  },
+  getProfile: () => ipcRenderer.invoke("agent:profile"),
+  updateProfile: (input: { aboutMe: string }) => ipcRenderer.invoke("agent:profile-update", input),
+  requestProfileCorrection: (input: { field: string; requestedValue: string; comment?: string }) =>
+    ipcRenderer.invoke("agent:profile-correction", input),
+  getJobDescription: () => ipcRenderer.invoke("agent:jd-get"),
+  approveJobDescription: (versionId: string) => ipcRenderer.invoke("agent:jd-approve", versionId),
+  requestJobDescriptionChanges: (input: { versionId: string; comment: string; section?: string | null }) =>
+    ipcRenderer.invoke("agent:jd-request-changes", input),
+  requestJobDescriptionEdit: (input: { comment: string; section?: string | null }) =>
+    ipcRenderer.invoke("agent:jd-request-edit", input),
+  saveJobDescriptionPdf: (input: { versionId: string; number?: number; title?: string }) =>
+    ipcRenderer.invoke("agent:jd-save-pdf", input),
   setIdleAlertAttention: (active: boolean) =>
     ipcRenderer.send("agent:set-idle-alert-attention", active),
   setUpdateAttention: (active: boolean) =>

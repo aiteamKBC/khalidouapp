@@ -1,0 +1,196 @@
+// Spec 022: the tracker's own exam window (R05).
+//
+// One window at a time. It runs in an isolated, non-persistent partition
+// (`exam-<random>`), sandboxed, without preload, devtools, menu or address bar.
+// Navigation stays on the exam origin. The per-window key is generated here,
+// kept only in this module for the life of the window, sent once (hashed by
+// the server) with the ticket request and then added only as the
+// `X-Khaliduo-Window` header on requests to the API origin. The page never
+// sees it. Closing asks for confirmation; blur/visibility/close are counted by
+// the exam page itself (spec 021), not here.
+
+import electronMain from "electron/main";
+import type { BrowserWindow as BrowserWindowType, Session } from "electron";
+import { randomBytes } from "node:crypto";
+import {
+  apiOriginUrlFilter,
+  buildExamUrl,
+  closeConfirmationText,
+  examPartitionName,
+  isAllowedExamNavigation,
+  isBlockedExamInput,
+  shouldAttachWindowKey,
+} from "./services/examWindowPolicy.js";
+
+const { BrowserWindow, dialog, session } = electronMain;
+
+export type ExamWindowOptions = {
+  examOrigin: string;
+  apiOrigin: string | null;
+  /** Requests the ticket with the window key; throws on refusal or network error. */
+  requestTicket: (windowKey: string) => Promise<{ ticket: string }>;
+  language: "en" | "ar";
+  iconPath?: string;
+  isQuitting: () => boolean;
+  onStateChange: (open: boolean) => void;
+  log: (message: string, details?: Record<string, unknown>) => void;
+};
+
+let current: { window: BrowserWindowType; session: Session } | null = null;
+let opening = false;
+
+export function isExamWindowOpen(): boolean {
+  return current !== null && !current.window.isDestroyed();
+}
+
+export function focusExamWindow(): boolean {
+  if (!isExamWindowOpen() || !current) return false;
+  const { window } = current;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  return true;
+}
+
+export async function openExamWindow(options: ExamWindowOptions): Promise<{ alreadyOpen: boolean }> {
+  if (focusExamWindow()) return { alreadyOpen: true };
+  if (opening) return { alreadyOpen: true };
+  opening = true;
+  try {
+    let windowKey: string | null = randomBytes(32).toString("base64url");
+    const { ticket } = await options.requestTicket(windowKey);
+
+    const partition = examPartitionName(randomBytes(16).toString("hex"));
+    // No persist prefix: the partition lives in memory only.
+    const examSession = session.fromPartition(partition, { cache: false });
+    examSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    examSession.setPermissionCheckHandler(() => false);
+    examSession.on("will-download", (event) => event.preventDefault());
+    if (options.apiOrigin) {
+      const apiOrigin = options.apiOrigin;
+      examSession.webRequest.onBeforeSendHeaders(
+        { urls: apiOriginUrlFilter(apiOrigin) },
+        (details, callback) => {
+          const requestHeaders = { ...details.requestHeaders };
+          if (windowKey && shouldAttachWindowKey(details.url, apiOrigin)) {
+            requestHeaders["X-Khaliduo-Window"] = windowKey;
+          }
+          callback({ requestHeaders });
+        },
+      );
+    }
+
+    const window = new BrowserWindow({
+      width: 1180,
+      height: 820,
+      minWidth: 720,
+      minHeight: 560,
+      show: false,
+      title: "Khaliduo exam",
+      icon: options.iconPath,
+      autoHideMenuBar: true,
+      webPreferences: {
+        partition,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        nodeIntegrationInSubFrames: false,
+        webviewTag: false,
+        devTools: false,
+        spellcheck: false,
+        navigateOnDragDrop: false,
+        safeDialogs: true,
+      },
+    });
+    window.removeMenu();
+    window.setMenuBarVisibility(false);
+    current = { window, session: examSession };
+    const contents = window.webContents;
+    const examOrigin = options.examOrigin;
+
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+    contents.on("will-navigate", (event, url) => {
+      if (!isAllowedExamNavigation(url, examOrigin)) event.preventDefault();
+    });
+    contents.on("will-redirect", (event, url) => {
+      if (!isAllowedExamNavigation(url, examOrigin)) event.preventDefault();
+    });
+    contents.on("will-attach-webview", (event) => event.preventDefault());
+    contents.on("context-menu", (event) => event.preventDefault());
+    contents.on("before-input-event", (event, input) => {
+      if (isBlockedExamInput(input)) event.preventDefault();
+    });
+    contents.on("devtools-opened", () => contents.closeDevTools());
+    // Printing: block window.print() in the page (the shortcut is blocked above).
+    contents.on("dom-ready", () => {
+      void contents
+        .executeJavaScript("window.print = function () {}; undefined;", true)
+        .catch(() => undefined);
+    });
+
+    let closeConfirmed = false;
+    let confirming = false;
+    window.on("close", (event) => {
+      if (closeConfirmed || options.isQuitting()) return;
+      event.preventDefault();
+      if (confirming) return;
+      confirming = true;
+      const text = closeConfirmationText(options.language);
+      void dialog
+        .showMessageBox(window, {
+          type: "warning",
+          title: text.title,
+          message: text.message,
+          detail: text.detail,
+          buttons: [text.stay, text.close],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        })
+        .then(({ response }) => {
+          confirming = false;
+          if (response === 1 && !window.isDestroyed()) {
+            closeConfirmed = true;
+            window.close();
+          }
+        })
+        .catch(() => {
+          confirming = false;
+        });
+    });
+
+    window.on("closed", () => {
+      windowKey = null;
+      if (current?.window === window) current = null;
+      examSession.webRequest.onBeforeSendHeaders(null);
+      void examSession.clearStorageData().catch(() => undefined);
+      void examSession.clearCache().catch(() => undefined);
+      void examSession.clearAuthCache().catch(() => undefined);
+      options.log("Exam window closed");
+      options.onStateChange(false);
+    });
+
+    window.once("ready-to-show", () => {
+      if (window.isDestroyed()) return;
+      window.show();
+      window.focus();
+    });
+
+    options.onStateChange(true);
+    options.log("Exam window opened");
+    await window.loadURL(buildExamUrl(examOrigin, ticket)).catch((error: unknown) => {
+      options.log("Exam page did not load", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      if (!window.isDestroyed() && !window.isVisible()) window.show();
+    });
+    return { alreadyOpen: false };
+  } finally {
+    opening = false;
+  }
+}
+
+/** Close without asking (sign-out, identity change). */
+export function destroyExamWindow() {
+  if (current && !current.window.isDestroyed()) current.window.destroy();
+}

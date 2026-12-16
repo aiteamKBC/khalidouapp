@@ -1,8 +1,11 @@
 import type { TrackingHealth } from "../../electron/services/trackingHealth";
 import type { EmployeePortalSection, TaskBoardPage, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
+import type { AssessmentsSummary, Catalogue, IpcResult, JobDescriptionView, Profile } from "./spec022";
 
 export type AgentStatus = {
   trackingHealth?: TrackingHealth;
+  /** Spec 022: idle prompts wait while an exam is in progress. */
+  examHoldActive?: boolean;
   serverTime?: string;
   enrolled: boolean;
   employeeName: string;
@@ -620,6 +623,38 @@ declare global {
       toggleMaximizeWindow: () => Promise<void>;
       closeWindow: () => Promise<void>;
       checkForUpdates: () => Promise<{ success: boolean; message?: string }>;
+      // Spec 022
+      assessmentsSummary: () => Promise<IpcResult<AssessmentsSummary>>;
+      assessmentsCatalogue: () => Promise<IpcResult<Catalogue>>;
+      requestExam: (input: { instrumentId: string; note: string; requestKey: string }) => Promise<IpcResult<unknown>>;
+      cancelExamRequest: (input: { requestId: string; expectedRevision: number }) => Promise<IpcResult<unknown>>;
+      openExamWindow: (input: { language: "en" | "ar"; mode?: "tracker" | "link" }) => Promise<{
+        success: boolean;
+        code?: string;
+        alreadyOpen?: boolean;
+      }>;
+      openPortalAssessments: () => Promise<{ success: boolean; message?: string }>;
+      onExamWindowState: (callback: (state: { open: boolean }) => void) => () => void;
+      getProfile: () => Promise<IpcResult<Profile>>;
+      updateProfile: (input: { aboutMe: string }) => Promise<IpcResult<unknown>>;
+      requestProfileCorrection: (input: {
+        field: string;
+        requestedValue: string;
+        comment?: string;
+      }) => Promise<IpcResult<unknown>>;
+      getJobDescription: () => Promise<IpcResult<JobDescriptionView>>;
+      approveJobDescription: (versionId: string) => Promise<IpcResult<unknown>>;
+      requestJobDescriptionChanges: (input: {
+        versionId: string;
+        comment: string;
+        section?: string | null;
+      }) => Promise<IpcResult<unknown>>;
+      requestJobDescriptionEdit: (input: { comment: string; section?: string | null }) => Promise<IpcResult<unknown>>;
+      saveJobDescriptionPdf: (input: {
+        versionId: string;
+        number?: number;
+        title?: string;
+      }) => Promise<IpcResult<{ saved: boolean }>>;
     };
   }
 }
