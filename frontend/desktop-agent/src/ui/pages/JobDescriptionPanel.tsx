@@ -219,7 +219,7 @@ export function JobDescriptionPanel({
     if (!window.khaliduo || !pending || busy) return;
     setBusy(true);
     try {
-      const result = await window.khaliduo.approveJobDescription(pending.id);
+      const result = await window.khaliduo.approveJobDescription(pending.id, pending.content_hash ?? null);
       dialogRef.current?.close();
       if (result.success) {
         setNotice({ kind: "success", text: t("jd.approve.done") });
@@ -227,6 +227,8 @@ export function JobDescriptionPanel({
         onChanged();
       } else {
         setNotice({ kind: "error", text: result.message ?? t("common.offline") });
+        // HR changed it or it is no longer waiting: show what is there now.
+        if (result.code === "JD_CHANGED" || result.code === "JD_NOT_WAITING") await load();
       }
     } finally {
       setBusy(false);
@@ -264,7 +266,7 @@ export function JobDescriptionPanel({
       </p>
     );
   }
-  if (!shown) return <p className="pg-empty">{t("jd.none")}</p>;
+  if (!shown) return <p className="pg-empty">{view.waiting_for_hr ? t("jd.waitingForHr") : t("jd.none")}</p>;
 
   const whatChanged = pending?.what_changed ?? view.what_changed ?? null;
   const headings = sectionHeadings(shown);

@@ -8519,11 +8519,13 @@ ipcMain.handle("agent:profile-correction", (event, input: unknown) => {
 ipcMain.handle("agent:jd-get", (event) =>
   spec022Call(event, "Job description", "Could not load your job description.", getMyJobDescription),
 );
-ipcMain.handle("agent:jd-approve", (event, versionId: unknown) => {
+ipcMain.handle("agent:jd-approve", (event, versionId: unknown, contentHash: unknown) => {
   const checked = checkUuid(versionId);
   if (!checked.ok) return invalidInput(checked.error);
+  // The hash of the text the employee read (optional; anything else is ignored).
+  const hash = typeof contentHash === "string" && /^[0-9a-f]{64}$/.test(contentHash) ? contentHash : null;
   return spec022Call(event, "Job description approval", "Could not approve the job description.", () =>
-    approveMyJobDescription(checked.value),
+    approveMyJobDescription(checked.value, hash),
   );
 });
 ipcMain.handle("agent:jd-request-changes", (event, input: unknown) => {

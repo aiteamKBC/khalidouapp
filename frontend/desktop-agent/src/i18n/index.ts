@@ -55,24 +55,34 @@ function locale(language: Language) {
   return language === "ar" ? "ar-u-nu-latn" : "en-GB";
 }
 
-export function formatDate(language: Language, value: string | null | undefined): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale(language), { day: "numeric", month: "short", year: "numeric" }).format(date);
+/** A formatter in `timeZone` (IANA, e.g. the company's); an unknown zone falls back to this computer's. */
+function formatter(language: Language, options: Intl.DateTimeFormatOptions, timeZone?: string | null) {
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat(locale(language), { ...options, timeZone });
+    } catch {
+      // RangeError: not a zone this runtime knows.
+    }
+  }
+  return new Intl.DateTimeFormat(locale(language), options);
 }
 
-export function formatDateTime(language: Language, value: string | null | undefined): string {
+export function formatDate(language: Language, value: string | null | undefined, timeZone?: string | null): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale(language), {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  return formatter(language, { day: "numeric", month: "short", year: "numeric" }, timeZone).format(date);
+}
+
+export function formatDateTime(language: Language, value: string | null | undefined, timeZone?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return formatter(
+    language,
+    { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+    timeZone,
+  ).format(date);
 }
 
 export function useT() {
@@ -81,8 +91,9 @@ export function useT() {
     language,
     dir: language === "ar" ? ("rtl" as const) : ("ltr" as const),
     t: (key: MessageKey, vars?: Record<string, string | number | null | undefined>) => translate(language, key, vars),
-    date: (value: string | null | undefined) => formatDate(language, value),
-    dateTime: (value: string | null | undefined) => formatDateTime(language, value),
+    date: (value: string | null | undefined, timeZone?: string | null) => formatDate(language, value, timeZone),
+    dateTime: (value: string | null | undefined, timeZone?: string | null) =>
+      formatDateTime(language, value, timeZone),
     setLanguage,
   };
 }

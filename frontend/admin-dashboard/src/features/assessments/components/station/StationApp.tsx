@@ -72,12 +72,13 @@ function restoredStation() {
     // Always run the resume check: it finds a running or opened exam itself.
     attemptId: restored.attempt_id ?? "reload",
     listOpen: restored.list_open,
+    access: restored.access,
   });
 }
 
 export default function StationApp() {
   const [state, dispatch] = useReducer(stationReducer, undefined, restoredStation);
-  const { phase, sessionKey, person } = state;
+  const { phase, sessionKey, person, access } = state;
   const isCandidate = person === "candidate";
   const screenLanguage = useStationLanguageState();
   const { t, language, setLanguage } = screenLanguage;
@@ -101,6 +102,7 @@ export default function StationApp() {
           person: result.person,
           attemptId: result.attempt_id,
           listOpen: result.list_open,
+          access: result.access,
         });
       },
       (failure: unknown) => {
@@ -207,9 +209,9 @@ export default function StationApp() {
   );
 
   const inExam = phase === "exam" || phase === "review";
-  const { labels, step } = stepsFor({ phase, person });
+  const { labels, step, noCode } = stepsFor({ phase, person, access });
   const stepLabels = labels.map(
-    (label, index) => (isCandidate ? t.station.candidateSteps : t.station.steps)[index] ?? label,
+    (label, index) => (noCode ? t.station.candidateSteps : t.station.steps)[index] ?? label,
   );
 
   return (

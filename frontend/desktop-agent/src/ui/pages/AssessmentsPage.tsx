@@ -62,6 +62,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
         due: result.data.due ?? [],
         results: result.data.results ?? [],
         badge: result.data.badge ?? 0,
+        time_zone: result.data.time_zone ?? null,
       });
       setLoadError(null);
     } else {
@@ -173,9 +174,12 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
     }
   }
 
+  // Exam windows and due dates are HR's times in the company time zone (contracts.md).
+  const zone = summary?.time_zone ?? null;
+
   function windowText(exam: SummaryExam) {
-    const from = exam.available_from ? dateTime(exam.available_from) : "";
-    const until = exam.available_until ? dateTime(exam.available_until) : "";
+    const from = exam.available_from ? dateTime(exam.available_from, zone) : "";
+    const until = exam.available_until ? dateTime(exam.available_until, zone) : "";
     if (from && until) return t("as.exams.windowFromUntil", { from, until });
     if (from) return t("as.exams.windowFrom", { from });
     if (until) return t("as.exams.windowUntil", { until });
@@ -308,7 +312,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
                         {exam.minutes ? t("common.minutes", { count: exam.minutes }) : t("common.noLimit")}
                         {", "}
                         {windowText(exam)}
-                        {exam.due_at ? `, ${t("as.exams.due", { date: date(exam.due_at) })}` : ""}
+                        {exam.due_at ? `, ${t("as.exams.due", { date: date(exam.due_at, zone) })}` : ""}
                       </span>
                     </div>
                     <StatePill tone={stateTone(exam.state)}>{stateLabel(exam.state)}</StatePill>
@@ -329,7 +333,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
                       <strong>{item.title}</strong>
                       <span>
                         {dueKind(item.kind)}
-                        {item.due_at ? `, ${t("as.exams.due", { date: date(item.due_at) })}` : ""}
+                        {item.due_at ? `, ${t("as.exams.due", { date: date(item.due_at, zone) })}` : ""}
                       </span>
                     </div>
                     <button
@@ -394,6 +398,8 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
                             </div>
                             {exam.open_request ? (
                               <StatePill tone="wait">{t("as.catalogue.requested")}</StatePill>
+                            ) : exam.state === "passed" ? (
+                              <StatePill tone="ok">{t("as.results.passed")}</StatePill>
                             ) : available ? (
                               <button
                                 type="button"

@@ -643,7 +643,7 @@ declare global {
         comment?: string;
       }) => Promise<IpcResult<unknown>>;
       getJobDescription: () => Promise<IpcResult<JobDescriptionView>>;
-      approveJobDescription: (versionId: string) => Promise<IpcResult<unknown>>;
+      approveJobDescription: (versionId: string, contentHash?: string | null) => Promise<IpcResult<unknown>>;
       requestJobDescriptionChanges: (input: {
         versionId: string;
         comment: string;

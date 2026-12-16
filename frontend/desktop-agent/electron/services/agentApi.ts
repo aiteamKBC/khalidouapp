@@ -1493,9 +1493,11 @@ export async function postFocusEvent(event: {
   shown_at: string;
   hidden_at: string | null;
 }) {
+  // sent_at: this computer's clock at send time; the server moves shown_at and
+  // hidden_at onto its own clock with it (a wrong clock or a late retry).
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/focus-events`,
-    event,
+    { ...event, sent_at: new Date().toISOString() },
     { headers: getAuthHeaders(), timeout: 10_000 },
   );
   return response.data.data;
@@ -1541,10 +1543,12 @@ export async function getMyJobDescription() {
   return response.data.data;
 }
 
-export async function approveMyJobDescription(versionId: string) {
+export async function approveMyJobDescription(versionId: string, contentHash: string | null = null) {
+  // content_hash: the text the employee read; the server refuses (409 JD_CHANGED)
+  // when HR changed the version since.
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/approve`,
-    {},
+    contentHash ? { content_hash: contentHash } : {},
     { headers: getAuthHeaders() },
   );
   return response.data.data;
