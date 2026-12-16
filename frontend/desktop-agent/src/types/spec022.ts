@@ -54,6 +54,12 @@ export type AssessmentsSummary = {
   badge: number;
   /** Company time zone (IANA); exam windows and due dates are shown in it. */
   time_zone?: string | null;
+  /**
+   * Which computer may open exams without an HR code (src/examDevice.ts).
+   * state: "chosen" (HR marked one) | "only" (his only active computer) |
+   * "unchosen" (several, none marked yet) | "none". Older servers omit it.
+   */
+  exam_device?: { state: string; this_device: boolean };
 };
 
 export type CatalogueExam = {

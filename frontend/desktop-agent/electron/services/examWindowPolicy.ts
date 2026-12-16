@@ -98,6 +98,8 @@ export const TICKET_REFUSAL_CODES = [
   "DEVICE_NOT_ASSIGNED",
   "DEVICE_CHANGE_PENDING",
   "TRACKER_TOO_OLD",
+  // Two or more active computers and HR has not chosen the exam device yet.
+  "EXAM_DEVICE_NOT_CONFIRMED",
 ] as const;
 
 export type TicketRefusalCode = (typeof TICKET_REFUSAL_CODES)[number] | "NETWORK" | "NOT_SIGNED_IN" | "UNKNOWN";

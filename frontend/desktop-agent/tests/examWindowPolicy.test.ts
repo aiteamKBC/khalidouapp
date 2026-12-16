@@ -15,6 +15,7 @@ import {
   originOf,
   redactExamTicket,
   shouldAttachWindowKey,
+  TICKET_REFUSAL_CODES,
 } from "../electron/services/examWindowPolicy.ts";
 
 test("the exam origin is the portal origin, with the same default as openEmployeePortal", () => {
@@ -112,7 +113,14 @@ test("window keys are 32 random bytes base64url (43 chars) up to 128", () => {
 
 test("ticket refusals map to their codes; no response is a network error", () => {
   const refused = (code: string) => ({ response: { status: 403, data: { success: false, error: { code } } } });
-  for (const code of ["OWN_DEVICE_EXAMS_OFF", "EMPLOYEE_NOT_ACTIVE", "DEVICE_NOT_ASSIGNED", "DEVICE_CHANGE_PENDING", "TRACKER_TOO_OLD"]) {
+  for (const code of [
+    "OWN_DEVICE_EXAMS_OFF",
+    "EMPLOYEE_NOT_ACTIVE",
+    "DEVICE_NOT_ASSIGNED",
+    "DEVICE_CHANGE_PENDING",
+    "TRACKER_TOO_OLD",
+    "EXAM_DEVICE_NOT_CONFIRMED",
+  ]) {
     assert.equal(classifyTicketError(refused(code)), code);
   }
   assert.equal(classifyTicketError(refused("SOMETHING_ELSE")), "UNKNOWN");
@@ -120,6 +128,14 @@ test("ticket refusals map to their codes; no response is a network error", () =>
   assert.equal(classifyTicketError(new Error("Device is not enrolled.")), "NOT_SIGNED_IN");
   assert.equal(classifyTicketError({ response: { status: 401, data: {} } }), "NOT_SIGNED_IN");
   assert.equal(classifyTicketError(null), "UNKNOWN");
+});
+
+test("an unconfirmed exam device is its own refusal, also in the FastAPI detail shape", () => {
+  assert.ok((TICKET_REFUSAL_CODES as readonly string[]).includes("EXAM_DEVICE_NOT_CONFIRMED"));
+  const detail = { response: { status: 403, data: { detail: { code: "EXAM_DEVICE_NOT_CONFIRMED" } } } };
+  assert.equal(classifyTicketError(detail), "EXAM_DEVICE_NOT_CONFIRMED");
+  // A 403 without a code the tracker knows stays UNKNOWN, not a device refusal.
+  assert.equal(classifyTicketError({ response: { status: 403, data: {} } }), "UNKNOWN");
 });
 
 test("the close confirmation has English and Arabic text and keeps Stay as the first button", () => {

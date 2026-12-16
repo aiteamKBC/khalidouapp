@@ -43,6 +43,29 @@ test("marks added and removed items, changed text and new or removed sections", 
   assert.equal(result.skills.changed, false);
 });
 
+test("list items are numbered per section in the current version; removed items take no number", () => {
+  const result = compareJobDescriptions(current, previous);
+  // "Review code" (was 2) is removed: "Write tests" is now 2 and the added item is 3.
+  assert.deepEqual(
+    result.sections[0].items.map((item) => [item.number, item.text]),
+    [
+      [1, "Write code"],
+      [2, "Write tests"],
+      [3, "Mentor juniors"],
+    ],
+  );
+  assert.deepEqual(result.sections[0].removedItems, ["Review code"]);
+  // Numbering restarts in every section.
+  const plain = compareJobDescriptions(
+    { sections: [{ heading: "A", items: ["x", "y"] }, { heading: "B", items: ["z"] }] },
+    null,
+  );
+  assert.deepEqual(
+    plain.sections.map((section) => section.items.map((item) => item.number)),
+    [[1, 2], [1]],
+  );
+});
+
 test("nothing to compare with: nothing is marked", () => {
   const result = compareJobDescriptions(current, null);
   assert.equal(result.hasChanges, false);

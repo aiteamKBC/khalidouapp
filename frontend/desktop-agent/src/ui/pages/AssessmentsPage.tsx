@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import type { AssessmentsSummary, Catalogue, CatalogueExam, ExamRequestRow, SummaryExam } from "../../types/spec022";
 import { EXAM_NOTE_MAX, textLength } from "../../../electron/services/agentInputValidation";
+import { examDeviceNotice, readExamDevice } from "../../examDevice";
 import { InlineMessage, LanguageToggle, Section, StatePill } from "./Spec022Common";
 import { spec022ErrorText } from "./spec022Errors";
 import "./spec022.css";
@@ -14,6 +15,7 @@ const REFUSALS = new Set([
   "DEVICE_NOT_ASSIGNED",
   "DEVICE_CHANGE_PENDING",
   "TRACKER_TOO_OLD",
+  "EXAM_DEVICE_NOT_CONFIRMED",
   "NETWORK",
   "NOT_SIGNED_IN",
 ]);
@@ -67,6 +69,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
         results: result.data.results ?? [],
         badge: result.data.badge ?? 0,
         time_zone: result.data.time_zone ?? null,
+        exam_device: readExamDevice(result.data.exam_device),
       });
       setLoadError(null);
     } else {
@@ -216,6 +219,9 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
     (a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state),
   );
   const startable = exams.filter((exam) => exam.state === "ready" || exam.state === "in_progress");
+  // This computer cannot get a ticket (the server would refuse it): the Ready
+  // card offers the HR-code path instead of a Start that fails.
+  const deviceNotice = examDeviceNotice(summary?.exam_device);
   const stateLabel = (state: string) =>
     STATE_ORDER.includes(state) ? t(`as.state.${state}` as MessageKey) : state.replaceAll("_", " ");
   const statusLabel = (status: string) =>
@@ -289,6 +295,21 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
         </p>
       ) : (
         <>
+          {deviceNotice === "unchosen" ? (
+            <section className="s22-callout s22-callout-stack" aria-labelledby={`${ids}-device`}>
+              <i className="ri-computer-line" aria-hidden="true" />
+              <div className="s22-callout-copy">
+                <h2 id={`${ids}-device`}>{t("as.device.unchosen.title")}</h2>
+                <p>{t("as.device.unchosen.body")}</p>
+              </div>
+            </section>
+          ) : deviceNotice === "elsewhere" ? (
+            <p className="s22-callout s22-callout-quiet">
+              <i className="ri-computer-line" aria-hidden="true" />
+              <span>{t("as.device.elsewhere")}</span>
+            </p>
+          ) : null}
+
           {startable.length > 0 && !examWindowOpen ? (
             <section className="s22-ready" aria-labelledby={`${ids}-ready`}>
               <h2 id={`${ids}-ready`} className="s22-ready-eyebrow">
@@ -310,24 +331,36 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
                         </div>
                       </dl>
                     </div>
-                    <button
-                      type="button"
-                      className="pg-btn pg-btn-primary s22-start"
-                      disabled={opening}
-                      aria-label={`${exam.state === "in_progress" ? t("as.ready.continue") : t("as.ready.start")}: ${exam.test_name}`}
-                      onClick={() => void startExam()}
-                    >
-                      <i className="ri-play-circle-line" aria-hidden="true" />
-                      {opening
-                        ? t("as.ready.opening")
-                        : exam.state === "in_progress"
-                          ? t("as.ready.continue")
-                          : t("as.ready.start")}
-                    </button>
+                    {deviceNotice ? (
+                      <button
+                        type="button"
+                        className="pg-btn s22-start"
+                        aria-label={`${t("as.refusal.openLink")}: ${exam.test_name}`}
+                        onClick={() => void openExamLink()}
+                      >
+                        <i className="ri-external-link-line" aria-hidden="true" />
+                        {t("as.refusal.openLink")}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="pg-btn pg-btn-primary s22-start"
+                        disabled={opening}
+                        aria-label={`${exam.state === "in_progress" ? t("as.ready.continue") : t("as.ready.start")}: ${exam.test_name}`}
+                        onClick={() => void startExam()}
+                      >
+                        <i className="ri-play-circle-line" aria-hidden="true" />
+                        {opening
+                          ? t("as.ready.opening")
+                          : exam.state === "in_progress"
+                            ? t("as.ready.continue")
+                            : t("as.ready.start")}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
-              <p className="s22-ready-note">{t("as.ready.note")}</p>
+              <p className="s22-ready-note">{deviceNotice ? t("as.ready.codeNote") : t("as.ready.note")}</p>
             </section>
           ) : null}
 

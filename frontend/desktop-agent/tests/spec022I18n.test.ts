@@ -24,6 +24,7 @@ test("the ticket refusal messages exist for every code the tracker shows", () =>
     "DEVICE_NOT_ASSIGNED",
     "DEVICE_CHANGE_PENDING",
     "TRACKER_TOO_OLD",
+    "EXAM_DEVICE_NOT_CONFIRMED",
     "NETWORK",
     "NOT_SIGNED_IN",
     "UNKNOWN",
