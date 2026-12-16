@@ -71,14 +71,14 @@ def portal_request_correction(
 @agent_router.get("/me/profile")
 def tracker_profile(auth: CurrentDevice, db: Database):
     employee = _device_employee(db, auth)
-    return success_response(data=employee_profile.profile_for(db, employee, viewer="self"))
+    return success_response(data=employee_profile.profile_for(db, employee, viewer="self", source="tracker"))
 
 
 @agent_router.patch("/me/profile")
 def tracker_update_profile(payload: TrackerProfileUpdate, auth: CurrentDevice, db: Database):
     employee = _device_employee(db, auth)
     changes = payload.model_dump(exclude_unset=True)
-    return success_response(data=employee_profile.update_own_profile(db, employee, changes))
+    return success_response(data=employee_profile.update_own_profile(db, employee, changes, source="tracker"))
 
 
 @agent_router.post("/me/profile/corrections", status_code=201)

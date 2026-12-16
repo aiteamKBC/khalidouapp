@@ -196,14 +196,16 @@ def _leave(db: Session, employee: Employee, today: date) -> dict | None:
     }
 
 
-def _job_description_parts(db: Session, employee: Employee) -> tuple[dict | None, list]:
-    """Agent J's module; absent on a branch without it, the parts are empty."""
-    try:
-        from app.services import job_descriptions
-    except ImportError:
-        return None, []
-    return job_descriptions.employee_view(db, employee), job_descriptions.documents_for(
-        db, employee
+def _job_description_parts(
+    db: Session, employee: Employee, *, download_base: str
+) -> tuple[dict | None, list]:
+    """Read-only (never marks a sent version viewed): the Profile and the
+    tracker badge poll this."""
+    from app.services import job_descriptions
+
+    return (
+        job_descriptions.employee_view(db, employee, download_base=download_base),
+        job_descriptions.documents_for(db, employee, download_base=download_base),
     )
 
 
@@ -247,7 +249,11 @@ def device_employee(db: Session, device: Device) -> Employee:
 # ---- the profile -----------------------------------------------------------------------
 
 
-def profile_for(db: Session, employee: Employee, *, viewer: Viewer) -> dict:
+def profile_for(
+    db: Session, employee: Employee, *, viewer: Viewer, source: str = "portal"
+) -> dict:
+    """``source`` (portal | tracker) picks the PDF download paths for the
+    employee's own view; HR always gets the HR paths."""
     today = _today_for(employee)
     device = assigned_device(db, employee)
     payload: dict = {
@@ -287,7 +293,13 @@ def profile_for(db: Session, employee: Employee, *, viewer: Viewer) -> dict:
         "editable": {"about_me": viewer == "self", "photo": viewer == "self"},
     }
     if viewer in ("self", "hr"):
-        job_description, documents = _job_description_parts(db, employee)
+        from app.services.job_descriptions import AGENT_BASE, HR_BASE, PORTAL_BASE
+
+        if viewer == "hr":
+            base = HR_BASE
+        else:
+            base = AGENT_BASE if source == "tracker" else PORTAL_BASE
+        job_description, documents = _job_description_parts(db, employee, download_base=base)
         payload["job_description"] = job_description
         payload["documents"] = documents
         payload["corrections"] = _corrections(db, employee)
@@ -298,6 +310,8 @@ def update_own_profile(
     db: Session,
     employee: Employee,
     changes: dict,
+    *,
+    source: str = "portal",
 ) -> dict:
     """``changes`` holds only the keys the employee sent: ``about_me`` (already
     trimmed and checked) and, from the portal, ``photo_url`` (already validated)."""
@@ -311,7 +325,7 @@ def update_own_profile(
     db.add(employee)
     db.commit()
     db.refresh(employee)
-    return profile_for(db, employee, viewer="self")
+    return profile_for(db, employee, viewer="self", source=source)
 
 
 # ---- corrections ------------------------------------------------------------------------
