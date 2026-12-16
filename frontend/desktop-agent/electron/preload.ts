@@ -108,8 +108,10 @@ contextBridge.exposeInMainWorld("khaliduo", {
   openExamWindow: (input: { language: "en" | "ar"; mode?: "tracker" | "link" }) =>
     ipcRenderer.invoke("agent:open-exam-window", input),
   openPortalAssessments: () => ipcRenderer.invoke("agent:open-portal-assessments"),
-  onExamWindowState: (callback: (state: { open: boolean }) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, state: { open: boolean }) => callback(state);
+  getExamWindowState: () => ipcRenderer.invoke("agent:exam-window-state-get"),
+  onExamWindowState: (callback: (state: { open: boolean; opening?: boolean }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: { open: boolean; opening?: boolean }) =>
+      callback(state);
     ipcRenderer.on("agent:exam-window-state", listener);
     return () => ipcRenderer.removeListener("agent:exam-window-state", listener);
   },

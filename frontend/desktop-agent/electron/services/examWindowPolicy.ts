@@ -138,3 +138,22 @@ export function closeConfirmationText(language: "en" | "ar") {
         close: "Close the window",
       };
 }
+
+/**
+ * What may be logged about a failed exam page load. Electron's loadURL error
+ * message repeats the URL, and the URL carries the one-time ticket in its
+ * fragment (`#ticket=kxt_...`), so only the error code and errno are kept.
+ */
+export function examLoadErrorForLog(error: unknown): { code: string | null; errno: number | null } {
+  if (!error || typeof error !== "object") return { code: null, errno: null };
+  const { code, errno } = error as { code?: unknown; errno?: unknown };
+  return {
+    code: typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code) ? code : null,
+    errno: typeof errno === "number" && Number.isFinite(errno) ? errno : null,
+  };
+}
+
+/** Removes a URL fragment and any `ticket=` value from text before it is logged. */
+export function redactExamTicket(text: string): string {
+  return text.replace(/#\S*/g, "#[removed]").replace(/ticket=[^\s&#'"]*/gi, "ticket=[removed]");
+}

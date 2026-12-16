@@ -199,4 +199,17 @@ export const ar: Record<MessageKey, string> = {
   "jd.form.sent": "أُرسل إلى الموارد البشرية. سترى الإصدار الجديد هنا.",
   "jd.openRequest": "طلبت تغييرات في {date}. الموارد البشرية تراجع طلبك.",
   "jd.savePdf": "احفظ PDF",
+
+  "as.window.opening": "جارٍ فتح الاختبار…",
+  "err.generic": "حدث خطأ. حاول مرة أخرى.",
+  "err.notSignedIn": "سجّل الدخول إلى Khaliduo أولًا.",
+  "err.checkDetails": "راجع البيانات ثم حاول مرة أخرى.",
+  "err.noteTooLong": "لا تتجاوز الملاحظة 1,000 حرف.",
+  "err.valueTooLong": "لا تتجاوز 500 حرف.",
+  "err.commentTooLong": "اختصر التعليق.",
+  "err.jdChanged": "عدّلت الموارد البشرية هذا الوصف الوظيفي. اقرأ النسخة الجديدة ثم وافق عليها.",
+  "err.jdNotWaiting": "هذا الوصف الوظيفي لم يعد بانتظار موافقتك.",
+  "err.jdRequestOpen": "لديك طلب مفتوح بالفعل لدى الموارد البشرية.",
+  "err.pdfNotReady": "ملف PDF غير جاهز بعد. حاول لاحقًا.",
+  "err.writeFailed": "تعذّر حفظ الملف هناك. اختر مجلدًا آخر.",
 };

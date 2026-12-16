@@ -14,9 +14,14 @@
 //     when the poll was sent; it never lasts longer than hold_until.
 //   - A failed poll means NO hold (fail open to today's alerts).
 //   - Malformed data means no hold.
-//   - The tracker's own exam window holds while it is open.
+//   - The tracker's own exam window holds only while the server confirms an
+//     exam: until the confirmed hold_until, and after a failed poll at most
+//     EXAM_WINDOW_GRACE_MS after the last answer that said active. An open
+//     window alone (no attempt, or the attempt ended) holds nothing.
 
 export const EXAM_HOLD_POLL_MS = 30_000;
+/** How long an open exam window keeps holding after the last "active" answer. */
+export const EXAM_WINDOW_GRACE_MS = 10 * 60_000;
 const MIN_RETRY_MS = 1_000;
 
 export type ExamHoldServerState = {
@@ -63,9 +68,50 @@ export function isServerHoldActive(state: ExamHoldState, nowMs: number): boolean
   return state.holdUntilMs !== null && nowMs < state.holdUntilMs;
 }
 
-/** Held while the server says so or while the tracker's own exam window is open. */
-export function isExamHeld(state: ExamHoldState, nowMs: number, examWindowOpen: boolean): boolean {
-  return examWindowOpen || isServerHoldActive(state, nowMs);
+/**
+ * Last server confirmation that an exam is in progress, kept across failed
+ * polls (a successful "not active" answer clears it).
+ */
+export type ExamConfirmation = {
+  /** Monotonic time the last "active" answer was requested; null = none. */
+  activeAtMs: number | null;
+  /** That answer's hold end (monotonic). */
+  holdUntilMs: number | null;
+};
+
+export const NO_CONFIRMATION: ExamConfirmation = Object.freeze({ activeAtMs: null, holdUntilMs: null });
+
+/**
+ * The tracker's exam window holds only while an exam is confirmed: never past
+ * the confirmed hold_until and never more than EXAM_WINDOW_GRACE_MS after the
+ * last "active" answer. Null = the window alone holds nothing.
+ */
+export function examWindowHoldEndMs(confirmation: ExamConfirmation): number | null {
+  if (confirmation.activeAtMs === null || confirmation.holdUntilMs === null) return null;
+  return Math.min(confirmation.activeAtMs + EXAM_WINDOW_GRACE_MS, confirmation.holdUntilMs);
+}
+
+export function isExamWindowHoldActive(
+  confirmation: ExamConfirmation,
+  nowMs: number,
+  examWindowOpen: boolean,
+): boolean {
+  if (!examWindowOpen) return false;
+  const end = examWindowHoldEndMs(confirmation);
+  return end !== null && nowMs < end;
+}
+
+/**
+ * Held while the server says so, or while the tracker's own exam window is
+ * open and an exam was recently confirmed (see isExamWindowHoldActive).
+ */
+export function isExamHeld(
+  state: ExamHoldState,
+  nowMs: number,
+  examWindowOpen: boolean,
+  confirmation: ExamConfirmation = NO_CONFIRMATION,
+): boolean {
+  return isServerHoldActive(state, nowMs) || isExamWindowHoldActive(confirmation, nowMs, examWindowOpen);
 }
 
 /**
@@ -77,11 +123,18 @@ export function nextExamHoldPollMs(
   state: ExamHoldState,
   nowMs: number,
   examWindowOpen: boolean,
+  confirmation: ExamConfirmation = NO_CONFIRMATION,
 ): number | null {
   if (isServerHoldActive(state, nowMs) && state.holdUntilMs !== null) {
     return Math.max(MIN_RETRY_MS, Math.min(EXAM_HOLD_POLL_MS, state.holdUntilMs - nowMs));
   }
-  return examWindowOpen ? EXAM_HOLD_POLL_MS : null;
+  if (!examWindowOpen) return null;
+  // Re-check right when the window's grace ends, so the release is on time.
+  const graceEnd = examWindowHoldEndMs(confirmation);
+  if (graceEnd !== null && graceEnd > nowMs) {
+    return Math.max(MIN_RETRY_MS, Math.min(EXAM_HOLD_POLL_MS, graceEnd - nowMs));
+  }
+  return EXAM_HOLD_POLL_MS;
 }
 
 /** Heartbeat answer asks for an exam-hold poll. Anything but `true` = no. */
@@ -139,9 +192,16 @@ export function createExamHoldMonitor(options: ExamHoldMonitorOptions) {
   // failed poll: it never holds anything, it only says "an exam may still be
   // running", so a prompt shown then is reported as a focus event.
   let knownExamUntilMs: number | null = null;
+  // Last "active" answer; lets an open exam window keep holding for a bounded
+  // time across failed polls (EXAM_WINDOW_GRACE_MS, never past hold_until).
+  let confirmation: ExamConfirmation = NO_CONFIRMATION;
+
+  function heldNow(): boolean {
+    return isExamHeld(state, now(), options.examWindowOpen(), confirmation);
+  }
 
   function evaluate() {
-    const held = isExamHeld(state, now(), options.examWindowOpen());
+    const held = heldNow();
     if (held !== lastHeld) {
       lastHeld = held;
       options.onChange(held);
@@ -151,7 +211,7 @@ export function createExamHoldMonitor(options: ExamHoldMonitorOptions) {
   function schedule() {
     if (timer !== null) clearTimer(timer);
     timer = null;
-    const delay = nextExamHoldPollMs(state, now(), options.examWindowOpen());
+    const delay = nextExamHoldPollMs(state, now(), options.examWindowOpen(), confirmation);
     if (delay === null) return;
     timer = setTimer(() => {
       timer = null;
@@ -170,6 +230,10 @@ export function createExamHoldMonitor(options: ExamHoldMonitorOptions) {
       if (startedGeneration === generation) {
         state = applyExamHoldServerState(raw, requestedAt, wallClock());
         knownExamUntilMs = state.holdUntilMs;
+        confirmation =
+          state.holdUntilMs !== null
+            ? { activeAtMs: requestedAt, holdUntilMs: state.holdUntilMs }
+            : NO_CONFIRMATION;
       }
     } catch {
       if (startedGeneration === generation) state = applyExamHoldFetchFailure();
@@ -193,6 +257,7 @@ export function createExamHoldMonitor(options: ExamHoldMonitorOptions) {
       generation += 1;
       state = NOT_HELD;
       knownExamUntilMs = null;
+      confirmation = NO_CONFIRMATION;
       if (timer !== null) clearTimer(timer);
       timer = null;
       evaluate();
@@ -202,7 +267,7 @@ export function createExamHoldMonitor(options: ExamHoldMonitorOptions) {
       timer = null;
     },
     isHeld(): boolean {
-      return isExamHeld(state, now(), options.examWindowOpen());
+      return heldNow();
     },
     /** True while the last successful answer said an exam is in progress. */
     serverHoldActive(): boolean {
@@ -243,6 +308,7 @@ export function createFocusEventTracker(options: {
   const maxPending = options.maxPending ?? 50;
   const open = new Map<string, FocusEventPayload>();
   const pending = new Map<string, FocusEventPayload>();
+  let generation = 0;
 
   async function send(event: FocusEventPayload) {
     pending.set(event.client_event_id, event);
@@ -279,7 +345,17 @@ export function createFocusEventTracker(options: {
       void send({ ...event, hidden_at: options.nowIso() });
     },
     async flush() {
-      for (const event of [...pending.values()]) await send(event);
+      const startedGeneration = generation;
+      for (const event of [...pending.values()]) {
+        if (generation !== startedGeneration) return;
+        await send(event);
+      }
+    },
+    /** Identity change: drop every open and queued event (never sent with the next token). */
+    clear() {
+      generation += 1;
+      open.clear();
+      pending.clear();
     },
     pendingCount(): number {
       return pending.size;

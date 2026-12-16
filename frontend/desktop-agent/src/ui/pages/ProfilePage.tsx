@@ -3,13 +3,13 @@ import { useT, type MessageKey } from "../../i18n";
 import type { Profile } from "../../types/spec022";
 import {
   ABOUT_ME_MAX,
-  CORRECTION_COMMENT_MAX,
   CORRECTION_FIELDS,
-  CORRECTION_VALUE_MAX,
+  checkCorrection,
   textLength,
 } from "../../../electron/services/agentInputValidation";
 import { JobDescriptionPanel } from "./JobDescriptionPanel";
 import { InlineMessage, LanguageToggle, Section, StatePill } from "./Spec022Common";
+import { spec022ErrorText } from "./spec022Errors";
 import "./spec022.css";
 
 function initialsOf(name: string) {
@@ -47,7 +47,7 @@ export function ProfilePage({
   const { t, dir, language, date } = useT();
   const ids = useId();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ code?: string; message?: string } | null>(null);
   const [aboutMe, setAboutMe] = useState("");
   const [aboutNotice, setAboutNotice] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const [savingAbout, setSavingAbout] = useState(false);
@@ -68,7 +68,7 @@ export function ProfilePage({
       setPhotoFailed(false);
       setError(null);
     } else {
-      setError(result.code === "NETWORK" || !result.message ? "NETWORK" : result.message);
+      setError({ code: result.code, message: result.message });
     }
   }, [identity]);
 
@@ -91,7 +91,7 @@ export function ProfilePage({
         setAboutNotice({ kind: "success", text: t("pr.about.saved") });
         await load();
       } else {
-        setAboutNotice({ kind: "error", text: result.message ?? t("common.offline") });
+        setAboutNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
       }
     } finally {
       setSavingAbout(false);
@@ -103,6 +103,22 @@ export function ProfilePage({
     if (!correction.value.trim()) {
       setCorrectionError(t("pr.corr.valueRequired"));
       document.getElementById(`${ids}-corr-value`)?.focus();
+      return;
+    }
+    // Same rules and unit (code points) as the main-process validator.
+    const checked = checkCorrection({
+      field: correction.field,
+      requestedValue: correction.value,
+      comment: correction.comment || undefined,
+    });
+    if (!checked.ok) {
+      const text = spec022ErrorText({ code: checked.error }, t, language);
+      if (checked.error === "VALUE_TOO_LONG") {
+        setCorrectionError(text);
+        document.getElementById(`${ids}-corr-value`)?.focus();
+      } else {
+        setCorrectionNotice({ kind: "error", text });
+      }
       return;
     }
     setCorrectionError(null);
@@ -119,7 +135,7 @@ export function ProfilePage({
         setCorrectionNotice({ kind: "success", text: t("pr.corr.sent") });
         await load();
       } else {
-        setCorrectionNotice({ kind: "error", text: result.message ?? t("common.offline") });
+        setCorrectionNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
       }
     } finally {
       setSendingCorrection(false);
@@ -129,7 +145,7 @@ export function ProfilePage({
   async function saveDocument(versionId: string, number: number, title: string | null | undefined) {
     const result = await window.khaliduo?.saveJobDescriptionPdf({ versionId, number, title: title ?? undefined });
     if (!result) return;
-    if (!result.success) setDocsNotice({ kind: "error", text: result.message ?? t("common.offline") });
+    if (!result.success) setDocsNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
     else if (result.data?.saved) setDocsNotice({ kind: "success", text: t("pr.docs.saved") });
   }
 
@@ -154,7 +170,7 @@ export function ProfilePage({
         {header}
         {error ? (
           <p className="k-error" role="alert">
-            {error === "NETWORK" ? t("common.offline") : error}{" "}
+            {spec022ErrorText(error, t, language, "common.offline")}{" "}
             <button type="button" className="pg-link" onClick={() => void load()}>
               {t("common.retry")}
             </button>
@@ -303,7 +319,7 @@ export function ProfilePage({
               <textarea
                 id={`${ids}-about-text`}
                 rows={5}
-                maxLength={ABOUT_ME_MAX}
+                aria-invalid={textLength(aboutMe.trim()) > ABOUT_ME_MAX ? true : undefined}
                 disabled={!canEditAbout}
                 aria-describedby={`${ids}-about-count`}
                 value={aboutMe}
@@ -399,7 +415,6 @@ export function ProfilePage({
               <input
                 id={`${ids}-corr-value`}
                 required
-                maxLength={CORRECTION_VALUE_MAX}
                 aria-invalid={correctionError ? true : undefined}
                 aria-describedby={correctionError ? `${ids}-corr-error` : undefined}
                 value={correction.value}
@@ -418,7 +433,6 @@ export function ProfilePage({
               {t("pr.corr.comment")}
               <textarea
                 rows={2}
-                maxLength={CORRECTION_COMMENT_MAX}
                 value={correction.comment}
                 onChange={(event) => setCorrection({ ...correction, comment: event.target.value })}
               />

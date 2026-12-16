@@ -16,6 +16,7 @@ import {
   apiOriginUrlFilter,
   buildExamUrl,
   closeConfirmationText,
+  examLoadErrorForLog,
   examPartitionName,
   isAllowedExamNavigation,
   isBlockedExamInput,
@@ -36,8 +37,10 @@ export type ExamWindowOptions = {
   log: (message: string, details?: Record<string, unknown>) => void;
 };
 
-let current: { window: BrowserWindowType; session: Session } | null = null;
+let current: { window: BrowserWindowType; session: Session; language: "en" | "ar" } | null = null;
 let opening = false;
+
+export type OpenExamWindowResult = { alreadyOpen: boolean; opening?: boolean };
 
 export function isExamWindowOpen(): boolean {
   return current !== null && !current.window.isDestroyed();
@@ -52,9 +55,51 @@ export function focusExamWindow(): boolean {
   return true;
 }
 
-export async function openExamWindow(options: ExamWindowOptions): Promise<{ alreadyOpen: boolean }> {
+/** A Start is still waiting for its ticket or page (a second Start is refused as OPENING). */
+export function isExamWindowOpening(): boolean {
+  return opening;
+}
+
+/** Same question as closing the window; true = close it. */
+function askToCloseExam(window: BrowserWindowType, language: "en" | "ar"): Promise<boolean> {
+  const text = closeConfirmationText(language);
+  return dialog
+    .showMessageBox(window, {
+      type: "warning",
+      title: text.title,
+      message: text.message,
+      detail: text.detail,
+      buttons: [text.stay, text.close],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    })
+    .then(({ response }) => response === 1)
+    .catch(() => false);
+}
+
+let quitQuestion: Promise<boolean> | null = null;
+
+/**
+ * Quitting Khaliduo with the exam window open asks the close question first.
+ * Resolves true when there is no exam window or the employee chose to close it.
+ */
+export function confirmQuitWithExamWindow(): Promise<boolean> {
+  if (!isExamWindowOpen() || !current) return Promise.resolve(true);
+  if (quitQuestion) return quitQuestion;
+  const { window, language } = current;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  quitQuestion = askToCloseExam(window, language).finally(() => {
+    quitQuestion = null;
+  });
+  return quitQuestion;
+}
+
+export async function openExamWindow(options: ExamWindowOptions): Promise<OpenExamWindowResult> {
   if (focusExamWindow()) return { alreadyOpen: true };
-  if (opening) return { alreadyOpen: true };
+  if (opening) return { alreadyOpen: false, opening: true };
   opening = true;
   try {
     let windowKey: string | null = randomBytes(32).toString("base64url");
@@ -104,7 +149,7 @@ export async function openExamWindow(options: ExamWindowOptions): Promise<{ alre
     });
     window.removeMenu();
     window.setMenuBarVisibility(false);
-    current = { window, session: examSession };
+    current = { window, session: examSession, language: options.language };
     const contents = window.webContents;
     const examOrigin = options.examOrigin;
 
@@ -135,28 +180,13 @@ export async function openExamWindow(options: ExamWindowOptions): Promise<{ alre
       event.preventDefault();
       if (confirming) return;
       confirming = true;
-      const text = closeConfirmationText(options.language);
-      void dialog
-        .showMessageBox(window, {
-          type: "warning",
-          title: text.title,
-          message: text.message,
-          detail: text.detail,
-          buttons: [text.stay, text.close],
-          defaultId: 0,
-          cancelId: 0,
-          noLink: true,
-        })
-        .then(({ response }) => {
-          confirming = false;
-          if (response === 1 && !window.isDestroyed()) {
-            closeConfirmed = true;
-            window.close();
-          }
-        })
-        .catch(() => {
-          confirming = false;
-        });
+      void askToCloseExam(window, options.language).then((close) => {
+        confirming = false;
+        if (close && !window.isDestroyed()) {
+          closeConfirmed = true;
+          window.close();
+        }
+      });
     });
 
     window.on("closed", () => {
@@ -179,9 +209,8 @@ export async function openExamWindow(options: ExamWindowOptions): Promise<{ alre
     options.onStateChange(true);
     options.log("Exam window opened");
     await window.loadURL(buildExamUrl(examOrigin, ticket)).catch((error: unknown) => {
-      options.log("Exam page did not load", {
-        message: error instanceof Error ? error.message : String(error),
-      });
+      // The error message repeats the URL with the ticket: log the code only.
+      options.log("Exam page did not load", examLoadErrorForLog(error));
       if (!window.isDestroyed() && !window.isVisible()) window.show();
     });
     return { alreadyOpen: false };

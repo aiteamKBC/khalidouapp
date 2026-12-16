@@ -4,10 +4,10 @@ import { compareJobDescriptions, type ComparedField } from "../../jdCompare";
 import type { JdVersion, JobDescriptionView } from "../../types/spec022";
 import {
   JD_COMMENT_MAX,
-  JD_COMMENT_MIN,
   checkJdComment,
 } from "../../../electron/services/agentInputValidation";
 import { InlineMessage, StatePill } from "./Spec022Common";
+import { spec022ErrorText } from "./spec022Errors";
 
 type FormMode = "changes" | "edit" | null;
 
@@ -138,10 +138,10 @@ export function JobDescriptionPanel({
   headingId: string;
   onChanged: () => void;
 }) {
-  const { t, date } = useT();
+  const { t, date, language } = useT();
   const ids = useId();
   const [view, setView] = useState<JobDescriptionView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ code?: string; message?: string } | null>(null);
   const [showChanges, setShowChanges] = useState(true);
   const [form, setForm] = useState<FormMode>(null);
   const [comment, setComment] = useState("");
@@ -159,7 +159,7 @@ export function JobDescriptionPanel({
       setView(result.data);
       setError(null);
     } else {
-      setError(result.code === "NETWORK" || !result.message ? "NETWORK" : result.message);
+      setError({ code: result.code, message: result.message });
     }
   }, [identity]);
 
@@ -208,7 +208,7 @@ export function JobDescriptionPanel({
         await load();
         onChanged();
       } else {
-        setNotice({ kind: "error", text: result.message ?? t("common.offline") });
+        setNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
       }
     } finally {
       setBusy(false);
@@ -226,7 +226,7 @@ export function JobDescriptionPanel({
         await load();
         onChanged();
       } else {
-        setNotice({ kind: "error", text: result.message ?? t("common.offline") });
+        setNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
         // HR changed it or it is no longer waiting: show what is there now.
         if (result.code === "JD_CHANGED" || result.code === "JD_NOT_WAITING") await load();
       }
@@ -245,14 +245,14 @@ export function JobDescriptionPanel({
     if (result.success) {
       if (result.data?.saved) setNotice({ kind: "success", text: t("pr.docs.saved") });
     } else {
-      setNotice({ kind: "error", text: result.message ?? t("common.offline") });
+      setNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
     }
   }
 
   if (error && !view) {
     return (
       <p className="k-error" role="alert">
-        {error === "NETWORK" ? t("common.offline") : error}{" "}
+        {spec022ErrorText(error, t, language, "common.offline")}{" "}
         <button type="button" className="pg-link" onClick={() => void load()}>
           {t("common.retry")}
         </button>
@@ -384,8 +384,6 @@ export function JobDescriptionPanel({
             id={`${ids}-comment`}
             rows={4}
             required
-            minLength={JD_COMMENT_MIN}
-            maxLength={JD_COMMENT_MAX}
             aria-invalid={commentError ? true : undefined}
             aria-describedby={`${ids}-count${commentError ? ` ${ids}-error` : ""}`}
             value={comment}

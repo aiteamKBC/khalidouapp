@@ -226,7 +226,13 @@ import {
   jdPdfFileName,
   looksLikePdf,
 } from "./services/agentInputValidation.js";
-import { destroyExamWindow, isExamWindowOpen, openExamWindow } from "./examWindow.js";
+import {
+  confirmQuitWithExamWindow,
+  destroyExamWindow,
+  isExamWindowOpen,
+  isExamWindowOpening,
+  openExamWindow,
+} from "./examWindow.js";
 import { sessionSnapshotIsApplicable } from "./services/sessionSnapshotGuard.js";
 import {
   mergeRecoveredCounters,
@@ -608,16 +614,55 @@ let updateAttentionHeld = false;
 let updateInstallDeferredForExam = false;
 let idleAlertFocusEventId: string | null = null;
 let updateFocusEventId: string | null = null;
+// Startup: one exam-hold check before the first prompt takes focus (a tracker
+// restarted during an exam). Bounded by EXAM_HOLD_STARTUP_CHECK_MS; a failed or
+// slow check means no hold. Presentation only: tracking state is unchanged.
+const EXAM_HOLD_STARTUP_CHECK_MS = 5_000;
+let examHoldStartupCheckPending = false;
+let examQuitConfirmed = false;
 const examHold = createExamHoldMonitor({
   fetchState: () => (runtimeStatus.enrolled ? getExamHold() : Promise.resolve(null)),
   examWindowOpen: () => isExamWindowOpen(),
   onChange: (held) => {
     log.info(held ? "Exam hold started: focus-taking prompts wait" : "Exam hold ended");
     if (held) lowerAttentionForExam();
-    else releaseHeldAttention();
+    else if (!examHoldStartupCheckPending) {
+      releaseHeldAttention();
+      installUpdateDeferredForExam();
+    }
     notifyRendererStatus();
   },
 });
+
+/** Focus-taking prompts wait: exam hold, or the bounded startup check is still running. */
+function examAttentionHeld() {
+  return examHoldStartupCheckPending || examHold.isHeld();
+}
+
+function startExamHoldStartupCheck() {
+  if (!runtimeStatus.enrolled) return;
+  examHoldStartupCheckPending = true;
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    examHoldStartupCheckPending = false;
+    if (!examHold.isHeld()) {
+      releaseHeldAttention();
+      installUpdateDeferredForExam();
+    }
+  };
+  setTimeout(finish, EXAM_HOLD_STARTUP_CHECK_MS).unref();
+  void examHold.poll().finally(finish);
+}
+
+/** An update that waited for the exam installs once no exam window or server hold remains. */
+function installUpdateDeferredForExam() {
+  if (!updateInstallDeferredForExam) return;
+  if (isExamWindowOpen() || examHold.serverHoldActive()) return;
+  updateInstallDeferredForExam = false;
+  if (runtimeStatus.updateStatus === "ready" && !isInstallingUpdate) void installDownloadedUpdate();
+}
 const focusEvents = createFocusEventTracker({
   post: (event) => postFocusEvent(event),
   newId: () => randomUUID(),
@@ -647,7 +692,7 @@ function idleAlertFocusKind(kind: string | undefined): FocusEventKind {
 function presentIdleAlert() {
   const alert = runtimeStatus.lastIdleAlert;
   if (!alert) return;
-  if (attentionDecision(examHold.isHeld()) === "hold") {
+  if (attentionDecision(examAttentionHeld()) === "hold") {
     if (heldIdleAlertId !== alert.id) {
       log.info("Idle prompt held during an exam", { kind: alert.kind });
     }
@@ -671,6 +716,11 @@ function lowerAttentionForExam() {
   if (idleAlertAttentionActive || updateAttentionActive) {
     window.setAlwaysOnTop(false);
     window.flashFrame(false);
+    // The held prompt must not lock the window: minimise and close work again
+    // until the hold ends (setIdleAlertAttention/setUpdateAttention lock them
+    // again when the prompt is shown).
+    window.setMinimizable(true);
+    window.setClosable(true);
   }
 }
 
@@ -689,9 +739,20 @@ function releaseHeldAttention() {
   }
 }
 
+/**
+ * Sign-out / identity change: forget everything exam-related from the previous
+ * employee so nothing is sent with the next enrollment's token (R05).
+ */
 function resetExamState() {
+  // First, so closing the window below does not start a deferred install.
+  updateInstallDeferredForExam = false;
   destroyExamWindow();
   examHold.reset();
+  examHoldStartupCheckPending = false;
+  examQuitConfirmed = false;
+  focusEvents.clear();
+  idleAlertFocusEventId = null;
+  updateFocusEventId = null;
   heldIdleAlertId = null;
   updateAttentionHeld = false;
 }
@@ -6610,7 +6671,7 @@ function showMainWindow(
 }
 
 function setIdleAlertAttention(active: boolean) {
-  if (active && attentionDecision(examHold.isHeld()) === "hold") {
+  if (active && attentionDecision(examAttentionHeld()) === "hold") {
     // Spec 022 (R03/R09): the prompt waits for the end of the exam hold.
     if (runtimeStatus.lastIdleAlert) heldIdleAlertId = runtimeStatus.lastIdleAlert.id;
     return;
@@ -6646,7 +6707,7 @@ function setIdleAlertAttention(active: boolean) {
 }
 
 function setUpdateAttention(active: boolean) {
-  if (active && attentionDecision(examHold.isHeld()) === "hold") {
+  if (active && attentionDecision(examAttentionHeld()) === "hold") {
     // Spec 022: update attention waits for the end of the exam hold.
     updateAttentionHeld = true;
     return;
@@ -7384,13 +7445,15 @@ async function installDownloadedUpdate(): Promise<UpdateActionResult> {
   if (isInstallingUpdate || runtimeStatus.updateStatus === "installing") {
     return { success: true, message: "The update installation has started." };
   }
-  if (isExamWindowOpen() && runtimeStatus.updateStatus === "ready") {
-    // Spec 022: installing restarts Khaliduo and would close the exam window.
+  if ((isExamWindowOpen() || examHold.serverHoldActive()) && runtimeStatus.updateStatus === "ready") {
+    // Spec 022: installing restarts Khaliduo and would close the exam window or
+    // interrupt an exam in progress (server hold, bounded by hold_until; a
+    // failed poll means no hold, so this never waits without bound).
     updateInstallDeferredForExam = true;
-    log.info("Update installation waits until the exam window closes");
+    log.info("Update installation waits until the exam ends");
     return {
       success: false,
-      message: "The update will install after you close the exam window.",
+      message: "The update will install after your exam ends.",
     };
   }
   if (runtimeStatus.updateStatus !== "ready") {
@@ -7754,6 +7817,18 @@ app.on("second-instance", (_event, commandLine) => {
 });
 
 app.on("before-quit", (event) => {
+  // Spec 022: quitting with the exam window open asks the same question as
+  // closing it. An update install never reaches here with the window open
+  // (it waits for the exam), so it is not asked.
+  if (!quitNotificationSent && !isInstallingUpdate && !examQuitConfirmed && isExamWindowOpen()) {
+    event.preventDefault();
+    void confirmQuitWithExamWindow().then((close) => {
+      if (!close) return;
+      examQuitConfirmed = true;
+      app.quit();
+    });
+    return;
+  }
   isQuitting = true;
   stopCrashRecoveryWatchdog();
   updateDisplaySleepBlocker();
@@ -7946,6 +8021,9 @@ app.whenReady().then(async () => {
     setPendingSyncListener(() => requestImmediateQueueSync());
     setTransportRecoveryListener(() => requestImmediateQueueSync(true));
     hydrateIdentityStatus();
+    // Spec 022: an exam may be in progress (tracker restarted during it); check
+    // once before any prompt takes focus. Bounded; a failed check = no hold.
+    startExamHoldStartupCheck();
     // Restart-safe cleanup: if a previous run crashed after marking a screenshot
     // terminal but before deleting its file, remove the orphan now.
     cleanupTerminalScreenshotFiles();
@@ -8457,9 +8535,18 @@ ipcMain.handle("agent:open-portal-assessments", async (event) => {
   return openEmployeePortal("assessments");
 });
 
-function notifyExamWindowState(open: boolean) {
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:exam-window-state", { open });
+function examWindowState() {
+  return { open: isExamWindowOpen(), opening: isExamWindowOpening() };
 }
+
+function notifyExamWindowState() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:exam-window-state", examWindowState());
+}
+
+ipcMain.handle("agent:exam-window-state-get", (event) => {
+  if (!fromMainWindow(event)) return { open: false, opening: false };
+  return examWindowState();
+});
 
 ipcMain.handle("agent:open-exam-window", async (event, input: unknown) => {
   if (!fromMainWindow(event)) return { success: false, code: "FORBIDDEN" };
@@ -8473,8 +8560,9 @@ ipcMain.handle("agent:open-exam-window", async (event, input: unknown) => {
     return { success: true };
   }
   if (!runtimeStatus.enrolled) return { success: false, code: "NOT_SIGNED_IN" };
+  const wasOpening = isExamWindowOpening();
   try {
-    const result = await openExamWindow({
+    const opened = openExamWindow({
       examOrigin,
       apiOrigin: originOf(getApiBaseUrl()),
       requestTicket: (windowKey) => createExamTicket(windowKey, app.getVersion()),
@@ -8483,19 +8571,23 @@ ipcMain.handle("agent:open-exam-window", async (event, input: unknown) => {
       isQuitting: () => isQuitting,
       onStateChange: (open) => {
         examHold.examWindowChanged();
-        notifyExamWindowState(open);
-        if (!open && updateInstallDeferredForExam) {
-          updateInstallDeferredForExam = false;
-          if (runtimeStatus.updateStatus === "ready" && !isInstallingUpdate) void installDownloadedUpdate();
-        }
+        notifyExamWindowState();
+        if (!open) installUpdateDeferredForExam();
       },
       log: (message, details) => log.info(message, details ?? {}),
     });
+    if (!wasOpening) notifyExamWindowState();
+    const result = await opened;
+    // A Start while an earlier one still waits for its ticket: say so.
+    if (result.opening) return { success: false, code: "OPENING" };
     return { success: true, alreadyOpen: result.alreadyOpen };
   } catch (error) {
     const code = classifyTicketError(error);
     log.warn("Exam window could not open", { code });
     return { success: false, code };
+  } finally {
+    // The opening state settled (opened, refused or failed): tell the screen.
+    if (!wasOpening) notifyExamWindowState();
   }
 });
 
