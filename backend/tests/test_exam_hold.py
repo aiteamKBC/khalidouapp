@@ -35,6 +35,9 @@ REAL = datetime.now(UTC)
 
 @pytest.fixture(autouse=True)
 def no_marking(monkeypatch):
+    # A fresh clock per test: one taken at import goes stale behind slow files.
+    global REAL
+    REAL = datetime.now(UTC)
     monkeypatch.setattr(assessment_ai_marking, "after_submit", lambda *args: None)
 
 
@@ -139,9 +142,12 @@ def test_heartbeat_carries_the_exam_hold_flag_beside_capture_pause():
     assert 0 < flag - pause < 400
 
 
-def test_focus_events_are_upserted_by_client_id(exam):
+def test_focus_events_are_upserted_by_client_id(exam, monkeypatch):
     h = exam
     _, headers = make_device(h)
+    clock(monkeypatch, 0)
+    started(h)
+    clock(monkeypatch, 2)
     shown = REAL + timedelta(minutes=2)
     first = data(focus(h, headers, shown, cid="evt-1"))
     assert first["hidden_at"] is None
@@ -157,10 +163,12 @@ def test_an_exit_during_a_tracker_window_is_stored_but_never_counted(exam, monke
     _, headers = make_device(h)
     clock(monkeypatch, 0)
     token, attempt = started(h, limit=1)
-    clock(monkeypatch, 10)
-    # The tracker showed its idle alert from minute 2 for 30 seconds.
+    # The tracker showed its idle alert from minute 2 for 30 seconds and
+    # reported it live.
+    clock(monkeypatch, 2)
     shown = REAL + timedelta(minutes=2)
-    data(focus(h, headers, shown, shown + timedelta(seconds=30)))
+    assert data(focus(h, headers, shown, shown + timedelta(seconds=30)))["accepted"] is True
+    clock(monkeypatch, 10)
     # An exit of 8 s inside it: stored, not counted, no forced submit at limit 1.
     inside = send_exit(h, token, shown + timedelta(seconds=5), 8)
     assert inside["counted"] is False and inside["used"] == 0 and inside["forced"] is False
@@ -201,3 +209,24 @@ def test_an_open_tracker_window_counts_as_open_for_at_most_thirty_minutes():
     assert not exit_rules.overlaps_focus_event(
         shown - 2 * minute, shown - minute, shown, hidden, now
     )
+
+
+def test_late_or_out_of_exam_focus_reports_cannot_hide_an_exit(exam, monkeypatch):
+    """R08: only a live report during a running exam can make an exit uncounted."""
+    h = exam
+    _, headers = make_device(h)
+    clock(monkeypatch, 0)
+    # No exam running yet: refused.
+    assert data(focus(h, headers, REAL, REAL + timedelta(seconds=30)))["accepted"] is False
+    token, _ = started(h, limit=1)
+    clock(monkeypatch, 10)
+    # Reported 8 minutes after it was "shown": refused.
+    late = REAL + timedelta(minutes=2)
+    assert data(focus(h, headers, late, late + timedelta(seconds=30)))["accepted"] is False
+    # Dated in the future: refused.
+    ahead = REAL + timedelta(minutes=15)
+    assert data(focus(h, headers, ahead, ahead + timedelta(seconds=30)))["accepted"] is False
+    with h.factory() as db:
+        assert db.scalars(select(AssessmentTrackerFocusEvent)).all() == []
+    exit_row = send_exit(h, token, late + timedelta(seconds=5), 8)
+    assert exit_row["counted"] is True and exit_row["forced"] is True

@@ -22,6 +22,10 @@ from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
 
 
+FOCUS_EVENT_MAX_DELAY = timedelta(minutes=2)
+FOCUS_EVENT_MAX_AHEAD = timedelta(minutes=1)
+
+
 def _running(company_id: UUID, employee_id: UUID):
     return (
         HciAssignment.company_id == company_id,
@@ -90,6 +94,15 @@ def record_focus_event(
         )
     )
     if row is None:
+        # Only live reports count (R08): a window first reported long after
+        # it was shown, dated in the future, or reported while no exam runs
+        # cannot make an exit uncounted.
+        if (
+            shown < current - FOCUS_EVENT_MAX_DELAY
+            or shown > current + FOCUS_EVENT_MAX_AHEAD
+            or not has_exam_in_progress(db, device.company_id, device.employee_id)
+        ):
+            return {"accepted": False, "client_event_id": client_event_id}
         row = AssessmentTrackerFocusEvent(
             company_id=device.company_id,
             employee_id=device.employee_id,
@@ -120,6 +133,7 @@ def record_focus_event(
             row.hidden_at = max(hidden, core.utc(row.shown_at))
         db.commit()
     return {
+        "accepted": True,
         "id": str(row.id),
         "client_event_id": row.client_event_id,
         "shown_at": core.iso(row.shown_at),
