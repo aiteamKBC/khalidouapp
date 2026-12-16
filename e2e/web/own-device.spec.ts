@@ -66,8 +66,13 @@ async function assign(hr: AdminApi, instrumentId: string, window: { from?: Date;
   return rows[0] as { id: string };
 }
 
-/** The tracker signs in with the employee's portal login: a fresh, assigned device. */
-async function enrollTracker() {
+/**
+ * The tracker signs in with the employee's portal login on a fresh computer.
+ * Spec 022 rule: with one active computer it is his exam device; with two or
+ * more none is, until HR marks one. When an earlier journey left another
+ * computer of his active, this checks the refusal and then HR marks this one.
+ */
+async function enrollTracker(hr: AdminApi) {
   const employeeToken = await employeeLogin(WHO);
   const enrollment = await request("POST", "/agent/enroll-authenticated", {
     token: employeeToken,
@@ -82,6 +87,23 @@ async function enrollTracker() {
     },
   });
   const token: string = enrollment.device_token;
+  const deviceId: string = enrollment.device.id;
+  const ticket = (windowKey: string, agentVersion = TRACKER_VERSION) =>
+    request<{ ticket: string; expires_at: string; exam_path: string }>("POST", "/agent/exam-ticket", {
+      token,
+      body: { window_key: windowKey, agent_version: agentVersion },
+    });
+  const active = await hr.get<{ id: string }[]>(
+    `/devices?employee_id=${seed().employees[WHO].id}&status=active&page_size=100`,
+  );
+  if (active.length > 1) {
+    const refused = await ticket(newWindowKey()).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(ApiError);
+    expect((refused as ApiError).status).toBe(403);
+    expect(JSON.stringify((refused as ApiError).body)).toContain("EXAM_DEVICE_NOT_CONFIRMED");
+    const marked = await hr.post<{ exam_device_marked: boolean }>(`/devices/${deviceId}/exam-device`);
+    expect(marked.exam_device_marked).toBe(true);
+  }
   return {
     /** agentApi.createExamTicket */
     ticket: (windowKey: string, agentVersion = TRACKER_VERSION) =>
@@ -127,7 +149,7 @@ test("own device: the tracker opens the exam list without a code; start, answer,
   const person = seed().employees[WHO];
   const published = await publishExam(hr, `OWN${suffix}`, `Invented own-device exam ${suffix}`);
   await assign(hr, published.instrument_id); // no availability window
-  const tracker = await enrollTracker();
+  const tracker = await enrollTracker(hr);
 
   // An older tracker is refused with the code the tracker maps to "update Khaliduo".
   const tooOld = await tracker.ticket(newWindowKey(), "2.0.23").catch((error: unknown) => error);
@@ -215,7 +237,7 @@ test("own device: a browser sign-in still needs HR's code; a future window is li
   await browserContext.close();
 
   // From the tracker: listed, "Not open yet", no Start button.
-  const tracker = await enrollTracker();
+  const tracker = await enrollTracker(hr);
   const windowKey = newWindowKey();
   const issued = await tracker.ticket(windowKey);
   const context = await trackerWindow(browser, windowKey);
