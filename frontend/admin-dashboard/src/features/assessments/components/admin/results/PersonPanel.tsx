@@ -125,6 +125,7 @@ export function PersonPanel({
                 rows={detail.data.assessments}
                 mode="person"
                 caption={t.panel.tableCaption(name)}
+                forcedText={{ label: t.row.forced, hint: t.row.forcedHint }}
               />
             </div>
           )}

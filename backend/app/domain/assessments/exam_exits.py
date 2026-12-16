@@ -4,9 +4,15 @@ An exit is reported by the exam page with the client's ``left_at`` and
 ``returned_at``. The server clamps both to the attempt's own window
 (``started_at`` .. ``now``, and the deadline when it has passed) and counts
 the exit when the person was away for at least the threshold.
+
+The page's wall clock may be wrong by minutes. Newer pages also send
+``away_ms`` (measured with the page's monotonic clock) and ``sent_at`` (the
+page's wall clock when the request left): the seconds away come from
+``away_ms`` and both times are moved by (server receipt - ``sent_at``), so a
+fast or slow computer clock changes neither the count nor where the exit sits.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
 
 SUBMIT_REASONS = ("person", "time_up", "forced")
@@ -28,6 +34,39 @@ def clamp_exit(
     seconds = Decimal(str((returned - left).total_seconds())).quantize(
         Decimal("0.1"), rounding=ROUND_DOWN
     )
+    return left, returned, seconds
+
+
+def place_exit(
+    left_at: datetime,
+    returned_at: datetime,
+    started_at: datetime,
+    until: datetime,
+    *,
+    away_ms: int | None = None,
+    sent_at: datetime | None = None,
+    received_at: datetime | None = None,
+) -> tuple[datetime, datetime, Decimal]:
+    """Where the exit sits on the server's clock and how long it lasted.
+
+    ``sent_at`` with ``received_at``: the client times are shifted by the
+    difference (the page's clock error plus the network delay). ``away_ms``:
+    the seconds away, capped to the attempt's own span, with the return kept
+    inside the window and the departure ``away_ms`` before it. Without
+    ``away_ms`` (older pages) the clamped client times decide (``clamp_exit``).
+    """
+    if sent_at is not None and received_at is not None:
+        shift = received_at - sent_at
+        left_at, returned_at = left_at + shift, returned_at + shift
+    if away_ms is None:
+        return clamp_exit(left_at, returned_at, started_at, until)
+    if until < started_at:
+        until = started_at
+    away = min(timedelta(milliseconds=max(0, away_ms)), until - started_at)
+    returned = min(max(returned_at, started_at + away), until)
+    left = returned - away
+    whole_ms = away // timedelta(milliseconds=1)
+    seconds = (Decimal(whole_ms) / 1000).quantize(Decimal("0.1"), rounding=ROUND_DOWN)
     return left, returned, seconds
 
 

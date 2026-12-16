@@ -230,6 +230,7 @@ function ExamScreen({
     },
     onSubmitted,
     onEnded: ended,
+    beforeSend: session.saveBeforeExit,
   });
 
   const items = attempt.items;

@@ -8,6 +8,7 @@ import {
   clientErrorsOf,
   contextLines,
   csvRequest,
+  defaultRangeOf,
   detailLines,
   listPath,
   logsParams,
@@ -174,4 +175,18 @@ test("cells", () => {
     order.map((item) => item.id),
     ["a", "b", "c"],
   );
+});
+
+test("the server's default 30 days show in the date filter only when it chose them", () => {
+  const meta = (range: unknown) => ({ page: 1, page_size: 25, total: 0, total_pages: 0, range });
+  assert.deepEqual(
+    defaultRangeOf(meta({ date_from: "2026-11-17", date_to: "2026-12-16", default_range: true })),
+    { from: "2026-11-17", to: "2026-12-16" },
+  );
+  assert.equal(
+    defaultRangeOf(meta({ date_from: "2026-12-01", date_to: "2026-12-02", default_range: false })),
+    null,
+  );
+  assert.equal(defaultRangeOf(meta(undefined)), null);
+  assert.equal(defaultRangeOf(undefined), null);
 });

@@ -22,7 +22,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
@@ -232,6 +232,33 @@ def _grouped_statement(company: UUID, conditions: list):
     )
 
 
+DEFAULT_DAYS = 30
+
+
+def with_default_range(db: Session, company: UUID, filters: LogFilters) -> LogFilters:
+    """Activity and errors with no dates (and no attempt) cover the last
+    ``DEFAULT_DAYS`` company days, today included, so the page and the grouped
+    errors stay bounded. A given date, or an attempt id, is used as is."""
+    if filters.date_from or filters.date_to or filters.attempt_id:
+        return filters
+    from zoneinfo import ZoneInfo
+
+    from app.services.hci_governance import active_catalog
+
+    name = active_catalog(db, company)["configuration"]["scheduling"]["timezone"]
+    today = core.now().astimezone(ZoneInfo(name or "UTC")).date()
+    return replace(filters, date_from=today - timedelta(days=DEFAULT_DAYS - 1), date_to=today)
+
+
+def range_meta(filters: LogFilters, given: LogFilters) -> dict:
+    """What the page shows: the days used and whether the server chose them."""
+    return {
+        "date_from": filters.date_from.isoformat() if filters.date_from else None,
+        "date_to": filters.date_to.isoformat() if filters.date_to else None,
+        "default_range": filters is not given,
+    }
+
+
 def _events_statement(
     db: Session, access: AssessmentAccess, kind: str, filters: LogFilters, grouped: bool
 ):
@@ -266,13 +293,17 @@ def events(
     page: int,
     page_size: int,
 ):
+    access.require_hr()
+    given = filters
+    filters = with_default_range(db, access.admin.company_id, filters)
     statement, is_grouped = _events_statement(db, access, kind, filters, grouped)
     rows, meta = paged(db, statement, page, page_size)
     data = [(_grouped_row if is_grouped else _event_row)(row) for row in rows]
     if page == 1:
-        _audit(db, access, "assessments.logs.viewed", kind, filters, meta["total"], is_grouped)
+        # The filters HR chose (the default range is stated in the response).
+        _audit(db, access, "assessments.logs.viewed", kind, given, meta["total"], is_grouped)
     db.commit()
-    return data, meta
+    return data, {**meta, "range": range_meta(filters, given)}
 
 
 # ---- problem reports --------------------------------------------------------------------
@@ -506,6 +537,9 @@ def _compact(value) -> str:
 def events_csv(
     db: Session, access: AssessmentAccess, kind: str, filters: LogFilters, *, grouped: bool
 ) -> tuple[bytes, str]:
+    access.require_hr()
+    given = filters
+    filters = with_default_range(db, access.admin.company_id, filters)
     statement, is_grouped = _events_statement(db, access, kind, filters, grouped)
     rows = db.execute(statement.limit(CSV_LIMIT)).all()
     lines = []
@@ -530,7 +564,7 @@ def events_csv(
                 _compact(data["details"]),
             )
         )
-    _audit(db, access, "assessments.logs.exported", kind, filters, len(lines), is_grouped)
+    _audit(db, access, "assessments.logs.exported", kind, given, len(lines), is_grouped)
     db.commit()
     return _csv(EVENT_HEADERS, lines), f"assessment-logs-{kind}-{core.now():%Y%m%d-%H%M}.csv"
 
@@ -585,28 +619,51 @@ def _audit(
 # ---- retention --------------------------------------------------------------------------
 
 
+CLEANUP_BATCH = 5_000
+CLEANUP_MAX_BATCHES = 40  # at most 200,000 rows per table per run; the next run goes on
+
+
+def _delete_in_batches(db: Session, model, conditions: list, order_column) -> int:
+    """Delete matching rows ``CLEANUP_BATCH`` ids at a time, committing each
+    batch so no single statement locks a large range. Stops after
+    ``CLEANUP_MAX_BATCHES`` batches; what is left goes on the next run."""
+    removed = 0
+    for _ in range(CLEANUP_MAX_BATCHES):
+        ids = list(
+            db.scalars(
+                select(model.id).where(*conditions).order_by(order_column).limit(CLEANUP_BATCH)
+            )
+        )
+        if not ids:
+            break
+        result = db.execute(
+            delete(model).where(model.id.in_(ids)).execution_options(synchronize_session=False)
+        )
+        db.commit()
+        removed += int(result.rowcount or 0)
+        if len(ids) < CLEANUP_BATCH:
+            break
+    return removed
+
+
 def cleanup(db: Session, current: datetime | None = None, company_id: UUID | None = None) -> dict:
-    """Delete entries, and resolved reports, older than the retention period. Commits.
+    """Delete entries, and resolved reports not changed since, older than the
+    retention period, in batches (indexes on ``occurred_at`` and
+    ``(status, updated_at)``). Commits per batch.
 
     All companies from the API loop; one company from the worker's maintain step."""
     days = max(1, settings.assessment_log_retention_days)
     cutoff = (current or core.now()) - timedelta(days=days)
     event_scope = [Event.occurred_at < cutoff]
-    report_scope = [
-        Report.status == "resolved",
-        func.coalesce(Report.handled_at, Report.created_at) < cutoff,
-    ]
+    # updated_at is never earlier than handled_at or created_at.
+    report_scope = [Report.status == "resolved", Report.updated_at < cutoff]
     if company_id is not None:
         event_scope.append(Event.company_id == company_id)
         report_scope.append(Report.company_id == company_id)
-    events_removed = db.execute(
-        delete(Event).where(*event_scope).execution_options(synchronize_session=False)
-    ).rowcount
-    reports_removed = db.execute(
-        delete(Report).where(*report_scope).execution_options(synchronize_session=False)
-    ).rowcount
+    events_removed = _delete_in_batches(db, Event, event_scope, Event.occurred_at)
+    reports_removed = _delete_in_batches(db, Report, report_scope, Report.updated_at)
     db.commit()
-    return {"events": int(events_removed or 0), "reports": int(reports_removed or 0)}
+    return {"events": events_removed, "reports": reports_removed}
 
 
 # ---- problem reports and client errors from the exam page and the player --------------
@@ -698,17 +755,21 @@ def client_error(
             )
         except ApiError:
             attempt_id = None
-    source = payload.source.split("?", 1)[0]
+    # The schema already keeps only the path and 80 characters of message.
+    source = payload.source
     assessment_log.error(
         db,
         "client_error",
         company_id=session.company_id,
-        summary=f"Exam page error: {payload.message[:200]}",
+        summary=(
+            "Exam page error: " + (f"{payload.name}: " if payload.name else "") + payload.message
+        )[:300],
         employee_id=session.employee_id,
         attempt_id=attempt_id,
         instrument_id=instrument_id,
         details={
             "error_kind": payload.kind,
+            "name": payload.name,
             "message": payload.message,
             "source": source,
             "status": payload.status,
@@ -716,7 +777,7 @@ def client_error(
             "app_version": payload.app_version,
             "request_id": request_id,
         },
-        group_key=f"client_error:{payload.kind}:{(source or payload.message)[:60]}",
+        group_key=f"client_error:{payload.kind}:{payload.name}:{(source or payload.message)[:60]}",
     )
     db.commit()
     return {"logged": True}

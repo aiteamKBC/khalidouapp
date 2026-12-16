@@ -42,6 +42,7 @@ export const logsEn = {
     chosenPerson: "Chosen person",
     removeFilter: (what: string) => `Remove filter ${what}`,
     grouped: "Group repeats",
+    defaultRange: "Showing the last 30 days. Choose dates to see older entries.",
   },
   filterWords: {
     q: (text: string) => `“${text}”`,

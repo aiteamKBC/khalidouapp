@@ -2,7 +2,13 @@
 // server sends exit_log to HR and null to everyone else). Every exit is
 // listed, counted or not, with the rule that applied to this attempt.
 import type { ExitLog } from "../../model/exit-rule";
-import { awayText, exitLimitText, exitSummary, submitReasonText } from "../../model/exit-rule";
+import {
+  awayText,
+  exitLimitText,
+  exitSummary,
+  submitReasonText,
+  unsentLeavesText,
+} from "../../model/exit-rule";
 import { formatDayTime } from "../../model/list-search";
 import { ForcedChip } from "./ForcedChip";
 import "./exit-rule.css";
@@ -21,6 +27,7 @@ const timeText = (iso: string) => {
 export function ExitLogBlock({ log }: { log: ExitLog }) {
   const forced = log.submit_reason === "forced";
   const reason = submitReasonText(log.submit_reason);
+  const unsent = unsentLeavesText(log);
   return (
     <section
       className="asm-exit-log"
@@ -65,6 +72,11 @@ export function ExitLogBlock({ log }: { log: ExitLog }) {
           <dd>{exitSummary(log)}</dd>
         </div>
       </dl>
+      {unsent ? (
+        <p className="asm-exit-note" data-unsent>
+          {unsent}
+        </p>
+      ) : null}
       {log.exits.length === 0 ? (
         <p className="asm-exit-note">The person never left the exam page.</p>
       ) : (

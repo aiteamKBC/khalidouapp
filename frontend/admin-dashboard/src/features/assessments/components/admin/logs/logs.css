@@ -1,0 +1,241 @@
+/* Spec 021 part 3: Assessments > Logs. Only what the shared table lacks: the
+   open/close toggle, the detail row, event tags, chips and the attempt timeline.
+   Colour carries meaning only beside words (an error tag always says "Error"). */
+.admin-ui .asm-log-tab {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.admin-ui .asm-log-toggle {
+  inline-size: 40px;
+  padding-inline: 4px;
+}
+.admin-ui .asm-log-toggle > button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 6px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-log-toggle > button:hover {
+  background: var(--admin-hover);
+  color: var(--admin-ink);
+}
+.admin-ui .asm-log-toggle > button:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 1px;
+}
+.admin-ui .asm-log-toggle > button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-ui .asm-log-toggle svg {
+    transition: transform 120ms ease-out;
+  }
+}
+
+.admin-ui .asm-log-event {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--admin-line);
+  background: var(--admin-soft);
+  color: var(--admin-ink);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.admin-ui .asm-log-event[data-kind="error"] {
+  border-color: var(--admin-rose);
+  background: var(--admin-rose-soft);
+}
+.admin-ui .asm-log-event[data-kind="report"] {
+  border-color: var(--admin-amber);
+  background: var(--admin-amber-soft);
+}
+
+.admin-ui .asm-dt tr.asm-log-detail-row > td {
+  padding: 12px 16px 16px;
+  padding-inline-start: 48px;
+  background: var(--admin-soft);
+  white-space: normal;
+}
+.admin-ui .asm-log-detail-row td > * + * {
+  margin-top: 10px;
+}
+.admin-ui .asm-log-detail-title {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-log-detail dl {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) 1fr;
+  gap: 2px 16px;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.admin-ui .asm-log-detail dl > div {
+  display: contents;
+}
+.admin-ui .asm-log-detail dt {
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-log-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.admin-ui .asm-log-quiet {
+  margin: 0;
+  color: var(--admin-ink-2);
+  font-size: 0.8125rem;
+}
+
+.admin-ui .asm-log-report {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+  gap: 16px 24px;
+}
+@media (max-width: 760px) {
+  .admin-ui .asm-log-report {
+    grid-template-columns: 1fr;
+  }
+}
+.admin-ui .asm-log-report-text {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  justify-items: start;
+}
+.admin-ui .asm-log-message {
+  margin: 0;
+  max-inline-size: 70ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.admin-ui .asm-log-form {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-card);
+}
+.admin-ui .asm-log-errors summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-log-errors ol {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-ui .asm-log-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  min-block-size: 36px;
+  font-size: 0.875rem;
+}
+.admin-ui .asm-log-default-range {
+  align-self: end;
+  margin: 0;
+  min-block-size: 36px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8125rem;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-log-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-self: end;
+}
+.admin-ui .asm-log-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  padding-inline: 10px 4px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  background: var(--admin-card);
+  font-size: 0.8125rem;
+}
+.admin-ui .asm-log-chip button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 999px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-log-chip button:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .asm-log-chip button:focus-visible {
+  outline: 2px solid var(--admin-ink);
+}
+
+/* The attempt timeline: a vertical sequence, oldest first. */
+.admin-ui.asm-log-timeline {
+  max-inline-size: min(44rem, calc(100vw - 2rem));
+}
+.admin-ui .asm-log-timeline-body {
+  max-block-size: min(60vh, 36rem);
+  overflow-y: auto;
+}
+.admin-ui .asm-log-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-ui .asm-log-step {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--admin-line);
+}
+.admin-ui .asm-log-step:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 520px) {
+  .admin-ui .asm-log-step {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+.admin-ui .asm-log-step-time {
+  color: var(--admin-ink-2);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-log-step-head,
+.admin-ui .asm-log-step-text {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.admin-ui .asm-log-step-text {
+  margin-top: 2px;
+  color: var(--admin-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.admin-ui .asm-log-link {
+  align-self: center;
+  margin-inline-end: auto;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

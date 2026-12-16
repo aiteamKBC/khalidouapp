@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   captureWindowErrors,
   cleanMessage,
+  cleanName,
   cleanSource,
   clientError,
   createClientErrorLog,
@@ -30,23 +31,31 @@ test("keeps the newest entries, oldest first, never more than the size", () => {
   assert.equal(big.list().length, 20);
 });
 
-test("entries are short and lose query strings", () => {
-  assert.equal(
-    cleanSource("https://x.test/exam-station/exams?token=abc#k"),
-    "https://x.test/exam-station/exams",
-  );
+test("entries keep only name, path, status and 80 characters of message", () => {
+  assert.equal(cleanSource("https://x.test/exam-station/exams?token=abc#k"), "/exam-station/exams");
+  assert.equal(cleanSource("https://x.test"), "/");
+  assert.equal(cleanSource("/exam-station/attempt?x=1"), "/exam-station/attempt");
   assert.equal(cleanSource(42), "");
   assert.equal(cleanMessage("  a\n\n b  "), "a b");
   assert.equal(cleanMessage(new Error("boom")), "boom");
   assert.equal(cleanMessage(undefined), "");
-  assert.equal(cleanMessage("x".repeat(400)).length, 300);
-  assert.deepEqual(clientError("fetch", "NETWORK_ERROR", "/exam-station/exams?a=1", 0, AT), {
-    at: "2026-12-16T09:00:00.000Z",
-    kind: "fetch",
-    message: "NETWORK_ERROR",
-    source: "/exam-station/exams",
-    status: 0,
-  });
+  assert.equal(cleanMessage("x".repeat(400)).length, 80);
+  assert.equal(cleanName(new TypeError("x")), "TypeError");
+  assert.equal(cleanName("Bad <name>!"), "Badname");
+  assert.deepEqual(
+    clientError("fetch", "NETWORK_ERROR", "/exam-station/exams?a=1", 0, AT, "RequestFailed"),
+    {
+      at: "2026-12-16T09:00:00.000Z",
+      kind: "fetch",
+      name: "RequestFailed",
+      message: "NETWORK_ERROR",
+      source: "/exam-station/exams",
+      status: 0,
+    },
+  );
+  // A plain message never becomes the name.
+  assert.equal(clientError("error", "Uncaught oops", "", undefined, AT).name, "");
+  assert.equal(clientError("error", new RangeError("r"), "", undefined, AT).name, "RangeError");
   assert.equal("status" in clientError("error", "x", "", undefined, AT), false);
 });
 
@@ -82,13 +91,17 @@ test("window capture installs once per target and stops with the last user", () 
   const stopOne = captureWindowErrors(target, log);
   const stopTwo = captureWindowErrors(target, log);
   assert.equal(listeners.get("error")?.size, 1);
-  fire("error", { message: "Script error", filename: "https://x.test/app.js?v=2" });
+  fire("error", {
+    message: "Script error",
+    filename: "https://x.test/app.js?v=2",
+    error: new TypeError("t"),
+  });
   fire("unhandledrejection", { reason: new Error("lost") });
   assert.deepEqual(
-    log.list().map((entry) => [entry.kind, entry.message, entry.source]),
+    log.list().map((entry) => [entry.kind, entry.name, entry.message, entry.source]),
     [
-      ["error", "Script error", "https://x.test/app.js"],
-      ["rejection", "lost", ""],
+      ["error", "TypeError", "Script error", "/app.js"],
+      ["rejection", "Error", "lost", ""],
     ],
   );
   stopOne();

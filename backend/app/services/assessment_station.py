@@ -1640,11 +1640,14 @@ def record_exit(db: Session, session: AssessmentExamStationSession, payload: Sta
     current = core.now()
     deadline = core.utc(attempt.deadline)
     until = min(current, deadline) if deadline is not None else current
-    left, returned, seconds = exit_rules.clamp_exit(
+    left, returned, seconds = exit_rules.place_exit(
         core.utc(payload.left_at),
         core.utc(payload.returned_at),
         core.utc(attempt.started_at),
         until,
+        away_ms=payload.away_ms,
+        sent_at=core.utc(payload.sent_at),
+        received_at=current,
     )
     counted = exit_rules.is_counted(seconds, settings.assessment_exit_threshold_seconds)
     row = AssessmentExamExit(
@@ -1730,11 +1733,10 @@ def _record_leave(db: Session, attempt: HciAssignment, payload: StationAnswers) 
     """Spec 015: running totals of leaving the page; kept only while in progress.
 
     HR reads them on the answer sheet; no response to the person carries them.
-    Spec 021: once the page reports exits (``record_exit``), the totals follow
-    the server's counted exits and the autosave totals are ignored."""
+    Spec 021: kept even when the page reports exits (``record_exit`` raises
+    them to the counted exits at least), so HR sees leaves never sent as exits.
+    The forced-submit count uses the stored exits only."""
     if payload.leave is None or attempt.status != "in_progress":
-        return
-    if exits.has_exits(db, attempt):
         return
     attempt.exam_leave_count, attempt.exam_leave_seconds = exam_codes.leave_totals(
         (attempt.exam_leave_count or 0, attempt.exam_leave_seconds or 0),

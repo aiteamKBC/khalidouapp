@@ -90,6 +90,20 @@ export type LogEvent = {
   last_at?: Iso;
 };
 
+/**
+ * `meta.range` of GET /assessments/logs/events: the days the list covers.
+ * With no dates (and no attempt) the server uses the last 30 company days.
+ */
+export type LogRange = { date_from: string | null; date_to: string | null; default_range: boolean };
+
+/** The server's default days, when it chose them (shown in the date filter). */
+export function defaultRangeOf(meta: unknown): { from: string; to: string } | null {
+  const range = (meta as { range?: Partial<LogRange> } | null | undefined)?.range;
+  if (!range || range.default_range !== true) return null;
+  if (typeof range.date_from !== "string" || typeof range.date_to !== "string") return null;
+  return { from: range.date_from, to: range.date_to };
+}
+
 /** One row of GET /assessments/logs/reports. */
 export type ProblemReport = {
   id: Uuid;

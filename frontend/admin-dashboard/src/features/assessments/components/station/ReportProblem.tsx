@@ -27,6 +27,9 @@ type Props = {
   className?: string;
 };
 
+/** Announce the character count only this close to the limit. */
+const COUNT_ANNOUNCE_WITHIN = 100;
+
 const errorCode = (error: unknown) =>
   error && typeof error === "object" && "status" in error
     ? (error as { status?: number }).status
@@ -127,6 +130,9 @@ function ReportDialog({
   const [typeMissing, setTypeMissing] = useState(false);
   const ids = { title: useId(), intro: useId(), type: useId(), message: useId(), count: useId() };
   const typeErrorId = useId();
+  const firstType = useRef<HTMLInputElement | null>(null);
+  // The counter is announced only near the limit, not on every key press.
+  const nearLimit = PROBLEM_MESSAGE_MAX - message.length <= COUNT_ANNOUNCE_WITHIN;
 
   useEffect(() => {
     const dialog = ref.current;
@@ -139,6 +145,7 @@ function ReportDialog({
   const submit = async () => {
     if (!type) {
       setTypeMissing(true);
+      firstType.current?.focus();
       return;
     }
     setBusy(true);
@@ -201,9 +208,10 @@ function ReportDialog({
           aria-describedby={typeMissing && !type ? typeErrorId : undefined}
         >
           <legend id={ids.type}>{t.type}</legend>
-          {PROBLEM_TYPES.map((option) => (
+          {PROBLEM_TYPES.map((option, index) => (
             <label key={option} className="rp-type">
               <input
+                ref={index === 0 ? firstType : undefined}
                 type="radio"
                 name="rp-type"
                 value={option}
@@ -236,8 +244,11 @@ function ReportDialog({
           placeholder={t.messageHint}
           onChange={(event) => setMessage(event.target.value)}
         />
-        <p id={ids.count} className="rp-count" aria-live="polite">
+        <p id={ids.count} className="rp-count">
           <bdi dir="ltr">{t.count(message.length, PROBLEM_MESSAGE_MAX)}</bdi>
+        </p>
+        <p className="sr-only" aria-live="polite">
+          {nearLimit ? t.count(message.length, PROBLEM_MESSAGE_MAX) : ""}
         </p>
         <p className="rp-attached">{t.attached}</p>
         {error ? (

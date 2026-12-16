@@ -185,6 +185,26 @@ def test_import_reads_point_labels(kind):
     assert "points_ar" not in second
 
 
+def test_import_reports_labels_it_cannot_use_instead_of_dropping_them():
+    header = [*HEADER, "scale_min", "scale_max"]
+    rows = [
+        header,
+        # A 1-5 scale with label_6..label_10 filled: a problem, not a silent cut.
+        ["S1", "scale", "Short", "", "", "", *TEN, *[""] * 10, "1", "5"],
+        # Arabic point labels without English ones.
+        ["S2", "scale", "Arabic only", "عمل", "", "", *[""] * 10, *TEN_AR, "", ""],
+        # A 1-5 scale labelled on its own five points is fine.
+        ["S3", "scale", "Five", "", "", "", *TEN[:5], *[""] * 5, *[""] * 10, "1", "5"],
+    ]
+    parsed = importer.read_spreadsheet("bank.csv", csv_bytes(rows))
+    problems = {problem["item_id"]: problem["message"] for problem in parsed.problems}
+    assert set(problems) == {"S1", "S2"}
+    assert "label_6" in problems["S1"] and "only 5 points" in problems["S1"]
+    assert "need the English ones" in problems["S2"]
+    assert [item["original_id"] for item in parsed.items] == ["S3"]
+    assert parsed.items[0]["scale_labels"]["points"] == TEN[:5]
+
+
 def test_old_import_file_without_point_columns_is_unchanged():
     rows = [
         ["item_id", "kind", "prompt", "label_min", "label_max", "label_min_ar", "label_max_ar"],

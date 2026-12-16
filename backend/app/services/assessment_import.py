@@ -270,9 +270,11 @@ def _truthy(value: str) -> bool:
     return value.strip().lower() in {"yes", "y", "true", "1", "نعم"}
 
 
-def _point_labels(cell: dict, low: int, high: int) -> dict | None:
-    """label_1..label_N (and _ar) as ``points``; {} when none is filled, None when
-    the scale has more points than there are columns."""
+def _point_labels(cell: dict, low: int, high: int) -> tuple[dict, str | None]:
+    """label_1..label_N (and _ar) as ``points``: ({} when none is filled, None)
+    or ({}, what is wrong). Never drops a filled label silently: labels past
+    the scale's last point, Arabic point labels without English ones, or a
+    scale longer than the columns are row problems."""
     count = high - low + 1
     found = {}
     for suffix, key in (("", "points"), ("_ar", "points_ar")):
@@ -280,19 +282,23 @@ def _point_labels(cell: dict, low: int, high: int) -> dict | None:
         if not any(values):
             continue
         if count < 2:
-            return {}  # the bounds themselves are reported by the item check
+            return {}, None  # the bounds themselves are reported by the item check
         if count > POINT_COLUMNS:
-            return None
+            return {}, "Point labels cover at most ten scale points."
+        extra = [n for n in range(count + 1, POINT_COLUMNS + 1) if values[n - 1]]
+        if extra:
+            return {}, (
+                f"label_{extra[0]}{suffix} is filled but the scale has only {count} points "
+                f"({low} to {high}); clear it or widen the scale."
+            )
         points = values[:count]
         # label_min / label_max still fill the ends when label_1 / label_N are blank.
         points[0] = points[0] or cell.get(f"label_min{suffix}", "")
         points[-1] = points[-1] or cell.get(f"label_max{suffix}", "")
         found[key] = points
     if "points_ar" in found and "points" not in found:
-        # Arabic point labels alone: keep their ends as the Arabic anchors.
-        arabic = found.pop("points_ar")
-        found["min_ar"], found["max_ar"] = arabic[0], arabic[-1]
-    return found
+        return {}, ("Arabic point labels (label_1_ar...) need the English ones (label_1...) too.")
+    return found, None
 
 
 def parse_rows(rows: list[list[str]]) -> Parsed:
@@ -377,14 +383,9 @@ def parse_rows(rows: list[list[str]]) -> Parsed:
                 "min_ar": cell.get("label_min_ar", ""),
                 "max_ar": cell.get("label_max_ar", ""),
             }
-            points = _point_labels(cell, item["scale_min"], item["scale_max"])
-            if points is None:
-                _problem(
-                    parsed,
-                    "Point labels cover at most ten scale points.",
-                    row=offset,
-                    item_id=item_id,
-                )
+            points, wrong = _point_labels(cell, item["scale_min"], item["scale_max"])
+            if wrong is not None:
+                _problem(parsed, wrong, row=offset, item_id=item_id)
                 continue
             labels.update(points)
             if any(labels.values()):

@@ -32,6 +32,7 @@ storage/
 !backend/app/storage/
 !backend/app/storage/*.py
 logs/
+!frontend/admin-dashboard/src/features/assessments/components/admin/logs/
 *.sqlite
 *.sqlite3
 *.db

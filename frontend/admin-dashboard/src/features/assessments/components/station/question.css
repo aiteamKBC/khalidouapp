@@ -386,6 +386,15 @@
 .aq-scale-point[data-checked] .aq-scale-label {
   color: inherit;
 }
+/* Narrow but still a row (480–760 px): ten columns are tight, so words break
+   only between letters when they must, and the text stays readable. */
+@media (min-width: 480px) and (max-width: 760px) {
+  .aq-scale-label {
+    font-size: 12.5px;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+}
 @media (max-width: 479.98px) {
   .aq-scale[data-labelled] .aq-scale-row {
     grid-template-columns: 1fr;

@@ -172,7 +172,8 @@ async function send(path: string, options: Options): Promise<Response> {
 /** Spec 021: a failed request joins the page's last client errors (path only). */
 function noteFailure(path: string, code: string, status: number) {
   if (path === CLIENT_ERRORS_PATH || !failedStatus(status)) return;
-  clientErrors.add(clientError("fetch", code, path, status));
+  // Code, path and status only: never the request or response body.
+  clientErrors.add(clientError("fetch", code, path, status, new Date(), "RequestFailed"));
 }
 
 const CLIENT_ERRORS_PATH = "/exam-station/client-errors";
@@ -306,7 +307,9 @@ export const stationReportExit = (exit: ExitReport, attemptId: string, keepalive
   call<ExitResult>("/exam-station/attempt/exits", {
     method: "POST",
     // The attempt named too: after a submit the server still answers 409 for it.
-    body: { ...exit, attempt_id: attemptId },
+    // sent_at: this computer's clock now; the server corrects the exit's times by
+    // its own receipt time minus this, so a wrong clock never moves the exit.
+    body: { ...exit, sent_at: new Date().toISOString(), attempt_id: attemptId },
     session: true,
     keepalive,
   });

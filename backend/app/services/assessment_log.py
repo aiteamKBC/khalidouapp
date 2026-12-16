@@ -83,14 +83,30 @@ FORBIDDEN_KEYS = frozenset(
 )
 
 
+# Free text kept in details is cut to this many characters (error messages
+# may quote what the person typed).
+MESSAGE_KEEP = 80
+TRIMMED_KEYS = frozenset({"message"})
+
+
+def _clean_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return _clean(value)
+    if isinstance(value, (list, tuple)):
+        return [_clean_value(item) for item in value]
+    return value
+
+
 def _clean(details: dict[str, Any] | None) -> dict[str, Any]:
+    """Refuses forbidden keys at any depth (dicts inside lists too) and trims
+    ``message`` text to ``MESSAGE_KEEP`` characters."""
     clean: dict[str, Any] = {}
     for key, value in (details or {}).items():
         if key.lower() in FORBIDDEN_KEYS:
             raise ValueError(f"log details may not hold {key!r}")
-        if isinstance(value, dict):
-            value = _clean(value)
-        clean[key] = value
+        if key.lower() in TRIMMED_KEYS and isinstance(value, str):
+            value = " ".join(value.split())[:MESSAGE_KEEP]
+        clean[key] = _clean_value(value)
     return clean
 
 

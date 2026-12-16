@@ -168,6 +168,44 @@ def test_rules_threshold_clamp_and_warning():
     assert "3 مرات" in exit_rules.rule_ar(3) and "مرتين" in exit_rules.rule_ar(2)
 
 
+def test_rules_away_ms_and_clock_shift():
+    start = REAL
+    until = start + timedelta(minutes=5)
+    receipt = until
+    honest_left = start + timedelta(minutes=2)
+
+    def placed(skew, away_ms):
+        return exit_rules.place_exit(
+            honest_left + skew,
+            honest_left + timedelta(milliseconds=away_ms) + skew,
+            start,
+            until,
+            away_ms=away_ms,
+            sent_at=receipt + skew,
+            received_at=receipt,
+        )
+
+    for skew in (timedelta(seconds=30), timedelta(minutes=-25), timedelta(0)):
+        left, returned, seconds = placed(skew, 20_000)
+        assert seconds == Decimal("20.0") and exit_rules.is_counted(seconds, 3)
+        assert left == honest_left and returned == honest_left + timedelta(seconds=20)
+    assert placed(timedelta(0), 2_900)[2] == Decimal("2.9")
+    assert not exit_rules.is_counted(placed(timedelta(0), 2_900)[2], 3)
+    assert exit_rules.is_counted(placed(timedelta(0), 3_000)[2], 3)
+    assert placed(timedelta(0), 2_999)[2] == Decimal("2.9")
+    # away_ms never exceeds the attempt's own span; the exit stays inside it.
+    left, returned, seconds = exit_rules.place_exit(
+        start, start, start, until, away_ms=10**9, sent_at=None, received_at=None
+    )
+    assert (left, returned, seconds) == (start, until, Decimal("300.0"))
+    # Older pages (no away_ms, no sent_at): the clamped client times, as before.
+    assert exit_rules.place_exit(
+        start + timedelta(seconds=10), start + timedelta(seconds=12.99), start, until
+    ) == exit_rules.clamp_exit(
+        start + timedelta(seconds=10), start + timedelta(seconds=12.99), start, until
+    )
+
+
 # ---- the full forced journey --------------------------------------------------------------
 
 
@@ -215,7 +253,8 @@ def test_counted_exits_force_the_submit_at_the_limit(exam, monkeypatch, marking_
     assert warned["used"] == 2 and warned["final_warning"] is True
     row = attempt_row(h, attempt_id)
     assert (row.exam_leave_count, row.exam_leave_seconds) == (2, 8)
-    # Older autosave totals no longer drive the count once exits are reported.
+    # Autosave totals never drive the count, but are kept for HR when they say
+    # more (leaves the page never sent as exits).
     current = data(station(h, "GET", "/attempt", token))
     data(
         station(
@@ -231,7 +270,8 @@ def test_counted_exits_force_the_submit_at_the_limit(exam, monkeypatch, marking_
             },
         )
     )
-    assert attempt_row(h, attempt_id).exam_leave_count == 2
+    row = attempt_row(h, attempt_id)
+    assert (row.exam_leave_count, row.exam_leave_seconds) == (50, 900)
 
     forced = data(send_exit(h, token, 4, minute=4))
     assert forced == {
@@ -275,6 +315,10 @@ def test_counted_exits_force_the_submit_at_the_limit(exam, monkeypatch, marking_
     assert log["submit_reason"] == "forced"
     assert [entry["counted"] for entry in log["exits"]] == [False, True, True, True]
     assert [entry["seconds_away"] for entry in log["exits"]] == [2.9, 3.0, 5.0, 4.0]
+    # 50 leaves in the page's own totals, 4 exits sent: HR sees the difference.
+    assert log["unsent_leaves"] == 46
+    lines = render._exit_lines(log, render.SHEET_LABELS["en"], "en")
+    assert lines[-1] == "The page also reported 46 leaves that were not sent as exits"
     assert answer_sheet(h, attempt_id, "lead")["exit_log"] is None
 
     # Results list and marking queue: data for the red chip and the filter.
@@ -669,3 +713,54 @@ def test_candidate_page_rows_carry_the_forced_chip(cand, monkeypatch):
     assert row["exit_exempt"] is False
     # The candidate never sees a reason or a score.
     assert not {"submit_reason", "forced"} & set(walk_keys(exams_of(h, token)))
+
+
+# ---- client clock skew ------------------------------------------------------------------------
+
+
+def send_timed_exit(h, token, *, skew, away_ms, minute=2, server_minute=5, cid=None):
+    """An honest exit at ``minute`` reported by a page whose clock is off by ``skew``
+    and sent when the server clock reads ``server_minute``."""
+    left = REAL + timedelta(minutes=minute) + skew
+    return station(
+        h,
+        "POST",
+        "/attempt/exits",
+        token,
+        json={
+            "client_exit_id": cid or uuid4().hex,
+            "left_at": left.isoformat(),
+            "returned_at": (left + timedelta(milliseconds=away_ms)).isoformat(),
+            "away_ms": away_ms,
+            "sent_at": (REAL + timedelta(minutes=server_minute) + skew).isoformat(),
+        },
+    )
+
+
+def test_a_wrong_computer_clock_never_changes_an_honest_exit(exam, monkeypatch):
+    h = exam
+    instrument_id = paper(h, "EX-SK1")
+    token, intro = opened(h, instrument_id)
+    attempt_id = intro["attempt_id"]
+    data(start_call(h, token, intro["revision"]))
+    at_clock(monkeypatch, 5)
+    fast = data(send_timed_exit(h, token, skew=timedelta(seconds=30), away_ms=20_000))
+    slow = data(send_timed_exit(h, token, skew=timedelta(minutes=-25), away_ms=20_000, minute=3))
+    for body in (fast, slow):
+        assert body["counted"] is True and body["seconds_away"] == 20.0
+    short = data(send_timed_exit(h, token, skew=timedelta(0), away_ms=2_900, minute=4))
+    edge = data(send_timed_exit(h, token, skew=timedelta(0), away_ms=3_000, minute=4))
+    assert (short["counted"], short["seconds_away"]) == (False, 2.9)
+    assert (edge["counted"], edge["seconds_away"]) == (True, 3.0)
+    assert edge["used"] == 3
+    with h.factory() as db:
+        rows = db.scalars(
+            select(AssessmentExamExit)
+            .where(AssessmentExamExit.attempt_id == UUID(attempt_id))
+            .order_by(AssessmentExamExit.left_at)
+        ).all()
+    # Placed on the server's clock: within a second of the honest times.
+    for row, minute in zip(rows[:2], (2, 3), strict=True):
+        honest = REAL + timedelta(minutes=minute)
+        assert abs((assessment_exams.utc(row.left_at) - honest).total_seconds()) < 1
+        assert row.seconds_away == Decimal("20.0")

@@ -1,8 +1,9 @@
 """Spec 021 section 2: exits from the exam page, forced submit data, exemption.
 
 The exam page reports every exit (``assessment_station.record_exit``); this
-module stores them, keeps the spec 015 ``exam_leave_count/seconds`` totals in
-step with the counted exits, builds the HR-only ``exit_log`` block and owns
+module stores them, keeps the spec 015 ``exam_leave_count/seconds`` totals at
+max(counted exits, the page's own autosave totals) so leaves the page never
+sent as exits stay visible to HR, builds the HR-only ``exit_log`` block and owns
 HR's per-attempt exemption ("No forced submit for this attempt").
 
 Where the exemption lives: on the exam request (``assessment_exam_requests``)
@@ -60,25 +61,13 @@ def counted_totals(db: Session, attempt: HciAssignment) -> tuple[int, int]:
     return int(count or 0), int(round(float(seconds or 0)))
 
 
-def has_exits(db: Session, attempt: HciAssignment) -> bool:
-    return (
-        db.scalar(
-            select(AssessmentExamExit.id)
-            .where(
-                AssessmentExamExit.company_id == attempt.company_id,
-                AssessmentExamExit.attempt_id == attempt.id,
-            )
-            .limit(1)
-        )
-        is not None
-    )
-
-
 def sync_leave_totals(db: Session, attempt: HciAssignment) -> int:
-    """Spec 015 totals follow the counted exits once the page reports exits."""
+    """Spec 015 totals never fall below the counted exits (and never go down:
+    autosave totals above them are kept). Returns the counted exits."""
     db.flush()
     used, seconds = counted_totals(db, attempt)
-    attempt.exam_leave_count, attempt.exam_leave_seconds = used, seconds
+    attempt.exam_leave_count = max(attempt.exam_leave_count or 0, used)
+    attempt.exam_leave_seconds = max(attempt.exam_leave_seconds or 0, seconds)
     return used
 
 
@@ -162,6 +151,9 @@ def exit_log(db: Session, attempt: HciAssignment, rows: list | None = None) -> d
         "exempt_reason": reason,
         "acknowledged_at": core.iso(attempt.exit_rule_acknowledged_at),
         "submit_reason": attempt.submit_reason,
+        # Leaves the page counted in its autosave totals beyond the exits it
+        # sent (blocked requests, a tampered page); 0 when they agree.
+        "unsent_leaves": max(0, (attempt.exam_leave_count or 0) - len(rows)),
         "exits": [
             {
                 "left_at": core.iso(row.left_at),

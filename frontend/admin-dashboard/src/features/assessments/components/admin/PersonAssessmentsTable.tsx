@@ -26,12 +26,15 @@ export function PersonAssessmentsTable({
   mode,
   actions,
   caption,
+  forcedText,
 }: {
   rows: PersonAssessmentRow[];
   mode: "person" | "test";
   /** Extra buttons inside a row's details (remove an exam, delete answers). */
   actions?: (row: PersonAssessmentRow) => ReactNode;
   caption: string;
+  /** The "Force-submitted" chip's words on a translated page (English otherwise). */
+  forcedText?: { label: string; hint: string };
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const columns = mode === "test" ? 9 : 8;
@@ -114,7 +117,7 @@ export function PersonAssessmentsTable({
                   )}
                   <TableCell>
                     <Badge status={status.tone} label={status.label} />
-                    <ForcedChip row={row} />
+                    <ForcedChip row={row} {...forcedText} />
                   </TableCell>
                   <TableCell className="text-sm">
                     {row.taken_at ? formatDayNumeric(row.taken_at) : "—"}
@@ -162,7 +165,7 @@ export function PersonAssessmentsTable({
                 {expanded ? (
                   <TableRow className="pa-detail-row">
                     <TableCell colSpan={columns}>
-                      <RowDetail row={row} actions={actions?.(row)} />
+                      <RowDetail row={row} actions={actions?.(row)} forcedText={forcedText} />
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -225,7 +228,15 @@ function AnswersLink({ attemptId, label }: { attemptId: string; label: string })
   );
 }
 
-function RowDetail({ row, actions }: { row: PersonAssessmentRow; actions?: ReactNode }) {
+function RowDetail({
+  row,
+  actions,
+  forcedText,
+}: {
+  row: PersonAssessmentRow;
+  actions?: ReactNode;
+  forcedText?: { label: string; hint: string };
+}) {
   const who = `${row.person.name}, ${row.instrument.code}`;
   return (
     <div className="pa-detail">
@@ -282,7 +293,7 @@ function RowDetail({ row, actions }: { row: PersonAssessmentRow; actions?: React
                     <span>
                       {state.label}
                       {attempt.submitted_at ? `, ${formatDayNumeric(attempt.submitted_at)}` : ""}
-                      <ForcedChip row={attempt} />
+                      <ForcedChip row={attempt} {...forcedText} />
                     </span>
                     {attempt.score_total !== null ? (
                       <span className="pa-sub">

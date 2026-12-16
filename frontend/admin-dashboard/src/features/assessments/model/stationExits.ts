@@ -6,16 +6,34 @@
 // inside the page never blurs the window, so it is not one either. Every
 // finished exit goes to the server (which decides whether it counts) with an
 // id made when the exit began, so a retry or a reload never reports it twice.
-// Pure: callers pass the browser signals, the wall clock and the random part.
+// Pure: callers pass the browser signals, the wall clock, the page's monotonic
+// clock and the random part.
+//
+// Reloading is not leaving: browsers hide the page while it unloads, which
+// opens an exit. An exit opened while the page is going away (after
+// beforeunload/pagehide, or just before pagehide) is an "unload" exit. After
+// the reload it ends at the new page's load start, or is dropped when the gap
+// from pagehide to that load start is under the threshold (an ordinary F5).
+//
+// Clock: each exit carries `away_ms` from the monotonic clock (immune to the
+// computer's wall clock being wrong or changed); the sender adds `sent_at`
+// and the server moves both times by its own receipt time minus `sent_at`.
 
 import type { Strings } from "../i18n/en.ts";
 
-/** A finished exit as POST /exam-station/attempt/exits takes it. */
+/** A finished exit as POST /exam-station/attempt/exits takes it (`sent_at` is added when sending). */
 export type ExitReport = {
   client_exit_id: string;
   left_at: string;
   returned_at: string;
+  /** Time away on the monotonic clock, whole ms. */
+  away_ms?: number;
 };
+
+/** The server's default threshold: shorter exits are never counted. */
+export const EXIT_THRESHOLD_MS = 3_000;
+/** An exit opened this soon before pagehide belongs to the unload. */
+export const UNLOAD_SLACK_MS = 1_000;
 
 /** POST /exam-station/attempt/exits answer. */
 export type ExitResult = {
@@ -33,13 +51,25 @@ export type ExitRule = { limit: number | null; exempt: boolean; acknowledged?: b
 /** The server keeps ids up to 64 characters. */
 export const EXIT_ID_MAX = 64;
 
+export type OpenExit = {
+  id: string;
+  /** Wall clock (ms since 1970) when the exit began. */
+  leftAt: number;
+  /** Monotonic clock when it began (performance.now()); absent after a reload. */
+  leftMono?: number;
+  /** Opened while the page was going away (reload or close). */
+  unload?: boolean;
+};
+
 export type ExitTracker = {
   hidden: boolean;
   blurred: boolean;
   /** Exits made in this tab for this attempt; part of each id. */
   seq: number;
   /** The exit going on now, or null while the person is on the page. */
-  open: { id: string; leftAt: number } | null;
+  open: OpenExit | null;
+  /** Wall clock of the latest beforeunload/pagehide, null while the page stays. */
+  leaving: number | null;
 };
 
 /** What the browser reported: either signal may be left out. */
@@ -50,6 +80,7 @@ export const initialExitTracker = (): ExitTracker => ({
   blurred: false,
   seq: 0,
   open: null,
+  leaving: null,
 });
 
 /**
@@ -67,14 +98,16 @@ export function exitId(leftAt: number, seq: number, nonce: string) {
 const isAway = (state: Pick<ExitTracker, "hidden" | "blurred">) => state.hidden || state.blurred;
 
 /**
- * Apply one browser signal at `now` (ms since 1970). Returns the new state
- * and, when the person has just come back, the finished exit to report.
+ * Apply one browser signal at `now` (ms since 1970; `mono`: performance.now()).
+ * Returns the new state and, when the person has just come back, the
+ * finished exit to report.
  */
 export function observeExit(
   state: ExitTracker,
   signal: ExitSignal,
   now: number,
   nonce: string,
+  mono?: number,
 ): { state: ExitTracker; finished: ExitReport | null } {
   const next: ExitTracker = {
     ...state,
@@ -85,32 +118,63 @@ export function observeExit(
   const is = isAway(next);
   if (!was && is) {
     const seq = state.seq + 1;
-    return {
-      state: { ...next, seq, open: { id: exitId(now, seq, nonce), leftAt: now } },
-      finished: null,
-    };
+    const open: OpenExit = { id: exitId(now, seq, nonce), leftAt: now };
+    if (mono !== undefined && Number.isFinite(mono)) open.leftMono = mono;
+    if (state.leaving !== null) open.unload = true;
+    return { state: { ...next, seq, open }, finished: null };
   }
   if (was && !is && state.open) {
-    return { state: { ...next, open: null }, finished: closeExit(state.open, now) };
+    // Back on the same page: whatever was going away did not happen.
+    return {
+      state: { ...next, open: null, leaving: null },
+      finished: closeExit(state.open, now, mono),
+    };
   }
+  if (!is && state.leaving !== null) return { state: { ...next, leaving: null }, finished: null };
   return { state: next, finished: null };
 }
 
-function closeExit(open: { id: string; leftAt: number }, now: number): ExitReport {
-  return {
+/**
+ * The page is going away (beforeunload, or pagehide that is not a
+ * back/forward-cache save) at `now`. The latest call wins, so the gap is
+ * measured from pagehide. An exit opened just before (some browsers hide the
+ * page first) belongs to the unload too.
+ */
+export function markLeaving(state: ExitTracker, now: number): ExitTracker {
+  const open = state.open;
+  const joins = open !== null && !open.unload && now - open.leftAt <= UNLOAD_SLACK_MS;
+  return { ...state, leaving: now, open: joins && open ? { ...open, unload: true } : open };
+}
+
+/** The page stayed after all (cancelled reload, back/forward cache, input on the page). */
+export const stayedOnPage = (state: ExitTracker): ExitTracker =>
+  state.leaving === null || state.open !== null ? state : { ...state, leaving: null };
+
+function closeExit(open: OpenExit, now: number, mono?: number): ExitReport {
+  const returned = Math.max(open.leftAt, now);
+  const report: ExitReport = {
     client_exit_id: open.id,
     left_at: new Date(open.leftAt).toISOString(),
-    returned_at: new Date(Math.max(open.leftAt, now)).toISOString(),
+    returned_at: new Date(returned).toISOString(),
   };
+  if (open.leftMono !== undefined && mono !== undefined && Number.isFinite(mono))
+    report.away_ms = Math.max(0, Math.round(mono - open.leftMono));
+  else if (mono !== undefined) report.away_ms = Math.max(0, Math.round(returned - open.leftAt));
+  return report;
 }
 
 /**
- * After a reload: an exit that was still going on when the page went away
- * ends now (the person is back on the page); the count of exits carries on.
+ * After a reload (`loadStart`: the new page's performance.timeOrigin, wall
+ * ms). The count of exits carries on. An exit still going on ends at the load
+ * start; an unload exit (the page itself was reloading or closing) is dropped
+ * when the new page started loading less than `thresholdMs` after pagehide,
+ * so an ordinary F5 is never an exit.
  */
 export function restoreExitTracker(
   saved: unknown,
   now: number,
+  loadStart: number = now,
+  thresholdMs: number = EXIT_THRESHOLD_MS,
 ): { state: ExitTracker; finished: ExitReport | null } {
   const value = saved as Partial<ExitTracker> | null;
   const seq = Number(value?.seq);
@@ -120,14 +184,23 @@ export function restoreExitTracker(
   };
   const open = value?.open;
   if (
-    open &&
-    typeof open.id === "string" &&
-    open.id.length > 0 &&
-    open.id.length <= EXIT_ID_MAX &&
-    Number.isFinite(open.leftAt)
+    !open ||
+    typeof open.id !== "string" ||
+    open.id.length === 0 ||
+    open.id.length > EXIT_ID_MAX ||
+    !Number.isFinite(open.leftAt)
   )
-    return { state, finished: closeExit({ id: open.id, leftAt: Number(open.leftAt) }, now) };
-  return { state, finished: null };
+    return { state, finished: null };
+  const leftAt = Number(open.leftAt);
+  const start = Number.isFinite(loadStart) ? loadStart : now;
+  if (open.unload === true) {
+    const leaving = Number.isFinite(value?.leaving) ? Number(value?.leaving) : leftAt;
+    if (start - Math.max(leaving, leftAt) < thresholdMs) return { state, finished: null };
+  }
+  // Ends when the new page began loading (never before it began, never after now).
+  const returned = Math.min(Math.max(start, leftAt), Math.max(now, leftAt));
+  // Both ends are wall-clock times of this computer: their difference is the time away.
+  return { state, finished: closeExit({ id: open.id, leftAt }, returned, returned) };
 }
 
 // ---- queue of exits not sent yet -------------------------------------------------
@@ -137,6 +210,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}T/;
 const isReport = (value: unknown): value is ExitReport => {
   const item = value as Partial<ExitReport> | null;
   return (
+    (item?.away_ms === undefined ||
+      (typeof item.away_ms === "number" && Number.isFinite(item.away_ms) && item.away_ms >= 0)) &&
     typeof item?.client_exit_id === "string" &&
     item.client_exit_id.length > 0 &&
     item.client_exit_id.length <= EXIT_ID_MAX &&

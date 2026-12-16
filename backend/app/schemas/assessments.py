@@ -77,6 +77,10 @@ class StationExit(HciInput):
     client_exit_id: str = Field(min_length=1, max_length=64)
     left_at: datetime
     returned_at: datetime
+    # Newer pages: time away on the page's monotonic clock, and the page's wall
+    # clock when the request was sent (the server corrects the clock error).
+    away_ms: int | None = Field(default=None, ge=0, le=7 * 24 * 3600 * 1000)
+    sent_at: datetime | None = None
     # The attempt the page is on; lets a retry after a forced submit get 409.
     attempt_id: UUID | None = None
 

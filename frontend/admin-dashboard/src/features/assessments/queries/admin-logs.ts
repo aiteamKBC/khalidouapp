@@ -9,7 +9,8 @@ import { adminKey } from "./admin-common";
 
 const keys = {
   all: [...adminKey, "logs"] as const,
-  list: (tab: string, params: string) => [...adminKey, "logs", "list", tab, params] as const,
+  list: (tab: string, kind: string, params: string) =>
+    [...adminKey, "logs", "list", tab, kind, params] as const,
   timeline: (id: string) => [...adminKey, "logs", "timeline", id] as const,
 };
 
@@ -17,7 +18,7 @@ export function useLogEvents(search: LogsSearch) {
   const tab = tabOf(search);
   const params = logsParams(search);
   return useQuery({
-    queryKey: keys.list(tab, JSON.stringify(params)),
+    queryKey: keys.list(tab, params.kind ?? "", JSON.stringify(params)),
     queryFn: ({ signal }) => api.listLogEvents(params, signal),
     enabled: tab !== "reports",
     placeholderData: keepPreviousData,
@@ -29,7 +30,7 @@ export function useProblemReports(search: LogsSearch) {
   const tab = tabOf(search);
   const params = logsParams(search);
   return useQuery({
-    queryKey: keys.list(tab, JSON.stringify(params)),
+    queryKey: keys.list(tab, "report", JSON.stringify(params)),
     queryFn: ({ signal }) => api.listProblemReports(params, signal),
     enabled: tab === "reports",
     placeholderData: keepPreviousData,

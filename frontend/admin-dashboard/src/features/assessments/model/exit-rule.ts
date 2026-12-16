@@ -97,6 +97,11 @@ export type ExitLog = {
   acknowledged_at: string | null;
   submit_reason: SubmitReason | null;
   exits: ExitEntry[];
+  /**
+   * Leaves the page counted in its own autosave totals beyond the exits it
+   * sent (blocked requests, a changed page). 0 or absent when they agree.
+   */
+  unsent_leaves?: number;
 };
 
 /** "45 s", "2 min 5 s", "1 h 3 min". Negative or broken values read "0 s". */
@@ -123,6 +128,15 @@ export function exitSummary(log: ExitLog): string {
   return ignored > 0
     ? `${exits}, ${ignored} short exit${ignored === 1 ? "" : "s"} not counted`
     : exits;
+}
+
+/** The note under the summary when the page counted more leaves than it sent, else null. */
+export function unsentLeavesText(log: Pick<ExitLog, "unsent_leaves">): string | null {
+  const count = Math.floor(Number(log.unsent_leaves) || 0);
+  if (count <= 0) return null;
+  return `The page also reported ${count} leave${count === 1 ? "" : "s"} that ${
+    count === 1 ? "was" : "were"
+  } not sent as ${count === 1 ? "an exit" : "exits"}.`;
 }
 
 // ---- exemption -----------------------------------------------------------------------------

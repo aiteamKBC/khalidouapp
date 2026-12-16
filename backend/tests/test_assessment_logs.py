@@ -394,6 +394,53 @@ def test_client_errors_are_rate_limited_per_session(exam):
     assert ",=" not in text and "\r\n=" not in text
 
 
+def test_client_errors_keep_name_path_status_and_80_characters_only(exam):
+    h = exam
+    paper(h, "PY-CT", level=1)
+    token = sign_in(h)
+    long_text = "typed by the person " * 20
+    body = {
+        "kind": "error",
+        "name": "TypeError<script>",
+        "message": long_text,
+        "source": "https://exam.example.invalid/assets/app.js?token=kxs_secret#frag",
+        "status": 500,
+    }
+    assert station(h, "POST", "/client-errors", token, json=body).status_code == 201
+    row = entries(h, "client_error")[-1]
+    assert row.details["name"] == "TypeErrorscript"
+    assert row.details["source"] == "/assets/app.js"
+    assert row.details["message"] == " ".join(long_text.split())[:80].rstrip()
+    assert "kxs_secret" not in json.dumps(row.details) + row.summary
+    # Problem-report context: the same trimmed shape for each attached error.
+    report = report_body(
+        context={
+            "client_errors": [
+                {"kind": "fetch", "message": long_text, "source": "/exam-station/x?a=1"}
+            ]
+        }
+    )
+    assert station(h, "POST", "/problem-reports", token, json=report).status_code == 201
+    with h.factory() as db:
+        stored = db.scalars(select(AssessmentProblemReport)).all()[-1]
+    attached = stored.context["client_errors"][0]
+    assert attached["source"] == "/exam-station/x" and 0 < len(attached["message"]) <= 80
+
+
+def test_log_details_walk_lists_and_trim_messages():
+    clean = assessment_log._clean(
+        {"message": "x" * 300, "items": [{"message": "y" * 200, "n": 1}, "plain"]}
+    )
+    assert clean["message"] == "x" * 80
+    assert clean["items"] == [{"message": "y" * 80, "n": 1}, "plain"]
+    for bad in ({"items": [{"answers": {}}]}, {"rows": [[{"token": "t"}]]}):
+        try:
+            assessment_log._clean(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"forbidden key inside a list was accepted: {bad}")
+
+
 # ---- problem reports --------------------------------------------------------------------
 
 
@@ -560,6 +607,62 @@ def test_retention_removes_old_entries_and_resolved_reports_only(exam):
         left = list(db.scalars(select(AssessmentProblemReport.status)))
         assert left == ["open"]
         assert len(list(db.scalars(select(AssessmentLogEvent.id)))) == 1
+
+
+def test_retention_deletes_in_batches_and_resumes_next_run(exam, monkeypatch):
+    h = exam
+    now = datetime.now(UTC)
+    old = now - timedelta(days=400)
+    monkeypatch.setattr(assessment_logs, "CLEANUP_BATCH", 2)
+    monkeypatch.setattr(assessment_logs, "CLEANUP_MAX_BATCHES", 2)
+    with h.factory() as db:
+        for _ in range(7):
+            assessment_log.activity(
+                db, "code_revealed", company_id=h.company_id, summary="old", at=old
+            )
+        assessment_log.activity(db, "code_revealed", company_id=h.company_id, summary="new")
+        db.commit()
+        # Two batches of two per run: four now, the other three on the next runs.
+        assert assessment_logs.cleanup(db, now)["events"] == 4
+        assert assessment_logs.cleanup(db, now)["events"] == 3
+        assert assessment_logs.cleanup(db, now)["events"] == 0
+        left = list(db.scalars(select(AssessmentLogEvent.summary)))
+    assert left == ["new"]
+
+
+def test_lists_default_to_the_last_30_company_days(exam):
+    h = exam
+    now = datetime.now(UTC)
+    with h.factory() as db:
+        for days, summary in ((0, "today"), (29, "edge"), (45, "older")):
+            assessment_log.activity(
+                db,
+                "code_revealed",
+                company_id=h.company_id,
+                summary=summary,
+                at=now - timedelta(days=days, hours=0 if days == 0 else 1),
+            )
+        db.commit()
+    response = events(h, kind="activity", event_type="code_revealed")
+    found = {row["summary"] for row in data(response)}
+    assert "older" not in found and "today" in found
+    meta_range = response.json()["meta"]["range"]
+    assert meta_range["default_range"] is True
+    first = datetime.fromisoformat(meta_range["date_from"]).date()
+    last = datetime.fromisoformat(meta_range["date_to"]).date()
+    assert (last - first).days == 29
+    # Chosen dates are used as given (and said so); an attempt filter has no default.
+    chosen = events(
+        h,
+        kind="activity",
+        event_type="code_revealed",
+        date_from=(now - timedelta(days=60)).date().isoformat(),
+        date_to=now.date().isoformat(),
+    )
+    assert "older" in {row["summary"] for row in data(chosen)}
+    assert chosen.json()["meta"]["range"]["default_range"] is False
+    csv = h.api("GET", f"{LOGS}/events.csv", params={"kind": "activity"}).content.decode()
+    assert "older" not in csv and "today" in csv
 
 
 def test_candidate_deletion_removes_his_entries_and_reports(exam):

@@ -263,6 +263,7 @@ SHEET_LABELS = {
         "exit_row": "Exit {n}: {time} away, {state}",
         "exit_counted": "counted",
         "exit_not_counted": "not counted",
+        "exit_unsent": "The page also reported {n} leaves that were not sent as exits",
     },
     "ar": {
         "answer_sheet": "ورقة الإجابة",
@@ -328,6 +329,7 @@ SHEET_LABELS = {
         "exit_row": "المغادرة {n}: {time} خارج الصفحة، {state}",
         "exit_counted": "محتسبة",
         "exit_not_counted": "غير محتسبة",
+        "exit_unsent": "سجّلت الصفحة أيضاً {n} مغادرات لم تُرسل كمغادرات",
     },
 }
 
@@ -683,6 +685,9 @@ def _exit_lines(log, labels: dict, language: str) -> list[str]:
                 n=n, time=away_text(row.get("seconds_away"), language), state=state
             )
         )
+    unsent = log.get("unsent_leaves") or 0
+    if isinstance(unsent, int) and unsent > 0:
+        lines.append(labels["exit_unsent"].format(n=unsent))
     return lines
 
 

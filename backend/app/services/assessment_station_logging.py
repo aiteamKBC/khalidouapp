@@ -8,7 +8,9 @@ They add, without touching the answers themselves:
   minute, carrying the latest count and how many saves it covers.
 - ``save_failed`` (error): a save or submit the server refused (bad answer,
   revision conflict, not started). Time running out is not a failure (the
-  exam is submitted then), so ``EXAM_ATTEMPT_EXPIRED`` is not logged here.
+  exam is submitted then), so ``EXAM_ATTEMPT_EXPIRED`` is not logged here;
+  neither is ``EXAM_ATTEMPT_SUBMITTED`` (a late save after a forced or
+  earlier submit: the attempt is already in, nothing failed).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from app.services import assessment_log, assessment_station
 logger = logging.getLogger(__name__)
 
 MERGE_SECONDS = 60
-NOT_FAILURES = frozenset({"EXAM_ATTEMPT_EXPIRED"})
+NOT_FAILURES = frozenset({"EXAM_ATTEMPT_EXPIRED", "EXAM_ATTEMPT_SUBMITTED"})
 
 
 def _answered(payload: StationAnswers) -> int:

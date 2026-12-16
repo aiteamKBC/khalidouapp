@@ -5,6 +5,7 @@ import { ar } from "./i18n/ar.ts";
 import { en } from "./i18n/en.ts";
 import {
   EXIT_ID_MAX,
+  EXIT_THRESHOLD_MS,
   awayParts,
   enqueueExit,
   exitDialogText,
@@ -14,10 +15,12 @@ import {
   exitNeedsDialog,
   exitRetryMs,
   initialExitTracker,
+  markLeaving,
   observeExit,
   restoreExitQueue,
   restoreExitTracker,
   settleExit,
+  stayedOnPage,
   type ExitResult,
 } from "./model/stationExits.ts";
 import { initialStation, stationReducer } from "./model/stationMachine.ts";
@@ -97,6 +100,83 @@ test("a reload during an exit ends it now with the same id, and the count carrie
     state: initialExitTracker(),
     finished: null,
   });
+});
+
+// ---- reloads are not exits (the page hides itself while it unloads) --------------------
+
+/** What the old page leaves in sessionStorage, as the hook writes it. */
+const stored = (state: ReturnType<typeof initialExitTracker>) =>
+  JSON.parse(JSON.stringify({ seq: state.seq, open: state.open, leaving: state.leaving }));
+
+test("an ordinary F5 (spec order: pagehide, then hidden) is never an exit", () => {
+  let state = markLeaving(initialExitTracker(), T0); // beforeunload
+  state = markLeaving(state, T0 + 40); // pagehide, not persisted
+  state = observeExit(state, { hidden: true }, T0 + 45, "f5").state;
+  assert.equal(state.open?.unload, true);
+  // The new page began loading before the old one hid (a reload's usual order)...
+  assert.equal(restoreExitTracker(stored(state), T0 + 900, T0 - 20).finished, null);
+  // ...or shortly after it: under the threshold, still dropped.
+  const quick = restoreExitTracker(stored(state), T0 + 3_500, T0 + 40 + EXIT_THRESHOLD_MS - 1);
+  assert.equal(quick.finished, null);
+  assert.equal(quick.state.seq, 1, "the exit number still moves on");
+});
+
+test("a browser that hides the page just before pagehide: the exit joins the unload", () => {
+  let state = observeExit(initialExitTracker(), { hidden: true }, T0, "h1").state;
+  assert.equal(state.open?.unload, undefined);
+  state = markLeaving(state, T0 + 300);
+  assert.equal(state.open?.unload, true);
+  assert.equal(restoreExitTracker(stored(state), T0 + 2_000, T0 + 1_200).finished, null);
+});
+
+test("a long gap after the page went away ends the exit at the new page's load start", () => {
+  let state = markLeaving(initialExitTracker(), T0);
+  state = observeExit(state, { hidden: true }, T0 + 10, "c1").state;
+  // The tab was closed and the exam opened again two minutes later.
+  const restored = restoreExitTracker(stored(state), T0 + 125_000, T0 + 120_000);
+  assert.equal(restored.finished?.client_exit_id, state.open?.id);
+  assert.equal(restored.finished?.left_at, new Date(T0 + 10).toISOString());
+  assert.equal(restored.finished?.returned_at, new Date(T0 + 120_000).toISOString());
+  assert.equal(restored.finished?.away_ms, 119_990);
+});
+
+test("a real exit open before the reload ends at load start, not when the page is ready", () => {
+  const away = observeExit(initialExitTracker(), { focused: false }, T0, "r2", 500).state;
+  const left = markLeaving(away, T0 + 60_000); // reloaded long after leaving
+  assert.equal(left.open?.unload, undefined);
+  const restored = restoreExitTracker(stored(left), T0 + 64_000, T0 + 61_000);
+  assert.equal(restored.finished?.returned_at, new Date(T0 + 61_000).toISOString());
+  assert.equal(restored.finished?.away_ms, 61_000);
+  // An exit opened after the new page began loading lasts 0 s.
+  const late = markLeaving(initialExitTracker(), T0);
+  const hidden = observeExit({ ...late, leaving: null }, { hidden: true }, T0 + 50, "z").state;
+  assert.equal(restoreExitTracker(stored(hidden), T0 + 900, T0 - 10).finished?.away_ms, 0);
+});
+
+test("staying on the page clears the mark; a later exit is an ordinary one", () => {
+  let state = markLeaving(initialExitTracker(), T0); // beforeunload, then "Stay"
+  state = stayedOnPage(state);
+  assert.equal(state.leaving, null);
+  state = observeExit(state, { hidden: true }, T0 + 5_000, "s").state;
+  assert.equal(state.open?.unload, undefined);
+  // An unload exit closed on the same page (cancelled reload) is still reported.
+  let cancelled = markLeaving(initialExitTracker(), T0);
+  cancelled = observeExit(cancelled, { focused: false }, T0 + 10, "b", 100).state;
+  const back = observeExit(cancelled, { focused: true }, T0 + 4_010, "b", 4_100);
+  assert.equal(back.finished?.away_ms, 4_000);
+  assert.equal(back.state.leaving, null);
+});
+
+test("away_ms comes from the monotonic clock, whatever the wall clock does", () => {
+  let step = observeExit(initialExitTracker(), { hidden: true }, T0, "m", 1_000);
+  // The computer's clock jumps back 25 minutes while the person is away.
+  step = observeExit(step.state, { hidden: false, focused: true }, T0 - 1_500_000, "m", 21_000);
+  assert.equal(step.finished?.away_ms, 20_000);
+  assert.equal(step.finished?.returned_at, new Date(T0).toISOString(), "never before left_at");
+  // Queued exits with away_ms survive storage; a broken value is left out.
+  const queued = restoreExitQueue(JSON.parse(JSON.stringify([step.finished])));
+  assert.equal(queued[0].away_ms, 20_000);
+  assert.deepEqual(restoreExitQueue([{ ...step.finished, away_ms: -1 }]), []);
 });
 
 test("the queue keeps one entry per id, drops settled ones and survives storage", () => {

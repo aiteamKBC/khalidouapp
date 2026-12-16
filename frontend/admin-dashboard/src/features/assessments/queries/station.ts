@@ -38,10 +38,12 @@ import {
   enqueueExit,
   exitFailure,
   exitRetryMs,
+  markLeaving,
   observeExit,
   restoreExitQueue,
   restoreExitTracker,
   settleExit,
+  stayedOnPage,
   type ExitReport,
   type ExitResult,
   type ExitTracker,
@@ -270,21 +272,45 @@ function keepLeave(attemptId: string, state: LeaveState) {
 export function useLeaveCounter(attemptId: string): () => StationLeave {
   const state = useRef<LeaveState>(loadLeave(attemptId));
   useEffect(() => {
+    // Spec 021: hiding while the page itself unloads (reload, close) is not a
+    // leave, as it is not an exit; the person staying clears the mark.
+    let leaving = false;
     const record = (signal: { hidden?: boolean; focused?: boolean }) => {
+      if (leaving && (signal.hidden === true || signal.focused === false)) return;
       state.current = observeLeave(state.current, signal, performance.now());
       keepLeave(attemptId, state.current);
     };
     // A reload during a leave: keep the time away so far.
-    const onPageHide = () => keepLeave(attemptId, state.current);
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) leaving = true;
+      keepLeave(attemptId, state.current);
+    };
+    const onBeforeUnload = () => {
+      leaving = true;
+    };
+    const onStay = () => {
+      leaving = false;
+    };
     const onVisibility = () =>
       record(document.hidden ? { hidden: true } : { hidden: false, focused: document.hasFocus() });
     const onBlur = () => record({ focused: false });
-    const onFocus = () => record({ focused: true });
+    const onFocus = () => {
+      leaving = false;
+      record({ focused: true });
+    };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pageshow", onStay);
+    window.addEventListener("pointerdown", onStay, { passive: true });
+    window.addEventListener("keydown", onStay);
     return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pageshow", onStay);
+      window.removeEventListener("pointerdown", onStay);
+      window.removeEventListener("keydown", onStay);
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
@@ -300,7 +326,10 @@ export function useLeaveCounter(attemptId: string): () => StationLeave {
 // and are sent again after a failure, on reconnect and after a reload. The
 // server decides what counts; its answer drives the dialog and forced submit.
 
-type StoredExits = { tracker: Pick<ExitTracker, "seq" | "open">; queue: ExitReport[] };
+type StoredExits = {
+  tracker: Pick<ExitTracker, "seq" | "open" | "leaving">;
+  queue: ExitReport[];
+};
 const exitsKey = (attemptId: string) => `khaliduo.exam.exits.${attemptId}`;
 
 function readExits(attemptId: string): { tracker: unknown; queue: ExitReport[] } {
@@ -316,7 +345,10 @@ function readExits(attemptId: string): { tracker: unknown; queue: ExitReport[] }
 
 function writeExits(attemptId: string, tracker: ExitTracker, queue: ExitReport[]) {
   try {
-    const value: StoredExits = { tracker: { seq: tracker.seq, open: tracker.open }, queue };
+    const value: StoredExits = {
+      tracker: { seq: tracker.seq, open: tracker.open, leaving: tracker.leaving },
+      queue,
+    };
     sessionStorage.setItem(exitsKey(attemptId), JSON.stringify(value));
   } catch {
     // Storage full or blocked: the queue in memory is still sent.
@@ -349,7 +381,26 @@ export type ExitHandlers = {
   onSubmitted: () => void;
   /** The exam session is no longer valid. */
   onEnded: (error: unknown) => void;
+  /**
+   * Save answers not saved yet before an exit is sent (the exit may force the
+   * submit with the saved answers). Waited for at most EXIT_SAVE_WAIT_MS.
+   */
+  beforeSend?: () => Promise<unknown>;
 };
+
+/** How long an exit waits for the pending autosave before it is sent anyway. */
+export const EXIT_SAVE_WAIT_MS = 3_000;
+
+function waitAtMost(work: Promise<unknown> | undefined, ms: number) {
+  if (!work) return Promise.resolve();
+  let timer: number | undefined;
+  return Promise.race([
+    work.catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = window.setTimeout(resolve, ms);
+    }),
+  ]).finally(() => window.clearTimeout(timer));
+}
 
 /** Tracks exits of the exam page for this attempt and reports each one. */
 export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
@@ -358,7 +409,9 @@ export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
   useEffect(() => {
     let active = true;
     const stored = readExits(attemptId);
-    const restored = restoreExitTracker(stored.tracker, Date.now());
+    // A reload: an exit open when the old page went away ends when this page
+    // began loading; the page's own unload (an ordinary F5) is dropped.
+    const restored = restoreExitTracker(stored.tracker, Date.now(), performance.timeOrigin);
     let tracker = restored.state;
     let queue = restored.finished ? enqueueExit(stored.queue, restored.finished) : stored.queue;
     let sending = false;
@@ -380,6 +433,9 @@ export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
         while (active && queue.length) {
           const next = queue[0];
           try {
+            // The exit may force the submit: the latest answers go first.
+            await waitAtMost(handlerRef.current.beforeSend?.(), EXIT_SAVE_WAIT_MS);
+            if (!active) return;
             const result = await api.stationReportExit(next, attemptId);
             failures = 0;
             queue = settleExit(queue, next.client_exit_id);
@@ -421,7 +477,7 @@ export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
 
     const record = (signal: { hidden?: boolean; focused?: boolean }) => {
       if (!active) return;
-      const step = observeExit(tracker, signal, Date.now(), exitNonce());
+      const step = observeExit(tracker, signal, Date.now(), exitNonce(), performance.now());
       tracker = step.state;
       if (step.finished) queue = enqueueExit(queue, step.finished);
       keep();
@@ -436,12 +492,30 @@ export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
       failures = 0;
       void flush();
     };
-    const onPageHide = () => keep();
+    // The page going away (reload, close): an exit opened now is the unload's.
+    const onBeforeUnload = () => {
+      tracker = markLeaving(tracker, Date.now());
+      keep();
+    };
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) tracker = markLeaving(tracker, Date.now());
+      keep();
+    };
+    // Still here (cancelled reload, back/forward cache, input on the page).
+    const onStay = () => {
+      if (tracker.leaving === null) return;
+      tracker = stayedOnPage(tracker);
+      keep();
+    };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     window.addEventListener("online", onOnline);
+    window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onStay);
+    window.addEventListener("pointerdown", onStay, { passive: true });
+    window.addEventListener("keydown", onStay);
     void flush();
     return () => {
       stop();
@@ -449,7 +523,11 @@ export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onStay);
+      window.removeEventListener("pointerdown", onStay);
+      window.removeEventListener("keydown", onStay);
     };
   }, [attemptId]);
 }
@@ -600,6 +678,18 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
     [order],
   );
 
+  /**
+   * Spec 021: before an exit is reported (it may force the submit), wait for
+   * the save in flight and send edits not saved yet. Never throws.
+   */
+  const saveBeforeExit = useCallback(async () => {
+    if (finishing.current) return;
+    if (inFlight.current) await inFlight.current.catch(() => undefined);
+    const state = autosaveRef.current;
+    if (state.stopped || state.edits <= state.savedEdits) return;
+    await (saveNow() ?? Promise.resolve()).catch(() => undefined);
+  }, [saveNow]);
+
   /** Save straight away (navigation, review). */
   const flush = useCallback(() => {
     flushWanted.current = true;
@@ -649,6 +739,7 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
     answer,
     flag,
     flush,
+    saveBeforeExit,
     submit,
     finishAtDeadline,
   };

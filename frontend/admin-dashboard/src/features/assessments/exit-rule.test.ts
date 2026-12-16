@@ -25,6 +25,7 @@ import {
   parseExitLimit,
   parseSubmitReasonFilter,
   submitReasonText,
+  unsentLeavesText,
   type ExitLog,
 } from "./model/exit-rule.ts";
 import { NEEDS_LINKS, needsEntries, needsView } from "./model/overview.ts";
@@ -263,6 +264,19 @@ test("exit summary counts counted exits and names the short ones", () => {
   assert.equal(exitSummary(log({ limit: null })), "3 counted exits, 1 short exit not counted");
   assert.equal(exitSummary(log({ exits: [] })), "0 of 3 counted exits");
   assert.equal(exitSummary(log({ limit: 1, exits: [log().exits[0]] })), "1 of 1 counted exit");
+});
+
+test("leaves the page counted but never sent as exits are shown to HR", () => {
+  assert.equal(unsentLeavesText({}), null);
+  assert.equal(unsentLeavesText({ unsent_leaves: 0 }), null);
+  assert.equal(
+    unsentLeavesText({ unsent_leaves: 1 }),
+    "The page also reported 1 leave that was not sent as an exit.",
+  );
+  assert.equal(
+    unsentLeavesText({ unsent_leaves: 4 }),
+    "The page also reported 4 leaves that were not sent as exits.",
+  );
 });
 
 // ---- exemption --------------------------------------------------------------------------------

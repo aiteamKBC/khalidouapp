@@ -32,6 +32,7 @@ export const logsAr: LogsStrings = {
     chosenPerson: "الشخص المختار",
     removeFilter: (what) => `إزالة عامل التصفية ${what}`,
     grouped: "جمع المتكرر",
+    defaultRange: "يُعرض آخر 30 يومًا. اختر تواريخ لرؤية الإدخالات الأقدم.",
   },
   filterWords: {
     q: (text) => `«${text}»`,

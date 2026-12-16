@@ -144,6 +144,8 @@ def upgrade() -> None:
     op.create_index(
         "ix_assessment_log_events_type", "assessment_log_events", ["company_id", "event_type"]
     )
+    # Retention clean-up deletes by age across companies.
+    op.create_index("ix_assessment_log_events_occurred", "assessment_log_events", ["occurred_at"])
 
     op.create_table(
         "assessment_problem_reports",
@@ -189,15 +191,25 @@ def upgrade() -> None:
     op.create_index(
         "ix_assessment_problem_reports_attempt", "assessment_problem_reports", ["attempt_id"]
     )
+    # Retention clean-up: resolved reports by last change.
+    op.create_index(
+        "ix_assessment_problem_reports_status_updated",
+        "assessment_problem_reports",
+        ["status", "updated_at"],
+    )
 
 
 def downgrade() -> None:
+    op.drop_index(
+        "ix_assessment_problem_reports_status_updated", table_name="assessment_problem_reports"
+    )
     op.drop_index("ix_assessment_problem_reports_attempt", table_name="assessment_problem_reports")
     op.drop_index(
         "ix_assessment_problem_reports_company_status", table_name="assessment_problem_reports"
     )
     op.drop_table("assessment_problem_reports")
     for name in (
+        "ix_assessment_log_events_occurred",
         "ix_assessment_log_events_type",
         "ix_assessment_log_events_employee",
         "ix_assessment_log_events_attempt",

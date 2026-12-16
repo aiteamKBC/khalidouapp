@@ -39,22 +39,38 @@ event types are the constants there. Never log answers, keys, marking guides, pa
   tick before Start. `POST /exam-station/attempt/acknowledge-exits` (or a field on the start call)
   stores `exit_rule_acknowledged_at` once (first time wins); start is refused with 409
   `EXAM_EXIT_RULE_NOT_ACKNOWLEDGED` when a limit is set and it was not acknowledged.
-- `POST /exam-station/attempt/exits` body `{client_exit_id (≤64), left_at, returned_at}` (ISO times
-  from the client). Server: idempotent per `client_exit_id`; seconds away = returned_at − left_at,
-  clamped to ≥0 and to the attempt's own start/now; `counted = seconds ≥ settings.threshold`. Only
-  while the attempt is in progress. Updates `exam_leave_count/seconds` (counted exits only) so the
-  spec 015 line stays right. Response `{counted, seconds_away, used, limit, final_warning, forced}`
+- `POST /exam-station/attempt/exits` body `{client_exit_id (≤64), left_at, returned_at, away_ms?,
+  sent_at?}` (ISO times from the client). `away_ms` (0..7 days): time away on the page's monotonic
+  clock (`performance.now()`); `sent_at`: the page's wall clock when the request left. Server:
+  idempotent per `client_exit_id`. With `sent_at`, both client times are moved by (server receipt −
+  `sent_at`), so a fast or slow computer clock neither changes the count nor moves the exit. With
+  `away_ms`, seconds away = `away_ms` (cut to 0.1 s), capped to the attempt's own span
+  (start..min(now, deadline)); the return is kept inside that window and the departure is
+  `away_ms` before it. Without `away_ms` (older pages): seconds away = returned_at − left_at,
+  clamped to ≥0 and to the attempt's own start/now (unchanged). `counted = seconds ≥
+  settings.threshold` (2900 ms not counted, 3000 ms counted at the default 3). Only while the
+  attempt is in progress. `exam_leave_count/seconds` = max(counted exits, the page's own autosave
+  `leave` totals), never going down; the answer sheet's `exit_log.unsent_leaves` =
+  max(0, `exam_leave_count` − exits stored) shows HR leaves the page counted but never sent as
+  exits ("The page also reported N leaves that were not sent as exits"; also on the 017 report).
+  Only stored exits drive the limit. Response `{counted, seconds_away, used, limit, final_warning, forced}`
   where `used` = counted exits stored by the server (a reload or second sign-in cannot reset it),
   `final_warning` = (limit set and used == limit − 1), `forced` = the attempt was just submitted.
+  Before sending an exit the page saves pending answers (waits for the save in flight and
+  sends unsaved edits, at most 3 s, then sends the exit anyway).
   When `used` reaches `limit`, the server submits at once with the saved answers
   (`submit_reason = "forced"`), ends the station session like a normal submit, starts AI marking as
   for a normal submit, and logs `exam_submitted {reason: forced}`. Exits after submit return
-  409 `EXAM_ATTEMPT_SUBMITTED`. The existing `leave` totals on autosave keep working but no longer
-  drive the count when exits are reported.
+  409 `EXAM_ATTEMPT_SUBMITTED`. The existing `leave` totals on autosave keep working; they never
+  drive the count (see `unsent_leaves`).
 - `submit_reason`: "person" for the normal submit, "time_up" for deadline/expiry paths
   (`_expire_if_due`, `finalize_expired`, deadline submit), "forced" as above. Older attempts: null.
 - Web: an exit starts when the page is hidden or the window loses focus; it ends on return; the
-  client sends every exit (the server decides if it counts). Offline: queue and send on reconnect;
+  client sends every exit (the server decides if it counts). A reload is not an exit: an exit
+  opened while the page unloads (after beforeunload/pagehide that is not a back/forward-cache
+  save, or ≤1 s before pagehide) is an unload exit; after the reload it ends at the new page's
+  `performance.timeOrigin`, and is dropped (never sent) when pagehide → timeOrigin is under 3 s
+  (an ordinary F5). The spec 015 leave counter ignores leaves while the page unloads too. Offline: queue and send on reconnect;
   going offline alone is not an exit. On return from a counted exit: blocking dialog "You left the
   exam page. Exits used: {used} of {limit}. After {limit} your exam will be submitted automatically.
   You were away for {duration}." (+ "This is your final warning." when final_warning), one button
@@ -134,6 +150,10 @@ event types are the constants there. Never log answers, keys, marking guides, pa
   `activity | errors | reports`, one filter bar: person (employee id), test (instrument id), attempt
   id, event type, date range (company time zone, ≤ 366 days), free text (summary contains). Filters in
   the URL. Arabic like the other 019/020 pages.
+- With no `date_from`/`date_to` (and no `attempt_id`) the activity/error lists and their CSV use
+  the last 30 company days, today included; `meta.range = {date_from, date_to, default_range}`
+  says which days were used (the web date filter shows them with "Showing the last 30 days").
+  Grouped errors are bounded by the same range. Problem reports have no default range.
 - `GET /assessments/logs/events?kind=activity|error&...&page&page_size(≤100)` → rows
   `{id, occurred_at, kind, event_type, summary, person:{id,name,type}|null, test:{id,code,title}|null,
   attempt_id, admin:{id,name}|null, details, group_key}` newest first; for `kind=error` add
@@ -151,7 +171,11 @@ event types are the constants there. Never log answers, keys, marking guides, pa
   and `/assessments/*` (exception handler/middleware; details: route, status, error code, request id,
   app version, user agent). Repeats group by `group_key` (e.g. `"{event_type}:{error_code}:{route}"`).
   `POST /exam-station/client-errors` (signed-in exam session) lets the exam page send a client error
-  (rate-limited, ≤ 20 per minute per session) as `client_error`.
+  (rate-limited, ≤ 20 per minute per session) as `client_error`. A client error (also each entry of
+  a problem report's `context.client_errors`) is `{at, kind, name, message, source, status}` and
+  is stored trimmed: error name, path without origin/query/fragment, status, at most 80 characters
+  of message (longer text is cut, not refused). Never request or response bodies. Log `details`
+  are checked at any depth (dicts inside lists too) and any `message` is cut to 80 characters.
 - Problem reports: `POST /exam-station/problem-reports` (exam session) and
   `POST /assessments/me/problem-reports` (employee portal session, for the questionnaire player):
   `{where, problem_type: page_not_loading|cannot_answer|picture_missing|timer_wrong|other,
@@ -166,8 +190,11 @@ event types are the constants there. Never log answers, keys, marking guides, pa
   an attempt; the server writes `marking_started {by: "person"}` once per attempt per marker
   (exists-check on attempt + admin + event type) and answers `{logged: bool}`; 404 when the
   attempt is not awaiting marks or this person can't mark it.
-- Retention: a clean-up deletes entries and resolved reports older than
-  `ASSESSMENT_LOG_RETENTION_DAYS`, from the in-process 15-minute loop (like the export clean-up) and
+- Retention: a clean-up deletes entries (by `occurred_at`) and resolved reports (by `updated_at`)
+  older than `ASSESSMENT_LOG_RETENTION_DAYS`, 5,000 ids per statement with a commit per batch and
+  at most 40 batches per table per run (the rest on the next run); indexes
+  `ix_assessment_log_events_occurred (occurred_at)` and
+  `ix_assessment_problem_reports_status_updated (status, updated_at)` in migration 000091, from the in-process 15-minute loop (like the export clean-up) and
   the worker maintain step. Candidate deletion (`assessment_candidates._remove`) deletes the
   candidate's log entries and problem reports (also covered by the employee FK cascade).
 - Request id: middleware reads `X-Request-ID` from the request (else generates) and keeps it on
