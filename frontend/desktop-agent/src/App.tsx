@@ -564,6 +564,14 @@ function App() {
   const spec022Identity = status.enrolled && status.deviceId ? `${status.deviceId}|${status.employeeEmail ?? ""}` : null;
   const { badges: spec022Badges, refresh: refreshSpec022Badges } = useSpec022Badges(spec022Identity);
   const { t: t022, dir: dir022, language: language022 } = useT();
+  // Signed out (any path, including a server-side revoke) or another employee
+  // signed in: leave the per-employee spec 022 views for the default view.
+  const previousSpec022Identity = useRef(spec022Identity);
+  useEffect(() => {
+    if (previousSpec022Identity.current === spec022Identity) return;
+    previousSpec022Identity.current = spec022Identity;
+    setActiveView((view) => (view === "assessments" || view === "profile" ? "home" : view));
+  }, [spec022Identity]);
   const [projectFilterId, setProjectFilterId] = useState("");
   const [sessionNote, setSessionNote] = useState("");
   const [timeRequestReason, setTimeRequestReason] = useState("");

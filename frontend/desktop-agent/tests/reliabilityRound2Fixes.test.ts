@@ -116,6 +116,9 @@ function base(overrides: Record<string, unknown> = {}) {
     updateDisplaySleepBlocker: noop,
     shouldClearInstallRecoveryOnBeforeQuit: () => false,
     isInstallingUpdate: false,
+    // Spec 022: before-quit first asks when the exam window is open (closed here).
+    examQuitConfirmed: false,
+    isExamWindowOpen: () => false,
     updateCheckTimer: null,
     initialUpdateCheckTimer: null,
     quitNotificationSent: false,

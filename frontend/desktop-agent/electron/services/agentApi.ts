@@ -1434,11 +1434,14 @@ export async function cancelShiftReschedule(requestId: string) {
 
 // ---- Spec 022: Assessments, exam window, exam hold, Profile, job description ----
 // All device-authenticated; the device token never leaves the main process.
+// Every call has an explicit bound so a stalled connection always settles (the
+// exam window's "opening" state and the screens' busy states depend on it).
+export const SPEC022_TIMEOUT_MS = 20_000;
 
 export async function getMyAssessmentsSummary() {
   const response = await axios.get<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/assessments/summary`,
-    { headers: getAuthHeaders(), timeout: 10_000 },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1446,7 +1449,7 @@ export async function getMyAssessmentsSummary() {
 export async function getMyAssessmentCatalogue() {
   const response = await axios.get<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/assessments/catalogue`,
-    { headers: getAuthHeaders(), timeout: 10_000 },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1455,7 +1458,7 @@ export async function createMyExamRequest(payload: { instrument_id: string; note
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/assessments/exam-requests`,
     payload,
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1464,7 +1467,7 @@ export async function cancelMyExamRequest(requestId: string, expectedRevision: n
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/assessments/exam-requests/${encodeURIComponent(requestId)}/cancel`,
     { expected_revision: expectedRevision },
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1475,7 +1478,7 @@ export async function createExamTicket(windowKey: string, agentVersion: string) 
   >(
     `${getApiBaseUrl()}/agent/exam-ticket`,
     { window_key: windowKey, agent_version: agentVersion },
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1483,7 +1486,7 @@ export async function createExamTicket(windowKey: string, agentVersion: string) 
 export async function getExamHold() {
   const response = await axios.get<
     ApiSuccess<{ active: boolean; hold_until: string | null; attempt_id: string | null; server_time: string }>
-  >(`${getApiBaseUrl()}/agent/exam-hold`, { headers: getAuthHeaders(), timeout: 10_000 });
+  >(`${getApiBaseUrl()}/agent/exam-hold`, { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS });
   return response.data.data;
 }
 
@@ -1498,7 +1501,7 @@ export async function postFocusEvent(event: {
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/focus-events`,
     { ...event, sent_at: new Date().toISOString() },
-    { headers: getAuthHeaders(), timeout: 10_000 },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1506,7 +1509,7 @@ export async function postFocusEvent(event: {
 export async function getMyProfile() {
   const response = await axios.get<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/profile`,
-    { headers: getAuthHeaders(), timeout: 10_000 },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1515,7 +1518,7 @@ export async function updateMyProfile(payload: { about_me: string }) {
   const response = await axios.patch<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/profile`,
     payload,
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1530,7 +1533,7 @@ export async function createMyProfileCorrection(payload: {
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/profile/corrections`,
     body,
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1538,7 +1541,7 @@ export async function createMyProfileCorrection(payload: {
 export async function getMyJobDescription() {
   const response = await axios.get<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/job-description`,
-    { headers: getAuthHeaders(), timeout: 10_000 },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1549,7 +1552,7 @@ export async function approveMyJobDescription(versionId: string, contentHash: st
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/approve`,
     contentHash ? { content_hash: contentHash } : {},
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1565,7 +1568,7 @@ export async function requestMyJobDescriptionChanges(
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/request-changes`,
     jdCommentBody(payload),
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }
@@ -1574,7 +1577,7 @@ export async function requestMyJobDescriptionEdit(payload: { comment: string; se
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/job-description/request-edit`,
     jdCommentBody(payload),
-    { headers: getAuthHeaders() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
   );
   return response.data.data;
 }

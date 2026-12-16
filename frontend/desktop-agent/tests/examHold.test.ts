@@ -2,14 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   EXAM_HOLD_POLL_MS,
+  EXAM_WINDOW_GRACE_MS,
   NOT_HELD,
+  NO_CONFIRMATION,
   applyExamHoldFetchFailure,
   applyExamHoldServerState,
   attentionDecision,
   createExamHoldMonitor,
   createFocusEventTracker,
   heartbeatAsksForExamHoldPoll,
+  examWindowHoldEndMs,
   isExamHeld,
+  isExamWindowHoldActive,
   nextExamHoldPollMs,
   releaseDecision,
 } from "../electron/services/examHold.ts";
@@ -53,9 +57,28 @@ test("a failed poll means no hold: the alerts behave as today", () => {
   assert.deepEqual(applyExamHoldFetchFailure(), NOT_HELD);
 });
 
-test("the tracker's own exam window holds while open", () => {
-  assert.equal(isExamHeld(NOT_HELD, 0, true), true);
+test("an open exam window alone holds nothing; it needs a confirmed exam", () => {
+  assert.equal(isExamHeld(NOT_HELD, 0, true), false);
+  assert.equal(isExamHeld(NOT_HELD, 0, true, NO_CONFIRMATION), false);
   assert.equal(isExamHeld(NOT_HELD, 0, false), false);
+});
+
+test("an open exam window holds at most 10 minutes after the last active answer, never past hold_until", () => {
+  // Confirmed at t=1 s, hold_until far away: the window holds for 10 minutes after the confirmation.
+  const long = { activeAtMs: 1_000, holdUntilMs: 1_000 + 3_600_000 };
+  assert.equal(examWindowHoldEndMs(long), 1_000 + EXAM_WINDOW_GRACE_MS);
+  assert.equal(isExamWindowHoldActive(long, 1_000 + EXAM_WINDOW_GRACE_MS - 1, true), true);
+  assert.equal(isExamWindowHoldActive(long, 1_000 + EXAM_WINDOW_GRACE_MS, true), false);
+  assert.equal(isExamHeld(NOT_HELD, 1_000 + EXAM_WINDOW_GRACE_MS - 1, true, long), true, "a failed poll keeps the window's bounded hold");
+  assert.equal(isExamHeld(NOT_HELD, 1_000 + EXAM_WINDOW_GRACE_MS, true, long), false, "never unbounded");
+  // hold_until sooner than the grace: the window stops at hold_until.
+  const short = { activeAtMs: 0, holdUntilMs: 120_000 };
+  assert.equal(examWindowHoldEndMs(short), 120_000);
+  assert.equal(isExamWindowHoldActive(short, 119_999, true), true);
+  assert.equal(isExamWindowHoldActive(short, 120_000, true), false);
+  // A closed window adds nothing.
+  assert.equal(isExamWindowHoldActive(long, 2_000, false), false);
+  assert.equal(examWindowHoldEndMs(NO_CONFIRMATION), null);
 });
 
 test("polls every 30 s while held, at the hold end, and stops when nothing is held", () => {
@@ -63,6 +86,10 @@ test("polls every 30 s while held, at the hold end, and stops when nothing is he
   assert.equal(nextExamHoldPollMs({ holdUntilMs: 100_000 }, 90_000, false), 10_000);
   assert.equal(nextExamHoldPollMs(NOT_HELD, 0, true), EXAM_HOLD_POLL_MS);
   assert.equal(nextExamHoldPollMs(NOT_HELD, 0, false), null);
+  // Window open after a failed poll: re-check right when its grace ends.
+  const confirmation = { activeAtMs: 0, holdUntilMs: 3_600_000 };
+  assert.equal(nextExamHoldPollMs(NOT_HELD, EXAM_WINDOW_GRACE_MS - 5_000, true, confirmation), 5_000);
+  assert.equal(nextExamHoldPollMs(NOT_HELD, EXAM_WINDOW_GRACE_MS + 1, true, confirmation), EXAM_HOLD_POLL_MS);
 });
 
 test("only exam_hold_check === true on the heartbeat asks for a poll", () => {
@@ -141,7 +168,7 @@ test("monitor: held from the server answer, released when the hold ends and the 
   assert.equal(clock.pending(), 0, "no polling once nothing is held");
 });
 
-test("monitor: an exam window holds and keeps polling; reset forgets everything", async () => {
+test("monitor: an open exam window with no exam in progress holds nothing but keeps polling", async () => {
   const clock = fakeTimers();
   let open = true;
   const changes: boolean[] = [];
@@ -156,14 +183,69 @@ test("monitor: an exam window holds and keeps polling; reset forgets everything"
   });
   monitor.examWindowChanged();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(monitor.isHeld(), true);
-  assert.equal(clock.pending(), 1);
+  assert.equal(monitor.isHeld(), false);
+  assert.equal(clock.pending(), 1, "polls every 30 s while the window is open");
   open = false;
   monitor.examWindowChanged();
   assert.equal(monitor.isHeld(), false);
-  assert.deepEqual(changes, [true, false]);
+  assert.deepEqual(changes, []);
   monitor.reset();
   assert.equal(monitor.examMayBeActive(), false);
+});
+
+test("monitor: an open exam window holds after an active answer, for at most 10 minutes of failed polls", async () => {
+  const clock = fakeTimers();
+  const open = true;
+  const changes: boolean[] = [];
+  // hold_until two hours away: only the 10-minute grace bounds the window's hold.
+  let answer: () => Promise<unknown> = async () => ({ active: true, hold_until: plus(7_200), server_time: SERVER });
+  const monitor = createExamHoldMonitor({
+    fetchState: () => answer() as Promise<never>,
+    examWindowOpen: () => open,
+    onChange: (held) => changes.push(held),
+    now: clock.now,
+    wallClock: () => WALL,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  await monitor.poll();
+  assert.equal(monitor.isHeld(), true);
+  answer = async () => {
+    throw new Error("offline");
+  };
+  // 30 s later the poll fails: the server hold is gone, the open window still holds.
+  clock.advance(30_000);
+  await clock.runDue();
+  assert.equal(monitor.serverHoldActive(), false);
+  assert.equal(monitor.isHeld(), true);
+  // Keep failing until the grace ends (ticks of at most 30 s, the last one right at the end).
+  for (let i = 0; i < 40 && clock.now() < EXAM_WINDOW_GRACE_MS; i += 1) {
+    clock.advance(30_000);
+    await clock.runDue();
+  }
+  assert.equal(clock.now(), EXAM_WINDOW_GRACE_MS, "re-checked exactly at the end of the grace");
+  assert.equal(monitor.isHeld(), false, "never held more than 10 minutes after the last active answer");
+  assert.deepEqual(changes, [true, false]);
+});
+
+test("monitor: an inactive answer ends the window's hold at once", async () => {
+  const clock = fakeTimers();
+  let answer: unknown = { active: true, hold_until: plus(3_600), server_time: SERVER };
+  const monitor = createExamHoldMonitor({
+    fetchState: async () => answer as never,
+    examWindowOpen: () => true,
+    onChange: () => undefined,
+    now: clock.now,
+    wallClock: () => WALL,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  await monitor.poll();
+  assert.equal(monitor.isHeld(), true);
+  answer = { active: false, hold_until: null, server_time: SERVER };
+  clock.advance(30_000);
+  await clock.runDue();
+  assert.equal(monitor.isHeld(), false, "the exam ended: the open window holds nothing");
 });
 
 test("focus events are sent when shown and when hidden, and a failed send is retried", async () => {
@@ -190,4 +272,35 @@ test("focus events are sent when shown and when hidden, and a failed send is ret
   assert.equal(sent[0].id, "evt-1");
   assert.ok(sent[0].hidden, "the retried event carries hidden_at");
   assert.equal(tracker.openCount(), 0);
+});
+
+test("clear() drops open and queued focus events so none is sent with the next identity", async () => {
+  const sent: string[] = [];
+  let fail = true;
+  let id = 0;
+  const tracker = createFocusEventTracker({
+    post: async (event) => {
+      if (fail) throw new Error("offline");
+      sent.push(event.client_event_id);
+    },
+    newId: () => `evt-${++id}`,
+    nowIso: () => new Date(WALL).toISOString(),
+  });
+  const shown = tracker.shown("idle_alert");
+  tracker.shown("update");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tracker.pendingCount(), 2);
+  assert.equal(tracker.openCount(), 2);
+  tracker.clear();
+  assert.equal(tracker.pendingCount(), 0);
+  assert.equal(tracker.openCount(), 0);
+  // A late hidden() for an event of the previous identity sends nothing.
+  tracker.hidden(shown);
+  fail = false;
+  await tracker.flush();
+  assert.deepEqual(sent, []);
+  // The tracker still works for the next identity.
+  tracker.shown("other");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(sent, ["evt-3"]);
 });

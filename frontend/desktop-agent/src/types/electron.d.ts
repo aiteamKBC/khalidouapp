@@ -634,7 +634,9 @@ declare global {
         alreadyOpen?: boolean;
       }>;
       openPortalAssessments: () => Promise<{ success: boolean; message?: string }>;
-      onExamWindowState: (callback: (state: { open: boolean }) => void) => () => void;
+      /** The real exam-window state in main (the page asks on mount). */
+      getExamWindowState: () => Promise<{ open: boolean; opening: boolean }>;
+      onExamWindowState: (callback: (state: { open: boolean; opening?: boolean }) => void) => () => void;
       getProfile: () => Promise<IpcResult<Profile>>;
       updateProfile: (input: { aboutMe: string }) => Promise<IpcResult<unknown>>;
       requestProfileCorrection: (input: {

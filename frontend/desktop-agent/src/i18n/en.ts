@@ -200,6 +200,19 @@ export const en = {
   "jd.form.sent": "Sent to HR. You will see the new version here.",
   "jd.openRequest": "You asked for changes on {date}. HR is looking at it.",
   "jd.savePdf": "Save PDF",
+
+  "as.window.opening": "Opening your exam…",
+  "err.generic": "Something went wrong. Try again.",
+  "err.notSignedIn": "Sign in to Khaliduo first.",
+  "err.checkDetails": "Check the details and try again.",
+  "err.noteTooLong": "Keep the note to 1,000 characters.",
+  "err.valueTooLong": "Keep it to 500 characters.",
+  "err.commentTooLong": "Keep the comment shorter.",
+  "err.jdChanged": "HR changed this job description. Read the new version, then approve it.",
+  "err.jdNotWaiting": "This job description is no longer waiting for your approval.",
+  "err.jdRequestOpen": "You already have a request open with HR.",
+  "err.pdfNotReady": "The PDF is not ready yet. Try again later.",
+  "err.writeFailed": "The file could not be saved there. Choose another folder.",
 } as const;
 
 export type MessageKey = keyof typeof en;

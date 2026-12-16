@@ -6,12 +6,14 @@ import {
   buildExamUrl,
   classifyTicketError,
   closeConfirmationText,
+  examLoadErrorForLog,
   examOriginFrom,
   examPartitionName,
   isAllowedExamNavigation,
   isBlockedExamInput,
   isValidWindowKey,
   originOf,
+  redactExamTicket,
   shouldAttachWindowKey,
 } from "../electron/services/examWindowPolicy.ts";
 
@@ -139,4 +141,36 @@ test("the exam window is isolated: sandbox, context isolation, no preload, no de
   assert.match(source, /onBeforeSendHeaders/);
   assert.match(source, /clearStorageData/);
   assert.match(source, /randomBytes\(32\)\.toString\("base64url"\)/);
+});
+
+test("a failed exam page load is logged by code only, never with the ticket URL", () => {
+  const url = buildExamUrl("https://app.example.com", "kxt_SECRET123");
+  const error = Object.assign(new Error(`ERR_CONNECTION_REFUSED (-102) loading '${url}'`), {
+    code: "ERR_CONNECTION_REFUSED",
+    errno: -102,
+    url,
+  });
+  const logged = examLoadErrorForLog(error);
+  assert.deepEqual(logged, { code: "ERR_CONNECTION_REFUSED", errno: -102 });
+  assert.doesNotMatch(JSON.stringify(logged), /kxt_|ticket|SECRET/);
+  // Anything odd is dropped rather than logged.
+  assert.deepEqual(examLoadErrorForLog({ code: `x ${url}`, errno: "1" }), { code: null, errno: null });
+  assert.deepEqual(examLoadErrorForLog("boom"), { code: null, errno: null });
+  assert.deepEqual(examLoadErrorForLog(null), { code: null, errno: null });
+});
+
+test("redactExamTicket strips the fragment and any ticket= value", () => {
+  const url = buildExamUrl("https://app.example.com", "kxt_SECRET123");
+  const text = redactExamTicket(`failed loading '${url}'`);
+  assert.doesNotMatch(text, /SECRET/);
+  assert.match(text, /https:\/\/app\.example\.com\/exam\?source=tracker#\[removed\]/);
+  assert.equal(redactExamTicket("ticket=abc&x=1"), "ticket=[removed]&x=1");
+});
+
+test("the exam window logs a failed load through the sanitiser and refuses a second Start as OPENING", () => {
+  const source = readFileSync(new URL("../electron/examWindow.ts", import.meta.url), "utf8");
+  assert.match(source, /examLoadErrorForLog\(error\)/);
+  assert.doesNotMatch(source, /error\.message/);
+  assert.match(source, /if \(opening\) return \{ alreadyOpen: false, opening: true \}/);
+  assert.match(source, /finally \{\s*opening = false;/);
 });

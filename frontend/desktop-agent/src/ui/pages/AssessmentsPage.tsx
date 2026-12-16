@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useT, type MessageKey } from "../../i18n";
 import type { AssessmentsSummary, Catalogue, CatalogueExam, ExamRequestRow, SummaryExam } from "../../types/spec022";
-import { EXAM_NOTE_MAX } from "../../../electron/services/agentInputValidation";
+import { EXAM_NOTE_MAX, textLength } from "../../../electron/services/agentInputValidation";
 import { InlineMessage, LanguageToggle, Section, StatePill } from "./Spec022Common";
+import { spec022ErrorText } from "./spec022Errors";
 import "./spec022.css";
 
 const STATE_ORDER = ["in_progress", "ready", "scheduled", "waiting_hr", "closed", "done"];
@@ -39,9 +40,12 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
   const { t, dir, language, date, dateTime } = useT();
   const ids = useId();
   const [summary, setSummary] = useState<AssessmentsSummary | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ code?: string; message?: string } | null>(null);
   const [examWindowOpen, setExamWindowOpen] = useState(false);
   const [opening, setOpening] = useState(false);
+  // main is still opening a window started earlier (another Start, or before this page mounted).
+  const [openingInMain, setOpeningInMain] = useState(false);
+  const examWindowOpenRef = useRef(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [catalogueOpen, setCatalogueOpen] = useState(false);
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
@@ -66,7 +70,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
       });
       setLoadError(null);
     } else {
-      setLoadError(result.code === "NETWORK" || !result.message ? "NETWORK" : result.message);
+      setLoadError({ code: result.code, message: result.message });
     }
   }, [identity]);
 
@@ -83,15 +87,31 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
   }, [load]);
 
   useEffect(() => {
-    return (
-      window.khaliduo?.onExamWindowState?.((state) => {
-        setExamWindowOpen(state.open);
-        if (!state.open) {
-          void load();
-          onChanged();
-        }
-      }) ?? undefined
-    );
+    let active = true;
+    const apply = (state: { open: boolean; opening?: boolean }) => {
+      const wasOpen = examWindowOpenRef.current;
+      examWindowOpenRef.current = state.open;
+      setExamWindowOpen(state.open);
+      setOpeningInMain(Boolean(state.opening) && !state.open);
+      if (wasOpen && !state.open) {
+        void load();
+        onChanged();
+      }
+    };
+    const unsubscribe = window.khaliduo?.onExamWindowState?.((state) => {
+      if (active) apply(state);
+    });
+    // The page may mount while the window is already open (or still opening).
+    void window.khaliduo
+      ?.getExamWindowState?.()
+      .then((state) => {
+        if (active && state) apply(state);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, [load, onChanged]);
 
   useEffect(() => {
@@ -104,7 +124,8 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
     setRefusal(null);
     try {
       const result = await window.khaliduo.openExamWindow({ language });
-      if (!result.success) setRefusal(result.code && REFUSALS.has(result.code) ? result.code : "UNKNOWN");
+      if (!result.success && result.code === "OPENING") setOpeningInMain(true);
+      else if (!result.success) setRefusal(result.code && REFUSALS.has(result.code) ? result.code : "UNKNOWN");
     } finally {
       setOpening(false);
     }
@@ -116,7 +137,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
 
   async function openPortal() {
     const result = await window.khaliduo?.openPortalAssessments();
-    if (result && !result.success) setNotice({ kind: "error", text: result.message ?? t("common.offline") });
+    if (result && !result.success) setNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
   }
 
   async function toggleCatalogue() {
@@ -128,11 +149,16 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
     setCatalogueError(null);
     const result = await window.khaliduo?.assessmentsCatalogue();
     if (result?.success && result.data) setCatalogue(result.data);
-    else setCatalogueError(result?.message ?? t("common.offline"));
+    else setCatalogueError(spec022ErrorText(result, t, language, "common.offline"));
   }
 
   async function sendRequest() {
     if (!requesting || !window.khaliduo || busy) return;
+    // Same rule and unit as the main-process validator (code points, trimmed).
+    if (textLength(requesting.note.trim()) > EXAM_NOTE_MAX) {
+      setNotice({ kind: "error", text: t("err.noteTooLong") });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -149,7 +175,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
         await load();
         onChanged();
       } else {
-        setNotice({ kind: "error", text: result.message ?? t("common.offline") });
+        setNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
       }
     } finally {
       setBusy(false);
@@ -167,7 +193,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
         await load();
         onChanged();
       } else {
-        setNotice({ kind: "error", text: result.message ?? t("common.offline") });
+        setNotice({ kind: "error", text: spec022ErrorText(result, t, language) });
       }
     } finally {
       setBusy(false);
@@ -233,6 +259,12 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
         </div>
       ) : null}
 
+      {openingInMain && !examWindowOpen && !opening ? (
+        <p className="pg-muted" role="status">
+          {t("as.window.opening")}
+        </p>
+      ) : null}
+
       {refusal ? (
         <div className="s22-refusal" role="alert" tabIndex={-1} ref={refusalRef}>
           <p className="s22-refusal-why">{t(`as.refusal.${refusal}` as MessageKey)}</p>
@@ -246,7 +278,7 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
 
       {loadError && !summary ? (
         <p className="k-error" role="alert">
-          {loadError === "NETWORK" ? t("common.offline") : loadError}{" "}
+          {spec022ErrorText(loadError, t, language, "common.offline")}{" "}
           <button type="button" className="pg-link" onClick={() => void load()}>
             {t("common.retry")}
           </button>
@@ -429,11 +461,14 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
                                 {t("as.catalogue.noteLabel")}
                                 <textarea
                                   rows={2}
-                                  maxLength={EXAM_NOTE_MAX}
                                   value={requesting.note}
+                                  aria-invalid={textLength(requesting.note.trim()) > EXAM_NOTE_MAX}
                                   onChange={(event) => setRequesting({ ...requesting, note: event.target.value })}
                                 />
                               </label>
+                              <p className="pg-muted" aria-live="polite">
+                                {t("common.characters", { count: textLength(requesting.note), max: "1,000" })}
+                              </p>
                               <div className="s22-actions">
                                 <button type="submit" className="pg-btn pg-btn-primary pg-btn-sm" disabled={busy}>
                                   {busy ? t("common.sending") : t("as.catalogue.send")}
