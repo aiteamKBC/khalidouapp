@@ -335,6 +335,47 @@ avoid`) and preceded by at least the last content block (never alone on a
 page). Footer line "Approved in Khaliduo by <name> on <date, time>, version
 <n>". Anchors `start-*`/`end-*` like spec 017 so tests can assert no split.
 
+### As built (agent J, backend)
+- Extra route `POST /job-descriptions` `{employee_id, job_title, department,
+  language?, effective_date?, content, update_job_title?, what_changed?}`:
+  HR writes a first Draft for an employee in state `none` (409
+  `JD_DUPLICATE_EMPLOYEE` if he already has one).
+- `GET /job-descriptions` also takes `not_responded=true` (waiting rows, most
+  days first) and returns `total`, `departments` and `rows[]` with `id` (null
+  for `none` rows), `employee{id,name,status,archived,teams}`, `state`,
+  `version`, `latest_version_id`, `in_force_version(_id)`, `sent_at`,
+  `responded_at`, `days_waiting`, `signed_on_paper_on`, `open_requests`.
+- `POST /job-descriptions/send` returns `{dry_run, count, skipped:{code:n}}`;
+  `dry_run` defaults to true. Drafts needing "What changed" are skipped
+  (`JD_WHAT_CHANGED_REQUIRED`), never sent.
+- Sending a version closes the job description's open requests (the new
+  version answers them); HR can also close one with `PATCH /requests/{rid}`.
+- `POST /versions/{vid}/send` takes optional `{what_changed}`.
+- `employee_view(db, employee, *, download_base, mark_viewed=False)` is
+  read-only; only `GET /employee-portal/job-description` and
+  `GET /agent/me/job-description` mark a sent version viewed (once).
+  Response also has `job_description_id` and `waiting_for_hr`.
+  `documents_for(db, employee, *, download_base)` rows also carry `job_title`
+  and `in_force`.
+- Approve accepts optional `{content_hash}` (409 `JD_CHANGED` on mismatch).
+  Tracker: app version = the device row's `agent_version` (body
+  `agent_version` only when the row has none); portal: User-Agent, 80 chars.
+- Import: an employee whose job description already has a Draft makes the
+  confirm fail with 409 `JD_DRAFT_EXISTS` `{indexes}` (nothing created); the
+  preview candidates carry `has_job_description`. Decisions left out of
+  confirm become Unassigned. Confirm errors: 410 `JD_IMPORT_EXPIRED` (also a
+  token from another admin), 422 `JD_IMPORT_EMPLOYEE_INVALID`. Language is
+  guessed (`ar` when the title or purpose has Arabic letters).
+- Notifications are `TaskNotification` rows (`task_workflow.create_notification`)
+  of types `job_description.sent|reminder|approved|changes_requested|edit_requested`
+  (no email). Timeline adds `reminder_sent`. Reminder worker runs hourly in
+  the API lifespan (`send_due_reminders`).
+- Queue rows for section 6: `job_descriptions.queue_rows(db, company_id)`
+  (`kind jd_changes|jd_edit`, `summary` = first 160 chars of the comment).
+- PDF date/time uses the employee's time zone (there is no company zone).
+- Candidates cannot sign in to the portal (401 from `get_current_employee`);
+  the service also returns nothing / 404 for them.
+
 ## 6. HR queue (agent J backend, agent W web)
 
 `GET /people/queue` (HR/general admin): job description change requests,

@@ -1,0 +1,120 @@
+{% extends "base.html.j2" %}
+{% block body %}
+<style>
+/* Spec 022 job description. Blocks keep together; the signature block keeps
+   together with at least the end of the content above it. */
+.jd { }
+.jd + .jd { break-before: page; page-break-before: always; }
+.jd .band .doc h1 { font-size: 15pt; }
+.jd .who .name { font-size: 22pt; }
+.jd .facts dd { max-width: 80mm; }
+.jd .details { margin-top: 3mm; display: flex; flex-wrap: wrap; gap: 1.5mm 8mm; font-size: 8.5pt; color: var(--muted); }
+.jd .details b { color: var(--ink-2); font-weight: 600; }
+.blk { margin-top: 5.5mm; break-inside: avoid; page-break-inside: avoid; }
+.blk.tall { break-inside: auto; page-break-inside: auto; }
+.blk h3 { font-size: 11.5pt; margin-bottom: 2mm; padding-bottom: 1.2mm; border-bottom: 0.75pt solid var(--line); }
+.blk .text { white-space: pre-line; }
+.blk.note { background: var(--wash); border-{{ 'right' if dir == 'rtl' else 'left' }}: 1.2mm solid var(--plum); padding: 3mm 4mm; }
+.blk.note h3 { border-bottom: none; padding-bottom: 0; margin-bottom: 1mm; font-size: 9.5pt; }
+.list-label { font-size: 8pt; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.02em; margin-bottom: 1mm; }
+.item { display: flex; gap: 3mm; padding: 1.3mm 0; border-bottom: 0.5pt solid var(--line-2); break-inside: avoid; page-break-inside: avoid; }
+.item:last-child { border-bottom: none; }
+.item .n { flex: 0 0 7mm; font-weight: 600; color: var(--plum); }
+.item .t { flex: 1; }
+.tail { break-inside: avoid; page-break-inside: avoid; }
+.tail .blk { margin-top: 5.5mm; }
+.tail .cont { margin-top: 0; }
+.sign { margin-top: 8mm; padding-top: 4mm; border-top: 1pt solid var(--plum); break-inside: avoid; page-break-inside: avoid; }
+.sign h3 { font-size: 11pt; margin-bottom: 2mm; }
+.sign .ack { white-space: pre-line; font-size: 9.5pt; }
+.sign .lines { display: flex; flex-wrap: wrap; gap: 9mm 12mm; margin-top: 10mm; }
+.sign .line { flex: 0 0 76mm; }
+.sign .rule { height: 9mm; border-bottom: 0.9pt solid var(--ink); }
+.sign .lab { font-size: 8pt; color: var(--muted); margin-top: 1mm; }
+.sign .printed { font-size: 9.5pt; font-weight: 600; margin-top: 0.6mm; }
+.sign .approved { margin-top: 7mm; font-size: 7.5pt; color: var(--muted); }
+</style>
+{% macro items_of(block, first, last) %}
+{% if block.list_label and first == 0 %}<p class="list-label">{{ block.list_label }}</p>{% endif %}
+<ol>
+{% for item in block['items'][first:last] %}
+<li class="item"><span class="n">{{ first + loop.index }}.</span><span class="t">{{ item }}</span></li>
+{% endfor %}
+</ol>
+{% endmacro %}
+{% macro whole(doc, block) %}
+<section class="blk{% if block.key in doc.tall %} tall{% endif %}{% if block.note %} note{% endif %}">
+  <span class="mk" id="start-{{ doc.prefix }}{{ block.key }}"></span>
+  <h3>{{ block.heading }}</h3>
+  {% if block.kind == 'list' %}{{ items_of(block, 0, block['items']|length) }}{% else %}<p class="text">{{ block.text }}</p>{% endif %}
+  <span class="mk" id="end-{{ doc.prefix }}{{ block.key }}"></span>
+</section>
+{% endmacro %}
+<main>
+{% for doc in documents %}
+{% set last = doc.blocks[-1] if doc.blocks else none %}
+{% set pull_item = doc.tail == TAIL_ITEM and last and last.kind == 'list' and last['items']|length > 1 %}
+<article class="jd cover" lang="{{ doc.language }}" dir="{{ doc.dir }}" data-head="{{ doc.labels.document }} · {{ doc.name }}">
+  <span class="mk" id="{{ doc.prefix }}doc-start"></span>
+  <header class="band">
+    <div class="brand">
+      <img src="{{ logo_uri }}" alt="Khaliduo">
+      <p class="org"><b>Khaliduo</b>{{ doc.labels.confidential }}</p>
+    </div>
+    <div class="doc"><h1>{{ doc.labels.document }}</h1></div>
+  </header>
+  <div class="who">
+    <h2 class="name">{{ doc.name }}</h2>
+    <dl class="facts">
+      <div><dt>{{ doc.labels.job_title }}</dt><dd>{{ doc.job_title }}</dd></div>
+      <div><dt>{{ doc.labels.department }}</dt><dd>{{ doc.department }}</dd></div>
+      {% if doc.effective %}<div><dt>{{ doc.labels.effective }}</dt><dd>{{ doc.effective }}</dd></div>{% endif %}
+      <div><dt>{{ doc.labels.version }}</dt><dd>{{ doc.version }}</dd></div>
+    </dl>
+    {% if doc.details %}
+    <p class="details">{% for label, value in doc.details %}<span><b>{{ label }}:</b> {{ value }}</span>{% endfor %}</p>
+    {% endif %}
+  </div>
+  {% for block in doc.blocks %}
+  {% if loop.last and doc.tail != 0 %}
+    {% if pull_item %}
+<section class="blk{% if block.key in doc.tall %} tall{% endif %}">
+  <span class="mk" id="start-{{ doc.prefix }}{{ block.key }}"></span>
+  <h3>{{ block.heading }}</h3>
+  {{ items_of(block, 0, block['items']|length - 1) }}
+</section>
+    {% endif %}
+  {% else %}
+  {{ whole(doc, block) }}
+  {% endif %}
+  {% endfor %}
+  <div class="{{ 'tail' if doc.tail != 0 else 'tail-off' }}">
+    {% if doc.tail != 0 and last %}
+      {% if pull_item %}
+    <div class="blk cont">
+      {{ items_of(last, last['items']|length - 1, last['items']|length) }}
+      <span class="mk" id="end-{{ doc.prefix }}{{ last.key }}"></span>
+    </div>
+      {% else %}
+    {{ whole(doc, last) }}
+      {% endif %}
+    {% endif %}
+    <span class="mk" id="{{ doc.prefix }}content-end"></span>
+    <section class="sign">
+      <span class="mk" id="start-{{ doc.prefix }}sign"></span>
+      <h3>{{ doc.labels.acknowledgement }}</h3>
+      <p class="ack">{{ doc.acknowledgement }}</p>
+      <div class="lines">
+        <div class="line"><div class="rule"></div><p class="lab">{{ doc.labels.employee_signature }}</p><p class="printed">{{ doc.name }}</p></div>
+        <div class="line"><div class="rule"></div><p class="lab">{{ doc.labels.effective_date }}</p></div>
+        <div class="line"><div class="rule"></div><p class="lab">{{ doc.labels.manager_signature }}</p></div>
+      </div>
+      {% if doc.approved_line %}<p class="approved">{{ doc.approved_line }}</p>{% endif %}
+      <span class="mk" id="end-{{ doc.prefix }}sign"></span>
+    </section>
+  </div>
+  <span class="mk" id="{{ doc.prefix }}doc-end"></span>
+</article>
+{% endfor %}
+</main>
+{% endblock %}
