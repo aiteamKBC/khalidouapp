@@ -546,9 +546,7 @@ class AssessmentReportSummary(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     generated_by_admin_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("admin_users.id"), nullable=True
     )
-    superseded_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AssessmentAudience(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -750,6 +748,75 @@ class AssessmentMarkCorrection(UUIDPrimaryKeyMixin, Base):
     encrypted_reason: Mapped[str] = mapped_column(Text)
     corrected_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
     corrected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentExamExit(UUIDPrimaryKeyMixin, Base):
+    """Spec 021: one exit from the exam page reported by the client. Exits
+    shorter than ASSESSMENT_EXIT_THRESHOLD_SECONDS are stored with
+    ``counted`` false. See migration 20261218_000091."""
+
+    __tablename__ = "assessment_exam_exits"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "client_exit_id", name="uq_assessment_exam_exit_client"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    attempt_id: Mapped[UUID] = mapped_column(ForeignKey("hci_assignments.id", ondelete="CASCADE"))
+    client_exit_id: Mapped[str] = mapped_column(String(64))
+    left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seconds_away: Mapped[Decimal] = mapped_column(Numeric(8, 1))
+    counted: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentLogEvent(UUIDPrimaryKeyMixin, Base):
+    """Spec 021: one activity or error entry on Assessments > Logs (HR only).
+    Never answers, keys, passwords, codes or tokens. Write through
+    ``services.assessment_log``."""
+
+    __tablename__ = "assessment_log_events"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(8))  # activity | error
+    event_type: Mapped[str] = mapped_column(String(48))
+    employee_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="CASCADE"), nullable=True
+    )
+    attempt_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_assignments.id", ondelete="CASCADE"), nullable=True
+    )
+    instrument_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    summary: Mapped[str] = mapped_column(String(300))
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    group_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
+
+
+class AssessmentProblemReport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Spec 021: "Report a problem" from the exam page, exam list or player.
+    Message and HR note are sealed; ``context`` holds the attached technical
+    context (attempt, question number, language, browser, screen, online,
+    last client errors)."""
+
+    __tablename__ = "assessment_problem_reports"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    attempt_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_assignments.id", ondelete="CASCADE"), nullable=True
+    )
+    instrument_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    where: Mapped[str] = mapped_column(String(16))  # exam | exam_list | player
+    problem_type: Mapped[str] = mapped_column(String(24))
+    encrypted_message: Mapped[str] = mapped_column(Text)
+    context: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open | looking | resolved
+    encrypted_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    handled_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AssessmentExport(UUIDPrimaryKeyMixin, TimestampMixin, Base):

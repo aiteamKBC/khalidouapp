@@ -91,6 +91,15 @@ class Settings(BaseSettings):
     # Spec 018: bulk result exports. Files live here and are deleted 24 h after
     # they are ready. Up to ASSESSMENT_EXPORT_SYNC_LIMIT people build in the
     # request; more run in the background.
+    # Spec 021: an exit from the exam page counts when the page is hidden or
+    # loses focus for at least this long; shorter losses are ignored.
+    assessment_exit_threshold_seconds: float = Field(
+        default=3, ge=1, le=60, alias="ASSESSMENT_EXIT_THRESHOLD_SECONDS"
+    )
+    # Spec 021: Assessments > Logs entries older than this are deleted.
+    assessment_log_retention_days: int = Field(
+        default=365, ge=30, le=3650, alias="ASSESSMENT_LOG_RETENTION_DAYS"
+    )
     assessment_export_storage_path: Path = Field(
         default=Path("./storage/assessment-exports"), alias="ASSESSMENT_EXPORT_STORAGE_PATH"
     )
