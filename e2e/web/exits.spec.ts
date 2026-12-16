@@ -92,6 +92,7 @@ test("leaving the exam page: warnings, final warning, forced submit, and what HR
   // The setting shows on the test's Details tab.
   await signInAs(page, "hr");
   await page.goto(`/assessments/bank/${created.instrument_id}`);
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(
     page.getByRole("combobox", {
       name: "Exits allowed before the exam is submitted",
@@ -275,19 +276,22 @@ test("leaving the exam page: warnings, final warning, forced submit, and what HR
     exits.exit_log.exits.filter((exit: { counted: boolean }) => exit.counted),
   ).toHaveLength(3);
 
-  // The Assessments log has the forced submit (when the Logs page is present).
+  // The Assessments log has the three exits and the forced submit.
   const timeline = await hr.status(
     "GET",
     `/assessments/logs/attempts/${row.attempt_id}/timeline`,
   );
-  if (timeline === 200) {
-    const events = (await hr.get(
+  expect(timeline).toBe(200);
+  {
+    const body = (await hr.get(
       `/assessments/logs/attempts/${row.attempt_id}/timeline`,
-    )) as {
-      event_type?: string;
-    }[];
-    expect(events.some((event) => event.event_type === "exam_submitted")).toBe(
-      true,
+    )) as { items: { event_type?: string; details?: { reason?: string } }[] };
+    const submitted = body.items.find(
+      (event) => event.event_type === "exam_submitted",
     );
+    expect(submitted?.details?.reason).toBe("forced");
+    expect(
+      body.items.filter((event) => event.event_type === "exam_exit").length,
+    ).toBeGreaterThanOrEqual(3);
   }
 });
