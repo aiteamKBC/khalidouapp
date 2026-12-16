@@ -2,13 +2,29 @@ import logoUrl from "../assets/khaliduo-logo.png";
 import type { Mode, Skin } from "../theme/skin";
 import { ThemePicker } from "./ThemePicker";
 
-export type ShellView = "home" | "tasks" | "requests" | "meeting" | "insights" | "settings";
+export type ShellView =
+  | "home"
+  | "tasks"
+  | "requests"
+  | "meeting"
+  | "assessments"
+  | "profile"
+  | "insights"
+  | "settings";
 
 /** Matches App.tsx's timerTone; the shell only colours by it. */
 export type ShellTone = "running" | "paused" | "stopped" | "overtime";
 
 type Props = {
   unreadTaskCount?: number;
+  /** Spec 022: exams ready and items due. */
+  assessmentsBadge?: number;
+  assessmentsBadgeLabel?: string;
+  /** Spec 022: a job description waits for the employee. */
+  profileBadge?: boolean;
+  profileBadgeLabel?: string;
+  assessmentsLabel?: string;
+  profileLabel?: string;
   onOpenHistory?: () => void;
   enrolled: boolean;
   activeView: ShellView;
@@ -42,6 +58,8 @@ const NAV: { key: ShellView; label: string; icon: string; activeIcon: string }[]
   { key: "tasks", label: "Tasks", icon: "ri-task-line", activeIcon: "ri-task-fill" },
   { key: "requests", label: "Requests", icon: "ri-calendar-check-line", activeIcon: "ri-calendar-check-fill" },
   { key: "meeting", label: "Meeting", icon: "ri-video-chat-line", activeIcon: "ri-video-chat-fill" },
+  { key: "assessments", label: "Assessments", icon: "ri-survey-line", activeIcon: "ri-survey-fill" },
+  { key: "profile", label: "Profile", icon: "ri-user-3-line", activeIcon: "ri-user-3-fill" },
   { key: "insights", label: "Insights", icon: "ri-bar-chart-2-line", activeIcon: "ri-bar-chart-2-fill" },
   { key: "settings", label: "Settings", icon: "ri-settings-3-line", activeIcon: "ri-settings-3-fill" },
 ];
@@ -91,19 +109,37 @@ export function TopBar(props: Props) {
           <nav className="app-topbar-nav" aria-label="Primary navigation">
             {NAV.map((item) => {
               const active = item.key === activeView;
+              const label =
+                item.key === "assessments"
+                  ? (props.assessmentsLabel ?? item.label)
+                  : item.key === "profile"
+                    ? (props.profileLabel ?? item.label)
+                    : item.label;
+              const badgeNote =
+                item.key === "assessments" && props.assessmentsBadge
+                  ? props.assessmentsBadgeLabel
+                  : item.key === "profile" && props.profileBadge
+                    ? props.profileBadgeLabel
+                    : undefined;
               return (
                 <button
                   key={item.key}
                   type="button"
                   onClick={() => onViewChange(item.key)}
                   aria-current={active ? "page" : undefined}
-                  aria-label={item.label}
-                  title={item.label}
+                  aria-label={badgeNote ? `${label}, ${badgeNote}` : label}
+                  title={badgeNote ? `${label}: ${badgeNote}` : label}
                   className={`app-nav-pill${active ? " is-active" : ""}`}
                 >
                   <i className={`${active ? item.activeIcon : item.icon} text-[14px]`} aria-hidden="true" />
-                  <span className="app-nav-label">{item.label}</span>
+                  <span className="app-nav-label">{label}</span>
                   {item.key === "tasks" && Boolean(props.unreadTaskCount) && <span className="task-unread-count" aria-label={`${props.unreadTaskCount} unread task notifications`}>{props.unreadTaskCount! > 99 ? "99+" : props.unreadTaskCount}</span>}
+                  {item.key === "assessments" && Boolean(props.assessmentsBadge) && (
+                    <span className="s22-nav-badge" aria-hidden="true">
+                      {props.assessmentsBadge! > 99 ? "99+" : props.assessmentsBadge}
+                    </span>
+                  )}
+                  {item.key === "profile" && props.profileBadge ? <span className="s22-nav-dot" aria-hidden="true" /> : null}
                   {item.key === "home" && tone !== "stopped" ? (
                     <span className="flex" data-tone={tone} aria-hidden="true">
                       <span className="app-tone-dot" />
