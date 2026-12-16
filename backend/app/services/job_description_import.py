@@ -20,6 +20,7 @@ Format::
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import time
@@ -376,7 +377,7 @@ def _tmp_dir() -> Path:
 
 
 def _sweep(now: float) -> None:
-    for item in _tmp_dir().glob("*.json"):
+    for item in [*_tmp_dir().glob("*.json"), *_tmp_dir().glob("*.claimed")]:
         try:
             if now - item.stat().st_mtime > PREVIEW_SECONDS:
                 item.unlink(missing_ok=True)
@@ -420,6 +421,29 @@ def confirm(db: Session, admin: AdminUser, file_token: str, decisions: list[dict
         path.unlink(missing_ok=True)
         raise expired
     parsed = ParsedFile(records=[ParsedRecord(**record) for record in payload["records"]])
-    result = apply(db, admin.company_id, admin, parsed, decisions, source="screen")
-    path.unlink(missing_ok=True)
-    return result
+    # M5: claim the preview atomically before applying it, so two confirms of
+    # one token (double click, two tabs) never import twice: only one rename
+    # succeeds; the other is refused.
+    claimed = path.with_name(f"{file_token}.{secrets.token_hex(8)}.claimed")
+    try:
+        os.replace(path, claimed)
+    except OSError:
+        raise ApiError(
+            "JD_IMPORT_USED", "This preview is already being imported or has expired. Upload the file again.", 409
+        ) from None
+    keep = False
+    try:
+        return apply(db, admin.company_id, admin, parsed, decisions, source="screen")
+    except ApiError:
+        # Refused before anything was created (duplicate employee, existing
+        # draft, invalid employee): HR may fix the decisions and confirm again.
+        db.rollback()
+        try:
+            os.replace(claimed, path)
+            keep = True
+        except OSError:
+            pass
+        raise
+    finally:
+        if not keep:
+            claimed.unlink(missing_ok=True)

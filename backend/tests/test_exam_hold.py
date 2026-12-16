@@ -230,3 +230,126 @@ def test_late_or_out_of_exam_focus_reports_cannot_hide_an_exit(exam, monkeypatch
         assert db.scalars(select(AssessmentTrackerFocusEvent)).all() == []
     exit_row = send_exit(h, token, late + timedelta(seconds=5), 8)
     assert exit_row["counted"] is True and exit_row["forced"] is True
+
+
+# ---- review fixes H1 / H2 --------------------------------------------------------------
+
+
+def focus_sent(h, headers, shown, hidden=None, sent=None, cid=None):
+    body = {
+        "client_event_id": cid or uuid4().hex,
+        "kind": "idle_alert",
+        "shown_at": shown.isoformat(),
+        "hidden_at": hidden.isoformat() if hidden else None,
+        "sent_at": sent.isoformat() if sent else None,
+    }
+    return data(h.client.post("/api/v1/agent/focus-events", headers=headers, json=body))
+
+
+def stored(cid):
+    def read(h):
+        with h.factory() as db:
+            return db.scalar(
+                select(AssessmentTrackerFocusEvent).where(
+                    AssessmentTrackerFocusEvent.client_event_id == cid
+                )
+            )
+
+    return read
+
+
+def test_sent_at_moves_times_by_at_most_sixty_seconds(exam, monkeypatch):
+    """H1: a sent_at that would make an old window look live is ignored."""
+    h = exam
+    _, headers = make_device(h)
+    clock(monkeypatch, 0)
+    started(h)
+    clock(monkeypatch, 20)
+    now = REAL + timedelta(minutes=20)
+    old = now - timedelta(minutes=15)
+    # Shown 15 minutes ago, "sent" then: the 15-minute shift is ignored, so
+    # the raw time is too old and the report is refused.
+    assert focus_sent(h, headers, old, sent=old)["accepted"] is False
+    # A tracker clock 40 s behind: the shift is applied.
+    behind = now - timedelta(seconds=40)
+    row = focus_sent(h, headers, behind - timedelta(seconds=5), sent=behind, cid="skew")
+    assert row["accepted"] is True
+    assert abs(datetime.fromisoformat(row["shown_at"]) - (now - timedelta(seconds=5))) < timedelta(
+        seconds=1
+    )
+
+
+def test_hidden_is_clamped_to_now_and_thirty_minutes(exam, monkeypatch):
+    """H1: hidden_at never later than the server clock + 5 s, never more than
+    30 minutes after shown, on insert and on update."""
+    h = exam
+    _, headers = make_device(h)
+    clock(monkeypatch, 0)
+    started(h)
+    clock(monkeypatch, 2)
+    now = REAL + timedelta(minutes=2)
+    row = focus_sent(h, headers, now, now + timedelta(hours=3), cid="far")
+    assert datetime.fromisoformat(row["hidden_at"]) == now + exit_rules.FOCUS_MARGIN
+    # Update path: shown now, closed "in two hours" a minute later.
+    first = focus_sent(h, headers, now, cid="upd")
+    assert first["hidden_at"] is None
+    clock(monkeypatch, 3)
+    later = REAL + timedelta(minutes=3)
+    closed = focus_sent(h, headers, now, later + timedelta(hours=2), cid="upd")
+    assert datetime.fromisoformat(closed["hidden_at"]) == later + exit_rules.FOCUS_MARGIN
+    # The domain cap: a stored hidden time beyond 30 minutes never counts past it.
+    shown = datetime(2027, 1, 10, 9, 0, tzinfo=UTC)
+    hidden = shown + timedelta(hours=3)
+    assert exit_rules.focus_event_end(shown, hidden, shown + timedelta(hours=5)) == shown + (
+        exit_rules.OPEN_FOCUS_EVENT_MAX
+    )
+    assert not exit_rules.overlaps_focus_event(
+        shown + timedelta(minutes=40), shown + timedelta(minutes=41), shown, hidden, hidden
+    )
+
+
+def test_a_closed_or_stale_event_is_never_updated(exam, monkeypatch):
+    """H1: once hidden_at is set it is final; an open event can be closed
+    only within 32 minutes (30 min open limit + 2 min live delay)."""
+    h = exam
+    _, headers = make_device(h)
+    clock(monkeypatch, 0)
+    started(h)
+    clock(monkeypatch, 1)
+    shown = REAL + timedelta(minutes=1)
+    focus_sent(h, headers, shown, shown + timedelta(seconds=3), cid="once")
+    again = focus_sent(h, headers, shown, shown + timedelta(seconds=50), cid="once")
+    assert again["accepted"] is False
+    assert core_utc(stored("once")(h).hidden_at) == shown + timedelta(seconds=3)
+    focus_sent(h, headers, shown, cid="stale")
+    clock(monkeypatch, 34)
+    late = focus_sent(h, headers, shown, REAL + timedelta(minutes=34), cid="stale")
+    assert late["accepted"] is False
+    assert stored("stale")(h).hidden_at is None
+
+
+def core_utc(value):
+    return assessment_exams.utc(value)
+
+
+def test_only_the_tracking_computer_excuses_an_exit(exam, monkeypatch):
+    """H2: in a code session only the employee's assigned computer's windows
+    count; another install of his (or another person's) does not."""
+    h = exam
+    # The assigned device (seen most recently) and an older second install.
+    _, assigned_headers = make_device(h, seen_minutes_ago=1)
+    _, other_headers = make_device(h, seen_minutes_ago=600)
+    clock(monkeypatch, 0)
+    token, _ = started(h, limit=3)
+    clock(monkeypatch, 2)
+    shown = REAL + timedelta(minutes=2)
+    assert focus_sent(h, other_headers, shown, shown + timedelta(seconds=30))["accepted"] is True
+    clock(monkeypatch, 10)
+    outside = send_exit(h, token, shown + timedelta(seconds=5), 8)
+    assert outside["counted"] is True
+    clock(monkeypatch, 12)
+    shown = REAL + timedelta(minutes=12)
+    focus_sent(h, assigned_headers, shown, shown + timedelta(seconds=30))
+    clock(monkeypatch, 14)
+    inside = send_exit(h, token, shown + timedelta(seconds=5), 8)
+    assert inside["counted"] is False

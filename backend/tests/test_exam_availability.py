@@ -259,3 +259,78 @@ def test_every_list_shows_the_window_and_the_tracker_states(exam, monkeypatch):
     ready_rows = data(h.api("GET", "/assessments/exam-codes/ready"))
     assert [exam["request_id"] for exam in ready_rows[0]["exams"]] == [ready["id"]]
     assert ready_rows[0]["exams"][0]["window_state"] == "open"
+
+
+# ---- review fix M6: the window is never lost on a later delivery -----------------------
+
+
+def test_a_windowed_assignment_never_delivers_again_without_its_window(exam):
+    """M6: the window lives on the requests only, so a windowed bulk rule is
+    delivered to everyone at once and can't be changed, paused or resumed
+    (a later delivery would make requests without the window); it can end."""
+    h = exam
+    instrument = paper(h, "AV9")
+    body = {
+        "instrument_ids": [instrument],
+        "employee_ids": [str(h.employees["visible"].id)],
+        "available_from": at(120),
+        "available_until": at(240),
+    }
+    saved = data(
+        h.api("POST", "/assessments/rules/bulk-assign", json={**body, "confirmed_reach": 1}), 201
+    )
+    rule_id = saved["rules"][0]["rule_id"]
+    rule = data(h.api("GET", f"/assessments/rules/{rule_id}"))
+    with h.factory() as db:
+        from app.models.assessments import AssessmentAssignmentRule
+
+        stored = db.get(AssessmentAssignmentRule, UUID(rule_id))
+        # Delivered to everyone now: nothing is left for the worker.
+        assert stored.next_run_at is None and stored.repeat == "once"
+    for action in ("pause", "resume"):
+        response = h.api(
+            "POST",
+            f"/assessments/rules/{rule_id}/status",
+            json={"action": action, "expected_revision": rule["revision"]},
+        )
+        assert response.status_code == 409, response.text
+        expected = "ASSESSMENT_RULE_HAS_WINDOW" if action == "pause" else "ASSESSMENT_RULE_STATUS"
+        assert response.json()["error"]["code"] == expected
+    update = h.api(
+        "PUT",
+        f"/assessments/rules/{rule_id}",
+        json={
+            "audience": rule["audience"],
+            "delivery": "assigned",
+            "include_future": True,
+            "expected_revision": rule["revision"],
+        },
+    )
+    assert update.status_code == 409 and update.json()["error"]["code"] == (
+        "ASSESSMENT_RULE_HAS_WINDOW"
+    )
+    ended = h.api(
+        "POST",
+        f"/assessments/rules/{rule_id}/status",
+        json={"action": "end", "expected_revision": rule["revision"]},
+    )
+    assert ended.status_code == 200, ended.text
+
+
+def test_a_window_is_refused_on_a_rule_that_would_deliver_later():
+    """M6: apply_rule_window refuses a repeating rule, one that includes
+    people who join later, or one with the rest left to the worker."""
+    from types import SimpleNamespace
+
+    from app.core.exceptions import ApiError
+
+    start = REAL + timedelta(hours=1)
+    for rule in (
+        SimpleNamespace(repeat="every_months", include_future=False, next_run_at=None),
+        SimpleNamespace(repeat="once", include_future=True, next_run_at=None),
+        SimpleNamespace(repeat="once", include_future=False, next_run_at=REAL),
+    ):
+        with pytest.raises(ApiError) as caught:
+            assessment_exams.apply_rule_window(None, rule, start, None)
+        assert caught.value.code == "ASSESSMENT_WINDOW_NOT_ALLOWED"
+        assert caught.value.status_code == 422

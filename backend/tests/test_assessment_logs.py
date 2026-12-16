@@ -603,7 +603,7 @@ def test_retention_removes_old_entries_and_resolved_reports_only(exam):
             )
         db.commit()
         removed = assessment_logs.cleanup(db, now)
-        assert removed == {"events": 1, "reports": 1}
+        assert removed == {"events": 1, "reports": 1, "device_tickets": 0}
         left = list(db.scalars(select(AssessmentProblemReport.status)))
         assert left == ["open"]
         assert len(list(db.scalars(select(AssessmentLogEvent.id)))) == 1

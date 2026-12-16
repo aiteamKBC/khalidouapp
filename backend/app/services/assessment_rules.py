@@ -605,6 +605,19 @@ def create_rule(db: Session, access: AssessmentAccess, payload: RuleCreate) -> d
     return rule_data(db, access, rule)
 
 
+def _refuse_window_rule(db: Session, rule: Rule) -> None:
+    """Spec 022 (M6): an assignment made with an availability window delivers
+    once; changing, pausing or resuming it could give the exam again without
+    the window. It can still be ended; assign again for other people."""
+    if delivery.rule_has_request_window(db, rule):
+        raise ApiError(
+            "ASSESSMENT_RULE_HAS_WINDOW",
+            "These exams were assigned with an availability window, so this assignment "
+            "can't be changed. End it or assign the exam again.",
+            409,
+        )
+
+
 def update_rule(db: Session, access: AssessmentAccess, rule_id: UUID, payload: RuleUpdate) -> dict:
     scope_for(access)
     rule, instrument = _rule_for(db, access, rule_id, lock=True)
@@ -613,6 +626,7 @@ def update_rule(db: Session, access: AssessmentAccess, rule_id: UUID, payload: R
         raise ApiError(
             "ASSESSMENT_RULE_ENDED", "An ended rule cannot be changed. Duplicate it instead.", 409
         )
+    _refuse_window_rule(db, rule)
     _, definition, saved_id, count = _prepare(db, access, payload, instrument)
     _apply(rule, payload, definition, saved_id)
     rule.updated_by_admin_user_id = access.admin.id
@@ -642,6 +656,8 @@ def change_status(
     allowed, target, action = TRANSITIONS[payload.action]
     if rule.status not in allowed:
         raise ApiError("ASSESSMENT_RULE_STATUS", f"This rule is {rule.status}.", 409)
+    if target != "ended":
+        _refuse_window_rule(db, rule)
     current = delivery.now()
     rule.status = target
     rule.revision += 1

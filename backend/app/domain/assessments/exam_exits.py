@@ -111,9 +111,11 @@ FOCUS_EVENT_KINDS = ("idle_alert", "update", "tracking_start", "pause_reminder",
 
 
 def focus_event_end(shown_at: datetime, hidden_at: datetime | None, now: datetime) -> datetime:
-    if hidden_at is not None:
-        return max(hidden_at, shown_at)
-    return max(shown_at, min(now, shown_at + OPEN_FOCUS_EVENT_MAX))
+    """End of a tracker window: hidden_at (or now while open), never earlier
+    than shown_at and never more than ``OPEN_FOCUS_EVENT_MAX`` after it, so no
+    stored event (open or closed) covers more than 30 minutes."""
+    end = hidden_at if hidden_at is not None else now
+    return max(shown_at, min(end, shown_at + OPEN_FOCUS_EVENT_MAX))
 
 
 def overlaps_focus_event(

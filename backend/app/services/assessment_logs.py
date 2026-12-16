@@ -39,6 +39,7 @@ from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import overview as period_rules
 from app.models import AdminUser, Employee
 from app.models.assessments import (
+    AssessmentDeviceTicket,
     AssessmentExamRequest,
     AssessmentExamStationSession,
     AssessmentLogEvent,
@@ -646,6 +647,9 @@ def _delete_in_batches(db: Session, model, conditions: list, order_column) -> in
     return removed
 
 
+TICKET_RETENTION = timedelta(days=1)
+
+
 def cleanup(db: Session, current: datetime | None = None, company_id: UUID | None = None) -> dict:
     """Delete entries, and resolved reports not changed since, older than the
     retention period, in batches (indexes on ``occurred_at`` and
@@ -657,13 +661,19 @@ def cleanup(db: Session, current: datetime | None = None, company_id: UUID | Non
     event_scope = [Event.occurred_at < cutoff]
     # updated_at is never earlier than handled_at or created_at.
     report_scope = [Report.status == "resolved", Report.updated_at < cutoff]
+    # Spec 022: own-device exam tickets live 60 s; keep them a day, then go.
+    ticket_scope = [AssessmentDeviceTicket.issued_at < (current or core.now()) - TICKET_RETENTION]
     if company_id is not None:
         event_scope.append(Event.company_id == company_id)
         report_scope.append(Report.company_id == company_id)
+        ticket_scope.append(AssessmentDeviceTicket.company_id == company_id)
     events_removed = _delete_in_batches(db, Event, event_scope, Event.occurred_at)
     reports_removed = _delete_in_batches(db, Report, report_scope, Report.updated_at)
+    tickets_removed = _delete_in_batches(
+        db, AssessmentDeviceTicket, ticket_scope, AssessmentDeviceTicket.issued_at
+    )
     db.commit()
-    return {"events": events_removed, "reports": reports_removed}
+    return {"events": events_removed, "reports": reports_removed, "device_tickets": tickets_removed}
 
 
 # ---- problem reports and client errors from the exam page and the player --------------

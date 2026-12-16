@@ -239,6 +239,7 @@ def device_employee(db: Session, device: Device) -> Employee:
             Employee.id == device.employee_id,
             Employee.company_id == device.company_id,
             Employee.status == "active",
+            Employee.archived_at.is_(None),
         )
     )
     if employee is None:

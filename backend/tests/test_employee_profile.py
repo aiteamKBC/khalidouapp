@@ -488,3 +488,23 @@ def test_tracker_routes_use_the_device_employee(h):
         db.get(Employee, h.mona.id).status = "inactive"
         db.commit()
     assert get(h, "/agent/me/profile", h.device_headers).status_code == 401
+
+
+def test_tracker_routes_refuse_an_archived_employee(h):
+    """Review fix: archived (archived_at set, status still active) is refused
+    by the tracker Profile and Assessments routes, like own-device and JD."""
+    assert get(h, "/agent/me/profile", h.device_headers).status_code == 200
+    with h.factory() as db:
+        db.get(Employee, h.mona.id).archived_at = datetime.now(UTC)
+        db.commit()
+    assert get(h, "/agent/me/profile", h.device_headers).status_code == 401
+    from app.core.exceptions import ApiError
+    from app.models import Device
+    from app.services import assessment_tracker, employee_profile
+
+    with h.factory() as db:
+        device = db.scalar(select(Device).where(Device.employee_id == h.mona.id))
+        for check in (employee_profile.device_employee, assessment_tracker.employee_of):
+            with pytest.raises(ApiError) as caught:
+                check(db, device)
+            assert caught.value.status_code == 401

@@ -193,7 +193,12 @@ def _jd(db: Session, company_id: UUID, jd_id: UUID) -> JobDescription:
     return jd
 
 
-def _version(db: Session, company_id: UUID, version_id: UUID) -> tuple[JobDescription, JobDescriptionVersion]:
+def _version(
+    db: Session, company_id: UUID, version_id: UUID, *, lock: bool = False
+) -> tuple[JobDescription, JobDescriptionVersion]:
+    """One version and its job description. ``lock`` takes row locks (job
+    description first, then the version, the same order everywhere) and
+    reloads both, so state checks made after it see the committed state."""
     row = db.execute(
         select(JobDescription, JobDescriptionVersion)
         .join(JobDescriptionVersion, JobDescriptionVersion.job_description_id == JobDescription.id)
@@ -201,7 +206,29 @@ def _version(db: Session, company_id: UUID, version_id: UUID) -> tuple[JobDescri
     ).one_or_none()
     if row is None:
         raise not_found()
-    return row[0], row[1]
+    if not lock:
+        return row[0], row[1]
+    return _lock_pair(db, row[0].id, row[1].id)
+
+
+def _lock_pair(db: Session, jd_id: UUID, version_id: UUID) -> tuple[JobDescription, JobDescriptionVersion]:
+    """M4: serialize writers of one job description (two HR tabs, a double
+    click on Approve): lock the job description, then the version."""
+    jd = db.scalar(
+        select(JobDescription)
+        .where(JobDescription.id == jd_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    version = db.scalar(
+        select(JobDescriptionVersion)
+        .where(JobDescriptionVersion.id == version_id, JobDescriptionVersion.job_description_id == jd_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if jd is None or version is None:
+        raise not_found()
+    return jd, version
 
 
 def _versions(db: Session, jd_id: UUID) -> list[JobDescriptionVersion]:
@@ -465,7 +492,7 @@ def copy_to_draft(db: Session, admin: AdminUser, jd_id: UUID) -> dict:
 
 def update_draft(db: Session, admin: AdminUser, version_id: UUID, data: VersionInput) -> dict:
     require_hr(admin)
-    jd, version = _version(db, admin.company_id, version_id)
+    jd, version = _version(db, admin.company_id, version_id, lock=True)
     if version.state != states.DRAFT:
         raise ApiError("JD_NOT_DRAFT", "Only a draft can be edited. Edit makes a new draft.", 409)
     _apply_input(version, data)
@@ -480,7 +507,12 @@ def update_draft(db: Session, admin: AdminUser, version_id: UUID, data: VersionI
 
 
 def _send_blocker(
-    db: Session, jd: JobDescription, version: JobDescriptionVersion, versions: list, employee: Employee | None
+    db: Session,
+    jd: JobDescription,
+    version: JobDescriptionVersion,
+    versions: list,
+    employee: Employee | None,
+    open_request: bool | None = None,
 ) -> str | None:
     if version.state != states.DRAFT:
         return "JD_NOT_DRAFT"
@@ -491,7 +523,9 @@ def _send_blocker(
     if _one(versions, states.SENT) is not None:
         return "JD_ALREADY_SENT"
     earlier = [other.state for other in versions if other.number < version.number]
-    needs = states.needs_what_changed(earlier_states=earlier, open_request=bool(_open_requests(db, jd.id)))
+    if open_request is None:
+        open_request = bool(_open_requests(db, jd.id))
+    needs = states.needs_what_changed(earlier_states=earlier, open_request=open_request)
     if needs and not (version.what_changed or "").strip():
         return "JD_WHAT_CHANGED_REQUIRED"
     return None
@@ -506,8 +540,17 @@ SEND_MESSAGES = {
 }
 
 
-def _send(db: Session, admin: AdminUser, jd: JobDescription, version: JobDescriptionVersion, employee: Employee) -> None:
-    versions = _versions(db, jd.id)
+def _send(
+    db: Session,
+    admin: AdminUser,
+    jd: JobDescription,
+    version: JobDescriptionVersion,
+    employee: Employee,
+    *,
+    versions: list | None = None,
+    open_requests: list | None = None,
+) -> None:
+    versions = _versions(db, jd.id) if versions is None else versions
     resent = any(
         other.number < version.number and other.state in states.SEEN_STATES for other in versions
     ) or bool(
@@ -527,7 +570,7 @@ def _send(db: Session, admin: AdminUser, jd: JobDescription, version: JobDescrip
     version.responded_at = None
     version.updated_at = moment
     jd.updated_at = moment
-    for request in _open_requests(db, jd.id):
+    for request in _open_requests(db, jd.id) if open_requests is None else open_requests:
         request.status = "done"
         request.handled_at = moment
         request.handled_by_admin_user_id = admin.id
@@ -545,7 +588,7 @@ def _send(db: Session, admin: AdminUser, jd: JobDescription, version: JobDescrip
 
 def send_version(db: Session, admin: AdminUser, version_id: UUID, what_changed: str | None = None) -> dict:
     require_hr(admin)
-    jd, version = _version(db, admin.company_id, version_id)
+    jd, version = _version(db, admin.company_id, version_id, lock=True)
     if what_changed is not None and version.state == states.DRAFT:
         _apply_input(version, VersionInput(what_changed=what_changed, what_changed_set=True))
     employee = _employee(db, jd.company_id, jd.employee_id)
@@ -561,7 +604,7 @@ def send_version(db: Session, admin: AdminUser, version_id: UUID, what_changed: 
 
 def withdraw_version(db: Session, admin: AdminUser, version_id: UUID) -> dict:
     require_hr(admin)
-    jd, version = _version(db, admin.company_id, version_id)
+    jd, version = _version(db, admin.company_id, version_id, lock=True)
     if version.state != states.SENT:
         raise ApiError("JD_NOT_SENT", "Only a version waiting for the employee can be withdrawn.", 409)
     if _one(_versions(db, jd.id), states.DRAFT) is not None:
@@ -591,22 +634,61 @@ def bulk_send(
     )
     if not all_drafts:
         query = query.where(JobDescription.id.in_(list(ids or [])[:COMBINED_MAX]))
+    if not dry_run:
+        # M4: the same locks as one send (job descriptions, then versions).
+        query = query.order_by(JobDescription.id).with_for_update().execution_options(populate_existing=True)
     rows = db.execute(query).all()
-    ready, skipped = [], {}
+    # Three batch reads instead of three per job description.
+    jd_ids = [jd.id for jd, _ in rows]
+    employees = {
+        row.id: row
+        for row in db.scalars(
+            select(Employee).where(
+                Employee.company_id == admin.company_id,
+                Employee.id.in_({jd.employee_id for jd, _ in rows if jd.employee_id}),
+            )
+        )
+    } if rows else {}
+    versions_of: dict[UUID, list] = {jd_id: [] for jd_id in jd_ids}
+    open_of: dict[UUID, list] = {jd_id: [] for jd_id in jd_ids}
+    if jd_ids:
+        for other in db.scalars(
+            select(JobDescriptionVersion)
+            .where(JobDescriptionVersion.job_description_id.in_(jd_ids))
+            .order_by(JobDescriptionVersion.number)
+        ):
+            versions_of[other.job_description_id].append(other)
+        for request in db.scalars(
+            select(JobDescriptionRequest)
+            .where(JobDescriptionRequest.job_description_id.in_(jd_ids), JobDescriptionRequest.status == "open")
+            .order_by(JobDescriptionRequest.created_at)
+        ):
+            open_of[request.job_description_id].append(request)
+    ready, skipped, skipped_ids = [], {}, {}
     for jd, version in rows:
-        employee = _employee(db, jd.company_id, jd.employee_id)
-        blocker = _send_blocker(db, jd, version, _versions(db, jd.id), employee)
+        employee = employees.get(jd.employee_id) if jd.employee_id else None
+        blocker = _send_blocker(
+            db, jd, version, versions_of[jd.id], employee, open_request=bool(open_of[jd.id])
+        )
         if blocker:
             skipped[blocker] = skipped.get(blocker, 0) + 1
+            skipped_ids.setdefault(blocker, []).append(str(jd.id))
         else:
             ready.append((jd, version, employee))
     if dry_run:
         return {"dry_run": True, "count": len(ready), "skipped": skipped}
     for jd, version, employee in ready:
-        _send(db, admin, jd, version, employee)
+        _send(db, admin, jd, version, employee, versions=versions_of[jd.id], open_requests=open_of[jd.id])
     _audit(db, admin, "job_descriptions_sent", details={"count": len(ready), "skipped": sum(skipped.values())})
     db.commit()
-    return {"dry_run": False, "count": len(ready), "skipped": skipped}
+    # The web clears only the ticks of what was actually sent.
+    return {
+        "dry_run": False,
+        "count": len(ready),
+        "skipped": skipped,
+        "sent_ids": [str(jd.id) for jd, _, _ in ready],
+        "skipped_ids": skipped_ids,
+    }
 
 
 def remind(db: Session, admin: AdminUser, jd_id: UUID) -> dict:
@@ -631,7 +713,10 @@ def _remind(db, jd, version, employee, moment, *, admin=None) -> None:
         notification_type=f"{NOTIFY_PREFIX}reminder",
         title="Reminder: your job description is waiting",
         message="Open your Profile in Khaliduo to read it and approve it or ask for changes. Your work is not affected.",
-        dedupe_key=f"jd:reminder:{version.id}:" + ("auto" if admin is None else moment.isoformat()),
+        # A re-sent version gets its own automatic reminder: the key carries
+        # the send time (one automatic reminder per sending).
+        dedupe_key=f"jd:reminder:{version.id}:"
+        + (f"auto:{iso(version.sent_at)}" if admin is None else moment.isoformat()),
     )
     version.reminder_sent_at = moment
     _event(db, jd, "reminder_sent", version=version, admin=admin, detail={"number": version.number}, at=moment)
@@ -1047,7 +1132,8 @@ def export_csv(db: Session, admin: AdminUser) -> str:
 
 
 def _csv_safe(value: str) -> str:
-    return "'" + value if value[:1] in ("=", "+", "-", "@") else value
+    """Spreadsheet formula injection: also a leading tab or carriage return."""
+    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
 
 
 # ---- PDFs ----------------------------------------------------------------------------
@@ -1161,10 +1247,17 @@ def _own_jd(db: Session, employee: Employee) -> JobDescription | None:
     )
 
 
-def _own_version(db: Session, employee: Employee, version_id: UUID) -> tuple[JobDescription, JobDescriptionVersion]:
+def _own_version(
+    db: Session, employee: Employee, version_id: UUID, *, lock: bool = False
+) -> tuple[JobDescription, JobDescriptionVersion]:
     jd = _own_jd(db, employee)
     if jd is None:
         raise not_found()
+    if lock:
+        jd, version = _lock_pair(db, jd.id, version_id)
+        if version.state == states.DRAFT:
+            raise not_found()
+        return jd, version
     version = db.scalar(
         select(JobDescriptionVersion).where(
             JobDescriptionVersion.id == version_id, JobDescriptionVersion.job_description_id == jd.id
@@ -1261,10 +1354,19 @@ def approve(
     """One action: records version, content hash, time, device and app version."""
     if via not in ("portal", "tracker"):
         raise ValueError("via must be portal or tracker")
-    jd, version = _own_version(db, employee, version_id)
+    # M4: locked and checked after the lock, so a double click approves once
+    # (the second gets JD_NOT_WAITING: no second event or notification).
+    jd, version = _own_version(db, employee, version_id, lock=True)
     if version.state != states.SENT:
+        db.rollback()
         raise ApiError("JD_NOT_WAITING", "This version is no longer waiting for you.", 409)
-    if expected_hash and expected_hash != version.content_hash:
+    if not expected_hash:
+        db.rollback()
+        raise ApiError(
+            "JD_CONTENT_HASH_REQUIRED", "Reload your job description and approve it again.", 422
+        )
+    if expected_hash != version.content_hash:
+        db.rollback()
         raise ApiError("JD_CHANGED", "This job description changed. Reload it and read it again.", 409)
     moment = now_utc()
     versions = _versions(db, jd.id)
@@ -1318,8 +1420,9 @@ def request_changes(
     db: Session, employee: Employee, version_id: UUID, comment: str, section: str | None, *, download_base: str = PORTAL_BASE
 ) -> dict:
     text = _clean_comment(comment)
-    jd, version = _own_version(db, employee, version_id)
+    jd, version = _own_version(db, employee, version_id, lock=True)
     if version.state != states.SENT:
+        db.rollback()
         raise ApiError("JD_NOT_WAITING", "This version is no longer waiting for you.", 409)
     moment = now_utc()
     version.state = states.next_state(version.state, "request_changes")

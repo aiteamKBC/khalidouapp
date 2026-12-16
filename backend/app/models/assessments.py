@@ -89,6 +89,11 @@ class AssessmentExamRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             postgresql_where=text("status in ('pending_leader','pending_hr','approved')"),
             sqlite_where=text("status in ('pending_leader','pending_hr','approved')"),
         ),
+        # Spec 022 (migration 20261219_000092).
+        CheckConstraint(
+            "available_from IS NULL OR available_until IS NULL OR available_from < available_until",
+            name="ck_assessment_exam_requests_window",
+        ),
     )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
@@ -883,6 +888,8 @@ class AssessmentDeviceTicket(UUIDPrimaryKeyMixin, Base):
     and device; redeemed only with the tracker window key. Hashes only."""
 
     __tablename__ = "assessment_device_tickets"
+    # Spec 022 (migration 20261219_000092).
+    __table_args__ = (Index("ix_assessment_device_tickets_employee", "employee_id", "issued_at"),)
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
     device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
@@ -902,6 +909,8 @@ class AssessmentTrackerFocusEvent(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "assessment_tracker_focus_events"
     __table_args__ = (
         UniqueConstraint("device_id", "client_event_id", name="uq_tracker_focus_event_client"),
+        # Spec 022 (migration 20261219_000092).
+        Index("ix_assessment_tracker_focus_events_employee", "employee_id", "shown_at"),
     )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
