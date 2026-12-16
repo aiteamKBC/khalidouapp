@@ -63,6 +63,7 @@ export const employeesAr: EmployeesStrings = {
     export: "تصدير",
     exportSelected: (count) => `تصدير ${count} محددين`,
     openProfile: "فتح الملف الشخصي",
+    employeeProfile: "ملف الموظف",
   },
 
   overviewLine: (assessed, total) => `الموظفون الذين قُيِّموا: ${assessed} من ${total}`,

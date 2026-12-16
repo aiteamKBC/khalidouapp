@@ -23,6 +23,7 @@ import {
   CalendarClock,
   Archive,
   GraduationCap,
+  Inbox,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -74,6 +75,14 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         to: "/archived-employees",
         label: "Archived employees",
         icon: Archive,
+        permission: permissions.peopleView,
+        superAdminOrHr: true,
+      },
+      {
+        // Spec 022: profile corrections and job description requests.
+        to: "/people/queue",
+        label: "Waiting from employees",
+        icon: Inbox,
         permission: permissions.peopleView,
         superAdminOrHr: true,
       },
@@ -227,7 +236,9 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
               {group.items.map((item) => {
                 const active =
                   pathname === item.to ||
-                  (item.to !== "/dashboard" && pathname.startsWith(item.to)) ||
+                  (item.to !== "/dashboard" &&
+                    pathname.startsWith(item.to) &&
+                    !(item.to === "/people" && pathname.startsWith("/people/queue"))) ||
                   (item.to === "/people" &&
                     (pathname.startsWith("/employees") || pathname.startsWith("/live-activity")));
                 return (

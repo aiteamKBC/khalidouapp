@@ -63,6 +63,8 @@ export const employeesEn = {
     export: "Export",
     exportSelected: (count: number) => `Export ${count} selected`,
     openProfile: "Open profile",
+    // Spec 022: the employee's Profile (work details, about me, job description).
+    employeeProfile: "Employee profile",
   },
 
   overviewLine: (assessed: number, total: number) => `Employees assessed: ${assessed} of ${total}`,

@@ -6,6 +6,8 @@ type Props = {
   value: TabKey;
   onChange: (value: TabKey) => void;
   counts: Partial<Record<TabKey, number>>;
+  /** A dot that needs no number (spec 022: the job description waits); the text is for screen readers. */
+  alerts?: Partial<Record<TabKey, string>>;
 };
 
 const TABS: { key: TabKey; label: string; icon: string }[] = [
@@ -16,9 +18,10 @@ const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "screenshots", label: "Screenshots", icon: "ri-image-line" },
   { key: "requests", label: "Requests", icon: "ri-inbox-archive-line" },
   { key: "assessments", label: "My assessments", icon: "ri-survey-line" },
+  { key: "profile", label: "Profile", icon: "ri-user-3-line" },
 ];
 
-export default function Tabs({ value, onChange, counts }: Props) {
+export default function Tabs({ value, onChange, counts, alerts = {} }: Props) {
   return (
     <div
       role="tablist"
@@ -51,6 +54,15 @@ export default function Tabs({ value, onChange, counts }: Props) {
                 }`}
               >
                 {counts[tab.key]}
+              </span>
+            ) : null}
+            {alerts[tab.key] ? (
+              <span className="ml-0.5 inline-flex items-center">
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-2 w-2 rounded-full ${active ? "bg-white" : "bg-ew-pink"}`}
+                />
+                <span className="sr-only">{`, ${alerts[tab.key]}`}</span>
               </span>
             ) : null}
           </button>
