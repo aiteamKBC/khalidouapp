@@ -4,6 +4,7 @@
 // a comparison, added words are <ins> and removed words <del>, each also
 // named for screen readers, and a changed section carries a word label, so
 // colour is never the only signal. Labels follow the document's language.
+// List sections are numbered lists (1, 2, 3... per section), as in the handbook.
 import type { ReactNode } from "react";
 import { documentStrings } from "../i18n";
 import type { Seg } from "../model/diff";
@@ -132,13 +133,21 @@ function SectionBlock({
               <Pieces segs={section.listLabel} s={s} />
             </p>
           ) : null}
-          <ul className="jd-doc-list">
+          {/* Numbered as the handbook numbers its duties, so people can say
+              "duty 4". Each number is the item's place in the version shown;
+              a removed item (struck through) has no number and takes none. */}
+          <ol className="jd-doc-list">
             {section.items.map((item, index) => (
-              <li key={index} data-change={item.kind}>
+              <li
+                key={index}
+                data-change={item.kind}
+                value={item.number ?? undefined}
+                data-unnumbered={item.number === null || undefined}
+              >
                 <Pieces segs={item.segs} s={s} />
               </li>
             ))}
-          </ul>
+          </ol>
         </>
       ) : section.text ? (
         <Paragraphs segs={section.text} s={s} />

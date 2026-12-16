@@ -44,6 +44,24 @@ export function accessChip(session: {
 export const assignedDeviceText = (device: AssignedDevice | undefined) =>
   device ? `Assigned device: ${device.name}` : "No assigned device";
 
+/**
+ * `exam_device` on Employees list rows and the person panel: "chosen" = HR
+ * marked one computer, "only" = his only active computer, "unchosen" = two or
+ * more active computers and none marked yet, "none" = no active computer.
+ */
+export type ExamDeviceState = "chosen" | "only" | "unchosen" | "none";
+export type ExamDeviceInfo = { state: ExamDeviceState; active_devices: number };
+
+/** True when HR still has to mark one of his computers as the exam device. */
+export const needsExamDeviceChoice = (info: ExamDeviceInfo | null | undefined) =>
+  info?.state === "unchosen";
+
+/**
+ * The Devices page showing this employee's computers (where HR marks one),
+ * as router `search`. Pure, so the link is tested without the router.
+ */
+export const examDeviceChoiceSearch = (employeeId: string) => ({ employee: employeeId });
+
 /** The editor note beside "Exits allowed". */
 export function readinessNote(readiness: TrackerReadiness): string {
   const head = `Employees need tracker ${readiness.minimum_version} or later for this limit to be fair on tracked computers.`;

@@ -6,12 +6,19 @@
 import { Link } from "@tanstack/react-router";
 import { FileText, IdCard, UserRound } from "lucide-react";
 import { Button } from "@/components/admin/button";
+import { useAuth } from "@/lib/auth";
+import { hasHrAuthority } from "@/lib/permissions";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/admin/sheet";
 import type { ResultsStrings } from "../../../i18n/admin-results-en";
 import type { TableStrings } from "../../../i18n/admin-table-en";
 import { formatDayNumeric } from "../../../model/list-search";
 import type { ReportSummary } from "../../../model/report";
-import type { AssignedDevice } from "../../../model/own-device";
+import {
+  examDeviceChoiceSearch,
+  needsExamDeviceChoice,
+  type AssignedDevice,
+  type ExamDeviceInfo,
+} from "../../../model/own-device";
 import { errorStatus } from "../../../queries/admin-common";
 import { useEmployeeAssessments } from "../../../queries/admin-exams";
 import { usePersonSummary } from "../../../queries/admin-report";
@@ -84,7 +91,9 @@ export function PersonPanel({
           {detail.data && type !== "candidate" ? (
             <DeviceLine
               t={t}
+              personId={personId}
               device={(detail.data as { assigned_device?: AssignedDevice }).assigned_device}
+              examDevice={(detail.data as { exam_device?: ExamDeviceInfo }).exam_device}
             />
           ) : null}
         </div>
@@ -213,8 +222,39 @@ function SummaryBody({ t, summary }: { t: ResultsStrings; summary: ReportSummary
   );
 }
 
-/** Spec 022: the computer this person's own-device exams open on. */
-function DeviceLine({ t, device }: { t: ResultsStrings; device: AssignedDevice | undefined }) {
+/**
+ * Spec 022: the computer this person's own-device exams open on, or "several
+ * devices, none chosen" (with a way to the Devices page for HR).
+ */
+function DeviceLine({
+  t,
+  personId,
+  device,
+  examDevice,
+}: {
+  t: ResultsStrings;
+  personId: string;
+  device: AssignedDevice | undefined;
+  examDevice: ExamDeviceInfo | undefined;
+}) {
+  // HR or a general admin marks the exam device on the Devices page.
+  const canChoose = hasHrAuthority(useAuth().user);
+  if (needsExamDeviceChoice(examDevice)) {
+    const text = t.panel.unchosen(examDevice?.active_devices ?? 0);
+    return (
+      <p className="asm-panel-meta asm-device-line">
+        <span className="asm-exam-unchosen asm-exam-unchosen-inline">{text}</span>
+        {canChoose ? (
+          <>
+            {" · "}
+            <Link to="/devices" search={examDeviceChoiceSearch(personId)} className="asm-dt-link">
+              {t.panel.chooseDevice}
+            </Link>
+          </>
+        ) : null}
+      </p>
+    );
+  }
   const text = device ? t.panel.assignedDevice(device.name) : t.panel.noDevice;
   return (
     <p className="asm-panel-meta asm-device-line" title={text}>

@@ -13,6 +13,7 @@ import {
   employeesExportFilters,
   employeesParams,
   examsDone,
+  exportableEmployeeFilters,
   neverAssessed,
   notAssessedSearch,
   parseEmployeesSearch,
@@ -178,6 +179,34 @@ test("export: the page's filters, source employees, ticked people", () => {
   // Other sources never send a status.
   assert.equal("status" in exportFilters({ status: "never" }, "results"), false);
   assert.equal(filtersLabel("employees"), "Everyone the list shows");
+});
+
+test("spec 022: exam device filter in the URL, the API params and the filter keys", () => {
+  assert.deepEqual(parseEmployeesSearch({ exam: "unchosen" }), { exam: "unchosen" });
+  assert.deepEqual(parseEmployeesSearch({ exam: "chosen" }), {});
+  assert.deepEqual(employeesParams({ exam: "unchosen", page: 2 }), {
+    exam_device: "unchosen",
+    sort: "name",
+    direction: "asc",
+    page: 2,
+    page_size: 25,
+  });
+  const search = { exam: "unchosen" as const, team: TEAM, page: 3 };
+  assert.deepEqual(activeEmployeeFilters(search), ["team", "exam"]);
+  // Turning it on or off clears ticks and goes back to page 1; Reset removes it.
+  assert.notEqual(employeeFilterKey(search), employeeFilterKey({ team: TEAM }));
+  assert.deepEqual(withEmployeeFilters(search, { exam: undefined }), { team: TEAM });
+  assert.deepEqual(resetEmployeeFilters(search), {});
+  // The export does not take it: neither its filters nor its filter lines.
+  assert.deepEqual(exportableEmployeeFilters(search), ["team"]);
+  assert.equal("exam_device" in exportFilters(employeesExportFilters(search), "employees"), false);
+});
+
+test("spec 022: 'several devices, none chosen' strings", () => {
+  assert.equal(employeesEn.row.unchosen(3), "Several devices, none chosen (3)");
+  assert.equal(employeesAr.row.unchosen(3), "عدة أجهزة، لم يُحدَّد جهاز الاختبار (3)");
+  assert.equal(employeesEn.filters.unchosen, "Several devices, none chosen");
+  assert.equal(employeesEn.filterWords.exam, "several devices, none chosen");
 });
 
 test("cells: dashes for never assessed, 'N of M' otherwise", () => {

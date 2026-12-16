@@ -22,7 +22,25 @@ import type { DetailKey, DocLanguage, JdDocument, JdSection } from "./types";
 
 export type BlockKind = "same" | "add" | "del" | "change";
 
-export type DocItem = { kind: BlockKind; segs: Seg[] };
+export type DocItem = {
+  kind: BlockKind;
+  segs: Seg[];
+  /**
+   * The item's number in the version shown (1, 2, 3... per section, as the
+   * handbook numbers its duties). A removed item is not in that version, so it
+   * has none and does not use one up.
+   */
+  number: number | null;
+};
+
+/** Numbers a section's items in the version shown; removed items get none. */
+export function numberItems(items: Omit<DocItem, "number">[]): DocItem[] {
+  let next = 0;
+  return items.map((item) => ({
+    ...item,
+    number: item.kind === "del" ? null : (next += 1),
+  }));
+}
 
 export type DocSection = {
   kind: BlockKind;
@@ -82,9 +100,11 @@ function plainSection(section: JdSection, kind: BlockKind = "same"): DocSection 
       kind,
       heading: mark(section.heading),
       listLabel: mark(section.list_label ?? ""),
-      items: section.items
-        .filter((item) => item.trim())
-        .map((item) => ({ kind: kind === "change" ? "same" : kind, segs: mark(item) })),
+      items: numberItems(
+        section.items
+          .filter((item) => item.trim())
+          .map((item) => ({ kind: kind === "change" ? "same" : kind, segs: mark(item) })),
+      ),
       text: null,
     };
   return {
@@ -102,13 +122,15 @@ function compareSections(before: JdSection, after: JdSection): DocSection {
     const oldItems = isListSection(before)
       ? before.items.filter((item) => item.trim())
       : before.text.split(/\r?\n/).filter((line) => line.trim());
-    const items: DocItem[] = diffLines(
-      oldItems,
-      after.items.filter((item) => item.trim()),
-    ).map((line) =>
-      line.kind === "change"
-        ? { kind: "change", segs: diffWords(line.before, line.after) }
-        : { kind: line.kind, segs: [{ kind: line.kind, text: line.text }] },
+    const items: DocItem[] = numberItems(
+      diffLines(
+        oldItems,
+        after.items.filter((item) => item.trim()),
+      ).map((line) =>
+        line.kind === "change"
+          ? { kind: "change" as const, segs: diffWords(line.before, line.after) }
+          : { kind: line.kind, segs: [{ kind: line.kind, text: line.text }] },
+      ),
     );
     const listLabel = diffWords(
       isListSection(before) ? text(before.list_label) : "",

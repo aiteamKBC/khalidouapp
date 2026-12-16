@@ -4,6 +4,7 @@
 // tested in employees-list.test.ts.
 
 import type { Iso, Uuid } from "./contracts";
+import type { ExamDeviceInfo } from "./own-device.ts";
 import type { PageFilters } from "./exports.ts";
 import {
   cleanSearch,
@@ -44,7 +45,14 @@ export type EmployeeRow = {
   waiting: number;
   /** Spec 022: the computer his own-device exams open on; null = none. */
   assigned_device?: { name: string; agent_version: string } | null;
+  /** Spec 022: how his exam device is decided ("unchosen" = HR has to mark one). */
+  exam_device?: ExamDeviceInfo;
 };
+
+/** The one exam device filter: several active computers, none marked yet. */
+export type ExamDeviceFilter = "unchosen";
+export const isExamDeviceFilter = (value: unknown): value is ExamDeviceFilter =>
+  value === "unchosen";
 
 /** URL search of /assessments/employees. */
 export type EmployeesSearch = {
@@ -54,6 +62,8 @@ export type EmployeesSearch = {
   status?: EmployeeStatus;
   from?: string;
   to?: string;
+  /** Spec 022: only people whose exam device HR still has to choose. */
+  exam?: ExamDeviceFilter;
   sort?: EmployeeSort;
   dir?: SortDirection;
   page?: number;
@@ -74,6 +84,7 @@ export function parseEmployeesSearch(raw: Record<string, unknown>): EmployeesSea
     test: uuidOrNothing(raw.test),
     status: isEmployeeStatus(raw.status) ? raw.status : undefined,
     ...parseRange(raw.from, raw.to),
+    exam: isExamDeviceFilter(raw.exam) ? raw.exam : undefined,
     sort,
     dir: raw.dir === "asc" || raw.dir === "desc" ? raw.dir : undefined,
     page: pageOrNothing(raw.page),
@@ -103,7 +114,7 @@ export function withEmployeeSort(
   });
 }
 
-export type EmployeeFilterKey = "q" | "team" | "test" | "status" | "from" | "to";
+export type EmployeeFilterKey = "q" | "team" | "test" | "status" | "from" | "to" | "exam";
 export const EMPLOYEE_FILTER_KEYS: readonly EmployeeFilterKey[] = [
   "q",
   "team",
@@ -111,7 +122,15 @@ export const EMPLOYEE_FILTER_KEYS: readonly EmployeeFilterKey[] = [
   "status",
   "from",
   "to",
+  "exam",
 ];
+
+/**
+ * The filters the 018 export understands. The exam device filter is a list
+ * view only: the export endpoint does not take it (see employeesExportFilters).
+ */
+export const exportableEmployeeFilters = (search: EmployeesSearch): EmployeeFilterKey[] =>
+  activeEmployeeFilters(search).filter((key) => key !== "exam");
 
 export const activeEmployeeFilters = (search: EmployeesSearch): EmployeeFilterKey[] =>
   EMPLOYEE_FILTER_KEYS.filter((key) => search[key] !== undefined);
@@ -144,6 +163,7 @@ export type EmployeesParams = {
   instrument_id?: string;
   date_from?: string;
   date_to?: string;
+  exam_device?: ExamDeviceFilter;
   sort: EmployeeSort;
   direction: SortDirection;
   page: number;
@@ -159,6 +179,7 @@ export function employeesParams(search: EmployeesSearch): EmployeesParams {
     instrument_id: search.test,
     date_from: search.from,
     date_to: search.to,
+    exam_device: search.exam,
     sort,
     direction: dir,
     page: search.page ?? 1,

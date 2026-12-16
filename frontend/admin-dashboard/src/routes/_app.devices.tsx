@@ -1,6 +1,6 @@
 import { AdminPagination } from "@/components/admin/pagination";
 import { useAdminPagination } from "@/components/admin/useAdminPagination";
-import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -53,13 +53,27 @@ import { useAuth } from "@/lib/auth";
 import { permissions } from "@/lib/permissions";
 import { formatRelative, formatDate } from "@/lib/format";
 import { toast } from "sonner";
-import { Laptop, ShieldAlert, ShieldCheck, WifiOff } from "lucide-react";
+import { GraduationCap, Laptop, ShieldAlert, ShieldCheck, WifiOff, X } from "lucide-react";
 import { MetricTile } from "@/components/admin/MetricTile";
 import { findOtherOnlineDeviceForEmployee } from "@/lib/device-presence";
+import {
+  canMarkExamDevice,
+  devicesFilterParams,
+  EXAM_DEVICE_TEXT,
+  parseDevicesSearch,
+  type DevicesSearch,
+} from "@/lib/exam-device";
+import type { Device } from "@/types";
+import { ExamDeviceNote } from "@/components/admin/ExamDeviceNote";
+import { MarkExamDeviceDialog } from "@/components/admin/MarkExamDeviceDialog";
 
+// Spec 022: `employee` and `exam=unchosen` filter the list; both live in the URL.
 export const Route = createFileRoute("/_app/devices")({
+  validateSearch: (search: Record<string, unknown>): DevicesSearch => parseDevicesSearch(search),
   component: DevicesPage,
 });
+
+const ALL_DEVICES = "all";
 
 function DevicesPage() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -67,13 +81,19 @@ function DevicesPage() {
 }
 
 function DevicesList() {
-  const { scopedTeamIds, can } = useAuth();
+  const { scopedTeamIds, can, user } = useAuth();
   const canManageDevices = can(permissions.devicesManage);
   const scope = scopedTeamIds();
   const queryClient = useQueryClient();
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const setSearch = (next: DevicesSearch) => void navigate({ search: next, replace: true });
+  const filters = devicesFilterParams(search);
+  const filtered = Boolean(search.employee || search.exam);
   const devs = useQuery({
-    queryKey: ["devices", scope],
-    queryFn: ({ signal }) => listDevices(scope, signal),
+    // The unfiltered list shares its cache with the device detail page.
+    queryKey: filtered ? ["devices", scope, "filtered", filters] : ["devices", scope],
+    queryFn: ({ signal }) => listDevices(scope, signal, filtered ? filters : undefined),
   });
   const emps = useQuery({
     queryKey: ["employees", scope],
@@ -135,7 +155,14 @@ function DevicesList() {
       toast.error(error instanceof Error ? error.message : "Failed to reactivate device"),
   });
 
-  const devicePage = useAdminPagination(devs.data ?? []);
+  // Spec 022: the computer whose "Mark as exam device" dialog is open.
+  const [markTarget, setMarkTarget] = useState<Device | null>(null);
+  const filterEmployeeName = search.employee
+    ? ((emps.data ?? []).find((employee) => employee.id === search.employee)?.name ??
+      "the chosen employee")
+    : null;
+
+  const devicePage = useAdminPagination(devs.data ?? [], JSON.stringify(filters));
 
   return (
     <div className="studio-page">
@@ -230,6 +257,54 @@ function DevicesList() {
         </Card>
       )}
 
+      <div className="mb-3 flex flex-wrap items-end gap-3">
+        <div className="grid gap-1">
+          <label
+            htmlFor="devices-exam-filter"
+            className="text-xs font-semibold text-muted-foreground"
+          >
+            Exam device
+          </label>
+          <Select
+            value={search.exam ?? ALL_DEVICES}
+            onValueChange={(value) =>
+              setSearch({ ...search, exam: value === "unchosen" ? "unchosen" : undefined })
+            }
+          >
+            <SelectTrigger id="devices-exam-filter" className="w-64">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_DEVICES}>All devices</SelectItem>
+              <SelectItem value="unchosen">{EXAM_DEVICE_TEXT.filter}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {filterEmployeeName ? (
+          <div className="flex items-center gap-1 rounded-full border bg-card py-1 pl-3 pr-1 text-sm">
+            <span>
+              Computers of <span className="font-semibold">{filterEmployeeName}</span>
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 rounded-full p-0"
+              aria-label="Show every employee's computers"
+              title="Show every employee's computers"
+              onClick={() => setSearch({ ...search, employee: undefined })}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        ) : null}
+        {search.exam === "unchosen" ? (
+          <p className="max-w-xl text-xs text-muted-foreground">
+            These people have two or more active computers and none is their exam device yet. Until
+            one is marked they can open exams only with an HR code.
+          </p>
+        ) : null}
+      </div>
+
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -248,6 +323,27 @@ function DevicesList() {
             </TableRow>
           </TableHeader>
           <TableBody>
+            {devs.isSuccess && devicePage.items.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
+                  {search.exam === "unchosen"
+                    ? "Nobody is waiting for an exam device choice."
+                    : filtered
+                      ? "No devices match this view."
+                      : "No devices registered yet."}
+                  {filtered ? (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      onClick={() => setSearch({})}
+                      className="ml-1 h-auto p-0"
+                    >
+                      Show all devices
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            ) : null}
             {devicePage.items.map((device) => {
               const emp = (emps.data ?? []).find((employee) => employee.id === device.employeeId);
               const otherOnlineDevice = findOtherOnlineDeviceForEmployee(devs.data ?? [], device);
@@ -256,6 +352,7 @@ function DevicesList() {
                   <TableCell className="font-medium">{device.name}</TableCell>
                   <TableCell>
                     <div>{emp?.name ?? "-"}</div>
+                    <ExamDeviceNote device={device} />
                     {device.status === "offline" && otherOnlineDevice && (
                       <div className="mt-0.5 text-xs font-semibold text-success">
                         Online on {otherOnlineDevice.name}
@@ -292,6 +389,12 @@ function DevicesList() {
                         View
                       </Link>
                     </Button>
+                    {canMarkExamDevice(user, device) && (
+                      <Button variant="ghost" size="sm" onClick={() => setMarkTarget(device)}>
+                        <GraduationCap className="h-4 w-4" aria-hidden="true" />
+                        {EXAM_DEVICE_TEXT.mark}
+                      </Button>
+                    )}
                     {canManageDevices && (
                       <Button
                         variant="ghost"
@@ -389,6 +492,16 @@ function DevicesList() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <MarkExamDeviceDialog
+        device={markTarget}
+        employeeName={
+          markTarget
+            ? (emps.data ?? []).find((employee) => employee.id === markTarget.employeeId)?.name
+            : null
+        }
+        close={() => setMarkTarget(null)}
+      />
 
       <AlertDialog open={revokeId !== null} onOpenChange={(open) => !open && setRevokeId(null)}>
         <AlertDialogContent>

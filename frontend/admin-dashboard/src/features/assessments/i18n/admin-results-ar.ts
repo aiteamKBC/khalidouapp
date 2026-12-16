@@ -132,6 +132,8 @@ export const resultsAr: ResultsStrings = {
     loading: "جارٍ تحميل نتائج هذا الشخص…",
     assignedDevice: (name) => `الجهاز المخصّص: ${name}`,
     noDevice: "لا يوجد جهاز مخصّص",
+    unchosen: (count) => `عدة أجهزة، لم يُحدَّد جهاز الاختبار (${count})`,
+    chooseDevice: "تحديد جهاز الاختبار",
     subject: "نتائج هذا الشخص",
     scores: "الدرجات في الاختبارات",
     noTests: "لم يُعيَّن أو يُؤدَّ أي اختبار بعد.",

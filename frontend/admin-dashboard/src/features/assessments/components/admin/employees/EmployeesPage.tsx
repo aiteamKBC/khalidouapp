@@ -22,6 +22,7 @@ import {
   employeeSort,
   employeesExportFilters,
   employeesParams,
+  exportableEmployeeFilters,
   resetEmployeeFilters,
   withEmployeeSort,
   type EmployeeFilterKey,
@@ -31,6 +32,8 @@ import {
 } from "../../../model/employees-list";
 import { canExport, pageTickState, toggleTicked } from "../../../model/exports";
 import { formatDayNumeric, nextSort } from "../../../model/list-search";
+import { hasHrAuthority } from "@/lib/permissions";
+import { useAuth } from "@/lib/auth";
 import { useAssessmentAccess } from "../../../queries/access";
 import { useTeamOptions } from "../../../queries/admin-common";
 import { useEmployeesList } from "../../../queries/admin-employees";
@@ -139,6 +142,9 @@ function EmployeesList({
   const active = activeEmployeeFilters(search);
   const words = (key: EmployeeFilterKey) => filterWord(t, tr, key, search, teamName, testName);
   const describe = active.map(words).filter(Boolean).join(", ");
+
+  // Spec 022: only HR or a general admin can mark the exam device on the Devices page.
+  const canChooseDevice = hasHrAuthority(useAuth().user);
 
   const tooMany = ticked.length > BULK_LIMITS.people;
   const assignButton =
@@ -295,6 +301,7 @@ function EmployeesList({
               handlers={{
                 open: (person) => onSearch({ ...search, person }),
                 selection: selecting ? { ticked: new Set(ticked), toggle } : undefined,
+                canChooseDevice,
               }}
             />
           )}
@@ -327,7 +334,7 @@ function EmployeesList({
           source="employees"
           ticked={ticked}
           filters={employeesExportFilters(search)}
-          filterLines={active
+          filterLines={exportableEmployeeFilters(search)
             .map((key) => filterWord(employeesEn, resultsEn, key, search, teamName, testName))
             .filter((line): line is string => Boolean(line))}
           close={() => setExporting(false)}
@@ -388,5 +395,7 @@ function filterWord(
       return search.from ? t.filterWords.from(formatDayNumeric(search.from)) : null;
     case "to":
       return search.to ? t.filterWords.to(formatDayNumeric(search.to)) : null;
+    case "exam":
+      return search.exam ? t.filterWords.exam : null;
   }
 }

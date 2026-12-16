@@ -133,6 +133,9 @@ export const resultsEn = {
     loading: "Loading this person's results…",
     assignedDevice: (name: string) => `Assigned device: ${name}`,
     noDevice: "No assigned device",
+    // Spec 022: two or more active computers and HR has not marked one.
+    unchosen: (count: number) => `Several devices, none chosen (${count})`,
+    chooseDevice: "Choose the exam device",
     subject: "this person's results",
     scores: "Scores across tests",
     noTests: "Nothing assigned or taken yet.",

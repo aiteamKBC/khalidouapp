@@ -20,12 +20,17 @@ export const employeesEn = {
     never: "Never assessed",
     from: "Exams from",
     to: "Exams to",
+    // Spec 022: people whose exam device HR still has to choose.
+    examDevice: "Exam device",
+    anyExamDevice: "Anyone",
+    unchosen: "Several devices, none chosen",
   },
 
   filterWords: {
     status: (status: string) => status.toLowerCase(),
     from: (day: string) => `exams from ${day}`,
     to: (day: string) => `exams to ${day}`,
+    exam: "several devices, none chosen",
   },
 
   columns: {
@@ -42,6 +47,8 @@ export const employeesEn = {
 
   row: {
     noDevice: "No assigned device",
+    unchosen: (count: number) => `Several devices, none chosen (${count})`,
+    chooseDevice: (name: string) => `Choose ${name}'s exam device on the Devices page`,
     open: (name: string) => `Open ${name}'s results`,
     doneOf: (done: number, total: number) => `${done} of ${total}`,
     doneSr: (done: number, total: number) => `${done} of ${total} exams done`,

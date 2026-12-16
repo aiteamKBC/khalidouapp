@@ -20,12 +20,16 @@ export const employeesAr: EmployeesStrings = {
     never: "لم يُقيَّم أبدًا",
     from: "الامتحانات من",
     to: "الامتحانات إلى",
+    examDevice: "جهاز الاختبار",
+    anyExamDevice: "الجميع",
+    unchosen: "عدة أجهزة، لم يُحدَّد جهاز الاختبار",
   },
 
   filterWords: {
     status: (status) => status,
     from: (day) => `الامتحانات من ${day}`,
     to: (day) => `الامتحانات إلى ${day}`,
+    exam: "عدة أجهزة، لم يُحدَّد جهاز الاختبار",
   },
 
   columns: {
@@ -42,6 +46,8 @@ export const employeesAr: EmployeesStrings = {
 
   row: {
     noDevice: "لا يوجد جهاز مخصّص",
+    unchosen: (count) => `عدة أجهزة، لم يُحدَّد جهاز الاختبار (${count})`,
+    chooseDevice: (name) => `حدِّد جهاز الاختبار لـ ${name} من صفحة الأجهزة`,
     open: (name) => `فتح نتائج ${name}`,
     doneOf: (done, total) => `${done} من ${total}`,
     doneSr: (done, total) => `${done} من ${total} امتحانات منجزة`,

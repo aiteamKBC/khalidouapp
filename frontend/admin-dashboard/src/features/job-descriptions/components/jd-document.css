@@ -170,25 +170,26 @@
   margin: 0;
   white-space: pre-line;
 }
+/* Numbered like the handbook (1, 2, 3... per section). "decimal" is always
+   Western digits, as the rest of the sheet; in Arabic the number sits on the
+   right. Native markers, so printing keeps them. Room for two-digit numbers. */
 .jd-doc-list {
   margin: 0;
-  padding-inline-start: 1.25em;
-  list-style: none;
+  padding-inline-start: 2em;
+  list-style: decimal outside;
 }
 .jd-doc-list li {
-  position: relative;
   margin-block: 4px;
+  padding-inline-start: 0.25em;
 }
-.jd-doc-list li::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: -1em;
-  inset-block-start: 0.68em;
-  width: 6px;
-  height: 6px;
-  border-radius: 1px;
-  background: var(--jd-pink);
-  transform: rotate(45deg);
+.jd-doc-list li::marker {
+  color: var(--jd-pink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* A removed item (comparison only) is not in this version: no number. */
+.jd-doc-list li[data-unnumbered] {
+  list-style-type: none;
 }
 
 .jd-doc-ack {

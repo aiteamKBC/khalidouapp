@@ -1,5 +1,5 @@
 import { apiFetch, withQuery } from "./client";
-import type { Device, DeviceStatus } from "@/types";
+import type { Device, DeviceStatus, EmployeeExamDeviceState } from "@/types";
 
 type BackendDevice = {
   id: string;
@@ -15,6 +15,8 @@ type BackendDevice = {
   windows_username?: string | null;
   last_ip_address?: string | null;
   mac_address?: string | null;
+  exam_device_marked?: boolean;
+  employee_exam_device?: { state: EmployeeExamDeviceState; active_devices: number } | null;
 };
 
 function mapDevice(device: BackendDevice): Device {
@@ -36,28 +38,42 @@ function mapDevice(device: BackendDevice): Device {
     windowsUsername: device.windows_username ?? undefined,
     lastIpAddress: device.last_ip_address ?? undefined,
     macAddress: device.mac_address ?? undefined,
+    active: device.status === "active" && !device.revoked_at,
+    examDeviceMarked: device.exam_device_marked ?? false,
+    employeeExamDevice: device.employee_exam_device
+      ? {
+          state: device.employee_exam_device.state,
+          activeDevices: device.employee_exam_device.active_devices,
+        }
+      : undefined,
   };
 }
 
 export async function listDevices(
   scopedTeamIds?: string[],
   signal?: AbortSignal,
+  /** Spec 022: the Devices page filters (`employee_id`, `exam_device=unchosen`). */
+  filters?: { employee_id?: string; exam_device?: "unchosen" },
 ): Promise<Device[]> {
-  if (scopedTeamIds?.length === 1) {
-    const devices = await apiFetch<BackendDevice[]>(
-      withQuery("/devices", { page_size: 100, team_id: scopedTeamIds[0] }),
-      { signal },
-    );
-    return devices.map(mapDevice);
-  }
-  const devices = await apiFetch<BackendDevice[]>(withQuery("/devices", { page_size: 100 }), {
-    signal,
-  });
+  const devices = await apiFetch<BackendDevice[]>(
+    withQuery("/devices", {
+      page_size: 100,
+      team_id: scopedTeamIds?.length === 1 ? scopedTeamIds[0] : undefined,
+      employee_id: filters?.employee_id,
+      exam_device: filters?.exam_device,
+    }),
+    { signal },
+  );
   return devices.map(mapDevice);
 }
 
 export async function getDevice(id: string, signal?: AbortSignal): Promise<Device | undefined> {
   return mapDevice(await apiFetch<BackendDevice>(`/devices/${id}`, { signal }));
+}
+
+/** Spec 022: HR or a general admin marks this computer as its employee's exam device. */
+export async function markExamDevice(id: string): Promise<Device> {
+  return mapDevice(await apiFetch<BackendDevice>(`/devices/${id}/exam-device`, { method: "POST" }));
 }
 
 export async function revokeDevice(id: string): Promise<void> {
