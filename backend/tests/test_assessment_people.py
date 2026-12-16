@@ -47,6 +47,10 @@ ROW_KEYS = {
     "can_remove",
     # Owner decision 14 Dec (AI marking): the row says when AI marked it.
     "marked_by_ai",
+    # Spec 021: why it was submitted and HR's exemption.
+    "submit_reason",
+    "forced",
+    "exit_exempt",
 }
 
 

@@ -67,6 +67,24 @@ class StationRedeem(HciInput):
 
 class StationStart(Revisioned):
     language: Language
+    # Spec 021: the "I understand" tick may come with Start instead of its own call.
+    exit_rule_acknowledged: bool = False
+
+
+class StationExit(HciInput):
+    """Spec 021: one exit from the exam page, with the client's own times."""
+
+    client_exit_id: str = Field(min_length=1, max_length=64)
+    left_at: datetime
+    returned_at: datetime
+    # The attempt the page is on; lets a retry after a forced submit get 409.
+    attempt_id: UUID | None = None
+
+
+class ExitExemption(HciInput):
+    """Spec 021: HR's reason for "No forced submit for this attempt" (sealed)."""
+
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
 
 
 class StationLeave(HciInput):
@@ -169,6 +187,8 @@ class TestMetadata(HciInput):
     target_team_ids: list[UUID] | None = Field(default=None, max_length=100)
     # Spec 020: whether the person answering sees section names.
     show_sections: bool | None = None
+    # Spec 021: exits from the exam page before a forced submit (null = count only).
+    exam_exit_limit: int | None = Field(default=None, ge=1, le=10)
 
 
 class TestCreate(TestMetadata):

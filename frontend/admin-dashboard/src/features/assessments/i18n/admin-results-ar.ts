@@ -40,6 +40,9 @@ export const resultsAr: ResultsStrings = {
     released: "منشورة",
     awaitingMarking: "بانتظار التصحيح",
     heldForReview: "محتجزة للموارد البشرية",
+    submitReason: "طريقة التسليم",
+    anySubmission: "أي تسليم",
+    forced: "تسليم إجباري",
     from: "سُلِّم من",
     to: "سُلِّم إلى",
   },
@@ -53,6 +56,7 @@ export const resultsAr: ResultsStrings = {
     outcomePass: "الناجحون فقط",
     outcomeNotYet: "من لم ينجح بعد فقط",
     state: (state) => `الحالة ${state}`,
+    forced: "التسليم الإجباري فقط",
     from: (day) => `سُلِّم من ${day}`,
     to: (day) => `سُلِّم إلى ${day}`,
   },
@@ -86,6 +90,8 @@ export const resultsAr: ResultsStrings = {
     deleteItem: "حذف الإجابات والنتيجة",
     aiShort: "AI",
     passMark: (mark) => `درجة النجاح ${mark}`,
+    forced: "تسليم إجباري",
+    forcedHint: "سُلِّم تلقائيًا: غادر الشخص صفحة الاختبار أكثر من المسموح.",
   },
   outcomeWord: { passed: "ناجح", notYet: "لم ينجح بعد", none: "—" },
   stateWord: {
@@ -106,6 +112,8 @@ export const resultsAr: ResultsStrings = {
     button: "تصدير",
     selected: (count) => `تصدير ${count} محدد`,
     stateNote: "فلتر الحالة يضيّق هذا الجدول فقط: التصدير يشمل النتائج المنشورة فقط.",
+    reasonNote:
+      "فلتر التسليم الإجباري يضيّق هذا الجدول فقط: التصدير يشمل كل النتائج المنشورة المطابقة لعوامل التصفية الأخرى.",
   },
 
   remove: {

@@ -32,6 +32,7 @@ export const adminEn = {
     marking: "Marking",
     plans: "Development plans",
     insights: "Survey insights",
+    logs: "Logs",
     employees: "Employees",
     candidates: "Candidates",
   },

@@ -28,6 +28,14 @@ import type { AssessmentKind, Language, Track } from "../../model/contracts";
 import type { TestDetail, TestMetadataInput } from "../../model/admin-types";
 import { has } from "../../model/admin-access";
 import {
+  COUNT_ONLY,
+  EXIT_LIMIT_OPTIONS,
+  exitLimitPatch,
+  exitLimitValue,
+  hasExitRule,
+  parseExitLimit,
+} from "../../model/exit-rule";
+import {
   KEYS_NOT_FOLLOWED,
   blocking,
   draftProblems,
@@ -557,6 +565,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
     marker: detail.marker?.id ?? "",
     target_team_ids: detail.target_team_ids ?? [],
     show_sections: detail.show_sections ?? true,
+    exam_exit_limit: detail.exam_exit_limit ?? null,
   }));
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const passMark = Number(form.pass_mark);
@@ -595,6 +604,8 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
       ...(isHr ? { target_team_ids: form.target_team_ids } : {}),
       // Older servers don't know the setting; send it only when the test reports it.
       ...(detail.show_sections !== undefined ? { show_sections: form.show_sections } : {}),
+      // Spec 021: only when the server reports it; null for kinds without the rule.
+      ...exitLimitPatch(detail.exam_exit_limit, form.kind, form.exam_exit_limit),
     };
     actions.metadata.mutate(body, {
       onSuccess: () => toast.success("Details saved."),
@@ -789,6 +800,30 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
               </label>
             </Field>
           </div>
+        ) : null}
+        {detail.exam_exit_limit !== undefined && hasExitRule(form.kind) ? (
+          <Field
+            label="Exits allowed before the exam is submitted"
+            hint="Leaving the exam page (another tab, window or app) for a few seconds or more counts as one exit. Every exit is recorded either way."
+          >
+            <Select
+              value={exitLimitValue(form.exam_exit_limit)}
+              onValueChange={(value) => set({ exam_exit_limit: parseExitLimit(value) })}
+              disabled={readOnly}
+            >
+              <SelectTrigger aria-label="Exits allowed before the exam is submitted">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {EXIT_LIMIT_OPTIONS.map((limit) => (
+                  <SelectItem key={limit} value={String(limit)}>
+                    {limit}
+                  </SelectItem>
+                ))}
+                <SelectItem value={COUNT_ONLY}>Count only, never submit</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
         ) : null}
         {isHr ? (
           <div className="md:col-span-3">

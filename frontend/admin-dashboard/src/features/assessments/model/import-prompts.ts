@@ -43,6 +43,26 @@ export const TEMPLATE_COLUMNS = [
   "label_max",
   "label_min_ar",
   "label_max_ar",
+  "label_1",
+  "label_2",
+  "label_3",
+  "label_4",
+  "label_5",
+  "label_6",
+  "label_7",
+  "label_8",
+  "label_9",
+  "label_10",
+  "label_1_ar",
+  "label_2_ar",
+  "label_3_ar",
+  "label_4_ar",
+  "label_5_ar",
+  "label_6_ar",
+  "label_7_ar",
+  "label_8_ar",
+  "label_9_ar",
+  "label_10_ar",
   "allow_na",
   "passage_id",
   "passage",
@@ -129,6 +149,7 @@ COLUMNS
 - numeric_format: for numeric questions only: exact (default, also accepts fractions) or two_decimal. Otherwise empty.
 - scale_min, scale_max: whole numbers for scale questions only, scale_min smaller than scale_max, usually 1 and 10. Empty for other kinds.
 - label_min, label_max: optional words for the two ends of a scale, for example "Strongly disagree" and "Strongly agree"; label_min_ar and label_max_ar for Arabic. Scale questions only.
+- label_1 .. label_10: optional words for EVERY point of a 1 to 10 scale, label_1 for the lowest point, for example "Hate it" ... "Love it". Fill all ten or leave all ten empty; label_1 and label_10 replace label_min and label_max. label_1_ar .. label_10_ar are the same in Arabic (fill all ten when the test has Arabic). Scale questions only.
 - allow_na: yes when a scale question may be answered "not applicable"; otherwise empty. Scale questions only.
 - passage_id, passage, passage_ar: for several questions about one reading text. Give the text a short ID such as P1, put that ID in passage_id on every question about it, and write the full text in passage (and passage_ar) on the FIRST of those rows only. Use exactly the same text if you repeat it.
 - table, table_ar: an optional table for the question. One line per table row, cells separated by |, the first line is the header. In CSV the whole table is one quoted cell with line breaks. The Arabic table must have the same number of rows and columns.
@@ -185,8 +206,9 @@ ANSWER KEY (a SEPARATE .docx file, so the key is never inside the paper)
    Then one row per statement: ${code}01 | I know what is expected of me at work. | [Arabic text or empty]
 3. Optional sections: a second table. First row (header): Dimension | Description | Items
    One row per section, the Items cell naming its questions as a range or list, for example ${code}01–${code}05 or ${code}06, ${code}08. Together the sections must cover every question exactly once.
-4. If some statements are worded negatively, add a paragraph that starts with "Reverse scoring:" followed by their IDs, for example: Reverse scoring: ${code}03, ${code}07. If there are none, write "Reverse scoring: none".
-5. No answer key: a questionnaire has no right answers.`
+4. Optional words for the scale: a table whose first row (header) is Score | English anchor | Arabic. Give rows 1 and 10 to name only the two ends, or one row for every score 1 to 10 to name every point, for example 7 | Somewhat enjoy | [Arabic or empty].
+5. If some statements are worded negatively, add a paragraph that starts with "Reverse scoring:" followed by their IDs, for example: Reverse scoring: ${code}03, ${code}07. If there are none, write "Reverse scoring: none".
+6. No answer key: a questionnaire has no right answers.`
 }
 
 RULES

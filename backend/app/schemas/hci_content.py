@@ -1,7 +1,14 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StrictBool, StringConstraints, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    StrictBool,
+    StringConstraints,
+    model_serializer,
+    model_validator,
+)
 
 from app.schemas.hci_foundation import HciInput
 
@@ -66,13 +73,46 @@ class TableBlock(HciInput):
         return self
 
 
+PointLabel = Annotated[str, StringConstraints(max_length=240)]
+SCALE_POINTS_MAX = 21
+
+
 class ScaleLabels(HciInput):
-    """Worded anchors for the lowest and highest scale points."""
+    """Worded anchors for the lowest and highest scale points.
+
+    Spec 021: ``points``/``points_ar`` optionally label every point, lowest
+    first; their ends are the ``min``/``max`` anchors (normalised here).
+    """
 
     min: str = Field(default="", max_length=240)
     max: str = Field(default="", max_length=240)
     min_ar: str = Field(default="", max_length=240)
     max_ar: str = Field(default="", max_length=240)
+    points: list[PointLabel] | None = Field(default=None, max_length=SCALE_POINTS_MAX)
+    points_ar: list[PointLabel] | None = Field(default=None, max_length=SCALE_POINTS_MAX)
+
+    @model_validator(mode="after")
+    def ends_follow_points(self):
+        if self.points is None:
+            if self.points_ar is not None:
+                raise ValueError("Arabic point labels need the English point labels.")
+            return self
+        if self.points_ar is not None and len(self.points_ar) != len(self.points):
+            raise ValueError("The Arabic point labels must cover the same points.")
+        if self.points:
+            self.min, self.max = self.points[0], self.points[-1]
+        if self.points_ar:
+            self.min_ar, self.max_ar = self.points_ar[0], self.points_ar[-1]
+        return self
+
+    @model_serializer(mode="wrap")
+    def omit_unused_points(self, handler: SerializerFunctionWrapHandler):
+        # Ends-only labels keep their exact stored shape (no "points": null).
+        data = handler(self)
+        for key in ("points", "points_ar"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
 
 
 class SourceMetadata(HciInput):
@@ -180,6 +220,14 @@ class ContentItem(HciInput):
             raise ValueError("Choices belong to single-choice items.")
         if self.kind != "scale" and (self.allow_na or self.scale_labels is not None):
             raise ValueError("Only scale items have worded anchors or a not-applicable answer.")
+        points = self.scale_labels.points if self.scale_labels is not None else None
+        if (
+            points is not None
+            and self.scale_min is not None
+            and self.scale_max is not None
+            and len(points) != self.scale_max - self.scale_min + 1
+        ):
+            raise ValueError("Point labels need one entry for every point of the scale.")
         if self.table_ar is not None and (
             self.table is None
             or len(self.table_ar.headers) != len(self.table.headers)

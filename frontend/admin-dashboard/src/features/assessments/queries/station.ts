@@ -34,6 +34,18 @@ import {
   savedLeave,
   type LeaveState,
 } from "../model/stationLeave";
+import {
+  enqueueExit,
+  exitFailure,
+  exitRetryMs,
+  observeExit,
+  restoreExitQueue,
+  restoreExitTracker,
+  settleExit,
+  type ExitReport,
+  type ExitResult,
+  type ExitTracker,
+} from "../model/stationExits";
 
 export const stationErrorCode = (error: unknown) =>
   error instanceof ApiClientError ? error.code : null;
@@ -155,8 +167,15 @@ export function useOpenAttempt(enabled: boolean) {
 export function useStartAttempt() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ language, revision }: { language: Language; revision: number }) =>
-      api.stationStart(language, revision),
+    mutationFn: ({
+      language,
+      revision,
+      exitRuleAcknowledged = false,
+    }: {
+      language: Language;
+      revision: number;
+      exitRuleAcknowledged?: boolean;
+    }) => api.stationStart(language, revision, exitRuleAcknowledged),
     onSuccess: (attempt) => client.setQueryData(ATTEMPT_KEY, attempt),
   });
 }
@@ -273,6 +292,171 @@ export function useLeaveCounter(attemptId: string): () => StationLeave {
     };
   }, [attemptId]);
   return useCallback(() => leaveTotals(state.current, performance.now()), []);
+}
+
+// ---- exits of the exam page (spec 021, section 2) ----------------------------------
+// Every finished exit goes to POST /attempt/exits with the id made when it
+// began. Exits not sent yet wait in this tab's sessionStorage (per attempt)
+// and are sent again after a failure, on reconnect and after a reload. The
+// server decides what counts; its answer drives the dialog and forced submit.
+
+type StoredExits = { tracker: Pick<ExitTracker, "seq" | "open">; queue: ExitReport[] };
+const exitsKey = (attemptId: string) => `khaliduo.exam.exits.${attemptId}`;
+
+function readExits(attemptId: string): { tracker: unknown; queue: ExitReport[] } {
+  try {
+    const raw = JSON.parse(
+      sessionStorage.getItem(exitsKey(attemptId)) ?? "null",
+    ) as Partial<StoredExits> | null;
+    return { tracker: raw?.tracker ?? null, queue: restoreExitQueue(raw?.queue) };
+  } catch {
+    return { tracker: null, queue: [] };
+  }
+}
+
+function writeExits(attemptId: string, tracker: ExitTracker, queue: ExitReport[]) {
+  try {
+    const value: StoredExits = { tracker: { seq: tracker.seq, open: tracker.open }, queue };
+    sessionStorage.setItem(exitsKey(attemptId), JSON.stringify(value));
+  } catch {
+    // Storage full or blocked: the queue in memory is still sent.
+  }
+}
+
+/** Forget this attempt's exits in this tab (the attempt is over). */
+export function forgetStationExits(attemptId: string) {
+  try {
+    sessionStorage.removeItem(exitsKey(attemptId));
+  } catch {
+    // Nothing stored.
+  }
+}
+
+function exitNonce() {
+  try {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(36)).join("");
+  } catch {
+    return Math.random().toString(36).slice(2, 10);
+  }
+}
+
+export type ExitHandlers = {
+  /** The server's answer to one exit, in the order the exits happened. */
+  onResult: (result: ExitResult) => void;
+  /** The attempt was already submitted (time ran out, or an earlier exit). */
+  onSubmitted: () => void;
+  /** The exam session is no longer valid. */
+  onEnded: (error: unknown) => void;
+};
+
+/** Tracks exits of the exam page for this attempt and reports each one. */
+export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
+  const handlerRef = useRef(handlers);
+  handlerRef.current = handlers;
+  useEffect(() => {
+    let active = true;
+    const stored = readExits(attemptId);
+    const restored = restoreExitTracker(stored.tracker, Date.now());
+    let tracker = restored.state;
+    let queue = restored.finished ? enqueueExit(stored.queue, restored.finished) : stored.queue;
+    let sending = false;
+    let failures = 0;
+    let retry: number | undefined;
+    const keep = () => writeExits(attemptId, tracker, queue);
+    keep();
+
+    const stop = () => {
+      active = false;
+      window.clearTimeout(retry);
+    };
+
+    const flush = async () => {
+      if (!active || sending) return;
+      window.clearTimeout(retry);
+      sending = true;
+      try {
+        while (active && queue.length) {
+          const next = queue[0];
+          try {
+            const result = await api.stationReportExit(next, attemptId);
+            failures = 0;
+            queue = settleExit(queue, next.client_exit_id);
+            keep();
+            if (!active) return;
+            handlerRef.current.onResult(result);
+            if (result.forced) {
+              stop();
+              forgetStationExits(attemptId);
+              return;
+            }
+          } catch (error) {
+            const what = exitFailure(stationErrorCode(error), stationErrorStatus(error));
+            if (what === "drop") {
+              queue = settleExit(queue, next.client_exit_id);
+              keep();
+              continue;
+            }
+            if (what === "submitted") {
+              stop();
+              forgetStationExits(attemptId);
+              handlerRef.current.onSubmitted();
+              return;
+            }
+            if (what === "ended") {
+              stop();
+              handlerRef.current.onEnded(error);
+              return;
+            }
+            failures += 1;
+            retry = window.setTimeout(() => void flush(), exitRetryMs(failures));
+            return;
+          }
+        }
+      } finally {
+        sending = false;
+      }
+    };
+
+    const record = (signal: { hidden?: boolean; focused?: boolean }) => {
+      if (!active) return;
+      const step = observeExit(tracker, signal, Date.now(), exitNonce());
+      tracker = step.state;
+      if (step.finished) queue = enqueueExit(queue, step.finished);
+      keep();
+      if (step.finished) void flush();
+    };
+    const onVisibility = () =>
+      record(document.hidden ? { hidden: true } : { hidden: false, focused: document.hasFocus() });
+    const onBlur = () => record({ focused: false });
+    const onFocus = () => record({ focused: true });
+    // Back online: send what waited. Going offline alone is not an exit.
+    const onOnline = () => {
+      failures = 0;
+      void flush();
+    };
+    const onPageHide = () => keep();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("pagehide", onPageHide);
+    void flush();
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [attemptId]);
+}
+
+/** Spec 021: record the "I understand" tick before Start. */
+export function useAcknowledgeExits() {
+  return useMutation({ mutationFn: () => api.stationAcknowledgeExits() });
 }
 
 export type ExamSessionCallbacks = {

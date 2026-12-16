@@ -38,6 +38,8 @@ import {
   useUnsavedChanges,
 } from "../../queries/employee";
 import { PassagePanel, QuestionBody } from "../station/QuestionBody";
+import { ReportProblem } from "../station/ReportProblem";
+import { portalProblemSender } from "../../queries/problem-reports";
 import { CapturePauseNotice } from "./CapturePauseNotice";
 import { Localized, PlayerFrame } from "./PlayerFrame";
 import { sectionLabel } from "../../model/choice-display";
@@ -624,6 +626,16 @@ function Answering({
     >
       <div ref={top} />
       {notes}
+      {/* Spec 021: "Report a problem"; the timer and the answers are untouched. */}
+      <div className="ea-report">
+        <ReportProblem
+          where="player"
+          language={language}
+          attemptId={initial.id}
+          questionNumber={reviewing ? null : index + 1}
+          send={portalProblemSender(token)}
+        />
+      </div>
       {/* Only a timed paper shows a countdown; an untimed one just closes on
           its date, and answering still locks then. */}
       {Boolean(initial.duration_minutes) && initial.deadline && remaining !== null && (

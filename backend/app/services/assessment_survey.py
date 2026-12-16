@@ -34,6 +34,7 @@ from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.domain.assessments import open_schedule, survey_anonymity
 from app.domain.hci.projection import HIDDEN_SECTION
+from app.domain.hci import scale_points
 from app.domain.hci.scoring import score_dimensions, validate_answers
 from app.core.config import settings
 from app.models import AdminUser, Device, Employee, Team, TeamMember
@@ -602,6 +603,9 @@ def _public_item(item: dict, language: str, show_sections: bool = True) -> dict:
             "min": (labels.get("min_ar") if arabic else None) or labels.get("min", ""),
             "max": (labels.get("max_ar") if arabic else None) or labels.get("max", ""),
         }
+        points = scale_points.shown_points(labels, arabic)
+        if points is not None:
+            public["scale_labels"]["points"] = points
     public["choices"] = [
         {
             "id": choice["id"],

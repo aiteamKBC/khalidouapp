@@ -18,6 +18,8 @@ const copy = (t: OverviewStrings): Record<NeedsKey, { label: string; action: str
   codes_ready: { label: t.needs.codes, action: t.needs.codesAction },
   to_mark: { label: t.needs.toMark, action: t.needs.toMarkAction },
   held_results: { label: t.needs.held, action: t.needs.heldAction },
+  forced_to_review: { label: t.needs.forced, action: t.needs.forcedAction },
+  open_problem_reports: { label: t.needs.reports, action: t.needs.reportsAction },
 });
 
 export function NeedsAction({

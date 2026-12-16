@@ -56,25 +56,31 @@ from app.core.hci_content_identity import question_set_fingerprint
 from app.core.hci_private import seal
 from app.core.security import verify_password
 from app.domain.assessments import arabic
+from app.domain.assessments import bank_rules
 from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import exam_codes
+from app.domain.assessments import exam_exits as exit_rules
 from app.domain.hci.projection import employee_item
 from app.domain.hci.scoring import validate_answers, validate_rules
 from app.models import AdminUser, Company, Employee
 from app.models.assessments import (
     AssessmentCandidate,
     AssessmentExamCode,
+    AssessmentExamExit,
     AssessmentExamCodeFailure,
     AssessmentExamCodeRequest,
     AssessmentExamRequest,
     AssessmentExamSignInFailure,
     AssessmentExamStationSession,
+    AssessmentLogEvent,
     AssessmentSubject,
 )
 from app.models.hci_content import HciContentAsset, HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment
-from app.schemas.assessments import StationAnswers, StationStart
+from app.schemas.assessments import StationAnswers, StationExit, StationStart
+from app.services import assessment_exam_exits as exits
 from app.services import assessment_exams as core
+from app.services import assessment_log
 from app.services import assessment_results as results
 from app.services.assessment_access import candidates_enabled
 from app.services.hci_attempts import available_languages
@@ -243,11 +249,14 @@ def authenticate_session(db: Session, token: str | None) -> AssessmentExamStatio
         .with_for_update()
     )
     if row is None or row.ended_at is not None:
+        if row is not None:
+            _log_session_invalid(db, row, row.end_reason or "ended")
         db.commit()
         raise _session_ended()
     current = core.now()
     if current >= core.utc(row.expires_at):
         row.ended_at, row.end_reason = current, "expired"
+        _log_session_invalid(db, row, "expired")
         db.commit()
         raise _session_ended()
     status = db.scalar(
@@ -270,8 +279,127 @@ def authenticate_session(db: Session, token: str | None) -> AssessmentExamStatio
     ):
         return row
     row.ended_at, row.end_reason = current, "signed_out"
+    _log_session_invalid(db, row, "account_closed")
     db.commit()
     raise _session_ended()
+
+
+# ---- spec 021: Logs entries (ids and counts only) ----------------------------------
+
+LOG_REPEAT_SECONDS = 60
+
+
+def _logged_recently(
+    db: Session, company: UUID, employee_id: UUID, event_type: str, seconds: int
+) -> bool:
+    """One indexed lookup; keeps a polling page from writing one entry per poll."""
+    since = core.now() - timedelta(seconds=seconds)
+    return (
+        db.scalar(
+            select(AssessmentLogEvent.id)
+            .where(
+                AssessmentLogEvent.company_id == company,
+                AssessmentLogEvent.employee_id == employee_id,
+                AssessmentLogEvent.event_type == event_type,
+                AssessmentLogEvent.occurred_at >= since,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _log_session_invalid(db: Session, row: AssessmentExamStationSession, reason: str) -> None:
+    if _logged_recently(db, row.company_id, row.employee_id, "session_invalid", LOG_REPEAT_SECONDS):
+        return
+    assessment_log.error(
+        db,
+        "session_invalid",
+        company_id=row.company_id,
+        summary=f"Exam session refused ({reason})",
+        employee_id=row.employee_id,
+        attempt_id=row.attempt_id,
+        details={"reason": reason, "error_code": "EXAM_SESSION_ENDED", "status": 401},
+        group_key=f"session_invalid:EXAM_SESSION_ENDED:{reason}",
+    )
+
+
+def _log_sign_in_refused(db: Session, email: str, *, locked: bool) -> None:
+    """A refused sign-in is filed under the person the email belongs to, if any."""
+    found = db.execute(
+        select(Employee.id, Employee.company_id)
+        .where(func.lower(Employee.email) == email)
+        .order_by(Employee.created_at, Employee.id)
+        .limit(1)
+    ).first()
+    if found is None:
+        return
+    employee_id, company = found
+    assessment_log.activity(
+        db,
+        "exam_sign_in",
+        company_id=company,
+        summary="Exam sign-in refused",
+        employee_id=employee_id,
+        details={"ok": False, "locked": locked},
+    )
+    if locked:
+        assessment_log.error(
+            db,
+            "lockout",
+            company_id=company,
+            summary="Exam sign-in locked after too many attempts",
+            employee_id=employee_id,
+            details={"error_code": "EXAM_SIGN_IN_LOCKED", "status": 429, "step": "sign_in"},
+            group_key="lockout:EXAM_SIGN_IN_LOCKED:sign-in",
+        )
+
+
+def _log_code(db: Session, session: AssessmentExamStationSession, ok: bool) -> None:
+    assessment_log.activity(
+        db,
+        "code_entered",
+        company_id=session.company_id,
+        summary="Exam code accepted" if ok else "Exam code refused",
+        employee_id=session.employee_id,
+        details={"ok": ok},
+    )
+    if not ok:
+        assessment_log.error(
+            db,
+            "code_wrong",
+            company_id=session.company_id,
+            summary="Wrong or unusable exam code",
+            employee_id=session.employee_id,
+            details={"error_code": "EXAM_CODE_INVALID", "status": 422},
+            group_key="code_wrong:EXAM_CODE_INVALID:redeem",
+        )
+
+
+def _instrument_id(db: Session, attempt: HciAssignment) -> UUID | None:
+    if attempt.exam_request_id is None:
+        return None
+    return db.scalar(
+        select(AssessmentExamRequest.instrument_id).where(
+            AssessmentExamRequest.id == attempt.exam_request_id,
+            AssessmentExamRequest.company_id == attempt.company_id,
+        )
+    )
+
+
+def _log_list_opened(db: Session, session: AssessmentExamStationSession, count: int) -> None:
+    if _logged_recently(
+        db, session.company_id, session.employee_id, "exam_list_opened", LOG_REPEAT_SECONDS
+    ):
+        return
+    assessment_log.activity(
+        db,
+        "exam_list_opened",
+        company_id=session.company_id,
+        summary=f"Exam list opened ({count} exam(s))",
+        employee_id=session.employee_id,
+        details={"exams": count},
+    )
 
 
 def _candidate_row(db: Session, company_id: UUID, employee_id: UUID) -> AssessmentCandidate | None:
@@ -516,6 +644,7 @@ def sign_in(db: Session, email: str, password: str) -> dict:
         # Already locked: this attempt is not counted, so the lock ends 15
         # minutes after the failures that caused it.
         db.delete(pending)
+        _log_sign_in_refused(db, normalized, locked=True)
         db.commit()
         raise _sign_in_locked()
     person, employee = EMPLOYEE, _match_employee(db, normalized, password)
@@ -523,6 +652,7 @@ def sign_in(db: Session, email: str, password: str) -> dict:
         person, employee = CANDIDATE, _match_candidate(db, normalized, password, current)
     if employee is None:
         locked = exam_codes.sign_in_locked(_sign_in_failures(db, key, current))
+        _log_sign_in_refused(db, normalized, locked=locked)
         db.commit()
         raise _sign_in_locked() if locked else _wrong_sign_in()
     _clear_sign_in_failures(db, key)
@@ -571,6 +701,7 @@ def _open_session(db: Session, employee: Employee, person: str, current: datetim
         # code HR revealed for his new exams, so it is not handed over.
         if carried is not None and not _code_has_exam_left(db, company, employee.id, carried):
             carried = None
+    taken_over = [row for row in previous if current < core.utc(row.expires_at)]
     for row in previous:
         row.ended_at, row.end_reason = current, "replaced"
     db.flush()
@@ -591,6 +722,25 @@ def _open_session(db: Session, employee: Employee, person: str, current: datetim
     # deadline; one whose time ran out is submitted here instead.
     if attempt is not None and not _expire_if_due(db, attempt, current):
         session.attempt_id = attempt.id
+    assessment_log.activity(
+        db,
+        "exam_sign_in",
+        company_id=company,
+        summary=f"Signed in to the exam page ({person})",
+        employee_id=employee.id,
+        attempt_id=session.attempt_id,
+        details={"ok": True, "who": person},
+    )
+    if taken_over:
+        assessment_log.activity(
+            db,
+            "session_taken_over",
+            company_id=company,
+            summary="A new sign-in replaced an open exam session",
+            employee_id=employee.id,
+            attempt_id=session.attempt_id,
+            details={"sessions_replaced": len(taken_over)},
+        )
     db.commit()
     return {
         "session_token": token,
@@ -682,9 +832,27 @@ def _request_and_instrument(db: Session, attempt: HciAssignment):
     return request, instrument
 
 
-def _submit_now(db: Session, attempt: HciAssignment, current: datetime) -> None:
+_SUBMIT_SUMMARIES = {
+    "person": "Exam submitted",
+    "time_up": "Exam submitted: time ran out",
+    "forced": "Exam submitted: left the exam page too many times",
+}
+
+
+def _submit_now(db: Session, attempt: HciAssignment, current: datetime, reason: str) -> None:
+    """The one submit path (person, time_up, forced): finalize, log, free the session."""
     request, instrument = _request_and_instrument(db, attempt)
     results.finalize_submission(db, attempt, instrument, request, current)
+    # Spec 021: why it was submitted (HR surfaces); older attempts stay null.
+    attempt.submit_reason = reason
+    exits.log_attempt(
+        db,
+        attempt,
+        "exam_submitted",
+        _SUBMIT_SUMMARIES[reason],
+        {"reason": reason},
+        instrument_id=request.instrument_id,
+    )
     db.info.setdefault(_SUBMITTED, []).append((attempt.company_id, attempt.id))
     # Spec 015: the person goes back to his exam list in the same session.
     for session in db.scalars(
@@ -708,7 +876,7 @@ def _expire_if_due(db: Session, attempt: HciAssignment, current: datetime) -> bo
         attempt.encrypted_answers = seal(
             {"answers": {}, "flags": []}, attempt.company_id, attempt.id, "answers"
         )
-    _submit_now(db, attempt, deadline)
+    _submit_now(db, attempt, deadline, "time_up")
     return True
 
 
@@ -805,6 +973,11 @@ def _intro(
     *,
     candidate: bool = False,
 ) -> dict:
+    rules = list(CANDIDATE_STATION_RULES if candidate else STATION_RULES)
+    rules_ar = list(arabic.CANDIDATE_STATION_RULES_AR if candidate else arabic.STATION_RULES_AR)
+    if attempt.exit_limit is not None:
+        rules.append(exit_rules.rule_en(attempt.exit_limit))
+        rules_ar.append(exit_rules.rule_ar(attempt.exit_limit))
     return {
         "attempt_id": str(attempt.id),
         "employee_name": employee_name,
@@ -813,8 +986,10 @@ def _intro(
         "time_limit_minutes": attempt.duration_minutes,
         "item_count": len(packet["items"]),
         "languages": _languages(packet),
-        "rules": CANDIDATE_STATION_RULES if candidate else STATION_RULES,
-        "rules_ar": arabic.CANDIDATE_STATION_RULES_AR if candidate else arabic.STATION_RULES_AR,
+        "rules": rules,
+        "rules_ar": rules_ar,
+        # Spec 021: the forced-submit rule frozen on this attempt (null = count only).
+        "exit_rule": exits.exit_rule(attempt),
         "instructions": packet.get("instructions", ""),
         "instructions_ar": packet.get("instructions_ar", ""),
         "revision": attempt.revision,
@@ -828,6 +1003,15 @@ def _code_locked(db: Session, session: AssessmentExamStationSession, current: da
     """End the session; the employee's count keeps the lock for the window."""
     session.ended_at, session.end_reason = current, "code_locked"
     session.failed_redemptions = 0
+    assessment_log.error(
+        db,
+        "lockout",
+        company_id=session.company_id,
+        summary="Exam code locked after too many wrong codes",
+        employee_id=session.employee_id,
+        details={"error_code": "EXAM_CODE_LOCKED", "status": 429, "step": "code"},
+        group_key="lockout:EXAM_CODE_LOCKED:redeem",
+    )
     db.commit()
     return ApiError(
         "EXAM_CODE_LOCKED", "Too many wrong codes. Ask HR to help you sign in again.", 429
@@ -835,6 +1019,7 @@ def _code_locked(db: Session, session: AssessmentExamStationSession, current: da
 
 
 def _fail_code(db: Session, session: AssessmentExamStationSession, current: datetime) -> ApiError:
+    _log_code(db, session, False)
     if exam_codes.failed_redemptions_exhausted(_record_failure(db, session, current)):
         return _code_locked(db, session, current)
     db.commit()
@@ -1120,9 +1305,11 @@ def redeem(db: Session, session: AssessmentExamStationSession, code: str) -> dic
     row.redeemed_at = current
     session.exam_code_id = row.id
     _clear_employee_failures(db, session)
+    _log_code(db, session, True)
     db.flush()
     _settle(db, session)
     data = _exam_list(db, session)
+    _log_list_opened(db, session, len(data.get("exams") or []))
     db.commit()
     return data
 
@@ -1130,6 +1317,7 @@ def redeem(db: Session, session: AssessmentExamStationSession, code: str) -> dic
 def exams(db: Session, session: AssessmentExamStationSession) -> dict:
     _settle(db, session)
     data = _exam_list(db, session)
+    _log_list_opened(db, session, len(data.get("exams") or []))
     db.commit()
     return data
 
@@ -1233,6 +1421,10 @@ def _open_attempt(
         # Spec 020: whether the person sees section names (display only; the
         # sealed items above keep their sections for scoring and reports).
         "show_sections": bool(instrument.show_sections),
+        # Spec 021: exits allowed before a forced submit (None = count only).
+        "exam_exit_limit": instrument.exam_exit_limit
+        if instrument.assessment_kind in bank_rules.EXIT_LIMIT_KINDS
+        else None,
     }
     # Public integrity values must not become an oracle for the sealed keys.
     public_packet = {key: value for key, value in packet.items() if key != "rules"}
@@ -1266,7 +1458,11 @@ def _open_attempt(
         question_sha256=question_set_fingerprint(items),
         encrypted_form=seal(packet, company, identity, "form"),
         revision=1,
+        # Spec 021: frozen with the packet; HR may clear it (exemption) before Start.
+        exit_limit=packet["exam_exit_limit"],
     )
+    # HR's exemption set on the request before open carries onto the attempt.
+    exits.copy_request_exemption(request, attempt)
     db.add(attempt)
     request.revision += 1
     try:
@@ -1302,10 +1498,31 @@ def start(db: Session, session: AssessmentExamStationSession, payload: StationSt
             "EXAM_LANGUAGE_UNAVAILABLE", "This exam is not available in that language.", 422
         )
     current = core.now()
+    exempt = attempt.exit_exempt_at is not None
+    attempt.exit_limit = None if exempt else packet.get("exam_exit_limit")
+    if payload.exit_rule_acknowledged:
+        _acknowledge(db, attempt, current)
+    if attempt.exit_limit is not None and attempt.exit_rule_acknowledged_at is None:
+        db.commit()
+        raise ApiError(
+            "EXAM_EXIT_RULE_NOT_ACKNOWLEDGED",
+            'Tick "I understand" under the rules before you start.',
+            409,
+        )
     attempt.language = payload.language
     attempt.started_at = attempt.consented_at = current
     attempt.deadline = current + timedelta(minutes=attempt.duration_minutes)
     attempt.status, attempt.revision = "in_progress", attempt.revision + 1
+    assessment_log.activity(
+        db,
+        "exam_started",
+        company_id=attempt.company_id,
+        summary=f"Exam started ({payload.language})",
+        employee_id=attempt.employee_id,
+        attempt_id=attempt.id,
+        instrument_id=_instrument_id(db, attempt),
+        details={"language": payload.language, "attempt_number": attempt.attempt_number},
+    )
     db.commit()
     return _attempt_view(db, attempt, packet)
 
@@ -1325,6 +1542,156 @@ def intro(db: Session, session: AssessmentExamStationSession) -> dict:
     candidate = is_candidate_session(db, session)
     db.commit()
     return _intro(db, attempt, packet, employee_name or "", candidate=candidate)
+
+
+# ---- spec 021: leaving the exam page -----------------------------------------------
+
+
+def _acknowledge(db: Session, attempt: HciAssignment, current: datetime) -> None:
+    """Store the "I understand" tick once (first time wins)."""
+    if attempt.exit_rule_acknowledged_at is not None:
+        return
+    attempt.exit_rule_acknowledged_at = current
+    exits.log_attempt(
+        db,
+        attempt,
+        "exit_rule_acknowledged",
+        "Agreed to the rule on leaving the exam page",
+        {"limit": attempt.exit_limit},
+    )
+
+
+def acknowledge_exits(db: Session, session: AssessmentExamStationSession) -> dict:
+    attempt = _attempt(db, session)
+    if attempt.status not in ("assigned", "in_progress"):
+        raise _submitted_error(attempt)
+    _acknowledge(db, attempt, core.now())
+    db.commit()
+    return {
+        "acknowledged_at": core.iso(attempt.exit_rule_acknowledged_at),
+        "exit_rule": exits.exit_rule(attempt),
+    }
+
+
+def _submitted_error(attempt: HciAssignment) -> ApiError:
+    return ApiError(
+        "EXAM_ATTEMPT_SUBMITTED",
+        "This exam has already been submitted.",
+        409,
+        details={"forced": attempt.submit_reason == "forced", "limit": attempt.exit_limit},
+    )
+
+
+def _own_attempt(
+    db: Session, session: AssessmentExamStationSession, attempt_id: UUID | None
+) -> HciAssignment | None:
+    """The person's own attempt named in the body (the session is freed on submit)."""
+    if attempt_id is None:
+        return None
+    return db.scalar(
+        select(HciAssignment).where(
+            HciAssignment.id == attempt_id,
+            HciAssignment.company_id == session.company_id,
+            HciAssignment.employee_id == session.employee_id,
+            HciAssignment.track == "exam",
+            HciAssignment.reset_at.is_(None),
+        )
+    )
+
+
+def _exit_view(row, used: int, limit: int | None, forced: bool) -> dict:
+    return {
+        "counted": bool(row.counted),
+        "seconds_away": float(row.seconds_away),
+        "used": used,
+        "limit": limit,
+        "final_warning": not forced and exit_rules.final_warning(used, limit),
+        "forced": forced,
+    }
+
+
+def record_exit(db: Session, session: AssessmentExamStationSession, payload: StationExit) -> dict:
+    """One exit from the exam page (spec 021). Idempotent per ``client_exit_id``.
+
+    The server alone decides whether it counts and keeps the count, so a reload
+    or a second sign-in never resets it. At the limit the saved answers are
+    submitted at once (``forced``) through the same path as a normal submit."""
+    from app.core.config import settings
+
+    if session.attempt_id is None or (
+        payload.attempt_id is not None and payload.attempt_id != session.attempt_id
+    ):
+        own = _own_attempt(db, session, payload.attempt_id)
+        if own is not None and own.status == "submitted":
+            db.commit()
+            raise _submitted_error(own)
+        raise _no_attempt()
+    attempt = _attempt(db, session)
+    if attempt.status == "submitted":
+        raise _submitted_error(attempt)
+    if attempt.status != "in_progress":
+        raise ApiError("EXAM_NOT_STARTED", "Start the exam before answering.", 409)
+    limit = attempt.exit_limit
+    existing = exits.find_exit(db, attempt, payload.client_exit_id)
+    if existing is not None:
+        used, _ = exits.counted_totals(db, attempt)
+        db.commit()
+        return _exit_view(existing, used, limit, False)
+    current = core.now()
+    deadline = core.utc(attempt.deadline)
+    until = min(current, deadline) if deadline is not None else current
+    left, returned, seconds = exit_rules.clamp_exit(
+        core.utc(payload.left_at),
+        core.utc(payload.returned_at),
+        core.utc(attempt.started_at),
+        until,
+    )
+    counted = exit_rules.is_counted(seconds, settings.assessment_exit_threshold_seconds)
+    row = AssessmentExamExit(
+        company_id=attempt.company_id,
+        attempt_id=attempt.id,
+        client_exit_id=payload.client_exit_id,
+        left_at=left,
+        returned_at=returned,
+        seconds_away=seconds,
+        counted=counted,
+        created_at=current,
+    )
+    db.add(row)
+    used = exits.sync_leave_totals(db, attempt)
+    instrument_id = exits.instrument_id_of(db, attempt)
+    exits.log_attempt(
+        db,
+        attempt,
+        "exam_exit",
+        f"Left the exam page for {float(seconds):g} s"
+        + (f" (exit {used} of {limit})" if counted and limit else "")
+        + ("" if counted else " (not counted)"),
+        {
+            "left_at": core.iso(left),
+            "returned_at": core.iso(returned),
+            "seconds_away": float(seconds),
+            "counted": counted,
+            "used": used,
+            "limit": limit,
+        },
+        instrument_id=instrument_id,
+    )
+    if _expire_if_due(db, attempt, current):
+        # Time ran out while away: the exit is kept, the saved answers go in.
+        db.commit()
+        raise _expired()
+    forced = counted and exit_rules.must_force(used, limit)
+    if forced:
+        if attempt.encrypted_answers is None:
+            attempt.encrypted_answers = seal(
+                {"answers": {}, "flags": []}, attempt.company_id, attempt.id, "answers"
+            )
+        _submit_now(db, attempt, current, "forced")
+    db.commit()
+    if forced:
+        session.failed_redemptions = 0
+    return _exit_view(row, used, limit, forced)
 
 
 # ---- autosave and submit ------------------------------------------------------------
@@ -1359,11 +1726,15 @@ def _save_view(attempt: HciAssignment) -> dict:
     }
 
 
-def _record_leave(attempt: HciAssignment, payload: StationAnswers) -> None:
+def _record_leave(db: Session, attempt: HciAssignment, payload: StationAnswers) -> None:
     """Spec 015: running totals of leaving the page; kept only while in progress.
 
-    HR reads them on the answer sheet; no response to the person carries them."""
+    HR reads them on the answer sheet; no response to the person carries them.
+    Spec 021: once the page reports exits (``record_exit``), the totals follow
+    the server's counted exits and the autosave totals are ignored."""
     if payload.leave is None or attempt.status != "in_progress":
+        return
+    if exits.has_exits(db, attempt):
         return
     attempt.exam_leave_count, attempt.exam_leave_seconds = exam_codes.leave_totals(
         (attempt.exam_leave_count or 0, attempt.exam_leave_seconds or 0),
@@ -1379,7 +1750,7 @@ def save(db: Session, session: AssessmentExamStationSession, payload: StationAns
     if attempt.status != "in_progress":
         raise ApiError("EXAM_NOT_STARTED", "Start the exam before answering.", 409)
     _guard_deadline(db, attempt)
-    _record_leave(attempt, payload)
+    _record_leave(db, attempt, payload)
     packet = results.packet_of(attempt)
     envelope = _envelope(packet, payload)
     if _saved(attempt) == envelope:
@@ -1410,9 +1781,9 @@ def submit(db: Session, session: AssessmentExamStationSession, payload: StationA
         raise ApiError(
             "HCI_REVISION_CONFLICT", "Another change was saved. Refresh before trying again.", 409
         )
-    _record_leave(attempt, payload)
+    _record_leave(db, attempt, payload)
     attempt.encrypted_answers = seal(envelope, attempt.company_id, attempt.id, "answers")
-    _submit_now(db, attempt, core.now())
+    _submit_now(db, attempt, core.now(), "person")
     db.commit()
     session.failed_redemptions = 0
     return {"status": "submitted"}

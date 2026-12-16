@@ -37,6 +37,8 @@ import {
   ResetPasswordDialog,
 } from "./CandidateDialogs";
 import { PersonAssessmentsTable } from "../admin/PersonAssessmentsTable";
+import { ExitExemptionAction } from "../admin/ExitExemption";
+import { canExempt } from "../../model/exit-rule";
 import { ReportLink } from "../admin/ReportLink";
 import { PasswordPanel } from "./OneTimeSecret";
 import { dayText } from "./format";
@@ -212,15 +214,23 @@ function CandidateView({
                 caption={`Exams of ${detail.name}`}
                 actions={(row) => {
                   const exam = detail.exams.find((entry) => entry.request_id === row.request_id);
-                  return hr && decidedOpen && row.can_remove && exam ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setOpen({ kind: "remove-exam", exam })}
-                    >
-                      <Trash2 className="h-4 w-4" /> Remove exam
-                    </Button>
-                  ) : null;
+                  const removable = hr && decidedOpen && row.can_remove ? exam : undefined;
+                  const exemptable = hr && decidedOpen && canExempt(row);
+                  if (!removable && !exemptable) return null;
+                  return (
+                    <>
+                      {removable ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setOpen({ kind: "remove-exam", exam: removable })}
+                        >
+                          <Trash2 className="h-4 w-4" /> Remove exam
+                        </Button>
+                      ) : null}
+                      {exemptable ? <ExitExemptionAction row={row} /> : null}
+                    </>
+                  );
                 }}
               />
             </div>

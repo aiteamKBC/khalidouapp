@@ -230,6 +230,7 @@ SHEET_LABELS = {
         "correct_answer": "Correct answer",
         "no_option": "No option was chosen.",
         "scale": "scale {low} to {high}",
+        "not_applicable": "Not applicable",
         "image_unavailable": "Image unavailable",
         "figure": "Figure for question {n}",
         "option": "Option {id}",
@@ -250,6 +251,18 @@ SHEET_LABELS = {
         "left_none": "Did not leave the exam page",
         "left_once": "Left the exam page once, {time} in total",
         "left_many": "Left the exam page {n} times, {time} in total",
+        # Spec 021 (HR only): how it was submitted and the exits block.
+        "submit_reason": "How it was submitted",
+        "reason_person": "By the person",
+        "reason_time_up": "Time ran out",
+        "reason_forced": "Forced: left the exam page",
+        "exits": "Leaving the page",
+        "exit_limit": "Submitted automatically after {n} exits; {used} counted",
+        "exit_count_only": "Exits counted only; {used} counted",
+        "exit_exempt": "No forced submit for this attempt; {used} counted",
+        "exit_row": "Exit {n}: {time} away, {state}",
+        "exit_counted": "counted",
+        "exit_not_counted": "not counted",
     },
     "ar": {
         "answer_sheet": "ورقة الإجابة",
@@ -283,6 +296,7 @@ SHEET_LABELS = {
         "correct_answer": "الإجابة الصحيحة",
         "no_option": "لم يُختر أي خيار.",
         "scale": "المقياس من {low} إلى {high}",
+        "not_applicable": "لا ينطبق",
         "image_unavailable": "الصورة غير متاحة",
         "figure": "شكل السؤال {n}",
         "option": "الخيار {id}",
@@ -303,6 +317,17 @@ SHEET_LABELS = {
         "left_none": "لم يغادر صفحة الاختبار",
         "left_once": "غادر صفحة الاختبار مرة واحدة، {time} إجمالاً",
         "left_many": "غادر صفحة الاختبار {n} مرات، {time} إجمالاً",
+        "submit_reason": "طريقة التسليم",
+        "reason_person": "سلّمه الشخص",
+        "reason_time_up": "انتهى الوقت",
+        "reason_forced": "تسليم إجباري: غادر صفحة الاختبار",
+        "exits": "مغادرة الصفحة",
+        "exit_limit": "يُسلَّم تلقائياً بعد {n} مرات مغادرة؛ المحتسب {used}",
+        "exit_count_only": "تُحسب المغادرات فقط؛ المحتسب {used}",
+        "exit_exempt": "لا تسليم إجباري لهذه المحاولة؛ المحتسب {used}",
+        "exit_row": "المغادرة {n}: {time} خارج الصفحة، {state}",
+        "exit_counted": "محتسبة",
+        "exit_not_counted": "غير محتسبة",
     },
 }
 
@@ -631,6 +656,36 @@ def _left_page(left, labels: dict, language: str) -> str | None:
     return labels["left_many"].format(n=count, time=time)
 
 
+def _submit_reason(reason, labels: dict) -> str | None:
+    """Spec 021: blank for attempts from before the reason was kept."""
+    return labels.get(f"reason_{reason}") if reason else None
+
+
+def _exit_lines(log, labels: dict, language: str) -> list[str]:
+    """Spec 021 HR block: the rule, then one line per reported exit."""
+    if not isinstance(log, dict):
+        return []
+    exits = log.get("exits") or []
+    if not exits and not log.get("limit") and not log.get("exempt"):
+        return []
+    used = sum(1 for row in exits if row.get("counted"))
+    if log.get("exempt"):
+        head = labels["exit_exempt"].format(used=used)
+    elif log.get("limit"):
+        head = labels["exit_limit"].format(n=log["limit"], used=used)
+    else:
+        head = labels["exit_count_only"].format(used=used)
+    lines = [head]
+    for n, row in enumerate(exits, start=1):
+        state = labels["exit_counted"] if row.get("counted") else labels["exit_not_counted"]
+        lines.append(
+            labels["exit_row"].format(
+                n=n, time=away_text(row.get("seconds_away"), language), state=state
+            )
+        )
+    return lines
+
+
 def _item_view(
     sheet: dict,
     item: dict,
@@ -672,7 +727,10 @@ def _item_view(
     asset = str(item.get("stimulus_asset_id") or "") or None
     table = item.get("table") if isinstance(item.get("table"), dict) else None
     given = item.get("answer_text") or ("" if item.get("answer") is None else str(item["answer"]))
-    if (
+    if item.get("kind") == "scale" and str(item.get("answer") or "").lower() == "na":
+        # Spec 021: a not-applicable answer reads as such, without the scale range.
+        given = labels["not_applicable"]
+    elif (
         item.get("kind") == "scale"
         and item.get("scale_min") is not None
         and item.get("scale_max") is not None
@@ -806,6 +864,11 @@ def _sheet_view(sheet: dict, images: dict, tall: set[str] | None = None) -> dict
         "submitted": day_text(sheet.get("submitted_at"), language),
         "allowed": allowed,
         "left_page": _left_page(sheet.get("left_page"), labels, language),
+        # HR only (the exit_log block is null for anyone else).
+        "submit_reason": _submit_reason(sheet.get("submit_reason"), labels)
+        if isinstance(sheet.get("exit_log"), dict)
+        else None,
+        "exit_lines": _exit_lines(sheet.get("exit_log"), labels, language),
         "released": released,
         "score": number(sheet.get("score_total")),
         "passed": sheet.get("passed"),

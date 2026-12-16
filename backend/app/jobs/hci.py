@@ -18,7 +18,7 @@ from sqlalchemy import select
 from app.core.exceptions import ApiError
 from app.database.session import get_sessionmaker
 from app.models import AdminUser
-from app.services import assessment_ai_marking, assessment_exports
+from app.services import assessment_ai_marking, assessment_exports, assessment_logs
 from app.services.hci_access import context_for
 from app.services.hci_jobs import maintain
 
@@ -43,6 +43,8 @@ def run(company: UUID, admin_id: UUID):
         # Spec 018: delete expired export files and fail jobs stuck part way.
         exports = assessment_exports.maintain_exports(db, company)
         result["assessment_exports"] = exports
+        # Spec 021: Logs entries and resolved problem reports past retention.
+        result["assessment_logs"] = assessment_logs.cleanup(db, company_id=company)
         result["more_work_likely"] = bool(
             result.get("more_work_likely")
             or marking.get("more_work_likely")

@@ -52,7 +52,7 @@ from app.models.assessments import AssessmentExamRequest, AssessmentItemMark
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
-from app.services import assessment_openai
+from app.services import assessment_log, assessment_openai
 from app.services import assessment_results as results
 from app.services.assessment_access import AssessmentAccess
 from app.services.assessment_marking_ai import messages
@@ -398,18 +398,108 @@ def mark_attempt(
     another run holds every waiting answer. The claim is always given back.
     """
     token, ids = _claim(db, company_id, attempt_id, retry)
+    if ids:
+        _log_ai(db, admin, company_id, attempt_id, "marking_started", items=len(ids))
     outcomes: list[dict] = []
     try:
         for row_id in ids:
             outcomes.append(_mark_one(db, admin, company_id, row_id, token, retry))
+    except Exception as error:
+        db.rollback()
+        _log_ai(db, admin, company_id, attempt_id, "ai_marking_failed", reason=type(error).__name__)
+        try:
+            error.assessment_logged = True
+        except AttributeError:
+            pass
+        raise
     finally:
         _unclaim(db, company_id, token)
+    if ids:
+        _log_outcomes(db, admin, company_id, attempt_id, outcomes)
     return {
         "attempt_id": str(attempt_id),
         "answers": outcomes,
         "busy": not ids,
         "released": any(entry.get("released") for entry in outcomes),
     }
+
+
+# ---- spec 021: Logs entries (counts and issue codes only, never marks or answers) --
+
+
+def _log_ai(
+    db: Session,
+    admin: AdminUser | None,
+    company_id: UUID,
+    attempt_id: UUID,
+    event_type: str,
+    **details,
+) -> None:
+    """One entry in its own short transaction (this module commits per answer)."""
+    try:
+        found = db.execute(
+            select(HciAssignment.employee_id, AssessmentExamRequest.instrument_id)
+            .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+            .where(HciAssignment.id == attempt_id, HciAssignment.company_id == company_id)
+        ).first()
+        fields = {
+            "company_id": company_id,
+            "employee_id": found[0] if found else None,
+            "attempt_id": attempt_id,
+            "instrument_id": found[1] if found else None,
+            "admin_user_id": admin.id if admin else None,
+        }
+        if event_type == "ai_marking_failed":
+            reason = str(details.get("reason") or details.get("issue") or "error")[:60]
+            assessment_log.error(
+                db,
+                event_type,
+                summary=f"AI marking failed ({reason})",
+                details=details,
+                group_key=f"ai_marking_failed:{reason}:marking",
+                **fields,
+            )
+        else:
+            word = "started" if event_type == "marking_started" else "finished"
+            assessment_log.activity(
+                db,
+                event_type,
+                summary=f"Marking {word} (AI)",
+                details={"by": "ai", **details},
+                **fields,
+            )
+        db.commit()
+    except Exception as error:  # noqa: BLE001 - a log write must never stop marking
+        db.rollback()
+        logger.warning(
+            "assessment AI marking log write failed (%s): %s", event_type, type(error).__name__
+        )
+
+
+def _log_outcomes(
+    db: Session, admin: AdminUser | None, company_id: UUID, attempt_id: UUID, outcomes: list
+) -> None:
+    marked = sum(1 for entry in outcomes if entry.get("result") == "marked")
+    sent = [entry.get("issue") for entry in outcomes if entry.get("result") == "sent_to_person"]
+    _log_ai(
+        db,
+        admin,
+        company_id,
+        attempt_id,
+        "marking_finished",
+        marked=marked,
+        sent_to_person=len(sent),
+    )
+    for issue in sorted({str(value) for value in sent if value}):
+        _log_ai(
+            db,
+            admin,
+            company_id,
+            attempt_id,
+            "ai_marking_failed",
+            issue=issue,
+            items=sum(1 for value in sent if value == issue),
+        )
 
 
 # ---- entry points -----------------------------------------------------------
@@ -436,6 +526,16 @@ def after_submit(bind: Engine, company_id: UUID, attempt_id: UUID) -> None:
                 mark_attempt(db, None, company_id, attempt_id, retry=False)
     except Exception as error:  # noqa: BLE001 - the worker picks up what is left
         logger.warning("AI marking after submit did not finish: %s", type(error).__name__)
+        if not getattr(error, "assessment_logged", False):
+            with Session(bind=bind) as db:
+                _log_ai(
+                    db,
+                    None,
+                    company_id,
+                    attempt_id,
+                    "ai_marking_failed",
+                    reason=type(error).__name__,
+                )
 
 
 def _require_set_up() -> None:

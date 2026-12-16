@@ -12,6 +12,7 @@ import type {
   ItemKind,
   Passage,
 } from "./admin-types";
+import { labelsEveryPoint, pointCount, pointLabelProblems } from "./scale-points.ts";
 
 export const CHOICE_IDS: readonly ChoiceId[] = ["A", "B", "C", "D", "E", "F", "G", "H"];
 export const MIN_CHOICES = 2;
@@ -332,10 +333,17 @@ export function itemProblems(
     )
       error(`The scale must run between ${SCALE_MIN} and ${SCALE_MAX}, low end first.`);
     const labels = item.scale_labels;
-    if (!labels?.min.trim() || !labels?.max.trim())
-      error('Name both scale ends in words (for example "Never" and "Always").');
-    if (arabic && (!labels?.min_ar.trim() || !labels?.max_ar.trim()))
-      warn("The Arabic scale end labels are empty.");
+    if (labelsEveryPoint(labels)) {
+      // Spec 021: mirrors the publish rule (every point labelled, or only the ends).
+      pointLabelProblems(labels, pointCount(item.scale_min, item.scale_max), arabic).forEach(
+        (problem) => (problem.level === "error" ? error : warn)(problem.message),
+      );
+    } else {
+      if (!labels?.min.trim() || !labels?.max.trim())
+        error('Name both scale ends in words (for example "Never" and "Always").');
+      if (arabic && (!labels?.min_ar.trim() || !labels?.max_ar.trim()))
+        warn("The Arabic scale end labels are empty.");
+    }
   }
 
   if (item.passage_id && !passages.some((passage) => passage.id === item.passage_id))

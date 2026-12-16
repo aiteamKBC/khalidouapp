@@ -25,6 +25,12 @@ import type {
   RequestStage,
 } from "../model/admin-types";
 import type { ResultsParams } from "../model/results-list";
+import {
+  exemptionPath,
+  markingParams,
+  type ExemptionRef,
+  type SubmitReasonFilter,
+} from "../model/exit-rule";
 import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
 
 const base = "/assessments";
@@ -118,6 +124,27 @@ export const releaseHeldResult = (attemptId: string, expectedRevision: number) =
     jsonBody("POST", { expected_revision: expectedRevision }),
   );
 
+/**
+ * Spec 021, HR: "No forced submit for this attempt", before it starts. Set on
+ * the opened attempt when there is one, else on the exam request (before the
+ * person opens the exam; copied onto the attempt at open).
+ */
+const exemptionUrl = (ref: ExemptionRef) => {
+  const path = exemptionPath(ref);
+  if (!path) throw new Error("An attempt or exam request is required.");
+  return `${base}${path}`;
+};
+
+export const setExitExemption = (ref: ExemptionRef, reason: string) =>
+  apiFetch<unknown>(exemptionUrl(ref), jsonBody("PUT", { reason }));
+
+export const removeExitExemption = (ref: ExemptionRef) =>
+  apiFetch<unknown>(exemptionUrl(ref), { method: "DELETE" });
+
+/** Spec 021: a person opened this attempt for marking (Logs "marking started", once per marker). */
+export const markingOpened = (attemptId: string) =>
+  apiFetch<{ logged: boolean }>(`${base}/attempts/${attemptId}/marking-opened`, { method: "POST" });
+
 /** HR only: erases one attempt's answers and result (cannot be undone). */
 export const deleteAttempt = (attemptId: string) =>
   apiFetch<DeletedAttempt>(`${base}/attempts/${attemptId}`, { method: "DELETE" });
@@ -131,8 +158,8 @@ export const getEmployeeAssessments = (employeeId: string, signal?: AbortSignal)
 
 // ---- marking ------------------------------------------------------------------
 
-export const listMarking = (page: number, signal?: AbortSignal) =>
-  paged<MarkingItem>(withQuery(`${base}/marking`, { page }), signal);
+export const listMarking = (page: number, signal?: AbortSignal, reason?: SubmitReasonFilter) =>
+  paged<MarkingItem>(withQuery(`${base}/marking`, markingParams(page, reason)), signal);
 
 export const submitMarks = (attemptId: string, body: HumanMarksInput) =>
   apiFetch<AttemptResult>(`${base}/attempts/${attemptId}/marks`, jsonBody("POST", body));

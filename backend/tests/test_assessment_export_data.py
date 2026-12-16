@@ -427,6 +427,8 @@ def test_no_answer_keys_questions_or_answers_in_the_data(exam, ai):
         "time_allowed_minutes",
         "left_page_count",
         "left_page_seconds",
+        # Spec 021: person | time_up | forced (null for older attempts).
+        "submit_reason",
         "marking_mode",
         "feedback",
     }

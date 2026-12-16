@@ -18,6 +18,7 @@ import type {
   Track,
   Uuid,
 } from "./contracts";
+import type { ExitLog, SubmitReason } from "./exit-rule";
 
 // ---- requests -------------------------------------------------------------
 
@@ -57,7 +58,18 @@ export type EditorChoice = {
   uid?: string;
 };
 
-export type ScaleLabels = { min: string; max: string; min_ar: string; max_ar: string };
+export type ScaleLabels = {
+  min: string;
+  max: string;
+  min_ar: string;
+  max_ar: string;
+  /**
+   * Spec 021: a label for every point, lowest first (absent = the two ends only).
+   * The first and last entries are `min`/`max`; the editor keeps them in step.
+   */
+  points?: string[] | null;
+  points_ar?: string[] | null;
+};
 
 /**
  * The editable subset of `ContentItem` (schemas/hci_content.py). Items read
@@ -130,6 +142,12 @@ export type TestDetail = {
    * Optional until every server returns it (missing reads as true).
    */
   show_sections?: boolean;
+  /**
+   * Spec 021: exits of the exam page allowed before the exam is submitted
+   * (1..10), null = count only. Exam, reasoning and conduct only; missing on
+   * older servers (the setting is then hidden).
+   */
+  exam_exit_limit?: number | null;
   /** HR only: a "human" test whose choice questions have keys could be mixed. */
   could_be_mixed?: boolean;
   marker: { id: Uuid; name: string } | null;
@@ -166,6 +184,8 @@ export type TestMetadataInput = {
   marker_admin_user_id?: Uuid | null;
   target_team_ids?: Uuid[];
   show_sections?: boolean;
+  /** Spec 021: null = count only; a number only for exam, reasoning and conduct. */
+  exam_exit_limit?: number | null;
   expected_revision: number;
 };
 
@@ -558,6 +578,8 @@ export type AnswerSheet = {
   items: AnswerSheetItem[];
   /** Spec 015, HR only: times the person left the exam page; null for anyone else. */
   left_page?: { count: number; seconds: number } | null;
+  /** Spec 021, HR only: every exit of the exam page; absent or null for anyone else. */
+  exit_log?: ExitLog | null;
 };
 
 // ---- result views: bank People tab and the per-person table ----------------------
@@ -587,6 +609,9 @@ export type PersonAttempt = {
   score_total: number | null;
   passed: boolean | null;
   can_view_answers: boolean;
+  /** Spec 021: why it was submitted, and whether the server forced it. */
+  submit_reason?: SubmitReason | null;
+  forced?: boolean;
 };
 
 export type PersonAssessmentRow = {
@@ -621,6 +646,11 @@ export type PersonAssessmentRow = {
   attempt_count: number;
   attempts: PersonAttempt[];
   can_remove: boolean;
+  /** Spec 021: the live attempt's submit reason and forced flag. */
+  submit_reason?: SubmitReason | null;
+  forced?: boolean;
+  /** Spec 021, HR: "No forced submit" is set on the not-started attempt, or on the request before open. */
+  exit_exempt?: boolean;
 };
 
 export type TestPeopleSummary = {

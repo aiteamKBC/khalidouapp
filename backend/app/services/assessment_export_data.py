@@ -516,6 +516,7 @@ def _attempt(
         "time_allowed_minutes": attempt.duration_minutes,
         "left_page_count": attempt.exam_leave_count or 0,
         "left_page_seconds": attempt.exam_leave_seconds or 0,
+        "submit_reason": attempt.submit_reason,
         "marking_mode": results.marking_of(packet, instrument.marker_mode),
         "feedback": str(result.get("feedback", "") or ""),
     }

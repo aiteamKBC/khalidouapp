@@ -170,6 +170,29 @@ export const en = {
   send: "Send my answers",
   sending: "Sending…",
 
+  // leaving the exam page (spec 021, section 2)
+  exits: {
+    /** The rule on the details screen, and the server's wording. */
+    rule: (limit: number) =>
+      `If you leave this page ${limit === 1 ? "1 time" : `${limit} times`}, your exam is submitted automatically.`,
+    understand: "I understand",
+    tickToStart: "Tick “I understand” to start the exam.",
+    left: "You left the exam page.",
+    used: (used: number, limit: number) => `Exits used: ${used} of ${limit}.`,
+    after: (limit: number) => `After ${limit} your exam will be submitted automatically.`,
+    away: (duration: string) => `You were away for ${duration}.`,
+    duration: (minutes: number, seconds: number) => {
+      const s = `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+      if (!minutes) return s;
+      const m = `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+      return seconds ? `${m} ${s}` : m;
+    },
+    finalWarning: "This is your final warning.",
+    continue: "Continue",
+    forced: (limit: number) =>
+      `Your exam was submitted because you left the exam page ${limit === 1 ? "1 time" : `${limit} times`}.`,
+  },
+
   // exam page (/exam) screens
   station: {
     brand: "Khaliduo exams",

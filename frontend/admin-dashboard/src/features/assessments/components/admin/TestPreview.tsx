@@ -4,6 +4,7 @@ import type { EditorItem, Passage } from "../../model/admin-types";
 import { normalizeItem } from "../../model/admin-editor";
 import { isLetterRow, sectionLabel } from "../../model/choice-display";
 import { langAttr, textDirection } from "../../model/employeeLanguage";
+import { pointText, scaleDisplay } from "../../model/scale-points";
 import { useTestImage, useTestPreview } from "../../queries/admin-bank";
 import { Empty, QueryState } from "./AdminParts";
 import { TestImageScope } from "./test-image-scope";
@@ -84,7 +85,6 @@ export function PreviewItem({
     : undefined;
   const table = ar && item.table_ar ? item.table_ar : item.table;
   const prompt = ar && item.prompt_ar ? item.prompt_ar : item.prompt;
-  const labels = item.scale_labels;
   const section = sectionLabel(item.section, showSections);
   return (
     <article
@@ -156,22 +156,7 @@ export function PreviewItem({
       ) : null}
       {item.kind === "scale" ? (
         <div className="mt-2 grid gap-1">
-          <div className="asm-scale" role="group" aria-label="Scale">
-            <span className="text-xs text-muted-foreground">
-              {ar ? labels?.min_ar || labels?.min : labels?.min}
-            </span>
-            {Array.from(
-              { length: (item.scale_max ?? 10) - (item.scale_min ?? 1) + 1 },
-              (_, offset) => (
-                <span key={offset} data-point>
-                  {(item.scale_min ?? 1) + offset}
-                </span>
-              ),
-            )}
-            <span className="text-xs text-muted-foreground">
-              {ar ? labels?.max_ar || labels?.max : labels?.max}
-            </span>
-          </div>
+          <PreviewScale item={item} language={language} />
           {item.allow_na ? (
             <p className="text-xs text-muted-foreground">{ar ? "لا ينطبق" : "Not applicable"}</p>
           ) : null}
@@ -286,5 +271,40 @@ export function PreviewPanel({
         </div>
       )}
     </QueryState>
+  );
+}
+
+/**
+ * The scale as the person sees it: worded ends beside the row, or (spec 021)
+ * each point's label under its number, a vertical "number, label" list on
+ * narrow screens.
+ */
+function PreviewScale({ item, language }: { item: EditorItem; language: "en" | "ar" }) {
+  const min = item.scale_min ?? 1;
+  const max = item.scale_max ?? 10;
+  const shown = scaleDisplay(item.scale_labels, min, max, language);
+  if (shown.mode === "points")
+    return (
+      <ol className="asm-scale-points" aria-label={language === "ar" ? "المقياس" : "Scale"}>
+        {shown.points.map((point) => (
+          <li key={point.value} title={pointText(point.value, point.label, language)}>
+            <span data-point>{point.value}</span>
+            <span className="asm-scale-point-label">{point.label}</span>
+          </li>
+        ))}
+      </ol>
+    );
+  const low = shown.points[0]?.label ?? "";
+  const high = shown.points.at(-1)?.label ?? "";
+  return (
+    <div className="asm-scale" role="group" aria-label="Scale">
+      <span className="text-xs text-muted-foreground">{low}</span>
+      {shown.points.map((point) => (
+        <span key={point.value} data-point>
+          {point.value}
+        </span>
+      ))}
+      <span className="text-xs text-muted-foreground">{high}</span>
+    </div>
   );
 }

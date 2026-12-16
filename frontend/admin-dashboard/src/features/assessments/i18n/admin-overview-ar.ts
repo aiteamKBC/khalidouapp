@@ -76,6 +76,10 @@ export const overviewAr: OverviewStrings = {
     toMarkAction: "صحّح الإجابات",
     held: "نتائج بانتظار الإصدار",
     heldAction: "راجع النتائج المعلّقة",
+    forced: "اختبارات سُلِّمت إجباريًا بحاجة إلى مراجعة",
+    forcedAction: "راجع التسليم الإجباري",
+    reports: "بلاغات مشكلات بحاجة إلى متابعة",
+    reportsAction: "راجع البلاغات",
   },
   charts: {
     view: "اعرض كـ",

@@ -13,6 +13,7 @@ import type { PersonAssessmentRow } from "../../model/admin-types";
 import { KIND_TEXT } from "../../model/admin-labels";
 import { PERSON_STATUS, scoreText, verdictText } from "../../model/person-assessments";
 import { Badge } from "./AdminParts";
+import { ForcedChip } from "./ForcedChip";
 import { formatDayNumeric, scoreBar } from "../../model/list-search";
 import "./person-assessments.css";
 
@@ -113,6 +114,7 @@ export function PersonAssessmentsTable({
                   )}
                   <TableCell>
                     <Badge status={status.tone} label={status.label} />
+                    <ForcedChip row={row} />
                   </TableCell>
                   <TableCell className="text-sm">
                     {row.taken_at ? formatDayNumeric(row.taken_at) : "—"}
@@ -280,6 +282,7 @@ function RowDetail({ row, actions }: { row: PersonAssessmentRow; actions?: React
                     <span>
                       {state.label}
                       {attempt.submitted_at ? `, ${formatDayNumeric(attempt.submitted_at)}` : ""}
+                      <ForcedChip row={attempt} />
                     </span>
                     {attempt.score_total !== null ? (
                       <span className="pa-sub">

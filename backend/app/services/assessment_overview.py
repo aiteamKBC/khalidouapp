@@ -32,7 +32,11 @@ from app.core.exceptions import ApiError
 from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import overview as rules
 from app.models import Employee, Team
-from app.models.assessments import AssessmentCandidate, AssessmentExamRequest
+from app.models.assessments import (
+    AssessmentCandidate,
+    AssessmentExamRequest,
+    AssessmentProblemReport,
+)
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
@@ -183,6 +187,19 @@ def _held_query(db: Session, access: AssessmentAccess):
     query (its own conditions: candidates while the switch is on, never past
     retention, no deleted people)."""
     return listing._query(db, access, listing.ResultFilters(state="held_for_review"), None)
+
+
+FORCED_DAYS = 30
+
+
+def _forced_query(db: Session, access: AssessmentAccess, zone: ZoneInfo):
+    """Spec 021: force-submitted exams of the last 30 days (released or waiting,
+    not reset): exactly the Results list's ``submit_reason=forced`` rows, so the
+    count matches the page the item links to (same scope and conditions)."""
+    today = core.now().astimezone(zone).date()
+    lower = rules.day_start(today - timedelta(days=FORCED_DAYS - 1), zone)
+    filters = listing.ResultFilters(submit_reason="forced")
+    return listing._query(db, access, filters, None).where(HciAssignment.submitted_at >= lower)
 
 
 def _candidates_in_progress_query(company: UUID, team_id: UUID | None):
@@ -392,8 +409,17 @@ def _compute(
         counts["codes_ready"] = _count(core.ready_for_code_query(company, None))
     if "assessments.marking" in capabilities or access.is_leader:
         counts["to_mark"] = _count(results.awaiting_marking_query(access))
+    # Spec 021: HR and leaders, each in the Results list's own scope.
+    counts["forced_to_review"] = _count(_forced_query(db, access, zone))
     if access.is_hr:
         counts["held_results"] = _count(_held_query(db, access))
+        # Spec 021: problem reports not yet resolved (Assessments > Logs, HR only).
+        counts["open_problem_reports"] = _count(
+            select(AssessmentProblemReport.id).where(
+                AssessmentProblemReport.company_id == company,
+                AssessmentProblemReport.status.in_(("open", "looking")),
+            )
+        )
     if person_type != "candidate":
         # Spec 020: the Employees list's people, and those of them with an
         # attempt taken in the period (the tiles' own conditions).
@@ -438,7 +464,15 @@ def _compute(
         # Spec 020: null when only candidates are asked for.
         "employees_assessed": employees_assessed,
         "needs_action": {
-            key: point.get(key) for key in ("requests", "codes_ready", "to_mark", "held_results")
+            key: point.get(key)
+            for key in (
+                "requests",
+                "codes_ready",
+                "to_mark",
+                "held_results",
+                "open_problem_reports",
+                "forced_to_review",
+            )
         },
         "by_test": [
             {

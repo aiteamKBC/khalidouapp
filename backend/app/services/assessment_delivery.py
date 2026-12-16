@@ -46,7 +46,7 @@ from app.models.assessments import (
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.services import assessment_audience as audiences
-from app.services import assessment_notifications
+from app.services import assessment_log, assessment_notifications
 from app.services.hci_access import HciContext
 from app.services.permissions import (
     HR_AUTHORITY_ROLES,
@@ -693,9 +693,32 @@ def _grant_exam(
                 exam_request_id=request_id,
             )
         )
+        _log_grant(db, rule, instrument, employee, owner_id if by_hr else None)
         granted += 1
     db.flush()
     return granted
+
+
+def _log_grant(
+    db: Session,
+    rule: Rule,
+    instrument: HciInstrument,
+    employee_id: UUID,
+    admin_id: UUID | None,
+    attempt_id: UUID | None = None,
+) -> None:
+    """Spec 021: one Logs entry per person a rule (or bulk/direct assign) gives a test."""
+    assessment_log.activity(
+        db,
+        "assignment_created",
+        company_id=rule.company_id,
+        summary=f"{instrument.code} assigned",
+        employee_id=employee_id,
+        instrument_id=instrument.id,
+        attempt_id=attempt_id,
+        admin_user_id=admin_id,
+        details={"rule_id": str(rule.id), "source": rule.source},
+    )
 
 
 def _grant_open(
@@ -780,6 +803,7 @@ def _grant_open(
                     hci_assignment_id=attempts[employee],
                 )
             )
+            _log_grant(db, rule, instrument, employee, None, attempts[employee])
             granted += 1
     db.flush()
     return granted
@@ -1015,6 +1039,7 @@ def candidate_grant(
             exam_request_id=request.id,
         )
     )
+    _log_grant(db, rule, instrument, employee_id, admin.id)
     rule.reached_count = len(people)
     rule.last_evaluated_at = current
     from app.services.audit import record_audit_log

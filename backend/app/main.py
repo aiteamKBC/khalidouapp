@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager, suppress
+import re
+from contextlib import asynccontextmanager, contextmanager, suppress
 from time import perf_counter
 from uuid import uuid4
 
@@ -12,7 +13,7 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.responses import error_response
-from app.database.session import get_sessionmaker
+from app.database.session import get_db, get_sessionmaker
 from app.services.agent_ingestion import (
     AgentIngestionAdmission,
     AgentReadAdmission,
@@ -60,6 +61,75 @@ async def export_cleanup_worker() -> None:
         await asyncio.sleep(EXPORT_CLEANUP_SECONDS)
 
 
+async def assessment_log_cleanup_worker() -> None:
+    """Spec 021: delete Assessments > Logs entries, and resolved problem reports,
+    older than ASSESSMENT_LOG_RETENTION_DAYS. Same 15-minute rhythm as the export
+    clean-up; idempotent across API processes."""
+    from app.services.assessment_logs import cleanup
+
+    while True:
+        try:
+            with get_sessionmaker()() as db:
+                await asyncio.to_thread(cleanup, db)
+        except Exception:
+            logger.exception("Assessment log clean-up failed; it will retry later")
+        await asyncio.sleep(EXPORT_CLEANUP_SECONDS)
+
+
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def _request_id(request: Request) -> str:
+    """Spec 021: the caller's X-Request-ID when it is a plain token, else a new one."""
+    given = request.headers.get("x-request-id", "")
+    return given if _REQUEST_ID.match(given) else uuid4().hex
+
+
+def _log_session_factory(app: FastAPI):
+    """Sessions for a Logs entry written outside the failed request's own work.
+
+    Follows a ``get_db`` override (tests) so an entry never reaches another database."""
+    override = app.dependency_overrides.get(get_db)
+    if override is None:
+        return get_sessionmaker()
+
+    @contextmanager
+    def factory():
+        sessions = override()
+        try:
+            yield next(sessions)
+        finally:
+            sessions.close()
+
+    return factory
+
+
+async def _log_server_error(
+    request: Request, status: int, code: str, exception: str | None = None
+) -> None:
+    """Spec 021: any 5xx on /exam-station/* and /assessments/* becomes a ``server_error``."""
+    from app.services.assessment_logs import is_logged_path, record_server_error
+
+    if status < 500 or not is_logged_path(request.url.path):
+        return
+    state = request.state
+    await asyncio.to_thread(
+        record_server_error,
+        _log_session_factory(request.app),
+        path=request.url.path,
+        method=request.method,
+        status=status,
+        error_code=code,
+        request_id=getattr(state, "request_id", None),
+        app_version=request.headers.get("x-app-version"),
+        user_agent=request.headers.get("user-agent"),
+        authorization=request.headers.get("authorization"),
+        company_id=getattr(state, "log_company_id", None),
+        employee_id=getattr(state, "log_employee_id", None),
+        exception=exception,
+    )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Synchronous SQLAlchemy endpoints run in AnyIO's worker pool. Keep that
@@ -69,6 +139,7 @@ async def lifespan(_: FastAPI):
     tasks = [
         asyncio.create_task(retention_worker()),
         asyncio.create_task(export_cleanup_worker()),
+        asyncio.create_task(assessment_log_cleanup_worker()),
     ]
     try:
         yield
@@ -107,6 +178,8 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
         started_at = perf_counter()
+        request_id = _request_id(request)
+        request.state.request_id = request_id
         ingestion_slot_acquired = False
         read_slot_acquired = False
         ingestion_kind = agent_ingestion_kind(request.url.path, request.method)
@@ -157,7 +230,7 @@ def create_app() -> FastAPI:
                 "Strict-Transport-Security",
                 "max-age=31536000; includeSubDomains",
             )
-        response.headers.setdefault("X-Request-ID", uuid4().hex)
+        response.headers["X-Request-ID"] = request_id
         response.headers.setdefault("Server-Timing", f"app;dur={duration_ms:.1f}")
         if request.url.path.startswith(("/api/v1/auth", "/api/v1/employee-auth")):
             response.headers["Cache-Control"] = "no-store"
@@ -194,6 +267,7 @@ def create_app() -> FastAPI:
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
         logger.exception("Unhandled API exception", exc_info=exc)
+        await _log_server_error(request, 500, "INTERNAL_SERVER_ERROR", exc.__class__.__name__)
         response = error_response(
             code="INTERNAL_SERVER_ERROR",
             message="An unexpected server error occurred.",
@@ -203,10 +277,14 @@ def create_app() -> FastAPI:
         _apply_cors_headers(request, response)
         if request.url.path.startswith("/api/v1/hci/"):
             response.headers["Cache-Control"] = "no-store"
+        request_id = getattr(request.state, "request_id", None)
+        if request_id:
+            response.headers["X-Request-ID"] = request_id
         return response
 
     @app.exception_handler(ApiError)
-    async def api_error_handler(_, exc: ApiError):
+    async def api_error_handler(request: Request, exc: ApiError):
+        await _log_server_error(request, exc.status_code, exc.code)
         response = error_response(
             code=exc.code,
             message=exc.message,

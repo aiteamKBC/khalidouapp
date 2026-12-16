@@ -183,6 +183,8 @@ async function employeePage(browser: Browser, key: EmployeeKey) {
 async function takeExam(exam: Page, title: string, prompts: string[]) {
   await exam.getByRole("button", { name: `Start ${title}`, exact: true }).click();
   await expect(exam.getByRole("heading", { name: title })).toBeVisible();
+  // Spec 021: new exam tests submit after 3 exits, so Start needs "I understand".
+  await exam.getByRole("checkbox", { name: "I understand", exact: true }).check();
   await exam.getByRole("button", { name: "Start exam", exact: true }).click();
   for (const [index, prompt] of prompts.entries()) {
     await expect(exam.getByText(prompt, { exact: false }).first()).toBeVisible();

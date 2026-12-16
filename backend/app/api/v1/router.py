@@ -11,6 +11,7 @@ from app.api.v1 import (
     assessments_corrections,
     assessments_exam,
     assessments_exports,
+    assessments_logs,
     assessments_open,
     assessments_plans,
     assessments_report_downloads,
@@ -84,6 +85,8 @@ api_router.include_router(assessments_reports.router)
 api_router.include_router(assessments_report_downloads.router)
 # Spec 018: bulk export of assessment results (HR only).
 api_router.include_router(assessments_exports.router)
+# Spec 021: Assessments > Logs (HR only), problem reports and exam-page errors.
+api_router.include_router(assessments_logs.router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)

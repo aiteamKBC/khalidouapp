@@ -19,6 +19,7 @@ import {
   type ResultsSearch,
   type ResultsViewer,
 } from "../../../model/results-list";
+import { FORCED_FILTER, parseSubmitReasonFilter } from "../../../model/exit-rule";
 import { usePublishedTests } from "../../../queries/admin-bank";
 import { useTeamOptions } from "../../../queries/admin-common";
 import { Field } from "../AdminParts";
@@ -141,6 +142,15 @@ export function ResultsFilters({
           })
         }
         className="w-48"
+      />
+      <SelectFilter
+        id="asm-res-reason"
+        label={t.filters.submitReason}
+        value={search.submit_reason}
+        allLabel={t.filters.anySubmission}
+        options={[{ value: FORCED_FILTER, label: t.filters.forced }]}
+        onChange={(reason) => set({ submit_reason: parseSubmitReasonFilter(reason) })}
+        className="w-44"
       />
       <DateRangeFilter
         t={tt}

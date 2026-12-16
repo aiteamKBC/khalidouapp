@@ -27,7 +27,8 @@ export type AdminSectionKey =
   | "plans"
   | "candidates"
   | "employees"
-  | "settings";
+  | "settings"
+  | "logs";
 
 export type AdminSection = {
   key: AdminSectionKey;
@@ -135,6 +136,15 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     key: "settings",
     path: "/assessments/settings",
     label: "Access & tests by team",
+    anyOf: [],
+    hrOnly: true,
+  },
+  {
+    // Spec 021 part 3: activity, errors and problem reports (HR and general
+    // admin only; the server answers 403 to everyone else, leaders too).
+    key: "logs",
+    path: "/assessments/logs",
+    label: "Logs",
     anyOf: [],
     hrOnly: true,
   },

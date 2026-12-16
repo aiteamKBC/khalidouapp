@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session, aliased, undefer
 
 from app.core.exceptions import ApiError
 from app.domain.assessments import candidates as candidate_rules
+from app.domain.assessments import exam_exits
 from app.domain.assessments import overview as period_rules
 from app.models import Employee, Team, TeamMember
 from app.models.assessments import AssessmentCandidate, AssessmentExamRequest
@@ -64,6 +65,8 @@ class ResultFilters:
     state: str | None = None
     date_from: date | None = None
     date_to: date | None = None
+    # Spec 021: person | time_up | forced (exam attempts only).
+    submit_reason: str | None = None
     sort: str = "submitted_at"
     direction: str = "desc"
 
@@ -79,6 +82,7 @@ def _check(access: AssessmentAccess, filters: ResultFilters) -> str | None:
         (filters.person_type, PERSON_TYPES, "person_type"),
         (filters.outcome, OUTCOMES, "outcome"),
         (filters.state, STATES, "state"),
+        (filters.submit_reason, exam_exits.SUBMIT_REASONS, "submit_reason"),
     ):
         if value is not None and value not in allowed:
             raise _invalid(f"{field} must be one of {', '.join(allowed)}.")
@@ -122,7 +126,10 @@ def _query(db: Session, access: AssessmentAccess, filters: ResultFilters, search
         exam_rows = and_(exam_rows, base.leader_request_scope(access))
     # Open-track rows (HR only) can never match a candidate, outcome or state filter.
     open_allowed = hr and not (
-        filters.person_type == "candidate" or filters.outcome or filters.state
+        filters.person_type == "candidate"
+        or filters.outcome
+        or filters.state
+        or filters.submit_reason
     )
     open_rows = and_(
         HciAssignment.track == "open",
@@ -208,6 +215,8 @@ def _query(db: Session, access: AssessmentAccess, filters: ResultFilters, search
         query = query.where(HciInstrument.assessment_kind == filters.kind)
     if filters.instrument_id is not None:
         query = query.where(HciInstrument.id == filters.instrument_id)
+    if filters.submit_reason is not None:
+        query = query.where(HciAssignment.submit_reason == filters.submit_reason)
     if search:
         query = query.where(export.name_contains(search))
     if filters.date_from or filters.date_to:
@@ -277,7 +286,7 @@ def results(
     exams = [(row[0], row[1]) for row in rows if row[1] is not None]
     exam_data = {
         row["attempt_id"]: row
-        for row in base.attempt_results(db, company, exams, show_held=access.is_hr)
+        for row in base.attempt_results(db, company, exams, show_held=access.is_hr, staff=True)
     }
     output = []
     for attempt, request, instrument, name, status, candidate_id, team_id, team_name in rows:
@@ -285,6 +294,7 @@ def results(
             row = exam_data[str(attempt.id)]
         else:
             row = base.open_result(attempt, instrument, name or "")
+            row["submit_reason"], row["forced"] = None, False
         is_candidate = candidate_id is not None or status == candidate_rules.CANDIDATE_STATUS
         row["person_type"] = "candidate" if is_candidate else "employee"
         row["team"] = {"id": str(team_id), "name": team_name} if team_id is not None else None

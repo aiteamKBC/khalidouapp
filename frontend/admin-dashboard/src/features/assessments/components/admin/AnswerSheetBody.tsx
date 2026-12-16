@@ -292,7 +292,10 @@ function AnswerRow({
             <p dir={dir}>
               {item.answer_text ||
                 (item.outcome === "blank" ? "Not answered" : String(item.answer ?? ""))}
-              {item.kind === "scale" && item.scale_min !== null && item.scale_max !== null
+              {item.kind === "scale" &&
+              item.answer !== "na" &&
+              item.scale_min !== null &&
+              item.scale_max !== null
                 ? ` (scale ${item.scale_min} to ${item.scale_max})`
                 : ""}
             </p>

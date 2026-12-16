@@ -1156,3 +1156,86 @@
 .xs-alldone .xs-help {
   margin-bottom: 22px;
 }
+
+/* spec 021: leaving the exam page */
+.xs-exit-rule {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--k-line);
+  border-inline-start: 4px solid var(--k-plum-2);
+  border-radius: 8px;
+  background: var(--k-bg);
+}
+.xs-exit-rule[data-missing] {
+  border-color: var(--k-rose);
+}
+.xs-exit-rule-text {
+  margin: 0;
+  font-weight: 600;
+  color: var(--k-ink);
+  max-width: 60ch;
+}
+.xs-exit-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--k-ink-2);
+  cursor: pointer;
+}
+.xs-exit-tick input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--k-plum-2);
+  cursor: pointer;
+}
+.xs-exit-tick-error {
+  margin: 0;
+  color: var(--k-rose);
+  font-weight: 500;
+}
+.xs-exit-dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 28px 28px 24px;
+  border: 1px solid var(--k-line);
+  border-top: 4px solid var(--k-amber);
+  border-radius: 12px;
+  background: var(--k-card);
+  color: var(--k-ink);
+  box-shadow: 0 18px 48px rgb(28 22 54 / 0.28);
+}
+.xs-exit-dialog::backdrop {
+  background: rgb(28 22 54 / 0.6);
+}
+.xs-exit-dialog p {
+  margin: 0 0 12px;
+  color: var(--k-ink-2);
+  line-height: 1.55;
+}
+.xs-exit-title {
+  margin: 0 0 12px;
+  font:
+    600 22px "IBM Plex Sans",
+    "Noto Naskh Arabic",
+    Inter,
+    sans-serif;
+  color: var(--k-plum);
+}
+.xs-exit-dialog .xs-exit-final {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--k-rose-2);
+  color: var(--k-rose);
+  font-weight: 600;
+}
+.xs-exit-dialog .xs-row {
+  margin-top: 8px;
+}
+.xs-forced {
+  max-width: 56ch;
+}

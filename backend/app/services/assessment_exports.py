@@ -300,6 +300,32 @@ def _fail(job: AssessmentExport, message: str) -> None:
     job.file_path = None
     job.error = message[:500]
     job.finished_at = now()
+    _log_failed(job, message)
+
+
+def _log_failed(job: AssessmentExport, message: str) -> None:
+    """Spec 021: ``export_failed`` on Assessments > Logs, committed with the job."""
+    from sqlalchemy.orm import object_session
+
+    from app.services import assessment_log
+
+    db = object_session(job)
+    if db is None:
+        return
+    assessment_log.error(
+        db,
+        "export_failed",
+        company_id=job.company_id,
+        summary=f"Export failed: {message[:200]}",
+        admin_user_id=job.requested_by_admin_user_id,
+        details={
+            "job_id": str(job.id),
+            "job_kind": job.kind,
+            "format": job.format,
+            "people": job.people_count,
+        },
+        group_key=f"export_failed:{job.kind}:{job.format or 'none'}",
+    )
 
 
 def _safe_error(error: Exception) -> str:

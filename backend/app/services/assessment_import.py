@@ -17,6 +17,7 @@ import csv
 import io
 import re
 from dataclasses import dataclass, field
+from uuid import UUID
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
@@ -30,6 +31,7 @@ from app.domain.assessments import instructions as clean
 from app.models.hci_delivery import HciScoringDefinition
 from app.schemas.hci_content import ContentItem, Passage, SourceMetadata, VersionDraft
 from app.services import assessment_bank as bank
+from app.services import assessment_log
 from app.services.assessment_access import AssessmentAccess
 from app.services.hci_foundation import commit
 
@@ -42,6 +44,8 @@ MAX_PROBLEMS = 200
 
 # Spec 020: up to eight options, columns choice_a..choice_h (old a-d files still import).
 CHOICE_COLUMNS = bank_rules.CHOICE_LETTERS.lower()
+# Spec 021: one optional label per scale point, label_1 = the lowest point.
+POINT_COLUMNS = 10
 COLUMNS = [
     "section",
     "item_id",
@@ -59,6 +63,8 @@ COLUMNS = [
     "label_max",
     "label_min_ar",
     "label_max_ar",
+    *(f"label_{point}" for point in range(1, POINT_COLUMNS + 1)),
+    *(f"label_{point}_ar" for point in range(1, POINT_COLUMNS + 1)),
     "allow_na",
     "passage_id",
     "passage",
@@ -93,6 +99,11 @@ GUIDE = [
     ("numeric_format", "exact (default) or two_decimal."),
     ("scale_min / scale_max", "1 and 10 for scale questions (default)."),
     ("label_min / label_max", "Worded anchors for the scale ends; _ar for Arabic."),
+    (
+        "label_1..label_10",
+        "Optional: a label for every scale point, label_1 = the lowest. Fill all of them "
+        "or none; _ar for Arabic. label_1 and label_10 replace label_min and label_max.",
+    ),
     ("allow_na", "yes to allow a not-applicable answer on a scale question."),
     ("passage_id / passage", "Shared passage ID and its text (write the text once)."),
     ("table / table_ar", "A table: one line per row, cells split with |. First line = headers."),
@@ -259,6 +270,31 @@ def _truthy(value: str) -> bool:
     return value.strip().lower() in {"yes", "y", "true", "1", "نعم"}
 
 
+def _point_labels(cell: dict, low: int, high: int) -> dict | None:
+    """label_1..label_N (and _ar) as ``points``; {} when none is filled, None when
+    the scale has more points than there are columns."""
+    count = high - low + 1
+    found = {}
+    for suffix, key in (("", "points"), ("_ar", "points_ar")):
+        values = [cell.get(f"label_{point}{suffix}", "") for point in range(1, POINT_COLUMNS + 1)]
+        if not any(values):
+            continue
+        if count < 2:
+            return {}  # the bounds themselves are reported by the item check
+        if count > POINT_COLUMNS:
+            return None
+        points = values[:count]
+        # label_min / label_max still fill the ends when label_1 / label_N are blank.
+        points[0] = points[0] or cell.get(f"label_min{suffix}", "")
+        points[-1] = points[-1] or cell.get(f"label_max{suffix}", "")
+        found[key] = points
+    if "points_ar" in found and "points" not in found:
+        # Arabic point labels alone: keep their ends as the Arabic anchors.
+        arabic = found.pop("points_ar")
+        found["min_ar"], found["max_ar"] = arabic[0], arabic[-1]
+    return found
+
+
 def parse_rows(rows: list[list[str]]) -> Parsed:
     parsed = Parsed()
     rows = [row for row in rows if any(cell.strip() for cell in row)]
@@ -341,6 +377,16 @@ def parse_rows(rows: list[list[str]]) -> Parsed:
                 "min_ar": cell.get("label_min_ar", ""),
                 "max_ar": cell.get("label_max_ar", ""),
             }
+            points = _point_labels(cell, item["scale_min"], item["scale_max"])
+            if points is None:
+                _problem(
+                    parsed,
+                    "Point labels cover at most ten scale points.",
+                    row=offset,
+                    item_id=item_id,
+                )
+                continue
+            labels.update(points)
             if any(labels.values()):
                 item["scale_labels"] = labels
             item["allow_na"] = _truthy(cell.get("allow_na", ""))
@@ -469,12 +515,21 @@ def _anchors(tables: list[list[list[str]]]) -> dict | None:
         def arabic(row: list[str]) -> str:
             return row[2].strip() if len(row) >= 3 and clean.is_arabic(row[2]) else ""
 
-        return {
+        anchors = {
             "min": low[1].strip()[:240],
             "max": high[1].strip()[:240],
             "min_ar": arabic(low)[:240],
             "max_ar": arabic(high)[:240],
         }
+        # Spec 021: a table giving a worded label for each point 1..10 labels every
+        # point; anything less keeps the two ends only.
+        if [int(row[0].strip()) for row in rows] == list(range(1, 11)) and all(
+            row[1].strip() for row in rows
+        ):
+            anchors["points"] = [row[1].strip()[:240] for row in rows]
+            if all(arabic(row) for row in rows):
+                anchors["points_ar"] = [arabic(row)[:240] for row in rows]
+        return anchors
     return None
 
 
@@ -899,10 +954,63 @@ def import_spreadsheet(
     kind: str,
 ) -> dict:
     access.require_leader_or_hr()
-    parsed = read_spreadsheet(filename, content)
-    return save_import(
-        db, access, parsed, code=code, title=title, track=track, kind=kind, source_name=filename
+    try:
+        parsed = read_spreadsheet(filename, content)
+        result = save_import(
+            db, access, parsed, code=code, title=title, track=track, kind=kind, source_name=filename
+        )
+    except ApiError as failure:
+        _log_import_failure(db, access, filename, failure)
+        raise
+    _log_import_problems(db, access, filename, result)
+    return result
+
+
+def _file_type(filename: str) -> str:
+    return (filename.rsplit(".", 1)[-1] if "." in filename else "")[:10].lower()
+
+
+def _log_import_failure(
+    db: Session, access: AssessmentAccess, filename: str, failure: ApiError
+) -> None:
+    """Spec 021: a refused import on Assessments > Logs (code and counts only)."""
+    db.rollback()
+    problems = failure.details.get("problems") if isinstance(failure.details, dict) else None
+    assessment_log.error(
+        db,
+        "import_failed",
+        company_id=access.admin.company_id,
+        summary=f"Import refused ({failure.code})",
+        admin_user_id=access.admin.id,
+        details={
+            "error_code": failure.code,
+            "status": failure.status_code,
+            "file_type": _file_type(filename),
+            "problems": len(problems) if isinstance(problems, list) else 0,
+        },
+        group_key=f"import_failed:{failure.code}:import",
     )
+    db.commit()
+
+
+def _log_import_problems(
+    db: Session, access: AssessmentAccess, filename: str, result: dict
+) -> None:
+    """An import that saved a draft but skipped or flagged rows."""
+    count = len(result.get("problems") or [])
+    if not count:
+        return
+    assessment_log.error(
+        db,
+        "import_failed",
+        company_id=access.admin.company_id,
+        summary=f"Import saved a draft with {count} problem(s)",
+        instrument_id=UUID(result["instrument_id"]),
+        admin_user_id=access.admin.id,
+        details={"partial": True, "problems": count, "file_type": _file_type(filename)},
+        group_key="import_failed:PROBLEMS:import",
+    )
+    db.commit()
 
 
 def import_word(
@@ -918,20 +1026,26 @@ def import_word(
     kind: str,
 ) -> dict:
     access.require_leader_or_hr()
-    parsed = parse_word(filename, content, keys_content)
-    final_code = code or parsed.code
-    if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,39}", final_code or ""):
-        raise ApiError("ASSESSMENT_IMPORT_CODE", "Give the test a code (capital letters).", 422)
-    return save_import(
-        db,
-        access,
-        parsed,
-        code=final_code,
-        title=(title or parsed.title or final_code)[:240],
-        track=track,
-        kind=kind,
-        source_name=filename,
-    )
+    try:
+        parsed = parse_word(filename, content, keys_content)
+        final_code = code or parsed.code
+        if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,39}", final_code or ""):
+            raise ApiError("ASSESSMENT_IMPORT_CODE", "Give the test a code (capital letters).", 422)
+        result = save_import(
+            db,
+            access,
+            parsed,
+            code=final_code,
+            title=(title or parsed.title or final_code)[:240],
+            track=track,
+            kind=kind,
+            source_name=filename,
+        )
+    except ApiError as failure:
+        _log_import_failure(db, access, filename, failure)
+        raise
+    _log_import_problems(db, access, filename, result)
+    return result
 
 
 # ---- templates -----------------------------------------------------------

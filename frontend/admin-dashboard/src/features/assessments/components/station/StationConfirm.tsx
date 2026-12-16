@@ -1,11 +1,18 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Language } from "../../model/contracts";
 import { initialLanguage, languageName } from "../../model/employeeLanguage";
 import { IDLE_SIGN_OUT_MS } from "../../model/stationMachine";
 import { clockText, type StationIntroView } from "../../model/stationView";
-import { loadStationIntro, stationOutcome, useStartAttempt } from "../../queries/station";
+import {
+  loadStationIntro,
+  stationErrorCode,
+  stationOutcome,
+  useAcknowledgeExits,
+  useStartAttempt,
+} from "../../queries/station";
 import { pick } from "../../i18n";
 import { en } from "../../i18n/en";
+import { ar } from "../../i18n/ar";
 import { stationMessage, useStationLanguage } from "./useStationLanguage";
 
 /** Attributes for server text: English shown on an Arabic screen is marked as such. */
@@ -57,34 +64,67 @@ export function StationConfirm({
   // choosing an exam language switches the screen to it as well.
   const language = initialLanguage(languages, screen);
   const [error, setError] = useState<string | null>(null);
+  // Spec 021: with an exit limit, "I understand" must be ticked before Start.
+  const exitLimit = intro.exit_rule?.limit ?? null;
+  const acknowledge = useAcknowledgeExits();
+  // Ticked before (a reload of this screen): the server already has it.
+  const [understood, setUnderstood] = useState(intro.exit_rule?.acknowledged === true);
+  const [tickMissing, setTickMissing] = useState(false);
+  const acknowledged = useRef(intro.exit_rule?.acknowledged === true);
+  const tickRef = useRef<HTMLInputElement | null>(null);
+  const busy = start.isPending || acknowledge.isPending;
+
+  const needTick = () => {
+    setTickMissing(true);
+    tickRef.current?.focus();
+  };
 
   const begin = async () => {
-    if (!language || start.isPending) return;
+    if (!language || busy) return;
+    if (exitLimit !== null && !understood) return needTick();
     setError(null);
     // Must run inside the click: browsers only allow full screen from a gesture.
     await enterFullscreen();
+    if (exitLimit !== null && !acknowledged.current) {
+      try {
+        await acknowledge.mutateAsync();
+        acknowledged.current = true;
+      } catch (failure) {
+        failed(failure);
+        return;
+      }
+    }
     start.mutate(
-      { language, revision: intro.revision },
-      {
-        onSuccess: onStarted,
-        onError: (failure) => {
-          const outcome = stationOutcome(failure, "start");
-          if (outcome.action === "signIn") onSessionEnded(outcome.message);
-          else if (outcome.action === "timeUp") onTimeUp(en.station.expiredAwayList);
-          else if (outcome.action === "voided") onVoided(outcome.message);
-          else if (outcome.action === "resume") onResume();
-          else if (outcome.action === "codeRequired") onCodeRequired(outcome.message);
-          else if (outcome.action === "list") onBackToList(outcome.message);
-          else {
-            setError(outcome.message);
-            if (outcome.action === "refresh")
-              void loadStationIntro()
-                .then(setIntro)
-                .catch(() => undefined);
-          }
-        },
-      },
+      { language, revision: intro.revision, exitRuleAcknowledged: exitLimit !== null },
+      { onSuccess: onStarted, onError: failed },
     );
+  };
+
+  const failed = (failure: unknown) => {
+    if (stationErrorCode(failure) === "EXAM_EXIT_RULE_NOT_ACKNOWLEDGED") {
+      // The server has no tick on record: ask for it again.
+      acknowledged.current = false;
+      setUnderstood(false);
+      void loadStationIntro()
+        .then(setIntro)
+        .catch(() => undefined);
+      needTick();
+      return;
+    }
+    const outcome = stationOutcome(failure, "start");
+    if (outcome.action === "signIn") onSessionEnded(outcome.message);
+    else if (outcome.action === "timeUp") onTimeUp(en.station.expiredAwayList);
+    else if (outcome.action === "voided") onVoided(outcome.message);
+    else if (outcome.action === "resume") onResume();
+    else if (outcome.action === "codeRequired") onCodeRequired(outcome.message);
+    else if (outcome.action === "list") onBackToList(outcome.message);
+    else {
+      setError(outcome.message);
+      if (outcome.action === "refresh")
+        void loadStationIntro()
+          .then(setIntro)
+          .catch(() => undefined);
+    }
   };
 
   const level = intro.exam.level ? t.station.level(intro.exam.level) : null;
@@ -92,7 +132,12 @@ export function StationConfirm({
   const idleMinutes = Math.round(IDLE_SIGN_OUT_MS / 60_000);
   const title = pick(intro.exam.title, intro.exam.title_ar, screen);
   const instructions = pick(intro.instructions, intro.instructions_ar, screen);
-  const rules = intro.rules.map((rule, index) => pick(rule, intro.rules_ar?.[index], screen));
+  // The exit rule is shown next to its tick box, not twice.
+  const exitRuleTexts =
+    exitLimit === null ? [] : [en.exits.rule(exitLimit), ar.exits.rule(exitLimit)];
+  const rules = intro.rules
+    .map((rule, index) => pick(rule, intro.rules_ar?.[index], screen))
+    .filter((rule) => !exitRuleTexts.includes(rule.text.trim()));
 
   return (
     <section className="xs-paper xs-wide" aria-labelledby="xs-confirm-title">
@@ -152,6 +197,36 @@ export function StationConfirm({
         </ul>
       </div>
 
+      {exitLimit !== null && (
+        <div className="xs-exit-rule" data-missing={tickMissing || undefined}>
+          <p id="xs-exit-rule-text" className="xs-exit-rule-text">
+            {t.exits.rule(exitLimit)}
+          </p>
+          <label className="xs-exit-tick">
+            <input
+              ref={tickRef}
+              type="checkbox"
+              checked={understood}
+              required
+              aria-describedby={
+                tickMissing ? "xs-exit-rule-text xs-exit-tick-error" : "xs-exit-rule-text"
+              }
+              aria-invalid={tickMissing || undefined}
+              onChange={(event) => {
+                setUnderstood(event.target.checked);
+                if (event.target.checked) setTickMissing(false);
+              }}
+            />
+            <span>{t.exits.understand}</span>
+          </label>
+          {tickMissing && (
+            <p id="xs-exit-tick-error" className="xs-exit-tick-error" role="alert">
+              {t.exits.tickToStart}
+            </p>
+          )}
+        </div>
+      )}
+
       {languages.length > 1 && (
         <fieldset className="xs-language" aria-describedby="xs-language-hint">
           <legend>{t.station.examLanguage}</legend>
@@ -190,10 +265,10 @@ export function StationConfirm({
         <button
           type="button"
           className="xs-primary xs-start"
-          disabled={!language || start.isPending}
+          disabled={!language || busy}
           onClick={() => void begin()}
         >
-          {start.isPending ? t.station.starting : t.station.startExam}
+          {busy ? t.station.starting : t.station.startExam}
         </button>
         <button type="button" className="xs-secondary" onClick={() => onBackToList()}>
           {t.station.backToExams}

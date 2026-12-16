@@ -119,6 +119,13 @@ class AssessmentExamRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Spec 021: HR's "No forced submit for this attempt", set before the person
+    # opens the exam; copied onto the attempt at open (reason sealed per row).
+    exit_exempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    exit_exempt_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    encrypted_exit_exempt_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class AssessmentExamCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):

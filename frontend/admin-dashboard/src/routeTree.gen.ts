@@ -52,6 +52,7 @@ import { Route as AppAssessmentsEmployeesRouteImport } from './routes/_app.asses
 import { Route as AppAssessmentsExamsRouteImport } from './routes/_app.assessments.exams'
 import { Route as AppAssessmentsImportRouteImport } from './routes/_app.assessments.import'
 import { Route as AppAssessmentsInsightsRouteImport } from './routes/_app.assessments.insights'
+import { Route as AppAssessmentsLogsRouteImport } from './routes/_app.assessments.logs'
 import { Route as AppAssessmentsMarkingRouteImport } from './routes/_app.assessments.marking'
 import { Route as AppAssessmentsPlansRouteImport } from './routes/_app.assessments.plans'
 import { Route as AppAssessmentsRequestsRouteImport } from './routes/_app.assessments.requests'
@@ -302,6 +303,11 @@ const AppAssessmentsInsightsRoute = AppAssessmentsInsightsRouteImport.update({
   path: '/insights',
   getParentRoute: () => AppAssessmentsRoute,
 } as any)
+const AppAssessmentsLogsRoute = AppAssessmentsLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => AppAssessmentsRoute,
+} as any)
 const AppAssessmentsMarkingRoute = AppAssessmentsMarkingRouteImport.update({
   id: '/marking',
   path: '/marking',
@@ -530,6 +536,7 @@ export interface FileRoutesByFullPath {
   '/assessments/exams': typeof AppAssessmentsExamsRoute
   '/assessments/import': typeof AppAssessmentsImportRoute
   '/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/assessments/logs': typeof AppAssessmentsLogsRoute
   '/assessments/marking': typeof AppAssessmentsMarkingRoute
   '/assessments/plans': typeof AppAssessmentsPlansRoute
   '/assessments/requests': typeof AppAssessmentsRequestsRoute
@@ -606,6 +613,7 @@ export interface FileRoutesByTo {
   '/assessments/exams': typeof AppAssessmentsExamsRoute
   '/assessments/import': typeof AppAssessmentsImportRoute
   '/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/assessments/logs': typeof AppAssessmentsLogsRoute
   '/assessments/marking': typeof AppAssessmentsMarkingRoute
   '/assessments/plans': typeof AppAssessmentsPlansRoute
   '/assessments/requests': typeof AppAssessmentsRequestsRoute
@@ -685,6 +693,7 @@ export interface FileRoutesById {
   '/_app/assessments/exams': typeof AppAssessmentsExamsRoute
   '/_app/assessments/import': typeof AppAssessmentsImportRoute
   '/_app/assessments/insights': typeof AppAssessmentsInsightsRoute
+  '/_app/assessments/logs': typeof AppAssessmentsLogsRoute
   '/_app/assessments/marking': typeof AppAssessmentsMarkingRoute
   '/_app/assessments/plans': typeof AppAssessmentsPlansRoute
   '/_app/assessments/requests': typeof AppAssessmentsRequestsRoute
@@ -765,6 +774,7 @@ export interface FileRouteTypes {
     | '/assessments/exams'
     | '/assessments/import'
     | '/assessments/insights'
+    | '/assessments/logs'
     | '/assessments/marking'
     | '/assessments/plans'
     | '/assessments/requests'
@@ -841,6 +851,7 @@ export interface FileRouteTypes {
     | '/assessments/exams'
     | '/assessments/import'
     | '/assessments/insights'
+    | '/assessments/logs'
     | '/assessments/marking'
     | '/assessments/plans'
     | '/assessments/requests'
@@ -919,6 +930,7 @@ export interface FileRouteTypes {
     | '/_app/assessments/exams'
     | '/_app/assessments/import'
     | '/_app/assessments/insights'
+    | '/_app/assessments/logs'
     | '/_app/assessments/marking'
     | '/_app/assessments/plans'
     | '/_app/assessments/requests'
@@ -1273,6 +1285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAssessmentsInsightsRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
+    '/_app/assessments/logs': {
+      id: '/_app/assessments/logs'
+      path: '/logs'
+      fullPath: '/assessments/logs'
+      preLoaderRoute: typeof AppAssessmentsLogsRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_app/assessments/marking': {
       id: '/_app/assessments/marking'
       path: '/marking'
@@ -1527,6 +1546,7 @@ interface AppAssessmentsRouteChildren {
   AppAssessmentsExamsRoute: typeof AppAssessmentsExamsRoute
   AppAssessmentsImportRoute: typeof AppAssessmentsImportRoute
   AppAssessmentsInsightsRoute: typeof AppAssessmentsInsightsRoute
+  AppAssessmentsLogsRoute: typeof AppAssessmentsLogsRoute
   AppAssessmentsMarkingRoute: typeof AppAssessmentsMarkingRoute
   AppAssessmentsPlansRoute: typeof AppAssessmentsPlansRoute
   AppAssessmentsRequestsRoute: typeof AppAssessmentsRequestsRoute
@@ -1551,6 +1571,7 @@ const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
   AppAssessmentsExamsRoute: AppAssessmentsExamsRoute,
   AppAssessmentsImportRoute: AppAssessmentsImportRoute,
   AppAssessmentsInsightsRoute: AppAssessmentsInsightsRoute,
+  AppAssessmentsLogsRoute: AppAssessmentsLogsRoute,
   AppAssessmentsMarkingRoute: AppAssessmentsMarkingRoute,
   AppAssessmentsPlansRoute: AppAssessmentsPlansRoute,
   AppAssessmentsRequestsRoute: AppAssessmentsRequestsRoute,

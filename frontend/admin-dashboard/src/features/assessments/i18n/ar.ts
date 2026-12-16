@@ -18,6 +18,26 @@ const daysAr = (days: number) =>
 /** After "مدة" or "بعد" (genitive): "دقيقتين" rather than "دقيقتان". */
 const minutesGenAr = (minutes: number) => (minutes === 2 ? "دقيقتين" : minutesAr(minutes));
 
+/** "مرة واحدة", "مرتين", "3 مرات", "11 مرة". */
+const timesAr = (count: number) =>
+  count === 1
+    ? "مرة واحدة"
+    : count === 2
+      ? "مرتين"
+      : count <= 10
+        ? `${count} مرات`
+        : `${count} مرة`;
+
+/** After "مدة" (genitive): "ثانيتين", "5 ثوانٍ", "40 ثانية". */
+const secondsGenAr = (seconds: number) =>
+  seconds === 1
+    ? "ثانية واحدة"
+    : seconds === 2
+      ? "ثانيتين"
+      : seconds >= 3 && seconds <= 10
+        ? `${seconds} ثوانٍ`
+        : `${seconds} ثانية`;
+
 const questionsAr = (count: number) =>
   count === 1
     ? "سؤال واحد"
@@ -187,6 +207,24 @@ export const ar: Strings = {
   nextPart: "الجزء التالي",
   send: "أرسل إجاباتي",
   sending: "جارٍ الإرسال…",
+
+  exits: {
+    rule: (limit: number) => `إذا غادرت هذه الصفحة ${timesAr(limit)}، يُسلَّم اختبارك تلقائياً.`,
+    understand: "فهمت",
+    tickToStart: "ضع علامة على «فهمت» لتبدأ الاختبار.",
+    left: "غادرت صفحة الاختبار.",
+    used: (used: number, limit: number) => `مرات المغادرة: ${used} من ${limit}.`,
+    after: (limit: number) => `عند بلوغ ${limit} يُسلَّم اختبارك تلقائياً.`,
+    away: (duration: string) => `كنت خارج الصفحة مدة ${duration}.`,
+    duration: (minutes: number, seconds: number) => {
+      const s = secondsGenAr(seconds);
+      if (!minutes) return s;
+      return seconds ? `${minutesGenAr(minutes)} و${s}` : minutesGenAr(minutes);
+    },
+    finalWarning: "هذا تحذيرك الأخير.",
+    continue: "متابعة",
+    forced: (limit: number) => `سُلِّم اختبارك لأنك غادرت صفحة الاختبار ${timesAr(limit)}.`,
+  },
 
   station: {
     brand: "اختبارات Khaliduo",

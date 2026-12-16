@@ -43,6 +43,7 @@ from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciScoringDefinition
 from app.schemas.assessment_corrections import RemarkApply, ResultCorrection
 from app.services import assessment_exams as core
+from app.services import assessment_log
 from app.services import assessment_results as results
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
@@ -432,6 +433,7 @@ def correct(
             "feedback_changed": overall_changed,
         },
     )
+    _log_change(db, access, attempt, instrument, "result_corrected", len(changes), batch)
     commit(db)
     return correction(db, access, attempt.id)
 
@@ -525,6 +527,30 @@ def _plan(db: Session, attempt: HciAssignment, instrument: HciInstrument) -> dic
     return {"preview": preview, "changes": changes, "version": version, "result": result}
 
 
+def _log_change(
+    db: Session,
+    access: AssessmentAccess,
+    attempt: HciAssignment,
+    instrument: HciInstrument,
+    event_type: str,
+    changed: int,
+    batch,
+) -> None:
+    """Spec 021: one Logs entry per correction or re-mark (counts, never marks)."""
+    word = "corrected" if event_type == "result_corrected" else "re-marked"
+    assessment_log.activity(
+        db,
+        event_type,
+        company_id=attempt.company_id,
+        summary=f"Result {word} ({changed} mark(s) changed)",
+        employee_id=attempt.employee_id,
+        attempt_id=attempt.id,
+        instrument_id=instrument.id,
+        admin_user_id=access.admin.id,
+        details={"marks_changed": changed, "batch_id": str(batch)},
+    )
+
+
 def preview_hash(preview: dict) -> str:
     """sha256 over the rows, both totals, the revision and the versions."""
     body = {
@@ -593,5 +619,6 @@ def remark(db: Session, access: AssessmentAccess, attempt_id: UUID, payload: Rem
             "keys_version_id": str(plan["version"].id),
         },
     )
+    _log_change(db, access, attempt, instrument, "result_remarked", len(moved), batch)
     commit(db)
     return correction(db, access, attempt.id)

@@ -39,6 +39,7 @@ import {
 } from "../../queries/admin-exams";
 import { AssessmentsPage, CodePlate, Empty, Pager, QueryState } from "./AdminParts";
 import { formatWhen, useDebounced } from "./admin-ui";
+import { ExitExemptionControl } from "./ExitExemption";
 
 // Spec 015: no exam devices. HR reveals one code per employee (it covers every
 // exam ready for him at that moment) and can close an open exam session.
@@ -205,7 +206,21 @@ function ReadyForCode() {
                       <TableCell>
                         <ul className="asm-exam-titles">
                           {person.exams.map((exam) => (
-                            <li key={exam.request_id}>{exam.title}</li>
+                            <li key={exam.request_id}>
+                              {exam.title}
+                              {exam.exit_exempt || (exam.exit_limit ?? null) !== null ? (
+                                <div>
+                                  <ExitExemptionControl
+                                    target={{
+                                      requestId: exam.request_id,
+                                      person: person.name,
+                                      exam: exam.title,
+                                      exempt: Boolean(exam.exit_exempt),
+                                    }}
+                                  />
+                                </div>
+                              ) : null}
+                            </li>
                           ))}
                         </ul>
                       </TableCell>
@@ -368,6 +383,21 @@ function OpenSessions() {
                             <div className="text-xs text-muted-foreground">
                               Ends {formatWhen(session.running.deadline)}
                             </div>
+                          </>
+                        ) : session.ready ? (
+                          <>
+                            {session.ready.title}
+                            <div className="text-xs text-muted-foreground">Opened, not started</div>
+                            {session.ready.exit_exempt || session.ready.exit_limit !== null ? (
+                              <ExitExemptionControl
+                                target={{
+                                  attemptId: session.ready.attempt_id,
+                                  person: session.name,
+                                  exam: session.ready.title,
+                                  exempt: session.ready.exit_exempt,
+                                }}
+                              />
+                            ) : null}
                           </>
                         ) : (
                           <span className="text-muted-foreground">No exam open</span>

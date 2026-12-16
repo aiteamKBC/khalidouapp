@@ -105,7 +105,14 @@ test("groups per role", () => {
 test("second-level items per role", () => {
   assert.deepEqual(itemKeys(HR, "exams"), ["requests", "sessions", "assignments", "schedule"]);
   assert.deepEqual(itemKeys(HR, "tests"), ["bank", "import", "settings"]);
-  assert.deepEqual(itemKeys(HR, "results"), ["results", "grid", "marking", "plans", "insights"]);
+  assert.deepEqual(itemKeys(HR, "results"), [
+    "results",
+    "grid",
+    "marking",
+    "plans",
+    "insights",
+    "logs",
+  ]);
   assert.deepEqual(itemKeys(LEADER, "exams"), ["requests", "assignments"]);
   assert.deepEqual(itemKeys(LEADER, "tests"), ["bank", "import"]);
   assert.deepEqual(itemKeys(LEADER, "results"), ["results", "grid", "marking", "plans"]);

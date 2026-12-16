@@ -588,6 +588,7 @@ def list_bank(
                 "track": instrument.track,
                 "kind": instrument.assessment_kind,
                 "show_sections": bool(instrument.show_sections),
+                "exam_exit_limit": instrument.exam_exit_limit,
                 "state": row_state,
                 "has_draft": bool(row.is_published and bank_rules.is_draft(row.latest_status)),
                 "author": {"id": str(instrument.author_admin_user_id), "name": row.author_name}
@@ -761,8 +762,24 @@ def _apply_metadata(
         instrument.languages = list(dict.fromkeys(payload.languages))
     if "show_sections" in fields and payload.show_sections is not None:
         instrument.show_sections = payload.show_sections
+    _apply_exit_limit(instrument, payload, fields)
     if targets is not None:
         _replace_targets(db, access, instrument, targets)
+
+
+def _apply_exit_limit(instrument: HciInstrument, payload: TestMetadata, fields: set) -> None:
+    """Spec 021: only exam, reasoning and conduct tests may force a submit."""
+    allowed = instrument.assessment_kind in bank_rules.EXIT_LIMIT_KINDS
+    if "exam_exit_limit" in fields:
+        if payload.exam_exit_limit is not None and not allowed:
+            raise ApiError(
+                "ASSESSMENT_EXIT_LIMIT_NOT_ALLOWED",
+                "Only exam, reasoning and conduct tests can submit after leaving the page.",
+                422,
+            )
+        instrument.exam_exit_limit = payload.exam_exit_limit
+    if not allowed:
+        instrument.exam_exit_limit = None
 
 
 def new_instrument(
@@ -796,6 +813,7 @@ def new_instrument(
         marker_mode="auto",
         # Spec 020: exams show section names by default, surveys do not.
         show_sections=bank_rules.default_show_sections(kind),
+        exam_exit_limit=bank_rules.default_exam_exit_limit(kind),
         author_admin_user_id=access.admin.id,
     )
     if copied_from is not None:
@@ -807,6 +825,7 @@ def new_instrument(
         instrument.languages = list(copied_from.languages or ["en"])
         instrument.marker_mode = copied_from.marker_mode
         instrument.show_sections = bool(copied_from.show_sections)
+        instrument.exam_exit_limit = copied_from.exam_exit_limit
     db.add(instrument)
     try:
         db.flush()
@@ -876,6 +895,7 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
         "languages": list(instrument.languages or ["en"]),
         "marker_mode": instrument.marker_mode,
         "show_sections": bool(instrument.show_sections),
+        "exam_exit_limit": instrument.exam_exit_limit,
         # Owner request 14 Dec: a "human" test whose choice questions have keys
         # could score those automatically. Shown to HR as a hint to switch.
         "could_be_mixed": access.is_hr

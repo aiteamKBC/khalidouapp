@@ -7,6 +7,8 @@ import { useExamList, useOpenExam } from "../../queries/stationList";
 import type { Strings } from "../../i18n";
 import { en } from "../../i18n/en";
 import { stationMessage, useStationLanguage } from "./useStationLanguage";
+import { ReportProblem } from "./ReportProblem";
+import { sendStationClientError, sendStationProblem } from "../../queries/problem-reports";
 
 /** Short facts about an exam in the screen language (the card's facts are English). */
 function factsFor(t: Strings, exam: StationListExam | undefined, fallback: string[]) {
@@ -241,6 +243,13 @@ export function StationList({
             {t.station.updatingList}
           </span>
         )}
+        {/* Spec 021: "Report a problem" from the exam list. */}
+        <ReportProblem
+          where="exam_list"
+          language={t.lang}
+          send={sendStationProblem}
+          sendErrors={sendStationClientError(null)}
+        />
       </div>
     </section>
   );

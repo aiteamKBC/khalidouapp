@@ -3,6 +3,9 @@
 HR and general admin only (403 for anyone else). See
 specs/020-choices-and-remark/contracts.md section 3. Routes authenticate,
 validate and delegate to ``services.assessment_corrections``.
+
+Spec 021 adds ``PUT/DELETE .../exit-exemption`` here (same prefix, HR and
+general admin only): "No forced submit for this attempt", before Start.
 """
 
 from uuid import UUID
@@ -13,7 +16,8 @@ from app.api.assessment_deps import Access, Database
 from app.api.hci_cache import no_store
 from app.core.responses import success_response
 from app.schemas.assessment_corrections import RemarkApply, ResultCorrection
-from app.services import assessment_corrections
+from app.schemas.assessments import ExitExemption
+from app.services import assessment_corrections, assessment_exam_exits
 from app.services.assessment_access import require_assessments_enabled
 
 router = APIRouter(
@@ -46,3 +50,15 @@ def remark_preview(attempt_id: UUID, db: Database, access: Access):
 @router.post("/remark")
 def remark(attempt_id: UUID, payload: RemarkApply, db: Database, access: Access):
     return success_response(assessment_corrections.remark(db, access, attempt_id, payload))
+
+
+@router.put("/exit-exemption")
+def set_exit_exemption(attempt_id: UUID, payload: ExitExemption, db: Database, access: Access):
+    return success_response(
+        assessment_exam_exits.set_exemption(db, access, attempt_id, payload.reason)
+    )
+
+
+@router.delete("/exit-exemption")
+def clear_exit_exemption(attempt_id: UUID, db: Database, access: Access):
+    return success_response(assessment_exam_exits.clear_exemption(db, access, attempt_id))

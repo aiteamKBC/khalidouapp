@@ -26,7 +26,8 @@ export type StationPhase =
   /** Every exam on the list is taken; the exam session is signed out. */
   | "allDone";
 
-export type FinishReason = "submitted" | "time_up";
+/** "forced": the server submitted it after too many exits of the page (spec 021). */
+export type FinishReason = "submitted" | "time_up" | "forced";
 
 export type StationState = {
   phase: StationPhase;
@@ -43,6 +44,8 @@ export type StationState = {
   /** This screen was reached by resuming, not by opening the exam just now. */
   resumed: boolean;
   finish: FinishReason | null;
+  /** The exit limit reached when the exam was force-submitted (spec 021). */
+  forcedExits: number | null;
   /** One calm sentence for the next screen. */
   notice: string | null;
   /** The list screen was reached from a finished exam. */
@@ -80,6 +83,8 @@ export type StationEvent =
   | { type: "BACK_TO_EXAM" }
   | { type: "SUBMITTED" }
   | { type: "TIME_UP" }
+  /** The server submitted the exam after `exits` exits of the page (spec 021). */
+  | { type: "FORCED"; exits: number }
   /** From the finished or details screen back to the list. */
   | { type: "BACK_TO_LIST"; notice?: string | null }
   | { type: "ALL_DONE" }
@@ -99,6 +104,7 @@ export const initialStation = (): StationState => ({
   exam: null,
   resumed: false,
   finish: null,
+  forcedExits: null,
   notice: null,
   afterSubmit: false,
 });
@@ -139,6 +145,7 @@ const dropExam = (state: StationState): StationState => ({
   exam: null,
   resumed: false,
   finish: null,
+  forcedExits: null,
 });
 
 export const EMPLOYEE_STEPS = ["Sign in", "Exam code", "Your exams", "Check details", "Exam"];
@@ -256,6 +263,16 @@ export function stationReducer(state: StationState, event: StationEvent): Statio
             ...state,
             phase: "finished",
             finish: event.type === "SUBMITTED" ? "submitted" : "time_up",
+            afterSubmit: true,
+          }
+        : state;
+    case "FORCED":
+      return state.phase === "exam" || state.phase === "review"
+        ? {
+            ...state,
+            phase: "finished",
+            finish: "forced",
+            forcedExits: event.exits,
             afterSubmit: true,
           }
         : state;

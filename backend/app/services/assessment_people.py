@@ -216,6 +216,10 @@ def _attempt_row(attempt: HciAssignment, track: str) -> dict:
         "passed": attempt.passed if released else None,
         # The answer sheet exists for submitted exam attempts, reset ones included.
         "can_view_answers": track == "exam" and attempt.status == "submitted",
+        # Spec 021: why it was submitted; HR's "No forced submit for this attempt".
+        "submit_reason": attempt.submit_reason,
+        "forced": attempt.submit_reason == "forced",
+        "exit_exempt": attempt.exit_exempt_at is not None,
     }
 
 
@@ -322,6 +326,11 @@ def _build(
                 "requested_at": core.iso(latest.created_at),
                 "attempt_id": str(live.id) if live is not None else None,
                 "taken_at": core.iso(live.submitted_at) if live is not None else None,
+                "submit_reason": live.submit_reason if live is not None else None,
+                "forced": live is not None and live.submit_reason == "forced",
+                # Spec 021: before open the exemption lives on the request.
+                "exit_exempt": (live.exit_exempt_at if live is not None else latest.exit_exempt_at)
+                is not None,
                 "score_total": core.score_number(live.score_total) if released else None,
                 "passed": live.passed if released else None,
                 "sections": [],
@@ -360,6 +369,9 @@ def _build(
                 "requested_at": core.iso(latest.created_at),
                 "attempt_id": str(latest.id),
                 "taken_at": core.iso(latest.submitted_at),
+                "submit_reason": None,
+                "forced": False,
+                "exit_exempt": False,
                 "score_total": None,
                 "passed": None,
                 "sections": [],

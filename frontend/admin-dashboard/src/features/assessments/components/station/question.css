@@ -360,6 +360,52 @@
   }
 }
 
+/* Spec 021: every point labelled. Each label sits under its number; under
+   480 px the row becomes a vertical list reading "number, label" (in Arabic
+   the list runs right to left like the row). */
+.aq-scale[data-labelled] {
+  max-width: 760px;
+}
+.aq-scale[data-labelled] .aq-scale-point {
+  height: auto;
+  min-height: 46px;
+  align-content: start;
+  gap: 4px;
+  padding: 8px 4px 10px;
+}
+.aq-scale-label {
+  font:
+    500 11.5px/1.3 "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-ink-2);
+  text-align: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.aq-scale-point[data-checked] .aq-scale-label {
+  color: inherit;
+}
+@media (max-width: 479.98px) {
+  .aq-scale[data-labelled] .aq-scale-row {
+    grid-template-columns: 1fr;
+  }
+  .aq-scale[data-labelled] .aq-scale-point {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    place-items: center start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+  .aq-scale[data-labelled] .aq-scale-number {
+    justify-self: center;
+  }
+  .aq-scale[data-labelled] .aq-scale-label {
+    font-size: 14px;
+    text-align: start;
+  }
+}
+
 /* passage */
 .aq-passage {
   display: grid;

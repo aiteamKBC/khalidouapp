@@ -28,6 +28,10 @@ export type OverviewStats = {
     codes_ready: number | null;
     to_mark: number | null;
     held_results: number | null;
+    /** Spec 021: force-submitted attempts to review (last 30 days); absent on older servers. */
+    forced_to_review?: number | null;
+    /** Spec 021, HR only: problem reports still open; null for others, absent on older servers. */
+    open_problem_reports?: number | null;
   };
   by_test: {
     instrument_id: string;
@@ -259,7 +263,13 @@ export function tileLink(
   return { to: "/assessments/results", search };
 }
 
-export type NeedsKey = "requests" | "codes_ready" | "to_mark" | "held_results";
+export type NeedsKey =
+  | "requests"
+  | "codes_ready"
+  | "to_mark"
+  | "held_results"
+  | "forced_to_review"
+  | "open_problem_reports";
 
 /** Held results: the results list filtered to held_for_review (Results reads it in part C). */
 export const HELD_RESULTS_STATE = "held_for_review";
@@ -269,11 +279,22 @@ export const NEEDS_LINKS: Record<NeedsKey, OverviewLink> = {
   codes_ready: { to: "/assessments/sessions" },
   to_mark: { to: "/assessments/marking" },
   held_results: { to: "/assessments/results", search: { state: HELD_RESULTS_STATE } },
+  forced_to_review: { to: "/assessments/results", search: { submit_reason: "forced" } },
+  open_problem_reports: { to: "/assessments/logs", search: { tab: "reports", status: "open" } },
 };
 
 /** Needs-action entries this admin can act on (null = hidden), in page order. */
 export function needsEntries(needs: OverviewStats["needs_action"]) {
-  return (["requests", "codes_ready", "to_mark", "held_results"] as const)
+  return (
+    [
+      "requests",
+      "codes_ready",
+      "to_mark",
+      "held_results",
+      "forced_to_review",
+      "open_problem_reports",
+    ] as const
+  )
     .filter((key) => needs[key] !== null && needs[key] !== undefined)
     .map((key) => ({ key, count: needs[key] as number, link: NEEDS_LINKS[key] }));
 }

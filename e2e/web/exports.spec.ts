@@ -82,9 +82,11 @@ async function take(
     request(method, `/exam-station${path}`, { token, body, headers: ip });
   const listed = await call("GET", "/exams");
   const intro = await call("POST", `/exams/${listed.exams[0].request_id}/open`);
+  // Spec 021: new exam tests submit after 3 exits; the tick comes with Start.
   const started = await call("POST", "/attempt/start", {
     language: "en",
     expected_revision: intro.revision,
+    exit_rule_acknowledged: true,
   });
   const saved = await call("PUT", "/attempt/answers", {
     answers,

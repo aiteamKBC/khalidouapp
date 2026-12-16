@@ -270,7 +270,14 @@ export function ResultsList({
           ticked={ticked}
           filters={resultsExportFilters(search, viewer)}
           filterLines={exportLines(search, viewer, teamName, testName)}
-          ignoredNote={exportSkipsState(search) ? t.export.stateNote : undefined}
+          ignoredNote={
+            [
+              exportSkipsState(search) ? t.export.stateNote : "",
+              search.submit_reason ? t.export.reasonNote : "",
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           close={() => setExporting(false)}
         />
       ) : null}
@@ -328,6 +335,8 @@ function filterWord(
           : null;
     case "state":
       return search.state ? words.state(t.stateWord[search.state]) : null;
+    case "submit_reason":
+      return search.submit_reason ? words.forced : null;
     case "from":
       return search.from ? words.from(formatDayNumeric(search.from)) : null;
     case "to":
@@ -343,7 +352,7 @@ function exportLines(
   testName: (id: string) => string | undefined,
 ): string[] {
   return activeResultFilters(search, viewer)
-    .filter((key) => key !== "state")
+    .filter((key) => key !== "state" && key !== "submit_reason")
     .map((key) => filterWord(resultsEn, key, search, teamName, testName))
     .filter((line): line is string => Boolean(line));
 }

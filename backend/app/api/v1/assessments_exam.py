@@ -23,12 +23,14 @@ from app.schemas.assessments import (
     ExamDecision,
     ExamDirectAssign,
     ExamRequestCreate,
+    ExitExemption,
     HumanMarks,
     Revisioned,
 )
 from app.services import (
     assessment_ai_marking,
     assessment_employees_list,
+    assessment_exam_exits,
     assessment_exams,
     assessment_marking_ai,
     assessment_overview,
@@ -110,6 +112,21 @@ def leader_decision(request_id: UUID, payload: ExamDecision, db: Database, acces
 @router.post(f"{ADMIN}/exam-requests/{{request_id}}/hr-decision")
 def hr_decision(request_id: UUID, payload: ExamDecision, db: Database, access: Access):
     return success_response(assessment_exams.hr_decision(db, access, request_id, payload))
+
+
+# Spec 021: "No forced submit for this attempt" before the person opens the exam.
+@router.put(f"{ADMIN}/exam-requests/{{request_id}}/exit-exemption")
+def set_request_exit_exemption(
+    request_id: UUID, payload: ExitExemption, db: Database, access: Access
+):
+    return success_response(
+        assessment_exam_exits.set_request_exemption(db, access, request_id, payload.reason)
+    )
+
+
+@router.delete(f"{ADMIN}/exam-requests/{{request_id}}/exit-exemption")
+def clear_request_exit_exemption(request_id: UUID, db: Database, access: Access):
+    return success_response(assessment_exam_exits.clear_request_exemption(db, access, request_id))
 
 
 @router.post(f"{ADMIN}/exam-assignments", status_code=201)
@@ -217,6 +234,7 @@ def results(
     state: Literal["released", "awaiting_marking", "held_for_review"] | None = None,
     date_from: str | None = Query(None, pattern=DAY_PATTERN),
     date_to: str | None = Query(None, pattern=DAY_PATTERN),
+    submit_reason: Literal["person", "time_up", "forced"] | None = None,
     sort: Literal["submitted_at", "name", "test", "score"] = "submitted_at",
     direction: Literal["desc", "asc"] = "desc",
     page: int = Page,
@@ -234,6 +252,7 @@ def results(
         state=state,
         date_from=_day(date_from, "date_from"),
         date_to=_day(date_to, "date_to"),
+        submit_reason=submit_reason,
         sort=sort,
         direction=direction,
     )
@@ -282,8 +301,14 @@ def answer_sheet(attempt_id: UUID, db: Database, access: Access):
 
 
 @router.get(f"{ADMIN}/marking")
-def marking_queue(db: Database, access: Access, page: int = Page, page_size: int = PageSize):
-    rows, meta = assessment_results.marking_queue(db, access, page, page_size)
+def marking_queue(
+    db: Database,
+    access: Access,
+    page: int = Page,
+    page_size: int = PageSize,
+    submit_reason: Literal["person", "time_up", "forced"] | None = None,
+):
+    rows, meta = assessment_results.marking_queue(db, access, page, page_size, submit_reason)
     return success_response(rows, meta)
 
 
@@ -320,6 +345,12 @@ def change_ai_mark(
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/marks")
 def save_marks(attempt_id: UUID, payload: HumanMarks, db: Database, access: Access):
     return success_response(assessment_results.save_marks(db, access, attempt_id, payload))
+
+
+@router.post(f"{ADMIN}/attempts/{{attempt_id}}/marking-opened")
+def marking_opened(attempt_id: UUID, db: Database, access: Access):
+    """Spec 021: Logs "marking started (person)", once per attempt per marker."""
+    return success_response(assessment_results.marking_opened(db, access, attempt_id))
 
 
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/items/{{item_id}}/suggest-mark")

@@ -76,6 +76,10 @@ export const overviewEn = {
     toMarkAction: "Mark answers",
     held: "Results waiting to be released",
     heldAction: "Review held results",
+    forced: "Force-submitted exams to review",
+    forcedAction: "Review force-submitted",
+    reports: "Problem reports to look at",
+    reportsAction: "Look at reports",
   },
   charts: {
     view: "View as",

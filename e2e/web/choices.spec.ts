@@ -120,6 +120,8 @@ test("8-option picture question: built in the editor, sat as letter buttons, mar
   await exam.getByRole("textbox", { name: "Exam code", exact: true }).fill(examCode);
   await exam.getByRole("button", { name: "Show my exams", exact: true }).click();
   await exam.getByRole("button", { name: `Start ${published.title}`, exact: true }).click();
+  // Spec 021: new exam tests submit after 3 exits, so Start needs "I understand".
+  await exam.getByRole("checkbox", { name: "I understand", exact: true }).check();
   await exam.getByRole("button", { name: "Start exam", exact: true }).click();
 
   // Letter-only options: one row of eight large letter buttons, A to H.

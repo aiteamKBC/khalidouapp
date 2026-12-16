@@ -10,10 +10,13 @@ import { useStationLanguage } from "./useStationLanguage";
  */
 export function StationCandidateFinished({
   reason,
+  forcedExits,
   onBack,
   onSignOut,
 }: {
   reason: FinishReason;
+  /** Spec 021: the exit limit when the server force-submitted the exam. */
+  forcedExits?: number | null;
   onBack: () => void;
   onSignOut: () => void;
 }) {
@@ -36,6 +39,11 @@ export function StationCandidateFinished({
       <h1 id="xs-cdone-title" className="xs-title">
         {t.station.candidateThanks}
       </h1>
+      {reason === "forced" && forcedExits ? (
+        <p className="xs-notice xs-forced" role="note">
+          {t.exits.forced(forcedExits)}
+        </p>
+      ) : null}
       {reason === "time_up" && <p className="xs-lead">{t.station.candidateTimeUp}</p>}
       <div className="xs-row">
         <button type="button" className="xs-primary" autoFocus onClick={back}>

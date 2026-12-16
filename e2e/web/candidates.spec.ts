@@ -87,6 +87,8 @@ async function takeFromList(station: Page, title: string) {
   await expectNoResult(station);
   // Wait for the confirm screen: while the list says "Opening…", its own Start buttons still match.
   await expect(station.getByRole("heading", { name: title })).toBeVisible();
+  // Spec 021: new exam tests submit after 3 exits, so Start needs "I understand".
+  await station.getByRole("checkbox", { name: "I understand", exact: true }).check();
   await station.getByRole("button", { name: "Start exam", exact: true }).click();
   for (const [index, answer] of Object.values(KEYS).entries()) {
     await expect(station.getByText(`Synthetic question Q${index + 1}`)).toBeVisible();

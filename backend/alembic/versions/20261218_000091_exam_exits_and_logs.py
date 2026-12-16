@@ -7,7 +7,9 @@
 2. On ``hci_assignments``: the limit frozen at start (``exit_limit``; NULL =
    count only), when the person ticked "I understand" (``exit_rule_acknowledged_at``),
    why it was submitted (``submit_reason``: person | time_up | forced), and an
-   HR exemption from forced submit (who, when, sealed reason).
+   HR exemption from forced submit (who, when, sealed reason). The same three
+   columns on ``assessment_exam_requests`` let HR exempt an assigned exam
+   before the person opens it; they are copied onto the attempt at open.
 3. ``assessment_exam_exits``: one row per reported exit (left at, returned at,
    seconds away, counted or not). The server is the source of truth for the count.
 4. ``assessment_log_events``: activity and error entries for the Logs page.
@@ -57,6 +59,23 @@ def upgrade() -> None:
     )
     op.add_column(
         "hci_assignments", sa.Column("encrypted_exit_exempt_reason", sa.Text(), nullable=True)
+    )
+    op.add_column(
+        "assessment_exam_requests",
+        sa.Column("exit_exempt_at", sa.DateTime(timezone=True), nullable=True),
+    )
+    op.add_column(
+        "assessment_exam_requests",
+        sa.Column(
+            "exit_exempt_by_admin_user_id",
+            sa.Uuid(),
+            sa.ForeignKey("admin_users.id"),
+            nullable=True,
+        ),
+    )
+    op.add_column(
+        "assessment_exam_requests",
+        sa.Column("encrypted_exit_exempt_reason", sa.Text(), nullable=True),
     )
 
     op.create_table(
@@ -193,6 +212,7 @@ def downgrade() -> None:
         "exit_exempt_by_admin_user_id",
         "exit_exempt_at",
     ):
+        op.drop_column("assessment_exam_requests", column)
         op.drop_column("hci_assignments", column)
     op.drop_index("ix_hci_assignments_submit_reason", table_name="hci_assignments")
     op.drop_column("hci_assignments", "submit_reason")

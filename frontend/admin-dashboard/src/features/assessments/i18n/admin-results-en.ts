@@ -40,6 +40,9 @@ export const resultsEn = {
     released: "Released",
     awaitingMarking: "Waiting for marking",
     heldForReview: "Held for HR",
+    submitReason: "Submission",
+    anySubmission: "Any submission",
+    forced: "Force-submitted",
     from: "Submitted from",
     to: "Submitted to",
   },
@@ -54,6 +57,7 @@ export const resultsEn = {
     outcomePass: "passed only",
     outcomeNotYet: "not yet only",
     state: (state: string) => `state ${state}`,
+    forced: "force-submitted only",
     from: (day: string) => `submitted from ${day}`,
     to: (day: string) => `submitted to ${day}`,
   },
@@ -87,6 +91,8 @@ export const resultsEn = {
     deleteItem: "Delete answers and result",
     aiShort: "AI",
     passMark: (mark: string) => `Pass mark ${mark}`,
+    forced: "Force-submitted",
+    forcedHint: "Submitted automatically: the person left the exam page too many times.",
   },
   outcomeWord: { passed: "Passed", notYet: "Not yet", none: "—" },
   stateWord: {
@@ -107,6 +113,8 @@ export const resultsEn = {
     button: "Export",
     selected: (count: number) => `Export ${count} selected`,
     stateNote: "The state filter narrows this table only: the export covers released results only.",
+    reasonNote:
+      "The force-submitted filter narrows this table only: the export covers every released result that matches the other filters.",
   },
 
   remove: {

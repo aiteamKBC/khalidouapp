@@ -44,7 +44,9 @@ from app.models.assessments import (
     AssessmentExamRequest,
     AssessmentExamStationSession,
     AssessmentItemMark,
+    AssessmentLogEvent,
     AssessmentMarkSuggestion,
+    AssessmentProblemReport,
 )
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment, HciDevelopmentAction, HciNotification
@@ -57,7 +59,7 @@ from app.schemas.assessment_candidates import (
     CandidateUpdate,
 )
 from app.services import assessment_exams as core
-from app.services import assessment_delivery, assessment_people
+from app.services import assessment_delivery, assessment_log, assessment_people
 from app.services import assessment_results as results
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
@@ -405,6 +407,11 @@ def _exams(db: Session, employee: Employee, hr: bool, decided: bool) -> list[dic
                 "state": _exam_state(live, voided),
                 "attempt_id": str(live.id) if live else None,
                 "submitted_at": core.iso(live.submitted_at) if live else None,
+                # Spec 021 (HR only): why it was submitted, and HR's exemption.
+                "submit_reason": live.submit_reason if live else None,
+                "forced": bool(live and live.submit_reason == "forced"),
+                "exit_exempt": (live.exit_exempt_at if live else request.exit_exempt_at)
+                is not None,
                 "score_total": _score_text(live.score_total) if released else None,
                 "passed": live.passed if released else None,
                 "sections": [
@@ -837,6 +844,16 @@ def remove_exam(
     core.revoke_codes(db, request, core.now())
     candidate.revision += 1
     _audit(db, access, "candidate.exam_removed", employee, {"request_id": str(request.id)})
+    assessment_log.activity(
+        db,
+        "assignment_removed",
+        company_id=employee.company_id,
+        summary="Exam removed from candidate",
+        employee_id=employee.id,
+        instrument_id=request.instrument_id,
+        admin_user_id=access.admin.id,
+        details={"request_id": str(request.id)},
+    )
     commit(db)
     return _detail(db, access, employee, candidate, hr=True)
 
@@ -1032,6 +1049,23 @@ def _remove(db: Session, company_id: UUID, employee_id: UUID) -> None:
         delete(AssessmentCandidateCode).where(
             AssessmentCandidateCode.company_id == company_id,
             AssessmentCandidateCode.employee_id == employee_id,
+        )
+    )
+    # Spec 021: his Logs entries and problem reports go with him (the
+    # employee FK cascade covers Postgres; this covers every database).
+    log_rows = [AssessmentLogEvent.employee_id == employee_id]
+    report_rows = [AssessmentProblemReport.employee_id == employee_id]
+    if attempt_ids:
+        log_rows.append(AssessmentLogEvent.attempt_id.in_(attempt_ids))
+        report_rows.append(AssessmentProblemReport.attempt_id.in_(attempt_ids))
+    run(
+        delete(AssessmentLogEvent).where(
+            AssessmentLogEvent.company_id == company_id, or_(*log_rows)
+        )
+    )
+    run(
+        delete(AssessmentProblemReport).where(
+            AssessmentProblemReport.company_id == company_id, or_(*report_rows)
         )
     )
     run(

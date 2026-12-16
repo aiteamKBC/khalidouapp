@@ -27,7 +27,7 @@ from app.core.assessment_secrets import exam_code_hash, new_exam_code
 from app.core.exceptions import ApiError
 from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import assignment_rules as policy
-from app.domain.assessments import exam_codes, levels
+from app.domain.assessments import bank_rules, exam_codes, levels
 from app.models import AdminUser, Employee, Team, TeamMember, TeamOwner
 from app.models.assessments import (
     AssessmentAttemptReset,
@@ -40,7 +40,7 @@ from app.models.assessments import (
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment
 from app.schemas.assessments import AttemptReset, ExamDecision, ExamDirectAssign, ExamRequestCreate
-from app.services import assessment_delivery, assessment_notifications
+from app.services import assessment_delivery, assessment_log, assessment_notifications
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, paged, revision_matches
@@ -680,6 +680,15 @@ def create_request(db: Session, employee: Employee, payload: ExamRequestCreate) 
             body=f"{employee.name} requested {instrument.title}.",
             link="/assessments/requests",
         )
+    assessment_log.activity(
+        db,
+        "request_made",
+        company_id=company,
+        summary=f"Requested {instrument.code}",
+        employee_id=employee.id,
+        instrument_id=instrument.id,
+        details={"request_id": str(row.id), "status": status},
+    )
     try:
         db.commit()
     except IntegrityError:
@@ -941,6 +950,7 @@ def leader_decision(
         row.status, row.decline_reason = "declined", payload.reason.strip()
         _decided_notice(db, row, False)
     row.revision += 1
+    _log_decision(db, access, row, payload.approve, "leader")
     record_audit_log(
         db,
         access.admin,
@@ -951,6 +961,22 @@ def leader_decision(
     )
     commit(db)
     return request_data(db, row, admin_view=False)
+
+
+def _log_decision(
+    db: Session, access: AssessmentAccess, row: AssessmentExamRequest, approve: bool, step: str
+) -> None:
+    """Spec 021: one Logs entry per request decision (ids only, never the reason)."""
+    assessment_log.activity(
+        db,
+        "request_approved" if approve else "request_refused",
+        company_id=row.company_id,
+        summary=f"Request {'approved' if approve else 'refused'} ({step})",
+        employee_id=row.employee_id,
+        instrument_id=row.instrument_id,
+        admin_user_id=access.admin.id,
+        details={"request_id": str(row.id), "step": step},
+    )
 
 
 def hr_decision(
@@ -974,6 +1000,7 @@ def hr_decision(
         row.status, row.decline_reason = "declined", payload.reason.strip()
     _decided_notice(db, row, payload.approve)
     row.revision += 1
+    _log_decision(db, access, row, payload.approve, "hr")
     record_audit_log(
         db,
         access.admin,
@@ -1242,7 +1269,16 @@ def ready_for_code(
             "name": person.name,
             "team": teams.get(person.primary_team_id),
             "exams": [
-                {"request_id": str(request.id), "title": instrument.title}
+                {
+                    "request_id": str(request.id),
+                    "title": instrument.title,
+                    # Spec 021: HR may exempt it from the forced submit before open.
+                    "exit_limit": None
+                    if request.exit_exempt_at is not None
+                    or instrument.assessment_kind not in bank_rules.EXIT_LIMIT_KINDS
+                    else instrument.exam_exit_limit,
+                    "exit_exempt": request.exit_exempt_at is not None,
+                }
                 for request, instrument in ready.get(person.id, [])
             ],
             "active_code_expires_at": iso(codes.get(person.id)),
@@ -1304,6 +1340,15 @@ def reveal_employee_code(db: Session, access: AssessmentAccess, employee_id: UUI
         "assessment_exam_code_revealed",
         "employee",
         entity_id=employee.id,
+        details={"exams": len(ready)},
+    )
+    assessment_log.activity(
+        db,
+        "code_revealed",
+        company_id=company,
+        summary=f"Code revealed for {len(ready)} exam(s)",
+        employee_id=employee.id,
+        admin_user_id=access.admin.id,
         details={"exams": len(ready)},
     )
     commit(db)
@@ -1500,6 +1545,42 @@ def _running(db: Session, company_id: UUID, attempt_ids) -> dict[UUID, dict]:
     }
 
 
+def _ready(db: Session, company_id: UUID, attempt_ids) -> dict[UUID, dict]:
+    """Spec 021: exams opened but not started, where HR may still exempt the
+    attempt from the forced submit ("No forced submit for this attempt")."""
+    ids = [value for value in attempt_ids if value]
+    if not ids:
+        return {}
+    return {
+        attempt_id: {
+            "attempt_id": str(attempt_id),
+            "title": title,
+            "exit_limit": limit,
+            "exit_exempt": exempt_at is not None,
+            "revision": revision,
+        }
+        for attempt_id, title, limit, exempt_at, revision in db.execute(
+            select(
+                HciAssignment.id,
+                HciInstrument.title,
+                HciAssignment.exit_limit,
+                HciAssignment.exit_exempt_at,
+                HciAssignment.revision,
+            )
+            .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
+            .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+            .where(
+                HciAssignment.company_id == company_id,
+                HciAssignment.id.in_(ids),
+                HciAssignment.status == "assigned",
+                HciAssignment.reset_at.is_(None),
+                AssessmentExamRequest.company_id == company_id,
+                HciInstrument.company_id == company_id,
+            )
+        )
+    }
+
+
 def exam_sessions(db: Session, access: AssessmentAccess, page: int, page_size: int):
     """HR "Codes & sessions": the active exam sessions, newest first."""
     access.require("assessments.codes.reveal")
@@ -1519,6 +1600,7 @@ def exam_sessions(db: Session, access: AssessmentAccess, page: int, page_size: i
     sessions = [(row, _session_person(row, status)) for row, _, status in rows]
     left = _exams_left(db, company, sessions)
     running = _running(db, company, [row.attempt_id for row, _ in sessions])
+    ready = _ready(db, company, [row.attempt_id for row, _ in sessions])
     names = {row.id: name for row, name, _ in rows}
     return [
         {
@@ -1530,6 +1612,7 @@ def exam_sessions(db: Session, access: AssessmentAccess, page: int, page_size: i
             "started_at": iso(row.created_at),
             "expires_at": iso(row.expires_at),
             "running": running.get(row.attempt_id),
+            "ready": ready.get(row.attempt_id),
         }
         for row, person in sessions
     ], meta
@@ -1623,6 +1706,17 @@ def reset_attempt(
         "hci_assignment",
         entity_id=attempt.id,
         details={"request_id": str(request.id), "attempt_number": attempt.attempt_number},
+    )
+    assessment_log.activity(
+        db,
+        "attempt_reset",
+        company_id=company,
+        summary=f"Attempt {attempt.attempt_number} reset",
+        employee_id=attempt.employee_id,
+        attempt_id=attempt.id,
+        instrument_id=request.instrument_id,
+        admin_user_id=access.admin.id,
+        details={"request_id": str(request.id)},
     )
     commit(db)
     return session_rows(db, company, [(request, None)])[0]

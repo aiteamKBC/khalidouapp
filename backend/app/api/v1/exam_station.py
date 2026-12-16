@@ -29,8 +29,14 @@ from app.api.hci_io import read_package
 from app.core.exceptions import ApiError
 from app.core.responses import error_response, success_response
 from app.models.assessments import AssessmentExamStationSession
-from app.schemas.assessments import StationAnswers, StationRedeem, StationSignIn, StationStart
-from app.services import assessment_ai_marking, assessment_station
+from app.schemas.assessments import (
+    StationAnswers,
+    StationExit,
+    StationRedeem,
+    StationSignIn,
+    StationStart,
+)
+from app.services import assessment_ai_marking, assessment_station, assessment_station_logging
 from app.services.assessment_access import require_assessments_enabled
 from app.services.rate_limit import enforce_rate_limit
 
@@ -48,9 +54,13 @@ def _bearer(authorization: str | None) -> str | None:
 
 
 def station_session(
-    db: Database, authorization: Annotated[str | None, Header()] = None
+    request: Request, db: Database, authorization: Annotated[str | None, Header()] = None
 ) -> AssessmentExamStationSession:
-    return assessment_station.authenticate_session(db, _bearer(authorization))
+    session = assessment_station.authenticate_session(db, _bearer(authorization))
+    # Spec 021: a 5xx later in this request is filed under this person.
+    request.state.log_company_id = session.company_id
+    request.state.log_employee_id = session.employee_id
+    return session
 
 
 StationSession = Annotated[AssessmentExamStationSession, Depends(station_session)]
@@ -153,6 +163,20 @@ def start(payload: StationStart, db: Database, session: StationSession, tasks: B
     return _answer(_call(db, tasks, assessment_station.start, session, payload))
 
 
+@router.post("/attempt/acknowledge-exits")
+def acknowledge_exits(db: Database, session: StationSession, tasks: BackgroundTasks):
+    """Spec 021: the "I understand" tick for the forced-submit rule (first time wins)."""
+    return _answer(_call(db, tasks, assessment_station.acknowledge_exits, session))
+
+
+@router.post("/attempt/exits")
+def exits(payload: StationExit, db: Database, session: StationSession, tasks: BackgroundTasks):
+    """Spec 021: one exit from the exam page; at the limit the exam is submitted
+    and AI marking starts after the response, as for a normal submit. No per-IP
+    limit: a whole exam room shares one address and no exit may be dropped."""
+    return _answer(_call(db, tasks, assessment_station.record_exit, session, payload))
+
+
 @router.get("/attempt")
 def attempt(db: Database, session: StationSession, tasks: BackgroundTasks):
     return _answer(_call(db, tasks, assessment_station.current_attempt, session))
@@ -162,7 +186,7 @@ def attempt(db: Database, session: StationSession, tasks: BackgroundTasks):
 async def answers(request: Request, db: Database, session: StationSession, tasks: BackgroundTasks):
     payload = await read_package(request, StationAnswers, 4 * 1024 * 1024)
     return _answer(
-        await run_in_threadpool(_call, db, tasks, assessment_station.save, session, payload)
+        await run_in_threadpool(_call, db, tasks, assessment_station_logging.save, session, payload)
     )
 
 
@@ -172,7 +196,9 @@ async def submit(request: Request, db: Database, session: StationSession, tasks:
     # AI marking of written answers starts after the response is sent; the
     # submit never waits on OpenAI. Nothing to do on tests without AI marking.
     return _answer(
-        await run_in_threadpool(_call, db, tasks, assessment_station.submit, session, payload)
+        await run_in_threadpool(
+            _call, db, tasks, assessment_station_logging.submit, session, payload
+        )
     )
 
 

@@ -2,6 +2,7 @@
 // beyond the shared contracts.ts (lead-owned). Pure types and rules only.
 import type { CandidateNotice, StationPerson } from "./candidates";
 import type { Iso, Language, StationAttempt, StationIntro, Uuid } from "./contracts";
+import type { ExitRule } from "./stationExits";
 
 /** The exam named on every station screen, including after a resume. */
 export type StationExamHeader = {
@@ -56,12 +57,15 @@ export type StationIntroView = StationIntro & {
   /** Start before this, or the attempt closes. */
   start_by: Iso | null;
   instructions?: string;
+  /** Spec 021: leaving the page submits the exam after `limit` exits (absent: count only). */
+  exit_rule?: ExitRule | null;
 };
 
 /** GET /exam-station/attempt and POST /exam-station/attempt/start. */
 export type StationAttemptView = StationAttempt & {
   exam: StationExamHeader;
   start_by: Iso | null;
+  exit_rule?: ExitRule | null;
 };
 
 /** Spoken and shown name of the exam: "Python fundamentals, level 2". */

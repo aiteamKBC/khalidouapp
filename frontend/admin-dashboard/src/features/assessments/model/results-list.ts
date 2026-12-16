@@ -12,6 +12,7 @@ import {
   uuidOrNothing,
   type SortDirection,
 } from "./list-search.ts";
+import { parseSubmitReasonFilter, type SubmitReasonFilter } from "./exit-rule.ts";
 
 export type ResultOutcome = "pass" | "not_yet";
 export type ResultState = "released" | "awaiting_marking" | "held_for_review";
@@ -36,6 +37,8 @@ export type ResultsSearch = {
   type?: PersonType;
   outcome?: ResultOutcome;
   state?: ResultState;
+  /** Spec 021: only "forced" (force-submitted after leaving the exam page). */
+  submit_reason?: SubmitReasonFilter;
   from?: string;
   to?: string;
   sort?: ResultSort;
@@ -66,6 +69,7 @@ export function parseResultsSearch(raw: Record<string, unknown>): ResultsSearch 
     type: raw.type === "employee" || raw.type === "candidate" ? raw.type : undefined,
     outcome: raw.outcome === "pass" || raw.outcome === "not_yet" ? raw.outcome : undefined,
     state: isState(raw.state) ? raw.state : undefined,
+    submit_reason: parseSubmitReasonFilter(raw.submit_reason),
     ...parseRange(raw.from, raw.to),
     sort,
     dir,
@@ -97,7 +101,8 @@ export function withResultSort(
   });
 }
 
-export type ResultFilterKey = "q" | "team" | "test" | "type" | "outcome" | "state" | "from" | "to";
+export type ResultFilterKey =
+  "q" | "team" | "test" | "type" | "outcome" | "state" | "submit_reason" | "from" | "to";
 
 export const RESULT_FILTER_KEYS: readonly ResultFilterKey[] = [
   "q",
@@ -106,6 +111,7 @@ export const RESULT_FILTER_KEYS: readonly ResultFilterKey[] = [
   "type",
   "outcome",
   "state",
+  "submit_reason",
   "from",
   "to",
 ];
@@ -151,6 +157,7 @@ export type ResultsParams = {
   person_type?: PersonType;
   outcome?: ResultOutcome;
   state?: ResultState;
+  submit_reason?: SubmitReasonFilter;
   date_from?: string;
   date_to?: string;
   sort: ResultSort;
@@ -169,6 +176,7 @@ export function resultsParams(search: ResultsSearch, viewer: ResultsViewer): Res
     person_type: viewer.canSeeCandidates || search.type === "employee" ? search.type : undefined,
     outcome: search.outcome,
     state: search.state,
+    submit_reason: search.submit_reason,
     date_from: search.from,
     date_to: search.to,
     sort,

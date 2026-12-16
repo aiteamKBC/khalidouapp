@@ -41,6 +41,7 @@ import { formatDayNumeric } from "../../../model/list-search";
 import { errorMessage } from "../../../queries/admin-common";
 import { useDeleteAttempt, useReleaseHeldResult } from "../../../queries/admin-exams";
 import { SelectCell } from "../table/DataTable";
+import { ForcedChip } from "../ForcedChip";
 import { rowClick } from "../table/row-click";
 
 export type RowHandlers = {
@@ -172,6 +173,9 @@ export function ResultRows({
                 ) : (
                   <StateWord t={t} row={row} />
                 )}
+                {exam ? (
+                  <ForcedChip row={row} label={t.row.forced} hint={t.row.forcedHint} />
+                ) : null}
               </td>
               <td className="asm-dt-num">
                 <bdi dir="ltr">{formatDayNumeric(row.submitted_at)}</bdi>

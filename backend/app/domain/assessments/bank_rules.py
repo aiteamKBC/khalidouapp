@@ -4,6 +4,7 @@ Pure functions. Problems never quote question text or answer keys; they name
 the item ID and what is missing, so they are safe to show and to log counts of.
 """
 
+from app.domain.hci import scale_points
 from app.domain.hci.scoring import numeric_value
 
 DRAFT_STATES = frozenset({"draft", "in_review", "approved"})
@@ -22,6 +23,9 @@ MAX_CHOICES = len(CHOICE_LETTERS)
 KEY_NOT_AN_OPTION = "The key must be one of the question's option letters (A to H)."
 # Kinds whose sections are shown to the person answering by default (spec 020).
 SECTIONS_SHOWN_KINDS = frozenset({"exam", "reasoning", "conduct"})
+# Spec 021: kinds that may submit an exam after the person leaves the page N times.
+EXIT_LIMIT_KINDS = frozenset({"exam", "reasoning", "conduct"})
+DEFAULT_EXAM_EXIT_LIMIT = 3
 
 # Which existing HCI module/privacy class a new test is stored under.
 _STORAGE = {
@@ -52,6 +56,11 @@ def team_paper_role(kind: str) -> str:
 def default_show_sections(kind: str) -> bool:
     """Whether a new test of this kind shows its section names to the person."""
     return kind in SECTIONS_SHOWN_KINDS
+
+
+def default_exam_exit_limit(kind: str) -> int | None:
+    """Exits allowed before a forced submit for a new test of this kind (spec 021)."""
+    return DEFAULT_EXAM_EXIT_LIMIT if kind in EXIT_LIMIT_KINDS else None
 
 
 def option_uncovered(item: dict, choice: dict) -> bool:
@@ -143,6 +152,8 @@ def publish_problems(
                     problems.append(_problem(identity, reason))
         if kind == "scale" and (item.get("scale_min"), item.get("scale_max")) != (1, 10):
             problems.append(_problem(identity, "Scale questions use the 1 to 10 scale."))
+        if kind == "scale" and scale_points.points_incomplete(item.get("scale_labels")):
+            problems.append(_problem(identity, scale_points.POINTS_INCOMPLETE.format(n=number)))
         if kind == "free_text" and marker_mode not in WRITTEN_MARKING and track == "exam":
             problems.append(
                 _problem(
@@ -174,6 +185,8 @@ def publish_problems(
             if (labels.get("min") and not labels.get("min_ar")) or (
                 labels.get("max") and not labels.get("max_ar")
             ):
+                missing = True
+            if scale_points.arabic_points_missing(labels):
                 missing = True
             if missing:
                 problems.append(_problem(identity, "The Arabic text is incomplete."))

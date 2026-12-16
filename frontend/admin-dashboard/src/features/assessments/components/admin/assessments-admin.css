@@ -430,6 +430,93 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* Spec 021 preview: each label under its number; a "number, label" list under 480 px. */
+.admin-ui .asm-scale-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-ui .asm-scale-points li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  text-align: center;
+}
+.admin-ui .asm-scale-points span[data-point] {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid var(--admin-line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-scale-point-label {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--admin-muted);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 479.98px) {
+  .admin-ui .asm-scale-points {
+    grid-template-columns: 1fr;
+  }
+  .admin-ui .asm-scale-points li {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: 10px;
+    text-align: start;
+  }
+}
+/* Spec 021: one editor row per scale point (number, English, Arabic). */
+.admin-ui .asm-point-labels {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.admin-ui .asm-point-head,
+.admin-ui .asm-point-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.admin-ui .asm-point-labels[data-arabic] .asm-point-head,
+.admin-ui .asm-point-labels[data-arabic] .asm-point-row {
+  grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 1fr);
+}
+.admin-ui .asm-point-head {
+  font-size: 11.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-point-number {
+  display: grid;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.admin-ui .asm-point-number small {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--admin-muted);
+}
+@media (max-width: 639px) {
+  .admin-ui .asm-point-labels[data-arabic] .asm-point-head {
+    display: none;
+  }
+  .admin-ui .asm-point-labels[data-arabic] .asm-point-row {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+  }
+  .admin-ui .asm-point-labels[data-arabic] .asm-point-row > :last-child {
+    grid-column: 2;
+  }
+}
 .admin-ui .asm-small-group {
   color: var(--admin-amber);
   font-size: 11.5px;

@@ -62,6 +62,7 @@ event types are the constants there. Never log answers, keys, marking guides, pa
   exam page {limit} times." then the normal thank-you screen; it cannot be reopened. Count-only
   tests: no dialog (today's behaviour). English and Arabic.
 - Exemption (HR and general admin; others 403): `PUT /assessments/attempts/{id}/exit-exemption`
+  (or `/assessments/exam-requests/{id}/exit-exemption` before open, see "As built")
   body `{reason (3..500)}` before the attempt starts (409 `EXAM_ATTEMPT_STARTED` after), and
   `DELETE` to remove it before start. Sealed reason, audit + log `exit_exemption_set`. Where an
   attempt id exists before start (assigned exam rows in Codes & sessions / the person's exams),
@@ -78,6 +79,54 @@ event types are the constants there. Never log answers, keys, marking guides, pa
     not reset, in the last 30 days, scope as other items) → "Force-submitted exams to review" linking
     to Results filtered `submit_reason=forced`.
 - No "mark as mistake" action; the remedy is the existing Reset attempt.
+- As built (agent B, backend):
+  - Where the exemption lives (agent E): on the exam request from approval until the person
+    opens the exam, then on the attempt until Start. `assessment_exam_requests` gains
+    `exit_exempt_at`, `exit_exempt_by_admin_user_id`, `encrypted_exit_exempt_reason` (in
+    migration `20261218_000091`). `PUT/DELETE /assessments/exam-requests/{request_id}/exit-exemption`
+    (body `{reason (3..500)}`, HR and general admin, others 403 `ASSESSMENTS_HR_REQUIRED`): allowed
+    while the request is `approved` and no started attempt exists; after Start (or a completed
+    request) 409 `EXAM_ATTEMPT_STARTED`; another status (waiting, declined, cancelled) 409
+    `EXAM_REQUEST_NOT_READY`; unknown 404 `ASSESSMENTS_NOT_FOUND`. When the exam is already open
+    (attempt `assigned`) the request route changes the attempt too. At open (`_open_attempt`, where
+    `exit_limit` is frozen) the request's exemption is copied onto the attempt (reason re-sealed for
+    the attempt row, `exit_limit` null). The attempt routes
+    (`PUT/DELETE /assessments/attempts/{id}/exit-exemption`, opened, not started) still work and
+    are mirrored onto the request, so a voided and re-opened attempt keeps the exemption. The
+    reason is sealed per row with purpose `exit_exemption`. On an attempt, PUT clears
+    `exit_limit`, DELETE puts the packet value back, Start re-applies it (null when exempt); both
+    bump the attempt `revision`, so a stale Start gets 409 `HCI_REVISION_CONFLICT` and the page
+    reloads the intro. Responses: `{request_id, attempt_id|null, exempt, exempt_at,
+    exempt_by:{id,name}|null, reason, limit, revision|null}` (before open, `limit` is the test's
+    current rule and `revision` null). Audit `assessment_exit_exemption_set` / `_removed`
+    (entity: the attempt when open, else the request); one Logs entry `exit_exemption_set
+    {exempt, request_id}` per change.
+  - Rows carrying it: Codes & sessions "ready for a code" (`GET /assessments/exam-codes/ready`)
+    exams are `{request_id, title, exit_limit, exit_exempt}` (`exit_limit` null when count only or
+    exempt); session rows (`GET /assessments/exam-sessions`) have
+    `ready: {attempt_id, title, exit_limit, exit_exempt, revision} | null` for an opened, not
+    started exam; the person's assessments rows and candidate page exams carry `exit_exempt` from
+    the live attempt, else from the request. Web: the action ("No forced submit for this
+    attempt", required reason, Remove with a confirm naming person and exam) uses the attempt
+    route when an attempt is open and the request route otherwise (ready-for-code exams, the
+    person's table rows with status approved/assigned/voided).
+  - Intro `exit_rule` also carries `acknowledged: bool`. The acknowledgement answers
+    `{acknowledged_at, exit_rule}`; `POST /attempt/start` also accepts
+    `exit_rule_acknowledged: true`.
+  - `POST /exam-station/attempt/exits` body may carry `attempt_id` (optional): after a submit the
+    session is freed (back to the list), so only with it can the page get 409
+    `EXAM_ATTEMPT_SUBMITTED` (details `{forced, limit}`); without it the answer is 404
+    `EXAM_NO_ATTEMPT`. A retry of a stored `client_exit_id` returns the same outcome with the
+    current `used`. Seconds are cut to 0.1 s (2.99 s is 2.9 s, not counted); times are clamped to
+    `started_at`..min(now, deadline). An exit that arrives after the deadline is stored, then the
+    attempt is submitted as `time_up` (409 `EXAM_ATTEMPT_EXPIRED`). Not count-limited per IP
+    (an exam room shares one address).
+  - Rows: `submit_reason`/`forced` on staff result rows (Results list, marking queue, person
+    panel results and unified rows, candidate page exams, answer sheet); the person's own
+    results never carry them. Unified/candidate rows also carry `exit_exempt`. Marking queue
+    filter `GET /assessments/marking?submit_reason=`. Overview `needs_action.forced_to_review`
+    is the Results list query with `submit_reason=forced` and submitted in the last 30 company
+    days (HR and leaders, each in his own Results scope).
 
 ## 3. Assessments > Logs (HR and general admin only; 403 otherwise, leaders too)
 
@@ -110,6 +159,13 @@ event types are the constants there. Never log answers, keys, marking guides, pa
   client_errors ≤20}}`. Sending never pauses the timer and never counts as an exit (the dialog does
   not blur the window; the exit tracker ignores focus moves inside the page). Logged
   `problem_reported`. Overview needs_action gains `open_problem_reports` (HR only).
+  Web (agent E): "Problem reports to look at" → `/assessments/logs?tab=reports&status=open`,
+  hidden when null or absent, in the all-clear row when 0.
+- Marking started by a person (agent E): the marking screen has no per-attempt GET (it shows
+  the queue), so it calls `POST /assessments/attempts/{id}/marking-opened` when a marker opens
+  an attempt; the server writes `marking_started {by: "person"}` once per attempt per marker
+  (exists-check on attempt + admin + event type) and answers `{logged: bool}`; 404 when the
+  attempt is not awaiting marks or this person can't mark it.
 - Retention: a clean-up deletes entries and resolved reports older than
   `ASSESSMENT_LOG_RETENTION_DAYS`, from the in-process 15-minute loop (like the export clean-up) and
   the worker maintain step. Candidate deletion (`assessment_candidates._remove`) deletes the

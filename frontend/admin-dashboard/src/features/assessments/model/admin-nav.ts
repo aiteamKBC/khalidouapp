@@ -53,6 +53,7 @@ export const ADMIN_GROUPS: readonly AdminNavGroup[] = [
       item("marking"),
       item("plans"),
       item("insights"),
+      item("logs"),
     ],
   },
   { key: "employees", path: "/assessments/employees", items: [item("employees")] },

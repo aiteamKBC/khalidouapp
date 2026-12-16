@@ -270,6 +270,7 @@ export default function StationApp() {
                 onReview={() => dispatch({ type: "REVIEW" })}
                 onBack={() => dispatch({ type: "BACK_TO_EXAM" })}
                 onSubmitted={() => dispatch({ type: "SUBMITTED" })}
+                onForced={(exits) => dispatch({ type: "FORCED", exits })}
                 onTimeUp={timeUp}
                 onSessionEnded={sessionEnded}
                 onLanguage={setLanguage}
@@ -278,6 +279,7 @@ export default function StationApp() {
             {phase === "finished" && isCandidate && (
               <StationCandidateFinished
                 reason={state.finish ?? "submitted"}
+                forcedExits={state.forcedExits}
                 onBack={() => backToList()}
                 onSignOut={() => void signOut()}
               />
@@ -285,6 +287,7 @@ export default function StationApp() {
             {phase === "finished" && !isCandidate && (
               <StationFinished
                 reason={state.finish ?? "submitted"}
+                forcedExits={state.forcedExits}
                 name={state.name}
                 onBack={() => backToList()}
                 onSignOut={() => void signOut()}

@@ -16,13 +16,26 @@ const survey = { code: "", title: "", track: "open", kind: "questionnaire" } as 
 test("spreadsheet prompt carries the exact header row and the brief", () => {
   const text = spreadsheetPrompt(exam);
   assert.ok(text.includes(TEMPLATE_COLUMNS.join(",")));
-  assert.equal(TEMPLATE_COLUMNS.length, 36);
+  assert.equal(TEMPLATE_COLUMNS.length, 56);
   assert.ok(text.includes("- Title: Python basics"));
   assert.ok(text.includes("- Code: PYS-02"));
   assert.ok(text.includes("single_choice, numeric, scale, free_text"));
   assert.ok(text.includes("one capital letter from A to H"));
   assert.ok(text.includes("choice_a .. choice_h"));
   assert.ok(text.includes("letter-only option"));
+});
+
+test("spreadsheet prompt offers a label for every scale point (spec 021)", () => {
+  const text = spreadsheetPrompt(survey);
+  assert.ok(TEMPLATE_COLUMNS.includes("label_1"));
+  assert.ok(TEMPLATE_COLUMNS.includes("label_10_ar"));
+  assert.ok(
+    TEMPLATE_COLUMNS.indexOf("label_10_ar") < TEMPLATE_COLUMNS.indexOf("allow_na") &&
+      TEMPLATE_COLUMNS.indexOf("label_max_ar") < TEMPLATE_COLUMNS.indexOf("label_1"),
+  );
+  assert.ok(text.includes("label_1 .. label_10"));
+  assert.ok(text.includes("Fill all ten or leave all ten empty"));
+  assert.ok(wordPrompt(survey).includes("Score | English anchor | Arabic"));
 });
 
 test("a questionnaire prompt asks for no answer keys and keeps placeholders", () => {

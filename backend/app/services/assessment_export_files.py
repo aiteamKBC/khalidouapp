@@ -52,6 +52,7 @@ RESULTS_HEADERS = (
     "Submitted at (UTC)",
     "Time allowed (minutes)",
     "Times left the exam page",
+    "Submit reason",
     "Marking mode",
     "Overall marker feedback",
 )
@@ -60,6 +61,12 @@ NOTES_HEADERS = ("Person", "Test", "Note")
 TYPE_TEXT = {"employee": "Employee", "candidate": "Candidate"}
 MODE_TEXT = {"auto": "Automatic", "mixed": "Mixed", "ai": "AI", "human": "Person"}
 LANGUAGE_TEXT = {"en": "English", "ar": "Arabic"}
+# Spec 021: blank for attempts submitted before the reason was kept.
+REASON_TEXT = {
+    "person": "Person",
+    "time_up": "Time ran out",
+    "forced": "Forced: left the exam page",
+}
 NOT_GENERATED = "Not generated"
 STALE = "Stale"
 PASS, NOT_YET = "Pass", "Not yet"
@@ -67,7 +74,7 @@ PASS, NOT_YET = "Pass", "Not yet"
 # Widths in characters; wrapped columns hold long text.
 SUMMARY_WIDTHS = {"Type": 12, "Name": 28, "Role / job title": 24, "Team": 24}
 SUMMARY_TAIL_WIDTHS = (12, 12, 60, 45, 45, 45, 16, 18, 8)
-RESULTS_WIDTHS = (12, 28, 24, 14, 32, 9, 10, 14, 36, 9, 9, 13, 18, 18, 14, 14, 14, 60)
+RESULTS_WIDTHS = (12, 28, 24, 14, 32, 9, 10, 14, 36, 9, 9, 13, 18, 18, 14, 14, 14, 26, 14, 60)
 NOTES_WIDTHS = (28, 14, 80)
 TEST_WIDTH = 14
 WRAPPED = {
@@ -189,6 +196,7 @@ def results_rows(data: dict) -> list[list]:
                     _when(attempt.get("submitted_at")),
                     attempt.get("time_allowed_minutes"),
                     attempt.get("left_page_count"),
+                    REASON_TEXT.get(attempt.get("submit_reason") or "", ""),
                     MODE_TEXT.get(attempt.get("marking_mode"), attempt.get("marking_mode") or ""),
                     attempt.get("feedback", ""),
                 ]

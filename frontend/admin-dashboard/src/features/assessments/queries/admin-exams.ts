@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/admin-exams";
 import type { ExamDecisionInput, HumanMarksInput, RequestStage } from "../model/admin-types";
 import type { ResultsParams } from "../model/results-list";
+import type { ExemptionRef, SubmitReasonFilter } from "../model/exit-rule";
 import { adminKey, errorStatus, newRequestKey } from "./admin-common";
 
 const keys = {
@@ -219,12 +221,37 @@ export function useDeleteAttempt() {
   });
 }
 
+// ---- exit exemption (spec 021) --------------------------------------------------
+
+/**
+ * HR: set (reason) or remove (null) "No forced submit" on a not-started
+ * attempt or a ready exam request. Refreshes the person tables (profile, panel
+ * and candidate page) and Codes & sessions.
+ */
+export function useExitExemption() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { ref: ExemptionRef; reason: string | null }) =>
+      input.reason === null
+        ? api.removeExitExemption(input.ref)
+        : api.setExitExemption(input.ref, input.reason),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.employee }),
+        client.invalidateQueries({ queryKey: [...adminKey, "candidates", "detail"] }),
+        client.invalidateQueries({ queryKey: keys.sessions }),
+        client.invalidateQueries({ queryKey: keys.codes }),
+      ]),
+  });
+}
+
 // ---- marking ------------------------------------------------------------------
 
-export function useMarkingQueue(page: number, enabled = true) {
+export function useMarkingQueue(page: number, enabled = true, reason?: SubmitReasonFilter) {
   return useQuery({
-    queryKey: [...keys.marking, page],
-    queryFn: ({ signal }) => api.listMarking(page, signal),
+    // Unfiltered page 1 shares its cache with useMarkingCount.
+    queryKey: reason ? [...keys.marking, page, reason] : [...keys.marking, page],
+    queryFn: ({ signal }) => api.listMarking(page, signal, reason),
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 20_000,
@@ -279,6 +306,22 @@ export function useChangeAiMark(attemptId: string) {
       });
     },
   });
+}
+
+// Attempts already reported as opened for marking in this tab (the server
+// keeps one Logs entry per attempt per marker; this only saves the requests).
+const markingReported = new Set<string>();
+
+/**
+ * Spec 021: tells the server once that this person opened the attempt in the
+ * marking screen. Best effort: a failure never blocks marking.
+ */
+export function useMarkingOpened(attemptId: string) {
+  useEffect(() => {
+    if (markingReported.has(attemptId)) return;
+    markingReported.add(attemptId);
+    api.markingOpened(attemptId).catch(() => markingReported.delete(attemptId));
+  }, [attemptId]);
 }
 
 /** Ask for one suggestion. The queue refreshes so the suggestion survives a reload. */

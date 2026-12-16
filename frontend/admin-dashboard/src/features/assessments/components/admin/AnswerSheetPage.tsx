@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
-import { ArrowLeft, FileDown, RotateCcw } from "lucide-react";
+import { ArrowLeft, FileDown, History, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/admin/button";
@@ -9,6 +9,8 @@ import type { AnswerSheet } from "../../model/admin-types";
 import { pdfFileName } from "../../model/answer-sheet";
 import { errorMessage } from "../../queries/admin-common";
 import { useAnswerSheet, useResetAttempt } from "../../queries/admin-exams";
+import { useAssessmentAccess } from "../../queries/access";
+import { TimelineDialog } from "./logs/TimelineDialog";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +22,7 @@ import {
 import { AssessmentsPage, QueryState } from "./AdminParts";
 import { AnswerSheetBody } from "./AnswerSheetBody";
 import { CorrectionBar, CorrectionForm } from "./CorrectionPanel";
+import { ExitLogBlock } from "./ExitLogBlock";
 import { TestImageScope } from "./test-image-scope";
 import "./answer-sheet.css";
 
@@ -47,6 +50,7 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
           <Button variant="outline" onClick={back}>
             <ArrowLeft className="h-4 w-4" /> Back
           </Button>
+          {sheet.data ? <ViewLogButton sheet={sheet.data} /> : null}
           {sheet.data?.can_reset ? <ResetAttemptButton sheet={sheet.data} /> : null}
           {sheet.data ? <SavePdfButton sheet={sheet.data} /> : null}
         </div>
@@ -55,6 +59,7 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
       <QueryState query={sheet} subject="the answer sheet">
         {(data) => (
           <TestImageScope.Provider value={data.exam.instrument_id}>
+            {data.exit_log ? <ExitLogBlock log={data.exit_log} /> : null}
             {data.can_correct && correcting ? (
               <CorrectionForm sheet={data} onDone={() => setCorrecting(false)} />
             ) : (
@@ -70,6 +75,27 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
         )}
       </QueryState>
     </AssessmentsPage>
+  );
+}
+
+/** Spec 021: HR opens this attempt's log (activity, errors, problem reports). */
+function ViewLogButton({ sheet }: { sheet: AnswerSheet }) {
+  const access = useAssessmentAccess().data;
+  const [open, setOpen] = useState(false);
+  if (!access?.is_hr) return null;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <History className="h-4 w-4" aria-hidden="true" /> View log
+      </Button>
+      {open ? (
+        <TimelineDialog
+          attemptId={sheet.attempt_id}
+          name={sheet.person.name}
+          close={() => setOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

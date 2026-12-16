@@ -214,6 +214,8 @@ def test_hr_company_numbers_on_the_worked_example(seeded):
         "codes_ready": 1,
         "to_mark": 1,
         "held_results": 1,
+        "open_problem_reports": 0,
+        "forced_to_review": 0,
     }
     # Score 10 is in the last bucket; 0.5 in the first.
     assert [row["count"] for row in body["distribution"]] == [1, 0, 0, 0, 0, 0, 1, 1, 1, 2]
@@ -295,7 +297,14 @@ def test_needs_action_equals_the_list_endpoints(seeded):
     assert hr["held_results"] == 1
 
     lead = stats(h, "lead")["needs_action"]
-    assert lead == {"requests": 1, "codes_ready": None, "to_mark": 0, "held_results": None}
+    assert lead == {
+        "requests": 1,
+        "codes_ready": None,
+        "to_mark": 0,
+        "held_results": None,
+        "open_problem_reports": None,
+        "forced_to_review": 0,
+    }
     assert lead["requests"] == total("/assessments/exam-requests", "lead", stage="leader")
     assert lead["to_mark"] == total("/assessments/marking", "lead")
 

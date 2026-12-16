@@ -125,6 +125,9 @@ export type PlayerItem = {
     max?: string | null;
     min_ar?: string | null;
     max_ar?: string | null;
+    /** Spec 021: one label per point, lowest first (already in the attempt language). */
+    points?: string[] | null;
+    points_ar?: string[] | null;
   } | null;
   allow_na?: boolean;
 };

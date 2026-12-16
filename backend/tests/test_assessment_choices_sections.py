@@ -264,7 +264,8 @@ def test_templates_and_guide_say_a_to_h(bank_api):  # noqa: F811
     for letter in "abcdefgh":
         assert f"choice_{letter}" in importer.COLUMNS
         assert f"choice_{letter}_ar" in importer.COLUMNS
-    assert len(importer.COLUMNS) == 36
+    # Spec 021 adds label_1..label_10 and their Arabic columns (56 in all).
+    assert len(importer.COLUMNS) == 56
     header = importer.template_csv().decode("utf-8-sig").strip()
     assert header == ",".join(importer.COLUMNS)
     assert importer._xlsx_rows(importer.template_xlsx()) == [importer.COLUMNS]

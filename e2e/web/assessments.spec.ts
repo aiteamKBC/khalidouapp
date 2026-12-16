@@ -169,6 +169,8 @@ test("exam journey: request, leader then HR approval, one HR code at /exam, auto
   // X3: open the exam from the list, confirm details and start.
   await exam.getByRole("button", { name: `Start ${one.title}`, exact: true }).click();
   await expect(exam.getByRole("heading", { name: one.title })).toBeVisible();
+  // Spec 021: new exam tests submit after 3 exits, so Start needs "I understand".
+  await exam.getByRole("checkbox", { name: "I understand", exact: true }).check();
   await exam.getByRole("button", { name: "Start exam", exact: true }).click();
 
   // X4: answer both questions correctly, then review and submit.
