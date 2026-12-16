@@ -1,0 +1,222 @@
+/* Spec 022: the job description sheet. One look in the HR preview and on the
+   employee's page: a sheet of paper with the brand band on top, the title in
+   plum, sections in reading measure. Tokens fall back from the admin theme
+   to the portal theme to fixed brand colours, so light and dark both work.
+   Logical properties throughout, so Arabic mirrors. */
+
+.jd-doc {
+  --jd-paper: var(--admin-card, var(--k-card, #fff));
+  --jd-ink: var(--admin-ink, var(--k-ink, #1c1636));
+  --jd-ink-2: var(--admin-ink-2, var(--k-ink-2, #3a2f5c));
+  --jd-muted: var(--admin-muted, var(--k-muted, #6f6790));
+  --jd-line: var(--admin-line, var(--k-line, #e4ddf0));
+  --jd-plum: var(--admin-plum, var(--k-plum, #2e2355));
+  --jd-pink: var(--admin-pink, var(--k-pink, #9d145e));
+  --jd-soft: var(--admin-soft, var(--k-bg-2, #ece6f5));
+  --jd-add: var(--admin-green, var(--k-green, #17795a));
+  --jd-add-bg: var(--admin-green-soft, var(--k-green-2, #e2f3ea));
+  --jd-del: var(--admin-rose, var(--k-rose, #a8223f));
+  --jd-del-bg: var(--admin-rose-soft, var(--k-rose-2, #fbe3e7));
+  --jd-mark: var(--admin-amber-soft, var(--k-amber-2, #fbeed6));
+
+  position: relative;
+  max-width: 46rem;
+  margin-inline: auto;
+  padding: 36px clamp(18px, 5vw, 48px) 32px;
+  border: 1px solid var(--jd-line);
+  border-radius: 6px;
+  background: var(--jd-paper);
+  color: var(--jd-ink);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.jd-doc:lang(ar) {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+  font-size: 15.5px;
+  line-height: 1.75;
+}
+/* The brand band: the one strong mark on the sheet. */
+.jd-doc::before {
+  content: "";
+  position: absolute;
+  inset-inline: -1px;
+  inset-block-start: -1px;
+  height: 6px;
+  border-start-start-radius: 6px;
+  border-start-end-radius: 6px;
+  background: linear-gradient(90deg, var(--jd-plum) 0%, var(--jd-pink) 100%);
+}
+.jd-doc:dir(rtl)::before {
+  background: linear-gradient(270deg, var(--jd-plum) 0%, var(--jd-pink) 100%);
+}
+
+.jd-doc-head {
+  padding-block-end: 20px;
+  margin-block-end: 22px;
+  border-block-end: 1px solid var(--jd-line);
+}
+.jd-doc-kind {
+  margin: 0 0 6px;
+  color: var(--jd-pink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.jd-doc-title {
+  margin: 0;
+  color: var(--jd-plum);
+  font-size: clamp(22px, 3.2vw, 28px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.jd-doc:lang(ar) .jd-doc-title {
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+.jd-doc-version {
+  margin: 6px 0 0;
+  color: var(--jd-muted);
+  font-size: 13px;
+}
+.jd-doc-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 12px 24px;
+  margin: 18px 0 0;
+}
+.jd-doc-meta dt {
+  color: var(--jd-muted);
+  font-size: 12.5px;
+}
+.jd-doc-meta dd {
+  margin: 2px 0 0;
+  color: var(--jd-ink);
+  font-weight: 600;
+}
+
+.jd-doc-note {
+  margin-block-end: 20px;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--jd-pink);
+  background: var(--jd-soft);
+  color: var(--jd-ink-2);
+  font-size: 13.5px;
+}
+.jd-doc-note .jd-doc-text {
+  margin: 0;
+}
+
+.jd-doc-block {
+  max-width: 68ch;
+  margin-block: 0 22px;
+  scroll-margin-block-start: 24px;
+}
+.jd-doc-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 6px;
+  color: var(--jd-plum);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.jd-doc-flag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--jd-soft);
+  color: var(--jd-ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.jd-doc-block[data-change="add"] .jd-doc-flag {
+  background: var(--jd-add-bg);
+  color: var(--jd-add);
+}
+.jd-doc-block[data-change="del"] .jd-doc-flag {
+  background: var(--jd-del-bg);
+  color: var(--jd-del);
+}
+.jd-doc-block[data-change="add"],
+.jd-doc-block[data-change="del"],
+.jd-doc-block[data-change="change"] {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--jd-line);
+}
+.jd-doc-block[data-change="add"] {
+  border-inline-start-color: var(--jd-add);
+}
+.jd-doc-block[data-change="del"] {
+  border-inline-start-color: var(--jd-del);
+}
+.jd-doc-block[data-change="change"] {
+  border-inline-start-color: var(--jd-pink);
+}
+.jd-doc-block[data-highlight] {
+  margin-inline: -12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--jd-mark);
+}
+
+.jd-doc-lead {
+  margin: 0 0 4px;
+  color: var(--jd-ink-2);
+}
+.jd-doc-text {
+  margin: 0;
+  white-space: pre-line;
+}
+.jd-doc-list {
+  margin: 0;
+  padding-inline-start: 1.25em;
+  list-style: none;
+}
+.jd-doc-list li {
+  position: relative;
+  margin-block: 4px;
+}
+.jd-doc-list li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -1em;
+  inset-block-start: 0.68em;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--jd-pink);
+  transform: rotate(45deg);
+}
+
+.jd-doc-ack {
+  margin-block-start: 28px;
+  padding-block-start: 16px;
+  border-block-start: 1px dashed var(--jd-line);
+  color: var(--jd-ink-2);
+  font-size: 13.5px;
+}
+
+/* Comparison marks: underline/strike plus a tint, never colour alone. */
+.jd-ins {
+  background: var(--jd-add-bg);
+  color: var(--jd-add);
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+  border-radius: 2px;
+}
+.jd-del {
+  background: var(--jd-del-bg);
+  color: var(--jd-del);
+  text-decoration: line-through 1.5px;
+  border-radius: 2px;
+}
+
+@media print {
+  .jd-doc {
+    border: 0;
+    max-width: none;
+  }
+}

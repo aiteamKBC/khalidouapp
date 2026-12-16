@@ -1,0 +1,733 @@
+/* Spec 022: HR job description screens. Admin tokens only (light and dark),
+   logical properties (Arabic mirrors). Tables reuse the spec 019 list styles
+   (assessments table.css); this file adds the state chips, the views, the
+   editor and the side column. */
+
+.admin-ui .jd-admin:lang(ar) {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+.admin-ui .jd-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 4px;
+}
+.admin-ui .jd-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.admin-ui .jd-back:hover {
+  color: var(--admin-ink);
+}
+.admin-ui .jd-hint {
+  margin: 0 0 12px;
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+.admin-ui .jd-note {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-card);
+  color: var(--admin-ink-2);
+  font-size: 13.5px;
+}
+.admin-ui .jd-note p {
+  margin: 0;
+}
+.admin-ui .jd-note[data-tone="wait"] {
+  border-color: transparent;
+  background: var(--admin-amber-soft);
+  color: var(--admin-ink);
+}
+.admin-ui .jd-note[data-tone="bad"] {
+  border-color: transparent;
+  background: var(--admin-rose-soft);
+  color: var(--admin-ink);
+}
+.admin-ui .jd-linkish {
+  color: var(--admin-pink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- state chip: dot + word ---- */
+.admin-ui .jd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--admin-ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-ui .jd-chip-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--admin-faint);
+}
+.admin-ui .jd-chip[data-tone="plain"] .jd-chip-dot {
+  background: var(--admin-plum);
+}
+.admin-ui .jd-chip[data-tone="wait"] .jd-chip-dot {
+  background: var(--admin-amber);
+}
+.admin-ui .jd-chip[data-tone="bad"] .jd-chip-dot {
+  background: var(--admin-rose);
+}
+.admin-ui .jd-chip[data-tone="pass"] .jd-chip-dot {
+  background: var(--admin-green);
+}
+.admin-ui .jd-chip[data-tone="none"] {
+  color: var(--admin-muted);
+  font-weight: 500;
+}
+.admin-ui .jd-chip[data-tone="none"] .jd-chip-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--admin-faint);
+}
+
+/* ---- views and state filters ---- */
+.admin-ui .jd-views {
+  display: inline-flex;
+  margin-block-end: 12px;
+  padding: 3px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-card);
+}
+.admin-ui .jd-views button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.admin-ui .jd-views button[aria-pressed="true"] {
+  background: var(--admin-plum);
+  color: #fff;
+}
+.dark .admin-ui .jd-views button[aria-pressed="true"] {
+  color: var(--admin-bg);
+}
+.admin-ui .jd-views-count {
+  min-width: 1.5em;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--admin-soft);
+  color: var(--admin-ink-2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .jd-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-end: 14px;
+}
+.admin-ui .jd-states button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  background: var(--admin-card);
+  color: var(--admin-ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.admin-ui .jd-states button:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .jd-states button[aria-pressed="true"] {
+  border-color: var(--admin-plum);
+  box-shadow: inset 0 0 0 1px var(--admin-plum);
+  background: var(--admin-soft);
+}
+.admin-ui .jd-states-count {
+  color: var(--admin-ink);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui :is(.jd-states, .jd-views, .jd-modes) button:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+
+/* ---- table cells ---- */
+.admin-ui .asm-dt tr[data-none] td {
+  color: var(--admin-muted);
+}
+.admin-ui .jd-wait {
+  display: inline-grid;
+  justify-items: end;
+}
+.admin-ui .jd-wait-days {
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .jd-wait-days[data-long] {
+  color: var(--admin-rose);
+  font-weight: 600;
+}
+.admin-ui .jd-wait-note {
+  color: var(--admin-muted);
+  font-size: 11.5px;
+}
+.admin-ui .jd-actions-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+.admin-ui .jd-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.admin-ui .jd-icon-btn {
+  width: 32px;
+  padding: 0;
+}
+
+/* ---- combobox ---- */
+.admin-ui .jd-combo,
+.jd-combo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 14rem;
+  max-width: 22rem;
+  height: 38px;
+  padding-inline: 12px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-field);
+  color: var(--admin-ink);
+  font-size: 13px;
+  text-align: start;
+}
+.jd-combo[data-empty] {
+  color: var(--admin-muted);
+}
+.jd-combo[aria-invalid="true"] {
+  border-color: var(--admin-rose);
+}
+.jd-combo:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 1px;
+}
+.jd-trunc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jd-pick {
+  display: grid;
+  min-width: 0;
+}
+.jd-pick-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jd-pick-hint {
+  color: var(--admin-muted, #6f6790);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- detail layout ---- */
+.admin-ui .jd-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .admin-ui .jd-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.admin-ui .jd-detail-main {
+  min-width: 0;
+}
+.admin-ui .jd-detail-side {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 1101px) {
+  .admin-ui .jd-detail-side {
+    position: sticky;
+    inset-block-start: 16px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    padding-inline-end: 2px;
+  }
+}
+.admin-ui .jd-version-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-block-end: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-card);
+}
+.admin-ui .jd-version-bar[data-sticky] {
+  position: sticky;
+  inset-block-start: 8px;
+  z-index: 5;
+}
+.admin-ui .jd-version-bar > .jd-side-meta {
+  flex: 1 1 14rem;
+}
+.admin-ui .jd-version-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.admin-ui .jd-version-id h2 {
+  margin: 0;
+  color: var(--admin-plum);
+  font-size: 15px;
+  font-weight: 700;
+}
+.admin-ui .jd-version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.admin-ui .jd-save-state {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+}
+.admin-ui .jd-modes {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+}
+.admin-ui .jd-modes button {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.admin-ui .jd-modes button[aria-pressed="true"] {
+  background: var(--admin-soft);
+  color: var(--admin-plum);
+}
+.admin-ui .jd-what-changed {
+  max-width: 46rem;
+  margin: 0 auto 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-card);
+  white-space: pre-line;
+}
+.admin-ui .jd-what-changed p {
+  margin: 0;
+}
+.admin-ui .jd-preview {
+  display: grid;
+}
+.admin-ui .jd-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 12px;
+  font-size: 13.5px;
+}
+.admin-ui .jd-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--admin-plum);
+}
+
+/* ---- side column ---- */
+.admin-ui .jd-side-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-card);
+}
+.admin-ui .jd-side-h {
+  margin: 0;
+  color: var(--admin-plum);
+  font-size: 14px;
+  font-weight: 700;
+}
+.admin-ui .jd-side-meta {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12.5px;
+}
+.admin-ui .jd-requests {
+  border-color: transparent;
+  background: var(--admin-amber-soft);
+}
+.admin-ui .jd-request {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.admin-ui .jd-request + .jd-request {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--admin-line);
+}
+.admin-ui .jd-quote {
+  margin: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--admin-pink);
+  color: var(--admin-ink);
+  font-size: 13.5px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.admin-ui .jd-signed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.admin-ui .jd-history,
+.admin-ui .jd-timeline {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-ui .jd-history-btn {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  text-align: start;
+}
+.admin-ui .jd-history-btn:hover {
+  background: var(--admin-hover);
+}
+.admin-ui .jd-history li[data-current] .jd-history-btn {
+  background: var(--admin-soft);
+}
+.admin-ui .jd-history-btn:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 1px;
+}
+.admin-ui .jd-history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.admin-ui .jd-timeline li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding-block: 6px;
+  padding-inline-start: 16px;
+}
+.admin-ui .jd-timeline li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 3px;
+  inset-block: 0;
+  width: 1px;
+  background: var(--admin-line);
+}
+.admin-ui .jd-timeline li::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--admin-faint);
+}
+.admin-ui .jd-timeline li[data-event="approved"]::after {
+  background: var(--admin-green);
+}
+.admin-ui
+  .jd-timeline
+  li:is([data-event="changes_requested"], [data-event="edit_requested"])::after {
+  background: var(--admin-rose);
+}
+.admin-ui .jd-timeline li:is([data-event="sent"], [data-event="resent"])::after {
+  background: var(--admin-pink);
+}
+.admin-ui .jd-timeline-what {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---- editor ---- */
+.admin-ui .jd-editor {
+  display: grid;
+  gap: 14px;
+}
+/* The sticky version bar never hides the focused field (WCAG 2.4.11). */
+.admin-ui .jd-editor :is(input, textarea, button, [role="combobox"]) {
+  scroll-margin-block: 96px 24px;
+}
+.admin-ui .jd-editor-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-card);
+}
+.admin-ui .jd-editor-card legend {
+  float: inline-start;
+  width: 100%;
+  margin-block-end: 2px;
+  color: var(--admin-plum);
+  font-size: 14px;
+  font-weight: 700;
+}
+.admin-ui .jd-editor-first {
+  border-color: var(--admin-pink);
+}
+.admin-ui .jd-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 12px 16px;
+}
+.admin-ui .jd-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.admin-ui .jd-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--admin-ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.admin-ui .jd-field-hint {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+.admin-ui .jd-field-error {
+  margin: 0;
+  color: var(--admin-rose);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.admin-ui .jd-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--admin-pink-soft);
+  color: var(--admin-pink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.admin-ui .jd-editor [aria-invalid="true"] {
+  border-color: var(--admin-rose);
+}
+.admin-ui .jd-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.admin-ui .jd-switch-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .jd-sections {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-ui .jd-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--admin-line);
+  border-inline-start: 3px solid var(--admin-plum);
+  border-radius: 8px;
+  background: var(--admin-field);
+}
+.admin-ui .jd-section-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.admin-ui .jd-section-n {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.admin-ui .jd-section-tools,
+.admin-ui .jd-item-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.admin-ui .jd-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .jd-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.admin-ui .jd-icon:hover:not(:disabled) {
+  background: var(--admin-hover);
+}
+.admin-ui .jd-icon[data-tone="bad"] {
+  color: var(--admin-rose);
+}
+.admin-ui .jd-icon:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.admin-ui .jd-icon:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 1px;
+}
+.admin-ui .jd-items {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.admin-ui .jd-items ol {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: jd-item;
+}
+.admin-ui .jd-item {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+  counter-increment: jd-item;
+}
+.admin-ui .jd-item::before {
+  content: counter(jd-item);
+  padding-block-start: 9px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.admin-ui .jd-item-text {
+  min-height: 38px;
+  field-sizing: content;
+  resize: vertical;
+}
+.admin-ui .jd-add-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- import ---- */
+.admin-ui .jd-import {
+  display: grid;
+  gap: 14px;
+}
+.admin-ui .jd-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.admin-ui .jd-upload-row .jd-field {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+.admin-ui .jd-import-table td {
+  vertical-align: top;
+}
+.admin-ui .jd-import-table tr[data-invalid] td {
+  background: var(--admin-rose-soft);
+}
+.admin-ui .jd-import-table tr[data-skip] td:not(.jd-import-pick) {
+  color: var(--admin-muted);
+  text-decoration: line-through;
+}
+.admin-ui .jd-import-pick {
+  min-width: 16rem;
+}
+.admin-ui .jd-import-pick .jd-field-error {
+  max-width: 22rem;
+  margin-block-start: 4px;
+  white-space: normal;
+}
+.admin-ui .jd-cell-strong {
+  font-weight: 600;
+}
+.admin-ui .jd-cell-note {
+  max-width: 16rem;
+  margin: 2px 0 0;
+  color: var(--admin-amber);
+  font-size: 12px;
+  white-space: normal;
+}
+.admin-ui .jd-import-foot {
+  display: grid;
+  gap: 8px;
+}
+.admin-ui .jd-import-done {
+  justify-items: start;
+  max-width: 40rem;
+}
+.admin-ui .jd-result {
+  margin: 0;
+  padding-inline-start: 1.2em;
+  color: var(--admin-ink);
+}
