@@ -38,6 +38,7 @@ from app.api.v1 import (
     hci_governance,
     hci_media,
     hci_workspace,
+    job_descriptions,
     leave_requests,
     meetings,
     people,
@@ -92,6 +93,10 @@ api_router.include_router(assessments_report_downloads.router)
 api_router.include_router(assessments_exports.router)
 # Spec 021: Assessments > Logs (HR only), problem reports and exam-page errors.
 api_router.include_router(assessments_logs.router)
+# Spec 022: job descriptions (HR, employee portal and tracker mirror).
+api_router.include_router(job_descriptions.router)
+api_router.include_router(job_descriptions.portal_router)
+api_router.include_router(job_descriptions.agent_router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)

@@ -76,6 +76,23 @@ async def assessment_log_cleanup_worker() -> None:
         await asyncio.sleep(EXPORT_CLEANUP_SECONDS)
 
 
+JOB_DESCRIPTION_REMINDER_SECONDS = 60 * 60
+
+
+async def job_description_reminder_worker() -> None:
+    """Spec 022: one reminder per sent job description version after
+    JOB_DESCRIPTION_REMINDER_DAYS. Hourly; ``reminder_sent_at`` makes it once only."""
+    from app.services.job_descriptions import send_due_reminders
+
+    while True:
+        try:
+            with get_sessionmaker()() as db:
+                await asyncio.to_thread(send_due_reminders, db)
+        except Exception:
+            logger.exception("Job description reminders failed; they will retry later")
+        await asyncio.sleep(JOB_DESCRIPTION_REMINDER_SECONDS)
+
+
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
@@ -140,6 +157,7 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(retention_worker()),
         asyncio.create_task(export_cleanup_worker()),
         asyncio.create_task(assessment_log_cleanup_worker()),
+        asyncio.create_task(job_description_reminder_worker()),
     ]
     try:
         yield
