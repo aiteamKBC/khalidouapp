@@ -301,3 +301,13 @@ test("a forced submit ends the exam on the thank-you screen with the limit kept"
   // Not during an exam: nothing happens.
   assert.equal(stationReducer(state, { type: "FORCED", exits: 3 }), state);
 });
+
+test("the reload check uses the server's exit threshold", async () => {
+  const { thresholdMsOf } = await import("./model/stationExits.ts");
+  assert.equal(thresholdMsOf({ limit: 3, exempt: false, threshold_seconds: 5 }), 5_000);
+  assert.equal(thresholdMsOf({ limit: null, exempt: false, threshold_seconds: 2.5 }), 2_500);
+  // An older server without the field, or a nonsense value: the 3 s default.
+  assert.equal(thresholdMsOf({ limit: 3, exempt: false }), EXIT_THRESHOLD_MS);
+  assert.equal(thresholdMsOf({ limit: 3, exempt: false, threshold_seconds: 0 }), EXIT_THRESHOLD_MS);
+  assert.equal(thresholdMsOf(null), EXIT_THRESHOLD_MS);
+});

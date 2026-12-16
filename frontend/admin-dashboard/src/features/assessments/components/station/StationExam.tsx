@@ -24,7 +24,12 @@ import {
   useStationAttempt,
   useStationFigure,
 } from "../../queries/station";
-import { exitDialogText, exitNeedsDialog, type ExitResult } from "../../model/stationExits";
+import {
+  exitDialogText,
+  exitNeedsDialog,
+  thresholdMsOf,
+  type ExitResult,
+} from "../../model/stationExits";
 import { PassagePanel, QuestionBody } from "./QuestionBody";
 import { ReportProblem } from "./ReportProblem";
 import { sendStationClientError, sendStationProblem } from "../../queries/problem-reports";
@@ -223,15 +228,19 @@ function ExamScreen({
   // Spec 021: every exit of the page goes to the server; a counted exit with a
   // limit brings up the blocking dialog, and reaching the limit ends the exam.
   const [exitShown, setExitShown] = useState<ExitResult | null>(null);
-  useExitReporter(attempt.attempt_id, {
-    onResult: (result) => {
-      if (result.forced) onForced(result.limit ?? result.used);
-      else if (exitNeedsDialog(result)) setExitShown(result);
+  useExitReporter(
+    attempt.attempt_id,
+    {
+      onResult: (result) => {
+        if (result.forced) onForced(result.limit ?? result.used);
+        else if (exitNeedsDialog(result)) setExitShown(result);
+      },
+      onSubmitted,
+      onEnded: ended,
+      beforeSend: session.saveBeforeExit,
     },
-    onSubmitted,
-    onEnded: ended,
-    beforeSend: session.saveBeforeExit,
-  });
+    thresholdMsOf(attempt.exit_rule),
+  );
 
   const items = attempt.items;
   const ids = useMemo(() => items.map((item) => item.original_id), [items]);

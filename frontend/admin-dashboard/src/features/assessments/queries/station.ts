@@ -41,6 +41,7 @@ import {
   markLeaving,
   observeExit,
   restoreExitQueue,
+  EXIT_THRESHOLD_MS,
   restoreExitTracker,
   settleExit,
   stayedOnPage,
@@ -403,7 +404,11 @@ function waitAtMost(work: Promise<unknown> | undefined, ms: number) {
 }
 
 /** Tracks exits of the exam page for this attempt and reports each one. */
-export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
+export function useExitReporter(
+  attemptId: string,
+  handlers: ExitHandlers,
+  thresholdMs: number = EXIT_THRESHOLD_MS,
+) {
   const handlerRef = useRef(handlers);
   handlerRef.current = handlers;
   useEffect(() => {
@@ -411,7 +416,12 @@ export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
     const stored = readExits(attemptId);
     // A reload: an exit open when the old page went away ends when this page
     // began loading; the page's own unload (an ordinary F5) is dropped.
-    const restored = restoreExitTracker(stored.tracker, Date.now(), performance.timeOrigin);
+    const restored = restoreExitTracker(
+      stored.tracker,
+      Date.now(),
+      performance.timeOrigin,
+      thresholdMs,
+    );
     let tracker = restored.state;
     let queue = restored.finished ? enqueueExit(stored.queue, restored.finished) : stored.queue;
     let sending = false;
@@ -529,7 +539,7 @@ export function useExitReporter(attemptId: string, handlers: ExitHandlers) {
       window.removeEventListener("pointerdown", onStay);
       window.removeEventListener("keydown", onStay);
     };
-  }, [attemptId]);
+  }, [attemptId, thresholdMs]);
 }
 
 /** Spec 021: record the "I understand" tick before Start. */

@@ -46,7 +46,21 @@ export type ExitResult = {
 };
 
 /** The exit rule on the intro and the attempt (null limit: count only). */
-export type ExitRule = { limit: number | null; exempt: boolean; acknowledged?: boolean };
+export type ExitRule = {
+  limit: number | null;
+  exempt: boolean;
+  acknowledged?: boolean;
+  /** ASSESSMENT_EXIT_THRESHOLD_SECONDS from the server (older servers omit it). */
+  threshold_seconds?: number;
+};
+
+/** The reload check's threshold: the server's setting, else the 3 s default. */
+export function thresholdMsOf(rule: ExitRule | null | undefined): number {
+  const seconds = rule?.threshold_seconds;
+  return typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0
+    ? Math.round(seconds * 1000)
+    : EXIT_THRESHOLD_MS;
+}
 
 /** The server keeps ids up to 64 characters. */
 export const EXIT_ID_MAX = 64;

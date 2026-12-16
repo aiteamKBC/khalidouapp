@@ -28,12 +28,13 @@ event types are the constants there. Never log answers, keys, marking guides, pa
 ## 2. Leaving the exam page (kinds exam, reasoning, conduct only)
 
 - Test setting `exam_exit_limit: int | null` on `GET/PATCH /assessments/bank/{id}` (null = "Count only,
-  never submit"; 1..10). New exam/reasoning/conduct tests default 3; other kinds always null and
+  never submit"; 1..10). Owner decision: every new test starts as null (count only); HR sets a limit per test deliberately. Other kinds always null and
   PATCH refuses a number for them (422). Existing tests stay null.
 - At attempt start (`assessment_station` open/start, where `show_sections` is frozen): `exit_limit`
   is copied to `hci_assignments.exit_limit` unless the attempt is exempt (`exit_exempt_at` set), in
   which case it stays null (count only). The packet/intro returns `exit_rule: {limit: int|null,
-  exempt: bool}`.
+  exempt: bool, acknowledged: bool, threshold_seconds: number}`; the page uses
+  `threshold_seconds` (ASSESSMENT_EXIT_THRESHOLD_SECONDS) for its reload check.
 - Intro (`_intro`): when `limit` is set, the rules include, in the person's language, "If you leave
   this page {N} times, your exam is submitted automatically." and the web requires an "I understand"
   tick before Start. `POST /exam-station/attempt/acknowledge-exits` (or a field on the start call)

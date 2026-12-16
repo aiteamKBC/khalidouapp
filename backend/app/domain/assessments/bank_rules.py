@@ -25,7 +25,9 @@ KEY_NOT_AN_OPTION = "The key must be one of the question's option letters (A to 
 SECTIONS_SHOWN_KINDS = frozenset({"exam", "reasoning", "conduct"})
 # Spec 021: kinds that may submit an exam after the person leaves the page N times.
 EXIT_LIMIT_KINDS = frozenset({"exam", "reasoning", "conduct"})
-DEFAULT_EXAM_EXIT_LIMIT = 3
+# Owner decision (spec 021): new tests start as "count only, never submit";
+# HR sets a limit per test deliberately (tracked computers can steal focus).
+DEFAULT_EXAM_EXIT_LIMIT: int | None = None
 
 # Which existing HCI module/privacy class a new test is stored under.
 _STORAGE = {
@@ -59,7 +61,10 @@ def default_show_sections(kind: str) -> bool:
 
 
 def default_exam_exit_limit(kind: str) -> int | None:
-    """Exits allowed before a forced submit for a new test of this kind (spec 021)."""
+    """Exits allowed before a forced submit for a new test of this kind (spec 021).
+
+    None ("count only") for every kind by default; HR chooses a limit per test.
+    """
     return DEFAULT_EXAM_EXIT_LIMIT if kind in EXIT_LIMIT_KINDS else None
 
 

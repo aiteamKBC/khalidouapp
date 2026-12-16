@@ -21,6 +21,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, undefer
 
+from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.domain.assessments import bank_rules
@@ -111,6 +112,8 @@ def exit_rule(attempt: HciAssignment) -> dict:
         "limit": attempt.exit_limit,
         "exempt": attempt.exit_exempt_at is not None,
         "acknowledged": attempt.exit_rule_acknowledged_at is not None,
+        # The page uses the server's threshold to decide if a reload was an exit.
+        "threshold_seconds": float(settings.assessment_exit_threshold_seconds),
     }
 
 

@@ -214,7 +214,12 @@ def test_counted_exits_force_the_submit_at_the_limit(exam, monkeypatch, marking_
     instrument_id = exit_paper(h, "EX-F1", 3, free_text=True, marker_mode="human")
     token, intro = opened(h, instrument_id)
     attempt_id = intro["attempt_id"]
-    assert intro["exit_rule"] == {"limit": 3, "exempt": False, "acknowledged": False}
+    assert intro["exit_rule"] == {
+        "limit": 3,
+        "exempt": False,
+        "acknowledged": False,
+        "threshold_seconds": 3.0,
+    }
     assert intro["rules"][-1] == exit_rules.rule_en(3)
     assert intro["rules_ar"][-1] == exit_rules.rule_ar(3)
 
@@ -354,7 +359,12 @@ def test_count_only_exam_never_forces_and_reasons_person_and_time_up(exam, monke
     instrument_id = paper(h, "EX-C1")
     token, intro = opened(h, instrument_id)
     attempt_id = intro["attempt_id"]
-    assert intro["exit_rule"] == {"limit": None, "exempt": False, "acknowledged": False}
+    assert intro["exit_rule"] == {
+        "limit": None,
+        "exempt": False,
+        "acknowledged": False,
+        "threshold_seconds": 3.0,
+    }
     assert len(intro["rules"]) == len(assessment_station.STATION_RULES)
     started = data(start_call(h, token, intro["revision"]))
     at_clock(monkeypatch, 10)
@@ -421,7 +431,12 @@ def test_exemption_is_hr_only_before_start_and_never_forces(exam, monkeypatch):
     # The person's intro changed: a stale Start refreshes, then no tick is needed.
     assert error(start_call(h, token, intro["revision"])) == (409, "HCI_REVISION_CONFLICT")
     fresh = data(station(h, "GET", "/attempt/intro", token))
-    assert fresh["exit_rule"] == {"limit": None, "exempt": True, "acknowledged": False}
+    assert fresh["exit_rule"] == {
+        "limit": None,
+        "exempt": True,
+        "acknowledged": False,
+        "threshold_seconds": 3.0,
+    }
     assert len(fresh["rules"]) == len(assessment_station.STATION_RULES)
     data(start_call(h, token, fresh["revision"]))
     assert error(h.api("PUT", path, json={"reason": "Too late now"})) == (
@@ -462,7 +477,12 @@ def test_exemption_is_hr_only_before_start_and_never_forces(exam, monkeypatch):
     cleared = data(h.api("DELETE", other_path))
     assert cleared["exempt"] is False and cleared["limit"] == 2 and cleared["reason"] is None
     fresh = data(station(h, "GET", "/attempt/intro", token))
-    assert fresh["exit_rule"] == {"limit": 2, "exempt": False, "acknowledged": False}
+    assert fresh["exit_rule"] == {
+        "limit": 2,
+        "exempt": False,
+        "acknowledged": False,
+        "threshold_seconds": 3.0,
+    }
     assert (
         h.api(
             "PUT",
@@ -528,7 +548,12 @@ def test_exemption_on_the_request_before_the_exam_is_opened(exam, monkeypatch):
     token = sign_in(h, "visible")
     intro = open_from_code(h, token, code, request["id"])
     attempt_id = intro["attempt_id"]
-    assert intro["exit_rule"] == {"limit": None, "exempt": True, "acknowledged": False}
+    assert intro["exit_rule"] == {
+        "limit": None,
+        "exempt": True,
+        "acknowledged": False,
+        "threshold_seconds": 3.0,
+    }
     opened_row = attempt_row(h, attempt_id)
     assert opened_row.exit_exempt_at is not None and opened_row.exit_limit is None
     assert "screen reader" not in (opened_row.encrypted_exit_exempt_reason or "")
@@ -571,7 +596,12 @@ def test_exemption_on_the_request_before_the_exam_is_opened(exam, monkeypatch):
     code = data(reveal_code(h, "visible"))["code"]
     token = sign_in(h, "visible")
     intro = open_from_code(h, token, code, second["id"])
-    assert intro["exit_rule"] == {"limit": 2, "exempt": False, "acknowledged": False}
+    assert intro["exit_rule"] == {
+        "limit": 2,
+        "exempt": False,
+        "acknowledged": False,
+        "threshold_seconds": 3.0,
+    }
     # The attempt route mirrors onto the request, so a re-open keeps it.
     data(
         h.api(
@@ -599,10 +629,11 @@ def test_bank_setting_defaults_validation_and_copy(exam):
         body = {"code": code, "title": "Synthetic", "track": track, "assessment_kind": kind}
         return data(call("POST", "/bank", json={**body, **extra}), 201)
 
+    # Owner decision: every new test starts as "count only"; HR picks a limit.
     made = create("EXB-1", "exam")
-    assert made["exam_exit_limit"] == 3
-    assert create("EXB-2", "reasoning")["exam_exit_limit"] == 3
-    assert create("EXB-3", "conduct", exam_exit_limit=None)["exam_exit_limit"] is None
+    assert made["exam_exit_limit"] is None
+    assert create("EXB-2", "reasoning")["exam_exit_limit"] is None
+    assert create("EXB-3", "conduct")["exam_exit_limit"] is None
     survey = create("EXB-4", "questionnaire", track="open")
     assert survey["exam_exit_limit"] is None
     bad = call(
@@ -764,3 +795,16 @@ def test_a_wrong_computer_clock_never_changes_an_honest_exit(exam, monkeypatch):
         honest = REAL + timedelta(minutes=minute)
         assert abs((assessment_exams.utc(row.left_at) - honest).total_seconds()) < 1
         assert row.seconds_away == Decimal("20.0")
+
+
+def test_exit_rule_sends_the_server_threshold(monkeypatch):
+    """The page decides whether a reload was an exit with the server's setting."""
+    from types import SimpleNamespace
+
+    from app.core.config import settings
+    from app.services import assessment_exam_exits as exam_exits
+
+    monkeypatch.setattr(settings, "assessment_exit_threshold_seconds", 5.0)
+    attempt = SimpleNamespace(exit_limit=None, exit_exempt_at=None, exit_rule_acknowledged_at=None)
+    rule = exam_exits.exit_rule(attempt)
+    assert rule == {"limit": None, "exempt": False, "acknowledged": False, "threshold_seconds": 5.0}

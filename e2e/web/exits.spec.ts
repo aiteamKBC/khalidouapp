@@ -43,14 +43,14 @@ test("leaving the exam page: warnings, final warning, forced submit, and what HR
   const hr = await asAdmin("hr");
   const person = seed().employees.day;
 
-  // A new exam: the exit limit starts at 3.
+  // A new exam starts as "count only"; HR sets the limit on Details below.
   let created = await hr.post("/assessments/bank", {
     code,
     title: `Synthetic exits ${suffix}`,
     track: "exam",
     assessment_kind: "exam",
   });
-  expect(created.exam_exit_limit).toBe(3);
+  expect(created.exam_exit_limit).toBeNull();
   created = await hr.patch(`/assessments/bank/${created.instrument_id}`, {
     expected_revision: created.revision,
     time_limit_minutes: 15,
@@ -93,11 +93,22 @@ test("leaving the exam page: warnings, final warning, forced submit, and what HR
   await signInAs(page, "hr");
   await page.goto(`/assessments/bank/${created.instrument_id}`);
   await page.getByRole("tab", { name: "Details", exact: true }).click();
-  await expect(
-    page.getByRole("combobox", {
-      name: "Exits allowed before the exam is submitted",
-    }),
-  ).toBeVisible();
+  const limitSelect = page.getByRole("combobox", {
+    name: "Exits allowed before the exam is submitted",
+  });
+  await expect(limitSelect).toContainText("Count only, never submit");
+  // HR chooses 3 exits deliberately.
+  await limitSelect.click();
+  await page.getByRole("option", { name: "3", exact: true }).click();
+  await page.getByRole("button", { name: "Save details" }).click();
+  await expect(page.getByText("Details saved.").first()).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (await hr.get(`/assessments/bank/${created.instrument_id}`))
+          .exam_exit_limit,
+    )
+    .toBe(3);
 
   const assign = {
     instrument_ids: [published.instrument_id],
