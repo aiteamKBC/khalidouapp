@@ -22,6 +22,8 @@ const keyFor = (value: string | null) => [
   jwtSubjectScopeKey(value ?? ""),
 ];
 
+export const errorCode = (error: unknown) => (error instanceof ApiClientError ? error.code : null);
+
 export const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
 
@@ -39,7 +41,11 @@ export function useMyJobDescription(source: "portal") {
 
 export function useMyJobDescriptionActions() {
   const client = useQueryClient();
-  const refresh = () => void client.invalidateQueries({ queryKey: keyFor(readEmployeeToken()) });
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: keyFor(readEmployeeToken()) });
+    // The Profile (documents, the tab's dot) reads the same job description.
+    void client.invalidateQueries({ queryKey: ["employee-profile"] });
+  };
   const wrap =
     <A, R>(run: (input: A) => Promise<R>) =>
     async (input: A) => {
@@ -51,7 +57,9 @@ export function useMyJobDescriptionActions() {
     };
   return {
     approve: useMutation({
-      mutationFn: wrap((versionId: string) => api.approve(token(), versionId)),
+      mutationFn: wrap((input: { versionId: string; contentHash: string | null }) =>
+        api.approve(token(), input.versionId, input.contentHash),
+      ),
     }),
     requestChanges: useMutation({
       mutationFn: wrap((input: { versionId: string; comment: string; section?: string }) =>

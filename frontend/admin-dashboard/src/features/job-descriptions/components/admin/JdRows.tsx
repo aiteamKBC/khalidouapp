@@ -4,7 +4,7 @@
 // keyboard way in. Row actions sit in a menu; in the "Not responded" view,
 // "Send reminder" is a visible button.
 import { Fragment } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { FilePlus2, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/admin/button";
 import {
   DropdownMenu,
@@ -64,6 +64,7 @@ export function JdRows({
     remind: t.list.actions.remind,
     pdf: t.list.actions.pdf,
     attach: t.list.actions.attach,
+    create: t.list.actions.create,
   };
   return (
     <tbody>
@@ -162,7 +163,21 @@ export function JdRows({
               )}
             </td>
             <td className="jd-actions-cell">
-              {actions.length > 0 ? (
+              {actions.length === 1 && actions[0] === "create" ? (
+                <div className="jd-row-actions">
+                  {/* Icon-sized like the menu button, so the column keeps its width. */}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="jd-icon-btn"
+                    aria-label={`${t.list.actions.create}: ${name}`}
+                    title={t.list.actions.create}
+                    onClick={() => handlers.act("create", row)}
+                  >
+                    <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              ) : actions.length > 0 ? (
                 <div className="jd-row-actions">
                   {notResponded && actions.includes("remind") ? (
                     <Button

@@ -172,6 +172,19 @@ function sectionDiff(before: JdSection[], after: JdSection[]): DocSection[] {
   return out;
 }
 
+/** "2026-09-01" as "1 September 2026" in the document's language (Western digits). */
+export function formatEffectiveDate(value: string | null, language: JdDocument["language"]) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const day = new Date(`${value}T00:00:00Z`);
+  if (!Number.isFinite(day.getTime())) return value;
+  return new Intl.DateTimeFormat(language === "ar" ? "ar-u-nu-latn" : "en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(day);
+}
+
 /**
  * The view of `doc`; with `previous`, the differences from it are marked.
  */
@@ -192,7 +205,11 @@ export function documentView(doc: JdDocument, previous?: JdDocument | null): Doc
 
   const title = pieces(before.job_title, doc.job_title, compare);
   const department = pieces(before.department, doc.department, compare);
-  const effectiveDate = pieces(before.effective_date, doc.effective_date, compare);
+  const effectiveDate = pieces(
+    formatEffectiveDate(before.effective_date, doc.language),
+    formatEffectiveDate(doc.effective_date, doc.language),
+    compare,
+  );
   const anyChange =
     compare &&
     (changed(title) ||

@@ -84,7 +84,8 @@ export type JdParams = {
   state?: FilterState;
   department?: string;
   team_id?: string;
-  sort?: "days_waiting";
+  /** Waiting rows only, the longest wait first (the server sorts). */
+  not_responded?: true;
   page: number;
   page_size: number;
 };
@@ -97,7 +98,7 @@ export function jdParams(search: JdSearch): JdParams {
     state: notResponded ? "waiting" : search.state,
     department: search.department,
     team_id: search.team,
-    sort: notResponded ? "days_waiting" : undefined,
+    not_responded: notResponded ? true : undefined,
     page: search.page ?? 1,
     page_size: JD_PAGE_SIZE,
   });
@@ -105,6 +106,6 @@ export function jdParams(search: JdSearch): JdParams {
 
 /** GET /job-descriptions/export.csv params: the same filters, every page. */
 export function jdExportParams(search: JdSearch) {
-  const { page: _page, page_size: _size, sort: _sort, ...filters } = jdParams(search);
+  const { page: _page, page_size: _size, not_responded: _waiting, ...filters } = jdParams(search);
   return filters;
 }

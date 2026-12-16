@@ -46,6 +46,7 @@ export type JdVersion = JdDocument & {
   id: Uuid;
   number: number;
   state: VersionState;
+  content_hash: string | null;
   update_job_title: boolean;
   what_changed: string | null;
   based_on_version_id: Uuid | null;
@@ -95,6 +96,8 @@ export type JdEvent = {
   actor_name: string | null;
   actor_kind: "admin" | "employee" | "system";
   detail: Record<string, unknown>;
+  /** The employee's comment on a change or edit request event. */
+  comment: string | null;
   created_at: Iso;
 };
 
@@ -168,6 +171,8 @@ export type ImportCandidate = {
   team: string | null;
   job_title: string | null;
   status: string | null;
+  /** He already has a job description (a new draft version would be added). */
+  has_job_description: boolean;
 };
 
 export type ImportRecord = {
@@ -202,6 +207,8 @@ export type EmployeeVersion = JdDocument & {
   id: Uuid;
   number: number;
   state: VersionState;
+  /** Sent back with Approve; the server refuses (JD_CHANGED) if the text changed since. */
+  content_hash: string | null;
   what_changed: string | null;
   sent_at: Iso | null;
   approved_at: Iso | null;
@@ -213,4 +220,6 @@ export type EmployeeJd = {
   previous_seen: EmployeeVersion | null;
   what_changed: string | null;
   open_request: JdRequest | null;
+  /** He asked for changes and HR has not sent a new version yet. */
+  waiting_for_hr: boolean;
 };

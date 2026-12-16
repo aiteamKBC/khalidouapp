@@ -1,5 +1,6 @@
 // Read-only Profile sections shared by the employee portal and the admin view.
 import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { formatDay, formatNumber, type ProfileStrings } from "../i18n";
 import {
   hoursAndMinutes,
@@ -236,12 +237,22 @@ export function DeviceSection({
   );
 }
 
+export type DocumentDownload = {
+  run: (document: ProfileDocument) => void;
+  /** The document being prepared, if any. */
+  pending: string | null;
+  failed: boolean;
+};
+
 export function DocumentsSection({
   t,
   documents,
+  download,
 }: {
   t: ProfileStrings;
   documents: ProfileDocument[];
+  /** PDFs need the signed-in session, so they are fetched, never plain links. */
+  download: DocumentDownload;
 }) {
   return (
     <section className="pf-section" aria-labelledby="pf-documents">
@@ -252,26 +263,44 @@ export function DocumentsSection({
         <ul className="pf-list">
           {documents.map((document) => {
             const href = safeDownloadPath(document.download_path);
+            // In the reader's language; the server's `title` is English.
+            const title = document.job_title
+              ? `${t.sections.jobDescription}: ${document.job_title}`
+              : t.sections.jobDescription;
             const approved = formatDay(t, document.approved_at);
             return (
               <li key={document.version_id}>
                 <div className="pf-list-main">
                   <span className="pf-list-value" dir="auto">
-                    {document.title}
+                    {title}
                   </span>
                   <span className="pf-meta">{t.documents.version(document.number)}</span>
                 </div>
                 {approved ? <div className="pf-meta">{t.documents.approved(approved)}</div> : null}
                 {href ? (
-                  <a className="pf-btn mt-1" href={href} download>
-                    {t.documents.download(document.title)}
-                  </a>
+                  <button
+                    type="button"
+                    className="pf-btn mt-1"
+                    data-download-path={href}
+                    disabled={download.pending !== null}
+                    aria-busy={download.pending === document.version_id || undefined}
+                    onClick={() => download.run(document)}
+                  >
+                    {download.pending === document.version_id
+                      ? t.documents.downloading
+                      : t.documents.download(t.sections.jobDescription)}
+                  </button>
                 ) : null}
               </li>
             );
           })}
         </ul>
       )}
+      {download.failed ? (
+        <p role="alert" className="pf-meta mb-0">
+          {t.documents.failed}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -311,18 +340,27 @@ export function JobDescriptionSummary({ t, profile }: { t: ProfileStrings; profi
   const jd = profile.job_description;
   const inForce = jd?.in_force?.number;
   const pending = jd?.pending?.number;
+  const waitingForHr = jd?.waiting_for_hr === true;
+  const jdId = typeof jd?.job_description_id === "string" ? jd.job_description_id : null;
   return (
     <section className="pf-section" aria-labelledby="pf-jd">
       <div className="pf-section-head">
         <h2 id="pf-jd">{t.sections.jobDescription}</h2>
-        <a className="pf-btn" href="/people/job-descriptions">
-          {t.jd.open}
-        </a>
+        {jdId ? (
+          <Link className="pf-btn" to="/people/job-descriptions/$id" params={{ id: jdId }}>
+            {t.jd.openOne}
+          </Link>
+        ) : (
+          <Link className="pf-btn" to="/people/job-descriptions">
+            {t.jd.open}
+          </Link>
+        )}
       </div>
-      {inForce || pending ? (
+      {inForce || pending || waitingForHr ? (
         <ul className="pf-list">
           {inForce ? <li>{t.jd.inForce(inForce)}</li> : null}
           {pending ? <li>{t.jd.pending(pending)}</li> : null}
+          {waitingForHr && !pending ? <li>{t.jd.waitingForHr}</li> : null}
         </ul>
       ) : (
         <p className="pf-empty m-0">{t.jd.none}</p>

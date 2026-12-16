@@ -111,12 +111,16 @@ export const ar: ProfileStrings = {
     pending: (number) => `أُرسلت النسخة ${number} وتنتظر الرد`,
     none: "لا يوجد وصف وظيفي بعد.",
     open: "فتح الأوصاف الوظيفية",
+    openOne: "فتح الوصف الوظيفي",
+    waitingForHr: "طُلبت تعديلات، وتكتب الموارد البشرية نسخة جديدة",
   },
   documents: {
     empty: "لا توجد مستندات بعد. يظهر الوصف الوظيفي المعتمد هنا كملف PDF.",
     version: (number) => `النسخة ${number}`,
     approved: (when) => `اعتُمد ${when}`,
     download: (title) => `تنزيل ${title} (PDF)`,
+    downloading: "جارٍ تجهيز ملف PDF…",
+    failed: "تعذّر تنزيل ملف PDF. حاول مرة أخرى.",
   },
   corrections: {
     request: "طلب تصحيح",

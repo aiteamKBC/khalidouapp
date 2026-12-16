@@ -335,17 +335,18 @@ function DraftWorkspace({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // A saved draft is refetched with a new updated_at, which remounts this
+  // workspace; the promise still runs `then` (Send after Save) afterwards.
   const save = (then?: () => void) =>
-    actions.saveDraft.mutate(
-      { jd: detail.id, versionId: version.id, body: cleanDraft(draft) },
-      {
-        onSuccess: () => {
+    void actions.saveDraft
+      .mutateAsync({ jd: detail.id, versionId: version.id, body: cleanDraft(draft) })
+      .then(
+        () => {
           if (then) then();
           else toast.success(t.detail.saved);
         },
-        onError: (error) => toast.error(errorText(error, t.detail.saveFailed)),
-      },
-    );
+        (error: unknown) => toast.error(errorText(error, t.detail.saveFailed)),
+      );
 
   const trySend = () => {
     setTried(true);
@@ -361,16 +362,16 @@ function DraftWorkspace({
   };
 
   const send = () => {
+    // The promise, not mutate's callbacks: once sent, this draft workspace is
+    // replaced by the sent version, and per-call callbacks of an unmounted
+    // observer never run (the confirmation toast would be lost).
     const go = () =>
-      actions.send.mutate(
-        { jd: detail.id, versionId: version.id },
-        {
-          onSuccess: () => {
-            toast.success(t.send.sentOne(detail.employee?.name ?? ""));
-            setConfirming(false);
-          },
-          onError: (error) => toast.error(errorText(error, t.send.failed)),
+      void actions.send.mutateAsync({ jd: detail.id, versionId: version.id }).then(
+        () => {
+          toast.success(t.send.sentOne(detail.employee?.name ?? ""));
+          setConfirming(false);
         },
+        (error: unknown) => toast.error(errorText(error, t.send.failed)),
       );
     if (dirty) save(go);
     else go();

@@ -180,7 +180,7 @@ export function VersionHistory({
 }
 
 function eventComment(event: JdEvent, detail: JdDetail): string | null {
-  if (typeof event.detail.comment === "string" && event.detail.comment) return event.detail.comment;
+  if (event.comment) return event.comment;
   if (event.event !== "changes_requested" && event.event !== "edit_requested") return null;
   return (
     detail.open_requests.find(

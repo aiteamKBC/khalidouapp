@@ -27,6 +27,8 @@ export const ar: EmployeeJdStrings = {
   approveConfirm: "موافقة",
   approving: "جارٍ تسجيل الموافقة…",
   approved: "سُجّلت موافقتك. شكرًا لك.",
+  changedSinceOpened:
+    "عدّلت الموارد البشرية هذا الوصف الوظيفي بعد أن فتحته. يظهر الآن النص الجديد؛ اقرأه قبل الموافقة.",
   approveFailed: "تعذّر تسجيل الموافقة.",
   cancel: "إلغاء",
 

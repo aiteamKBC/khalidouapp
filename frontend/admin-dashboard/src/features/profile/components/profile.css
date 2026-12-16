@@ -399,3 +399,11 @@
     padding-top: 2px;
   }
 }
+
+/* The job description section sits in a Profile card; its title matches the
+   other section headings. */
+.pf-jd-card .jd-emp-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: inherit;
+}

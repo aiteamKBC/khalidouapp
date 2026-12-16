@@ -39,7 +39,12 @@ import { stringsFor, type EmployeeJdStrings } from "../i18n";
 import { LIMITS, commentProblem } from "../model/content";
 import { documentView, sectionHeadings } from "../model/document-view";
 import type { DocLanguage, EmployeeVersion } from "../model/types";
-import { errorText, useMyJobDescription, useMyJobDescriptionActions } from "../queries/employee";
+import {
+  errorCode,
+  errorText,
+  useMyJobDescription,
+  useMyJobDescriptionActions,
+} from "../queries/employee";
 import "./jd-employee.css";
 
 const ANY_SECTION = "__all__";
@@ -74,10 +79,7 @@ export function JobDescriptionSection({
           </Button>
         </div>
       ) : !data || (!data.pending && !data.in_force) ? (
-        <>
-          {data?.open_request ? <OpenRequest t={t} /> : null}
-          <p className="jd-emp-muted">{t.none}</p>
-        </>
+        <>{data?.open_request ? <OpenRequest t={t} /> : <p className="jd-emp-muted">{t.none}</p>}</>
       ) : (
         <Content t={t} />
       )}
@@ -225,13 +227,23 @@ function Content({ t }: { t: EmployeeJdStrings }) {
                 disabled={actions.approve.isPending}
                 aria-busy={actions.approve.isPending || undefined}
                 onClick={() =>
-                  actions.approve.mutate(pending.id, {
-                    onSuccess: () => {
-                      toast.success(t.approved);
-                      setApproving(false);
+                  actions.approve.mutate(
+                    { versionId: pending.id, contentHash: pending.content_hash },
+                    {
+                      onSuccess: () => {
+                        toast.success(t.approved);
+                        setApproving(false);
+                      },
+                      onError: (error) => {
+                        // The text changed after he opened it: the list reloads (the
+                        // action refreshes it); he reads the new text before approving.
+                        if (errorCode(error) === "JD_CHANGED") {
+                          setApproving(false);
+                          toast.error(t.changedSinceOpened);
+                        } else toast.error(errorText(error, t.approveFailed));
+                      },
                     },
-                    onError: (error) => toast.error(errorText(error, t.approveFailed)),
-                  })
+                  )
                 }
               >
                 {actions.approve.isPending ? t.approving : t.approveConfirm}

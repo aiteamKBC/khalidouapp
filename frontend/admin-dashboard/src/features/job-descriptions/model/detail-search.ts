@@ -12,3 +12,10 @@ export function parseDetailSearch(raw: Record<string, unknown>): DetailSearch {
     mode: raw.mode === "preview" ? "preview" : undefined,
   });
 }
+
+/** URL state of "Create job description": the employee it is for. */
+export type CreateSearch = { employee?: string };
+
+export function parseCreateSearch(raw: Record<string, unknown>): CreateSearch {
+  return compact<CreateSearch>({ employee: uuidOrNothing(raw.employee) });
+}

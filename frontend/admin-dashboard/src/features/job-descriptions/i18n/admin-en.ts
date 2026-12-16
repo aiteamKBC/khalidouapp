@@ -98,6 +98,7 @@ export const jdAdminEn = {
       remind: "Send reminder",
       pdf: "Download PDF",
       attach: "Attach to an employee",
+      create: "Create job description",
       import: "Import from handbook",
       exportCsv: "Export CSV",
       sendAllDrafts: "Send all drafts",
@@ -134,6 +135,28 @@ export const jdAdminEn = {
     sentOne: (name: string) => `Sent to ${name}.`,
     failed: "Couldn't send.",
     countFailed: "Couldn't count the drafts.",
+    skipped: (count: number) => `${plural(count, "draft is", "drafts are")} not included:`,
+    skippedReasons: {
+      JD_WHAT_CHANGED_REQUIRED: (count: number) =>
+        `${count} need “What changed” written first (open each one to add it)`,
+      JD_UNASSIGNED: (count: number) => `${count} not attached to an employee`,
+      JD_EMPLOYEE_INACTIVE: (count: number) => `${count} for people who cannot sign in`,
+      JD_ALREADY_SENT: (count: number) => `${count} with an earlier version still waiting`,
+      other: (count: number) => `${count} that cannot be sent`,
+    } as Record<string, (count: number) => string>,
+  },
+  create: {
+    title: (name: string) => `New job description for ${name}`,
+    description:
+      "Write the job description, then create the draft. Nothing is sent until you choose Send.",
+    save: "Create draft",
+    saving: "Creating…",
+    created: "Draft created.",
+    failed: "Couldn't create the draft.",
+    exists: "This employee already has a job description. Opening the list.",
+    noEmployee: "Choose an employee without a job description from the list.",
+    defaultAcknowledgement:
+      "I have read this job description and I understand my duties and responsibilities.",
   },
   withdraw: {
     title: "Withdraw the sent version?",
@@ -402,6 +425,10 @@ export const jdAdminEn = {
     openList: "Open job descriptions",
     openUnassigned: "Show unassigned",
     confirmFailed: "Couldn't create the drafts.",
+    draftExists: (refs: string) =>
+      `${refs} already has a draft in Khaliduo. Send or change that draft first, or skip the record.`,
+    duplicateServer: (refs: string) => `${refs} are chosen for the same employee. Choose one.`,
+    hasJobDescription: "already has a job description (a new draft version is added)",
   },
 };
 

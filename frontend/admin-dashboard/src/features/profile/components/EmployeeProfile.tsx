@@ -10,7 +10,7 @@ import {
   jobDescriptionWaiting,
   type Profile,
 } from "../model/profile";
-import { usePortalProfile, usePortalProfileActions } from "../queries/profile";
+import { useDocumentDownload, usePortalProfile, usePortalProfileActions } from "../queries/profile";
 import { CorrectionDialog } from "./CorrectionDialog";
 import { LanguageSwitch, useProfileLanguage } from "./ProfileLanguage";
 import {
@@ -30,6 +30,7 @@ export default function EmployeeProfile({ token }: { token: string }) {
   const { language, setLanguage, t } = useProfileLanguage();
   const profile = usePortalProfile(token);
   const actions = usePortalProfileActions(token);
+  const pdf = useDocumentDownload(token);
   const [dialog, setDialog] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -87,8 +88,19 @@ export default function EmployeeProfile({ token }: { token: string }) {
         <div className="pf-col">
           <WorkSection t={t} profile={data} />
           <ProfessionalSection t={t} profile={data} />
-          <JobDescriptionSection source="portal" />
-          <DocumentsSection t={t} documents={data.documents ?? []} />
+          {/* A card like the other sections; the document keeps its own paper look inside. */}
+          <div className="pf-section pf-jd-card">
+            <JobDescriptionSection source="portal" language={language} />
+          </div>
+          <DocumentsSection
+            t={t}
+            documents={data.documents ?? []}
+            download={{
+              run: (document) => pdf.mutate(document),
+              pending: pdf.isPending ? (pdf.variables?.version_id ?? null) : null,
+              failed: pdf.isError,
+            }}
+          />
         </div>
         <div className="pf-col">
           <AboutMeEditor
