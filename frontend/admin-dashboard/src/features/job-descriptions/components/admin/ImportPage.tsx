@@ -24,6 +24,7 @@ import {
 import type { ImportPreview, ImportRecord, ImportResult } from "../../model/types";
 import {
   errorCode,
+  errorDetails,
   errorText,
   useJdImport,
   usePeople,
@@ -146,13 +147,7 @@ function ImportFlow({ t }: { t: JdAdminStrings }) {
               { fileToken: preview.file_token, decisions: decisions(preview, choices) },
               {
                 onSuccess: setResult,
-                onError: (error) =>
-                  setConfirmError(
-                    errorCode(error) === "JD_IMPORT_EXPIRED" ||
-                      errorCode(error) === "IMPORT_EXPIRED"
-                      ? t.import.expired
-                      : errorText(error, t.import.confirmFailed),
-                  ),
+                onError: (error) => setConfirmError(confirmMessage(t, preview, error)),
               },
             )
           }
@@ -160,6 +155,25 @@ function ImportFlow({ t }: { t: JdAdminStrings }) {
       )}
     </div>
   );
+}
+
+/** The server's refusal in words that name the records (JD_DRAFT_EXISTS, JD_DUPLICATE_EMPLOYEE carry indexes). */
+function confirmMessage(t: JdAdminStrings, preview: ImportPreview, error: unknown): string {
+  const code = errorCode(error);
+  if (code === "JD_IMPORT_EXPIRED") return t.import.expired;
+  const details = errorDetails(error);
+  const indexes = Array.isArray(details?.indexes)
+    ? details.indexes.filter((value): value is number => typeof value === "number")
+    : [];
+  const refs = indexes
+    .map((index) => {
+      const record = preview.records.find((entry) => entry.index === index);
+      return t.import.record(record?.handbook_ref ?? String(index + 1));
+    })
+    .join(", ");
+  if (code === "JD_DRAFT_EXISTS" && refs) return t.import.draftExists(refs);
+  if (code === "JD_DUPLICATE_EMPLOYEE" && refs) return t.import.duplicateServer(refs);
+  return errorText(error, t.import.confirmFailed);
 }
 
 function ImportReview({
@@ -311,7 +325,12 @@ function ImportRow({
               value: `e:${candidate.id}`,
               label: candidate.name,
               hint:
-                t.import.candidate(candidate.team, candidate.job_title, candidate.status) || null,
+                [
+                  t.import.candidate(candidate.team, candidate.job_title, candidate.status),
+                  candidate.has_job_description ? t.import.hasJobDescription : null,
+                ]
+                  .filter(Boolean)
+                  .join(". ") || null,
             })),
           },
         ]

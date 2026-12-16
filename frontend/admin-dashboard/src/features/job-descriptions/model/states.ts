@@ -37,11 +37,13 @@ export function stateTone(state: FilterState | VersionState): Tone {
   }
 }
 
-export type RowAction = "open" | "edit" | "send" | "withdraw" | "remind" | "pdf" | "attach";
+export type RowAction =
+  "open" | "edit" | "send" | "withdraw" | "remind" | "pdf" | "attach" | "create";
 
 /** The row actions offered for one list row, in menu order. */
 export function rowActions(row: JdListRow): RowAction[] {
-  if (!row.id) return [];
+  // An employee without one: HR writes a first draft.
+  if (!row.id) return row.employee && row.state === "none" ? ["create"] : [];
   const actions: RowAction[] = ["open"];
   if (row.state === "unassigned") actions.push("attach");
   actions.push("edit");

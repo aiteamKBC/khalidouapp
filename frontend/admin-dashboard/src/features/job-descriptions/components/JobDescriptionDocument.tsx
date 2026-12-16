@@ -83,7 +83,8 @@ export function JobDescriptionDocument({
       ))}
       {field("outputs_and_performance_indicators", s.outputs_and_performance_indicators)}
       {field("skills", s.skills)}
-      {field("effective_date_text", s.effective_date_text)}
+      {/* The handbook's own wording of the date, unless the date is already in the header. */}
+      {view.effectiveDate.length === 0 ? field("effective_date_text", s.effective_date_text) : null}
       {view.fields.acknowledgement_text.length > 0 ? (
         <footer className="jd-doc-ack">
           <Paragraphs segs={view.fields.acknowledgement_text} s={s} />

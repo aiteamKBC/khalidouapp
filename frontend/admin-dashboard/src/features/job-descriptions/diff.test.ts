@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { diffLines, diffSequence, diffWords, similar, tokens } from "./model/diff.ts";
-import { documentView } from "./model/document-view.ts";
+import { documentView, formatEffectiveDate } from "./model/document-view.ts";
 import { emptyContent } from "./model/content.ts";
 import type { JdDocument } from "./model/types";
 
@@ -170,4 +170,11 @@ test("a renamed section in the same place is one changed section", () => {
 
 test("an Arabic document reads right to left", () => {
   assert.equal(documentView(doc({ language: "ar" })).dir, "rtl");
+});
+
+test("the effective date reads as a day in the document's language", () => {
+  assert.equal(formatEffectiveDate("2026-09-01", "en"), "1 September 2026");
+  assert.match(formatEffectiveDate("2026-09-01", "ar") ?? "", /2026/);
+  assert.equal(formatEffectiveDate(null, "en"), null);
+  assert.equal(formatEffectiveDate("September 2026", "en"), "September 2026");
 });

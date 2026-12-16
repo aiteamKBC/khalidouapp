@@ -8,7 +8,7 @@ import { personOptions, teamOptions } from "../api/directory";
 import type { JdParams } from "../model/list-search";
 import type { DraftInput, ImportDecision } from "../model/types";
 
-export type { BulkSendScope } from "../api/admin";
+export type { BulkSendResult, BulkSendScope } from "../api/admin";
 export type { PersonOption, TeamOption } from "../api/directory";
 
 const root = ["job-descriptions", "admin"] as const;
@@ -16,6 +16,9 @@ const listKey = [...root, "list"] as const;
 const detailKey = (id: string) => [...root, "detail", id] as const;
 
 export const errorCode = (error: unknown) => (error instanceof ApiClientError ? error.code : null);
+/** The server's error details (e.g. the record indexes of an import refusal). */
+export const errorDetails = (error: unknown) =>
+  error instanceof ApiClientError ? error.details : undefined;
 export const errorStatus = (error: unknown) =>
   error instanceof ApiClientError ? error.status : null;
 export const errorText = (error: unknown, fallback: string) =>
@@ -83,6 +86,13 @@ export function useJdActions() {
       }
     };
   return {
+    create: useMutation({
+      mutationFn: after(
+        (input: { employeeId: string; body: DraftInput }) =>
+          api.createJobDescription(input.employeeId, input.body),
+        () => null,
+      ),
+    }),
     createVersion: useMutation({ mutationFn: after(api.createVersion, (jd: string) => jd) }),
     saveDraft: useMutation({
       mutationFn: after(
@@ -130,13 +140,12 @@ export function useJdActions() {
 export function useBulkSend() {
   const refresh = useRefresh();
   const count = useMutation({
-    mutationFn: async (scope: api.BulkSendScope) => (await api.bulkSend(scope, true)).count ?? 0,
+    mutationFn: (scope: api.BulkSendScope) => api.bulkSend(scope, true),
   });
   const send = useMutation({
     mutationFn: async (scope: api.BulkSendScope) => {
       try {
-        const result = await api.bulkSend(scope, false);
-        return result.sent ?? result.count ?? 0;
+        return (await api.bulkSend(scope, false)).count;
       } finally {
         refresh();
       }

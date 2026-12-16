@@ -60,7 +60,13 @@ import { JdRows } from "./JdRows";
 import { rowName, useJdStrings } from "./strings";
 
 type Pending =
-  | { kind: "bulk"; scope: BulkSendScope; count: number | null; title: string }
+  | {
+      kind: "bulk";
+      scope: BulkSendScope;
+      count: number | null;
+      skipped: Record<string, number>;
+      title: string;
+    }
   | { kind: "send"; row: JdListRow }
   | { kind: "withdraw"; row: JdListRow }
   | { kind: "attach"; row: JdListRow };
@@ -157,10 +163,12 @@ function JdList({
   };
 
   const startBulk = (scope: BulkSendScope, title: string) => {
-    setPending({ kind: "bulk", scope, count: null, title });
+    setPending({ kind: "bulk", scope, count: null, skipped: {}, title });
     bulk.count.mutate(scope, {
-      onSuccess: (count) =>
-        setPending((current) => (current?.kind === "bulk" ? { ...current, count } : current)),
+      onSuccess: ({ count, skipped }) =>
+        setPending((current) =>
+          current?.kind === "bulk" ? { ...current, count, skipped } : current,
+        ),
       onError: (error) => {
         setPending(null);
         toast.error(errorText(error, t.send.countFailed));
@@ -181,6 +189,13 @@ function JdList({
   };
 
   const act = (action: RowAction, row: JdListRow) => {
+    if (action === "create" && row.employee) {
+      void navigate({
+        to: "/people/job-descriptions/new",
+        search: { employee: row.employee.id },
+      });
+      return;
+    }
     if (!row.id) return;
     const jd = row.id;
     switch (action) {
@@ -196,6 +211,8 @@ function JdList({
         return setPending({ kind: "attach", row });
       case "pdf":
         return downloadPdf(row);
+      case "create":
+        return;
       case "remind":
         working(jd, true);
         return actions.remind.mutate(jd, {
@@ -500,7 +517,9 @@ function JdList({
               onError: (error) => toast.error(errorText(error, t.send.failed)),
             })
           }
-        />
+        >
+          <SkippedNote t={t} skipped={pending.skipped} />
+        </ConfirmDialog>
       ) : null}
 
       {pending?.kind === "send" && pending.row.id && pending.row.draft_version_id ? (
@@ -560,5 +579,22 @@ function JdList({
         />
       ) : null}
     </>
+  );
+}
+
+/** Drafts the server will not send, by reason (never silently dropped). */
+function SkippedNote({ t, skipped }: { t: JdAdminStrings; skipped: Record<string, number> }) {
+  const entries = Object.entries(skipped).filter(([, count]) => count > 0);
+  if (entries.length === 0) return null;
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  return (
+    <div className="jd-note" data-tone="wait" role="status">
+      <p>{t.send.skipped(total)}</p>
+      <ul className="jd-skipped">
+        {entries.map(([code, count]) => (
+          <li key={code}>{(t.send.skippedReasons[code] ?? t.send.skippedReasons.other)(count)}</li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/api/client";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import * as api from "../api/profile";
-import type { CorrectionCreate, Profile, ProfileUpdate } from "../model/profile";
+import type { CorrectionCreate, Profile, ProfileDocument, ProfileUpdate } from "../model/profile";
 
 const quiet = { retry: false, refetchOnWindowFocus: false } as const;
 const portalKey = (token: string) => ["employee-profile", jwtSubjectScopeKey(token)] as const;
@@ -75,5 +75,17 @@ export function useMarkCorrectionDone(viewerId: string | undefined) {
         queryKey: ["admin-employee-profile", viewerId ?? "anonymous"],
       });
     },
+  });
+}
+
+/** Downloads a Documents entry: with the portal token (employee) or the admin session (HR). */
+export function useDocumentDownload(token?: string) {
+  return useMutation({
+    mutationFn: (document: ProfileDocument) =>
+      api.downloadDocument(
+        document.download_path,
+        `${document.title}.pdf`.replace(/[\\/:*?"<>|]+/g, " "),
+        token,
+      ),
   });
 }

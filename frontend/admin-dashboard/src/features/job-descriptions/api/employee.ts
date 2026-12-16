@@ -15,8 +15,13 @@ const id = (value: string) => encodeURIComponent(value);
 export const myJobDescription = async (token: string, signal?: AbortSignal) =>
   normaliseEmployeeJd(await apiFetch<unknown>(base, { signal }, token));
 
-export const approve = (token: string, versionId: string) =>
-  apiFetch<unknown>(`${base}/versions/${id(versionId)}/approve`, json("POST", {}), token);
+/** `contentHash` is the text he read; the server answers 409 JD_CHANGED if it changed since. */
+export const approve = (token: string, versionId: string, contentHash: string | null) =>
+  apiFetch<unknown>(
+    `${base}/versions/${id(versionId)}/approve`,
+    json("POST", contentHash ? { content_hash: contentHash } : {}),
+    token,
+  );
 
 export const requestChanges = (
   token: string,

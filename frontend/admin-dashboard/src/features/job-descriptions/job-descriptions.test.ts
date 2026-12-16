@@ -51,6 +51,7 @@ import {
   normaliseDetail,
   normaliseEmployeeJd,
   normaliseImportPreview,
+  normaliseImportResult,
   normaliseList,
 } from "./model/normalise.ts";
 import {
@@ -124,7 +125,7 @@ test("API params: Not responded asks for waiting, longest wait first", () => {
   assert.deepEqual(jdParams({ team: TEAM, page: 2 }), { team_id: TEAM, page: 2, page_size: 25 });
   assert.deepEqual(jdParams({ view: "not_responded" }), {
     state: "waiting",
-    sort: "days_waiting",
+    not_responded: true,
     page: 1,
     page_size: 25,
   });
@@ -157,7 +158,8 @@ const row = (patch: Partial<JdListRow>): JdListRow => ({
 });
 
 test("row actions follow the versions the row has", () => {
-  assert.deepEqual(rowActions(row({ id: null, state: "none" })), []);
+  assert.deepEqual(rowActions(row({ id: null, state: "none" })), ["create"]);
+  assert.deepEqual(rowActions(row({ id: null, state: "none", employee: null })), []);
   assert.deepEqual(rowActions(row({ draft_version_id: V1 })), ["open", "edit", "send"]);
   assert.deepEqual(
     rowActions(row({ state: "waiting", sent_version_id: V1, in_force_version_id: V2 })),
@@ -187,6 +189,7 @@ const version = (patch: Partial<JdVersion>): JdVersion => ({
   id: V1,
   number: 1,
   state: "draft",
+  content_hash: null,
   job_title: "Analyst",
   department: null,
   language: "en",
@@ -535,6 +538,120 @@ test("employee reader", () => {
   assert.equal(view.pending?.number, 2);
   assert.equal(view.in_force, null);
   assert.equal(view.open_request, null);
+});
+
+test("list reader: the server's row shape (agent J) gives team, version and action ids", () => {
+  const list = normaliseList(
+    {
+      rows: [
+        {
+          id: JD,
+          employee: {
+            id: EMP,
+            name: "Test",
+            status: "active",
+            archived: false,
+            teams: [{ id: TEAM, name: "Sales" }],
+          },
+          state: "waiting",
+          job_title: "Clerk",
+          version: 2,
+          version_state: "sent",
+          latest_version_id: V2,
+          draft_version_id: null,
+          sent_version_id: V2,
+          in_force_version_id: V1,
+          reminder_sent_at: "2026-12-04T09:00:00Z",
+          days_waiting: 5,
+        },
+      ],
+      total: 60,
+      page: 2,
+      page_size: 25,
+      counts: { waiting: 1 },
+      departments: ["Office"],
+      open_requests: 0,
+    },
+    {},
+    25,
+  );
+  const row = list.rows[0];
+  assert.deepEqual(row.team, { id: TEAM, name: "Sales" });
+  assert.deepEqual(row.latest_version, { id: V2, number: 2, state: "sent" });
+  assert.equal(row.sent_version_id, V2);
+  assert.equal(row.draft_version_id, null);
+  assert.equal(row.reminder_sent_at, "2026-12-04T09:00:00Z");
+  assert.deepEqual(list.meta, { page: 2, page_size: 25, total: 60, total_pages: 3 });
+});
+
+test("detail reader: actor as a name with actor_kind, comments, reminder and import names", () => {
+  const d = normaliseDetail({
+    id: JD,
+    employee: { id: EMP, name: "Test", job_title: "Clerk", teams: [{ id: TEAM, name: "Sales" }] },
+    state: "changes_requested",
+    signed_marked_by: "Hana HR",
+    versions: [],
+    events: [
+      {
+        id: "e1",
+        event: "created",
+        actor: null,
+        actor_kind: "system",
+        detail: { source: "import" },
+        created_at: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "e2",
+        event: "reminder_sent",
+        actor: "Hana HR",
+        actor_kind: "admin",
+        detail: {},
+        created_at: "2026-12-02T00:00:00Z",
+      },
+      {
+        id: "e3",
+        event: "changes_requested",
+        actor: "Test",
+        actor_kind: "employee",
+        comment: "Add the duty.",
+        detail: {},
+        created_at: "2026-12-03T00:00:00Z",
+      },
+    ],
+    open_requests: [],
+  });
+  assert.equal(d.employee?.team, "Sales");
+  assert.equal(d.employee?.job_title, "Clerk");
+  assert.equal(d.signed_marked_by, "Hana HR");
+  assert.deepEqual(
+    d.events.map((e) => [e.event, e.actor_name, e.actor_kind, e.comment]),
+    [
+      ["changes_requested", "Test", "employee", "Add the duty."],
+      ["reminded", "Hana HR", "admin", null],
+      ["imported", null, "system", null],
+    ],
+  );
+});
+
+test("import result reader uses the server's counts", () => {
+  assert.deepEqual(
+    normaliseImportResult({
+      drafts_created: 2,
+      versions_added: 1,
+      unassigned_created: 1,
+      skipped: 0,
+    }),
+    { created_drafts: 2, created_versions: 1, unassigned: 1, skipped: 0 },
+  );
+});
+
+test("employee reader keeps the content hash for Approve", () => {
+  const view = normaliseEmployeeJd({
+    pending: { id: V2, number: 2, state: "sent", content_hash: "abc" },
+    waiting_for_hr: false,
+  });
+  assert.equal(view.pending?.content_hash, "abc");
+  assert.equal(view.waiting_for_hr, false);
 });
 
 // ---- strings ----------------------------------------------------------------------

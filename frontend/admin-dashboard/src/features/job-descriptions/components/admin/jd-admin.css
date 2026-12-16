@@ -731,3 +731,9 @@
   padding-inline-start: 1.2em;
   color: var(--admin-ink);
 }
+
+.admin-ui .jd-skipped {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.1rem;
+  list-style: disc;
+}

@@ -4,7 +4,7 @@
 import { Link } from "@tanstack/react-router";
 import { BackButton } from "@/components/ui/back-button";
 import { useAuth } from "@/lib/auth";
-import { errorStatus, useAdminProfile } from "../queries/profile";
+import { errorStatus, useAdminProfile, useDocumentDownload } from "../queries/profile";
 import { LanguageSwitch, useProfileLanguage } from "./ProfileLanguage";
 import {
   AboutText,
@@ -22,6 +22,7 @@ export function AdminProfile({ employeeId }: { employeeId: string }) {
   const { user } = useAuth();
   const { language, setLanguage, t } = useProfileLanguage();
   const profile = useAdminProfile(user?.id, employeeId);
+  const pdf = useDocumentDownload();
   const status = profile.isError ? errorStatus(profile.error) : null;
 
   return (
@@ -59,7 +60,15 @@ export function AdminProfile({ employeeId }: { employeeId: string }) {
               {profile.data.viewer === "hr" ? (
                 <>
                   <JobDescriptionSummary t={t} profile={profile.data} />
-                  <DocumentsSection t={t} documents={profile.data.documents ?? []} />
+                  <DocumentsSection
+                    t={t}
+                    documents={profile.data.documents ?? []}
+                    download={{
+                      run: (document) => pdf.mutate(document),
+                      pending: pdf.isPending ? (pdf.variables?.version_id ?? null) : null,
+                      failed: pdf.isError,
+                    }}
+                  />
                 </>
               ) : null}
             </div>

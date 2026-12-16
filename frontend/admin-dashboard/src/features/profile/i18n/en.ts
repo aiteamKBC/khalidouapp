@@ -88,12 +88,16 @@ export const en = {
     pending: (number: number) => `Version ${number} was sent and waits for an answer`,
     none: "No job description yet.",
     open: "Open job descriptions",
+    openOne: "Open job description",
+    waitingForHr: "Changes were requested; HR is writing a new version",
   },
   documents: {
     empty: "No documents yet. An approved job description appears here as a PDF.",
     version: (number: number) => `Version ${number}`,
     approved: (when: string) => `Approved ${when}`,
     download: (title: string) => `Download ${title} (PDF)`,
+    downloading: "Preparing the PDF…",
+    failed: "The PDF didn't download. Try again.",
   },
   corrections: {
     request: "Request a correction",

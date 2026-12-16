@@ -486,3 +486,32 @@ def test_profile_and_badge_reads_do_not_mark_viewed_only_the_jd_routes_do(h):
     data(portal(h, "GET"))
     events = [event["event"] for event in data(hr(h, "GET", f"/{jd_id}"))["events"]]
     assert events.count("viewed") == 1
+
+
+def test_list_and_detail_carry_what_the_web_needs(h):
+    """Row action ids, reminder time, signed-by name, event actor kind and comment;
+    a first draft may be written without a department."""
+    body = {
+        "employee_id": str(h.employees["visible"].id),
+        "job_title": f"Data Officer {MARK}",
+        "content": content(),
+    }
+    detail = data(hr(h, "POST", "", json=body))
+    assert detail["versions"][0]["department"] == ""
+    first = draft_id(detail)
+    row = data(hr(h, "GET", "", params={"state": "draft"}))["rows"][0]
+    assert row["draft_version_id"] == first and row["sent_version_id"] is None
+    assert "job_title" in row["employee"]
+    data(hr(h, "POST", f"/versions/{first}/send"))
+    data(hr(h, "POST", f"/{detail['id']}/remind"))
+    row = data(hr(h, "GET", "", params={"state": "waiting"}))["rows"][0]
+    assert row["sent_version_id"] == first and row["draft_version_id"] is None
+    assert row["reminder_sent_at"] is not None
+    data(portal(h, "POST", f"/versions/{first}/request-changes", json={"comment": f"Please add a duty {MARK}"}))
+    data(hr(h, "PUT", f"/{detail['id']}/signed-on-paper", json={"signed_on": "2025-09-03"}))
+    shown = data(hr(h, "GET", f"/{detail['id']}"))
+    assert shown["signed_marked_by"] and shown["signed_marked_at"]
+    kinds = {event["event"]: event for event in shown["events"]}
+    assert kinds["sent"]["actor_kind"] == "admin" and kinds["sent"]["actor"]
+    assert kinds["changes_requested"]["actor_kind"] == "employee"
+    assert kinds["changes_requested"]["comment"] == f"Please add a duty {MARK}"

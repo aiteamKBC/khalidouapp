@@ -32,6 +32,12 @@ export async function listJobDescriptions(params: JdParams, signal?: AbortSignal
 export const getJobDescription = async (jdId: string, signal?: AbortSignal) =>
   normaliseDetail(await apiFetch<unknown>(`${base}/${id(jdId)}`, { signal }));
 
+/** A first Draft for an employee who has none (409 JD_DUPLICATE_EMPLOYEE otherwise). */
+export const createJobDescription = async (employeeId: string, body: DraftInput) =>
+  normaliseDetail(
+    await apiFetch<unknown>(base, json("POST", { ...body, employee_id: employeeId })),
+  );
+
 export const createVersion = async (jdId: string) =>
   normaliseVersion(await apiFetch<unknown>(`${base}/${id(jdId)}/versions`, json("POST", {})));
 
@@ -46,12 +52,20 @@ export const withdrawVersion = (versionId: string) =>
 
 export type BulkSendScope = { ids: string[] } | { all_drafts: true };
 
-/** Dry run first ({count}), then the real send. */
-export const bulkSend = (scope: BulkSendScope, dryRun: boolean) =>
-  apiFetch<{ count?: number; sent?: number }>(
+export type BulkSendResult = { count: number; skipped: Record<string, number> };
+
+/** Dry run first, then the real send. Drafts the server cannot send are counted in `skipped`. */
+export async function bulkSend(scope: BulkSendScope, dryRun: boolean): Promise<BulkSendResult> {
+  const data = await apiFetch<{ count?: unknown; skipped?: unknown }>(
     `${base}/send`,
     json("POST", { ...scope, dry_run: dryRun }),
   );
+  const skipped: Record<string, number> = {};
+  if (data?.skipped && typeof data.skipped === "object")
+    for (const [code, value] of Object.entries(data.skipped as Record<string, unknown>))
+      if (typeof value === "number" && value > 0) skipped[code] = value;
+  return { count: typeof data?.count === "number" ? data.count : 0, skipped };
+}
 
 export const remind = (jdId: string) =>
   apiFetch<unknown>(`${base}/${id(jdId)}/remind`, json("POST", {}));

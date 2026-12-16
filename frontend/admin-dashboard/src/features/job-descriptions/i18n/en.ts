@@ -28,6 +28,8 @@ export const en = {
   approving: "Approving…",
   approved: "Approved. Thank you.",
   approveFailed: "Couldn't approve.",
+  changedSinceOpened:
+    "HR changed this job description after you opened it. The new text is shown now; read it before you approve.",
   cancel: "Cancel",
 
   changesTitle: "Request changes",

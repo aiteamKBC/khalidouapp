@@ -75,6 +75,7 @@ export function normaliseVersion(value: unknown): JdVersion {
     id: String(o.id ?? ""),
     number: num(o.number) ?? 1,
     state: (str(o.state) ?? "draft") as JdVersion["state"],
+    content_hash: str(o.content_hash),
     job_title: typeof o.job_title === "string" ? o.job_title : "",
     department: str(o.department),
     language: o.language === "ar" ? "ar" : "en",
@@ -108,38 +109,61 @@ export function normaliseRequest(value: unknown): JdRequest {
   };
 }
 
+/** Server event names that the timeline words spell differently. */
+function eventName(o: Raw): string {
+  const event = str(o.event) ?? "edited";
+  if (event === "reminder_sent") return "reminded";
+  if (event === "created" && obj(o.detail).source === "import") return "imported";
+  return event;
+}
+
 export function normaliseEvent(value: unknown): JdEvent {
   const o = obj(value);
+  // The server sends `actor` as the person's name and `actor_kind` beside it.
   const actor = obj(o.actor);
   const actorName =
+    str(o.actor) ??
     str(o.actor_name) ??
     str(actor.name) ??
     str(obj(o.actor_admin).name) ??
     str(obj(o.actor_employee).name);
+  const said = o.actor_kind ?? actor.kind;
   const kind =
-    actor.kind === "employee" || o.actor_employee_id
-      ? "employee"
-      : actor.kind === "admin" || o.actor_admin_user_id
-        ? "admin"
-        : actorName
+    said === "employee" || said === "admin" || said === "system"
+      ? said
+      : o.actor_employee_id
+        ? "employee"
+        : o.actor_admin_user_id || actorName
           ? "admin"
           : "system";
   return {
     id: String(o.id ?? ""),
-    event: str(o.event) ?? "edited",
+    event: eventName(o),
     version_id: str(o.version_id),
     version_number: num(o.version_number),
     actor_name: actorName,
     actor_kind: kind,
     detail: obj(o.detail),
+    comment: str(o.comment),
     created_at: String(o.created_at ?? ""),
   };
+}
+
+/** The first team of `employee.teams` (the server's order), or a `team` field. */
+function firstTeam(employee: Raw): { id: string; name: string } | null {
+  const teams = arr(employee.teams)
+    .map(named)
+    .filter((team): team is { id: string; name: string } => team !== null);
+  return teams[0] ?? named(employee.team);
 }
 
 export function normaliseDetail(value: unknown): JdDetail {
   const o = obj(value);
   const employee = obj(o.employee);
-  const team = employee.team;
+  const team =
+    typeof employee.team === "string"
+      ? employee.team
+      : (firstTeam(employee)?.name ?? str(obj(employee.team).name));
   return {
     id: String(o.id ?? ""),
     employee: str(employee.id)
@@ -147,7 +171,7 @@ export function normaliseDetail(value: unknown): JdDetail {
           id: String(employee.id),
           name: str(employee.name) ?? "",
           job_title: str(employee.job_title),
-          team: typeof team === "string" ? team : str(obj(team).name),
+          team,
         }
       : null,
     source_name: str(o.source_name),
@@ -171,24 +195,33 @@ export function normaliseDetail(value: unknown): JdDetail {
 export const isFilterState = (value: unknown): value is FilterState =>
   FILTER_STATES.includes(value as FilterState);
 
+/** The newest version: an object, or the server's flat `latest_version_id`, `version`, `version_state`. */
+function latestVersion(o: Raw): JdListRow["latest_version"] {
+  const nested = obj(o.latest_version);
+  if (str(nested.id))
+    return {
+      id: String(nested.id),
+      number: num(nested.number) ?? 1,
+      state: (str(nested.state) ?? "draft") as JdVersion["state"],
+    };
+  const id = str(o.latest_version_id);
+  const number = num(o.version);
+  return id && number !== null
+    ? { id, number, state: (str(o.version_state) ?? "draft") as JdVersion["state"] }
+    : null;
+}
+
 function normaliseRow(value: unknown): JdListRow {
   const o = obj(value);
-  const latest = obj(o.latest_version ?? o.version);
   return {
     id: str(o.id),
     employee: named(o.employee),
     source_name: str(o.source_name),
-    team: named(o.team),
+    team: named(o.team) ?? firstTeam(obj(o.employee)),
     job_title: str(o.job_title),
     department: str(o.department),
     state: isFilterState(o.state) ? o.state : "none",
-    latest_version: str(latest.id)
-      ? {
-          id: String(latest.id),
-          number: num(latest.number) ?? 1,
-          state: (str(latest.state) ?? "draft") as JdVersion["state"],
-        }
-      : null,
+    latest_version: latestVersion(o),
     draft_version_id: str(o.draft_version_id),
     sent_version_id: str(o.sent_version_id),
     in_force_version_id: str(o.in_force_version_id),
@@ -212,7 +245,12 @@ export function normaliseList(data: unknown, meta: Raw, pageSize: number): JdLis
   const counts = emptyCounts();
   for (const state of Object.keys(counts) as FilterState[])
     counts[state] = num(countsRaw[state]) ?? 0;
-  const metaSource = { ...obj(body.meta), ...meta };
+  const metaSource: Raw = {
+    page: body.page,
+    page_size: body.page_size,
+    ...obj(body.meta),
+    ...meta,
+  };
   const page_size = Math.max(1, num(metaSource.page_size) ?? pageSize);
   const total = num(metaSource.total) ?? num(body.total) ?? rows.length;
   const page: PageMeta = {
@@ -247,6 +285,7 @@ export function normaliseEmployeeJd(value: unknown): EmployeeJd {
       language: v.language,
       effective_date: v.effective_date,
       content: v.content,
+      content_hash: v.content_hash,
       what_changed: v.what_changed,
       sent_at: v.sent_at,
       approved_at: v.approved_at,
@@ -258,6 +297,7 @@ export function normaliseEmployeeJd(value: unknown): EmployeeJd {
     previous_seen: version(o.previous_seen),
     what_changed: str(o.what_changed),
     open_request: o.open_request ? normaliseRequest(o.open_request) : null,
+    waiting_for_hr: o.waiting_for_hr === true,
   };
 }
 
@@ -285,6 +325,7 @@ export function normaliseImportPreview(value: unknown): ImportPreview {
             team: typeof team === "string" ? team : str(obj(team).name),
             job_title: str(candidate.job_title),
             status: str(candidate.status),
+            has_job_description: candidate.has_job_description === true,
           };
         }),
       };
@@ -301,9 +342,9 @@ export function normaliseImportPreview(value: unknown): ImportPreview {
 export function normaliseImportResult(value: unknown): ImportResult {
   const o = obj(value);
   return {
-    created_drafts: num(o.created_drafts ?? o.drafts) ?? 0,
-    created_versions: num(o.created_versions ?? o.new_versions) ?? 0,
-    unassigned: num(o.unassigned ?? o.created_unassigned) ?? 0,
+    created_drafts: num(o.drafts_created ?? o.created_drafts) ?? 0,
+    created_versions: num(o.versions_added ?? o.created_versions) ?? 0,
+    unassigned: num(o.unassigned_created ?? o.unassigned) ?? 0,
     skipped: num(o.skipped) ?? 0,
   };
 }

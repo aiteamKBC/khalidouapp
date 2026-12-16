@@ -85,6 +85,7 @@ import { Route as AppAssessmentsResultsGridRouteImport } from './routes/_app.ass
 import { Route as AppPeopleJobDescriptionsIndexRouteImport } from './routes/_app.people_.job-descriptions.index'
 import { Route as AppPeopleJobDescriptionsIdRouteImport } from './routes/_app.people_.job-descriptions.$id'
 import { Route as AppPeopleJobDescriptionsImportRouteImport } from './routes/_app.people_.job-descriptions.import'
+import { Route as AppPeopleJobDescriptionsNewRouteImport } from './routes/_app.people_.job-descriptions.new'
 import { Route as AppPeopleProfileEmployeeIdRouteImport } from './routes/_app.people_.profile.$employeeId'
 import { Route as WorkspaceHciContentIndexRouteImport } from './routes/_workspace.hci.content.index'
 import { Route as WorkspaceHciContentVersionIdRouteImport } from './routes/_workspace.hci.content.$versionId'
@@ -480,6 +481,12 @@ const AppPeopleJobDescriptionsImportRoute =
     path: '/people/job-descriptions/import',
     getParentRoute: () => AppRoute,
   } as any)
+const AppPeopleJobDescriptionsNewRoute =
+  AppPeopleJobDescriptionsNewRouteImport.update({
+    id: '/people_/job-descriptions/new',
+    path: '/people/job-descriptions/new',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppPeopleProfileEmployeeIdRoute =
   AppPeopleProfileEmployeeIdRouteImport.update({
     id: '/people_/profile/$employeeId',
@@ -601,6 +608,7 @@ export interface FileRoutesByFullPath {
   '/assessments/results/grid': typeof AppAssessmentsResultsGridRoute
   '/people/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/people/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
+  '/people/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
   '/people/profile/$employeeId': typeof AppPeopleProfileEmployeeIdRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -681,6 +689,7 @@ export interface FileRoutesByTo {
   '/assessments/results/grid': typeof AppAssessmentsResultsGridRoute
   '/people/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/people/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
+  '/people/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
   '/people/profile/$employeeId': typeof AppPeopleProfileEmployeeIdRoute
   '/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -768,6 +777,7 @@ export interface FileRoutesById {
   '/_app/assessments/results_/grid': typeof AppAssessmentsResultsGridRoute
   '/_app/people_/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/_app/people_/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
+  '/_app/people_/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
   '/_app/people_/profile/$employeeId': typeof AppPeopleProfileEmployeeIdRoute
   '/_workspace/hci/content/$versionId': typeof WorkspaceHciContentVersionIdRoute
   '/_workspace/hci/employees/$employeeId': typeof WorkspaceHciEmployeesEmployeeIdRoute
@@ -854,6 +864,7 @@ export interface FileRouteTypes {
     | '/assessments/results/grid'
     | '/people/job-descriptions/$id'
     | '/people/job-descriptions/import'
+    | '/people/job-descriptions/new'
     | '/people/profile/$employeeId'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
@@ -934,6 +945,7 @@ export interface FileRouteTypes {
     | '/assessments/results/grid'
     | '/people/job-descriptions/$id'
     | '/people/job-descriptions/import'
+    | '/people/job-descriptions/new'
     | '/people/profile/$employeeId'
     | '/hci/content/$versionId'
     | '/hci/employees/$employeeId'
@@ -1020,6 +1032,7 @@ export interface FileRouteTypes {
     | '/_app/assessments/results_/grid'
     | '/_app/people_/job-descriptions/$id'
     | '/_app/people_/job-descriptions/import'
+    | '/_app/people_/job-descriptions/new'
     | '/_app/people_/profile/$employeeId'
     | '/_workspace/hci/content/$versionId'
     | '/_workspace/hci/employees/$employeeId'
@@ -1580,6 +1593,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPeopleJobDescriptionsImportRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/people_/job-descriptions/new': {
+      id: '/_app/people_/job-descriptions/new'
+      path: '/people/job-descriptions/new'
+      fullPath: '/people/job-descriptions/new'
+      preLoaderRoute: typeof AppPeopleJobDescriptionsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/people_/profile/$employeeId': {
       id: '/_app/people_/profile/$employeeId'
       path: '/people/profile/$employeeId'
@@ -1774,6 +1794,7 @@ interface AppRouteChildren {
   AppSettingsTrackingRoute: typeof AppSettingsTrackingRoute
   AppPeopleJobDescriptionsIdRoute: typeof AppPeopleJobDescriptionsIdRoute
   AppPeopleJobDescriptionsImportRoute: typeof AppPeopleJobDescriptionsImportRoute
+  AppPeopleJobDescriptionsNewRoute: typeof AppPeopleJobDescriptionsNewRoute
   AppPeopleProfileEmployeeIdRoute: typeof AppPeopleProfileEmployeeIdRoute
   AppPeopleJobDescriptionsIndexRoute: typeof AppPeopleJobDescriptionsIndexRoute
 }
@@ -1808,6 +1829,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsTrackingRoute: AppSettingsTrackingRoute,
   AppPeopleJobDescriptionsIdRoute: AppPeopleJobDescriptionsIdRoute,
   AppPeopleJobDescriptionsImportRoute: AppPeopleJobDescriptionsImportRoute,
+  AppPeopleJobDescriptionsNewRoute: AppPeopleJobDescriptionsNewRoute,
   AppPeopleProfileEmployeeIdRoute: AppPeopleProfileEmployeeIdRoute,
   AppPeopleJobDescriptionsIndexRoute: AppPeopleJobDescriptionsIndexRoute,
 }
@@ -1906,15 +1928,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-
 import type { startInstance } from './start.ts'
-
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
-
     router: Awaited<ReturnType<typeof getRouter>>
-
     config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

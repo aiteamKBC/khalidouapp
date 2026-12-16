@@ -94,6 +94,7 @@ export const jdAdminAr: JdAdminStrings = {
       open: "فتح",
       edit: "تعديل",
       send: "إرسال إلى الموظف",
+      create: "إنشاء وصف وظيفي",
       withdraw: "سحب",
       remind: "إرسال تذكير",
       pdf: "تنزيل PDF",
@@ -128,6 +129,26 @@ export const jdAdminAr: JdAdminStrings = {
     sentOne: (name: string) => `أُرسل إلى ${name}.`,
     failed: "تعذّر الإرسال.",
     countFailed: "تعذّر حساب المسودات.",
+    skipped: (n: number) => `${drafts(n)} لن تُرسل:`,
+    skippedReasons: {
+      JD_WHAT_CHANGED_REQUIRED: (n: number) =>
+        `${n} تحتاج إلى كتابة «ما الذي تغيّر» أولًا (افتح كل واحدة لإضافته)`,
+      JD_UNASSIGNED: (n: number) => `${n} غير مرتبطة بموظف`,
+      JD_EMPLOYEE_INACTIVE: (n: number) => `${n} لأشخاص لا يمكنهم تسجيل الدخول`,
+      JD_ALREADY_SENT: (n: number) => `${n} لها نسخة سابقة ما زالت بانتظار الرد`,
+      other: (n: number) => `${n} لا يمكن إرسالها`,
+    } as Record<string, (n: number) => string>,
+  },
+  create: {
+    title: (name: string) => `وصف وظيفي جديد لـ ${name}`,
+    description: "اكتب الوصف الوظيفي ثم أنشئ المسودة. لا يُرسل شيء حتى تختار «إرسال».",
+    save: "إنشاء المسودة",
+    saving: "جارٍ الإنشاء…",
+    created: "أُنشئت المسودة.",
+    failed: "تعذّر إنشاء المسودة.",
+    exists: "لدى هذا الموظف وصف وظيفي بالفعل. سنفتح القائمة.",
+    noEmployee: "اختر من القائمة موظفًا ليس لديه وصف وظيفي.",
+    defaultAcknowledgement: "قرأت هذا الوصف الوظيفي وأفهم مهامي ومسؤولياتي.",
   },
   withdraw: {
     title: "سحب النسخة المُرسلة؟",
@@ -391,5 +412,9 @@ export const jdAdminAr: JdAdminStrings = {
     openList: "فتح الأوصاف الوظيفية",
     openUnassigned: "عرض غير المرتبطة",
     confirmFailed: "تعذّر إنشاء المسودات.",
+    draftExists: (refs: string) =>
+      `لدى ${refs} مسودة في Khaliduo بالفعل. أرسل تلك المسودة أو عدّلها أولًا، أو تخطَّ السجل.`,
+    duplicateServer: (refs: string) => `${refs} مختارة للموظف نفسه. اختر واحدًا.`,
+    hasJobDescription: "لديه وصف وظيفي بالفعل (تُضاف نسخة مسودة جديدة)",
   },
 };

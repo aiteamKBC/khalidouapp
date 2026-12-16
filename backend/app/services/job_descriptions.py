@@ -319,6 +319,7 @@ def _serialize_event(row: JobDescriptionEvent, numbers: dict, requests: dict, na
         "version_id": str(row.version_id) if row.version_id else None,
         "version_number": numbers.get(row.version_id),
         "actor": names.get(row.actor_admin_user_id) or names.get(row.actor_employee_id),
+        "actor_kind": "admin" if row.actor_admin_user_id else "employee" if row.actor_employee_id else "system",
         "detail": detail,
         "comment": request.comment if request is not None else None,
         "section": request.section if request is not None else None,
@@ -404,9 +405,8 @@ def new_version(
     )
     if source is None and data.content is None:
         raise ApiError("JD_CONTENT_INVALID", "The job description is not valid.", 422, {"field": "content", "problem": "required"})
-    if source is None and (data.job_title is None or data.department is None):
-        field = "job_title" if data.job_title is None else "department"
-        raise ApiError("JD_CONTENT_INVALID", "The job description is not valid.", 422, {"field": field, "problem": "required"})
+    if source is None and data.job_title is None:
+        raise ApiError("JD_CONTENT_INVALID", "The job description is not valid.", 422, {"field": "job_title", "problem": "required"})
     _apply_input(version, data)
     db.add(version)
     db.flush()
@@ -778,6 +778,7 @@ VERSION_LIST_COLUMNS = (
     JobDescriptionVersion.sent_at,
     JobDescriptionVersion.responded_at,
     JobDescriptionVersion.approved_at,
+    JobDescriptionVersion.reminder_sent_at,
 )
 
 
@@ -818,6 +819,7 @@ def _status_rows(db: Session, company_id: UUID) -> list[dict]:
         approved = [version for version in own if version.state == states.APPROVED]
         force = approved[-1] if approved else None
         sent = next((version for version in reversed(own) if version.state == states.SENT), None)
+        draft = next((version for version in reversed(own) if version.state == states.DRAFT), None)
         responded = max((version.responded_at for version in own if version.responded_at), default=None, key=aware)
         sent_on = aware(sent.sent_at).date().toordinal() if sent and sent.sent_at else None
         kinds = open_requests.get(jd.id, [])
@@ -837,10 +839,13 @@ def _status_rows(db: Session, company_id: UUID) -> list[dict]:
                 "version": newest.number if newest else None,
                 "version_state": newest.state if newest else None,
                 "latest_version_id": str(newest.id) if newest else None,
+                "draft_version_id": str(draft.id) if draft else None,
+                "sent_version_id": str(sent.id) if sent else None,
                 "in_force_version": force.number if force else None,
                 "in_force_version_id": str(force.id) if force else None,
                 "approved_at": iso(force.approved_at) if force else None,
                 "sent_at": iso(sent.sent_at) if sent else None,
+                "reminder_sent_at": iso(sent.reminder_sent_at) if sent else None,
                 "responded_at": iso(responded),
                 "days_waiting": states.days_waiting(sent_on, today.toordinal()),
                 "signed_on_paper_on": iso(jd.signed_on_paper_on),
@@ -862,10 +867,13 @@ def _status_rows(db: Session, company_id: UUID) -> list[dict]:
                 "version": None,
                 "version_state": None,
                 "latest_version_id": None,
+                "draft_version_id": None,
+                "sent_version_id": None,
                 "in_force_version": None,
                 "in_force_version_id": None,
                 "approved_at": None,
                 "sent_at": None,
+                "reminder_sent_at": None,
                 "responded_at": None,
                 "days_waiting": None,
                 "signed_on_paper_on": None,
@@ -879,6 +887,7 @@ def _employee_brief(employee: Employee, teams: dict) -> dict:
     return {
         "id": str(employee.id),
         "name": employee.name,
+        "job_title": employee.job_title,
         "status": employee.status,
         "archived": employee.status == "archived" or employee.archived_at is not None,
         "teams": teams.get(employee.id, []),
@@ -970,6 +979,8 @@ def detail(db: Session, admin: AdminUser, jd_id: UUID, *, audit: bool = True) ->
         )
     )
     admin_ids = {event.actor_admin_user_id for event in events if event.actor_admin_user_id}
+    if jd.signed_marked_by_admin_user_id:
+        admin_ids.add(jd.signed_marked_by_admin_user_id)
     names = {}
     if admin_ids:
         names.update(dict(db.execute(select(AdminUser.id, AdminUser.name).where(AdminUser.id.in_(admin_ids))).all()))
@@ -991,6 +1002,8 @@ def detail(db: Session, admin: AdminUser, jd_id: UUID, *, audit: bool = True) ->
             open_edit_request=any(row.kind == "edit" for row in open_rows),
         ),
         "signed_on_paper_on": iso(jd.signed_on_paper_on),
+        "signed_marked_at": iso(jd.signed_marked_at),
+        "signed_marked_by": names.get(jd.signed_marked_by_admin_user_id) if jd.signed_marked_by_admin_user_id else None,
         "in_force_version_id": str(force.id) if force else None,
         "versions": [serialize_version(version, hr=True) for version in reversed(versions)],
         "events": [_serialize_event(event, numbers, by_id, names) for event in events],

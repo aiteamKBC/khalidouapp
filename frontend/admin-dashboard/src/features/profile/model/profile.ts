@@ -38,12 +38,16 @@ export type ProfileDocument = {
   version_id: string;
   number: number;
   title: string;
+  job_title?: string;
+  in_force?: boolean;
   approved_at: string | null;
   download_path: string;
 };
 
 /** Agent J's employee view; only the parts the Profile reads are typed. */
 export type ProfileJobDescription = {
+  job_description_id?: string;
+  waiting_for_hr?: boolean;
   in_force?: { number?: number; job_title?: string; approved_at?: string | null } | null;
   pending?: { number?: number; job_title?: string; sent_at?: string | null } | null;
   open_request?: unknown;
