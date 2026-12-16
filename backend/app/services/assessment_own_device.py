@@ -56,6 +56,7 @@ REDEEM_REASONS = (
     "window_mismatch",
     "device_changed",
     "inactive",
+    "setting_off",
 )
 
 
@@ -249,6 +250,9 @@ def _redeem_refusal(
     )
     if employee is None or employee.status != "active" or employee.archived_at is not None:
         return "inactive"
+    # HR may have turned the switch off after the ticket was issued.
+    if not own_device_exams_enabled(db, row.company_id):
+        return "setting_off"
     device = assigned_device(db, employee)
     if device is None or device.id != row.device_id or device_change_pending(db, device):
         return "device_changed"

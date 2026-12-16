@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.core.security import create_device_token, hash_token
 from app.models import AuditLog, Device, DeviceToken, Employee
 from app.models.assessments import (
+    AssessmentCompanySettings,
     AssessmentDeviceTicket,
     AssessmentExamStationSession,
     AssessmentLogEvent,
@@ -462,3 +463,18 @@ def test_cors_preflight_allows_the_window_header(hci_api, monkeypatch):
         pytest.skip("no CORS origin configured for tests")
     assert response.status_code == 200
     assert "x-khaliduo-window" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_switch_turned_off_after_issue_refuses_the_ticket(ready):
+    """HR turns "Allow exams without a code" off inside the 60 s window."""
+    h = ready
+    _, headers = make_device(h)
+    key = new_key()
+    ticket = data(ask_ticket(h, headers, key))["ticket"]
+    with h.factory() as db:
+        db.add(AssessmentCompanySettings(company_id=h.company_id, own_device_exams=False))
+        db.commit()
+    assert error(redeem(h, ticket, key)) == (401, "EXAM_TICKET_INVALID")
+    assert [row.details["reason"] for row in error_logs(h, "own_device_ticket_refused")] == [
+        "setting_off"
+    ]
