@@ -9,6 +9,7 @@ const CODE_KEYS: Record<string, MessageKey> = {
   NOT_SIGNED_IN: "err.notSignedIn",
   UNAUTHORIZED: "err.notSignedIn",
   OPENING: "as.window.opening",
+  EXAM_DEVICE_NOT_CONFIRMED: "as.refusal.EXAM_DEVICE_NOT_CONFIRMED",
   ABOUT_ME_TOO_LONG: "pr.about.tooLong",
   NOTE_TOO_LONG: "err.noteTooLong",
   VALUE_REQUIRED: "pr.corr.valueRequired",

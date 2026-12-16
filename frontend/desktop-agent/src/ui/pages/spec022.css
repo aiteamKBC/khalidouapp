@@ -259,6 +259,45 @@
   color: var(--k-ink-2);
 }
 
+.s22-callout > span {
+  flex: 1;
+  line-height: 1.55;
+}
+
+.s22-callout-quiet > i {
+  color: var(--k-muted);
+}
+
+/* exam device not chosen yet: a heading and one sentence */
+.s22-callout-stack {
+  align-items: flex-start;
+  padding: 12px 16px;
+}
+
+.s22-callout-stack > i {
+  margin-top: 1px;
+}
+
+.s22-callout-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 72ch;
+}
+
+.s22-callout-copy h2 {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--k-ink);
+}
+
+.s22-callout-copy p {
+  line-height: 1.55;
+  color: var(--k-ink-2);
+}
+
 .s22-refusal {
   display: flex;
   flex-direction: column;
@@ -526,8 +565,17 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-inline-start: 20px;
-  list-style: disc;
+  margin: 0;
+  padding-inline-start: 26px;
+  list-style: decimal;
+}
+
+/* Numbers stay Western digits in both languages, as in the handbook; the
+   marker sits on the start side, so on the right in an Arabic document. */
+.s22-jd-items > li::marker {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--k-ink-2);
 }
 
 .s22-jd-doc ins {
@@ -542,8 +590,22 @@
   text-decoration: line-through;
 }
 
-.s22-jd-items > li.is-removed {
-  list-style: circle;
+/* removed items: struck through after the list, without a number */
+.s22-jd-items.s22-jd-removed {
+  margin-top: -2px;
+  list-style: none;
+}
+
+.s22-jd-removed > li {
+  position: relative;
+}
+
+/* a dash in the number column, so the struck text lines up with the list */
+.s22-jd-removed > li::before {
+  content: "\2013";
+  position: absolute;
+  inset-inline-start: -16px;
+  color: var(--k-rose);
 }
 
 .s22-jd-flag {

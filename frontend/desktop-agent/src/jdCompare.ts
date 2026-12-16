@@ -1,6 +1,10 @@
 // Spec 022: compare a sent job description with the version the employee saw
 // before, for the highlighted comparison. Sections match by heading (case and
 // spacing ignored); list items match by their exact text. Pure, no imports.
+//
+// List items are numbered (1, 2, 3...) per section, as in the handbook, so an
+// employee can ask about "duty 4". Only the current version's items carry a
+// number; removed items are shown struck through, without one.
 
 type Section = { heading: string; list_label?: string | null; items?: string[]; text?: string };
 type Content = {
@@ -11,7 +15,8 @@ type Content = {
   note?: string | null;
 } | null | undefined;
 
-export type ComparedItem = { text: string; added: boolean };
+/** `number`: the item's position in the current version's list, from 1. */
+export type ComparedItem = { text: string; added: boolean; number: number };
 
 export type ComparedSection = {
   heading: string;
@@ -68,7 +73,7 @@ export function compareJobDescriptions(current: Content, previous: Content): JdC
         heading,
         listLabel: section.list_label ?? null,
         isNew,
-        items: items.map((text) => ({ text, added: comparing && !beforeItems.has(text.trim()) })),
+        items: items.map((text, index) => ({ text, added: comparing && !beforeItems.has(text.trim()), number: index + 1 })),
         removedItems: comparing ? (before?.items ?? []).filter((item) => !currentItems.has(item.trim())) : [],
         text: null,
         previousText: null,

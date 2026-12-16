@@ -84,10 +84,11 @@ function JdDocument({ version, previous, showChanges }: { version: JdVersion; pr
             {showChanges && section.isNew ? <span className="s22-jd-flag">{t("jd.compare.newSection")}</span> : null}
           </h4>
           {section.listLabel ? <p className="s22-jd-label">{section.listLabel}</p> : null}
-          {section.items.length || section.removedItems.length ? (
-            <ul className="s22-jd-items">
-              {section.items.map((item, itemIndex) => (
-                <li key={itemIndex} className={item.added && showChanges ? "is-added" : undefined}>
+          {/* Numbered like the handbook (duty 1, 2, 3...); restarts in each section. */}
+          {section.items.length ? (
+            <ol className="s22-jd-items">
+              {section.items.map((item) => (
+                <li key={item.number} value={item.number} className={item.added && showChanges ? "is-added" : undefined}>
                   {item.added && showChanges ? (
                     <ins>
                       <span className="s22-sr">{t("jd.compare.added")}: </span>
@@ -98,16 +99,19 @@ function JdDocument({ version, previous, showChanges }: { version: JdVersion; pr
                   )}
                 </li>
               ))}
-              {showChanges
-                ? section.removedItems.map((item, itemIndex) => (
-                    <li key={`removed-${itemIndex}`} className="is-removed">
-                      <del>
-                        <span className="s22-sr">{t("jd.compare.removed")}: </span>
-                        {item}
-                      </del>
-                    </li>
-                  ))
-                : null}
+            </ol>
+          ) : null}
+          {/* Removed items are not part of the current numbering. */}
+          {showChanges && section.removedItems.length ? (
+            <ul className="s22-jd-items s22-jd-removed">
+              {section.removedItems.map((item, itemIndex) => (
+                <li key={`removed-${itemIndex}`}>
+                  <del>
+                    <span className="s22-sr">{t("jd.compare.removed")}: </span>
+                    {item}
+                  </del>
+                </li>
+              ))}
             </ul>
           ) : null}
           {section.text ? (
