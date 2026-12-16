@@ -37,6 +37,7 @@ from app.services import assessment_exams as core
 from app.services import assessment_export_data as export
 from app.services import assessment_results as base
 from app.services.assessment_access import AssessmentAccess
+from app.services.assigned_device import assigned_devices, device_view
 from app.services.employee_archive import current_employee_clause
 from app.services.hci_foundation import paged
 
@@ -295,6 +296,8 @@ def employees(
     """The admin Employees list (contract section 4). Reads only."""
     search = check(access, filters)
     rows, meta = paged(db, ordered_query(db, access, filters, search), page, page_size)
+    # Spec 022: one query for the page's assigned devices.
+    devices = assigned_devices(db, access.admin.company_id, [row[0] for row in rows])
     output = []
     for (
         employee_id,
@@ -321,6 +324,7 @@ def employees(
                 "average_score": period_rules.average(average) if done else None,
                 "last_exam_at": core.iso(last_exam_at) if done else None,
                 "waiting": waiting,
+                "assigned_device": device_view(devices.get(employee_id)),
             }
         )
     return output, meta

@@ -5,6 +5,7 @@ import type { ExitLog } from "../../model/exit-rule";
 import {
   awayText,
   exitLimitText,
+  exitCountedText,
   exitSummary,
   submitReasonText,
   unsentLeavesText,
@@ -106,7 +107,7 @@ export function ExitLogBlock({ log }: { log: ExitLog }) {
                   </time>
                 </td>
                 <td>{awayText(exit.seconds_away)}</td>
-                <td data-counted={exit.counted}>{exit.counted ? "Yes" : "No, too short"}</td>
+                <td data-counted={exit.counted}>{exitCountedText(exit)}</td>
               </tr>
             ))}
           </tbody>

@@ -1,0 +1,203 @@
+# ruff: noqa: F811  (pytest fixtures imported from other test modules)
+"""Spec 022 agent X: exam hold for the tracker's idle alert, tracker focus
+events and tracker-window exits (contracts.md section 2, "Exam hold").
+
+Expected values from the contract: hold active while an exam attempt is in
+progress and now < deadline + 5 minutes; an exit overlapping a tracker window
+is stored with ``tracker_window`` and never counted (so it never forces a
+submit).
+"""
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import select
+
+from app.domain.assessments import exam_exits as exit_rules
+from app.models.assessments import AssessmentExamExit, AssessmentTrackerFocusEvent
+from app.models.hci_content import HciInstrument
+from app.services import assessment_ai_marking, assessment_exam_hold, assessment_exams
+from test_assessment_exam import exam, paper  # noqa: F401
+from test_assessment_station import (
+    answer_sheet,
+    assign_direct,
+    open_from_code,
+    reveal_code,
+    sign_in,
+    station,
+)
+from test_hci_foundation import data, hci_api  # noqa: F401
+from test_own_device_exams import make_device
+
+REAL = datetime.now(UTC)
+
+
+@pytest.fixture(autouse=True)
+def no_marking(monkeypatch):
+    monkeypatch.setattr(assessment_ai_marking, "after_submit", lambda *args: None)
+
+
+def clock(monkeypatch, minutes):
+    monkeypatch.setattr(assessment_exams, "now", lambda: REAL + timedelta(minutes=minutes))
+
+
+def started(h, limit=None):
+    """An exam (30 minutes) started at REAL by the visible employee: (token, attempt)."""
+    instrument_id = paper(h, f"EH{uuid4().hex[:4].upper()}")
+    if limit is not None:
+        with h.factory() as db:
+            db.get(HciInstrument, UUID(instrument_id)).exam_exit_limit = limit
+            db.commit()
+    request = assign_direct(h, "visible", instrument_id)
+    code = data(reveal_code(h, "visible"))["code"]
+    token = sign_in(h)
+    intro = open_from_code(h, token, code, request["id"])
+    body = {"language": "en", "expected_revision": intro["revision"]}
+    if limit is not None:
+        body["exit_rule_acknowledged"] = True
+    attempt = data(station(h, "POST", "/attempt/start", token, json=body))
+    return token, attempt
+
+
+def hold(h, headers):
+    return data(h.client.get("/api/v1/agent/exam-hold", headers=headers))
+
+
+def focus(h, headers, shown, hidden=None, kind="idle_alert", cid=None):
+    body = {
+        "client_event_id": cid or uuid4().hex,
+        "kind": kind,
+        "shown_at": shown.isoformat(),
+        "hidden_at": hidden.isoformat() if hidden else None,
+    }
+    return h.client.post("/api/v1/agent/focus-events", headers=headers, json=body)
+
+
+def send_exit(h, token, left, seconds):
+    return data(
+        station(
+            h,
+            "POST",
+            "/attempt/exits",
+            token,
+            json={
+                "client_exit_id": uuid4().hex,
+                "left_at": left.isoformat(),
+                "returned_at": (left + timedelta(seconds=seconds)).isoformat(),
+            },
+        )
+    )
+
+
+def test_hold_follows_the_running_exam_until_deadline_plus_grace(exam, monkeypatch):
+    h = exam
+    _, headers = make_device(h)
+    clock(monkeypatch, 0)
+    assert hold(h, headers)["active"] is False
+    with h.factory() as db:
+        assert not assessment_exam_hold.has_exam_in_progress(
+            db, h.company_id, h.employees["visible"].id
+        )
+    _token, attempt = started(h)
+    state = hold(h, headers)
+    deadline = datetime.fromisoformat(attempt["deadline"])
+    assert state["active"] is True and state["attempt_id"] == attempt["attempt_id"]
+    assert datetime.fromisoformat(state["hold_until"]) == deadline + timedelta(minutes=5)
+    # The heartbeat flag is on while an exam attempt is in progress.
+    with h.factory() as db:
+        assert assessment_exam_hold.has_exam_in_progress(
+            db, h.company_id, h.employees["visible"].id
+        )
+        assert not assessment_exam_hold.has_exam_in_progress(
+            db, h.company_id, h.employees["hidden"].id
+        )
+    # Still held after the deadline, within the 5 minutes of grace...
+    clock(monkeypatch, 34)
+    assert hold(h, headers)["active"] is True
+    # ...and over once they have passed.
+    clock(monkeypatch, 36)
+    over = hold(h, headers)
+    assert over == {
+        "active": False,
+        "hold_until": None,
+        "attempt_id": None,
+        "server_time": over["server_time"],
+    }
+    # Another employee's tracker is never held by his exam.
+    clock(monkeypatch, 1)
+    _, other = make_device(h, "hidden")
+    assert hold(h, other)["active"] is False
+
+
+def test_heartbeat_carries_the_exam_hold_flag_beside_capture_pause():
+    from app.api.v1 import agent
+
+    source = open(agent.__file__, encoding="utf8").read()
+    pause = source.index('"capture_pause_check": assessment_survey.pause_needs_device(')
+    flag = source.index('"exam_hold_check": assessment_exam_hold.has_exam_in_progress(')
+    assert 0 < flag - pause < 400
+
+
+def test_focus_events_are_upserted_by_client_id(exam):
+    h = exam
+    _, headers = make_device(h)
+    shown = REAL + timedelta(minutes=2)
+    first = data(focus(h, headers, shown, cid="evt-1"))
+    assert first["hidden_at"] is None
+    second = data(focus(h, headers, shown, shown + timedelta(seconds=20), cid="evt-1"))
+    assert second["id"] == first["id"] and second["hidden_at"] is not None
+    assert focus(h, headers, shown, kind="something").status_code == 422
+    with h.factory() as db:
+        assert len(db.scalars(select(AssessmentTrackerFocusEvent)).all()) == 1
+
+
+def test_an_exit_during_a_tracker_window_is_stored_but_never_counted(exam, monkeypatch):
+    h = exam
+    _, headers = make_device(h)
+    clock(monkeypatch, 0)
+    token, attempt = started(h, limit=1)
+    clock(monkeypatch, 10)
+    # The tracker showed its idle alert from minute 2 for 30 seconds.
+    shown = REAL + timedelta(minutes=2)
+    data(focus(h, headers, shown, shown + timedelta(seconds=30)))
+    # An exit of 8 s inside it: stored, not counted, no forced submit at limit 1.
+    inside = send_exit(h, token, shown + timedelta(seconds=5), 8)
+    assert inside["counted"] is False and inside["used"] == 0 and inside["forced"] is False
+    # An exit at minute 5 (no tracker window) counts and, at limit 1, submits.
+    outside = send_exit(h, token, REAL + timedelta(minutes=5), 8)
+    assert outside["counted"] is True and outside["forced"] is True
+    with h.factory() as db:
+        rows = db.scalars(select(AssessmentExamExit).order_by(AssessmentExamExit.left_at)).all()
+        assert [(row.tracker_window, row.counted) for row in rows] == [(True, False), (False, True)]
+    sheet = answer_sheet(h, attempt["attempt_id"])
+    exits = sheet["exit_log"]["exits"]
+    assert [(row["tracker_window"], row["counted"]) for row in exits] == [
+        (True, False),
+        (False, True),
+    ]
+
+
+def test_an_open_tracker_window_counts_as_open_for_at_most_thirty_minutes():
+    shown = datetime(2027, 1, 10, 9, 0, tzinfo=UTC)
+    now = shown + timedelta(hours=2)
+    minute = timedelta(minutes=1)
+    # Never hidden: open until now, but no longer than 30 minutes.
+    assert exit_rules.overlaps_focus_event(
+        shown + 20 * minute, shown + 21 * minute, shown, None, now
+    )
+    assert not exit_rules.overlaps_focus_event(
+        shown + 40 * minute, shown + 41 * minute, shown, None, now
+    )
+    # Hidden: only its own span (with a 5 s margin for the clocks).
+    hidden = shown + minute
+    assert exit_rules.overlaps_focus_event(
+        hidden + timedelta(seconds=4), hidden + 9 * minute, shown, hidden, now
+    )
+    assert not exit_rules.overlaps_focus_event(
+        hidden + timedelta(seconds=6), hidden + 9 * minute, shown, hidden, now
+    )
+    # An exit that ends before the window opens does not overlap.
+    assert not exit_rules.overlaps_focus_event(
+        shown - 2 * minute, shown - minute, shown, hidden, now
+    )

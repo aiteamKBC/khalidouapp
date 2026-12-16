@@ -276,3 +276,18 @@ test("sending several requests reports what was sent", () => {
   assert.equal(batchSummary([bad]), "The request was not sent.");
   assert.equal(batchSummary([bad, bad]), "None of the requests were sent.");
 });
+
+test("spec 022: the ready list says when a windowed exam opens or that it closed", async () => {
+  const { readyWindowText } = await import("./model/employeeAssessments.ts");
+  const base = { window_state: "open" as const } as Parameters<typeof readyWindowText>[0];
+  assert.equal(readyWindowText(base), "");
+  assert.match(
+    readyWindowText({ ...base, window_state: "not_yet", available_from: "2027-01-14T09:00:00Z" }),
+    /^opens \d{1,2} Jan, \d{2}:\d{2}$/,
+  );
+  assert.equal(readyWindowText({ ...base, window_state: "closed" }), "closed");
+  assert.match(
+    readyWindowText({ ...base, available_until: "2027-01-20T09:00:00Z" }),
+    /^open until /,
+  );
+});

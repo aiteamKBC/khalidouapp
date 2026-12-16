@@ -127,6 +127,8 @@ export const logsAr: LogsStrings = {
     request_approved: "الموافقة على الطلب",
     request_refused: "رفض الطلب",
     problem_reported: "الإبلاغ عن مشكلة",
+    own_device_ticket_issued: "إصدار رابط اختبار من المتتبّع",
+    own_device_session_started: "فتح اختبار من المتتبّع",
     save_failed: "تعذّر الحفظ",
     session_invalid: "رفض الجلسة",
     code_wrong: "رمز خاطئ",
@@ -137,6 +139,8 @@ export const logsAr: LogsStrings = {
     export_failed: "تعذّر التصدير",
     server_error: "خطأ في الخادم",
     client_error: "خطأ في الصفحة",
+    own_device_ticket_refused: "رفض رابط اختبار من المتتبّع",
+    own_device_window_mismatch: "طلب اختبار من خارج المتتبّع",
   },
 
   actions: {

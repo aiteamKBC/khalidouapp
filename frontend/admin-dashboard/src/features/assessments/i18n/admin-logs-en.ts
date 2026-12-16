@@ -138,6 +138,8 @@ export const logsEn = {
     request_approved: "Request approved",
     request_refused: "Request refused",
     problem_reported: "Problem reported",
+    own_device_ticket_issued: "Tracker exam link issued",
+    own_device_session_started: "Exam opened from the tracker",
     save_failed: "Save failed",
     session_invalid: "Session refused",
     code_wrong: "Wrong code",
@@ -148,6 +150,8 @@ export const logsEn = {
     export_failed: "Export failed",
     server_error: "Server error",
     client_error: "Page error",
+    own_device_ticket_refused: "Tracker exam link refused",
+    own_device_window_mismatch: "Exam request outside the tracker",
   } as Record<string, string>,
 
   actions: {

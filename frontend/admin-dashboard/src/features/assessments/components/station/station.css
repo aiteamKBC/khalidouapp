@@ -966,6 +966,15 @@
   text-align: center;
   transform: rotate(-4deg);
 }
+/* Spec 022: not open yet / closed: listed, never stamped like a taken exam. */
+.xs-docket-line:is([data-state="scheduled"], [data-state="closed"]) .xs-stamp {
+  border-color: var(--k-line);
+  color: var(--k-muted);
+  transform: none;
+}
+.xs-docket-line[data-state="closed"] .xs-docket-title {
+  color: var(--k-muted);
+}
 .xs-clist-foot {
   justify-content: space-between;
 }

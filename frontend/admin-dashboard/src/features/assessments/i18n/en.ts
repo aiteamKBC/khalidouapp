@@ -259,6 +259,19 @@ export const en = {
     stateAvailable: "Ready to take",
     stateInProgress: "Open, not finished",
     stateTaken: "Taken",
+    // spec 022: availability window and the tracker's own-device sign-in
+    stateScheduled: "Not open yet",
+    stateClosed: "Closed",
+    scheduled: "Not open yet",
+    closed: "Closed",
+    opensAt: (time: string) => `Opens ${time}`,
+    closedAt: (time: string) => `Closed ${time}`,
+    openUntil: (time: string) => `Open until ${time}`,
+    trackerOpening: "Opening your exams…",
+    trackerRefusedTitle: "This exam can't open here",
+    trackerRefused:
+      "This exam can only be opened from the Khaliduo tracker. Ask HR for a code and use the exam link.",
+    examLink: "Open the exam link",
     openingExam: "Opening…",
     updatingList: "Updating your list…",
     level: (level: number) => `Level ${level}`,
@@ -383,6 +396,10 @@ export const en = {
       EXAM_LANGUAGE_UNAVAILABLE: "This exam isn't available in that language.",
       EXAM_NOT_STARTED: "Press Start before answering.",
       RATE_LIMITED: "Too many attempts. Wait a minute, then try again.",
+      EXAM_TICKET_INVALID:
+        "This exam can only be opened from the Khaliduo tracker. Ask HR for a code and use the exam link.",
+      EXAM_NOT_AVAILABLE_YET: "This exam is not open yet. Your list shows when it opens.",
+      EXAM_WINDOW_CLOSED: "The time to take this exam is over. Ask HR for help.",
       offline: "Can't reach Khaliduo. Check the connection, then try again.",
       wrongPassword: "Email or password is incorrect.",
       portalEnded:

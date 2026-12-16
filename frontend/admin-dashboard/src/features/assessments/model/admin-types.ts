@@ -35,6 +35,9 @@ export type ExamDirectAssignInput = {
   instrument_id: Uuid;
   employee_ids: Uuid[];
   request_key: string;
+  /** Spec 022: optional window (ISO instants). */
+  available_from?: string | null;
+  available_until?: string | null;
 };
 
 // ---- test bank and editor -------------------------------------------------

@@ -45,6 +45,8 @@ ACTIVITY_TYPES = (
     "request_approved",
     "request_refused",
     "problem_reported",
+    "own_device_ticket_issued",  # spec 022: details {"device_id"} - never the ticket
+    "own_device_session_started",  # spec 022: details {"device_id"}
 )
 # Error event types.
 ERROR_TYPES = (
@@ -58,6 +60,8 @@ ERROR_TYPES = (
     "export_failed",
     "server_error",  # any 5xx on an exam-station or assessment-admin route
     "client_error",  # reported by the exam page
+    "own_device_ticket_refused",  # spec 022: details {"reason"}
+    "own_device_window_mismatch",  # spec 022: own-device request without its window key
 )
 EVENT_TYPES = ACTIVITY_TYPES + ERROR_TYPES
 

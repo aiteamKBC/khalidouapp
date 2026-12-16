@@ -11,12 +11,14 @@ import type { ResultsStrings } from "../../../i18n/admin-results-en";
 import type { TableStrings } from "../../../i18n/admin-table-en";
 import { formatDayNumeric } from "../../../model/list-search";
 import type { ReportSummary } from "../../../model/report";
+import type { AssignedDevice } from "../../../model/own-device";
 import { errorStatus } from "../../../queries/admin-common";
 import { useEmployeeAssessments } from "../../../queries/admin-exams";
 import { usePersonSummary } from "../../../queries/admin-report";
 import { PersonAssessmentsTable } from "../PersonAssessmentsTable";
 import { TableError } from "../table/DataTable";
 import "../table/table.css";
+import "../own-device.css";
 
 export function PersonPanel({
   t,
@@ -76,6 +78,12 @@ export function PersonPanel({
         <div className="asm-panel-head">
           <SheetTitle>{name || t.panel.loading}</SheetTitle>
           <SheetDescription>{sub || t.panel.description}</SheetDescription>
+          {detail.data && type !== "candidate" ? (
+            <DeviceLine
+              t={t}
+              device={(detail.data as { assigned_device?: AssignedDevice }).assigned_device}
+            />
+          ) : null}
         </div>
 
         {isHr || profileLabel ? (
@@ -192,5 +200,15 @@ function SummaryBody({ t, summary }: { t: ResultsStrings; summary: ReportSummary
         <p>{summary.text.next_step || t.panel.nothingNoted}</p>
       </div>
     </div>
+  );
+}
+
+/** Spec 022: the computer this person's own-device exams open on. */
+function DeviceLine({ t, device }: { t: ResultsStrings; device: AssignedDevice | undefined }) {
+  const text = device ? t.panel.assignedDevice(device.name) : t.panel.noDevice;
+  return (
+    <p className="asm-panel-meta asm-device-line" title={text}>
+      {text}
+    </p>
   );
 }

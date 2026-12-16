@@ -51,6 +51,8 @@ export const ACTIVITY_TYPES = [
   "request_approved",
   "request_refused",
   "problem_reported",
+  "own_device_ticket_issued",
+  "own_device_session_started",
 ] as const;
 export const ERROR_TYPES = [
   "save_failed",
@@ -63,6 +65,8 @@ export const ERROR_TYPES = [
   "export_failed",
   "server_error",
   "client_error",
+  "own_device_ticket_refused",
+  "own_device_window_mismatch",
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 export type ErrorType = (typeof ERROR_TYPES)[number];

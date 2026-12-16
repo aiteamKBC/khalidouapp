@@ -24,7 +24,15 @@ export type StationSignInView = {
   expires_at: Iso;
   attempt_id: Uuid | null;
   list_open: boolean;
+  /** Spec 022: "own_device" when the tracker's ticket opened it (no code screen). */
+  access?: StationAccess;
 };
+
+/** Spec 022: how an exam session was opened. */
+export type StationAccess = "code" | "own_device";
+
+/** Spec 022: the request's availability window, as the server sees it now. */
+export type WindowState = "open" | "not_yet" | "closed";
 
 /** One exam on the person's list (GET /exam-station/exams, POST /redeem). */
 export type StationListExam = {
@@ -36,7 +44,11 @@ export type StationListExam = {
   time_limit_minutes: number;
   item_count: number;
   languages: Language[];
-  state: "available" | "in_progress" | "taken";
+  /** Spec 022: "scheduled" (window not open yet) and "closed" (window over) can't be started. */
+  state: "available" | "in_progress" | "taken" | "scheduled" | "closed";
+  available_from?: Iso | null;
+  available_until?: Iso | null;
+  window_state?: WindowState;
 };
 
 /** The person's exam list. `notice` is set for candidates only (spec 014). */
@@ -47,6 +59,9 @@ export type StationExamList = {
   exams: StationListExam[];
   /** Every exam taken: the page shows the finish screen and signs out. */
   all_done: boolean;
+  access?: StationAccess;
+  /** Spec 022: the company's time zone, sent when an exam has a window. */
+  time_zone?: string | null;
 };
 
 /** Running totals of leaving the exam page, sent with saves and the submit. */

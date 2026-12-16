@@ -35,6 +35,7 @@ from app.models.hci_content import HciInstrument
 from app.schemas.assessments import BulkAssign, BulkAssignSave, RuleTiming
 from app.services import assessment_audience as audiences
 from app.services import assessment_delivery as delivery
+from app.services import assessment_exams as exams
 from app.services import assessment_rules as rules
 from app.services.assessment_access import AssessmentAccess
 from app.services.hci_foundation import commit
@@ -161,7 +162,13 @@ def _teams(db: Session, company_id: UUID, employee_ids: list[UUID]) -> dict[UUID
     return output
 
 
+def _has_window(payload: BulkAssign) -> bool:
+    return payload.available_from is not None or payload.available_until is not None
+
+
 def preview(db: Session, access: AssessmentAccess, payload: BulkAssign) -> dict:
+    # Spec 022: an impossible window is refused before anything is shown.
+    exams.check_window(payload.available_from, payload.available_until, delivery.now())
     plan = _plan(db, access, payload)
     company = access.admin.company_id
     listed = audiences.people(
@@ -240,6 +247,7 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
     current = delivery.now()
     if payload.due_at is not None and policy.utc(payload.due_at) <= current:
         raise ApiError("ASSESSMENT_AUDIENCE_INVALID", "Choose a due date in the future.", 422)
+    exams.check_window(payload.available_from, payload.available_until, current)
 
     created = []
     for instrument in plan.accepted:
@@ -265,7 +273,15 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
         rules._apply(rule, timing, definition, saved_id)
         db.add(rule)
         db.flush()
-        delivery.after_save(db, rule, instrument, current, audience_count=count)
+        if _has_window(payload) and count > policy.INLINE_DELIVERY_LIMIT:
+            # Spec 022: the window is put on the requests made now, so a large
+            # audience is delivered here rather than by the worker.
+            outcome = delivery.deliver(db, rule, instrument, current)
+            delivery.schedule_next(rule, current, outcome)
+            delivery.refresh_reached(db, rule, instrument, current)
+        else:
+            delivery.after_save(db, rule, instrument, current, audience_count=count)
+        exams.apply_rule_window(db, rule, payload.available_from, payload.available_until)
         rules._audit(
             db,
             access,

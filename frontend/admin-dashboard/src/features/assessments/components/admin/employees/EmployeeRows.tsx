@@ -84,6 +84,13 @@ export function EmployeeRows({
             <td className="asm-dt-flex">
               <FitText text={row.job_title ?? "—"} />
             </td>
+            <td className="asm-dt-flex">
+              {row.assigned_device ? (
+                <FitText text={row.assigned_device.name} />
+              ) : (
+                <Dash said={t.row.noDevice} />
+              )}
+            </td>
             <td data-align="end" className="asm-dt-num">
               {done ? (
                 <span className="asm-emp-done">

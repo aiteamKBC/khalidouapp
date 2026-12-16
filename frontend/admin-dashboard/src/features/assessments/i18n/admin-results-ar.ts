@@ -130,6 +130,8 @@ export const resultsAr: ResultsStrings = {
     title: (name) => name,
     description: "الدرجات في كل الاختبارات، وملخص الذكاء الاصطناعي المحفوظ، وروابط التقرير الكامل.",
     loading: "جارٍ تحميل نتائج هذا الشخص…",
+    assignedDevice: (name) => `الجهاز المخصّص: ${name}`,
+    noDevice: "لا يوجد جهاز مخصّص",
     subject: "نتائج هذا الشخص",
     scores: "الدرجات في الاختبارات",
     noTests: "لم يُعيَّن أو يُؤدَّ أي اختبار بعد.",

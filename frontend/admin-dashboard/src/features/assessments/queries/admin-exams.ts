@@ -59,8 +59,13 @@ export function useDecideRequest() {
 export function useAssignExam() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { instrument_id: string; employee_ids: string[]; request_key?: string }) =>
-      api.assignExam({ ...input, request_key: input.request_key ?? newRequestKey() }),
+    mutationFn: (input: {
+      instrument_id: string;
+      employee_ids: string[];
+      request_key?: string;
+      available_from?: string | null;
+      available_until?: string | null;
+    }) => api.assignExam({ ...input, request_key: input.request_key ?? newRequestKey() }),
     onSuccess: () => invalidate(keys.requests, keys.codes),
   });
 }

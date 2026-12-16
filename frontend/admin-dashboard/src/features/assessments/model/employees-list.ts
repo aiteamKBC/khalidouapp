@@ -42,6 +42,8 @@ export type EmployeeRow = {
   average_score: number | null;
   last_exam_at: Iso | null;
   waiting: number;
+  /** Spec 022: the computer his own-device exams open on; null = none. */
+  assigned_device?: { name: string; agent_version: string } | null;
 };
 
 /** URL search of /assessments/employees. */

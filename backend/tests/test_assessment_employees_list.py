@@ -79,6 +79,8 @@ def test_hr_sees_every_current_employee_with_the_worked_numbers(seeded):
         .astimezone(UTC)
         .isoformat(),
         "waiting": 4,
+        # Spec 022: no tracker registered for him in this fixture.
+        "assigned_device": None,
     }
     hidden = rows[HIDDEN]
     assert (hidden["exams_done"], hidden["passed"], hidden["average_score"]) == (2, 1, 4.8)
@@ -96,6 +98,7 @@ def test_hr_sees_every_current_employee_with_the_worked_numbers(seeded):
         "average_score": None,
         "last_exam_at": None,
         "waiting": 0,
+        "assigned_device": None,
     }
 
 
@@ -237,9 +240,10 @@ def test_query_count_is_fixed(seeded):
             with_dates = len(statements)
         finally:
             event.remove(h.engine, "before_cursor_execute", record)
-    # One count and one page query; dates add the company time zone (catalog reads).
-    assert without_dates == 2
-    assert with_dates <= 4
+    # One count, one page query and (spec 022) one assigned-device query for the
+    # page; dates add the company time zone (catalog reads).
+    assert without_dates == 3
+    assert with_dates <= 5
 
 
 # ---- the same numbers as the Overview ---------------------------------------------------

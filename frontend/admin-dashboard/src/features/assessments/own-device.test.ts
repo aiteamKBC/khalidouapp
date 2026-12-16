@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  accessChip,
+  assignedDeviceText,
+  isoToZonedInput,
+  readinessNote,
+  windowBody,
+  windowStateText,
+  windowSummary,
+  zonedInputToIso,
+} from "./model/own-device.ts";
+
+test("Codes & sessions chip says how the session was opened", () => {
+  assert.deepEqual(accessChip({ access: "own_device", device_name: "Invented laptop" }), {
+    label: "Own device",
+    tone: "own",
+    device: "Invented laptop",
+  });
+  assert.deepEqual(accessChip({ access: "code", device_name: "ignored" }), {
+    label: "HR code",
+    tone: "code",
+    device: null,
+  });
+  assert.equal(accessChip({}).label, "HR code");
+});
+
+test("assigned device and the editor note", () => {
+  assert.equal(
+    assignedDeviceText({ name: "Invented desk PC", agent_version: "2.0.24" }),
+    "Assigned device: Invented desk PC",
+  );
+  assert.equal(assignedDeviceText(null), "No assigned device");
+  assert.equal(
+    readinessNote({ minimum_version: "2.0.24", below_count: 3, assigned_count: 12 }),
+    "Employees need tracker 2.0.24 or later for this limit to be fair on tracked computers. 3 of 12 assigned employees are below it.",
+  );
+});
+
+test("datetime inputs are read in the company time zone", () => {
+  // Cairo is UTC+2 in January.
+  assert.equal(zonedInputToIso("2027-01-14T09:00", "Africa/Cairo"), "2027-01-14T07:00:00.000Z");
+  assert.equal(isoToZonedInput("2027-01-14T07:00:00Z", "Africa/Cairo"), "2027-01-14T09:00");
+  // London in summer (BST, UTC+1) and an unknown zone (UTC).
+  assert.equal(zonedInputToIso("2027-07-01T12:30", "Europe/London"), "2027-07-01T11:30:00.000Z");
+  assert.equal(zonedInputToIso("2027-07-01T12:30", "Not/AZone"), "2027-07-01T12:30:00.000Z");
+  assert.equal(zonedInputToIso("14/01/2027", "UTC"), null);
+  assert.equal(
+    windowSummary({ available_from: "2027-01-14T07:00:00Z" }, "Africa/Cairo"),
+    "From 14 Jan 2027, 09:00",
+  );
+  assert.equal(windowSummary({}, "UTC"), "");
+  assert.equal(windowStateText("not_yet"), "Not open yet");
+});
+
+test("a window must end after it starts and in the future", () => {
+  const now = Date.parse("2027-01-10T00:00:00Z");
+  assert.deepEqual(windowBody("", "", "UTC", now), {
+    body: { available_from: null, available_until: null },
+    problems: [],
+  });
+  assert.deepEqual(windowBody("2027-01-14T10:00", "2027-01-14T09:00", "UTC", now).problems, [
+    "The end must be after the start.",
+  ]);
+  assert.deepEqual(windowBody("", "2027-01-01T09:00", "UTC", now).problems, [
+    "The end must be in the future.",
+  ]);
+  assert.deepEqual(windowBody("2027-01-14T09:00", "", "UTC", now).body, {
+    available_from: "2027-01-14T09:00:00.000Z",
+    available_until: null,
+  });
+});

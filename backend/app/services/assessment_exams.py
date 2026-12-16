@@ -19,7 +19,7 @@ Rules kept here (all enforced on the server):
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,8 +27,8 @@ from app.core.assessment_secrets import exam_code_hash, new_exam_code
 from app.core.exceptions import ApiError
 from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import assignment_rules as policy
-from app.domain.assessments import bank_rules, exam_codes, levels
-from app.models import AdminUser, Employee, Team, TeamMember, TeamOwner
+from app.domain.assessments import availability, bank_rules, exam_codes, levels
+from app.models import AdminUser, Device, Employee, Team, TeamMember, TeamOwner
 from app.models.assessments import (
     AssessmentAttemptReset,
     AssessmentExamCode,
@@ -77,6 +77,43 @@ def score_number(value) -> float | None:
 
 
 # ---- shared lookups ----------------------------------------------------------
+
+
+def window_open_clause(current: datetime):
+    """Spec 022: SQL for "the request's availability window is open now"."""
+    return and_(
+        or_(
+            AssessmentExamRequest.available_from.is_(None),
+            AssessmentExamRequest.available_from <= current,
+        ),
+        or_(
+            AssessmentExamRequest.available_until.is_(None),
+            AssessmentExamRequest.available_until > current,
+        ),
+    )
+
+
+def company_time_zone(db: Session, company_id: UUID) -> str:
+    """The company's scheduling time zone name (windows are shown in it)."""
+    from zoneinfo import ZoneInfo
+
+    from app.services.hci_governance import active_catalog
+
+    try:
+        name = active_catalog(db, company_id)["configuration"]["scheduling"]["timezone"]
+        ZoneInfo(name or "UTC")
+    except Exception:  # noqa: BLE001 - a missing catalog shows times in UTC
+        return "UTC"
+    return name or "UTC"
+
+
+def window_fields(row: AssessmentExamRequest, current: datetime) -> dict:
+    """The window as every list shows it (UTC on the wire)."""
+    return {
+        "available_from": iso(row.available_from),
+        "available_until": iso(row.available_until),
+        "window_state": availability.window_state(current, row.available_from, row.available_until),
+    }
 
 
 def non_staff_ids(company_id: UUID):
@@ -543,6 +580,7 @@ def request_rows(
             else None,
             "created_at": iso(row.created_at),
             "revision": row.revision,
+            **window_fields(row, current),
         }
         if admin_view:
             code = codes.get(row.id)
@@ -1048,6 +1086,7 @@ def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssi
     instrument = exam_instrument(db, company, payload.instrument_id)
     if instrument is None or not published_version_ids(db, company, [instrument.id]):
         raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "Choose a published exam.", 409)
+    check_window(payload.available_from, payload.available_until, now())
     employees = list(
         db.scalars(
             select(Employee.id)
@@ -1102,6 +1141,7 @@ def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssi
         db, rule, instrument, current, request_key_for=lambda employee_id, _cycle: keys[employee_id]
     )
     assessment_delivery.refresh_reached(db, rule, instrument, current)
+    apply_rule_window(db, rule, payload.available_from, payload.available_until)
     rows = list(
         db.scalars(
             select(AssessmentExamRequest)
@@ -1137,6 +1177,68 @@ def direct_assign(db: Session, access: AssessmentAccess, payload: ExamDirectAssi
     return request_rows(db, company, rows, admin_view=True)
 
 
+# ---- spec 022: availability window ------------------------------------------------
+
+
+def check_window(available_from, available_until, current: datetime) -> None:
+    problem = availability.window_problem(current, available_from, available_until)
+    if problem:
+        raise ApiError("ASSESSMENT_WINDOW_INVALID", problem, 422)
+
+
+def apply_rule_window(db: Session, rule, available_from, available_until) -> int:
+    """Put the window on the requests this rule has just created (flush only)."""
+    if available_from is None and available_until is None:
+        return 0
+    rows = list(
+        db.scalars(
+            select(AssessmentExamRequest).where(
+                AssessmentExamRequest.company_id == rule.company_id,
+                AssessmentExamRequest.rule_id == rule.id,
+            )
+        )
+    )
+    for row in rows:
+        row.available_from = utc(available_from)
+        row.available_until = utc(available_until)
+    db.flush()
+    return len(rows)
+
+
+def set_availability(
+    db: Session, access: AssessmentAccess, request_id: UUID, available_from, available_until
+) -> dict:
+    """HR sets or clears the window of one request (409 once it was started)."""
+    access.require_hr()
+    company = access.admin.company_id
+    row = request_or_404(db, company, request_id, lock=True)
+    if row.status not in OPEN_STATUSES:
+        raise ApiError("ASSESSMENT_REQUEST_CLOSED", "This request is already closed.", 409)
+    live = live_attempt(db, company, row.id)
+    if live is not None and live.status in ("in_progress", "submitted"):
+        raise ApiError(
+            "ASSESSMENT_ATTEMPT_STARTED", "This exam has started; its window can't change.", 409
+        )
+    current = now()
+    check_window(available_from, available_until, current)
+    before = {"from": iso(row.available_from), "until": iso(row.available_until)}
+    row.available_from, row.available_until = utc(available_from), utc(available_until)
+    row.revision += 1
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_exam_window_updated",
+        "assessment_exam_request",
+        entity_id=row.id,
+        details={
+            "before": before,
+            "after": {"from": iso(row.available_from), "until": iso(row.available_until)},
+        },
+    )
+    commit(db)
+    return request_data(db, row, admin_view=True)
+
+
 # ---- codes (spec 015: one code per employee) ------------------------------------
 
 
@@ -1155,6 +1257,8 @@ def _ready_requests(db: Session, company_id: UUID, employee_ids) -> dict[UUID, l
             AssessmentExamRequest.employee_id.in_(ids),
             AssessmentExamRequest.status == "approved",
             AssessmentExamRequest.id.not_in(_live_request_ids(company_id)),
+            # Spec 022: a request outside its window is never put on a code.
+            window_open_clause(now()),
             HciInstrument.company_id == company_id,
             HciInstrument.track == "exam",
             HciInstrument.is_active.is_(True),
@@ -1211,6 +1315,7 @@ def ready_for_code_query(company: UUID, search: str | None):
             AssessmentExamRequest.company_id == company,
             AssessmentExamRequest.status == "approved",
             AssessmentExamRequest.id.not_in(_live_request_ids(company)),
+            window_open_clause(now()),
             HciInstrument.company_id == company,
             HciInstrument.track == "exam",
             HciInstrument.is_active.is_(True),
@@ -1252,7 +1357,8 @@ def ready_for_code(
     people = [row[0] for row in rows]
     ids = [person.id for person in people]
     ready = _ready_requests(db, company, ids)
-    codes = _active_codes(db, company, ids, now())
+    current = now()
+    codes = _active_codes(db, company, ids, current)
     team_ids = {person.primary_team_id for person in people if person.primary_team_id}
     teams = (
         dict(
@@ -1278,6 +1384,7 @@ def ready_for_code(
                     or instrument.assessment_kind not in bank_rules.EXIT_LIMIT_KINDS
                     else instrument.exam_exit_limit,
                     "exit_exempt": request.exit_exempt_at is not None,
+                    **window_fields(request, current),
                 }
                 for request, instrument in ready.get(person.id, [])
             ],
@@ -1512,8 +1619,14 @@ def _exams_left(db: Session, company_id: UUID, sessions: list[tuple]) -> dict[UU
         if wanted
         else set()
     )
+    # Spec 022: an own-device session has no code; its list is what is ready now.
+    own_device = {row.employee_id for row, person in sessions if row.access == "own_device"}
+    ready_now = _ready_requests(db, company_id, own_device) if own_device else {}
     left = {}
     for row, person in sessions:
+        if row.access == "own_device" and person == "employee":
+            left[row.id] = len(ready_now.get(row.employee_id, []))
+            continue
         requests = (
             by_candidate.get(row.employee_id, set())
             if person == "candidate"
@@ -1602,6 +1715,18 @@ def exam_sessions(db: Session, access: AssessmentAccess, page: int, page_size: i
     running = _running(db, company, [row.attempt_id for row, _ in sessions])
     ready = _ready(db, company, [row.attempt_id for row, _ in sessions])
     names = {row.id: name for row, name, _ in rows}
+    device_ids = {row.tracker_device_id for row, _ in sessions if row.tracker_device_id}
+    device_names = (
+        dict(
+            db.execute(
+                select(Device.id, Device.device_name).where(
+                    Device.company_id == company, Device.id.in_(device_ids)
+                )
+            ).all()
+        )
+        if device_ids
+        else {}
+    )
     return [
         {
             "session_id": str(row.id),
@@ -1613,6 +1738,9 @@ def exam_sessions(db: Session, access: AssessmentAccess, page: int, page_size: i
             "expires_at": iso(row.expires_at),
             "running": running.get(row.attempt_id),
             "ready": ready.get(row.attempt_id),
+            # Spec 022: "own_device" (tracker, no code) or "code" (HR code / candidate).
+            "access": row.access or "code",
+            "device_name": device_names.get(row.tracker_device_id),
         }
         for row, person in sessions
     ], meta
