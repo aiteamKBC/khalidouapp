@@ -175,7 +175,16 @@ export interface Device {
   windowsUsername?: string;
   lastIpAddress?: string;
   macAddress?: string;
+  /** Spec 022: the server's "active, not revoked" (the only computers that can be the exam device). */
+  active?: boolean;
+  /** Spec 022: HR marked this computer as its employee's exam device. */
+  examDeviceMarked?: boolean;
+  /** Spec 022: how the employee's exam device is decided. */
+  employeeExamDevice?: { state: EmployeeExamDeviceState; activeDevices: number };
 }
+
+/** Spec 022: chosen = HR marked one; only = his only active computer; unchosen = several, none marked. */
+export type EmployeeExamDeviceState = "chosen" | "only" | "unchosen" | "none";
 
 export interface WorkSession {
   id: string;

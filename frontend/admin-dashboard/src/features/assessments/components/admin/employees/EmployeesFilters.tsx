@@ -6,6 +6,7 @@ import type { TableStrings } from "../../../i18n/admin-table-en";
 import {
   activeEmployeeFilters,
   isEmployeeStatus,
+  isExamDeviceFilter,
   resetEmployeeFilters,
   withEmployeeFilters,
   type EmployeesSearch,
@@ -88,6 +89,15 @@ export function EmployeesFilters({
         ]}
         onChange={(status) => set({ status: isEmployeeStatus(status) ? status : undefined })}
         className="w-48"
+      />
+      <SelectFilter
+        id="asm-emp-exam"
+        label={t.filters.examDevice}
+        value={search.exam}
+        allLabel={t.filters.anyExamDevice}
+        options={[{ value: "unchosen", label: t.filters.unchosen }]}
+        onChange={(exam) => set({ exam: isExamDeviceFilter(exam) ? exam : undefined })}
+        className="w-60"
       />
       <DateRangeFilter
         t={tt}

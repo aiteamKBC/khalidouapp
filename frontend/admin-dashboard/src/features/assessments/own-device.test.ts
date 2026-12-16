@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   accessChip,
   assignedDeviceText,
+  examDeviceChoiceSearch,
+  needsExamDeviceChoice,
   isoToZonedInput,
   readinessNote,
   windowBody,
@@ -26,6 +28,17 @@ test("Codes & sessions chip says how the session was opened", () => {
     device: null,
   });
   assert.equal(accessChip({}).label, "HR code");
+});
+
+test("spec 022: only 'unchosen' asks HR to choose; the link filters Devices to the person", () => {
+  assert.equal(needsExamDeviceChoice({ state: "unchosen", active_devices: 2 }), true);
+  for (const state of ["chosen", "only", "none"] as const)
+    assert.equal(needsExamDeviceChoice({ state, active_devices: 2 }), false);
+  assert.equal(needsExamDeviceChoice(undefined), false);
+  assert.equal(needsExamDeviceChoice(null), false);
+  assert.deepEqual(examDeviceChoiceSearch("11111111-2222-4333-8444-555555555555"), {
+    employee: "11111111-2222-4333-8444-555555555555",
+  });
 });
 
 test("assigned device and the editor note", () => {

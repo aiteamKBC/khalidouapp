@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { diffLines, diffSequence, diffWords, similar, tokens } from "./model/diff.ts";
-import { documentView, formatEffectiveDate } from "./model/document-view.ts";
+import { documentView, formatEffectiveDate, numberItems } from "./model/document-view.ts";
 import { emptyContent } from "./model/content.ts";
 import type { JdDocument } from "./model/types";
 
@@ -165,6 +165,76 @@ test("a renamed section in the same place is one changed section", () => {
   assert.deepEqual(
     view.sections[0].items?.map((item) => item.kind),
     ["same"],
+  );
+});
+
+test("list items are numbered 1, 2, 3... per section, as in the handbook", () => {
+  const view = documentView(
+    doc(
+      {},
+      {
+        sections: [
+          { heading: "Main duties", list_label: null, items: ["One", " ", "Two", "Three"] },
+          { heading: "Working hours", text: "Sunday to Thursday." },
+          { heading: "Reporting", list_label: null, items: ["Weekly", "Monthly"] },
+        ],
+      },
+    ),
+  );
+  // Blank items are dropped before numbering; numbering restarts per section.
+  assert.deepEqual(
+    view.sections[0].items?.map((item) => item.number),
+    [1, 2, 3],
+  );
+  assert.equal(view.sections[1].items, null);
+  assert.deepEqual(
+    view.sections[2].items?.map((item) => item.number),
+    [1, 2],
+  );
+});
+
+test("a removed item has no number and does not use one up", () => {
+  const before = doc(
+    {},
+    { sections: [{ heading: "Main duties", list_label: null, items: ["A", "B", "C", "D"] }] },
+  );
+  const after = doc(
+    {},
+    { sections: [{ heading: "Main duties", list_label: null, items: ["A", "C", "D", "E"] }] },
+  );
+  const items = documentView(after, before).sections[0].items ?? [];
+  assert.deepEqual(
+    items.map((item) => [item.kind, text(item.segs), item.number]),
+    [
+      ["same", "A", 1],
+      ["del", "B", null],
+      ["same", "C", 2],
+      ["same", "D", 3],
+      ["add", "E", 4],
+    ],
+  );
+  // The numbers are those of the version shown: duty 4 is the fourth current item.
+  const current = items
+    .filter((item) => item.kind !== "del")
+    .map((item) => text(item.segs, "same") || text(item.segs, "add"));
+  assert.deepEqual(current, ["A", "C", "D", "E"]);
+  // A removed section keeps its items struck through, all unnumbered.
+  const gone = documentView(doc({}, { sections: [] }), before).sections[0];
+  assert.equal(gone.kind, "del");
+  assert.deepEqual(
+    gone.items?.map((item) => item.number),
+    [null, null, null, null],
+  );
+});
+
+test("numberItems counts only items of the version shown", () => {
+  assert.deepEqual(
+    numberItems([
+      { kind: "del", segs: [] },
+      { kind: "change", segs: [] },
+      { kind: "add", segs: [] },
+    ]).map((item) => item.number),
+    [null, 1, 2],
   );
 });
 

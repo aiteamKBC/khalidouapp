@@ -2,18 +2,23 @@
 // name is the keyboard way in (a button). Never-assessed people show dashes,
 // read out as words. The "exams done" meter is a quiet visual echo of the
 // numbers beside it, never the only signal.
+import { Link } from "@tanstack/react-router";
 import type { EmployeesStrings } from "../../../i18n/admin-employees-en";
 import type { TableStrings } from "../../../i18n/admin-table-en";
 import { formatScore } from "../../../model/admin-results";
 import { examsDone, neverAssessed, type EmployeeRow } from "../../../model/employees-list";
 import { formatDayNumeric } from "../../../model/list-search";
+import { examDeviceChoiceSearch, needsExamDeviceChoice } from "../../../model/own-device";
 import { SelectCell } from "../table/DataTable";
 import { FitText } from "../table/FitText";
 import { rowClick } from "../table/row-click";
+import "../own-device.css";
 
 export type EmployeeRowHandlers = {
   open: (personId: string) => void;
   selection?: { ticked: Set<string>; toggle: (ids: string[], on: boolean) => void };
+  /** Spec 022: HR or a general admin: "several devices, none chosen" links to the Devices page. */
+  canChooseDevice?: boolean;
 };
 
 function Dash({ said }: { said: string }) {
@@ -22,6 +27,36 @@ function Dash({ said }: { said: string }) {
       <span aria-hidden="true">—</span>
       <span className="sr-only">{said}</span>
     </>
+  );
+}
+
+/** Spec 022: several active computers and HR has not marked the exam device. */
+function UnchosenDevice({
+  t,
+  row,
+  count,
+  link,
+}: {
+  t: EmployeesStrings;
+  row: EmployeeRow;
+  count: number;
+  link: boolean;
+}) {
+  const text = t.row.unchosen(count);
+  return link ? (
+    <Link
+      to="/devices"
+      search={examDeviceChoiceSearch(row.employee_id)}
+      className="asm-exam-unchosen"
+      title={t.row.chooseDevice(row.name)}
+      aria-label={`${text}. ${t.row.chooseDevice(row.name)}`}
+    >
+      {text}
+    </Link>
+  ) : (
+    <span className="asm-exam-unchosen" title={text}>
+      {text}
+    </span>
   );
 }
 
@@ -85,7 +120,14 @@ export function EmployeeRows({
               <FitText text={row.job_title ?? "—"} />
             </td>
             <td className="asm-dt-flex">
-              {row.assigned_device ? (
+              {needsExamDeviceChoice(row.exam_device) ? (
+                <UnchosenDevice
+                  t={t}
+                  row={row}
+                  count={row.exam_device?.active_devices ?? 0}
+                  link={handlers.canChooseDevice ?? false}
+                />
+              ) : row.assigned_device ? (
                 <FitText text={row.assigned_device.name} />
               ) : (
                 <Dash said={t.row.noDevice} />

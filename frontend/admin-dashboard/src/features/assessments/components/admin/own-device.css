@@ -84,3 +84,30 @@
 .admin-ui .asm-readiness-note[data-below="true"] {
   color: var(--admin-amber);
 }
+/* Spec 022: several active computers and HR has not marked the exam device. */
+.admin-ui .asm-exam-unchosen {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--admin-amber);
+}
+.admin-ui a.asm-exam-unchosen {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.admin-ui a.asm-exam-unchosen:hover {
+  text-decoration-thickness: 2px;
+}
+.admin-ui a.asm-exam-unchosen:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.admin-ui .asm-exam-unchosen-inline {
+  display: inline;
+}

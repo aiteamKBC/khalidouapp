@@ -1,4 +1,15 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { GraduationCap } from "lucide-react";
+import { Button } from "@/components/admin/button";
+import { ExamDeviceNote } from "@/components/admin/ExamDeviceNote";
+import { MarkExamDeviceDialog } from "@/components/admin/MarkExamDeviceDialog";
+import {
+  canMarkExamDevice,
+  EXAM_DEVICE_TEXT,
+  examDeviceNote,
+  notExamDeviceText,
+} from "@/lib/exam-device";
 import { useQuery } from "@tanstack/react-query";
 import { BackButton } from "@/components/ui/back-button";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -18,7 +29,9 @@ export const Route = createFileRoute("/_app/devices/$deviceId")({
 
 function DeviceDetailPage() {
   const { deviceId } = Route.useParams();
-  const scope = useAuth().scopedTeamIds();
+  const auth = useAuth();
+  const scope = auth.scopedTeamIds();
+  const [marking, setMarking] = useState(false);
   const device = useQuery({
     queryKey: ["device", scope, deviceId],
     queryFn: ({ signal }) => getDevice(deviceId, signal),
@@ -46,7 +59,22 @@ function DeviceDetailPage() {
       <PageHeader
         title={device.data.name}
         description={employee ? `Assigned to ${employee.name}` : undefined}
-        actions={<StatusBadge status={device.data.status} />}
+        actions={
+          <div className="flex items-center gap-2">
+            {canMarkExamDevice(auth.user, device.data) && (
+              <Button variant="outline" size="sm" onClick={() => setMarking(true)}>
+                <GraduationCap className="h-4 w-4" aria-hidden="true" />
+                {EXAM_DEVICE_TEXT.mark}
+              </Button>
+            )}
+            <StatusBadge status={device.data.status} />
+          </div>
+        }
+      />
+      <MarkExamDeviceDialog
+        device={marking ? device.data : null}
+        employeeName={employee?.name}
+        close={() => setMarking(false)}
       />
 
       {device.data.status === "offline" && otherOnlineDevice && (
@@ -76,6 +104,16 @@ function DeviceDetailPage() {
             v={<StatusBadge status={device.data.tokenStatus === "valid" ? "active" : "revoked"} />}
           />
           <Row k="Status" v={<StatusBadge status={device.data.status} />} />
+          <Row
+            k="Exam device"
+            v={
+              examDeviceNote(device.data) ? (
+                <ExamDeviceNote device={device.data} />
+              ) : (
+                notExamDeviceText(device.data)
+              )
+            }
+          />
         </CardContent>
       </Card>
     </div>
