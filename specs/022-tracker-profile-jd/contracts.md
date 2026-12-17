@@ -24,7 +24,7 @@ Times are ISO-8601 UTC on the wire; the UI shows the company time zone.
 | `employees.about_me` (Text, ≤1000 chars, enforced in schema) and `about_me_updated_at` | |
 | `employee_profile_corrections` | id, company_id, employee_id, field, requested_value, comment, status open\|done, hr_note, created_at, handled_at, handled_by_admin_user_id |
 | `job_descriptions` | id, company_id, employee_id (NULL = Unassigned; unique per company when set), handbook_ref, source_name (Unassigned only), signed_on_paper_on (date), signed_marked_at, signed_marked_by_admin_user_id, created_by_admin_user_id, created_at, updated_at |
-| `job_description_versions` | id, company_id, job_description_id, number (1..n), state draft\|sent\|approved\|changes_requested\|superseded, job_title, department, language, effective_date, content (JSON), content_hash, update_job_title (default true), what_changed, based_on_version_id, created_at/by, updated_at, sent_at/by, viewed_at, reminder_sent_at, responded_at, approved_at, approved_content_hash, approved_device_id, approved_via portal\|tracker, approved_app_version, pdf_storage_key |
+| `job_description_versions` | id, company_id, job_description_id, number (1..n), state draft\|sent\|approved\|changes_requested\|superseded, job_title, department, language, effective_date, content (JSON), content_hash, update_job_title (default true), what_changed, based_on_version_id, created_at/by, updated_at, sent_at/by, viewed_at, reminder_sent_at, responded_at, approved_at, approved_content_hash, approved_device_id, approved_via portal\|tracker, approved_app_version, pdf_storage_key (unused since 17 Dec 2026: PDFs are built on every download, never stored) |
 | `job_description_requests` | id, company_id, job_description_id, version_id, employee_id, kind changes\|edit, comment (10..2000), section, status open\|done, created_at, handled_at, handled_by_admin_user_id |
 | `job_description_events` | id, company_id, job_description_id, version_id, event, actor_admin_user_id, actor_employee_id, detail JSON, created_at |
 
@@ -40,7 +40,7 @@ AssessmentTrackerFocusEvent, AssessmentCompanySettings, new columns) and
 | `ASSESSMENT_DEVICE_TICKET_SECONDS` | `60` |
 | `ASSESSMENT_EXAM_HOLD_GRACE_MINUTES` | `5` |
 | `JOB_DESCRIPTION_REMINDER_DAYS` | `3` |
-| `JOB_DESCRIPTION_STORAGE_PATH` | `./storage/job-descriptions` |
+| `JOB_DESCRIPTION_STORAGE_PATH` | `./storage/job-descriptions` (no longer written: PDFs are built on download, import previews use the system temp folder) |
 
 ## 2. Own-device exams (agent X: backend + web HR bits)
 
@@ -342,7 +342,7 @@ Routes (HR/general admin):
 - `POST /job-descriptions/import/confirm` `{file_token, decisions:[{index,
   employee_id|null, skip:bool}]}`. The preview keeps the parsed file in a
   server-side cache keyed by `file_token` for 30 minutes (memory or
-  `JOB_DESCRIPTION_STORAGE_PATH/tmp`, deleted on confirm/expiry), never in
+  the system temporary folder `khaliduo-jd-import`, deleted on confirm/expiry), never in
   the database.
 
 CLI: `python -m app.jobs.import_job_descriptions --file PATH [--dry-run |

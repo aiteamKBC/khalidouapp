@@ -32,6 +32,7 @@ MARK = "WOMBAT3"
 @pytest.fixture()
 def h(hci_api, tmp_path, monkeypatch):  # noqa: F811 - the shared HCI fixture
     monkeypatch.setattr(settings, "job_description_storage_path", tmp_path / "jd")
+    monkeypatch.setattr(importer.tempfile, "gettempdir", lambda: str(tmp_path / "systmp"))
     with hci_api.factory() as db:
         people = {}
         for key, name, status in [
@@ -155,7 +156,7 @@ def test_confirm_with_skip_changed_match_and_unassigned(h):
         audits = db.scalars(select(AuditLog).where(AuditLog.action == "job_descriptions_imported")).all()
         assert len(audits) == 1 and MARK not in json.dumps(audits[0].details)
     # The uploaded file is not kept and the token works once.
-    assert list((settings.job_description_storage_path / "tmp").glob("*.json")) == []
+    assert list((importer._tmp_dir()).glob("*.json")) == []
     again = hr(h, "POST", "/import/confirm", json={"file_token": token, "decisions": []})
     assert again.status_code == 410
     listed = data(hr(h, "GET", "", params={"state": "unassigned"}))
@@ -296,7 +297,7 @@ def test_a_confirm_running_claims_the_token_so_a_second_one_is_refused(h, monkey
     assert result is not None
     assert inner["response"].status_code in (409, 410)
     assert jd_count(h) == 1  # record 6 only, once
-    tmp = settings.job_description_storage_path / "tmp"
+    tmp = importer._tmp_dir()
     assert list(tmp.glob("*.json")) == [] and list(tmp.glob("*.claimed")) == []
 
 
@@ -316,6 +317,6 @@ def test_a_refused_confirm_keeps_the_preview_for_a_corrected_try(h):
     token = preview(h)["file_token"]
     bad = [{"index": 0, "employee_id": str(h.people["lina"].id)}, {"index": 1, "employee_id": str(h.people["lina"].id)}]
     assert hr(h, "POST", "/import/confirm", json={"file_token": token, "decisions": bad}).status_code == 422
-    tmp = settings.job_description_storage_path / "tmp"
+    tmp = importer._tmp_dir()
     assert list(tmp.glob("*.claimed")) == []
     assert data(hr(h, "POST", "/import/confirm", json={"file_token": token, "decisions": []}))

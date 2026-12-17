@@ -202,7 +202,7 @@ def test_no_fetches_and_html_escapes_text():
     assert "&lt;img" in html and 'src="https://' not in html
 
 
-def test_approval_stores_the_pdf_and_hr_downloads_it(weasy, hci_api, tmp_path, monkeypatch):  # noqa: F811
+def test_approval_stores_no_file_and_the_pdf_is_built_on_download(weasy, hci_api, tmp_path, monkeypatch):  # noqa: F811
     from test_assessment_survey import employee_headers
 
     from app.core.config import settings
@@ -224,15 +224,16 @@ def test_approval_stores_the_pdf_and_hr_downloads_it(weasy, hci_api, tmp_path, m
     view = h.client.get(portal, headers=employee_headers(h)).json()["data"]
     body = {"content_hash": view["pending"]["content_hash"]}
     assert h.client.post(f"{portal}/versions/{version_id}/approve", headers=employee_headers(h), json=body).status_code == 200
-    stored = list((tmp_path / "jd").rglob("*.pdf"))
-    assert len(stored) == 1
+    # Owner decision (17 Dec 2026): no PDF is stored; each download builds it.
+    assert not (tmp_path / "jd").exists()
     response = h.client.get(f"{api}/versions/{version_id}/pdf", headers=h.headers["hr"])
     assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
-    assert response.content == stored[0].read_bytes()
+    assert response.content.startswith(b"%PDF")
     assert "Fixture visible - Job description v1.pdf" in response.headers["content-disposition"]
     assert h.client.get(f"{api}/versions/{version_id}/pdf", headers=h.headers["lead"]).status_code == 404
     mine = h.client.get(f"{portal}/versions/{version_id}/pdf", headers=employee_headers(h))
-    assert mine.content == stored[0].read_bytes()
+    assert mine.status_code == 200 and mine.content.startswith(b"%PDF")
+    assert not (tmp_path / "jd").exists()
     combined = h.client.post(f"{api}/pdf/combined", headers=h.headers["hr"], json={})
     assert combined.status_code == 200 and combined.content[:5] == b"%PDF-"
     text = "\n".join(pages_text(combined.content))

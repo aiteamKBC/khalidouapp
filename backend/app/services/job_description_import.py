@@ -23,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import tempfile
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import date
@@ -32,7 +33,6 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.domain.job_descriptions.content import (
     ContentError,
@@ -371,7 +371,9 @@ def apply(
 
 
 def _tmp_dir() -> Path:
-    path = Path(settings.job_description_storage_path).resolve() / "tmp"
+    # The system temporary folder: always present and writable by the API, and the
+    # file lives at most PREVIEW_SECONDS. Nothing about imports is kept on disk.
+    path = Path(tempfile.gettempdir()).resolve() / "khaliduo-jd-import"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

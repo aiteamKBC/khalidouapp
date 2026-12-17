@@ -22,7 +22,6 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
@@ -317,7 +316,7 @@ def serialize_version(version: JobDescriptionVersion, *, hr: bool = False) -> di
                 "approved_content_hash": version.approved_content_hash,
                 "approved_app_version": version.approved_app_version,
                 "approved_device_id": str(version.approved_device_id) if version.approved_device_id else None,
-                "has_pdf": bool(version.pdf_storage_key),
+                "has_pdf": version.approved_at is not None and version.state in (states.APPROVED, states.SUPERSEDED),
             }
         )
     return data
@@ -1139,18 +1138,6 @@ def _csv_safe(value: str) -> str:
 # ---- PDFs ----------------------------------------------------------------------------
 
 
-def _storage_root() -> Path:
-    return Path(settings.job_description_storage_path).resolve()
-
-
-def _pdf_file(key: str) -> Path:
-    root = _storage_root()
-    path = (root / key).resolve()
-    if root not in path.parents:
-        raise not_found()
-    return path
-
-
 def _approver_name(db: Session, jd: JobDescription) -> str:
     employee = _employee(db, jd.company_id, jd.employee_id)
     return employee.name if employee else ""
@@ -1163,27 +1150,12 @@ def _render(db: Session, jd: JobDescription, version: JobDescriptionVersion) -> 
     return job_description_pdf.render_version_pdf(version, employee)
 
 
-def _store_pdf(jd: JobDescription, version: JobDescriptionVersion, content: bytes) -> str:
-    key = f"{jd.company_id}/{version.id}.pdf"
-    path = _pdf_file(key)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_bytes(content)
-    temporary.replace(path)
-    return key
-
-
 def _version_pdf(db: Session, jd: JobDescription, version: JobDescriptionVersion) -> bytes:
+    """Built on every download from the approved text and approval details in the
+    database; nothing is stored on disk (owner decision, 17 Dec 2026)."""
     if version.approved_at is None or version.state not in (states.APPROVED, states.SUPERSEDED):
         raise ApiError("JD_NOT_APPROVED", "A PDF exists only for an approved version.", 409)
-    if version.pdf_storage_key:
-        path = _pdf_file(version.pdf_storage_key)
-        if path.is_file():
-            return path.read_bytes()
-    content = _render(db, jd, version)
-    version.pdf_storage_key = _store_pdf(jd, version, content)
-    db.commit()
-    return content
+    return _render(db, jd, version)
 
 
 def pdf_file_name(name: str, number: int) -> str:
@@ -1390,11 +1362,6 @@ def approve(
     _notify_hr(db, jd, employee, "approved", f"{employee.name} approved their job description (version {version.number}).", key=str(version.id))
     db.commit()
     _log_employee_action("approved", jd, version)
-    try:
-        version.pdf_storage_key = _store_pdf(jd, version, _render(db, jd, version))
-        db.commit()
-    except ApiError:
-        logger.warning("job_description_pdf_deferred jd=%s version=%s", jd.id, version.id)
     return employee_view(db, employee, download_base=download_base) or {}
 
 

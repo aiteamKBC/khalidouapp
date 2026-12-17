@@ -261,7 +261,7 @@ def test_tracker_approval_records_hash_device_and_version_in_one_call(h):
         assert version.approved_device_id is not None
         assert version.approved_content_hash == version.content_hash == view["pending"]["content_hash"]
         assert version.viewed_at is not None  # the tracker's own GET marked it viewed
-        assert version.pdf_storage_key == f"{version.company_id}/{version.id}.pdf"
+        assert version.pdf_storage_key is None  # PDFs are built on download, never stored
     assert h.client.get(f"{AGENT}/versions/{version_id}/pdf", headers=headers).content == b"%PDF-1.7 invented"
 
 
