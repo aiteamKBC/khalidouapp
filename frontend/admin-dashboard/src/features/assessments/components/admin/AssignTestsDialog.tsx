@@ -26,9 +26,12 @@ import {
   peopleCount,
   reachText,
   testsCount,
+  type BulkAssignBody,
   type BulkPreview,
   type BulkTarget,
 } from "../../model/assignments";
+import { NO_WINDOW, windowBody, ZONE_PENDING } from "../../model/own-device";
+import { useCompanyZone } from "../../queries/own-device";
 import { useAssessmentAccess } from "../../queries/access";
 import { usePublishedTests } from "../../queries/admin-bank";
 import { errorCode, newRequestKey } from "../../queries/admin-common";
@@ -36,6 +39,17 @@ import { ruleErrorText, useBulkPreview, useRuleActions } from "../../queries/ass
 import { Field } from "./AdminParts";
 import { formatDay, useDebounced } from "./admin-ui";
 import type { PickedTest } from "./assignments-ui";
+import { ExamWindowFields } from "./ExamWindowFields";
+
+/** Spec 022: the exam window joins the body only when one is set. */
+function withWindow(
+  body: BulkAssignBody,
+  slot: { available_from: string | null; available_until: string | null },
+): BulkAssignBody {
+  if (slot.available_from) body.available_from = slot.available_from;
+  if (slot.available_until) body.available_until = slot.available_until;
+  return body;
+}
 
 type Step = "choose" | "confirm";
 
@@ -54,13 +68,19 @@ export function AssignTestsDialog({
   const actions = useRuleActions();
   const [tests, setTests] = useState<PickedTest[]>([]);
   const [dueOn, setDueOn] = useState("");
+  const [slot, setSlot] = useState(NO_WINDOW);
+  const zone = useCompanyZone();
+  const timing = windowBody(slot.from, slot.until, zone.timeZone);
   const [step, setStep] = useState<Step>("choose");
   const [error, setError] = useState<string | null>(null);
   const [requestKey, setRequestKey] = useState(newRequestKey);
   const today = localDay(new Date().toISOString());
   const testIds = tests.map((test) => test.id);
-  const problems = bulkProblems(target, testIds, dueOn, today);
-  const body = problems.length === 0 ? bulkBody(target, testIds, dueOn) : null;
+  const problems = [...bulkProblems(target, testIds, dueOn, today), ...timing.problems];
+  // The window fields say themselves that the zone is loading.
+  const shownProblems = problems.filter((problem) => problem !== ZONE_PENDING);
+  const body =
+    problems.length === 0 ? withWindow(bulkBody(target, testIds, dueOn), timing.body) : null;
   const preview = useBulkPreview(body);
   const shown = preview.settling ? undefined : preview.data;
   const ready =
@@ -141,9 +161,15 @@ export function AssignTestsDialog({
                   ) : null}
                 </div>
               </Field>
-              {tests.length > 0 && problems.length > 0 ? (
+              <ExamWindowFields
+                value={slot}
+                onChange={setSlot}
+                zone={zone}
+                idPrefix="bulk-window"
+              />
+              {tests.length > 0 && shownProblems.length > 0 ? (
                 <ul className="grid list-disc gap-0.5 ps-5 text-sm text-destructive" role="alert">
-                  {problems.map((problem) => (
+                  {shownProblems.map((problem) => (
                     <li key={problem}>{problem}</li>
                   ))}
                 </ul>

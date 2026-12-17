@@ -20,7 +20,7 @@ Rules kept here (all enforced on the server):
 """
 
 import math
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, delete, func, or_, select
@@ -44,7 +44,9 @@ from app.models.assessments import (
     AssessmentExamRequest,
     AssessmentExamStationSession,
     AssessmentItemMark,
+    AssessmentLogEvent,
     AssessmentMarkSuggestion,
+    AssessmentProblemReport,
 )
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment, HciDevelopmentAction, HciNotification
@@ -57,7 +59,7 @@ from app.schemas.assessment_candidates import (
     CandidateUpdate,
 )
 from app.services import assessment_exams as core
-from app.services import assessment_delivery, assessment_people
+from app.services import assessment_delivery, assessment_log, assessment_people
 from app.services import assessment_results as results
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
@@ -313,6 +315,7 @@ def _rows(
             "days_left": _days_left(candidate.account_expires_at, current),
             "outcome": candidate.outcome,
             "outcome_at": core.iso(candidate.outcome_at),
+            "created_at": core.iso(candidate.created_at),
         }
         if hr:
             row.update(
@@ -404,6 +407,11 @@ def _exams(db: Session, employee: Employee, hr: bool, decided: bool) -> list[dic
                 "state": _exam_state(live, voided),
                 "attempt_id": str(live.id) if live else None,
                 "submitted_at": core.iso(live.submitted_at) if live else None,
+                # Spec 021 (HR only): why it was submitted, and HR's exemption.
+                "submit_reason": live.submit_reason if live else None,
+                "forced": bool(live and live.submit_reason == "forced"),
+                "exit_exempt": (live.exit_exempt_at if live else request.exit_exempt_at)
+                is not None,
                 "score_total": _score_text(live.score_total) if released else None,
                 "passed": live.passed if released else None,
                 "sections": [
@@ -464,6 +472,17 @@ def _audit(
 # ---- list, options, detail ---------------------------------------------------------
 
 
+# Spec 019 part C: longest created-date period (as the Results list).
+MAX_LIST_DAYS = 366
+# Spec 019 part C: sort keys of the Candidates list (stable tiebreak: id).
+LIST_SORTS = {
+    "created_at": AssessmentCandidate.created_at,
+    "name": func.lower(Employee.name),
+    "interview_date": AssessmentCandidate.interview_date,
+    "expires_at": AssessmentCandidate.account_expires_at,
+}
+
+
 def list_candidates(
     db: Session,
     access: AssessmentAccess,
@@ -471,10 +490,27 @@ def list_candidates(
     search: str | None,
     page: int,
     page_size: int,
+    *,
+    team_id: UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: str = "created_at",
+    direction: str = "desc",
 ):
+    """HR's candidates. ``team_id`` is the team applied to; ``date_from`` /
+    ``date_to`` the created day in the company zone (inclusive). Rows without
+    an interview date sort last whatever the direction."""
     _require_reader(access)
     if status not in LIST_STATUSES:
         raise ApiError("VALIDATION_ERROR", "Unknown candidate status filter.", 422)
+    if sort not in LIST_SORTS or direction not in ("asc", "desc"):
+        raise ApiError("VALIDATION_ERROR", "Unknown sort.", 422)
+    if date_from and date_to and date_from > date_to:
+        raise ApiError("VALIDATION_ERROR", "date_from must not be after date_to.", 400)
+    if date_from and date_to and (date_to - date_from).days + 1 > MAX_LIST_DAYS:
+        raise ApiError(
+            "VALIDATION_ERROR", f"The period can cover at most {MAX_LIST_DAYS} days.", 400
+        )
     company = access.admin.company_id
     query = (
         select(Employee, AssessmentCandidate)
@@ -500,7 +536,18 @@ def list_candidates(
                 func.lower(Employee.employee_code).like(pattern),
             ]
         query = query.where(or_(*fields))
-    query = query.order_by(AssessmentCandidate.created_at.desc(), AssessmentCandidate.id)
+    if team_id is not None:
+        query = query.where(AssessmentCandidate.applied_team_id == team_id)
+    if date_from or date_to:
+        lower, upper = assessment_people.day_bounds(db, company, date_from, date_to)
+        if lower is not None:
+            query = query.where(AssessmentCandidate.created_at >= lower)
+        if upper is not None:
+            query = query.where(AssessmentCandidate.created_at < upper)
+    column = LIST_SORTS[sort]
+    order = [column.is_(None).asc()] if sort == "interview_date" else []
+    order.append(column.desc() if direction == "desc" else column.asc())
+    query = query.order_by(*order, AssessmentCandidate.id)
     rows, meta = paged(db, query, page, page_size)
     return _rows(db, company, [(row[0], row[1]) for row in rows], access.is_hr), meta
 
@@ -797,6 +844,16 @@ def remove_exam(
     core.revoke_codes(db, request, core.now())
     candidate.revision += 1
     _audit(db, access, "candidate.exam_removed", employee, {"request_id": str(request.id)})
+    assessment_log.activity(
+        db,
+        "assignment_removed",
+        company_id=employee.company_id,
+        summary="Exam removed from candidate",
+        employee_id=employee.id,
+        instrument_id=request.instrument_id,
+        admin_user_id=access.admin.id,
+        details={"request_id": str(request.id)},
+    )
     commit(db)
     return _detail(db, access, employee, candidate, hr=True)
 
@@ -992,6 +1049,23 @@ def _remove(db: Session, company_id: UUID, employee_id: UUID) -> None:
         delete(AssessmentCandidateCode).where(
             AssessmentCandidateCode.company_id == company_id,
             AssessmentCandidateCode.employee_id == employee_id,
+        )
+    )
+    # Spec 021: his Logs entries and problem reports go with him (the
+    # employee FK cascade covers Postgres; this covers every database).
+    log_rows = [AssessmentLogEvent.employee_id == employee_id]
+    report_rows = [AssessmentProblemReport.employee_id == employee_id]
+    if attempt_ids:
+        log_rows.append(AssessmentLogEvent.attempt_id.in_(attempt_ids))
+        report_rows.append(AssessmentProblemReport.attempt_id.in_(attempt_ids))
+    run(
+        delete(AssessmentLogEvent).where(
+            AssessmentLogEvent.company_id == company_id, or_(*log_rows)
+        )
+    )
+    run(
+        delete(AssessmentProblemReport).where(
+            AssessmentProblemReport.company_id == company_id, or_(*report_rows)
         )
     )
     run(

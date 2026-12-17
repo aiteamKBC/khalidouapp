@@ -2,7 +2,9 @@ import { useContext, useState } from "react";
 import type { TableBlock } from "../../model/contracts";
 import type { EditorItem, Passage } from "../../model/admin-types";
 import { normalizeItem } from "../../model/admin-editor";
+import { isLetterRow, sectionLabel } from "../../model/choice-display";
 import { langAttr, textDirection } from "../../model/employeeLanguage";
+import { pointText, scaleDisplay } from "../../model/scale-points";
 import { useTestImage, useTestPreview } from "../../queries/admin-bank";
 import { Empty, QueryState } from "./AdminParts";
 import { TestImageScope } from "./test-image-scope";
@@ -68,11 +70,14 @@ export function PreviewItem({
   index,
   language,
   passages,
+  showSections = true,
 }: {
   item: EditorItem;
   index: number;
   language: "en" | "ar";
   passages: Passage[];
+  /** False when the test hides section names from the person answering. */
+  showSections?: boolean;
 }) {
   const ar = language === "ar";
   const passage = item.passage_id
@@ -80,7 +85,7 @@ export function PreviewItem({
     : undefined;
   const table = ar && item.table_ar ? item.table_ar : item.table;
   const prompt = ar && item.prompt_ar ? item.prompt_ar : item.prompt;
-  const labels = item.scale_labels;
+  const section = sectionLabel(item.section, showSections);
   return (
     <article
       className={`asm-preview-item ${ar ? "asm-rtl" : ""}`}
@@ -89,10 +94,10 @@ export function PreviewItem({
     >
       <p className="mb-1 text-xs text-muted-foreground">
         {ar ? `السؤال ${index + 1}` : `Question ${index + 1}`}
-        {item.section ? (
+        {section ? (
           <>
             {ar ? "، " : ", "}
-            <bdi dir={textDirection(item.section, null)}>{item.section}</bdi>
+            <bdi dir={textDirection(section, null)}>{section}</bdi>
           </>
         ) : null}
       </p>
@@ -106,7 +111,16 @@ export function PreviewItem({
         <TestImage assetId={item.stimulus_asset_id} alt={`Figure for question ${index + 1}`} />
       ) : null}
       {table ? <TableView table={table} rtl={ar} /> : null}
-      {item.kind === "single_choice"
+      {item.kind === "single_choice" && isLetterRow(item.choices, language) ? (
+        <div className="asm-preview-letters" role="group" aria-label="Options">
+          {item.choices.map((choice) => (
+            <b key={choice.id} dir="ltr">
+              {choice.id}
+            </b>
+          ))}
+        </div>
+      ) : null}
+      {item.kind === "single_choice" && !isLetterRow(item.choices, language)
         ? item.choices.map((choice) => (
             <div key={choice.id} className="asm-preview-choice">
               <b>{choice.id}</b>
@@ -142,22 +156,7 @@ export function PreviewItem({
       ) : null}
       {item.kind === "scale" ? (
         <div className="mt-2 grid gap-1">
-          <div className="asm-scale" role="group" aria-label="Scale">
-            <span className="text-xs text-muted-foreground">
-              {ar ? labels?.min_ar || labels?.min : labels?.min}
-            </span>
-            {Array.from(
-              { length: (item.scale_max ?? 10) - (item.scale_min ?? 1) + 1 },
-              (_, offset) => (
-                <span key={offset} data-point>
-                  {(item.scale_min ?? 1) + offset}
-                </span>
-              ),
-            )}
-            <span className="text-xs text-muted-foreground">
-              {ar ? labels?.max_ar || labels?.max : labels?.max}
-            </span>
-          </div>
+          <PreviewScale item={item} language={language} />
           {item.allow_na ? (
             <p className="text-xs text-muted-foreground">{ar ? "لا ينطبق" : "Not applicable"}</p>
           ) : null}
@@ -183,10 +182,12 @@ export function PreviewPanel({
   instrumentId,
   arabic,
   dirty,
+  showSections = true,
 }: {
   instrumentId: string;
   arabic: boolean;
   dirty: boolean;
+  showSections?: boolean;
 }) {
   const [language, setLanguage] = useState<"en" | "ar">("en");
   const preview = useTestPreview(instrumentId, language, true);
@@ -261,6 +262,7 @@ export function PreviewPanel({
                   })}
                   index={index}
                   language={data.language}
+                  showSections={showSections}
                   passages={(data.passages ?? []).map((passage) => ({ ...passage, text_ar: "" }))}
                 />
               ))}
@@ -269,5 +271,40 @@ export function PreviewPanel({
         </div>
       )}
     </QueryState>
+  );
+}
+
+/**
+ * The scale as the person sees it: worded ends beside the row, or (spec 021)
+ * each point's label under its number, a vertical "number, label" list on
+ * narrow screens.
+ */
+function PreviewScale({ item, language }: { item: EditorItem; language: "en" | "ar" }) {
+  const min = item.scale_min ?? 1;
+  const max = item.scale_max ?? 10;
+  const shown = scaleDisplay(item.scale_labels, min, max, language);
+  if (shown.mode === "points")
+    return (
+      <ol className="asm-scale-points" aria-label={language === "ar" ? "المقياس" : "Scale"}>
+        {shown.points.map((point) => (
+          <li key={point.value} title={pointText(point.value, point.label, language)}>
+            <span data-point>{point.value}</span>
+            <span className="asm-scale-point-label">{point.label}</span>
+          </li>
+        ))}
+      </ol>
+    );
+  const low = shown.points[0]?.label ?? "";
+  const high = shown.points.at(-1)?.label ?? "";
+  return (
+    <div className="asm-scale" role="group" aria-label="Scale">
+      <span className="text-xs text-muted-foreground">{low}</span>
+      {shown.points.map((point) => (
+        <span key={point.value} data-point>
+          {point.value}
+        </span>
+      ))}
+      <span className="text-xs text-muted-foreground">{high}</span>
+    </div>
   );
 }

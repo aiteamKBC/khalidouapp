@@ -1431,3 +1431,161 @@ export async function cancelShiftReschedule(requestId: string) {
   );
   return response.data.data;
 }
+
+// ---- Spec 022: Assessments, exam window, exam hold, Profile, job description ----
+// All device-authenticated; the device token never leaves the main process.
+// Every call has an explicit bound so a stalled connection always settles (the
+// exam window's "opening" state and the screens' busy states depend on it).
+export const SPEC022_TIMEOUT_MS = 20_000;
+
+export async function getMyAssessmentsSummary() {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/assessments/summary`,
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function getMyAssessmentCatalogue() {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/assessments/catalogue`,
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function createMyExamRequest(payload: { instrument_id: string; note: string; request_key: string }) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/assessments/exam-requests`,
+    payload,
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function cancelMyExamRequest(requestId: string, expectedRevision: number) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/assessments/exam-requests/${encodeURIComponent(requestId)}/cancel`,
+    { expected_revision: expectedRevision },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function createExamTicket(windowKey: string, agentVersion: string) {
+  const response = await axios.post<
+    ApiSuccess<{ ticket: string; expires_at: string; exam_path?: string }>
+  >(
+    `${getApiBaseUrl()}/agent/exam-ticket`,
+    { window_key: windowKey, agent_version: agentVersion },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function getExamHold() {
+  const response = await axios.get<
+    ApiSuccess<{ active: boolean; hold_until: string | null; attempt_id: string | null; server_time: string }>
+  >(`${getApiBaseUrl()}/agent/exam-hold`, { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS });
+  return response.data.data;
+}
+
+export async function postFocusEvent(event: {
+  client_event_id: string;
+  kind: string;
+  shown_at: string;
+  hidden_at: string | null;
+}) {
+  // sent_at: this computer's clock at send time; the server moves shown_at and
+  // hidden_at onto its own clock with it (a wrong clock or a late retry).
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/focus-events`,
+    { ...event, sent_at: new Date().toISOString() },
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function getMyProfile() {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/profile`,
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function updateMyProfile(payload: { about_me: string }) {
+  const response = await axios.patch<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/profile`,
+    payload,
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function createMyProfileCorrection(payload: {
+  field: string;
+  requested_value: string;
+  comment: string | null;
+}) {
+  const body: Record<string, string> = { field: payload.field, requested_value: payload.requested_value };
+  if (payload.comment) body.comment = payload.comment;
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/profile/corrections`,
+    body,
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function getMyJobDescription() {
+  const response = await axios.get<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/job-description`,
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function approveMyJobDescription(versionId: string, contentHash: string | null = null) {
+  // content_hash: the text the employee read; the server refuses (409 JD_CHANGED)
+  // when HR changed the version since.
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/approve`,
+    contentHash ? { content_hash: contentHash } : {},
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+function jdCommentBody(payload: { comment: string; section: string | null }) {
+  return payload.section ? { comment: payload.comment, section: payload.section } : { comment: payload.comment };
+}
+
+export async function requestMyJobDescriptionChanges(
+  versionId: string,
+  payload: { comment: string; section: string | null },
+) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/request-changes`,
+    jdCommentBody(payload),
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function requestMyJobDescriptionEdit(payload: { comment: string; section: string | null }) {
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}/agent/me/job-description/request-edit`,
+    jdCommentBody(payload),
+    { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export async function downloadMyJobDescriptionPdf(versionId: string): Promise<Buffer> {
+  const response = await axios.get<ArrayBuffer>(
+    `${getApiBaseUrl()}/agent/me/job-description/versions/${encodeURIComponent(versionId)}/pdf`,
+    { headers: getAuthHeaders(), responseType: "arraybuffer", timeout: 60_000, maxContentLength: 25 * 1024 * 1024 },
+  );
+  return Buffer.from(response.data);
+}

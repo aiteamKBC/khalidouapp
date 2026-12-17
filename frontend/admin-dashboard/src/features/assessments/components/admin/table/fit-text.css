@@ -1,0 +1,49 @@
+/* Spec 019: FitText (one line, cut at the end of its own text). */
+.admin-ui .asm-fit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+/* A button or link holding the text (plain text stays a block, so its ellipsis draws). */
+.admin-ui .asm-fit > :first-child:not(.asm-fit-text) {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.admin-ui .asm-fit .asm-fit-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* Laid out in its own direction, so the ellipsis lands at the end of the text. */
+  unicode-bidi: isolate;
+}
+.admin-ui .asm-fit-text:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+.admin-ui .asm-fit-extra,
+.admin-ui .asm-fit-compact {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+/* Gave way: still read by screen readers, not drawn. */
+.admin-ui .asm-fit[data-fit="compact"] > .asm-fit-extra {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.asm-fit-tip {
+  max-width: 28rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

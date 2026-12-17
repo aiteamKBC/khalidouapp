@@ -120,7 +120,7 @@ def test_spreadsheet_import_makes_a_draft_and_lists_problems(bank_api, caplog): 
     by_row = {(p.get("row"), p.get("item_id")): p["message"] for p in problems if p.get("row")}
     assert by_row[(7, "X1")] == "Unknown question kind; the row was skipped."
     assert by_row[(8, "L1")] == "Duplicate question ID; the row was skipped."
-    assert by_row[(9, "L3")] == "The key must be one of the question's option letters."
+    assert by_row[(9, "L3")] == "The key must be one of the question's option letters (A to H)."
     assert "L4" in {p.get("item_id") for p in problems if p.get("row") == 10}
     assert KEY_MARKER not in response.text
     assert KEY_MARKER not in caplog.text and "because" not in caplog.text
@@ -245,7 +245,7 @@ def objective_paper(code="LOG"):
             "A. one; B. two; C. three; D. four",
             "A. واحد؛ B. اثنان؛ C. ثلاثة؛ D. أربعة",
         ]
-    lines += [f"{code}04 Broken question", "A. only; B. two"]
+    lines += [f"{code}04 Broken question", "A. only; C. skipped"]
     lines += ["Administrator guide", "Restricted text after this line."]
     return lines
 
@@ -280,7 +280,7 @@ def test_word_import_reads_the_kbc_layout_with_a_separate_key_document(bank_api)
     assert result["code"] == "LOG" and result["item_count"] == 3 and result["key_count"] == 3
     assert {
         "item_id": "LOG04",
-        "message": "This question needs all four options A to D.",
+        "message": "This question needs 2 to 8 options lettered A to H in order.",
     } in result["problems"]
     assert KEY_MARKER not in str(result["problems"])
     test = data(b.call("GET", f"/bank/{result['instrument_id']}", "lead"))
@@ -306,7 +306,7 @@ def test_word_parser_matches_the_existing_source_compiler(tmp_path):
     lines = [
         line
         for line in objective_paper()
-        if not line.startswith("LOG04") and line != "A. only; B. two"
+        if not line.startswith("LOG04") and line != "A. only; C. skipped"
     ]
     root = tmp_path / "snapshot/private-source/originals"
     paper = root / "01 Employee Profiling/LOG - Synthetic logic.docx"

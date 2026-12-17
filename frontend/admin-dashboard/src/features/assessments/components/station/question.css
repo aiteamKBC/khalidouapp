@@ -149,6 +149,64 @@
   opacity: 0.75;
 }
 
+/* letter-only options (spec 020): the question's picture shows A, B, C…, so the
+   answer is one row of large letters, wrapping on narrow screens. */
+.aq-letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.aq-letter {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 1.5px solid var(--k-control, var(--k-line));
+  border-radius: 12px;
+  background: var(--k-card);
+  color: var(--k-ink);
+  cursor: pointer;
+  transition:
+    border-color 120ms,
+    background-color 120ms;
+}
+.aq-letter span {
+  font:
+    600 24px "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  line-height: 1;
+}
+.aq-letter:hover {
+  border-color: var(--k-control-strong, var(--k-dot));
+}
+.aq-letter[data-checked] {
+  border-color: var(--k-selected, var(--k-plum-2));
+  background: var(--k-selected, var(--k-plum-2));
+  color: var(--k-on-selected, #fff);
+}
+.aq-letter input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.aq-letter:has(input:focus-visible) {
+  outline: 2px solid var(--k-pink);
+  outline-offset: 2px;
+}
+.aq-letter:has(input:disabled) {
+  cursor: default;
+  opacity: 0.75;
+}
+@media (max-width: 420px) {
+  .aq-letter {
+    width: 56px;
+    height: 56px;
+  }
+}
+
 /* numeric and text */
 .aq-field {
   display: grid;
@@ -302,6 +360,61 @@
   }
 }
 
+/* Spec 021: every point labelled. Each label sits under its number; under
+   480 px the row becomes a vertical list reading "number, label" (in Arabic
+   the list runs right to left like the row). */
+.aq-scale[data-labelled] {
+  max-width: 760px;
+}
+.aq-scale[data-labelled] .aq-scale-point {
+  height: auto;
+  min-height: 46px;
+  align-content: start;
+  gap: 4px;
+  padding: 8px 4px 10px;
+}
+.aq-scale-label {
+  font:
+    500 11.5px/1.3 "IBM Plex Sans",
+    Inter,
+    sans-serif;
+  color: var(--k-ink-2);
+  text-align: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.aq-scale-point[data-checked] .aq-scale-label {
+  color: inherit;
+}
+/* Narrow but still a row (480–760 px): ten columns are tight, so words break
+   only between letters when they must, and the text stays readable. */
+@media (min-width: 480px) and (max-width: 760px) {
+  .aq-scale-label {
+    font-size: 12.5px;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+}
+@media (max-width: 479.98px) {
+  .aq-scale[data-labelled] .aq-scale-row {
+    grid-template-columns: 1fr;
+  }
+  .aq-scale[data-labelled] .aq-scale-point {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    place-items: center start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+  .aq-scale[data-labelled] .aq-scale-number {
+    justify-self: center;
+  }
+  .aq-scale[data-labelled] .aq-scale-label {
+    font-size: 14px;
+    text-align: start;
+  }
+}
+
 /* passage */
 .aq-passage {
   display: grid;
@@ -321,7 +434,8 @@
   max-width: 70ch;
 }
 @media (prefers-reduced-motion: reduce) {
-  .aq-choice {
+  .aq-choice,
+  .aq-letter {
     transition: none;
   }
 }

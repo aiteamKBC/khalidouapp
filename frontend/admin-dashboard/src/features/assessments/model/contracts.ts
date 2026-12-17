@@ -105,12 +105,23 @@ export type ExamRequest = {
   hr: { name: string; decided_at: Iso | null } | null;
   created_at: Iso;
   revision: number;
+  /** Spec 022: optional window in which the exam can be opened. */
+  available_from?: Iso | null;
+  available_until?: Iso | null;
+  window_state?: "open" | "not_yet" | "closed";
 };
 
 // ---- spec 015: codes and exam sessions (agent D) ---------------------------
 
 /** An exam named on a code: approved requests and direct assignments. */
-export type ExamCodeExam = { request_id: Uuid; title: string };
+export type ExamCodeExam = {
+  request_id: Uuid;
+  title: string;
+  /** Spec 021: exits allowed before a forced submit; null = count only or exempt. */
+  exit_limit?: number | null;
+  /** HR's "No forced submit for this attempt", set before the person opens it. */
+  exit_exempt?: boolean;
+};
 
 /** GET /exam-codes/ready: an employee (never a candidate) with exams ready for a code. */
 export type ExamCodeReady = {
@@ -135,6 +146,20 @@ export type ActiveExamSession = {
   started_at: Iso;
   expires_at: Iso;
   running: { title: string; deadline: Iso } | null;
+  /** Spec 022: "own_device" = opened from the tracker on the assigned computer. */
+  access?: "code" | "own_device";
+  device_name?: string | null;
+  /**
+   * Spec 021: an exam opened but not started, where HR may still turn off the
+   * forced submit. exit_limit null = count only (or already exempt).
+   */
+  ready?: {
+    attempt_id: Uuid;
+    title: string;
+    exit_limit: number | null;
+    exit_exempt: boolean;
+    revision: number;
+  } | null;
 };
 
 // ---- results --------------------------------------------------------------
@@ -166,6 +191,14 @@ export type AttemptResult = {
   revision?: number;
   /** Always "exam" on exam attempts (admin lists mix in open-track rows). */
   track?: "exam";
+  /** Spec 019, admin list only: candidates' exam attempts are listed for HR too. */
+  person_type?: "employee" | "candidate";
+  /** Spec 019, admin list only: employee: request's frozen team; candidate: applied team. */
+  team?: { id: Uuid; name: string } | null;
+  /** Spec 021, admin lists: why it was submitted (null on older attempts). */
+  submit_reason?: "person" | "time_up" | "forced" | null;
+  /** Spec 021: submitted by the server after too many exits of the exam page. */
+  forced?: boolean;
 };
 
 /**
@@ -193,6 +226,9 @@ export type OpenTrackResult = {
   sections: SectionScore[];
   feedback: "";
   state: "submitted";
+  /** Spec 019: open-track rows are employees' only. */
+  person_type?: "employee";
+  team?: { id: Uuid; name: string } | null;
 };
 
 /** One row of GET /assessments/results (admin). */
@@ -235,6 +271,9 @@ export type MarkingItem = {
   employee: { id: Uuid; name: string };
   exam: { code: string; title: string };
   submitted_at: Iso;
+  /** Spec 021: why it was submitted, and whether the server forced it. */
+  submit_reason?: "person" | "time_up" | "forced" | null;
+  forced?: boolean;
   items: {
     item_id: string;
     prompt: string;
@@ -343,7 +382,8 @@ export type StationItem = {
   table?: TableBlock | null;
   scale_min?: number | null;
   scale_max?: number | null;
-  scale_labels?: { min: string; max: string } | null;
+  /** `points` (spec 021): one label per point, already in the attempt language. */
+  scale_labels?: { min: string; max: string; points?: string[] } | null;
   allow_na?: boolean;
 };
 

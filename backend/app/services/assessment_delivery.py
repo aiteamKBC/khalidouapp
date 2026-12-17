@@ -46,7 +46,7 @@ from app.models.assessments import (
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.services import assessment_audience as audiences
-from app.services import assessment_notifications
+from app.services import assessment_log, assessment_notifications
 from app.services.hci_access import HciContext
 from app.services.permissions import (
     HR_AUTHORITY_ROLES,
@@ -472,6 +472,30 @@ def cycle_campaign(
     return campaign
 
 
+def rule_has_request_window(db: Session, rule: Rule) -> bool:
+    """Spec 022 (M6): the rule's exam requests carry an availability window.
+
+    The window lives on the requests only (no rule column), so such a rule
+    must never deliver again: a later delivery would make requests without
+    it. ``assessment_exams.apply_rule_window`` refuses a window on a rule that
+    would deliver later, and rule edits, pause and resume are refused."""
+    return (
+        db.scalar(
+            select(AssessmentExamRequest.id)
+            .where(
+                AssessmentExamRequest.company_id == rule.company_id,
+                AssessmentExamRequest.rule_id == rule.id,
+                or_(
+                    AssessmentExamRequest.available_from.is_not(None),
+                    AssessmentExamRequest.available_until.is_not(None),
+                ),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def release_legacy_recurrence(db: Session, rule: Rule) -> None:
     """A rule converted from a rollout owns its repeat from now on: stop the old
     campaign recurrence so a cycle is never created twice."""
@@ -693,9 +717,32 @@ def _grant_exam(
                 exam_request_id=request_id,
             )
         )
+        _log_grant(db, rule, instrument, employee, owner_id if by_hr else None)
         granted += 1
     db.flush()
     return granted
+
+
+def _log_grant(
+    db: Session,
+    rule: Rule,
+    instrument: HciInstrument,
+    employee_id: UUID,
+    admin_id: UUID | None,
+    attempt_id: UUID | None = None,
+) -> None:
+    """Spec 021: one Logs entry per person a rule (or bulk/direct assign) gives a test."""
+    assessment_log.activity(
+        db,
+        "assignment_created",
+        company_id=rule.company_id,
+        summary=f"{instrument.code} assigned",
+        employee_id=employee_id,
+        instrument_id=instrument.id,
+        attempt_id=attempt_id,
+        admin_user_id=admin_id,
+        details={"rule_id": str(rule.id), "source": rule.source},
+    )
 
 
 def _grant_open(
@@ -780,6 +827,7 @@ def _grant_open(
                     hci_assignment_id=attempts[employee],
                 )
             )
+            _log_grant(db, rule, instrument, employee, None, attempts[employee])
             granted += 1
     db.flush()
     return granted
@@ -1015,6 +1063,7 @@ def candidate_grant(
             exam_request_id=request.id,
         )
     )
+    _log_grant(db, rule, instrument, employee_id, admin.id)
     rule.reached_count = len(people)
     rule.last_evaluated_at = current
     from app.services.audit import record_audit_log

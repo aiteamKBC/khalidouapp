@@ -35,7 +35,7 @@ from app.models import AdminUser, Employee, Team
 from app.models.assessments import AssessmentCandidate, AssessmentReportSummary
 from app.models.hci_delivery import HciAssignment
 from app.services import assessment_exams as core
-from app.services import assessment_openai, assessment_results
+from app.services import assessment_log, assessment_openai, assessment_results
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit
@@ -338,10 +338,20 @@ def _summary_view(
 
 
 def _sheets(db: Session, access: AssessmentAccess, selected: list[tuple]) -> list[dict]:
-    rows = assessment_results.item_marks(
-        db, access.admin.company_id, [row[0].id for row in selected]
+    from app.services import assessment_exam_exits
+
+    ids = [row[0].id for row in selected]
+    rows = assessment_results.item_marks(db, access.admin.company_id, ids)
+    # Spec 021: the HR exits block, one query for every sheet.
+    exit_rows = (
+        assessment_exam_exits.exits_by_attempt(db, access.admin.company_id, ids)
+        if access.is_hr
+        else None
     )
-    return [assessment_results.build_sheet(db, access, *row, marks_rows=rows) for row in selected]
+    return [
+        assessment_results.build_sheet(db, access, *row, marks_rows=rows, exit_rows=exit_rows)
+        for row in selected
+    ]
 
 
 def _tile(sheet: dict) -> dict:
@@ -510,7 +520,28 @@ def generate_summary(
     payload = report_ai.build_payload(sheets, language)
     figures = [_tile(sheet) for sheet in sheets]
     db.commit()  # never hold a transaction while the model answers
-    text = _ask(payload, language, model)
+    try:
+        text = _ask(payload, language, model)
+    except ApiError as failure:
+        # Spec 021: the failure (code only) on Assessments > Logs.
+        db.rollback()
+        assessment_log.error(
+            db,
+            "ai_summary_failed",
+            company_id=company,
+            summary=f"AI summary failed ({failure.code})",
+            employee_id=employee.id,
+            admin_user_id=access.admin.id,
+            details={
+                "error_code": failure.code,
+                "status": failure.status_code,
+                "language": language,
+                "attempts": len(selected_ids),
+            },
+            group_key=f"ai_summary_failed:{failure.code}:report",
+        )
+        db.commit()
+        raise
 
     now = core.now()
     db.execute(
@@ -555,6 +586,76 @@ def generate_summary(
     return build_report(db, access, employee.id, selected_ids, language)
 
 
+# ---- the stored summary alone (spec 019 Results side panel) -----------------------
+
+
+def stored_summary(db: Session, access: AssessmentAccess, employee_id: UUID) -> dict | None:
+    """The person's live stored summary, or None. Never generates.
+
+    Same access as the report (HR only). Cheaper than ``build_report``: no
+    answer sheets, three bounded queries after the person check. ``stale`` is
+    judged against every released attempt (the report's default selection)
+    in the summary's own language, as the export does. A candidate past
+    retention is not found. Audited like the report view.
+    """
+    access.require_hr()
+    company = access.admin.company_id
+    employee = _person(db, access, employee_id)
+    retired = db.scalar(
+        select(AssessmentCandidate.id).where(
+            AssessmentCandidate.company_id == company,
+            AssessmentCandidate.employee_id == employee.id,
+            AssessmentCandidate.delete_after.is_not(None),
+            AssessmentCandidate.delete_after <= core.now(),
+        )
+    )
+    if retired is not None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    live = _live_summary(db, company, employee.id)
+    view = None
+    if live is not None:
+        rows = _attempt_rows(db, access, employee.id)
+        selected_ids = [row[0].id for row in _selection(rows, None)]
+        name = (
+            db.scalar(
+                select(AdminUser.name).where(
+                    AdminUser.company_id == company,
+                    AdminUser.id == live.generated_by_admin_user_id,
+                )
+            )
+            if live.generated_by_admin_user_id
+            else None
+        )
+        stored = unseal(live.encrypted_result, company, live.id, SUMMARY_PURPOSE)
+        text = stored.get("text", {}) if isinstance(stored, dict) else {}
+        view = {
+            "id": str(live.id),
+            "language": live.language,
+            "generated_at": core.iso(live.generated_at),
+            "generated_by": name or "",
+            "attempt_ids": [str(value) for value in live.attempt_ids or []],
+            "stale": is_stale(
+                live, {row[0].id: row[0] for row in rows}, selected_ids, live.language
+            ),
+            "text": {
+                "overview": text.get("overview", ""),
+                "strengths": list(text.get("strengths", [])),
+                "needs_checking": list(text.get("needs_checking", [])),
+                "next_step": text.get("next_step", ""),
+            },
+        }
+    record_audit_log(
+        db,
+        access.admin,
+        "assessment_report_summary_viewed",
+        "employee",
+        entity_id=employee.id,
+        details={"summary_id": view["id"] if view else None},
+    )
+    commit(db)
+    return view
+
+
 __all__ = [
     "FOOTER",
     "ai_configured",
@@ -563,4 +664,5 @@ __all__ = [
     "generate_summary",
     "is_stale",
     "report_view",
+    "stored_summary",
 ]

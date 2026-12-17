@@ -20,16 +20,28 @@ import { stationMessage, useStationLanguage } from "./useStationLanguage";
 import {
   stationOutcome,
   useExamSession,
+  useExitReporter,
   useStationAttempt,
   useStationFigure,
 } from "../../queries/station";
+import {
+  exitDialogText,
+  exitNeedsDialog,
+  thresholdMsOf,
+  type ExitResult,
+} from "../../model/stationExits";
 import { PassagePanel, QuestionBody } from "./QuestionBody";
+import { ReportProblem } from "./ReportProblem";
+import { sendStationClientError, sendStationProblem } from "../../queries/problem-reports";
+import { sectionLabel } from "../../model/choice-display";
 
 type Handlers = {
   reviewing: boolean;
   onReview: () => void;
   onBack: () => void;
   onSubmitted: () => void;
+  /** Spec 021: the server submitted the exam after `exits` exits of the page. */
+  onForced: (exits: number) => void;
   onTimeUp: () => void;
   onSessionEnded: (notice?: string) => void;
   /** The screen follows the attempt's language during the exam. */
@@ -196,6 +208,7 @@ function ExamScreen({
   onReview,
   onBack,
   onSubmitted,
+  onForced,
   onTimeUp,
   onSessionEnded,
   exam,
@@ -211,6 +224,23 @@ function ExamScreen({
   const session = useExamSession(attempt, { onEnded: ended, onExpired: onTimeUp });
   useExamGuards();
   const fullscreen = useFullscreen();
+
+  // Spec 021: every exit of the page goes to the server; a counted exit with a
+  // limit brings up the blocking dialog, and reaching the limit ends the exam.
+  const [exitShown, setExitShown] = useState<ExitResult | null>(null);
+  useExitReporter(
+    attempt.attempt_id,
+    {
+      onResult: (result) => {
+        if (result.forced) onForced(result.limit ?? result.used);
+        else if (exitNeedsDialog(result)) setExitShown(result);
+      },
+      onSubmitted,
+      onEnded: ended,
+      beforeSend: session.saveBeforeExit,
+    },
+    thresholdMsOf(attempt.exit_rule),
+  );
 
   const items = attempt.items;
   const ids = useMemo(() => items.map((item) => item.original_id), [items]);
@@ -324,6 +354,7 @@ function ExamScreen({
 
   return (
     <div className="xs-exam" data-tone={tone}>
+      {exitShown && <ExitDialog t={t} result={exitShown} onContinue={() => setExitShown(null)} />}
       <header className="xs-exam-bar">
         <div className="xs-exam-name">
           <strong
@@ -342,6 +373,17 @@ function ExamScreen({
           <span className="xs-save-dot" aria-hidden="true" />
           {saveText(t, session.autosave)}
         </p>
+        {/* Spec 021: never pauses the timer; the dialog stays inside the page. */}
+        <div className="xs-report">
+          <ReportProblem
+            where="exam"
+            language={attempt.language}
+            attemptId={attempt.attempt_id}
+            questionNumber={reviewing ? null : index + 1}
+            send={sendStationProblem}
+            sendErrors={sendStationClientError(attempt.attempt_id)}
+          />
+        </div>
         <div
           className="xs-timer"
           role="timer"
@@ -537,9 +579,9 @@ function ExamScreen({
               heading={
                 <h1 id="xs-q-heading" className="xs-q-heading">
                   {t.station.questionOf(index + 1, items.length)}
-                  {item.section ? (
+                  {sectionLabel(item.section) ? (
                     <span className="xs-q-section" dir="auto">
-                      {item.section}
+                      {sectionLabel(item.section)}
                     </span>
                   ) : null}
                 </h1>
@@ -597,6 +639,73 @@ function ExamScreen({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Blocking dialog after a counted exit (spec 021). Modal: the exam behind it is
+ * inert and focus stays inside; the timer keeps running. One button, Continue;
+ * Escape does the same.
+ */
+function ExitDialog({
+  t,
+  result,
+  onContinue,
+}: {
+  t: Strings;
+  result: ExitResult;
+  onContinue: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement | null>(null);
+  const continueRef = useRef<HTMLButtonElement | null>(null);
+  const text = exitDialogText(t, result);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal?.();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="xs-exit-dialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="xs-exit-title"
+      aria-describedby="xs-exit-body"
+      dir={t.dir}
+      lang={t.lang}
+      onCancel={(event) => {
+        event.preventDefault();
+        onContinue();
+      }}
+      onKeyDown={(event) => {
+        // One control: Tab never leaves the dialog (not even to the browser bar).
+        if (event.key !== "Tab") return;
+        event.preventDefault();
+        continueRef.current?.focus();
+      }}
+    >
+      <h2 id="xs-exit-title" className="xs-exit-title">
+        {text.title}
+      </h2>
+      <div id="xs-exit-body">
+        <p>{text.body}</p>
+        {text.finalWarning && <p className="xs-exit-final">{text.finalWarning}</p>}
+      </div>
+      <div className="xs-row">
+        <button
+          ref={continueRef}
+          type="button"
+          className="xs-primary"
+          autoFocus
+          onClick={onContinue}
+        >
+          {t.exits.continue}
+        </button>
+      </div>
+    </dialog>
   );
 }
 

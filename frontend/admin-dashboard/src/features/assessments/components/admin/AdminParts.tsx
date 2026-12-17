@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Copy, RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -6,46 +5,40 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/admin/button";
 import { StatusBadge, type AnyStatus } from "@/components/admin/status-badge";
 import type { PageMeta } from "../../model/contracts";
-import { visibleSections, type AdminSectionKey } from "../../model/admin-access";
+import type { AdminSectionKey } from "../../model/admin-access";
 import { codeGroups, countdown, spokenCode } from "../../model/admin-codes";
-import { useAssessmentAccess } from "../../queries/access";
+import { adminAreaProps, useAdminLanguage } from "../../i18n/admin";
 import { errorMessage } from "../../queries/admin-common";
 import { useNow } from "./admin-ui";
+import { AssessmentsNav } from "./AssessmentsNav";
 import "./assessments-admin.css";
 
-export function SectionNav() {
-  const access = useAssessmentAccess();
-  const sections = visibleSections(access.data);
-  if (sections.length <= 1) return null;
-  return (
-    <nav className="asm-nav" aria-label="Assessments">
-      {sections.map((section) => (
-        <Link
-          key={section.key}
-          to={section.path}
-          activeOptions={{ exact: section.key === "overview", includeSearch: false }}
-        >
-          {section.label}
-        </Link>
-      ))}
-    </nav>
-  );
-}
+/** Spec 019: the two-level navigation (kept under its old name for callers). */
+export const SectionNav = AssessmentsNav;
 
 export function AssessmentsPage({
   title,
   description,
   actions,
+  translated = false,
   children,
 }: {
   section?: AdminSectionKey;
   title: string;
   description?: string;
   actions?: ReactNode;
+  /**
+   * Spec 019: the page shows its text in the admin's chosen language, so with
+   * Arabic it is laid out right to left. Untranslated pages stay English LTR.
+   * See i18n/admin.ts for how a page opts in.
+   */
+  translated?: boolean;
   children: ReactNode;
 }) {
+  const { language } = useAdminLanguage();
+  const area = translated ? adminAreaProps(language) : adminAreaProps("en");
   return (
-    <div className="studio-page">
+    <div className="studio-page" {...area}>
       <PageHeader title={title} description={description} actions={actions} />
       <SectionNav />
       {children}
@@ -168,12 +161,18 @@ export function Field({
   error,
   children,
   htmlFor,
+  errorId,
+  announce = true,
 }: {
   label: string;
   hint?: ReactNode;
   error?: string | null;
   children: ReactNode;
   htmlFor?: string;
+  /** id of the error text, for the input's aria-describedby. */
+  errorId?: string;
+  /** false when one summary region announces the form's errors instead. */
+  announce?: boolean;
 }) {
   return (
     <div className="grid gap-1.5">
@@ -182,7 +181,7 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <p className="text-xs text-destructive" role="alert">
+        <p id={errorId} className="text-xs text-destructive" role={announce ? "alert" : undefined}>
           {error}
         </p>
       ) : hint ? (

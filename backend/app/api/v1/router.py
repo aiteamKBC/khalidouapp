@@ -5,10 +5,14 @@ from app.api.v1 import (
     agent,
     agent_assessment_notifications,
     agent_capture_pause,
+    agent_exams,
     assessments_access,
     assessments_candidates,
     assessments_content,
+    assessments_corrections,
     assessments_exam,
+    assessments_exports,
+    assessments_logs,
     assessments_open,
     assessments_plans,
     assessments_report_downloads,
@@ -26,6 +30,7 @@ from app.api.v1 import (
     employee_portal,
     employees,
     employee_profiles,
+    employee_profile_page,
     health,
     hci_foundation,
     hci_profiles,
@@ -34,6 +39,7 @@ from app.api.v1 import (
     hci_governance,
     hci_media,
     hci_workspace,
+    job_descriptions,
     leave_requests,
     meetings,
     people,
@@ -54,6 +60,10 @@ from app.api.v1 import (
 
 api_router = APIRouter()
 api_router.include_router(employee_profiles.router)
+# Spec 022 Profile and HR queue; before employees/people so their literal paths win.
+api_router.include_router(employee_profile_page.portal_router)
+api_router.include_router(employee_profile_page.agent_router)
+api_router.include_router(employee_profile_page.admin_router)
 api_router.include_router(hci_foundation.router)
 api_router.include_router(hci_profiles.router)
 api_router.include_router(hci_content.router)
@@ -64,9 +74,12 @@ api_router.include_router(hci_workspace.router)
 # Spec 013 employee assessments (feature-flagged; see contracts.md).
 api_router.include_router(assessments_access.router)
 api_router.include_router(assessments_exam.router)
+# Spec 020 part 3: corrections to a released result (HR only).
+api_router.include_router(assessments_corrections.router)
 api_router.include_router(exam_station.router)
 api_router.include_router(assessments_open.router)
 api_router.include_router(agent_capture_pause.router)
+api_router.include_router(agent_exams.router)
 api_router.include_router(agent_assessment_notifications.router)
 api_router.include_router(assessments_content.router)
 api_router.include_router(assessments_plans.router)
@@ -78,6 +91,14 @@ api_router.include_router(assessments_candidates.router)
 api_router.include_router(assessments_reports.router)
 # Spec 016: assessment report and survey insights downloads (PDF / HTML).
 api_router.include_router(assessments_report_downloads.router)
+# Spec 018: bulk export of assessment results (HR only).
+api_router.include_router(assessments_exports.router)
+# Spec 021: Assessments > Logs (HR only), problem reports and exam-page errors.
+api_router.include_router(assessments_logs.router)
+# Spec 022: job descriptions (HR, employee portal and tracker mirror).
+api_router.include_router(job_descriptions.router)
+api_router.include_router(job_descriptions.portal_router)
+api_router.include_router(job_descriptions.agent_router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)

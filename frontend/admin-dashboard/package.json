@@ -19,7 +19,8 @@
     "test:employee-workspace": "node --experimental-strip-types --test src/components/employee-workspace/adapters.test.ts",
     "test:assessments-station": "node --experimental-strip-types --test src/features/assessments/station.test.ts src/features/assessments/station-i18n.test.ts",
     "test:assessments-employee": "node --experimental-strip-types --test src/features/assessments/employee.test.ts src/features/assessments/employee-i18n.test.ts",
-    "test:assessments-admin": "node --experimental-strip-types --test src/features/assessments/admin-models.test.ts src/features/assessments/answer-sheet.test.ts src/features/assessments/person-assessments.test.ts src/features/assessments/import-prompts.test.ts src/features/assessments/survey-live.test.ts src/features/assessments/assignments.test.ts src/features/assessments/marking.test.ts src/features/assessments/bulk-assign.test.ts src/features/assessments/candidates.test.ts src/features/assessments/downloads.test.ts src/features/assessments/report.test.ts"
+    "test:job-descriptions": "node --experimental-strip-types --test src/features/job-descriptions/diff.test.ts src/features/job-descriptions/job-descriptions.test.ts",
+    "test:assessments-admin": "node --experimental-strip-types --test src/features/assessments/admin-models.test.ts src/features/assessments/answer-sheet.test.ts src/features/assessments/person-assessments.test.ts src/features/assessments/import-prompts.test.ts src/features/assessments/scale-points.test.ts src/features/assessments/survey-live.test.ts src/features/assessments/assignments.test.ts src/features/assessments/marking.test.ts src/features/assessments/bulk-assign.test.ts src/features/assessments/candidates.test.ts src/features/assessments/downloads.test.ts src/features/assessments/report.test.ts src/features/assessments/exports.test.ts"
   },
   "engines": {
     "node": ">=22 <25"

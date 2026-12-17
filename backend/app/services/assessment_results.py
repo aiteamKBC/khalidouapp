@@ -40,9 +40,11 @@ from sqlalchemy.orm import Session, undefer
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.domain.assessments import levels, marking_ai
+from app.domain.hci import scale_points
 from app.domain.hci.scoring import score_dimensions
 from app.models import Employee, Team, TeamMember
 from app.models.assessments import (
+    AssessmentLogEvent,
     AssessmentDevPlan,
     AssessmentExamRequest,
     AssessmentItemMark,
@@ -52,8 +54,14 @@ from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
 from app.schemas.assessments import HumanMarks
 from app.services import assessment_exams as core
-from app.services import assessment_delivery, assessment_notifications, assessment_plans
+from app.services import (
+    assessment_delivery,
+    assessment_log,
+    assessment_notifications,
+    assessment_plans,
+)
 from app.services.assessment_access import AssessmentAccess, withheld_instrument_ids
+from app.services.assigned_device import device_view, exam_device, exam_device_view
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, paged, revision_matches
 
@@ -136,9 +144,17 @@ def _total(packet: dict, shares: dict):
     )
 
 
-def _shares(packet: dict, answers: dict, marker_mode: str, marks: dict) -> dict[str, object]:
-    """0-1 share per scored item. ``marks`` maps item id to a human mark."""
+def _shares(
+    packet: dict, answers: dict, marker_mode: str, marks: dict, overrides: dict | None = None
+) -> dict[str, object]:
+    """0-1 share per scored item. ``marks`` maps item id to a human mark.
+
+    ``overrides`` (spec 020): a keyed question's 0-1 mark set by HR's
+    correction or a re-mark from the current keys, used instead of the
+    frozen key.
+    """
     keys = packet["rules"].get("keys", {})
+    overrides = overrides or {}
     human = {
         item["original_id"]: (low, high) for item, low, high in human_items(packet, marker_mode)
     }
@@ -148,6 +164,8 @@ def _shares(packet: dict, answers: dict, marker_mode: str, marks: dict) -> dict[
         if key in human:
             low, high = human[key]
             shares[key] = levels.mark_fraction(marks[key], low, high)
+        elif item["kind"] in AUTO_KINDS and key in overrides:
+            shares[key] = Decimal(str(overrides[key]))
         elif item["kind"] in AUTO_KINDS:
             correct = levels.is_objective_correct(item, answers.get(key), keys.get(key))
             shares[key] = 1 if correct else 0
@@ -370,13 +388,56 @@ def release(
     if core.is_candidate(db, attempt.company_id, attempt.employee_id):
         # Spec 014: a candidate never receives a result, a notice or a plan.
         attempt.result_released_at = released_at
+        log_released(db, attempt, instrument.id)
         return
     if instrument.result_release == "hr_review":
         # Scored, but the employee sees it only after HR releases it.
         attempt.result_held_at = released_at
         return
     attempt.result_released_at = released_at
+    log_released(db, attempt, instrument.id)
     _result_ready(db, attempt, instrument)
+
+
+def log_released(
+    db: Session, attempt: HciAssignment, instrument_id, admin_id: UUID | None = None
+) -> None:
+    """Spec 021: one ``result_released`` Logs entry (never the score)."""
+    assessment_log.activity(
+        db,
+        "result_released",
+        company_id=attempt.company_id,
+        summary="Result released" + (" by HR" if admin_id else ""),
+        employee_id=attempt.employee_id,
+        attempt_id=attempt.id,
+        instrument_id=instrument_id,
+        admin_user_id=admin_id,
+        details={"held_for_review": admin_id is not None},
+    )
+
+
+def log_marking(
+    db: Session,
+    attempt: HciAssignment,
+    instrument_id,
+    event_type: str,
+    by: str,
+    admin_id: UUID | None = None,
+    **details,
+) -> None:
+    """Spec 021: ``marking_started``/``marking_finished`` (counts only, never marks)."""
+    word = "started" if event_type == "marking_started" else "finished"
+    assessment_log.activity(
+        db,
+        event_type,
+        company_id=attempt.company_id,
+        summary=f"Marking {word} ({'AI' if by == 'ai' else 'person'})",
+        employee_id=attempt.employee_id,
+        attempt_id=attempt.id,
+        instrument_id=instrument_id,
+        admin_user_id=admin_id,
+        details={"by": by, **details},
+    )
 
 
 def _result_ready(db: Session, attempt: HciAssignment, instrument: HciInstrument) -> None:
@@ -436,9 +497,17 @@ def _state(attempt: HciAssignment) -> str:
 
 
 def attempt_results(
-    db: Session, company_id: UUID, rows: list[tuple], *, show_held: bool = False
+    db: Session,
+    company_id: UUID,
+    rows: list[tuple],
+    *,
+    show_held: bool = False,
+    staff: bool = False,
 ) -> list[dict]:
-    """``show_held``: HR sees a held result's score and sections; nobody else does."""
+    """``show_held``: HR sees a held result's score and sections; nobody else does.
+
+    ``staff``: HR and leaders who see the result also get why it was submitted
+    (spec 021 ``submit_reason``/``forced``); the person's own list never does."""
     employees, instruments, subjects = _context(db, company_id, rows)
     output = []
     for attempt, request in rows:
@@ -478,6 +547,9 @@ def attempt_results(
                 "revision": attempt.revision,
             }
         )
+        if staff:
+            output[-1]["submit_reason"] = attempt.submit_reason
+            output[-1]["forced"] = attempt.submit_reason == "forced"
     return output
 
 
@@ -586,125 +658,7 @@ def my_results(db: Session, employee: Employee) -> dict:
 
 
 # ---- admin results (L2, H9) ---------------------------------------------------
-
-
-def results(
-    db: Session,
-    access: AssessmentAccess,
-    employee_id: UUID | None,
-    team_id: UUID | None,
-    kind: str | None,
-    page: int,
-    page_size: int,
-):
-    """Exam scores for HR and leaders (leaders: their teams only).
-
-    HR also sees identified open-track papers (questionnaire, conduct,
-    reasoning) in the same list, marked ``track: "open"``.
-    """
-    access.require_leader_or_hr()
-    company = access.admin.company_id
-    if not access.is_hr:
-        query = _attempt_query(company).where(
-            leader_request_scope(access),
-            # Spec 014: candidate results are on the Candidates screens.
-            HciAssignment.employee_id.not_in(core.non_staff_ids(company)),
-        )
-        if team_id is not None:
-            access.require_team(team_id)
-            query = query.where(AssessmentExamRequest.team_id == team_id)
-        if employee_id is not None:
-            query = query.where(HciAssignment.employee_id == employee_id)
-        if kind is not None:
-            query = query.where(HciInstrument.assessment_kind == kind)
-        query = query.order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
-        rows, meta = paged(db, query, page, page_size)
-        return attempt_results(db, company, [tuple(row) for row in rows]), meta
-    return _hr_results(db, company, employee_id, team_id, kind, page, page_size)
-
-
-def _hr_results(
-    db: Session,
-    company: UUID,
-    employee_id: UUID | None,
-    team_id: UUID | None,
-    kind: str | None,
-    page: int,
-    page_size: int,
-):
-    """One paged list of exam attempts and identified open-track submissions."""
-    instrument_id = func.coalesce(
-        AssessmentExamRequest.instrument_id, HciContentVersion.instrument_id
-    )
-    exam_rows = and_(
-        HciAssignment.track == "exam",
-        AssessmentExamRequest.id.is_not(None),
-        AssessmentExamRequest.company_id == company,
-        HciAssignment.reset_at.is_(None),
-    )
-    open_rows = and_(
-        HciAssignment.track == "open",
-        HciCampaign.id.is_not(None),
-        HciCampaign.company_id == company,
-        HciCampaign.classification != "anonymous",
-        HciContentVersion.company_id == company,
-        HciInstrument.assessment_kind.in_(OPEN_RESULT_KINDS),
-    )
-    query = (
-        select(HciAssignment, AssessmentExamRequest, HciInstrument)
-        .outerjoin(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
-        .outerjoin(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
-        .outerjoin(HciContentVersion, HciContentVersion.id == HciCampaign.version_id)
-        .join(HciInstrument, HciInstrument.id == instrument_id)
-        .options(undefer(HciAssignment.encrypted_result))
-        .where(
-            HciAssignment.company_id == company,
-            HciInstrument.company_id == company,
-            HciAssignment.status == "submitted",
-            or_(exam_rows, open_rows),
-            # Spec 014: candidate results are on the Candidates screens.
-            HciAssignment.employee_id.not_in(core.non_staff_ids(company)),
-        )
-    )
-    if team_id is not None:
-        members = select(TeamMember.employee_id).where(
-            TeamMember.team_id == team_id, TeamMember.status == "active"
-        )
-        query = query.where(
-            or_(
-                AssessmentExamRequest.team_id == team_id,
-                and_(HciAssignment.track == "open", HciAssignment.employee_id.in_(members)),
-            )
-        )
-    if employee_id is not None:
-        query = query.where(HciAssignment.employee_id == employee_id)
-    if kind is not None:
-        query = query.where(HciInstrument.assessment_kind == kind)
-    query = query.order_by(HciAssignment.submitted_at.desc(), HciAssignment.id)
-    rows, meta = paged(db, query, page, page_size)
-    exams = [(attempt, request) for attempt, request, _ in rows if request is not None]
-    exam_data = {
-        row["attempt_id"]: row for row in attempt_results(db, company, exams, show_held=True)
-    }
-    names = (
-        dict(
-            db.execute(
-                select(Employee.id, Employee.name).where(
-                    Employee.company_id == company,
-                    Employee.id.in_({attempt.employee_id for attempt, *_ in rows}),
-                )
-            ).all()
-        )
-        if rows
-        else {}
-    )
-    output = []
-    for attempt, request, instrument in rows:
-        if request is not None:
-            output.append(exam_data[str(attempt.id)])
-        else:
-            output.append(open_result(attempt, instrument, names.get(attempt.employee_id, "")))
-    return output, meta
+# The Results list itself is ``assessment_results_list.results`` (spec 019).
 
 
 GRID_MEMBER_LIMIT = 500
@@ -872,7 +826,9 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
     requests = list(
         db.scalars(request_query.order_by(AssessmentExamRequest.created_at.desc()).limit(20))
     )
-    results = attempt_results(db, company, [tuple(row) for row in rows], show_held=access.is_hr)
+    results = attempt_results(
+        db, company, [tuple(row) for row in rows], show_held=access.is_hr, staff=True
+    )
     progress = core.progress(db, employee)
     if not access.is_hr:
         # Passed levels only from results in his scope (the frozen request team).
@@ -900,6 +856,9 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
         "plan": _latest_plan(db, access, employee),
         # Spec 013/014 unified per-person table (same rows as the candidate page).
         "assessments": _person_rows(db, access, employee),
+        # Spec 022: the computer his own-device exams open on (None = none).
+        "assigned_device": device_view(exam_device(db, employee).device),
+        "exam_device": exam_device_view(exam_device(db, employee)),
     }
     if access.is_hr:
         # Status only; questionnaire answers stay in the existing HCI screens.
@@ -969,16 +928,21 @@ def _response_text(item: dict, value, language: str | None) -> str:
             if choice["id"] == value:
                 text = choice.get("text_ar") if language == "ar" else None
                 return f"{value}. {text or choice.get('text', '')}"
+    if item["kind"] == "scale":
+        # Spec 021: "7, Somewhat enjoy" when the point has a label; "Not applicable" for na.
+        return scale_points.scale_answer_text(item, value, language == "ar")
     return str(value)
 
 
-def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: int):
+def awaiting_marking_query(access: AssessmentAccess):
+    """The marking queue's rows (unordered, nothing undeferred), shared with the
+    overview's count: submitted, not released, not held, not reset; a person
+    who is not HR sees only tests naming him as marker."""
     company = access.admin.company_id
     query = (
         select(HciAssignment, AssessmentExamRequest, HciInstrument)
         .join(AssessmentExamRequest, AssessmentExamRequest.id == HciAssignment.exam_request_id)
         .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
-        .options(undefer(HciAssignment.encrypted_form), undefer(HciAssignment.encrypted_answers))
         .where(
             HciAssignment.company_id == company,
             AssessmentExamRequest.company_id == company,
@@ -992,7 +956,25 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
     )
     if not access.is_hr:
         query = query.where(HciInstrument.marker_admin_user_id == access.admin.id)
-    query = query.order_by(HciAssignment.submitted_at, HciAssignment.id)
+    return query
+
+
+def marking_queue(
+    db: Session,
+    access: AssessmentAccess,
+    page: int,
+    page_size: int,
+    submit_reason: str | None = None,
+):
+    company = access.admin.company_id
+    query = (
+        awaiting_marking_query(access)
+        .options(undefer(HciAssignment.encrypted_form), undefer(HciAssignment.encrypted_answers))
+        .order_by(HciAssignment.submitted_at, HciAssignment.id)
+    )
+    if submit_reason is not None:
+        # Spec 021: e.g. only force-submitted exams.
+        query = query.where(HciAssignment.submit_reason == submit_reason)
     rows, meta = paged(db, query, page, page_size)
     employees = (
         dict(
@@ -1027,6 +1009,8 @@ def marking_queue(db: Session, access: AssessmentAccess, page: int, page_size: i
                 },
                 "exam": {"code": instrument.code, "title": instrument.title},
                 "submitted_at": core.iso(attempt.submitted_at),
+                "submit_reason": attempt.submit_reason,
+                "forced": attempt.submit_reason == "forced",
                 "items": [
                     {
                         "item_id": item["original_id"],
@@ -1228,6 +1212,15 @@ def save_marks(
         mark_review,
         sources,
     )
+    log_marking(
+        db,
+        attempt,
+        instrument.id,
+        "marking_finished",
+        "person",
+        access.admin.id,
+        items=len(given),
+    )
     record_audit_log(
         db,
         access.admin,
@@ -1241,7 +1234,39 @@ def save_marks(
         },
     )
     commit(db)
-    return attempt_results(db, company, [(attempt, request)], show_held=access.is_hr)[0]
+    return attempt_results(db, company, [(attempt, request)], show_held=access.is_hr, staff=True)[0]
+
+
+def marking_opened(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dict:
+    """Spec 021: a person-marker opened this attempt in the marking screen.
+
+    Writes ``marking_started {by: "person"}`` once per attempt per marker (an
+    existing entry for this attempt, admin and event type is never repeated).
+    Only for an attempt this person may mark that is still awaiting marks."""
+    company = access.admin.company_id
+    found = db.execute(
+        awaiting_marking_query(access).where(HciAssignment.id == attempt_id).limit(1)
+    ).first()
+    if found is None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    attempt, _, instrument = found
+    if not access.can_mark(instrument):
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    seen = db.scalar(
+        select(AssessmentLogEvent.id)
+        .where(
+            AssessmentLogEvent.company_id == company,
+            AssessmentLogEvent.attempt_id == attempt.id,
+            AssessmentLogEvent.admin_user_id == access.admin.id,
+            AssessmentLogEvent.event_type == "marking_started",
+        )
+        .limit(1)
+    )
+    if seen is not None:
+        return {"logged": False}
+    log_marking(db, attempt, instrument.id, "marking_started", "person", access.admin.id)
+    commit(db)
+    return {"logged": True}
 
 
 def _rescore(
@@ -1249,7 +1274,7 @@ def _rescore(
 ) -> None:
     """Recalculate a scored result after a mark changed. No new notice is sent."""
     marks = {key: Decimal(value) for key, value in result.get("marks", {}).items()}
-    shares = _shares(packet, answers, instrument.marker_mode, marks)
+    shares = _shares(packet, answers, instrument.marker_mode, marks, result.get("key_overrides"))
     total = _total(packet, shares) if shares else None
     result["sections"] = _sections(packet, result.get("dimensions", {}), shares)
     result["score_total"] = str(total) if total is not None else None
@@ -1472,6 +1497,7 @@ def release_held(
         )
     attempt.result_released_at = core.now()
     attempt.revision += 1
+    log_released(db, attempt, instrument.id, access.admin.id)
     _result_ready(db, attempt, instrument)
     record_audit_log(
         db,
@@ -1482,7 +1508,7 @@ def release_held(
         details={"request_id": str(request.id)},
     )
     commit(db)
-    return attempt_results(db, company, [(attempt, request)], show_held=True)[0]
+    return attempt_results(db, company, [(attempt, request)], show_held=True, staff=True)[0]
 
 
 # ---- answer sheet (HR, and the leader of the request's frozen team) -------------------
@@ -1506,6 +1532,14 @@ def is_blank_answer(answer) -> bool:
     if isinstance(answer, str):
         return not any(char.isalnum() for char in answer)
     return False
+
+
+def _answer_text(item: dict, answer, arabic: bool) -> str:
+    if item["kind"] == "single_choice":
+        return _choice_text(item, answer, arabic)
+    if item["kind"] == "scale":
+        return scale_points.scale_answer_text(item, answer, arabic)
+    return str(answer)
 
 
 def _sheet_item(
@@ -1573,9 +1607,7 @@ def _sheet_item(
         "scale_min": item.get("scale_min"),
         "scale_max": item.get("scale_max"),
         "answer": None if blank else answer,
-        "answer_text": ""
-        if blank
-        else (_choice_text(item, answer, arabic) if kind == "single_choice" else str(answer)),
+        "answer_text": "" if blank else _answer_text(item, answer, arabic),
         "outcome": outcome,
         "flagged": flagged,
         "feedback": item_feedback.get(key_id, ""),
@@ -1631,6 +1663,36 @@ def _add_ai_marks(sheet: dict, attempt: HciAssignment, rows: dict, result: dict,
                 changeable
                 and row.mark is not None
                 and (row.source == "ai" or any(e.get("source") == "ai" for e in history))
+            )
+
+
+def _add_overrides(sheet: dict, packet: dict, result: dict, arabic: bool, with_keys: bool):
+    """Spec 020: a keyed question whose mark HR corrected or re-marked shows
+    that mark (0 to 1); after a re-mark HR sees the key it was marked with."""
+    overrides = result.get("key_overrides") or {}
+    if not overrides:
+        return
+    remark_keys = result.get("remark_keys") or {}
+    items = {item["original_id"]: item for item in packet["items"]}
+    for entry in sheet["items"]:
+        key_id = entry["item_id"]
+        if key_id not in overrides or entry["kind"] not in AUTO_KINDS or "mark_min" in entry:
+            continue
+        share = Decimal(str(overrides[key_id]))
+        entry.update(mark=float(share), mark_min=0, mark_max=1)
+        if share == 1:
+            entry["outcome"] = "correct"
+        elif share > 0:
+            entry["outcome"] = "marked"
+        elif entry["outcome"] != "blank":
+            entry["outcome"] = "wrong"
+        if with_keys and key_id in remark_keys:
+            key = remark_keys[key_id]
+            entry["correct_answer"] = key
+            entry["correct_answer_text"] = (
+                _choice_text(items[key_id], key, arabic)
+                if entry["kind"] == "single_choice"
+                else (key or "")
             )
 
 
@@ -1703,13 +1765,17 @@ def build_sheet(
     employee: Employee,
     *,
     marks_rows: dict | None = None,
+    exit_rows: dict | None = None,
 ) -> dict:
     """The answer sheet of one loaded attempt (``sheet_query`` row) for this caller.
 
     No audit row and no commit: ``answer_sheet`` audits each view; the spec
     016 report builds several sheets and audits once. ``marks_rows`` is an
-    ``item_marks`` result already fetched for a batch of attempts.
+    ``item_marks`` result already fetched for a batch of attempts;
+    ``exit_rows`` likewise from ``assessment_exam_exits.exits_by_attempt``.
     """
+    from app.services import assessment_exam_exits
+
     company = access.admin.company_id
     withheld = instrument.id in withheld_instrument_ids(db, access, [instrument])
     with_keys = access.is_hr
@@ -1763,10 +1829,25 @@ def build_sheet(
         }
         if access.is_hr
         else None,
+        # Spec 021: why it was submitted (HR and leaders who see the sheet), and
+        # the exits block (HR only, like left_page; never to the person).
+        "submit_reason": attempt.submit_reason,
+        "forced": attempt.submit_reason == "forced",
+        "exit_log": assessment_exam_exits.exit_log(
+            db, attempt, None if exit_rows is None else exit_rows.get(attempt.id, [])
+        )
+        if access.is_hr
+        else None,
         # Spec 015: "Reset attempt" moved here from the old sessions page.
         "can_reset": "assessments.attempts.reset" in access.capabilities
         and attempt.reset_at is None
         and attempt.exam_request_id is not None,
+        # Spec 020: HR (and general admin) correct a released result; the
+        # date shows to them only, never to a leader or the person.
+        "corrected_at": core.iso(attempt.result_corrected_at) if access.is_hr else None,
+        "can_correct": access.is_hr
+        and attempt.result_released_at is not None
+        and attempt.reset_at is None,
         "passages": [],
         "items": [],
     }
@@ -1798,6 +1879,7 @@ def build_sheet(
             )
             for number, item in enumerate(packet["items"], start=1)
         ]
+        _add_overrides(sheet, packet, result, arabic, with_keys)
         rows = marks_rows if marks_rows is not None else item_marks(db, company, [attempt.id])
         _add_ai_marks(sheet, attempt, rows, result, access.is_hr)
         if access.is_hr and attempt.result_released_at is None and attempt.result_held_at is None:

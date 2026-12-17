@@ -25,6 +25,12 @@ const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
 export type CandidateListParams = {
   status: CandidateListStatus;
   search?: string;
+  /** Spec 019: applied team, created date range and sort. */
+  team_id?: string;
+  date_from?: string;
+  date_to?: string;
+  sort?: string;
+  direction?: "asc" | "desc";
   page: number;
   page_size: number;
 };

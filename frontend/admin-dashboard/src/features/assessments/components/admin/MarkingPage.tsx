@@ -25,6 +25,7 @@ import { langAttr, textDirection } from "../../model/employeeLanguage";
 import { errorMessage } from "../../queries/admin-common";
 import {
   useAiMarkingSummary,
+  useMarkingOpened,
   useMarkingQueue,
   useSubmitMarks,
   useSuggestMark,
@@ -32,11 +33,21 @@ import {
 import { AssessmentsPage, Empty, Field, Pager, QueryState } from "./AdminParts";
 import { MarkAllWithAiButton, MarkWithAiButton } from "./MarkWithAi";
 import { formatWhen } from "./admin-ui";
+import { ForcedChip } from "./ForcedChip";
+import { SelectFilter } from "./table/FilterBar";
+import {
+  FORCED_FILTER,
+  isForced,
+  parseSubmitReasonFilter,
+  type SubmitReasonFilter,
+} from "../../model/exit-rule";
 
 export function MarkingPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
-  const queue = useMarkingQueue(page);
+  // Spec 021: "Force-submitted" narrows the queue (submit_reason=forced).
+  const [reason, setReason] = useState<SubmitReasonFilter | undefined>();
+  const queue = useMarkingQueue(page, true, reason);
   const summary = useAiMarkingSummary();
   const summaryText = summary.data ? aiSummaryText(summary.data) : null;
   // Outcome lines of the last "Mark with AI now" per attempt: the form remounts
@@ -59,10 +70,28 @@ export function MarkingPage() {
           aiSetUp={summary.data.ai_set_up}
         />
       ) : null}
+      <div className="mb-3 flex flex-wrap items-end gap-3">
+        <SelectFilter
+          id="asm-marking-reason"
+          label="Submission"
+          value={reason}
+          allLabel="Any submission"
+          options={[{ value: FORCED_FILTER, label: "Force-submitted" }]}
+          onChange={(value) => {
+            setReason(parseSubmitReasonFilter(value));
+            setPage(1);
+            setSelected(null);
+          }}
+        />
+      </div>
       <QueryState query={queue} subject="the marking queue">
         {(result) => {
           if (result.data.length === 0)
-            return (
+            return reason ? (
+              <Empty title="No force-submitted attempts to mark">
+                Choose “Any submission” to see every attempt waiting for marks.
+              </Empty>
+            ) : (
               <Empty title="Nothing to mark">
                 Attempts with written answers appear here after they are submitted.
               </Empty>
@@ -85,6 +114,11 @@ export function MarkingPage() {
                       <span className="text-xs text-muted-foreground">
                         {entry.exam.code}, submitted {formatWhen(entry.submitted_at)}
                       </span>
+                      {isForced(entry) ? (
+                        <span>
+                          <ForcedChip row={entry} />
+                        </span>
+                      ) : null}
                     </button>
                   ))}
                 </nav>
@@ -117,6 +151,7 @@ function MarkForm({
   onRun: (lines: string[]) => void;
 }) {
   const submit = useSubmitMarks();
+  useMarkingOpened(entry.attempt_id);
   const [marks, setMarks] = useState<Record<string, { mark: string; feedback: string }>>({});
   const [feedback, setFeedback] = useState("");
   const [touched, setTouched] = useState(false);
@@ -165,7 +200,9 @@ function MarkForm({
       <h2 className="text-base font-semibold">
         {entry.employee.name}: {entry.exam.title} ({entry.exam.code})
       </h2>
-      <p className="text-sm text-muted-foreground">Submitted {formatWhen(entry.submitted_at)}</p>
+      <p className="text-sm text-muted-foreground">
+        Submitted {formatWhen(entry.submitted_at)} <ForcedChip row={entry} />
+      </p>
       {entry.marking === "ai" && entry.ai_marked > 0 ? (
         <p className="mt-1 text-sm text-muted-foreground">
           AI marked {entry.ai_marked} other written {entry.ai_marked === 1 ? "answer" : "answers"}{" "}

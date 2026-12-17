@@ -27,6 +27,7 @@ import {
 } from "../model/stationAutosave";
 import { isOfflineStatus, stationErrorOutcome } from "../model/stationErrors";
 import { toggleFlag } from "../model/stationAnswers";
+import { createTicketRedeemer } from "../model/stationTicket";
 import {
   leaveTotals,
   observeLeave,
@@ -34,6 +35,21 @@ import {
   savedLeave,
   type LeaveState,
 } from "../model/stationLeave";
+import {
+  enqueueExit,
+  exitFailure,
+  exitRetryMs,
+  markLeaving,
+  observeExit,
+  restoreExitQueue,
+  EXIT_THRESHOLD_MS,
+  restoreExitTracker,
+  settleExit,
+  stayedOnPage,
+  type ExitReport,
+  type ExitResult,
+  type ExitTracker,
+} from "../model/stationExits";
 
 export const stationErrorCode = (error: unknown) =>
   error instanceof ApiClientError ? error.code : null;
@@ -52,6 +68,11 @@ export const endStationSession = () => api.stationSignOut();
 export const dropStationSession = () => api.clearStationSession();
 /** The session this tab had before a page reload, if it is still valid. */
 export const restoreStationSession = () => api.restoreStationSession();
+
+// Spec 022: one redeem per ticket while it is in flight (React may mount the
+// page twice); nothing is kept once it settles.
+const ticketRedeemer = createTicketRedeemer(api.stationSignInTicket);
+export const redeemTrackerTicket = (ticket: string) => ticketRedeemer.run(ticket);
 /** Records whether an employee's list is open, for the next page reload. */
 export const rememberStationList = (listOpen: boolean) => api.rememberStationList(listOpen);
 
@@ -155,8 +176,15 @@ export function useOpenAttempt(enabled: boolean) {
 export function useStartAttempt() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ language, revision }: { language: Language; revision: number }) =>
-      api.stationStart(language, revision),
+    mutationFn: ({
+      language,
+      revision,
+      exitRuleAcknowledged = false,
+    }: {
+      language: Language;
+      revision: number;
+      exitRuleAcknowledged?: boolean;
+    }) => api.stationStart(language, revision, exitRuleAcknowledged),
     onSuccess: (attempt) => client.setQueryData(ATTEMPT_KEY, attempt),
   });
 }
@@ -251,21 +279,45 @@ function keepLeave(attemptId: string, state: LeaveState) {
 export function useLeaveCounter(attemptId: string): () => StationLeave {
   const state = useRef<LeaveState>(loadLeave(attemptId));
   useEffect(() => {
+    // Spec 021: hiding while the page itself unloads (reload, close) is not a
+    // leave, as it is not an exit; the person staying clears the mark.
+    let leaving = false;
     const record = (signal: { hidden?: boolean; focused?: boolean }) => {
+      if (leaving && (signal.hidden === true || signal.focused === false)) return;
       state.current = observeLeave(state.current, signal, performance.now());
       keepLeave(attemptId, state.current);
     };
     // A reload during a leave: keep the time away so far.
-    const onPageHide = () => keepLeave(attemptId, state.current);
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) leaving = true;
+      keepLeave(attemptId, state.current);
+    };
+    const onBeforeUnload = () => {
+      leaving = true;
+    };
+    const onStay = () => {
+      leaving = false;
+    };
     const onVisibility = () =>
       record(document.hidden ? { hidden: true } : { hidden: false, focused: document.hasFocus() });
     const onBlur = () => record({ focused: false });
-    const onFocus = () => record({ focused: true });
+    const onFocus = () => {
+      leaving = false;
+      record({ focused: true });
+    };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pageshow", onStay);
+    window.addEventListener("pointerdown", onStay, { passive: true });
+    window.addEventListener("keydown", onStay);
     return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pageshow", onStay);
+      window.removeEventListener("pointerdown", onStay);
+      window.removeEventListener("keydown", onStay);
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
@@ -273,6 +325,232 @@ export function useLeaveCounter(attemptId: string): () => StationLeave {
     };
   }, [attemptId]);
   return useCallback(() => leaveTotals(state.current, performance.now()), []);
+}
+
+// ---- exits of the exam page (spec 021, section 2) ----------------------------------
+// Every finished exit goes to POST /attempt/exits with the id made when it
+// began. Exits not sent yet wait in this tab's sessionStorage (per attempt)
+// and are sent again after a failure, on reconnect and after a reload. The
+// server decides what counts; its answer drives the dialog and forced submit.
+
+type StoredExits = {
+  tracker: Pick<ExitTracker, "seq" | "open" | "leaving">;
+  queue: ExitReport[];
+};
+const exitsKey = (attemptId: string) => `khaliduo.exam.exits.${attemptId}`;
+
+function readExits(attemptId: string): { tracker: unknown; queue: ExitReport[] } {
+  try {
+    const raw = JSON.parse(
+      sessionStorage.getItem(exitsKey(attemptId)) ?? "null",
+    ) as Partial<StoredExits> | null;
+    return { tracker: raw?.tracker ?? null, queue: restoreExitQueue(raw?.queue) };
+  } catch {
+    return { tracker: null, queue: [] };
+  }
+}
+
+function writeExits(attemptId: string, tracker: ExitTracker, queue: ExitReport[]) {
+  try {
+    const value: StoredExits = {
+      tracker: { seq: tracker.seq, open: tracker.open, leaving: tracker.leaving },
+      queue,
+    };
+    sessionStorage.setItem(exitsKey(attemptId), JSON.stringify(value));
+  } catch {
+    // Storage full or blocked: the queue in memory is still sent.
+  }
+}
+
+/** Forget this attempt's exits in this tab (the attempt is over). */
+export function forgetStationExits(attemptId: string) {
+  try {
+    sessionStorage.removeItem(exitsKey(attemptId));
+  } catch {
+    // Nothing stored.
+  }
+}
+
+function exitNonce() {
+  try {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(36)).join("");
+  } catch {
+    return Math.random().toString(36).slice(2, 10);
+  }
+}
+
+export type ExitHandlers = {
+  /** The server's answer to one exit, in the order the exits happened. */
+  onResult: (result: ExitResult) => void;
+  /** The attempt was already submitted (time ran out, or an earlier exit). */
+  onSubmitted: () => void;
+  /** The exam session is no longer valid. */
+  onEnded: (error: unknown) => void;
+  /**
+   * Save answers not saved yet before an exit is sent (the exit may force the
+   * submit with the saved answers). Waited for at most EXIT_SAVE_WAIT_MS.
+   */
+  beforeSend?: () => Promise<unknown>;
+};
+
+/** How long an exit waits for the pending autosave before it is sent anyway. */
+export const EXIT_SAVE_WAIT_MS = 3_000;
+
+function waitAtMost(work: Promise<unknown> | undefined, ms: number) {
+  if (!work) return Promise.resolve();
+  let timer: number | undefined;
+  return Promise.race([
+    work.catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = window.setTimeout(resolve, ms);
+    }),
+  ]).finally(() => window.clearTimeout(timer));
+}
+
+/** Tracks exits of the exam page for this attempt and reports each one. */
+export function useExitReporter(
+  attemptId: string,
+  handlers: ExitHandlers,
+  thresholdMs: number = EXIT_THRESHOLD_MS,
+) {
+  const handlerRef = useRef(handlers);
+  handlerRef.current = handlers;
+  useEffect(() => {
+    let active = true;
+    const stored = readExits(attemptId);
+    // A reload: an exit open when the old page went away ends when this page
+    // began loading; the page's own unload (an ordinary F5) is dropped.
+    const restored = restoreExitTracker(
+      stored.tracker,
+      Date.now(),
+      performance.timeOrigin,
+      thresholdMs,
+    );
+    let tracker = restored.state;
+    let queue = restored.finished ? enqueueExit(stored.queue, restored.finished) : stored.queue;
+    let sending = false;
+    let failures = 0;
+    let retry: number | undefined;
+    const keep = () => writeExits(attemptId, tracker, queue);
+    keep();
+
+    const stop = () => {
+      active = false;
+      window.clearTimeout(retry);
+    };
+
+    const flush = async () => {
+      if (!active || sending) return;
+      window.clearTimeout(retry);
+      sending = true;
+      try {
+        while (active && queue.length) {
+          const next = queue[0];
+          try {
+            // The exit may force the submit: the latest answers go first.
+            await waitAtMost(handlerRef.current.beforeSend?.(), EXIT_SAVE_WAIT_MS);
+            if (!active) return;
+            const result = await api.stationReportExit(next, attemptId);
+            failures = 0;
+            queue = settleExit(queue, next.client_exit_id);
+            keep();
+            if (!active) return;
+            handlerRef.current.onResult(result);
+            if (result.forced) {
+              stop();
+              forgetStationExits(attemptId);
+              return;
+            }
+          } catch (error) {
+            const what = exitFailure(stationErrorCode(error), stationErrorStatus(error));
+            if (what === "drop") {
+              queue = settleExit(queue, next.client_exit_id);
+              keep();
+              continue;
+            }
+            if (what === "submitted") {
+              stop();
+              forgetStationExits(attemptId);
+              handlerRef.current.onSubmitted();
+              return;
+            }
+            if (what === "ended") {
+              stop();
+              handlerRef.current.onEnded(error);
+              return;
+            }
+            failures += 1;
+            retry = window.setTimeout(() => void flush(), exitRetryMs(failures));
+            return;
+          }
+        }
+      } finally {
+        sending = false;
+      }
+    };
+
+    const record = (signal: { hidden?: boolean; focused?: boolean }) => {
+      if (!active) return;
+      const step = observeExit(tracker, signal, Date.now(), exitNonce(), performance.now());
+      tracker = step.state;
+      if (step.finished) queue = enqueueExit(queue, step.finished);
+      keep();
+      if (step.finished) void flush();
+    };
+    const onVisibility = () =>
+      record(document.hidden ? { hidden: true } : { hidden: false, focused: document.hasFocus() });
+    const onBlur = () => record({ focused: false });
+    const onFocus = () => record({ focused: true });
+    // Back online: send what waited. Going offline alone is not an exit.
+    const onOnline = () => {
+      failures = 0;
+      void flush();
+    };
+    // The page going away (reload, close): an exit opened now is the unload's.
+    const onBeforeUnload = () => {
+      tracker = markLeaving(tracker, Date.now());
+      keep();
+    };
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) tracker = markLeaving(tracker, Date.now());
+      keep();
+    };
+    // Still here (cancelled reload, back/forward cache, input on the page).
+    const onStay = () => {
+      if (tracker.leaving === null) return;
+      tracker = stayedOnPage(tracker);
+      keep();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onStay);
+    window.addEventListener("pointerdown", onStay, { passive: true });
+    window.addEventListener("keydown", onStay);
+    void flush();
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onStay);
+      window.removeEventListener("pointerdown", onStay);
+      window.removeEventListener("keydown", onStay);
+    };
+  }, [attemptId, thresholdMs]);
+}
+
+/** Spec 021: record the "I understand" tick before Start. */
+export function useAcknowledgeExits() {
+  return useMutation({ mutationFn: () => api.stationAcknowledgeExits() });
 }
 
 export type ExamSessionCallbacks = {
@@ -416,6 +694,18 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
     [order],
   );
 
+  /**
+   * Spec 021: before an exit is reported (it may force the submit), wait for
+   * the save in flight and send edits not saved yet. Never throws.
+   */
+  const saveBeforeExit = useCallback(async () => {
+    if (finishing.current) return;
+    if (inFlight.current) await inFlight.current.catch(() => undefined);
+    const state = autosaveRef.current;
+    if (state.stopped || state.edits <= state.savedEdits) return;
+    await (saveNow() ?? Promise.resolve()).catch(() => undefined);
+  }, [saveNow]);
+
   /** Save straight away (navigation, review). */
   const flush = useCallback(() => {
     flushWanted.current = true;
@@ -465,6 +755,7 @@ export function useExamSession(attempt: StationAttemptView, callbacks: ExamSessi
     answer,
     flag,
     flush,
+    saveBeforeExit,
     submit,
     finishAtDeadline,
   };

@@ -1,0 +1,86 @@
+/* Spec 021: force-submitted chip and the answer sheet's exit block.
+   The chip carries an icon and a word: colour is never the only signal. */
+.admin-ui .asm-forced-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--admin-rose-soft);
+  color: var(--admin-rose);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+* + .asm-forced-chip {
+  margin-inline-start: 6px;
+}
+.admin-ui .asm-forced-chip svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.admin-ui .asm-exit-log {
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+}
+.admin-ui .asm-exit-log[data-forced="true"] {
+  border-color: var(--admin-rose);
+}
+.admin-ui .asm-exit-log h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.admin-ui .asm-exit-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 20px;
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.admin-ui .asm-exit-facts dt {
+  color: var(--admin-ink-2);
+  font-size: 12px;
+}
+.admin-ui .asm-exit-facts dd {
+  margin: 0;
+  font-weight: 500;
+}
+.admin-ui .asm-exit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-exit-table th,
+.admin-ui .asm-exit-table td {
+  padding: 5px 8px;
+  border-top: 1px solid var(--admin-line);
+  text-align: start;
+}
+.admin-ui .asm-exit-table th {
+  color: var(--admin-ink-2);
+  font-weight: 500;
+}
+.admin-ui .asm-exit-table td[data-counted="false"] {
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-exit-note {
+  margin: 0 0 8px;
+  color: var(--admin-ink-2);
+  font-size: 13px;
+}
+@media print {
+  .admin-ui .asm-exit-log {
+    break-inside: avoid;
+  }
+}

@@ -388,6 +388,19 @@
   color: #ffffff;
 }
 
+/* Spec 022: eight tabs do not fit with labels at the tracker's default
+   1280 px window. Below 1440 px only the current tab keeps its label; the
+   others show their icon (the buttons keep their aria-label and title). */
+@media (max-width: 1439px) {
+  .app-nav-pill:not(.is-active) .app-nav-label {
+    display: none;
+  }
+
+  .app-nav-pill:not(.is-active) {
+    padding: 0 10px;
+  }
+}
+
 /* labels collapse to icons when the window is narrow */
 @media (max-width: 1079px) {
   .app-nav-label {

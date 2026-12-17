@@ -208,6 +208,8 @@
       <div><dt>{{ L.submitted }}</dt><dd>{{ sheet.submitted }}</dd></div>
       <div><dt>{{ L.time_allowed }}</dt><dd>{{ sheet.allowed }}</dd></div>
       {% if sheet.left_page %}<div><dt>{{ L.exam_page }}</dt><dd>{{ sheet.left_page }}</dd></div>{% endif %}
+      {% if sheet.submit_reason %}<div><dt>{{ L.submit_reason }}</dt><dd>{{ sheet.submit_reason }}</dd></div>{% endif %}
+      {% if sheet.exit_lines %}<div><dt>{{ L.exits }}</dt><dd>{% for line in sheet.exit_lines %}<span class="sub">{{ line }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</dd></div>{% endif %}
     </dl>
     {% if sheet.sections %}
     <ul class="sections">

@@ -14,7 +14,9 @@ from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import AdminUser, Device, DeviceSignInAttempt, DeviceToken, Employee, WorkSession
 from app.schemas.admin import DeviceReassignRequest, DeviceUpdate
+from app.services import assigned_device as exam_devices
 from app.services.audit import record_audit_log
+from app.services.permissions import has_hr_authority
 from app.services.session_tracking import close_open_session
 
 router = APIRouter(prefix="/devices", tags=["devices"])
@@ -44,20 +46,81 @@ def list_devices(
     team_id: UUID | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    exam_device: str | None = Query(default=None, pattern="^unchosen$"),
 ):
     statement = select(Device).where(Device.company_id == current_admin.company_id)
     statement = apply_employee_scope(statement, db, current_admin, Device.employee_id, team_id)
     if status:
         statement = statement.where(Device.status == status)
+    if exam_device == "unchosen":
+        # Spec 022: the active computers of people with several and none chosen.
+        statement = statement.where(
+            Device.employee_id.in_(exam_devices.unchosen_employee_ids(current_admin.company_id)),
+            Device.status == "active",
+            Device.revoked_at.is_(None),
+        )
     if employee_id:
         ensure_employee_access(db, current_admin, employee_id, team_id)
         statement = statement.where(Device.employee_id == employee_id)
     statement = statement.order_by(Device.registered_at.desc())
     total = count_for(db, statement)
     devices = db.scalars(apply_pagination(statement, page, page_size)).all()
+    decisions = exam_devices.exam_devices(
+        db, current_admin.company_id, [device.employee_id for device in devices]
+    )
     return success_response(
-        data=[serialize_device(device) for device in devices],
+        data=[
+            {
+                **serialize_device(device),
+                "employee_exam_device": exam_devices.exam_device_view(
+                    decisions[device.employee_id]
+                ),
+            }
+            for device in devices
+        ],
         meta=pagination_meta(total, page, page_size),
+    )
+
+
+@router.post("/{device_id}/exam-device")
+def mark_exam_device(
+    device_id: UUID,
+    request: Request,
+    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Spec 022: mark this computer as its employee's exam device.
+
+    HR or a general admin. One per employee: marking another moves the mark.
+    """
+    if not has_hr_authority(current_admin):
+        raise ApiError("HR_REQUIRED", "Only HR or a general admin can do this.", 403)
+    device = get_accessible_device_or_404(db, current_admin, device_id)
+    previous = exam_devices.mark(db, device, current_admin.id)
+    moved_from = previous if previous is not None and previous.id != device.id else None
+    if previous is None or moved_from is not None:
+        record_audit_log(
+            db,
+            current_admin,
+            "exam_device_marked",
+            "device",
+            entity_id=device.id,
+            entity_name=device.device_name,
+            details={
+                "employee_id": str(device.employee_id),
+                "previous_device_id": str(moved_from.id) if moved_from else None,
+                "previous_device_name": moved_from.device_name if moved_from else None,
+            },
+            request=request,
+        )
+    db.commit()
+    db.refresh(device)
+    decision = exam_devices.exam_device(db, device.employee_id, device.company_id)
+    return success_response(
+        data={
+            **serialize_device(device),
+            "employee_exam_device": exam_devices.exam_device_view(decision),
+        }
     )
 
 
@@ -167,8 +230,13 @@ def get_device(
     current_admin: Annotated[AdminUser, Depends(get_current_admin)],
     db: Annotated[Session, Depends(get_db)],
 ):
+    device = get_accessible_device_or_404(db, current_admin, device_id)
+    decision = exam_devices.exam_device(db, device.employee_id, device.company_id)
     return success_response(
-        data=serialize_device(get_accessible_device_or_404(db, current_admin, device_id))
+        data={
+            **serialize_device(device),
+            "employee_exam_device": exam_devices.exam_device_view(decision),
+        }
     )
 
 
@@ -296,6 +364,9 @@ def reassign_device(
         .where(DeviceToken.device_id == device.id, DeviceToken.revoked_at.is_(None))
         .values(revoked_at=now)
     )
+    # Spec 022: the exam device mark stays with the previous owner's choice,
+    # never with the computer: the new owner starts unmarked.
+    exam_mark_cleared = exam_devices.clear_mark(device)
     device.employee_id = new_employee.id
     device.status = "active"
     device.revoked_at = None
@@ -324,6 +395,7 @@ def reassign_device(
             "employee_id": str(new_employee.id),
             "employee_name": new_employee.name,
             "closed_sessions": len(open_sessions),
+            "exam_device_mark_cleared": exam_mark_cleared,
         },
         request=request,
     )
@@ -345,6 +417,8 @@ def revoke_device(
     revoked_at = datetime.now(UTC)
     device.status = "revoked"
     device.revoked_at = revoked_at
+    # Spec 022: a revoked computer stops being the exam device.
+    exam_mark_cleared = exam_devices.clear_mark(device)
     db.add(device)
     # Revoke the sign-in tokens too. Only the device row used to change, so
     # Reactivate made the old tokens valid again; now the employee has to
@@ -362,6 +436,7 @@ def revoke_device(
         "device",
         entity_id=device.id,
         entity_name=device.device_name,
+        details={"exam_device_mark_cleared": exam_mark_cleared},
         request=request,
     )
     db.commit()

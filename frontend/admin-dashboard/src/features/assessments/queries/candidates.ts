@@ -19,6 +19,7 @@ import {
   candidatesOnPeople,
   type CandidatePatch,
 } from "../model/candidate-view";
+import type { CandidatesParams } from "../model/candidates-list";
 import { useAssessmentAccess } from "./access";
 import { adminKey, newRequestKey } from "./admin-common";
 
@@ -37,23 +38,12 @@ export function useCandidatesTab() {
 
 // ---- reads ----------------------------------------------------------------------
 
-export function useCandidates(
-  params: { status: CandidateListStatus; search: string; page: number },
-  enabled = true,
-) {
-  const search = params.search.trim();
+/** Spec 019: one bounded page; the key holds every filter and the sort. */
+export function useCandidates(params: CandidatesParams, enabled = true) {
   return useQuery({
-    queryKey: [...keys.lists, params.status, search, params.page],
+    queryKey: [...keys.lists, JSON.stringify(params)],
     queryFn: ({ signal }) =>
-      api.listCandidates(
-        {
-          status: params.status,
-          search: search || undefined,
-          page: params.page,
-          page_size: CANDIDATE_PAGE_SIZE,
-        },
-        signal,
-      ),
+      api.listCandidates({ ...params, page_size: CANDIDATE_PAGE_SIZE }, signal),
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 20_000,

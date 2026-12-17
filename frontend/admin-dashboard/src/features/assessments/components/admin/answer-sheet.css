@@ -270,6 +270,15 @@
 .admin-ui .asm-ans-choices li > b {
   color: var(--admin-muted);
 }
+/* letter-only options (spec 020): one wrapping row of letters. */
+.admin-ui .asm-ans-choices[data-letters] {
+  display: flex;
+  flex-wrap: wrap;
+}
+.admin-ui .asm-ans-choices[data-letters] li {
+  grid-template-columns: auto auto;
+  align-items: center;
+}
 .admin-ui .asm-ans-choices li[data-picked="true"] {
   border-color: var(--admin-plum-2);
   background: var(--admin-soft);

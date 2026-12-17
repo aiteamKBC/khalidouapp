@@ -110,6 +110,9 @@ test("F1: Quit orders End behind its in-flight foreground-activity upload", asyn
     updateDisplaySleepBlocker: noop,
     shouldClearInstallRecoveryOnBeforeQuit: () => false,
     isInstallingUpdate: false,
+    // Spec 022: before-quit first asks when the exam window is open (closed here).
+    examQuitConfirmed: false,
+    isExamWindowOpen: () => false,
     updateCheckTimer: null,
     initialUpdateCheckTimer: null,
     quitNotificationSent: false,

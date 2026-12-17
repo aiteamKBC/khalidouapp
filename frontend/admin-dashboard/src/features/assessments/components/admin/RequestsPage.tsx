@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, UserPlus, X } from "lucide-react";
+import { CalendarClock, Check, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/admin/card";
 import { Button } from "@/components/admin/button";
@@ -53,6 +53,12 @@ import { useAssignExam, useDecideRequest, useExamRequests } from "../../queries/
 import { usePublishedTests } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState } from "./AdminParts";
 import { formatWhen, useDebounced } from "./admin-ui";
+import { ExamWindowFields, RequestWindowDialog, RequestWindowLine } from "./ExamWindowFields";
+import { NO_WINDOW, windowBody, ZONE_PENDING } from "../../model/own-device";
+import { useCompanyTimeZone, useCompanyZone } from "../../queries/own-device";
+
+/** Spec 022: requests whose window HR may still change. */
+const WINDOW_EDITABLE = new Set(["pending_leader", "pending_hr", "approved"]);
 
 export function RequestsPage() {
   const access = useAssessmentAccess().data;
@@ -66,6 +72,10 @@ export function RequestsPage() {
     approve: boolean;
   } | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [timing, setTiming] = useState<ExamRequest | null>(null);
+  const isHr = Boolean(access?.is_hr);
+  // Leaders read the zone too (the server allows them GET /assessments/settings).
+  const timeZone = useCompanyTimeZone();
   const teams = useTeamOptions();
   const requests = useExamRequests(
     { stage, team_id: teamId === "all" ? undefined : teamId, page },
@@ -170,6 +180,7 @@ export function RequestsPage() {
                           </TableCell>
                           <TableCell>
                             <div>{examLabel(request.exam)}</div>
+                            <RequestWindowLine request={request} timeZone={timeZone} />
                             {request.note ? (
                               <div className="mt-0.5 max-w-xs text-xs text-muted-foreground">
                                 "{request.note}"
@@ -203,6 +214,20 @@ export function RequestsPage() {
                             {!request.leader?.decided_at && !request.hr?.decided_at ? "—" : null}
                           </TableCell>
                           <TableCell className="text-right">
+                            {isHr && WINDOW_EDITABLE.has(request.status) ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="me-2"
+                                onClick={() => setTiming(request)}
+                              >
+                                <CalendarClock className="h-4 w-4" aria-hidden="true" /> Times
+                                <span className="sr-only">
+                                  {" "}
+                                  for {request.employee.name}, {request.exam.title}
+                                </span>
+                              </Button>
+                            ) : null}
                             {role ? (
                               <div className="inline-flex gap-2">
                                 <Button
@@ -237,6 +262,7 @@ export function RequestsPage() {
 
       {deciding ? <DecisionDialog {...deciding} close={() => setDeciding(null)} /> : null}
       {assigning ? <AssignDialog close={() => setAssigning(false)} /> : null}
+      {timing ? <RequestWindowDialog request={timing} close={() => setTiming(null)} /> : null}
     </AssessmentsPage>
   );
 }
@@ -333,6 +359,9 @@ function AssignDialog({ close }: { close: () => void }) {
   const [who, setWho] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [requestKey] = useState(newRequestKey);
+  const [slot, setSlot] = useState(NO_WINDOW);
+  const zone = useCompanyZone();
+  const timing = windowBody(slot.from, slot.until, zone.timeZone);
   const examSearch = useDebounced(search, 300);
   const exams = usePublishedTests("", true, examSearch);
   const employees = useEmployeeOptions();
@@ -350,7 +379,12 @@ function AssignDialog({ close }: { close: () => void }) {
   const examRows = (exams.data?.data ?? []).filter((row) => row.track === "exam");
   const submit = () =>
     assign.mutate(
-      { instrument_id: examId, employee_ids: selected, request_key: requestKey },
+      {
+        instrument_id: examId,
+        employee_ids: selected,
+        request_key: requestKey,
+        ...timing.body,
+      },
       {
         onSuccess: (rows) => {
           toast.success(
@@ -468,6 +502,12 @@ function AssignDialog({ close }: { close: () => void }) {
               )}
             </div>
           </Field>
+          <ExamWindowFields value={slot} onChange={setSlot} zone={zone} idPrefix="assign-window" />
+          {timing.problems.length > 0 && timing.problems[0] !== ZONE_PENDING ? (
+            <p role="alert" className="text-sm text-destructive">
+              {timing.problems[0]}
+            </p>
+          ) : null}
           {assign.isError ? (
             <p
               role="alert"
@@ -490,7 +530,7 @@ function AssignDialog({ close }: { close: () => void }) {
             Cancel
           </Button>
           <Button
-            disabled={!examId || selected.length === 0}
+            disabled={!examId || selected.length === 0 || timing.problems.length > 0}
             loading={assign.isPending}
             onClick={submit}
           >

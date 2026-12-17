@@ -33,6 +33,8 @@ from app.domain.assessments import arabic as arabic_texts
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.domain.assessments import open_schedule, survey_anonymity
+from app.domain.hci.projection import HIDDEN_SECTION
+from app.domain.hci import scale_points
 from app.domain.hci.scoring import score_dimensions, validate_answers
 from app.core.config import settings
 from app.models import AdminUser, Device, Employee, Team, TeamMember
@@ -569,7 +571,23 @@ def _versions(db: Session, row: AssessmentSurveyWindow) -> list[tuple[dict, HciC
     ]
 
 
-def _public_item(item: dict, language: str) -> dict:
+def _shown_sections(db: Session, company_id: UUID, versions: list) -> set[UUID]:
+    """Spec 020: instruments among these versions that show section names."""
+    ids = {version.instrument_id for version in versions}
+    if not ids:
+        return set()
+    return set(
+        db.scalars(
+            select(HciInstrument.id).where(
+                HciInstrument.company_id == company_id,
+                HciInstrument.id.in_(ids),
+                HciInstrument.show_sections.is_(True),
+            )
+        )
+    )
+
+
+def _public_item(item: dict, language: str, show_sections: bool = True) -> dict:
     """Employee projection: never keys, rationale or assessor material."""
     public = {key: value for key, value in item.items() if key in ITEM_KEYS}
     arabic = language == "ar"
@@ -585,6 +603,9 @@ def _public_item(item: dict, language: str) -> dict:
             "min": (labels.get("min_ar") if arabic else None) or labels.get("min", ""),
             "max": (labels.get("max_ar") if arabic else None) or labels.get("max", ""),
         }
+        points = scale_points.shown_points(labels, arabic)
+        if points is not None:
+            public["scale_labels"]["points"] = points
     public["choices"] = [
         {
             "id": choice["id"],
@@ -592,12 +613,17 @@ def _public_item(item: dict, language: str) -> dict:
         }
         for choice in item.get("choices", [])
     ]
+    if not show_sections:
+        # The person sees "Question N"; results still group by the real sections.
+        public.update(HIDDEN_SECTION)
     return public
 
 
 def survey_form(db: Session, employee: Employee, language: str = "en") -> dict:
     row = _unanswered_window(db, employee)
     teams = employee_teams(db, employee)
+    versions = _versions(db, row)
+    shown = _shown_sections(db, row.company_id, [version for _entry, version in versions])
     return {
         "window_id": str(row.id),
         "closes_at": _iso(row.closes_at),
@@ -612,9 +638,12 @@ def survey_form(db: Session, employee: Employee, language: str = "en") -> dict:
                 "instrument_code": entry["instrument_code"],
                 "title": entry.get("title", entry["instrument_code"]),
                 "title_ar": (version.source_metadata or {}).get("title_ar", ""),
-                "items": [_public_item(item, language) for item in version.items],
+                "items": [
+                    _public_item(item, language, version.instrument_id in shown)
+                    for item in version.items
+                ],
             }
-            for entry, version in _versions(db, row)
+            for entry, version in versions
         ],
     }
 

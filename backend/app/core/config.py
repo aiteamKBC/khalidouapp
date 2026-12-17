@@ -88,6 +88,47 @@ class Settings(BaseSettings):
     openai_report_timeout_seconds: float = Field(
         default=90, ge=5, le=180, alias="OPENAI_REPORT_TIMEOUT_SECONDS"
     )
+    # Spec 018: bulk result exports. Files live here and are deleted 24 h after
+    # they are ready. Up to ASSESSMENT_EXPORT_SYNC_LIMIT people build in the
+    # request; more run in the background.
+    # Spec 021: an exit from the exam page counts when the page is hidden or
+    # loses focus for at least this long; shorter losses are ignored.
+    assessment_exit_threshold_seconds: float = Field(
+        default=3, ge=1, le=60, alias="ASSESSMENT_EXIT_THRESHOLD_SECONDS"
+    )
+    # Spec 021: Assessments > Logs entries older than this are deleted.
+    assessment_log_retention_days: int = Field(
+        default=365, ge=30, le=3650, alias="ASSESSMENT_LOG_RETENTION_DAYS"
+    )
+    # Spec 022: own-device exams from the tracker (no HR code on the assigned
+    # computer). Tickets are single use; trackers below the minimum get none.
+    assessment_own_device_min_agent_version: str = Field(
+        default="2.0.24", alias="ASSESSMENT_OWN_DEVICE_MIN_AGENT_VERSION"
+    )
+    assessment_device_ticket_seconds: int = Field(
+        default=60, ge=10, le=300, alias="ASSESSMENT_DEVICE_TICKET_SECONDS"
+    )
+    # The tracker holds its idle alert during an exam for at most the exam's
+    # time limit plus this many minutes.
+    assessment_exam_hold_grace_minutes: int = Field(
+        default=5, ge=0, le=60, alias="ASSESSMENT_EXAM_HOLD_GRACE_MINUTES"
+    )
+    # Spec 022: job descriptions.
+    job_description_reminder_days: int = Field(
+        default=3, ge=1, le=60, alias="JOB_DESCRIPTION_REMINDER_DAYS"
+    )
+    job_description_storage_path: Path = Field(
+        default=Path("./storage/job-descriptions"), alias="JOB_DESCRIPTION_STORAGE_PATH"
+    )
+    assessment_export_storage_path: Path = Field(
+        default=Path("./storage/assessment-exports"), alias="ASSESSMENT_EXPORT_STORAGE_PATH"
+    )
+    assessment_export_sync_limit: int = Field(
+        default=25, ge=1, le=200, alias="ASSESSMENT_EXPORT_SYNC_LIMIT"
+    )
+    assessment_export_ttl_hours: int = Field(
+        default=24, ge=1, le=168, alias="ASSESSMENT_EXPORT_TTL_HOURS"
+    )
     cors_origins: list[str] = Field(
         default=[
             "http://localhost:5173",

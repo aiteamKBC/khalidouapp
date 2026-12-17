@@ -223,7 +223,7 @@ def test_publish_problems_and_default_rules():
     )
     messages = {(p.get("item_id"), p["message"]) for p in problems}
     assert (None, "An exam needs a time limit.") in messages
-    assert ("Q1", "The key must be one of the question's option letters.") in messages
+    assert ("Q1", "The key must be one of the question's option letters (A to H).") in messages
     assert ("Q2", "This question has no answer key.") in messages
     assert (
         "Q3",

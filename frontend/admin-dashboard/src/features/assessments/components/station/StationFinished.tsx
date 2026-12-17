@@ -10,11 +10,14 @@ import { useStationLanguage } from "./useStationLanguage";
  */
 export function StationFinished({
   reason,
+  forcedExits,
   name,
   onBack,
   onSignOut,
 }: {
   reason: FinishReason;
+  /** Spec 021: the exit limit when the server force-submitted the exam. */
+  forcedExits?: number | null;
   name: string | null;
   onBack: () => void;
   onSignOut: () => void;
@@ -37,6 +40,11 @@ export function StationFinished({
       <h1 id="xs-done-title" className="xs-title">
         {reason === "time_up" ? t.station.timeUpTitle : t.station.submittedTitle}
       </h1>
+      {reason === "forced" && forcedExits ? (
+        <p className="xs-notice xs-forced" role="note">
+          {t.exits.forced(forcedExits)}
+        </p>
+      ) : null}
       <p className="xs-lead">
         {name ? `${t.station.thanks(name)} ` : ""}
         {t.station.resultLater}

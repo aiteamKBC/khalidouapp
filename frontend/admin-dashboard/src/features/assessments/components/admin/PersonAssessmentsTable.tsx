@@ -13,7 +13,8 @@ import type { PersonAssessmentRow } from "../../model/admin-types";
 import { KIND_TEXT } from "../../model/admin-labels";
 import { PERSON_STATUS, scoreText, verdictText } from "../../model/person-assessments";
 import { Badge } from "./AdminParts";
-import { formatDay } from "./admin-ui";
+import { ForcedChip } from "./ForcedChip";
+import { formatDayNumeric, scoreBar } from "../../model/list-search";
 import "./person-assessments.css";
 
 // One table for every "who took what" list: the employee profile tab, the
@@ -25,12 +26,15 @@ export function PersonAssessmentsTable({
   mode,
   actions,
   caption,
+  forcedText,
 }: {
   rows: PersonAssessmentRow[];
   mode: "person" | "test";
   /** Extra buttons inside a row's details (remove an exam, delete answers). */
   actions?: (row: PersonAssessmentRow) => ReactNode;
   caption: string;
+  /** The "Force-submitted" chip's words on a translated page (English otherwise). */
+  forcedText?: { label: string; hint: string };
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const columns = mode === "test" ? 9 : 8;
@@ -113,9 +117,10 @@ export function PersonAssessmentsTable({
                   )}
                   <TableCell>
                     <Badge status={status.tone} label={status.label} />
+                    <ForcedChip row={row} {...forcedText} />
                   </TableCell>
                   <TableCell className="text-sm">
-                    {row.taken_at ? formatDay(row.taken_at) : "—"}
+                    {row.taken_at ? formatDayNumeric(row.taken_at) : "—"}
                   </TableCell>
                   <TableCell className="pa-score text-right">
                     {row.score_total === null ? (
@@ -124,6 +129,12 @@ export function PersonAssessmentsTable({
                       <>
                         {scoreText(row.score_total)}
                         <small> / 10</small>
+                        {row.track === "exam" ? (
+                          <ScoreBarMark
+                            score={row.score_total}
+                            passMark={row.instrument.pass_mark}
+                          />
+                        ) : null}
                         {row.marked_by_ai ? (
                           <span className="asm-ai-tag asm-ai-tag-block">Marked by AI</span>
                         ) : null}
@@ -154,7 +165,7 @@ export function PersonAssessmentsTable({
                 {expanded ? (
                   <TableRow className="pa-detail-row">
                     <TableCell colSpan={columns}>
-                      <RowDetail row={row} actions={actions?.(row)} />
+                      <RowDetail row={row} actions={actions?.(row)} forcedText={forcedText} />
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -164,6 +175,20 @@ export function PersonAssessmentsTable({
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+/** Thin 0–10 track, filled to the score, ticked at the pass mark (the number is shown). */
+function ScoreBarMark({ score, passMark }: { score: number; passMark: number | null }) {
+  const bar = scoreBar(score, passMark);
+  if (!bar) return null;
+  return (
+    <span className="pa-bar" data-tone={bar.tone} aria-hidden="true">
+      <span className="pa-bar-fill" style={{ width: `${bar.fill}%` }} />
+      {bar.tick !== null ? (
+        <span className="pa-bar-tick" style={{ insetInlineStart: `${bar.tick}%` }} />
+      ) : null}
+    </span>
   );
 }
 
@@ -203,7 +228,15 @@ function AnswersLink({ attemptId, label }: { attemptId: string; label: string })
   );
 }
 
-function RowDetail({ row, actions }: { row: PersonAssessmentRow; actions?: ReactNode }) {
+function RowDetail({
+  row,
+  actions,
+  forcedText,
+}: {
+  row: PersonAssessmentRow;
+  actions?: ReactNode;
+  forcedText?: { label: string; hint: string };
+}) {
   const who = `${row.person.name}, ${row.instrument.code}`;
   return (
     <div className="pa-detail">
@@ -211,7 +244,7 @@ function RowDetail({ row, actions }: { row: PersonAssessmentRow; actions?: React
         <dl className="pa-facts">
           <div>
             <dt>Requested or assigned</dt>
-            <dd>{row.requested_at ? formatDay(row.requested_at) : "—"}</dd>
+            <dd>{row.requested_at ? formatDayNumeric(row.requested_at) : "—"}</dd>
           </div>
           {row.instrument.pass_mark !== null && row.track === "exam" ? (
             <div>
@@ -259,7 +292,8 @@ function RowDetail({ row, actions }: { row: PersonAssessmentRow; actions?: React
                   <span className="pa-attempt-body">
                     <span>
                       {state.label}
-                      {attempt.submitted_at ? `, ${formatDay(attempt.submitted_at)}` : ""}
+                      {attempt.submitted_at ? `, ${formatDayNumeric(attempt.submitted_at)}` : ""}
+                      <ForcedChip row={attempt} {...forcedText} />
                     </span>
                     {attempt.score_total !== null ? (
                       <span className="pa-sub">

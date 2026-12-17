@@ -24,7 +24,12 @@ function choice(identity: string) {
 }
 
 /** Publish a two-question controlled exam (taken at /exam) through the bank API. */
-async function publishExam(hr: AdminApi, code: string, level: number, subjectId: string) {
+async function publishExam(
+  hr: AdminApi,
+  code: string,
+  level: number,
+  subjectId: string,
+) {
   let test = await hr.post("/assessments/bank", {
     code,
     title: `Synthetic ${code}`,
@@ -44,10 +49,17 @@ async function publishExam(hr: AdminApi, code: string, level: number, subjectId:
     items: [choice("Q1"), choice("Q2")],
   });
   const version = test.current_version;
-  await hr.put(`/assessments/bank/${test.instrument_id}/versions/${version.id}/keys`, {
-    expected_revision: version.revision,
-    answer_keys: Object.entries(KEYS).map(([item_id, answer]) => ({ item_id, answer, rationale: "" })),
-  });
+  await hr.put(
+    `/assessments/bank/${test.instrument_id}/versions/${version.id}/keys`,
+    {
+      expected_revision: version.revision,
+      answer_keys: Object.entries(KEYS).map(([item_id, answer]) => ({
+        item_id,
+        answer,
+        rationale: "",
+      })),
+    },
+  );
   test = await hr.get(`/assessments/bank/${test.instrument_id}`);
   return hr.post(`/assessments/bank/${test.instrument_id}/publish`, {
     expected_revision: test.current_version.revision,
@@ -56,10 +68,14 @@ async function publishExam(hr: AdminApi, code: string, level: number, subjectId:
 
 /** A plain browser at /exam: no admin or portal session, no device registration. */
 async function examPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const context = await browser.newContext({
+    viewport: { width: 1366, height: 768 },
+  });
   const exam = await context.newPage();
   await exam.goto("/exam");
-  await expect(exam.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+  await expect(
+    exam.getByRole("textbox", { name: "Email", exact: true }),
+  ).toBeVisible();
   return exam;
 }
 
@@ -76,33 +92,59 @@ const REFUSED = "Email or password is incorrect.";
 async function expectNoResult(station: Page) {
   // The candidate notice says "Your score is not shown to you": not a result.
   await expect(station.getByText(/\d+(\.\d)?\s*\/\s*10/)).toHaveCount(0);
-  await expect(station.getByText(/\bpassed\b|not yet|your score is \d|section score/i)).toHaveCount(0);
-  await expect(station.getByText(/Option B is correct|correct answer/i)).toHaveCount(0);
+  await expect(
+    station.getByText(/\bpassed\b|not yet|your score is \d|section score/i),
+  ).toHaveCount(0);
+  await expect(
+    station.getByText(/Option B is correct|correct answer/i),
+  ).toHaveCount(0);
 }
 
 /** From the candidate's exam list: start one exam, answer, submit. */
 async function takeFromList(station: Page, title: string) {
-  await station.getByRole("button", { name: `Start ${title}`, exact: true }).click();
+  await station
+    .getByRole("button", { name: `Start ${title}`, exact: true })
+    .click();
   await expect(station.getByText(title).first()).toBeVisible();
   await expectNoResult(station);
   // Wait for the confirm screen: while the list says "Opening…", its own Start buttons still match.
   await expect(station.getByRole("heading", { name: title })).toBeVisible();
-  await station.getByRole("button", { name: "Start exam", exact: true }).click();
+  // Spec 021: new tests are "count only", so there is no "I understand" step.
+  await expect(
+    station.getByRole("checkbox", { name: "I understand", exact: true }),
+  ).toHaveCount(0);
+  await station
+    .getByRole("button", { name: "Start exam", exact: true })
+    .click();
   for (const [index, answer] of Object.values(KEYS).entries()) {
-    await expect(station.getByText(`Synthetic question Q${index + 1}`)).toBeVisible();
-    await station.getByRole("radio", { name: new RegExp(`Option ${answer}`) }).check();
-    if (index === 0) await station.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(
+      station.getByText(`Synthetic question Q${index + 1}`),
+    ).toBeVisible();
+    await station
+      .getByRole("radio", { name: new RegExp(`Option ${answer}`) })
+      .check();
+    if (index === 0)
+      await station.getByRole("button", { name: "Next", exact: true }).click();
   }
-  await expect(station.getByText("Saved", { exact: false }).first()).toBeVisible();
-  await station.getByRole("button", { name: "Review and submit", exact: true }).last().click();
-  await station.getByRole("button", { name: "Submit exam", exact: true }).click();
+  await expect(
+    station.getByText("Saved", { exact: false }).first(),
+  ).toBeVisible();
+  await station
+    .getByRole("button", { name: "Review and submit", exact: true })
+    .last()
+    .click();
+  await station
+    .getByRole("button", { name: "Submit exam", exact: true })
+    .click();
   await station
     .getByRole("alertdialog")
     .getByRole("button", { name: "Yes, submit", exact: true })
     .click();
   // Only the thank-you screen; no score, pass / not yet or key.
   await expect(
-    station.getByRole("heading", { name: "Thank you, your answers were submitted" }),
+    station.getByRole("heading", {
+      name: "Thank you, your answers were submitted",
+    }),
   ).toBeVisible();
   await expectNoResult(station);
 }
@@ -129,27 +171,45 @@ test("candidate: email and password at /exam, two exams with only thank you, res
   const watch = watchPage(page);
   await signInAs(page, "hr");
   await page.goto("/people");
-  await page.getByRole("button", { name: "Add candidate", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add candidate", exact: true })
+    .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Full name").fill(name);
   await dialog.getByLabel("Email").fill(email);
   await dialog.getByLabel("Position applied for").fill("Synthetic analyst");
   await dialog.getByLabel("Team applied to (optional)").click();
-  await page.getByRole("option", { name: seed().teams.a.name, exact: true }).click();
+  await page
+    .getByRole("option", { name: seed().teams.a.name, exact: true })
+    .click();
   const picker = dialog.getByRole("group", { name: "Published exams" });
   for (const exam of [first, second, third]) {
     await dialog.getByLabel("Search published exams").fill(exam.title);
-    await picker.locator("label").filter({ hasText: exam.title }).getByRole("checkbox").check();
+    await picker
+      .locator("label")
+      .filter({ hasText: exam.title })
+      .getByRole("checkbox")
+      .check();
   }
-  await dialog.getByRole("button", { name: "Add candidate", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Add candidate", exact: true })
+    .click();
 
   const panel = page.getByRole("dialog");
-  await expect(panel.getByRole("heading", { name: `${name} is added` })).toBeVisible();
+  await expect(
+    panel.getByRole("heading", { name: `${name} is added` }),
+  ).toBeVisible();
   await expect(panel.getByText("Shown once.", { exact: true })).toBeVisible();
-  await expect(panel.getByText(/will not be shown again or emailed/)).toBeVisible();
-  const password = (await panel.getByTestId("one-time-secret").innerText()).replace(/\s+/g, "");
+  await expect(
+    panel.getByText(/will not be shown again or emailed/),
+  ).toBeVisible();
+  const password = (
+    await panel.getByTestId("one-time-secret").innerText()
+  ).replace(/\s+/g, "");
   expect(password).toMatch(/^[A-Z0-9]{12}$/);
-  await panel.getByRole("button", { name: "Done, hide the password", exact: true }).click();
+  await panel
+    .getByRole("button", { name: "Done, hide the password", exact: true })
+    .click();
   await expect(page.getByTestId("one-time-secret")).toHaveCount(0);
 
   // The Candidates tab lists him; the default People list does not.
@@ -160,8 +220,15 @@ test("candidate: email and password at /exam, two exams with only thank you, res
 
   // His page has no candidate code anywhere: only Reset password.
   await page.getByRole("link", { name, exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign-in at the exam link", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Reveal code|New code/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", {
+      name: "Sign-in at the exam link",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Reveal code|New code/ }),
+  ).toHaveCount(0);
   await expect(page.getByText(/candidate code/i)).toHaveCount(0);
   const detailUrl = page.url();
 
@@ -172,46 +239,74 @@ test("candidate: email and password at /exam, two exams with only thank you, res
   await expect(exam.getByText("Who sees it", { exact: true })).toBeVisible();
   await expect(exam.getByText(/six months/)).toBeVisible();
   // The spec 014 notice sits above the list; there is no "I understand" step.
-  await expect(exam.getByRole("heading", { name: "Choose an exam" })).toBeVisible();
+  await expect(
+    exam.getByRole("heading", { name: "Choose an exam" }),
+  ).toBeVisible();
   await expect(exam.getByRole("textbox", { name: /code/i })).toHaveCount(0);
   await expectNoResult(exam);
 
   // First exam from the list; it ends on the thank-you screen only.
   await takeFromList(exam, first.title);
-  await exam.getByRole("button", { name: "Back to my exams", exact: true }).click();
-  await expect(exam.getByRole("button", { name: `Start ${first.title}`, exact: true })).toHaveCount(0);
+  await exam
+    .getByRole("button", { name: "Back to my exams", exact: true })
+    .click();
+  await expect(
+    exam.getByRole("button", { name: `Start ${first.title}`, exact: true }),
+  ).toHaveCount(0);
   await expectNoResult(exam);
 
   // HR: Reset password. The confirmation says the old one stops working and
   // any open exam session ends; the new one is shown once.
   await page.goto(detailUrl);
-  await page.getByRole("button", { name: "Reset password", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: `Reset ${name}'s password?` });
-  await expect(confirm.getByText("The password he has now stops working at once.")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Reset password", exact: true })
+    .click();
+  const confirm = page.getByRole("dialog", {
+    name: `Reset ${name}'s password?`,
+  });
   await expect(
-    confirm.getByText("If he is signed in to take an exam, that session ends now."),
+    confirm.getByText("The password he has now stops working at once."),
   ).toBeVisible();
-  await confirm.getByRole("button", { name: "Reset password", exact: true }).click();
+  await expect(
+    confirm.getByText(
+      "If he is signed in to take an exam, that session ends now.",
+    ),
+  ).toBeVisible();
+  await confirm
+    .getByRole("button", { name: "Reset password", exact: true })
+    .click();
   const fresh = page.getByRole("dialog", { name: `New password for ${name}` });
   await expect(fresh.getByText("Shown once.", { exact: true })).toBeVisible();
-  const newPassword = (await fresh.getByTestId("one-time-secret").innerText()).replace(/\s+/g, "");
+  const newPassword = (
+    await fresh.getByTestId("one-time-secret").innerText()
+  ).replace(/\s+/g, "");
   expect(newPassword).toMatch(/^[A-Z0-9]{12}$/);
   expect(newPassword).not.toBe(password);
-  await fresh.getByRole("button", { name: "Done, hide the password", exact: true }).click();
+  await fresh
+    .getByRole("button", { name: "Done, hide the password", exact: true })
+    .click();
 
   // His open session has ended: the exam page asks him to sign in again.
   await exam.reload();
-  await expect(exam.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
+  await expect(
+    exam.getByRole("textbox", { name: "Email", exact: true }),
+  ).toBeVisible();
   // The old password is refused with the generic answer; the new one works.
   await examSignIn(exam, email, password);
   await expect(exam.getByRole("alert")).toHaveText(REFUSED);
   await examSignIn(exam, email, newPassword);
-  await expect(exam.getByRole("heading", { name: "Choose an exam" })).toBeVisible();
+  await expect(
+    exam.getByRole("heading", { name: "Choose an exam" }),
+  ).toBeVisible();
 
   // Second exam from the list, thank-you only.
   await takeFromList(exam, second.title);
-  await exam.getByRole("button", { name: "Back to my exams", exact: true }).click();
-  await expect(exam.getByRole("button", { name: `Start ${third.title}`, exact: true })).toBeVisible();
+  await exam
+    .getByRole("button", { name: "Back to my exams", exact: true })
+    .click();
+  await expect(
+    exam.getByRole("button", { name: `Start ${third.title}`, exact: true }),
+  ).toBeVisible();
   await expectNoResult(exam);
 
   // HR sees the results on the detail page (the candidate never does).
@@ -219,7 +314,10 @@ test("candidate: email and password at /exam, two exams with only thank you, res
   await expect(page.getByText(/10(\.0)?\s*\/\s*10/).first()).toBeVisible();
 
   // Mark not hired -> sign-in at /exam is refused, with the same generic answer.
-  await page.getByRole("button", { name: /Mark not hired/ }).first().click();
+  await page
+    .getByRole("button", { name: /Mark not hired/ })
+    .first()
+    .click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Mark not hired", exact: true })
@@ -229,7 +327,9 @@ test("candidate: email and password at /exam, two exams with only thank you, res
   const later = await examPage(browser);
   await examSignIn(later, email, newPassword);
   await expect(later.getByRole("alert")).toHaveText(REFUSED);
-  await expect(later.getByRole("heading", { name: "Choose an exam" })).toHaveCount(0);
+  await expect(
+    later.getByRole("heading", { name: "Choose an exam" }),
+  ).toHaveCount(0);
 
   await watch.assertClean();
   await examWatch.assertClean();

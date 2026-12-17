@@ -26,7 +26,9 @@ export type AdminSectionKey =
   | "insights"
   | "plans"
   | "candidates"
-  | "settings";
+  | "employees"
+  | "settings"
+  | "logs";
 
 export type AdminSection = {
   key: AdminSectionKey;
@@ -104,6 +106,14 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     ],
   },
   {
+    // Spec 020 part 4: every employee in scope with exam counts. Same readers
+    // as Results (HR company-wide, a leader his team members; the server scopes).
+    key: "employees",
+    path: "/assessments/employees",
+    label: "Employees",
+    anyOf: ["assessments.results.team", "assessments.results.all"],
+  },
+  {
     key: "candidates",
     path: "/assessments/candidates",
     label: "Candidates",
@@ -126,6 +136,15 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     key: "settings",
     path: "/assessments/settings",
     label: "Access & tests by team",
+    anyOf: [],
+    hrOnly: true,
+  },
+  {
+    // Spec 021 part 3: activity, errors and problem reports (HR and general
+    // admin only; the server answers 403 to everyone else, leaders too).
+    key: "logs",
+    path: "/assessments/logs",
+    label: "Logs",
     anyOf: [],
     hrOnly: true,
   },

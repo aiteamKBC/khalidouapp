@@ -6,6 +6,7 @@ Routes authenticate, validate and delegate. Employee routes use the portal
 token (``get_current_employee``); admin routes use ``access_for``.
 """
 
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -13,22 +14,31 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.assessment_deps import Access, Database, Person
 from app.api.hci_cache import no_store
+from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.schemas.assessments import (
     AiMarkChange,
     AiMarkingBatch,
+    AssessmentSettingsUpdate,
     AttemptReset,
     ExamDecision,
     ExamDirectAssign,
     ExamRequestCreate,
+    ExamWindow,
+    ExitExemption,
     HumanMarks,
     Revisioned,
 )
 from app.services import (
     assessment_ai_marking,
+    assessment_employees_list,
+    assessment_exam_exits,
     assessment_exams,
     assessment_marking_ai,
+    assessment_overview,
+    assessment_own_device,
     assessment_results,
+    assessment_results_list,
 )
 from app.services.assessment_access import require_assessments_enabled
 
@@ -107,6 +117,50 @@ def hr_decision(request_id: UUID, payload: ExamDecision, db: Database, access: A
     return success_response(assessment_exams.hr_decision(db, access, request_id, payload))
 
 
+# Spec 021: "No forced submit for this attempt" before the person opens the exam.
+@router.put(f"{ADMIN}/exam-requests/{{request_id}}/exit-exemption")
+def set_request_exit_exemption(
+    request_id: UUID, payload: ExitExemption, db: Database, access: Access
+):
+    return success_response(
+        assessment_exam_exits.set_request_exemption(db, access, request_id, payload.reason)
+    )
+
+
+@router.delete(f"{ADMIN}/exam-requests/{{request_id}}/exit-exemption")
+def clear_request_exit_exemption(request_id: UUID, db: Database, access: Access):
+    return success_response(assessment_exam_exits.clear_request_exemption(db, access, request_id))
+
+
+# Spec 022: optional availability window (UTC); 409 once the attempt started.
+@router.put(f"{ADMIN}/exam-requests/{{request_id}}/availability")
+def set_availability(request_id: UUID, payload: ExamWindow, db: Database, access: Access):
+    return success_response(
+        assessment_exams.set_availability(
+            db, access, request_id, payload.available_from, payload.available_until
+        )
+    )
+
+
+# Spec 022: company switches (HR and general admin).
+@router.get(f"{ADMIN}/settings")
+def assessment_settings(db: Database, access: Access):
+    return success_response(assessment_own_device.get_settings(db, access))
+
+
+@router.put(f"{ADMIN}/settings")
+def update_assessment_settings(payload: AssessmentSettingsUpdate, db: Database, access: Access):
+    return success_response(
+        assessment_own_device.update_settings(db, access, payload.own_device_exams)
+    )
+
+
+# Spec 022: the editor note beside "Exits allowed".
+@router.get(f"{ADMIN}/tests/{{instrument_id}}/tracker-readiness")
+def tracker_readiness(instrument_id: UUID, db: Database, access: Access):
+    return success_response(assessment_own_device.tracker_readiness(db, access, instrument_id))
+
+
 @router.post(f"{ADMIN}/exam-assignments", status_code=201)
 def direct_assign(payload: ExamDirectAssign, db: Database, access: Access):
     return success_response(assessment_exams.direct_assign(db, access, payload))
@@ -146,6 +200,48 @@ def reset_attempt(attempt_id: UUID, payload: AttemptReset, db: Database, access:
     return success_response(assessment_exams.reset_attempt(db, access, attempt_id, payload))
 
 
+# ---- admin: overview (spec 019) ---------------------------------------------
+
+DAY_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+
+
+def _day(value: str | None, field: str) -> date | None:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ApiError(
+            "VALIDATION_ERROR", f"{field} must be a real date (YYYY-MM-DD).", 422
+        ) from None
+
+
+@router.get(f"{ADMIN}/overview/stats")
+def overview_stats(
+    db: Database,
+    access: Access,
+    date_from: str | None = Query(None, pattern=DAY_PATTERN),
+    date_to: str | None = Query(None, pattern=DAY_PATTERN),
+    team_id: UUID | None = None,
+    person_type: Literal["employee", "candidate"] | None = None,
+    preset: Literal["7d", "30d", "90d", "year"] | None = None,
+):
+    """Overview numbers for the admin's scope (HR: company, leader: his teams).
+
+    ``preset`` picks the period when no explicit date is given."""
+    return success_response(
+        assessment_overview.overview_stats(
+            db,
+            access,
+            _day(date_from, "date_from"),
+            _day(date_to, "date_to"),
+            team_id,
+            person_type,
+            preset,
+        )
+    )
+
+
 # ---- admin: results, marking ------------------------------------------------
 
 
@@ -163,10 +259,68 @@ def results(
     employee_id: UUID | None = None,
     team_id: UUID | None = None,
     kind: str | None = Query(None, max_length=20),
+    search: str | None = Query(None, max_length=120),
+    instrument_id: UUID | None = None,
+    person_type: Literal["employee", "candidate"] | None = None,
+    outcome: Literal["pass", "not_yet"] | None = None,
+    state: Literal["released", "awaiting_marking", "held_for_review"] | None = None,
+    date_from: str | None = Query(None, pattern=DAY_PATTERN),
+    date_to: str | None = Query(None, pattern=DAY_PATTERN),
+    submit_reason: Literal["person", "time_up", "forced"] | None = None,
+    sort: Literal["submitted_at", "name", "test", "score"] = "submitted_at",
+    direction: Literal["desc", "asc"] = "desc",
     page: int = Page,
     page_size: int = PageSize,
 ):
-    rows, meta = assessment_results.results(db, access, employee_id, team_id, kind, page, page_size)
+    """Spec 019 Results list: filters, sorting, candidates for HR (contract section 6)."""
+    filters = assessment_results_list.ResultFilters(
+        employee_id=employee_id,
+        team_id=team_id,
+        kind=kind,
+        search=search,
+        instrument_id=instrument_id,
+        person_type=person_type,
+        outcome=outcome,
+        state=state,
+        date_from=_day(date_from, "date_from"),
+        date_to=_day(date_to, "date_to"),
+        submit_reason=submit_reason,
+        sort=sort,
+        direction=direction,
+    )
+    rows, meta = assessment_results_list.results(db, access, filters, page, page_size)
+    return success_response(rows, meta)
+
+
+@router.get(f"{ADMIN}/employees")
+def employees_list(
+    db: Database,
+    access: Access,
+    search: str | None = Query(None, max_length=120),
+    team_id: UUID | None = None,
+    status: Literal["waiting", "all_done", "never"] | None = None,
+    instrument_id: UUID | None = None,
+    date_from: str | None = Query(None, pattern=DAY_PATTERN),
+    date_to: str | None = Query(None, pattern=DAY_PATTERN),
+    sort: Literal["name", "team", "done", "average", "last_exam"] = "name",
+    direction: Literal["asc", "desc"] = "asc",
+    exam_device: Literal["unchosen"] | None = None,
+    page: int = Page,
+    page_size: int = PageSize,
+):
+    """Spec 020 Employees list: every employee in scope with exam counts (section 4)."""
+    filters = assessment_employees_list.EmployeeFilters(
+        search=search,
+        team_id=team_id,
+        status=status,
+        instrument_id=instrument_id,
+        date_from=_day(date_from, "date_from"),
+        date_to=_day(date_to, "date_to"),
+        sort=sort,
+        direction=direction,
+        exam_device=exam_device,
+    )
+    rows, meta = assessment_employees_list.employees(db, access, filters, page, page_size)
     return success_response(rows, meta)
 
 
@@ -181,8 +335,14 @@ def answer_sheet(attempt_id: UUID, db: Database, access: Access):
 
 
 @router.get(f"{ADMIN}/marking")
-def marking_queue(db: Database, access: Access, page: int = Page, page_size: int = PageSize):
-    rows, meta = assessment_results.marking_queue(db, access, page, page_size)
+def marking_queue(
+    db: Database,
+    access: Access,
+    page: int = Page,
+    page_size: int = PageSize,
+    submit_reason: Literal["person", "time_up", "forced"] | None = None,
+):
+    rows, meta = assessment_results.marking_queue(db, access, page, page_size, submit_reason)
     return success_response(rows, meta)
 
 
@@ -219,6 +379,12 @@ def change_ai_mark(
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/marks")
 def save_marks(attempt_id: UUID, payload: HumanMarks, db: Database, access: Access):
     return success_response(assessment_results.save_marks(db, access, attempt_id, payload))
+
+
+@router.post(f"{ADMIN}/attempts/{{attempt_id}}/marking-opened")
+def marking_opened(attempt_id: UUID, db: Database, access: Access):
+    """Spec 021: Logs "marking started (person)", once per attempt per marker."""
+    return success_response(assessment_results.marking_opened(db, access, attempt_id))
 
 
 @router.post(f"{ADMIN}/attempts/{{attempt_id}}/items/{{item_id}}/suggest-mark")

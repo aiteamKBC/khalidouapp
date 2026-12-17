@@ -23,6 +23,8 @@ import {
   CalendarClock,
   Archive,
   GraduationCap,
+  Inbox,
+  FileText,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -71,9 +73,25 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/teams", label: "Teams", icon: Users, permission: permissions.teamsView },
       { to: "/people", label: "People", icon: UsersRound, permission: permissions.peopleView },
       {
+        // Spec 022: HR and general admin only (has_hr_authority on the server).
+        to: "/people/job-descriptions",
+        label: "Job descriptions",
+        icon: FileText,
+        permission: permissions.peopleView,
+        superAdminOrHr: true,
+      },
+      {
         to: "/archived-employees",
         label: "Archived employees",
         icon: Archive,
+        permission: permissions.peopleView,
+        superAdminOrHr: true,
+      },
+      {
+        // Spec 022: profile corrections and job description requests.
+        to: "/people/queue",
+        label: "Waiting from employees",
+        icon: Inbox,
         permission: permissions.peopleView,
         superAdminOrHr: true,
       },
@@ -227,7 +245,14 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
               {group.items.map((item) => {
                 const active =
                   pathname === item.to ||
-                  (item.to !== "/dashboard" && pathname.startsWith(item.to)) ||
+                  (item.to !== "/dashboard" &&
+                    pathname.startsWith(item.to) &&
+                    // People stays unlit on its own sub-pages that have their own entry.
+                    !(
+                      item.to === "/people" &&
+                      (pathname.startsWith("/people/job-descriptions") ||
+                        pathname.startsWith("/people/queue"))
+                    )) ||
                   (item.to === "/people" &&
                     (pathname.startsWith("/employees") || pathname.startsWith("/live-activity")));
                 return (

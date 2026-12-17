@@ -118,12 +118,16 @@ test("capability gating: leader never sees HR-only sections", () => {
     "marking",
     "results",
     "plans",
+    // Spec 020: leaders see the Employees list, scoped to the teams they lead.
+    "employees",
   ]);
   // Owner decision 2026-12-13: candidates and access & mapping are HR only.
-  for (const hidden of ["sessions", "schedule", "insights", "candidates", "settings"])
+  for (const hidden of ["sessions", "schedule", "insights", "candidates", "settings", "logs"])
     assert.ok(!keys.includes(hidden as never), hidden);
   // Spec 015: the Exam devices section is gone.
-  assert.equal(visibleSections(HR).length, 12);
+  // Spec 020 adds the Employees list (13 sections).
+  // Spec 021 adds Logs (HR only): 14 sections.
+  assert.equal(visibleSections(HR).length, 14);
   assert.ok(!visibleSections(HR).some((section) => section.path === "/assessments/devices"));
 });
 
@@ -224,8 +228,9 @@ const item = (patch: Partial<EditorItem>): EditorItem => ({
   ...patch,
 });
 
-test("editor: single choice needs A-D options with text", () => {
+test("editor: single choice needs 2-8 options lettered A-H", () => {
   const blank = blankItem("single_choice", []);
+  // A new question still starts with four options.
   assert.deepEqual(
     blank.choices.map((choice) => choice.id),
     ["A", "B", "C", "D"],
@@ -243,29 +248,28 @@ test("editor: single choice needs A-D options with text", () => {
     ],
   });
   const messages = itemProblems(bad, ["en"], []).map((problem) => problem.message);
-  assert.ok(messages.some((message) => /A, B, C or D/.test(message)));
-  assert.ok(messages.some((message) => /Option E has no English/.test(message)));
-  const five = item({
+  assert.ok(messages.some((message) => /lettered A, B, C … in order/.test(message)));
+  assert.ok(messages.some((message) => /without text need a picture/.test(message)));
+  const nine = item({
     prompt: "x",
-    choices: ["A", "B", "C", "D", "A"].map((id) => ({
+    choices: ["A", "B", "C", "D", "E", "F", "G", "H", "A"].map((id) => ({
       id,
       text: "t",
       text_ar: "",
       stimulus_asset_id: null,
     })),
   });
-  const fiveMessages = itemProblems(five, ["en"], []).map((problem) => problem.message);
-  assert.ok(fiveMessages.some((message) => /at most four/.test(message)));
-  assert.ok(fiveMessages.some((message) => /same letter/.test(message)));
-  // An image may replace option text.
-  const image = item({
+  const nineMessages = itemProblems(nine, ["en"], []).map((problem) => problem.message);
+  assert.ok(nineMessages.some((message) => /2 to 8 options/.test(message)));
+  assert.ok(nineMessages.some((message) => /same letter/.test(message)));
+  // Letter-only options are fine once the question has a picture (spec 020).
+  const pictured = item({
     prompt: "Pick the chart",
-    choices: blank.choices.map((choice) => ({
-      ...choice,
-      stimulus_asset_id: `asset-${choice.id}`,
-    })),
+    prompt_ar: "اختر الرسم",
+    stimulus_asset_id: "asset-q",
+    choices: blank.choices,
   });
-  assert.deepEqual(itemProblems(image, ["en"], []), []);
+  assert.deepEqual(itemProblems(pictured, ["en", "ar"], []), []);
 });
 
 test("editor: scale needs worded anchors within 1-10", () => {

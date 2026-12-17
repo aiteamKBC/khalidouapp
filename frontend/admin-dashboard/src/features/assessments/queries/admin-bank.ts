@@ -7,6 +7,7 @@ import type {
   BankFilters,
   CopyTestInput,
   DraftSaveInput,
+  EditorItem,
   SpreadsheetImportInput,
   TestCreateInput,
   TestDetail,
@@ -14,6 +15,7 @@ import type {
   TestPeopleFilters,
   WordImportInput,
 } from "../model/admin-types";
+import { followKeys as keysFollowingOptions } from "../model/admin-editor";
 import { adminKey, errorCode } from "./admin-common";
 
 const keys = {
@@ -157,6 +159,27 @@ export function useTestActions(id: string) {
       onSuccess: settle,
     }),
     upload: useMutation({ mutationFn: (file: File) => api.uploadTestImage(id, file) }),
+    /**
+     * After a draft save whose options were added, removed or moved: rewrite
+     * the saved keys so each follows its option (spec 020). True when keys
+     * changed. A plain async call so it finishes even if the editor remounts.
+     */
+    followKeys: async (versionId: string, items: readonly EditorItem[]) => {
+      const saved = await api.getAnswerKeys(id, versionId);
+      const next = keysFollowingOptions(saved.answer_keys, items);
+      if (!next.changed) return false;
+      await api.saveAnswerKeys(id, versionId, {
+        expected_revision: saved.revision,
+        answer_keys: next.rows,
+        scoring_methodology: saved.scoring_methodology,
+        rubric: saved.rubric,
+      });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: keys.keys(id, versionId) }),
+        client.invalidateQueries({ queryKey: keys.test(id), exact: true }),
+      ]);
+      return true;
+    },
   };
 }
 

@@ -21,6 +21,8 @@ import { useDeleteAttempt, useEmployeeAssessments } from "../../queries/admin-ex
 import { Badge, Empty, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { PersonAssessmentsTable } from "./PersonAssessmentsTable";
+import { ExitExemptionAction } from "./ExitExemption";
+import { canExempt } from "../../model/exit-rule";
 import { PersonRulesCard } from "./PersonRulesCard";
 import { ReportLink } from "./ReportLink";
 import "./assessments-admin.css";
@@ -116,6 +118,8 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
                             <Button size="sm" variant="ghost" onClick={() => setDeleting(row)}>
                               <Trash2 className="h-4 w-4" /> Delete answers and result
                             </Button>
+                          ) : canExempt(row) ? (
+                            <ExitExemptionAction row={row} />
                           ) : null
                       : undefined
                   }

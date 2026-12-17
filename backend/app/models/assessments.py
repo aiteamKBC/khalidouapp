@@ -89,6 +89,11 @@ class AssessmentExamRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             postgresql_where=text("status in ('pending_leader','pending_hr','approved')"),
             sqlite_where=text("status in ('pending_leader','pending_hr','approved')"),
         ),
+        # Spec 022 (migration 20261219_000092).
+        CheckConstraint(
+            "available_from IS NULL OR available_until IS NULL OR available_from < available_until",
+            name="ck_assessment_exam_requests_window",
+        ),
     )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
@@ -119,6 +124,17 @@ class AssessmentExamRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Spec 021: HR's "No forced submit for this attempt", set before the person
+    # opens the exam; copied onto the attempt at open (reason sealed per row).
+    exit_exempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    exit_exempt_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    encrypted_exit_exempt_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Spec 022: optional availability window (company time zone in the UI).
+    # Outside it the exam is listed but cannot be started, with or without a code.
+    available_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    available_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AssessmentExamCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -205,6 +221,14 @@ class AssessmentExamStationSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     exam_code_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("assessment_exam_codes.id", ondelete="SET NULL"), nullable=True
     )
+    # Spec 022: "code" (HR code or candidate) | "own_device" (tracker ticket).
+    access: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    tracker_device_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
+    )
+    # sha256 of the tracker window key; an own-device session is accepted only
+    # when every request carries that key (X-Khaliduo-Window).
+    window_key_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class AssessmentAttemptReset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -546,9 +570,7 @@ class AssessmentReportSummary(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     generated_by_admin_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("admin_users.id"), nullable=True
     )
-    superseded_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AssessmentAudience(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -726,3 +748,188 @@ class AssessmentItemMark(UUIDPrimaryKeyMixin, Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentMarkCorrection(UUIDPrimaryKeyMixin, Base):
+    """Spec 020: one question whose mark changed when HR corrected a released
+    result or re-marked it from the current keys. Old and new mark, the
+    totals before and after, who and when; the reason is sealed. Kept for
+    as long as the attempt; never shown to the person tested.
+    See migration 20261217_000090.
+    """
+
+    __tablename__ = "assessment_mark_corrections"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    attempt_id: Mapped[UUID] = mapped_column(ForeignKey("hci_assignments.id", ondelete="CASCADE"))
+    batch_id: Mapped[UUID] = mapped_column()
+    kind: Mapped[str] = mapped_column(String(12))  # correction | remark
+    item_id: Mapped[str] = mapped_column(String(120))
+    old_mark: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    new_mark: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    old_total: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
+    new_total: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
+    keys_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    encrypted_reason: Mapped[str] = mapped_column(Text)
+    corrected_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    corrected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentExamExit(UUIDPrimaryKeyMixin, Base):
+    """Spec 021: one exit from the exam page reported by the client. Exits
+    shorter than ASSESSMENT_EXIT_THRESHOLD_SECONDS are stored with
+    ``counted`` false. See migration 20261218_000091."""
+
+    __tablename__ = "assessment_exam_exits"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "client_exit_id", name="uq_assessment_exam_exit_client"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    attempt_id: Mapped[UUID] = mapped_column(ForeignKey("hci_assignments.id", ondelete="CASCADE"))
+    client_exit_id: Mapped[str] = mapped_column(String(64))
+    left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seconds_away: Mapped[Decimal] = mapped_column(Numeric(8, 1))
+    counted: Mapped[bool] = mapped_column(Boolean)
+    # Spec 022: overlapped a tracker window shown during the exam; never counted.
+    tracker_window: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentLogEvent(UUIDPrimaryKeyMixin, Base):
+    """Spec 021: one activity or error entry on Assessments > Logs (HR only).
+    Never answers, keys, passwords, codes or tokens. Write through
+    ``services.assessment_log``."""
+
+    __tablename__ = "assessment_log_events"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(8))  # activity | error
+    event_type: Mapped[str] = mapped_column(String(48))
+    employee_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="CASCADE"), nullable=True
+    )
+    attempt_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_assignments.id", ondelete="CASCADE"), nullable=True
+    )
+    instrument_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    summary: Mapped[str] = mapped_column(String(300))
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    group_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
+
+
+class AssessmentProblemReport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Spec 021: "Report a problem" from the exam page, exam list or player.
+    Message and HR note are sealed; ``context`` holds the attached technical
+    context (attempt, question number, language, browser, screen, online,
+    last client errors)."""
+
+    __tablename__ = "assessment_problem_reports"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    attempt_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_assignments.id", ondelete="CASCADE"), nullable=True
+    )
+    instrument_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    where: Mapped[str] = mapped_column(String(16))  # exam | exam_list | player
+    problem_type: Mapped[str] = mapped_column(String(24))
+    encrypted_message: Mapped[str] = mapped_column(Text)
+    context: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open | looking | resolved
+    encrypted_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    handled_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AssessmentExport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Spec 018: one bulk export of assessment results, or one "generate
+    missing summaries" job (``kind``). See migration 20261216_000089.
+
+    ``scope`` is the validated export request (filters or ticked people, the
+    format, and for ``summaries`` the person ids to generate). The file is
+    under ``settings.assessment_export_storage_path`` and is removed when
+    ``expires_at`` passes (status ``expired``).
+    """
+
+    __tablename__ = "assessment_exports"
+    __table_args__ = (
+        CheckConstraint("kind in ('export','summaries')", name="ck_assessment_exports_kind"),
+        CheckConstraint(
+            "status in ('queued','running','ready','failed','expired')",
+            name="ck_assessment_exports_status",
+        ),
+        Index("ix_assessment_exports_admin_created", "requested_by_admin_user_id", "created_at"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    requested_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+    kind: Mapped[str] = mapped_column(String(12))
+    format: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    scope: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(12), default="queued", index=True)
+    progress_done: Mapped[int] = mapped_column(Integer, default=0)
+    progress_total: Mapped[int] = mapped_column(Integer, default=0)
+    people_count: Mapped[int] = mapped_column(Integer, default=0)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    row_count: Mapped[int] = mapped_column(Integer, default=0)
+    file_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    error: Mapped[str] = mapped_column(String(500), default="")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AssessmentDeviceTicket(UUIDPrimaryKeyMixin, Base):
+    """Spec 022: single-use ticket (60 s) the tracker gets for its own employee
+    and device; redeemed only with the tracker window key. Hashes only."""
+
+    __tablename__ = "assessment_device_tickets"
+    # Spec 022 (migration 20261219_000092).
+    __table_args__ = (Index("ix_assessment_device_tickets_employee", "employee_id", "issued_at"),)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    ticket_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    window_key_hash: Mapped[str] = mapped_column(String(64))
+    agent_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    session_id: Mapped[UUID | None] = mapped_column(nullable=True)
+
+
+class AssessmentTrackerFocusEvent(UUIDPrimaryKeyMixin, Base):
+    """Spec 022: the tracker showed a window that can take focus while an exam
+    was running; an exit overlapping it is recorded but not counted."""
+
+    __tablename__ = "assessment_tracker_focus_events"
+    __table_args__ = (
+        UniqueConstraint("device_id", "client_event_id", name="uq_tracker_focus_event_client"),
+        # Spec 022 (migration 20261219_000092).
+        Index("ix_assessment_tracker_focus_events_employee", "employee_id", "shown_at"),
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    client_event_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(30))
+    shown_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AssessmentCompanySettings(UUIDPrimaryKeyMixin, Base):
+    """Spec 022: per-company assessment switches. A missing row means defaults."""
+
+    __tablename__ = "assessment_company_settings"
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), unique=True)
+    # "Allow exams without a code on the employee's assigned device" (default ON).
+    own_device_exams: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True
+    )

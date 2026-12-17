@@ -1,6 +1,6 @@
 // Every string the employee-facing assessment screens show, in English.
 // ar.ts must have exactly the same keys (the type checker enforces it).
-// Numbers stay Western digits and the answer letters stay A-D in both files.
+// Numbers stay Western digits and the answer letters stay A-H in both files.
 
 export const en = {
   dir: "ltr" as "ltr" | "rtl",
@@ -16,6 +16,7 @@ export const en = {
   imageLoading: "Loading image…",
   imageForQuestion: "Image for this question",
   imageForChoice: (letter: string) => `Image for choice ${letter}`,
+  choiceLetter: (letter: string) => `Choice ${letter}`,
   tableForQuestion: "Table for this question",
   readingPassage: "Reading passage",
   languageLabel: "Language",
@@ -169,6 +170,29 @@ export const en = {
   send: "Send my answers",
   sending: "Sending…",
 
+  // leaving the exam page (spec 021, section 2)
+  exits: {
+    /** The rule on the details screen, and the server's wording. */
+    rule: (limit: number) =>
+      `If you leave this page ${limit === 1 ? "1 time" : `${limit} times`}, your exam is submitted automatically.`,
+    understand: "I understand",
+    tickToStart: "Tick “I understand” to start the exam.",
+    left: "You left the exam page.",
+    used: (used: number, limit: number) => `Exits used: ${used} of ${limit}.`,
+    after: (limit: number) => `After ${limit} your exam will be submitted automatically.`,
+    away: (duration: string) => `You were away for ${duration}.`,
+    duration: (minutes: number, seconds: number) => {
+      const s = `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+      if (!minutes) return s;
+      const m = `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+      return seconds ? `${m} ${s}` : m;
+    },
+    finalWarning: "This is your final warning.",
+    continue: "Continue",
+    forced: (limit: number) =>
+      `Your exam was submitted because you left the exam page ${limit === 1 ? "1 time" : `${limit} times`}.`,
+  },
+
   // exam page (/exam) screens
   station: {
     brand: "Khaliduo exams",
@@ -235,6 +259,25 @@ export const en = {
     stateAvailable: "Ready to take",
     stateInProgress: "Open, not finished",
     stateTaken: "Taken",
+    // spec 022: availability window and the tracker's own-device sign-in
+    stateScheduled: "Not open yet",
+    stateClosed: "Closed",
+    scheduled: "Not open yet",
+    closed: "Closed",
+    opensAt: (time: string) => `Opens ${time}`,
+    closedAt: (time: string) => `Closed ${time}`,
+    openUntil: (time: string) => `Open until ${time}`,
+    trackerOpening: "Opening your exams…",
+    trackerRefusedTitle: "This exam can't open here",
+    trackerRefused:
+      "This exam can only be opened from the Khaliduo tracker. Ask HR for a code and use the exam link.",
+    examLink: "Open the exam link",
+    trackerTemporaryTitle: "Your exams didn't open",
+    trackerTemporary:
+      "Khaliduo couldn't be reached to open your exams. Check your connection and try again.",
+    trackerRetry: "Try again",
+    trackerReopen:
+      "Your exams still couldn't open. Close this window and open the exam again from the Khaliduo tracker.",
     openingExam: "Opening…",
     updatingList: "Updating your list…",
     level: (level: number) => `Level ${level}`,
@@ -359,6 +402,10 @@ export const en = {
       EXAM_LANGUAGE_UNAVAILABLE: "This exam isn't available in that language.",
       EXAM_NOT_STARTED: "Press Start before answering.",
       RATE_LIMITED: "Too many attempts. Wait a minute, then try again.",
+      EXAM_TICKET_INVALID:
+        "This exam can only be opened from the Khaliduo tracker. Ask HR for a code and use the exam link.",
+      EXAM_NOT_AVAILABLE_YET: "This exam is not open yet. Your list shows when it opens.",
+      EXAM_WINDOW_CLOSED: "The time to take this exam is over. Ask HR for help.",
       offline: "Can't reach Khaliduo. Check the connection, then try again.",
       wrongPassword: "Email or password is incorrect.",
       portalEnded:

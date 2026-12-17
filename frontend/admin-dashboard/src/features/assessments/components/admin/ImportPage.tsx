@@ -299,7 +299,8 @@ function SpreadsheetCard({ done }: { done: (outcome: Outcome) => void }) {
       <h2 className="text-sm font-semibold">Excel or CSV</h2>
       <p className="text-sm text-muted-foreground">
         One question per row, using the template's columns. Answer keys in the sheet are stored as
-        keys and never shown to employees.
+        keys and never shown to employees. Scale questions can name every point in label_1 to
+        label_10.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -364,8 +365,9 @@ function WordCard({ done }: { done: (outcome: Outcome) => void }) {
       <FileText className="h-5 w-5 text-[var(--admin-plum-2)]" aria-hidden="true" />
       <h2 className="text-sm font-semibold">Word (KBC layout)</h2>
       <p className="text-sm text-muted-foreground">
-        A .docx paper in the KBC layout: numbered questions, options A to D. Whatever can't be read
-        is listed as a problem instead of guessed. Check the answer keys in the editor afterwards.
+        A .docx paper in the KBC layout: numbered questions, 2 to 8 options A to H. Whatever can't
+        be read is listed as a problem instead of guessed. Check the answer keys in the editor
+        afterwards.
       </p>
       <AiPromptPanel source="word" details={details} />
       <DetailsFields id="word" value={details} onChange={setDetails} optional />

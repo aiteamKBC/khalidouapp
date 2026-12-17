@@ -1,6 +1,6 @@
 // Every string the employee-facing assessment screens show, in Arabic.
 // Same keys as en.ts (enforced by the Strings type). Western digits and the
-// letters A-D are kept so they match the answer controls.
+// letters A-H are kept so they match the answer controls.
 import type { Strings } from "./en.ts";
 
 const minutesAr = (minutes: number) =>
@@ -17,6 +17,26 @@ const daysAr = (days: number) =>
 
 /** After "مدة" or "بعد" (genitive): "دقيقتين" rather than "دقيقتان". */
 const minutesGenAr = (minutes: number) => (minutes === 2 ? "دقيقتين" : minutesAr(minutes));
+
+/** "مرة واحدة", "مرتين", "3 مرات", "11 مرة". */
+const timesAr = (count: number) =>
+  count === 1
+    ? "مرة واحدة"
+    : count === 2
+      ? "مرتين"
+      : count <= 10
+        ? `${count} مرات`
+        : `${count} مرة`;
+
+/** After "مدة" (genitive): "ثانيتين", "5 ثوانٍ", "40 ثانية". */
+const secondsGenAr = (seconds: number) =>
+  seconds === 1
+    ? "ثانية واحدة"
+    : seconds === 2
+      ? "ثانيتين"
+      : seconds >= 3 && seconds <= 10
+        ? `${seconds} ثوانٍ`
+        : `${seconds} ثانية`;
 
 const questionsAr = (count: number) =>
   count === 1
@@ -43,6 +63,7 @@ export const ar: Strings = {
   imageLoading: "جارٍ تحميل الصورة…",
   imageForQuestion: "صورة لهذا السؤال",
   imageForChoice: (letter: string) => `صورة للخيار ${letter}`,
+  choiceLetter: (letter: string) => `الخيار ${letter}`,
   tableForQuestion: "جدول لهذا السؤال",
   readingPassage: "نص القراءة",
   languageLabel: "اللغة",
@@ -187,6 +208,24 @@ export const ar: Strings = {
   send: "أرسل إجاباتي",
   sending: "جارٍ الإرسال…",
 
+  exits: {
+    rule: (limit: number) => `إذا غادرت هذه الصفحة ${timesAr(limit)}، يُسلَّم اختبارك تلقائياً.`,
+    understand: "فهمت",
+    tickToStart: "ضع علامة على «فهمت» لتبدأ الاختبار.",
+    left: "غادرت صفحة الاختبار.",
+    used: (used: number, limit: number) => `مرات المغادرة: ${used} من ${limit}.`,
+    after: (limit: number) => `عند بلوغ ${limit} يُسلَّم اختبارك تلقائياً.`,
+    away: (duration: string) => `كنت خارج الصفحة مدة ${duration}.`,
+    duration: (minutes: number, seconds: number) => {
+      const s = secondsGenAr(seconds);
+      if (!minutes) return s;
+      return seconds ? `${minutesGenAr(minutes)} و${s}` : minutesGenAr(minutes);
+    },
+    finalWarning: "هذا تحذيرك الأخير.",
+    continue: "متابعة",
+    forced: (limit: number) => `سُلِّم اختبارك لأنك غادرت صفحة الاختبار ${timesAr(limit)}.`,
+  },
+
   station: {
     brand: "اختبارات Khaliduo",
     screenLanguage: "لغة الشاشة",
@@ -248,6 +287,23 @@ export const ar: Strings = {
     stateAvailable: "جاهز للأداء",
     stateInProgress: "مفتوح ولم يكتمل",
     stateTaken: "تم أداؤه",
+    stateScheduled: "لم يُفتح بعد",
+    stateClosed: "مُغلق",
+    scheduled: "لم يُفتح بعد",
+    closed: "مُغلق",
+    opensAt: (time: string) => `يُفتح ${time}`,
+    closedAt: (time: string) => `أُغلق ${time}`,
+    openUntil: (time: string) => `متاح حتى ${time}`,
+    trackerOpening: "جارٍ فتح اختباراتك…",
+    trackerRefusedTitle: "لا يمكن فتح هذا الاختبار هنا",
+    trackerRefused:
+      "لا يُفتح هذا الاختبار إلا من متتبّع Khaliduo. اطلب رمزاً من الموارد البشرية واستخدم رابط الاختبار.",
+    examLink: "افتح رابط الاختبار",
+    trackerTemporaryTitle: "لم تُفتح اختباراتك",
+    trackerTemporary: "تعذّر الوصول إلى Khaliduo لفتح اختباراتك. تحقّق من اتصالك وحاول مرة أخرى.",
+    trackerRetry: "حاول مرة أخرى",
+    trackerReopen:
+      "ما زال تعذّر فتح اختباراتك. أغلق هذه النافذة وافتح الاختبار من جديد من متتبّع Khaliduo.",
     openingExam: "جارٍ الفتح…",
     updatingList: "جارٍ تحديث قائمتك…",
     level: (level: number) => `المستوى ${level}`,
@@ -366,6 +422,10 @@ export const ar: Strings = {
       EXAM_LANGUAGE_UNAVAILABLE: "هذا الاختبار غير متاح بهذه اللغة.",
       EXAM_NOT_STARTED: "اضغط «ابدأ» قبل الإجابة.",
       RATE_LIMITED: "محاولات كثيرة جداً. انتظر دقيقة، ثم حاول مرة أخرى.",
+      EXAM_TICKET_INVALID:
+        "لا يُفتح هذا الاختبار إلا من متتبّع Khaliduo. اطلب رمزاً من الموارد البشرية واستخدم رابط الاختبار.",
+      EXAM_NOT_AVAILABLE_YET: "هذا الاختبار لم يُفتح بعد. تعرض قائمتك موعد فتحه.",
+      EXAM_WINDOW_CLOSED: "انتهى وقت أداء هذا الاختبار. اطلب المساعدة من الموارد البشرية.",
       offline: "تعذّر الاتصال بـ Khaliduo. تحقّق من الاتصال، ثم حاول مرة أخرى.",
       wrongPassword: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
       portalEnded:

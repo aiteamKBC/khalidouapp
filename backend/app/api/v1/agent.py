@@ -55,7 +55,7 @@ from app.schemas.agent import (
     RefreshDeviceTokenRequest,
 )
 from app.services.audit import request_ip
-from app.services import assessment_survey
+from app.services import assessment_exam_hold, assessment_survey
 from app.services.meetings import (
     auto_end_due_meetings,
     end_meeting,
@@ -1164,6 +1164,10 @@ def heartbeat(
         response = {
             **response,
             "capture_pause_check": assessment_survey.pause_needs_device(
+                db, context.device.company_id, context.device.employee_id
+            ),
+            # Spec 022: an exam is running; the tracker polls /agent/exam-hold.
+            "exam_hold_check": assessment_exam_hold.has_exam_in_progress(
                 db, context.device.company_id, context.device.employee_id
             ),
         }

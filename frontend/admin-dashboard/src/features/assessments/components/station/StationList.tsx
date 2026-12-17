@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { candidateNoticeView, examListView, type ExamCard } from "../../model/stationList";
+import {
+  candidateNoticeView,
+  examListView,
+  windowLine,
+  type ExamCard,
+} from "../../model/stationList";
 import type { StationIntroView, StationListExam } from "../../model/stationView";
 import { looksArabic } from "../../model/employeeLanguage";
 import { stationOutcome } from "../../queries/station";
@@ -7,6 +12,8 @@ import { useExamList, useOpenExam } from "../../queries/stationList";
 import type { Strings } from "../../i18n";
 import { en } from "../../i18n/en";
 import { stationMessage, useStationLanguage } from "./useStationLanguage";
+import { ReportProblem } from "./ReportProblem";
+import { sendStationClientError, sendStationProblem } from "../../queries/problem-reports";
 
 /** Short facts about an exam in the screen language (the card's facts are English). */
 function factsFor(t: Strings, exam: StationListExam | undefined, fallback: string[]) {
@@ -20,11 +27,29 @@ function factsFor(t: Strings, exam: StationListExam | undefined, fallback: strin
 }
 
 const stateLabel = (t: Strings, state: ExamCard["state"]) =>
-  state === "available"
-    ? t.station.stateAvailable
-    : state === "in_progress"
-      ? t.station.stateInProgress
-      : t.station.stateTaken;
+  ({
+    available: t.station.stateAvailable,
+    in_progress: t.station.stateInProgress,
+    taken: t.station.stateTaken,
+    scheduled: t.station.stateScheduled,
+    closed: t.station.stateClosed,
+  })[state];
+
+const stampText = (t: Strings, state: ExamCard["state"]) =>
+  state === "scheduled"
+    ? t.station.scheduled
+    : state === "closed"
+      ? t.station.closed
+      : t.station.taken;
+
+/** Spec 022: when the exam opens or closed, in the company's time zone. */
+function windowText(t: Strings, card: ExamCard, timeZone: string | null | undefined) {
+  const line = windowLine(card, t.lang === "ar" ? "ar" : "en", timeZone);
+  if (!line) return null;
+  if (line.kind === "opens") return t.station.opensAt(line.time);
+  if (line.kind === "closed") return t.station.closedAt(line.time);
+  return t.station.openUntil(line.time);
+}
 
 /**
  * The person's exams on one ruled sheet, for employees (after the code) and
@@ -184,6 +209,7 @@ export function StationList({
           {view.cards.map((card) => {
             const facts = factsFor(t, exams.get(card.requestId), card.facts);
             const title = (t.lang === "ar" && card.titleAr) || card.title;
+            const opening = windowText(t, card, list.data?.time_zone);
             return (
               <li key={card.requestId} className="xs-docket-line" data-state={card.state}>
                 <div className="xs-docket-text">
@@ -202,6 +228,7 @@ export function StationList({
                   {card.state === "in_progress" && (
                     <p className="xs-docket-open">{t.station.openNotFinished}</p>
                   )}
+                  {opening && <p className="xs-docket-open">{opening}</p>}
                 </div>
                 {card.action ? (
                   <button
@@ -223,7 +250,7 @@ export function StationList({
                   </button>
                 ) : (
                   <span className="xs-stamp" role="img" aria-label={stateLabel(t, card.state)}>
-                    {t.station.taken}
+                    {stampText(t, card.state)}
                   </span>
                 )}
               </li>
@@ -241,6 +268,13 @@ export function StationList({
             {t.station.updatingList}
           </span>
         )}
+        {/* Spec 021: "Report a problem" from the exam list. */}
+        <ReportProblem
+          where="exam_list"
+          language={t.lang}
+          send={sendStationProblem}
+          sendErrors={sendStationClientError(null)}
+        />
       </div>
     </section>
   );

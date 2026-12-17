@@ -24,6 +24,13 @@ import type {
   HumanMarksInput,
   RequestStage,
 } from "../model/admin-types";
+import type { ResultsParams } from "../model/results-list";
+import {
+  exemptionPath,
+  markingParams,
+  type ExemptionRef,
+  type SubmitReasonFilter,
+} from "../model/exit-rule";
 import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
 
 const base = "/assessments";
@@ -103,11 +110,12 @@ export const getResultsGrid = (
   signal?: AbortSignal,
 ) => apiFetch<ResultsGrid>(withQuery(`${base}/results/grid`, params), { signal });
 
-/** HR rows include submitted questionnaires and conduct papers (track "open"). */
-export const listResults = (
-  params: { employee_id?: string; team_id?: string; kind?: string; page: number },
-  signal?: AbortSignal,
-) => paged<AdminResult>(withQuery(`${base}/results`, params), signal);
+/**
+ * HR rows include submitted questionnaires and conduct papers (track "open")
+ * and, spec 019, candidates' exam attempts (row field person_type).
+ */
+export const listResults = (params: ResultsParams, signal?: AbortSignal) =>
+  paged<AdminResult>(withQuery(`${base}/results`, params), signal);
 
 /** HR only: releases a result held for HR review (the test is set to "after HR review"). */
 export const releaseHeldResult = (attemptId: string, expectedRevision: number) =>
@@ -115,6 +123,27 @@ export const releaseHeldResult = (attemptId: string, expectedRevision: number) =
     `${base}/attempts/${attemptId}/release`,
     jsonBody("POST", { expected_revision: expectedRevision }),
   );
+
+/**
+ * Spec 021, HR: "No forced submit for this attempt", before it starts. Set on
+ * the opened attempt when there is one, else on the exam request (before the
+ * person opens the exam; copied onto the attempt at open).
+ */
+const exemptionUrl = (ref: ExemptionRef) => {
+  const path = exemptionPath(ref);
+  if (!path) throw new Error("An attempt or exam request is required.");
+  return `${base}${path}`;
+};
+
+export const setExitExemption = (ref: ExemptionRef, reason: string) =>
+  apiFetch<unknown>(exemptionUrl(ref), jsonBody("PUT", { reason }));
+
+export const removeExitExemption = (ref: ExemptionRef) =>
+  apiFetch<unknown>(exemptionUrl(ref), { method: "DELETE" });
+
+/** Spec 021: a person opened this attempt for marking (Logs "marking started", once per marker). */
+export const markingOpened = (attemptId: string) =>
+  apiFetch<{ logged: boolean }>(`${base}/attempts/${attemptId}/marking-opened`, { method: "POST" });
 
 /** HR only: erases one attempt's answers and result (cannot be undone). */
 export const deleteAttempt = (attemptId: string) =>
@@ -129,8 +158,8 @@ export const getEmployeeAssessments = (employeeId: string, signal?: AbortSignal)
 
 // ---- marking ------------------------------------------------------------------
 
-export const listMarking = (page: number, signal?: AbortSignal) =>
-  paged<MarkingItem>(withQuery(`${base}/marking`, { page }), signal);
+export const listMarking = (page: number, signal?: AbortSignal, reason?: SubmitReasonFilter) =>
+  paged<MarkingItem>(withQuery(`${base}/marking`, markingParams(page, reason)), signal);
 
 export const submitMarks = (attemptId: string, body: HumanMarksInput) =>
   apiFetch<AttemptResult>(`${base}/attempts/${attemptId}/marks`, jsonBody("POST", body));

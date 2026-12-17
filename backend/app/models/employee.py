@@ -55,6 +55,9 @@ class Employee(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     annual_leave_days: Mapped[int] = mapped_column(Integer, nullable=False, default=21)
+    # Spec 022: the employee's own short text on his Profile (max 1,000 chars), visible to HR.
+    about_me: Mapped[str | None] = mapped_column(Text, nullable=True)
+    about_me_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     company = relationship("Company", back_populates="employees")
     devices = relationship("Device", back_populates="employee")

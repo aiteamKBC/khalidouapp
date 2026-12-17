@@ -1,4 +1,6 @@
+import json
 from datetime import timedelta
+from hashlib import sha256
 from uuid import UUID
 
 from sqlalchemy import or_, select
@@ -11,7 +13,7 @@ from app.core.hci_private import seal, unseal
 from app.domain.hci import projection
 from app.domain.hci.scoring import score_dimensions, validate_answers
 from app.models import Employee
-from app.models.hci_content import HciContentAsset
+from app.models.hci_content import HciContentAsset, HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign, HciNotification
 from app.schemas.hci_delivery import AnswerInput, StartInput
 from app.services.hci_delivery import now, utc
@@ -180,6 +182,23 @@ def available_languages(packet: dict) -> list[str]:
     )
 
 
+def _shows_sections(db: Session, campaign: HciCampaign) -> bool:
+    """Spec 020: whether the campaign's test shows section names to the person.
+
+    Read once, when the attempt starts, and frozen into its form; the person's
+    view reads the frozen value (``packet["show_sections"]``, missing = shown)."""
+    return bool(
+        db.scalar(
+            select(HciInstrument.show_sections)
+            .join(HciContentVersion, HciContentVersion.instrument_id == HciInstrument.id)
+            .where(
+                HciContentVersion.id == campaign.version_id,
+                HciInstrument.company_id == campaign.company_id,
+            )
+        )
+    )
+
+
 def own_detail(db: Session, employee: Employee, assignment_id: UUID):
     row, campaign = own_assignment(db, employee, assignment_id, private=True)
     result = assignment_data(row, campaign)
@@ -201,8 +220,9 @@ def own_detail(db: Session, employee: Employee, assignment_id: UUID):
         and row.status in {"in_progress", "submitted"}
     ):
         result["items"] = []
+        show_sections = bool(packet.get("show_sections", True))
         for item in packet["items"]:
-            public = projection.employee_item(item, row.language)
+            public = projection.employee_item(item, row.language, show_sections=show_sections)
             if item.get("transcript_accessible") and row.adjustment_reference:
                 public["audio_transcript"] = item.get("audio_transcript", "")
             result["items"].append(public)
@@ -277,12 +297,21 @@ def start(db: Session, employee: Employee, assignment_id: UUID, payload: StartIn
     if row.status != "assigned":
         raise ApiError("HCI_ATTEMPT_FROZEN", "This assessment can no longer be started.", 409)
     _open(campaign, row)
-    if payload.language not in available_languages(_packet(row)):
+    packet = _packet(row)
+    if payload.language not in available_languages(packet):
         raise ApiError(
             "HCI_LANGUAGE_UNAVAILABLE",
             "This source does not include the requested approved language form.",
             422,
         )
+    # Spec 020: the section-name setting is frozen at start, like the exam station.
+    # The public fingerprint keeps covering every packet key except "rules".
+    packet["show_sections"] = _shows_sections(db, campaign)
+    row.encrypted_form = seal(packet, row.company_id, row.id, "form")
+    public_packet = {key: value for key, value in packet.items() if key != "rules"}
+    row.form_sha256 = sha256(
+        json.dumps(public_packet, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
     current = now()
     row.started_at = row.consented_at = current
     if campaign.classification == "restricted":

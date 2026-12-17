@@ -75,6 +75,11 @@ import { initialThemePreference } from "./themePreference";
 import { TaskInbox } from "./ui/pages/TaskInbox";
 import type { EmployeePortalSection, TaskNoticeFeed } from "../electron/services/taskDeliveryTypes";
 import "./ui/pages/task-inbox.css";
+import { AssessmentsPage } from "./ui/pages/AssessmentsPage";
+import { ProfilePage } from "./ui/pages/ProfilePage";
+import { useSpec022Badges } from "./ui/pages/useSpec022Badges";
+import { useT } from "./i18n";
+import type { ShellView } from "./ui/shell/TopBar";
 
 const fallbackStatus: AgentStatus = {
   enrolled: false,
@@ -554,9 +559,19 @@ function App() {
   const [employeePassword, setEmployeePassword] = useState("");
   const [enrollmentError, setEnrollmentError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeView, setActiveView] = useState<
-    "home" | "tasks" | "requests" | "meeting" | "insights" | "settings"
-  >("home");
+  const [activeView, setActiveView] = useState<ShellView>("home");
+  // Spec 022: Assessments / Profile badges and their (separately translated) labels.
+  const spec022Identity = status.enrolled && status.deviceId ? `${status.deviceId}|${status.employeeEmail ?? ""}` : null;
+  const { badges: spec022Badges, refresh: refreshSpec022Badges } = useSpec022Badges(spec022Identity);
+  const { t: t022, dir: dir022, language: language022 } = useT();
+  // Signed out (any path, including a server-side revoke) or another employee
+  // signed in: leave the per-employee spec 022 views for the default view.
+  const previousSpec022Identity = useRef(spec022Identity);
+  useEffect(() => {
+    if (previousSpec022Identity.current === spec022Identity) return;
+    previousSpec022Identity.current = spec022Identity;
+    setActiveView((view) => (view === "assessments" || view === "profile" ? "home" : view));
+  }, [spec022Identity]);
   const [projectFilterId, setProjectFilterId] = useState("");
   const [sessionNote, setSessionNote] = useState("");
   const [timeRequestReason, setTimeRequestReason] = useState("");
@@ -1934,6 +1949,12 @@ function App() {
         }
         presenceOk={status.connectionStatus === "online" || isTracking}
         unreadTaskCount={taskNoticeFeed.unread_count}
+        assessmentsBadge={spec022Badges.assessments}
+        assessmentsBadgeLabel={t022("badge.assessments", { count: spec022Badges.assessments })}
+        profileBadge={spec022Badges.jobDescriptionWaiting}
+        profileBadgeLabel={t022("badge.profile")}
+        assessmentsLabel={t022("nav.assessments")}
+        profileLabel={t022("nav.profile")}
         onOpenHistory={() => void handleOpenDashboard("task-history")}
       />
 
@@ -1974,6 +1995,15 @@ function App() {
             )}
         </section>
       )}
+      {status.enrolled && spec022Badges.jobDescriptionWaiting && activeView !== "profile" ? (
+        <section className="s22-callout" role="status" dir={dir022} lang={language022}>
+          <i className="ri-file-text-line" aria-hidden="true" />
+          <p>{t022("pr.banner")}</p>
+          <button type="button" className="pg-btn pg-btn-sm" onClick={() => setActiveView("profile")}>
+            {t022("pr.banner.open")}
+          </button>
+        </section>
+      ) : null}
       {status.enrolled && status.trackingHealth ? (
         <TrackingHealthPanel
           health={status.trackingHealth}
@@ -2144,6 +2174,16 @@ function App() {
                 const next = await window.khaliduo?.getAgentStatus();
                 if (next) setStatus(next);
               }}
+            />
+          )}
+          {activeView === "assessments" && spec022Identity && (
+            <AssessmentsPage identity={spec022Identity} onChanged={refreshSpec022Badges} />
+          )}
+          {activeView === "profile" && spec022Identity && (
+            <ProfilePage
+              identity={spec022Identity}
+              jobDescriptionWaiting={spec022Badges.jobDescriptionWaiting}
+              onChanged={refreshSpec022Badges}
             />
           )}
           {activeView === "insights" && (
@@ -2336,10 +2376,10 @@ function Sidebar({
   onOpenDashboard,
   isTracking,
 }: {
-  activeView: "home" | "tasks" | "requests" | "meeting" | "insights" | "settings";
+  activeView: ShellView;
   status: AgentStatus;
   onViewChange: (
-    view: "home" | "tasks" | "requests" | "meeting" | "insights" | "settings",
+    view: ShellView,
   ) => void;
   onOpenDashboard: () => void;
   isTracking: boolean;

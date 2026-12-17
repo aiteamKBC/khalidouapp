@@ -4,6 +4,7 @@ from uuid import UUID
 from decimal import Decimal
 
 from sqlalchemy import (
+    SmallInteger,
     Boolean,
     DateTime,
     ForeignKey,
@@ -159,11 +160,28 @@ class HciAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Shown to HR only; never a warning or penalty to the person.
     exam_leave_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     exam_leave_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Spec 021: forced submit after leaving the exam page. ``exit_limit`` is
+    # frozen at start (None = count only); ``submit_reason`` is person |
+    # time_up | forced. HR may exempt one attempt before it starts.
+    exit_limit: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    exit_rule_acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    submit_reason: Mapped[str | None] = mapped_column(String(12), nullable=True, index=True)
+    exit_exempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    exit_exempt_by_admin_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
+    encrypted_exit_exempt_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Plain total and pass flag, for prerequisites and team grids. Section
     # scores and answers stay inside encrypted_result / encrypted_answers.
     score_total: Mapped[Decimal | None] = mapped_column(Numeric(4, 1), nullable=True)
     passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     result_released_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Spec 020: when HR last corrected the released result (HR only).
+    result_corrected_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     marked_by_admin_user_id: Mapped[UUID | None] = mapped_column(

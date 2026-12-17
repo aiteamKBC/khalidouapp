@@ -106,21 +106,23 @@ def rating_instructions(
     return "\n".join(english), "\n".join(arabic)
 
 
-def choice_instructions(*, title: str, title_ar: str, item_count: int) -> tuple[str, str]:
-    """English and Arabic instructions for an A-D test."""
+def choice_instructions(
+    *, title: str, title_ar: str, item_count: int, last_letter: str = "D"
+) -> tuple[str, str]:
+    """English and Arabic instructions for a test with options A to ``last_letter``."""
     english = []
     if title:
         english.append(f"This is the {title} test.")
     english.append(
         f"It has {item_count} question{'' if item_count == 1 else 's'}. Choose one answer, "
-        "A to D, for each question. Each question has one best answer."
+        f"A to {last_letter}, for each question. Each question has one best answer."
     )
     english.append("Unanswered questions score nothing, so answer every question you can.")
     arabic = []
     if title_ar:
         arabic.append(f"هذا اختبار {title_ar}.")
     arabic.append(
-        f"يتضمن {_questions_ar(item_count)}. اختر إجابة واحدة من A إلى D لكل سؤال. "
+        f"يتضمن {_questions_ar(item_count)}. اختر إجابة واحدة من A إلى {last_letter} لكل سؤال. "
         "لكل سؤال إجابة واحدة هي الأفضل."
     )
     arabic.append("السؤال الذي لا تجيب عنه لا يُحتسب، لذا أجب عن كل سؤال تستطيعه.")

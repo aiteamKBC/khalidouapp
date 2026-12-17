@@ -125,6 +125,9 @@ export type PlayerItem = {
     max?: string | null;
     min_ar?: string | null;
     max_ar?: string | null;
+    /** Spec 021: one label per point, lowest first (already in the attempt language). */
+    points?: string[] | null;
+    points_ar?: string[] | null;
   } | null;
   allow_na?: boolean;
 };
@@ -401,7 +404,25 @@ export function readyExamLine(row: ExamRequest): string {
       : row.hr?.decided_at
         ? `Approved ${shortDate(row.hr.decided_at)}`
         : "Approved";
-  return [level, how].filter(Boolean).join(", ");
+  return [level, how, readyWindowText(row)].filter(Boolean).join(", ");
+}
+
+const windowWhen = (iso: Iso) =>
+  new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+
+/** Spec 022: "opens 14 Jan, 09:00", "open until …" or "closed" ("" with no window). */
+export function readyWindowText(row: ExamRequest): string {
+  if (row.window_state === "not_yet" && row.available_from)
+    return `opens ${windowWhen(row.available_from)}`;
+  if (row.window_state === "closed") return "closed";
+  if (row.available_until) return `open until ${windowWhen(row.available_until)}`;
+  return "";
 }
 
 export type BatchOutcome = { title: string; ok: boolean; message: string };

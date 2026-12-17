@@ -1,0 +1,43 @@
+/* Spec 020 part 4: the Employees list. Only what the shared table lacks:
+   the "3 of 5" cell with its small completion meter. */
+.admin-ui .asm-emp-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.admin-ui .asm-emp-meter {
+  position: relative;
+  display: inline-block;
+  inline-size: 40px;
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--admin-line);
+  overflow: hidden;
+}
+.admin-ui .asm-emp-meter > span {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--admin-ink-2);
+  border-radius: inherit;
+}
+.admin-ui .asm-dt tr[data-never] .asm-dt-name {
+  color: var(--admin-ink-2);
+}
+
+/* The Overview line under the tiles. */
+.admin-ui .asm-emp-ov-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  color: var(--admin-ink-2);
+  font-size: 0.875rem;
+}
+.admin-ui .asm-emp-ov-link {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

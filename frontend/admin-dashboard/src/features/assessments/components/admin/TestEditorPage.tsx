@@ -23,10 +23,27 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import type { AssessmentKind, Language, Track } from "../../model/contracts";
 import type { TestDetail, TestMetadataInput } from "../../model/admin-types";
 import { has } from "../../model/admin-access";
-import { blocking, draftProblems, normalizeItem } from "../../model/admin-editor";
+import {
+  COUNT_ONLY,
+  EXIT_LIMIT_OPTIONS,
+  exitLimitPatch,
+  exitLimitValue,
+  hasExitRule,
+  parseExitLimit,
+} from "../../model/exit-rule";
+import {
+  KEYS_NOT_FOLLOWED,
+  blocking,
+  draftProblems,
+  itemsForSave,
+  keyFollowProblems,
+  normalizeItem,
+  publishBlock,
+} from "../../model/admin-editor";
 import {
   CONTENT_WITHHELD_TEXT,
   KIND_TEXT,
@@ -39,12 +56,19 @@ import { useAssessmentAccess } from "../../queries/access";
 import { TestPeopleTab } from "./TestPeopleTab";
 import { TestAudienceTab } from "./TestAudienceTab";
 import { errorCode, errorMessage, useTeamOptions } from "../../queries/admin-common";
-import { useMarkers, useSubjects, useTest, useTestActions } from "../../queries/admin-bank";
+import {
+  useAnswerKeys,
+  useMarkers,
+  useSubjects,
+  useTest,
+  useTestActions,
+} from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Field, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { AnswerKeysPanel } from "./AnswerKeysPanel";
 import { ProblemList, TestItemsEditor, type DraftState } from "./TestItemsEditor";
 import { PreviewPanel } from "./TestPreview";
+import { TrackerReadinessNote } from "./TrackerReadinessNote";
 import { TestImageScope } from "./test-image-scope";
 
 const conflictText = (error: unknown, fallback: string) =>
@@ -58,6 +82,8 @@ export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
   const test = useTest(instrumentId);
   // Kept here: saving keys re-reads the test and remounts the editor.
   const [tab, setTab] = useState("questions");
+  // The version whose answer keys failed to follow moved options (kept across remounts).
+  const [keysNotFollowed, setKeysNotFollowed] = useState<string | null>(null);
   return (
     <AssessmentsPage
       title={test.data?.title ?? "Test editor"}
@@ -81,6 +107,8 @@ export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
             detail={detail}
             tab={tab}
             setTab={setTab}
+            keysNotFollowed={keysNotFollowed}
+            setKeysNotFollowed={setKeysNotFollowed}
           />
         )}
       </QueryState>
@@ -92,10 +120,14 @@ function Editor({
   detail,
   tab,
   setTab,
+  keysNotFollowed,
+  setKeysNotFollowed,
 }: {
   detail: TestDetail;
   tab: string;
   setTab: (tab: string) => void;
+  keysNotFollowed: string | null;
+  setKeysNotFollowed: (versionId: string | null) => void;
 }) {
   const access = useAssessmentAccess().data;
   const actions = useTestActions(detail.instrument_id);
@@ -121,7 +153,6 @@ function Editor({
     setDraftState(next);
     setDirty(true);
   };
-  const problems = draftProblems(draft.items, draft.passages, detail.languages);
   const readOnly = !detail.can_edit;
   // A leader who can be given this test sees its details and versions only.
   const withheld = detail.content_withheld;
@@ -143,27 +174,63 @@ function Editor({
   const published = detail.versions.find((version) => version.status === "published");
   const showKeys = !withheld && (detail.can_view_keys || has(access, "assessments.keys.view_all"));
   const serverProblems = current?.status === "draft" ? current.problems : [];
+  // Saved keys (same query as the Answer keys tab) so a moved option keeps its key.
+  const savedKeys = useAnswerKeys(detail.instrument_id, current?.id, showKeys && !readOnly);
+  const keyMap = useMemo(
+    () =>
+      Object.fromEntries(
+        (savedKeys.data?.answer_keys ?? []).map((row) => [row.item_id, row.answer]),
+      ),
+    [savedKeys.data],
+  );
+  const problems = [
+    ...draftProblems(draft.items, draft.passages, detail.languages),
+    ...keyFollowProblems(draft.items, keyMap),
+  ];
+  const keysWarning = current !== null && keysNotFollowed === current.id;
+  const publishBlocked = publishBlock({ dirty, keysNotFollowed: keysWarning, problems });
 
-  const save = () =>
-    actions.draft.mutate(
-      {
+  const save = () => {
+    const items = draft.items;
+    // A promise chain, not mutate callbacks: the editor remounts once the saved test arrives.
+    actions.draft
+      .mutateAsync({
         expected_revision: latest?.revision ?? 0,
         instructions,
         ...(detail.languages.includes("ar") ? { instructions_ar: instructionsAr } : {}),
-        items: draft.items,
+        items: itemsForSave(items),
         passages: draft.passages,
-      },
-      {
-        onSuccess: () => {
+      })
+      .then(
+        async (saved) => {
           setDirty(false);
           toast.success(
             editingPublished ? `Saved as draft version ${nextVersion}.` : "Draft saved.",
           );
+          const versionId = saved?.current_version?.id;
+          if (!versionId || !showKeys) return;
+          try {
+            if (await actions.followKeys(versionId, items))
+              toast.success("Answer keys moved with their options.");
+            setKeysNotFollowed(null);
+          } catch (error) {
+            // A persistent warning on the editor (below), not only a toast.
+            setKeysNotFollowed(versionId);
+            toast.error(errorMessage(error, KEYS_NOT_FOLLOWED));
+          }
         },
-        onError: (error) => toast.error(conflictText(error, "Couldn't save the draft.")),
-      },
-    );
-  const publish = () =>
+        (error) => toast.error(conflictText(error, "Couldn't save the draft.")),
+      );
+  };
+  const publish = () => {
+    if (publishBlocked) {
+      setPublishError(publishBlocked);
+      setConfirm(null);
+      return;
+    }
+    publishVersion();
+  };
+  const publishVersion = () =>
     actions.publish.mutate(current?.revision ?? 0, {
       onSuccess: () => {
         setConfirm(null);
@@ -227,9 +294,10 @@ function Editor({
             </Button>
             {current?.status === "draft" ? (
               <Button
-                disabled={dirty || blocking(problems)}
+                disabled={publishBlocked !== null}
                 onClick={() => setConfirm("publish")}
-                title={dirty ? "Save the draft first" : undefined}
+                title={publishBlocked ?? undefined}
+                aria-describedby={publishBlocked ? "publish-blocked-reason" : undefined}
               >
                 <Send className="h-4 w-4" /> Publish
               </Button>
@@ -242,6 +310,23 @@ function Editor({
           </div>
         ) : null}
       </Card>
+      {!readOnly && current?.status === "draft" && publishBlocked ? (
+        <p id="publish-blocked-reason" className="sr-only">
+          Publish is unavailable: {publishBlocked}
+        </p>
+      ) : null}
+      {keysWarning ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-400/50 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100"
+        >
+          <p className="font-medium">Answer keys may point at the wrong options</p>
+          <p className="mt-1">{KEYS_NOT_FOLLOWED}</p>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => setTab("keys")}>
+            Open Answer keys
+          </Button>
+        </div>
+      ) : null}
       {publishError || (serverProblems.length > 0 && !dirty) ? (
         <div
           role={publishError ? "alert" : "status"}
@@ -365,6 +450,7 @@ function Editor({
             <PreviewPanel
               instrumentId={detail.instrument_id}
               arabic={detail.languages.includes("ar")}
+              showSections={detail.show_sections ?? true}
               dirty={dirty}
             />
           </TabsContent>
@@ -377,6 +463,7 @@ function Editor({
               items={draft.items}
               canEdit={detail.can_edit}
               dirty={dirty}
+              onSaved={() => setKeysNotFollowed(null)}
             />
           </TabsContent>
         ) : null}
@@ -439,7 +526,12 @@ function Editor({
                 Cancel
               </Button>
               {confirm === "publish" ? (
-                <Button loading={actions.publish.isPending} onClick={publish}>
+                <Button
+                  loading={actions.publish.isPending}
+                  disabled={publishBlocked !== null}
+                  title={publishBlocked ?? undefined}
+                  onClick={publish}
+                >
                   Publish
                 </Button>
               ) : (
@@ -473,6 +565,8 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
     marker_mode: detail.marker_mode,
     marker: detail.marker?.id ?? "",
     target_team_ids: detail.target_team_ids ?? [],
+    show_sections: detail.show_sections ?? true,
+    exam_exit_limit: detail.exam_exit_limit ?? null,
   }));
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const passMark = Number(form.pass_mark);
@@ -509,6 +603,10 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
       marker_admin_user_id: personMarks ? form.marker || null : null,
       expected_revision: detail.revision,
       ...(isHr ? { target_team_ids: form.target_team_ids } : {}),
+      // Older servers don't know the setting; send it only when the test reports it.
+      ...(detail.show_sections !== undefined ? { show_sections: form.show_sections } : {}),
+      // Spec 021: only when the server reports it; null for kinds without the rule.
+      ...exitLimitPatch(detail.exam_exit_limit, form.kind, form.exam_exit_limit),
     };
     actions.metadata.mutate(body, {
       onSuccess: () => toast.success("Details saved."),
@@ -684,6 +782,51 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
                 ))}
               </SelectContent>
             </Select>
+          </Field>
+        ) : null}
+        {detail.show_sections !== undefined ? (
+          <div className="md:col-span-3">
+            <Field
+              label="Section names"
+              hint="Off: the person sees only “Question 4”. HR results and reports keep the sections either way."
+            >
+              <label className="flex w-fit items-center gap-2 text-sm">
+                <Switch
+                  checked={form.show_sections}
+                  onCheckedChange={(checked) => set({ show_sections: checked })}
+                  disabled={readOnly}
+                  aria-label="Show section names to the person answering"
+                />
+                Show section names to the person answering
+              </label>
+            </Field>
+          </div>
+        ) : null}
+        {detail.exam_exit_limit !== undefined && hasExitRule(form.kind) ? (
+          <Field
+            label="Exits allowed before the exam is submitted"
+            hint="Leaving the exam page (another tab, window or app) for a few seconds or more counts as one exit. Every exit is recorded either way."
+          >
+            <Select
+              value={exitLimitValue(form.exam_exit_limit)}
+              onValueChange={(value) => set({ exam_exit_limit: parseExitLimit(value) })}
+              disabled={readOnly}
+            >
+              <SelectTrigger aria-label="Exits allowed before the exam is submitted">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {EXIT_LIMIT_OPTIONS.map((limit) => (
+                  <SelectItem key={limit} value={String(limit)}>
+                    {limit}
+                  </SelectItem>
+                ))}
+                <SelectItem value={COUNT_ONLY}>Count only, never submit</SelectItem>
+              </SelectContent>
+            </Select>
+            {form.exam_exit_limit !== null ? (
+              <TrackerReadinessNote instrumentId={detail.instrument_id} />
+            ) : null}
           </Field>
         ) : null}
         {isHr ? (

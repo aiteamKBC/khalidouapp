@@ -7,7 +7,13 @@
 // "Generate summary" call would be refused as an invalid reply (502). These
 // tests cover the "No summary yet" document; see the note at the end of the
 // file for what the stub needs before a summary step can be added.
-import { test, expect, type Browser, type Download, type Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Browser,
+  type Download,
+  type Page,
+} from "@playwright/test";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import zlib from "node:zlib";
@@ -20,7 +26,13 @@ import {
   type EmployeeKey,
 } from "../fixtures/api.ts";
 import { openSurveyWindowNow } from "../fixtures/db.ts";
-import { MARKER_TEXT, pdfAnchorPages, pdfPageTexts, questionBlocks, splitBlocks } from "../fixtures/pdf.ts";
+import {
+  MARKER_TEXT,
+  pdfAnchorPages,
+  pdfPageTexts,
+  questionBlocks,
+  splitBlocks,
+} from "../fixtures/pdf.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
 import { API_URL } from "../lib/env.ts";
 
@@ -34,7 +46,8 @@ const FILLER =
   "Read the situation carefully and choose the one option that fits it best. " +
   "The figures and names in this question are invented for the test.";
 
-const promptOf = (n: number) => `Synthetic report question Q${String(n).padStart(2, "0")}.`;
+const promptOf = (n: number) =>
+  `Synthetic report question Q${String(n).padStart(2, "0")}.`;
 
 function bigItem(n: number, pictureId?: string) {
   return {
@@ -42,7 +55,10 @@ function bigItem(n: number, pictureId?: string) {
     prompt: `${promptOf(n)} ${FILLER} ${FILLER}`,
     kind: "single_choice",
     section: n <= 13 ? "Reasoning" : "Numbers",
-    choices: LETTERS.map((id) => ({ id, text: `Option ${id}: a synthetic choice for this item` })),
+    choices: LETTERS.map((id) => ({
+      id,
+      text: `Option ${id}: a synthetic choice for this item`,
+    })),
     ...(pictureId
       ? {
           stimulus_asset_id: pictureId,
@@ -119,7 +135,10 @@ function tallPng(width = 800, height = 2400): Buffer {
 }
 
 /** POST /assessments/bank/{id}/images: the same upload the question editor uses. */
-async function uploadPicture(hr: AdminApi, instrumentId: string): Promise<string> {
+async function uploadPicture(
+  hr: AdminApi,
+  instrumentId: string,
+): Promise<string> {
   const response = await fetch(
     `${API_URL}/assessments/bank/${instrumentId}/images?filename=tall-figure.png`,
     {
@@ -139,7 +158,13 @@ async function uploadPicture(hr: AdminApi, instrumentId: string): Promise<string
 /** Publish an exam (taken at /exam) through the bank API, like assessments.spec. */
 async function publishExam(
   hr: AdminApi,
-  input: { code: string; subjectId: string; items: (pictureId?: string) => unknown[]; keys: unknown[]; picture?: boolean },
+  input: {
+    code: string;
+    subjectId: string;
+    items: (pictureId?: string) => unknown[];
+    keys: unknown[];
+    picture?: boolean;
+  },
 ) {
   let exam = await hr.post("/assessments/bank", {
     code: input.code,
@@ -153,7 +178,9 @@ async function publishExam(
     subject_id: input.subjectId,
     level: 1,
   });
-  const pictureId = input.picture ? await uploadPicture(hr, exam.instrument_id) : undefined;
+  const pictureId = input.picture
+    ? await uploadPicture(hr, exam.instrument_id)
+    : undefined;
   exam = await hr.put(`/assessments/bank/${exam.instrument_id}/draft`, {
     expected_revision: exam.current_version ? exam.current_version.revision : 0,
     instructions: "Answer every question.",
@@ -161,10 +188,13 @@ async function publishExam(
     items: input.items(pictureId),
   });
   const version = exam.current_version;
-  await hr.put(`/assessments/bank/${exam.instrument_id}/versions/${version.id}/keys`, {
-    expected_revision: version.revision,
-    answer_keys: input.keys,
-  });
+  await hr.put(
+    `/assessments/bank/${exam.instrument_id}/versions/${version.id}/keys`,
+    {
+      expected_revision: version.revision,
+      answer_keys: input.keys,
+    },
+  );
   exam = await hr.get(`/assessments/bank/${exam.instrument_id}`);
   return hr.post(`/assessments/bank/${exam.instrument_id}/publish`, {
     expected_revision: exam.current_version.revision,
@@ -172,28 +202,52 @@ async function publishExam(
 }
 
 async function employeePage(browser: Browser, key: EmployeeKey) {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const context = await browser.newContext({
+    viewport: { width: 1366, height: 900 },
+  });
   const page = await context.newPage();
   const token = await employeeLogin(key);
-  await page.addInitScript((value) => sessionStorage.setItem("khaliduo.employee.auth", value), token);
+  await page.addInitScript(
+    (value) => sessionStorage.setItem("khaliduo.employee.auth", value),
+    token,
+  );
   return page;
 }
 
 /** At /exam with the list open: start one exam, answer every question with B, submit. */
 async function takeExam(exam: Page, title: string, prompts: string[]) {
-  await exam.getByRole("button", { name: `Start ${title}`, exact: true }).click();
+  await exam
+    .getByRole("button", { name: `Start ${title}`, exact: true })
+    .click();
   await expect(exam.getByRole("heading", { name: title })).toBeVisible();
+  // Spec 021: new tests are "count only", so there is no "I understand" step.
+  await expect(
+    exam.getByRole("checkbox", { name: "I understand", exact: true }),
+  ).toHaveCount(0);
   await exam.getByRole("button", { name: "Start exam", exact: true }).click();
   for (const [index, prompt] of prompts.entries()) {
-    await expect(exam.getByText(prompt, { exact: false }).first()).toBeVisible();
-    await exam.getByRole("radio", { name: new RegExp(`Option ${PICK}`) }).check();
-    if (index < prompts.length - 1) await exam.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(
+      exam.getByText(prompt, { exact: false }).first(),
+    ).toBeVisible();
+    await exam
+      .getByRole("radio", { name: new RegExp(`Option ${PICK}`) })
+      .check();
+    if (index < prompts.length - 1)
+      await exam.getByRole("button", { name: "Next", exact: true }).click();
   }
   await expect(exam.getByText("Saved", { exact: false }).first()).toBeVisible();
-  await exam.getByRole("button", { name: "Review and submit", exact: true }).last().click();
+  await exam
+    .getByRole("button", { name: "Review and submit", exact: true })
+    .last()
+    .click();
   await exam.getByRole("button", { name: "Submit exam", exact: true }).click();
-  await exam.getByRole("alertdialog").getByRole("button", { name: "Yes, submit", exact: true }).click();
-  await expect(exam.getByRole("button", { name: `Start ${title}`, exact: true })).toHaveCount(0);
+  await exam
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Yes, submit", exact: true })
+    .click();
+  await expect(
+    exam.getByRole("button", { name: `Start ${title}`, exact: true }),
+  ).toHaveCount(0);
 }
 
 type Prepared = {
@@ -255,40 +309,73 @@ function prepareReport(browser: Browser): Promise<Prepared> {
     await employee.goto("/employee?view=assessments");
     const readyCard = employee.getByRole("region", { name: "Ready to take" });
     await expect(readyCard).toContainText(big.title);
-    await readyCard.getByRole("link", { name: "Take the exam", exact: true }).first().click();
+    await readyCard
+      .getByRole("link", { name: "Take the exam", exact: true })
+      .first()
+      .click();
     await expect(employee).toHaveURL(/\/exam$/);
-    await expect(employee.getByRole("textbox", { name: "Exam code", exact: true })).toBeVisible();
+    await expect(
+      employee.getByRole("textbox", { name: "Exam code", exact: true }),
+    ).toBeVisible();
 
     // HR's one code for him opens both exams (revealed through the API the screen uses).
-    const { code } = await hr.post(`/assessments/employees/${person.id}/exam-code`);
-    await employee.getByRole("textbox", { name: "Exam code", exact: true }).fill(code);
-    await employee.getByRole("button", { name: "Show my exams", exact: true }).click();
-    await expect(employee.getByRole("button", { name: `Start ${big.title}`, exact: true })).toBeVisible();
-    await expect(employee.getByRole("button", { name: `Start ${small.title}`, exact: true })).toBeVisible();
+    const { code } = await hr.post(
+      `/assessments/employees/${person.id}/exam-code`,
+    );
+    await employee
+      .getByRole("textbox", { name: "Exam code", exact: true })
+      .fill(code);
+    await employee
+      .getByRole("button", { name: "Show my exams", exact: true })
+      .click();
+    await expect(
+      employee.getByRole("button", { name: `Start ${big.title}`, exact: true }),
+    ).toBeVisible();
+    await expect(
+      employee.getByRole("button", {
+        name: `Start ${small.title}`,
+        exact: true,
+      }),
+    ).toBeVisible();
 
     await takeExam(
       employee,
       big.title,
       Array.from({ length: QUESTIONS }, (_, index) => promptOf(index + 1)),
     );
-    const back = employee.getByRole("button", { name: "Back to my exams", exact: true });
-    const startSmall = employee.getByRole("button", { name: `Start ${small.title}`, exact: true });
+    const back = employee.getByRole("button", {
+      name: "Back to my exams",
+      exact: true,
+    });
+    const startSmall = employee.getByRole("button", {
+      name: `Start ${small.title}`,
+      exact: true,
+    });
     await expect(back.or(startSmall)).toBeVisible();
     if (await back.isVisible()) await back.click();
-    await takeExam(employee, small.title, ["Synthetic short question S1.", "Synthetic short question S2."]);
+    await takeExam(employee, small.title, [
+      "Synthetic short question S1.",
+      "Synthetic short question S2.",
+    ]);
     await watch.assertClean();
     await employee.context().close();
 
     // Both results released (fully keyed exams release on their own; release if held).
     const attemptIds: string[] = [];
     for (const exam of [big, small]) {
-      let row: { attempt_id: string; state: string; revision: number } | undefined;
+      let row:
+        { attempt_id: string; state: string; revision: number } | undefined;
       await expect
         .poll(
           async () => {
             const rows = (await hr.get(
               `/assessments/results?employee_id=${person.id}&page_size=100`,
-            )) as { attempt_id: string; state: string; revision: number; exam: { title: string } }[];
+            )) as {
+              attempt_id: string;
+              state: string;
+              revision: number;
+              exam: { title: string };
+            }[];
             row = rows.find((entry) => entry.exam.title === exam.title);
             return row?.state;
           },
@@ -313,14 +400,20 @@ function prepareReport(browser: Browser): Promise<Prepared> {
 }
 
 /** Click a download button and keep the file; returns its path and suggested name. */
-async function saveDownload(page: Page, button: string, testInfo: { outputPath: (name: string) => string }) {
+async function saveDownload(
+  page: Page,
+  button: string,
+  testInfo: { outputPath: (name: string) => string },
+) {
   const [download] = await Promise.all([
     page.waitForEvent("download") as Promise<Download>,
     page.getByRole("button", { name: button, exact: true }).click(),
   ]);
   expect(await download.failure()).toBeNull();
   const name = download.suggestedFilename();
-  const file = testInfo.outputPath(`${crypto.randomUUID()}-${name.replace(/[^\w.-]+/g, "_")}`);
+  const file = testInfo.outputPath(
+    `${crypto.randomUUID()}-${name.replace(/[^\w.-]+/g, "_")}`,
+  );
   await download.saveAs(file);
   return { file, name };
 }
@@ -328,11 +421,14 @@ async function saveDownload(page: Page, button: string, testInfo: { outputPath: 
 async function openReport(page: Page, employeeId: string) {
   await signInAs(page, "hr");
   await page.goto(`/assessments/people/${employeeId}/report`);
-  await expect(page.getByRole("button", { name: "Download PDF", exact: true })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Download PDF", exact: true }),
+  ).toBeEnabled();
 }
 
 /** The attempt a question block belongs to: q-<id8>-<n> -> <id8>. */
-const attemptOf = (blockId: string) => blockId.replace(/^q-/, "").replace(/-\d+$/, "");
+const attemptOf = (blockId: string) =>
+  blockId.replace(/^q-/, "").replace(/-\d+$/, "");
 
 const REPORT_NAME = /^.+ - Assessment report - \d{4}-\d{2}-\d{2}\.(pdf|html)$/;
 
@@ -354,11 +450,16 @@ test("report PDF: page 1 is the summary, each answer sheet starts a page, no que
   const pages = pdfPageTexts(file);
   expect(pages.length).toBeGreaterThan(2);
   // No marker text leaks into the PDF text layer (bug A2).
-  expect(pages.filter((text) => MARKER_TEXT.test(text)).length, "pages with marker text").toBe(0);
+  expect(
+    pages.filter((text) => MARKER_TEXT.test(text)).length,
+    "pages with marker text",
+  ).toBe(0);
   const anchors = pdfAnchorPages(file);
   const blocks = questionBlocks(anchors);
   // 26 + 2 questions of this person's two exams (older released attempts add more).
-  expect(blocks.length, "question anchors in the PDF").toBeGreaterThanOrEqual(QUESTIONS + 2);
+  expect(blocks.length, "question anchors in the PDF").toBeGreaterThanOrEqual(
+    QUESTIONS + 2,
+  );
 
   // No question block spans two pages: start and end anchors on the same page.
   expect(splitBlocks(anchors), "blocks split across pages").toEqual([]);
@@ -368,7 +469,9 @@ test("report PDF: page 1 is the summary, each answer sheet starts a page, no que
   expect(anchors.get("summary-start")).toBe(1);
   expect(anchors.get("summary-end")).toBe(1);
   expect(
-    [...anchors.entries()].filter(([id, at]) => at === 1 && /^(start-q-|end-q-|sheet-)/.test(id)).map(([id]) => id),
+    [...anchors.entries()]
+      .filter(([id, at]) => at === 1 && /^(start-q-|end-q-|sheet-)/.test(id))
+      .map(([id]) => id),
   ).toEqual([]);
 
   // Each answer sheet starts on a new page: its sheet anchor's page holds no block
@@ -380,14 +483,27 @@ test("report PDF: page 1 is the summary, each answer sheet starts a page, no que
     set.add(attemptOf(id));
     attemptsByPage.set(pageNumber, set);
   }
-  const shared = [...attemptsByPage.entries()].filter(([, set]) => set.size > 1);
-  expect(shared.map(([pageNumber, set]) => `page ${pageNumber}: ${[...set].join(", ")}`)).toEqual([]);
-  const sheets = [...anchors.entries()].filter(([id]) => id.startsWith("sheet-"));
+  const shared = [...attemptsByPage.entries()].filter(
+    ([, set]) => set.size > 1,
+  );
+  expect(
+    shared.map(
+      ([pageNumber, set]) => `page ${pageNumber}: ${[...set].join(", ")}`,
+    ),
+  ).toEqual([]);
+  const sheets = [...anchors.entries()].filter(([id]) =>
+    id.startsWith("sheet-"),
+  );
   for (const [id, pageNumber] of sheets) {
     const attempt = id.slice("sheet-".length);
-    const others = [...(attemptsByPage.get(pageNumber) ?? [])].filter((other) => other !== attempt);
+    const others = [...(attemptsByPage.get(pageNumber) ?? [])].filter(
+      (other) => other !== attempt,
+    );
     expect(others, `${id} starts page ${pageNumber}`).toEqual([]);
-    expect(sheets.filter(([, at]) => at === pageNumber).length, `one sheet on page ${pageNumber}`).toBe(1);
+    expect(
+      sheets.filter(([, at]) => at === pageNumber).length,
+      `one sheet on page ${pageNumber}`,
+    ).toBe(1);
   }
   expect(sheets.length).toBeGreaterThanOrEqual(2);
   // Both of today's exams have their own sheet in the file.
@@ -421,21 +537,31 @@ test("report HTML: self-contained, pictures inlined as data URIs, no external li
   expect(html).toContain(ready.smallTitle);
   expect(html).toMatch(/No summary yet/i);
   // Every question block is marked for the page-split check.
-  expect((html.match(/data-block="q/g) ?? []).length).toBeGreaterThanOrEqual(QUESTIONS + 2);
+  expect((html.match(/data-block="q/g) ?? []).length).toBeGreaterThanOrEqual(
+    QUESTIONS + 2,
+  );
 
   // No http(s) src / href / srcset / CSS url(): the file makes no external request.
-  expect(html).not.toMatch(/\b(?:src|href|srcset|poster|action)\s*=\s*["']?\s*(?:https?:)?\/\//i);
+  expect(html).not.toMatch(
+    /\b(?:src|href|srcset|poster|action)\s*=\s*["']?\s*(?:https?:)?\/\//i,
+  );
   expect(html).not.toMatch(/url\(\s*["']?\s*(?:https?:)?\/\//i);
   expect(html).not.toMatch(/@import\s+(?:url\()?\s*["']?\s*(?:https?:)?\/\//i);
 
   // Pictures are inlined: every <img src> is a data: URI, and the tall figure is there.
-  const sources = [...html.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']*)["']/gi)].map((match) => match[1]);
+  const sources = [
+    ...html.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']*)["']/gi),
+  ].map((match) => match[1]);
   expect(sources.length).toBeGreaterThanOrEqual(1);
   expect(sources.filter((source) => !source.startsWith("data:"))).toEqual([]);
-  expect(sources.some((source) => source.startsWith("data:image/png;base64,"))).toBe(true);
+  expect(
+    sources.some((source) => source.startsWith("data:image/png;base64,")),
+  ).toBe(true);
 });
 
-test("report access: a team leader and an employee are refused by the API", async ({ browser }) => {
+test("report access: a team leader and an employee are refused by the API", async ({
+  browser,
+}) => {
   test.setTimeout(480_000);
   const ready = await prepareReport(browser);
   const lead = await asAdmin("lead");
@@ -446,7 +572,8 @@ test("report access: a team leader and an employee are refused by the API", asyn
     `/assessments/people/${id}/report/download?format=html`,
   ];
   // The leader leads `late`'s team, so the refusal is the HR-only rule, not scope.
-  for (const path of paths) expect(await lead.status("GET", path), `lead ${path}`).toBe(403);
+  for (const path of paths)
+    expect(await lead.status("GET", path), `lead ${path}`).toBe(403);
   expect(
     await lead.status("POST", `/assessments/people/${id}/report/summary`, {
       attempt_ids: ready.attemptIds,
@@ -458,9 +585,14 @@ test("report access: a team leader and an employee are refused by the API", asyn
   // admin token, so the admin API may refuse it as 401 before the HR check (403).
   const employeeToken = await employeeLogin(TAKER);
   for (const path of paths) {
-    const response = await request<Response>("GET", path, { token: employeeToken, raw: true });
+    const response = await request<Response>("GET", path, {
+      token: employeeToken,
+      raw: true,
+    });
     expect([401, 403], `employee ${path}`).toContain(response.status);
-    expect(response.headers.get("content-disposition") ?? "").not.toMatch(/attachment/i);
+    expect(response.headers.get("content-disposition") ?? "").not.toMatch(
+      /attachment/i,
+    );
   }
 
   // HR may read it (the same calls succeed for HR).
@@ -470,7 +602,9 @@ test("report access: a team leader and an employee are refused by the API", asyn
 
 /** Make sure the latest survey window has answers: two employees answer through the portal API. */
 async function ensureSurveyAnswers(hr: AdminApi) {
-  const existing = (await hr.get("/assessments/bank?search=JS&kind=staff_survey")) as {
+  const existing = (await hr.get(
+    "/assessments/bank?search=JS&kind=staff_survey",
+  )) as {
     instrument_id: string;
     code: string;
   }[];
@@ -483,7 +617,9 @@ async function ensureSurveyAnswers(hr: AdminApi) {
       assessment_kind: "staff_survey",
     });
     paper = await hr.put(`/assessments/bank/${paper.instrument_id}/draft`, {
-      expected_revision: paper.current_version ? paper.current_version.revision : 0,
+      expected_revision: paper.current_version
+        ? paper.current_version.revision
+        : 0,
       instructions: "There are no right answers.",
       passages: [],
       items: ["S1", "S2"].map((identity) => ({
@@ -511,31 +647,49 @@ async function ensureSurveyAnswers(hr: AdminApi) {
 
   for (const key of ["other", "late"] as const) {
     const token = await employeeLogin(key);
-    const form = await request<Response>("GET", "/employee-portal/assessments/survey/current", {
-      token,
-      raw: true,
-    });
+    const form = await request<Response>(
+      "GET",
+      "/employee-portal/assessments/survey/current",
+      {
+        token,
+        raw: true,
+      },
+    );
     if (!form.ok) continue; // already answered, or no open window (a closed one is used below)
     const view = (await form.json()).data as {
       sections: {
         instrument_code: string;
-        items: { original_id: string; kind: string; scale_min?: number | null; scale_max?: number | null }[];
+        items: {
+          original_id: string;
+          kind: string;
+          scale_min?: number | null;
+          scale_max?: number | null;
+        }[];
       }[];
     };
     const answers: Record<string, Record<string, number>> = {};
     for (const section of view.sections) {
-      for (const item of section.items.filter((entry) => entry.kind === "scale")) {
+      for (const item of section.items.filter(
+        (entry) => entry.kind === "scale",
+      )) {
         const low = item.scale_min ?? 1;
         const high = item.scale_max ?? 10;
-        (answers[section.instrument_code] ??= {})[item.original_id] = Math.min(high, low + 6);
+        (answers[section.instrument_code] ??= {})[item.original_id] = Math.min(
+          high,
+          low + 6,
+        );
       }
     }
     if (!Object.keys(answers).length) continue;
-    const sent = await request<Response>("POST", "/employee-portal/assessments/survey/current/responses", {
-      token,
-      body: { answers },
-      raw: true,
-    });
+    const sent = await request<Response>(
+      "POST",
+      "/employee-portal/assessments/survey/current/responses",
+      {
+        token,
+        body: { answers },
+        raw: true,
+      },
+    );
     expect([200, 409], `survey answer for ${key}`).toContain(sent.status);
   }
 }
@@ -554,7 +708,10 @@ test("survey insights: HR downloads PDF and HTML with the page's response counts
     company: { response_count: number };
     teams: { name: string; response_count: number }[];
   };
-  expect(insights.company.response_count, "the survey window needs answers").toBeGreaterThan(0);
+  expect(
+    insights.company.response_count,
+    "the survey window needs answers",
+  ).toBeGreaterThan(0);
 
   const watch = watchPage(page);
   await signInAs(page, "hr");
@@ -562,23 +719,44 @@ test("survey insights: HR downloads PDF and HTML with the page's response counts
   await expect(page.getByText(/read with care/i).first()).toBeVisible();
   // The page's own table shows the company row count the file must carry.
   const companyRow = page.getByRole("row").filter({ hasText: "Whole company" });
-  await expect(companyRow).toContainText(String(insights.company.response_count));
+  await expect(companyRow).toContainText(
+    String(insights.company.response_count),
+  );
 
   const pdf = await saveDownload(page, "Download PDF", testInfo);
   expect(pdf.name).toMatch(/\.pdf$/);
-  expect(fs.readFileSync(pdf.file).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  expect(fs.readFileSync(pdf.file).subarray(0, 5).toString("latin1")).toBe(
+    "%PDF-",
+  );
   const pdfPages = pdfPageTexts(pdf.file);
-  expect(pdfPages.join("\n")).toContain(String(insights.company.response_count));
-  expect(pdfPages.filter((text) => MARKER_TEXT.test(text)).length, "pages with marker text").toBe(0);
+  expect(pdfPages.join("\n")).toContain(
+    String(insights.company.response_count),
+  );
+  expect(
+    pdfPages.filter((text) => MARKER_TEXT.test(text)).length,
+    "pages with marker text",
+  ).toBe(0);
   // One chart or question with its results per unbreakable block (if the template marks them).
-  expect(splitBlocks(pdfAnchorPages(pdf.file)), "survey blocks split across pages").toEqual([]);
+  expect(
+    splitBlocks(pdfAnchorPages(pdf.file)),
+    "survey blocks split across pages",
+  ).toEqual([]);
 
   const html = await saveDownload(page, "Download HTML", testInfo);
   expect(html.name).toMatch(/\.html$/);
   const document = fs.readFileSync(html.file, "utf8");
-  const text = document.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const text = document
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ");
   // The same counts the page shows: the company row and every team row.
-  const counted = [{ name: null as string | null, response_count: insights.company.response_count }, ...insights.teams];
+  const counted = [
+    {
+      name: null as string | null,
+      response_count: insights.company.response_count,
+    },
+    ...insights.teams,
+  ];
   for (const row of counted) {
     expect(text).toMatch(new RegExp(`(^|\\D)${row.response_count}(\\D|$)`));
     if (row.name) expect(text).toContain(row.name);
@@ -590,7 +768,9 @@ test("survey insights: HR downloads PDF and HTML with the page's response counts
     expect(document).not.toContain(person.id);
   }
   expect(document).not.toMatch(/"answers"\s*:/);
-  expect(document).not.toMatch(/\b(?:src|href)\s*=\s*["']?\s*(?:https?:)?\/\//i);
+  expect(document).not.toMatch(
+    /\b(?:src|href)\s*=\s*["']?\s*(?:https?:)?\/\//i,
+  );
   await watch.assertClean();
 });
 

@@ -41,7 +41,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
@@ -56,27 +56,36 @@ from app.core.hci_content_identity import question_set_fingerprint
 from app.core.hci_private import seal
 from app.core.security import verify_password
 from app.domain.assessments import arabic
+from app.domain.assessments import availability
+from app.domain.assessments import bank_rules
 from app.domain.assessments import candidates as candidate_rules
 from app.domain.assessments import exam_codes
+from app.domain.assessments import exam_exits as exit_rules
 from app.domain.hci.projection import employee_item
 from app.domain.hci.scoring import validate_answers, validate_rules
 from app.models import AdminUser, Company, Employee
 from app.models.assessments import (
     AssessmentCandidate,
     AssessmentExamCode,
+    AssessmentExamExit,
     AssessmentExamCodeFailure,
     AssessmentExamCodeRequest,
     AssessmentExamRequest,
     AssessmentExamSignInFailure,
     AssessmentExamStationSession,
+    AssessmentLogEvent,
     AssessmentSubject,
+    AssessmentTrackerFocusEvent,
 )
 from app.models.hci_content import HciContentAsset, HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment
-from app.schemas.assessments import StationAnswers, StationStart
+from app.schemas.assessments import StationAnswers, StationExit, StationStart
+from app.services import assessment_exam_exits as exits
 from app.services import assessment_exams as core
+from app.services import assessment_log
 from app.services import assessment_results as results
 from app.services.assessment_access import candidates_enabled
+from app.services.assigned_device import assigned_device, device_change_pending
 from app.services.hci_attempts import available_languages
 from app.services.hci_configuration import source_rules
 
@@ -234,7 +243,80 @@ def _no_attempt() -> ApiError:
 # ---- sessions ------------------------------------------------------------------
 
 
-def authenticate_session(db: Session, token: str | None) -> AssessmentExamStationSession:
+OWN_DEVICE, CODE_ACCESS = "own_device", "code"
+
+
+def _session_invalid() -> ApiError:
+    return ApiError(
+        "EXAM_SESSION_INVALID", "This exam can only be continued in the Khaliduo tracker.", 401
+    )
+
+
+def _window_matches(row: AssessmentExamStationSession, window_key: str | None) -> bool:
+    """Spec 022 (R05): an own-device session needs its tracker window key on
+    every request; any other session ignores the header."""
+    if row.access != OWN_DEVICE:
+        return True
+    if not window_key or len(window_key) > 200 or not row.window_key_hash:
+        return False
+    return sha256(window_key.encode("utf-8")).hexdigest() == row.window_key_hash
+
+
+def _log_window_mismatch(db: Session, row: AssessmentExamStationSession) -> None:
+    if _logged_recently(
+        db, row.company_id, row.employee_id, "own_device_window_mismatch", LOG_REPEAT_SECONDS
+    ):
+        return
+    assessment_log.error(
+        db,
+        "own_device_window_mismatch",
+        company_id=row.company_id,
+        summary="Own-device exam request without the tracker window key",
+        employee_id=row.employee_id,
+        attempt_id=row.attempt_id,
+        details={"error_code": "EXAM_SESSION_INVALID", "status": 401},
+        group_key="own_device_window_mismatch:EXAM_SESSION_INVALID",
+    )
+
+
+def _own_device_revoked() -> ApiError:
+    return ApiError(
+        "EXAM_SESSION_INVALID",
+        "Exams without a code are no longer available on this computer. Ask HR for a code.",
+        401,
+    )
+
+
+def own_device_still_allowed(db: Session, session: AssessmentExamStationSession) -> bool:
+    """Spec 022 (R05/R08): an own-device session lists and opens exams only
+    while HR's switch is on and its computer is still the employee's assigned
+    device with no change pending. A code session is not affected."""
+    if session.access != OWN_DEVICE:
+        return True
+    from app.services.assessment_own_device import own_device_exams_enabled
+
+    if not own_device_exams_enabled(db, session.company_id):
+        return False
+    device = assigned_device(db, session.employee_id, session.company_id)
+    return (
+        device is not None
+        and device.id == session.tracker_device_id
+        and not device_change_pending(db, device)
+    )
+
+
+def _guard_own_device(db: Session, session: AssessmentExamStationSession) -> None:
+    """Refuse the list, opening and starting once the session's computer is
+    no longer allowed. An attempt already in progress keeps saving and can be
+    submitted (``open_exam`` lets it continue; answers are never lost)."""
+    if not own_device_still_allowed(db, session):
+        db.commit()
+        raise _own_device_revoked()
+
+
+def authenticate_session(
+    db: Session, token: str | None, window_key: str | None = None
+) -> AssessmentExamStationSession:
     if not token or not token.startswith("kxs_") or len(token) > 200:
         raise _session_ended()
     row = db.scalar(
@@ -243,13 +325,21 @@ def authenticate_session(db: Session, token: str | None) -> AssessmentExamStatio
         .with_for_update()
     )
     if row is None or row.ended_at is not None:
+        if row is not None:
+            _log_session_invalid(db, row, row.end_reason or "ended")
         db.commit()
         raise _session_ended()
     current = core.now()
     if current >= core.utc(row.expires_at):
         row.ended_at, row.end_reason = current, "expired"
+        _log_session_invalid(db, row, "expired")
         db.commit()
         raise _session_ended()
+    if not _window_matches(row, window_key):
+        # The session itself stays open: only the tracker window may use it.
+        _log_window_mismatch(db, row)
+        db.commit()
+        raise _session_invalid()
     status = db.scalar(
         select(Employee.status).where(
             Employee.id == row.employee_id, Employee.company_id == row.company_id
@@ -270,8 +360,127 @@ def authenticate_session(db: Session, token: str | None) -> AssessmentExamStatio
     ):
         return row
     row.ended_at, row.end_reason = current, "signed_out"
+    _log_session_invalid(db, row, "account_closed")
     db.commit()
     raise _session_ended()
+
+
+# ---- spec 021: Logs entries (ids and counts only) ----------------------------------
+
+LOG_REPEAT_SECONDS = 60
+
+
+def _logged_recently(
+    db: Session, company: UUID, employee_id: UUID, event_type: str, seconds: int
+) -> bool:
+    """One indexed lookup; keeps a polling page from writing one entry per poll."""
+    since = core.now() - timedelta(seconds=seconds)
+    return (
+        db.scalar(
+            select(AssessmentLogEvent.id)
+            .where(
+                AssessmentLogEvent.company_id == company,
+                AssessmentLogEvent.employee_id == employee_id,
+                AssessmentLogEvent.event_type == event_type,
+                AssessmentLogEvent.occurred_at >= since,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _log_session_invalid(db: Session, row: AssessmentExamStationSession, reason: str) -> None:
+    if _logged_recently(db, row.company_id, row.employee_id, "session_invalid", LOG_REPEAT_SECONDS):
+        return
+    assessment_log.error(
+        db,
+        "session_invalid",
+        company_id=row.company_id,
+        summary=f"Exam session refused ({reason})",
+        employee_id=row.employee_id,
+        attempt_id=row.attempt_id,
+        details={"reason": reason, "error_code": "EXAM_SESSION_ENDED", "status": 401},
+        group_key=f"session_invalid:EXAM_SESSION_ENDED:{reason}",
+    )
+
+
+def _log_sign_in_refused(db: Session, email: str, *, locked: bool) -> None:
+    """A refused sign-in is filed under the person the email belongs to, if any."""
+    found = db.execute(
+        select(Employee.id, Employee.company_id)
+        .where(func.lower(Employee.email) == email)
+        .order_by(Employee.created_at, Employee.id)
+        .limit(1)
+    ).first()
+    if found is None:
+        return
+    employee_id, company = found
+    assessment_log.activity(
+        db,
+        "exam_sign_in",
+        company_id=company,
+        summary="Exam sign-in refused",
+        employee_id=employee_id,
+        details={"ok": False, "locked": locked},
+    )
+    if locked:
+        assessment_log.error(
+            db,
+            "lockout",
+            company_id=company,
+            summary="Exam sign-in locked after too many attempts",
+            employee_id=employee_id,
+            details={"error_code": "EXAM_SIGN_IN_LOCKED", "status": 429, "step": "sign_in"},
+            group_key="lockout:EXAM_SIGN_IN_LOCKED:sign-in",
+        )
+
+
+def _log_code(db: Session, session: AssessmentExamStationSession, ok: bool) -> None:
+    assessment_log.activity(
+        db,
+        "code_entered",
+        company_id=session.company_id,
+        summary="Exam code accepted" if ok else "Exam code refused",
+        employee_id=session.employee_id,
+        details={"ok": ok},
+    )
+    if not ok:
+        assessment_log.error(
+            db,
+            "code_wrong",
+            company_id=session.company_id,
+            summary="Wrong or unusable exam code",
+            employee_id=session.employee_id,
+            details={"error_code": "EXAM_CODE_INVALID", "status": 422},
+            group_key="code_wrong:EXAM_CODE_INVALID:redeem",
+        )
+
+
+def _instrument_id(db: Session, attempt: HciAssignment) -> UUID | None:
+    if attempt.exam_request_id is None:
+        return None
+    return db.scalar(
+        select(AssessmentExamRequest.instrument_id).where(
+            AssessmentExamRequest.id == attempt.exam_request_id,
+            AssessmentExamRequest.company_id == attempt.company_id,
+        )
+    )
+
+
+def _log_list_opened(db: Session, session: AssessmentExamStationSession, count: int) -> None:
+    if _logged_recently(
+        db, session.company_id, session.employee_id, "exam_list_opened", LOG_REPEAT_SECONDS
+    ):
+        return
+    assessment_log.activity(
+        db,
+        "exam_list_opened",
+        company_id=session.company_id,
+        summary=f"Exam list opened ({count} exam(s))",
+        employee_id=session.employee_id,
+        details={"exams": count},
+    )
 
 
 def _candidate_row(db: Session, company_id: UUID, employee_id: UUID) -> AssessmentCandidate | None:
@@ -516,6 +725,7 @@ def sign_in(db: Session, email: str, password: str) -> dict:
         # Already locked: this attempt is not counted, so the lock ends 15
         # minutes after the failures that caused it.
         db.delete(pending)
+        _log_sign_in_refused(db, normalized, locked=True)
         db.commit()
         raise _sign_in_locked()
     person, employee = EMPLOYEE, _match_employee(db, normalized, password)
@@ -523,6 +733,7 @@ def sign_in(db: Session, email: str, password: str) -> dict:
         person, employee = CANDIDATE, _match_candidate(db, normalized, password, current)
     if employee is None:
         locked = exam_codes.sign_in_locked(_sign_in_failures(db, key, current))
+        _log_sign_in_refused(db, normalized, locked=locked)
         db.commit()
         raise _sign_in_locked() if locked else _wrong_sign_in()
     _clear_sign_in_failures(db, key)
@@ -537,7 +748,40 @@ def sign_in_portal(db: Session, employee: Employee) -> dict:
     return _open_session(db, employee, EMPLOYEE, core.now())
 
 
-def _open_session(db: Session, employee: Employee, person: str, current: datetime) -> dict:
+def open_own_device_session(
+    db: Session,
+    employee: Employee,
+    current: datetime,
+    *,
+    device_id: UUID,
+    window_key_hash: str,
+) -> dict:
+    """Spec 022: a redeemed tracker ticket opens a session with no code needed.
+
+    Takeover rules are those of every sign-in. The caller logs and commits the
+    ticket; ``_session_id`` in the answer is for the caller only."""
+    return _open_session(
+        db,
+        employee,
+        EMPLOYEE,
+        current,
+        access=OWN_DEVICE,
+        tracker_device_id=device_id,
+        window_key_hash=window_key_hash,
+    )
+
+
+def _open_session(
+    db: Session,
+    employee: Employee,
+    person: str,
+    current: datetime,
+    *,
+    access: str = CODE_ACCESS,
+    tracker_device_id: UUID | None = None,
+    window_key_hash: str | None = None,
+) -> dict:
+    own_device = access == OWN_DEVICE
     company = employee.company_id
     # An attempt opened from a list but never started in time is voided first.
     core.void_unstarted_attempts(
@@ -558,7 +802,7 @@ def _open_session(db: Session, employee: Employee, person: str, current: datetim
     # One active exam session per person: the newest open one hands over its
     # code list (employees). A closed, signed-out or expired one never does.
     carried = None
-    if person == EMPLOYEE:
+    if person == EMPLOYEE and not own_device:
         carried = next(
             (
                 row.exam_code_id
@@ -571,6 +815,7 @@ def _open_session(db: Session, employee: Employee, person: str, current: datetim
         # code HR revealed for his new exams, so it is not handed over.
         if carried is not None and not _code_has_exam_left(db, company, employee.id, carried):
             carried = None
+    taken_over = [row for row in previous if current < core.utc(row.expires_at)]
     for row in previous:
         row.ended_at, row.end_reason = current, "replaced"
     db.flush()
@@ -583,6 +828,9 @@ def _open_session(db: Session, employee: Employee, person: str, current: datetim
         expires_at=current + exam_codes.STATION_SESSION_TTL,
         person=person,
         exam_code_id=carried,
+        access=access,
+        tracker_device_id=tracker_device_id if own_device else None,
+        window_key_hash=window_key_hash if own_device else None,
     )
     db.add(session)
     db.flush()
@@ -591,14 +839,56 @@ def _open_session(db: Session, employee: Employee, person: str, current: datetim
     # deadline; one whose time ran out is submitted here instead.
     if attempt is not None and not _expire_if_due(db, attempt, current):
         session.attempt_id = attempt.id
+    assessment_log.activity(
+        db,
+        "exam_sign_in",
+        company_id=company,
+        summary=f"Signed in to the exam page ({person})",
+        employee_id=employee.id,
+        attempt_id=session.attempt_id,
+        details={"ok": True, "who": person},
+    )
+    if taken_over:
+        assessment_log.activity(
+            db,
+            "session_taken_over",
+            company_id=company,
+            summary="A new sign-in replaced an open exam session",
+            employee_id=employee.id,
+            attempt_id=session.attempt_id,
+            details={"sessions_replaced": len(taken_over)},
+        )
     db.commit()
-    return {
+    result = {
         "session_token": token,
         "person": person,
         "name": employee.name,
         "expires_at": core.iso(session.expires_at),
         "attempt_id": str(session.attempt_id) if session.attempt_id else None,
-        "list_open": person == CANDIDATE or session.exam_code_id is not None,
+        "list_open": person == CANDIDATE or own_device or session.exam_code_id is not None,
+        # Spec 022: "own_device" sessions skip the code screen.
+        "access": access,
+    }
+    if own_device:
+        result["_session_id"] = session.id
+    return result
+
+
+def session_view(db: Session, session: AssessmentExamStationSession) -> dict:
+    name = db.scalar(
+        select(Employee.name).where(
+            Employee.id == session.employee_id, Employee.company_id == session.company_id
+        )
+    )
+    candidate = is_candidate_session(db, session)
+    db.commit()
+    return {
+        "person": CANDIDATE if candidate else EMPLOYEE,
+        "name": name or "",
+        "expires_at": core.iso(session.expires_at),
+        "attempt_id": str(session.attempt_id) if session.attempt_id else None,
+        "list_open": candidate or session.access == OWN_DEVICE or session.exam_code_id is not None,
+        "access": session.access or CODE_ACCESS,
     }
 
 
@@ -682,9 +972,27 @@ def _request_and_instrument(db: Session, attempt: HciAssignment):
     return request, instrument
 
 
-def _submit_now(db: Session, attempt: HciAssignment, current: datetime) -> None:
+_SUBMIT_SUMMARIES = {
+    "person": "Exam submitted",
+    "time_up": "Exam submitted: time ran out",
+    "forced": "Exam submitted: left the exam page too many times",
+}
+
+
+def _submit_now(db: Session, attempt: HciAssignment, current: datetime, reason: str) -> None:
+    """The one submit path (person, time_up, forced): finalize, log, free the session."""
     request, instrument = _request_and_instrument(db, attempt)
     results.finalize_submission(db, attempt, instrument, request, current)
+    # Spec 021: why it was submitted (HR surfaces); older attempts stay null.
+    attempt.submit_reason = reason
+    exits.log_attempt(
+        db,
+        attempt,
+        "exam_submitted",
+        _SUBMIT_SUMMARIES[reason],
+        {"reason": reason},
+        instrument_id=request.instrument_id,
+    )
     db.info.setdefault(_SUBMITTED, []).append((attempt.company_id, attempt.id))
     # Spec 015: the person goes back to his exam list in the same session.
     for session in db.scalars(
@@ -708,7 +1016,7 @@ def _expire_if_due(db: Session, attempt: HciAssignment, current: datetime) -> bo
         attempt.encrypted_answers = seal(
             {"answers": {}, "flags": []}, attempt.company_id, attempt.id, "answers"
         )
-    _submit_now(db, attempt, deadline)
+    _submit_now(db, attempt, deadline, "time_up")
     return True
 
 
@@ -724,9 +1032,9 @@ def _languages(packet: dict) -> list[str]:
     return [language for language in ("en", "ar") if language in offered and language in supported]
 
 
-def _public_item(item: dict, language: str | None) -> dict:
+def _public_item(item: dict, language: str | None, show_sections: bool = True) -> dict:
     # Same projection as the bank preview, so "preview as the employee" is exact.
-    return employee_item(item, language or "en")
+    return employee_item(item, language or "en", show_sections=show_sections)
 
 
 def _start_by(attempt: HciAssignment) -> str | None:
@@ -778,7 +1086,11 @@ def _attempt_view(db: Session, attempt: HciAssignment, packet: dict | None = Non
     }
     if status != "in_progress":
         return data
-    data["items"] = [_public_item(item, attempt.language) for item in packet["items"]]
+    # Spec 020: frozen when the attempt starts; packets from before it showed sections.
+    show_sections = bool(packet.get("show_sections", True))
+    data["items"] = [
+        _public_item(item, attempt.language, show_sections) for item in packet["items"]
+    ]
     used = {item.get("passage_id") for item in packet["items"] if item.get("passage_id")}
     data["passages"] = [
         {
@@ -801,6 +1113,11 @@ def _intro(
     *,
     candidate: bool = False,
 ) -> dict:
+    rules = list(CANDIDATE_STATION_RULES if candidate else STATION_RULES)
+    rules_ar = list(arabic.CANDIDATE_STATION_RULES_AR if candidate else arabic.STATION_RULES_AR)
+    if attempt.exit_limit is not None:
+        rules.append(exit_rules.rule_en(attempt.exit_limit))
+        rules_ar.append(exit_rules.rule_ar(attempt.exit_limit))
     return {
         "attempt_id": str(attempt.id),
         "employee_name": employee_name,
@@ -809,8 +1126,10 @@ def _intro(
         "time_limit_minutes": attempt.duration_minutes,
         "item_count": len(packet["items"]),
         "languages": _languages(packet),
-        "rules": CANDIDATE_STATION_RULES if candidate else STATION_RULES,
-        "rules_ar": arabic.CANDIDATE_STATION_RULES_AR if candidate else arabic.STATION_RULES_AR,
+        "rules": rules,
+        "rules_ar": rules_ar,
+        # Spec 021: the forced-submit rule frozen on this attempt (null = count only).
+        "exit_rule": exits.exit_rule(attempt),
         "instructions": packet.get("instructions", ""),
         "instructions_ar": packet.get("instructions_ar", ""),
         "revision": attempt.revision,
@@ -824,6 +1143,15 @@ def _code_locked(db: Session, session: AssessmentExamStationSession, current: da
     """End the session; the employee's count keeps the lock for the window."""
     session.ended_at, session.end_reason = current, "code_locked"
     session.failed_redemptions = 0
+    assessment_log.error(
+        db,
+        "lockout",
+        company_id=session.company_id,
+        summary="Exam code locked after too many wrong codes",
+        employee_id=session.employee_id,
+        details={"error_code": "EXAM_CODE_LOCKED", "status": 429, "step": "code"},
+        group_key="lockout:EXAM_CODE_LOCKED:redeem",
+    )
     db.commit()
     return ApiError(
         "EXAM_CODE_LOCKED", "Too many wrong codes. Ask HR to help you sign in again.", 429
@@ -831,6 +1159,7 @@ def _code_locked(db: Session, session: AssessmentExamStationSession, current: da
 
 
 def _fail_code(db: Session, session: AssessmentExamStationSession, current: datetime) -> ApiError:
+    _log_code(db, session, False)
     if exam_codes.failed_redemptions_exhausted(_record_failure(db, session, current)):
         return _code_locked(db, session, current)
     db.commit()
@@ -930,10 +1259,62 @@ def _list_code(db: Session, session: AssessmentExamStationSession) -> Assessment
     return code
 
 
+def _own_device_requests(
+    db: Session, session: AssessmentExamStationSession
+) -> list[AssessmentExamRequest]:
+    """Spec 022: every exam a code would cover now (approved, not taken, on an
+    active timed exam with a published version), also when its window is not
+    open (listed as scheduled or closed, never opened), plus the exams taken
+    in this session. No code is needed: the session is the assigned computer's."""
+    company, employee_id = session.company_id, session.employee_id
+    published = select(HciContentVersion.instrument_id).where(
+        HciContentVersion.company_id == company, HciContentVersion.status == "published"
+    )
+    taken_here = select(HciAssignment.exam_request_id).where(
+        HciAssignment.company_id == company,
+        HciAssignment.employee_id == employee_id,
+        HciAssignment.exam_request_id.is_not(None),
+        HciAssignment.reset_at.is_(None),
+        HciAssignment.status == "submitted",
+        HciAssignment.submitted_at >= session.created_at,
+    )
+    query = (
+        select(AssessmentExamRequest)
+        .join(HciInstrument, HciInstrument.id == AssessmentExamRequest.instrument_id)
+        .where(
+            AssessmentExamRequest.company_id == company,
+            AssessmentExamRequest.employee_id == employee_id,
+            HciInstrument.company_id == company,
+            or_(
+                and_(
+                    AssessmentExamRequest.status == "approved",
+                    AssessmentExamRequest.id.not_in(_taken_requests(db, company, employee_id)),
+                    HciInstrument.track == "exam",
+                    HciInstrument.is_active.is_(True),
+                    HciInstrument.time_limit_minutes > 0,
+                    HciInstrument.id.in_(published),
+                ),
+                and_(
+                    AssessmentExamRequest.status.in_(("approved", "completed")),
+                    AssessmentExamRequest.id.in_(taken_here),
+                ),
+            ),
+        )
+    )
+    return list(
+        db.scalars(
+            query.order_by(AssessmentExamRequest.created_at, AssessmentExamRequest.id).limit(50)
+        )
+    )
+
+
 def _list_requests(
     db: Session, session: AssessmentExamStationSession, candidate: bool
 ) -> list[AssessmentExamRequest]:
-    """Candidate: every exam assigned to him. Employee: the exams on his code."""
+    """Candidate: every exam assigned to him. Employee: the exams on his code,
+    or (spec 022, own-device session) every exam ready for him."""
+    if not candidate and session.access == OWN_DEVICE:
+        return _own_device_requests(db, session)
     query = select(AssessmentExamRequest).where(
         AssessmentExamRequest.company_id == session.company_id,
         AssessmentExamRequest.employee_id == session.employee_id,
@@ -1012,15 +1393,21 @@ def _exam_list(db: Session, session: AssessmentExamStationSession) -> dict:
     )
     subjects = core.subject_names(db, company, [row.subject_id for row in instruments.values()])
     exams = []
+    current = core.now()
     for request in requests:
         instrument = instruments.get(request.instrument_id)
         if instrument is None:
             continue
         status = live.get(request.id)
+        window = availability.window_state(current, request.available_from, request.available_until)
         if status == "submitted" or request.status == "completed":
             state = "taken"
         elif status in ("assigned", "in_progress"):
             state = "in_progress"
+        elif window == availability.NOT_YET:
+            state = "scheduled"
+        elif window == availability.CLOSED:
+            state = "closed"
         else:
             state = "available"
         version = versions.get(instrument.id)
@@ -1051,6 +1438,10 @@ def _exam_list(db: Session, session: AssessmentExamStationSession) -> dict:
                 "item_count": len(items),
                 "languages": languages,
                 "state": state,
+                # Spec 022: the optional window (UTC); shown in the person's language.
+                "available_from": core.iso(request.available_from),
+                "available_until": core.iso(request.available_until),
+                "window_state": window,
             }
         )
     name = db.scalar(
@@ -1059,6 +1450,9 @@ def _exam_list(db: Session, session: AssessmentExamStationSession) -> dict:
         )
     )
     all_done = all(row["state"] == "taken" for row in exams)
+    if session.access == OWN_DEVICE and not candidate:
+        # Nothing may be ready yet on the assigned computer: an empty list is not a finish.
+        all_done = bool(exams) and all_done
     if all_done:
         session.ended_at, session.end_reason = core.now(), "submitted"
     return {
@@ -1067,6 +1461,11 @@ def _exam_list(db: Session, session: AssessmentExamStationSession) -> dict:
         "notice": candidate_notice() if candidate else None,
         "exams": exams,
         "all_done": all_done,
+        "access": session.access or CODE_ACCESS,
+        # Spec 022: exam windows are shown in the company's time zone.
+        "time_zone": core.company_time_zone(db, company)
+        if any(row["available_from"] or row["available_until"] for row in exams)
+        else None,
     }
 
 
@@ -1116,16 +1515,20 @@ def redeem(db: Session, session: AssessmentExamStationSession, code: str) -> dic
     row.redeemed_at = current
     session.exam_code_id = row.id
     _clear_employee_failures(db, session)
+    _log_code(db, session, True)
     db.flush()
     _settle(db, session)
     data = _exam_list(db, session)
+    _log_list_opened(db, session, len(data.get("exams") or []))
     db.commit()
     return data
 
 
 def exams(db: Session, session: AssessmentExamStationSession) -> dict:
+    _guard_own_device(db, session)
     _settle(db, session)
     data = _exam_list(db, session)
+    _log_list_opened(db, session, len(data.get("exams") or []))
     db.commit()
     return data
 
@@ -1134,6 +1537,7 @@ def open_exam(db: Session, session: AssessmentExamStationSession, request_id: UU
     """Open one exam from the person's list (the packet is frozen now)."""
     candidate = is_candidate_session(db, session)
     company = session.company_id
+    allowed = own_device_still_allowed(db, session)
     _settle(db, session)
     if not candidate and request_id not in {row.id for row in _list_requests(db, session, False)}:
         db.commit()
@@ -1154,6 +1558,10 @@ def open_exam(db: Session, session: AssessmentExamStationSession, request_id: UU
     if request.status == "completed" or (live is not None and live.status == "submitted"):
         db.commit()
         raise _taken()
+    if not allowed and (live is None or live.status != "in_progress"):
+        # Spec 022: revoked own-device session; only a running attempt continues.
+        db.commit()
+        raise _own_device_revoked()
     if live is not None:
         # Opened earlier (for example before a sign-out): continue it here.
         if session.attempt_id != live.id:
@@ -1176,6 +1584,20 @@ def open_exam(db: Session, session: AssessmentExamStationSession, request_id: UU
     return _open_attempt(db, session, request, candidate=candidate)
 
 
+def _window_error(state: str) -> ApiError:
+    if state == availability.NOT_YET:
+        return ApiError("EXAM_NOT_AVAILABLE_YET", "This exam is not available yet.", 409)
+    return ApiError("EXAM_WINDOW_CLOSED", "The time to take this exam is over.", 409)
+
+
+def guard_window(db: Session, request: AssessmentExamRequest, current: datetime) -> None:
+    """Spec 022: the one check before an attempt is opened or started."""
+    state = availability.window_state(current, request.available_from, request.available_until)
+    if state != availability.OPEN:
+        db.commit()
+        raise _window_error(state)
+
+
 def _open_attempt(
     db: Session,
     session: AssessmentExamStationSession,
@@ -1188,6 +1610,7 @@ def _open_attempt(
     The same packet is frozen (items, sealed keys, pass mark) at this moment.
     """
     company = session.company_id
+    guard_window(db, request, core.now())
     if core.live_attempt(db, company, request.id) is not None:
         raise ApiError("EXAM_ATTEMPT_EXISTS", "This exam is already open.", 409)
     instrument = core.exam_instrument(db, company, request.instrument_id)
@@ -1226,6 +1649,13 @@ def _open_attempt(
         # Frozen like the pass mark: switching the test's marking later never
         # changes which questions of an attempt already taken a person marks.
         "marker_mode": instrument.marker_mode,
+        # Spec 020: whether the person sees section names (display only; the
+        # sealed items above keep their sections for scoring and reports).
+        "show_sections": bool(instrument.show_sections),
+        # Spec 021: exits allowed before a forced submit (None = count only).
+        "exam_exit_limit": instrument.exam_exit_limit
+        if instrument.assessment_kind in bank_rules.EXIT_LIMIT_KINDS
+        else None,
     }
     # Public integrity values must not become an oracle for the sealed keys.
     public_packet = {key: value for key, value in packet.items() if key != "rules"}
@@ -1259,7 +1689,11 @@ def _open_attempt(
         question_sha256=question_set_fingerprint(items),
         encrypted_form=seal(packet, company, identity, "form"),
         revision=1,
+        # Spec 021: frozen with the packet; HR may clear it (exemption) before Start.
+        exit_limit=packet["exam_exit_limit"],
     )
+    # HR's exemption set on the request before open carries onto the attempt.
+    exits.copy_request_exemption(request, attempt)
     db.add(attempt)
     request.revision += 1
     try:
@@ -1286,6 +1720,15 @@ def start(db: Session, session: AssessmentExamStationSession, payload: StationSt
         return _attempt_view(db, attempt, packet)
     if attempt.status != "assigned":
         raise _expired() if attempt.status == "submitted" else _no_attempt()
+    _guard_own_device(db, session)
+    window_request = db.scalar(
+        select(AssessmentExamRequest).where(
+            AssessmentExamRequest.id == attempt.exam_request_id,
+            AssessmentExamRequest.company_id == attempt.company_id,
+        )
+    )
+    if window_request is not None:
+        guard_window(db, window_request, core.now())
     if attempt.revision != payload.expected_revision:
         raise ApiError(
             "HCI_REVISION_CONFLICT", "Another change was saved. Refresh before trying again.", 409
@@ -1295,10 +1738,31 @@ def start(db: Session, session: AssessmentExamStationSession, payload: StationSt
             "EXAM_LANGUAGE_UNAVAILABLE", "This exam is not available in that language.", 422
         )
     current = core.now()
+    exempt = attempt.exit_exempt_at is not None
+    attempt.exit_limit = None if exempt else packet.get("exam_exit_limit")
+    if payload.exit_rule_acknowledged:
+        _acknowledge(db, attempt, current)
+    if attempt.exit_limit is not None and attempt.exit_rule_acknowledged_at is None:
+        db.commit()
+        raise ApiError(
+            "EXAM_EXIT_RULE_NOT_ACKNOWLEDGED",
+            'Tick "I understand" under the rules before you start.',
+            409,
+        )
     attempt.language = payload.language
     attempt.started_at = attempt.consented_at = current
     attempt.deadline = current + timedelta(minutes=attempt.duration_minutes)
     attempt.status, attempt.revision = "in_progress", attempt.revision + 1
+    assessment_log.activity(
+        db,
+        "exam_started",
+        company_id=attempt.company_id,
+        summary=f"Exam started ({payload.language})",
+        employee_id=attempt.employee_id,
+        attempt_id=attempt.id,
+        instrument_id=_instrument_id(db, attempt),
+        details={"language": payload.language, "attempt_number": attempt.attempt_number},
+    )
     db.commit()
     return _attempt_view(db, attempt, packet)
 
@@ -1318,6 +1782,217 @@ def intro(db: Session, session: AssessmentExamStationSession) -> dict:
     candidate = is_candidate_session(db, session)
     db.commit()
     return _intro(db, attempt, packet, employee_name or "", candidate=candidate)
+
+
+# ---- spec 021: leaving the exam page -----------------------------------------------
+
+
+def _acknowledge(db: Session, attempt: HciAssignment, current: datetime) -> None:
+    """Store the "I understand" tick once (first time wins)."""
+    if attempt.exit_rule_acknowledged_at is not None:
+        return
+    attempt.exit_rule_acknowledged_at = current
+    exits.log_attempt(
+        db,
+        attempt,
+        "exit_rule_acknowledged",
+        "Agreed to the rule on leaving the exam page",
+        {"limit": attempt.exit_limit},
+    )
+
+
+def acknowledge_exits(db: Session, session: AssessmentExamStationSession) -> dict:
+    attempt = _attempt(db, session)
+    if attempt.status not in ("assigned", "in_progress"):
+        raise _submitted_error(attempt)
+    _acknowledge(db, attempt, core.now())
+    db.commit()
+    return {
+        "acknowledged_at": core.iso(attempt.exit_rule_acknowledged_at),
+        "exit_rule": exits.exit_rule(attempt),
+    }
+
+
+def _submitted_error(attempt: HciAssignment) -> ApiError:
+    return ApiError(
+        "EXAM_ATTEMPT_SUBMITTED",
+        "This exam has already been submitted.",
+        409,
+        details={"forced": attempt.submit_reason == "forced", "limit": attempt.exit_limit},
+    )
+
+
+def _own_attempt(
+    db: Session, session: AssessmentExamStationSession, attempt_id: UUID | None
+) -> HciAssignment | None:
+    """The person's own attempt named in the body (the session is freed on submit)."""
+    if attempt_id is None:
+        return None
+    return db.scalar(
+        select(HciAssignment).where(
+            HciAssignment.id == attempt_id,
+            HciAssignment.company_id == session.company_id,
+            HciAssignment.employee_id == session.employee_id,
+            HciAssignment.track == "exam",
+            HciAssignment.reset_at.is_(None),
+        )
+    )
+
+
+def _exit_view(row, used: int, limit: int | None, forced: bool) -> dict:
+    return {
+        "counted": bool(row.counted),
+        "seconds_away": float(row.seconds_away),
+        "used": used,
+        "limit": limit,
+        "final_warning": not forced and exit_rules.final_warning(used, limit),
+        "forced": forced,
+    }
+
+
+def _focus_device_id(db: Session, session: AssessmentExamStationSession) -> UUID | None:
+    """Spec 022 (R05/R08): whose tracker windows may excuse an exit.
+
+    An own-device session: only the tracker computer that opened it. A code
+    session (any browser): only the employee's assigned computer now
+    (``assigned_device``), the one HR knows as his tracking computer; another
+    install of his (an old laptop, a second sign-in) cannot excuse exits.
+    Candidates have no tracker: None."""
+    if session.access == OWN_DEVICE:
+        return session.tracker_device_id
+    device = assigned_device(db, session.employee_id, session.company_id)
+    return device.id if device is not None else None
+
+
+def _tracker_window_overlap(
+    db: Session,
+    session: AssessmentExamStationSession,
+    attempt: HciAssignment,
+    left: datetime,
+    returned: datetime,
+    current: datetime,
+) -> bool:
+    """Spec 022: did a tracker window of this employee's tracking computer
+    overlap the exit? (One indexed, bounded query; the rule itself is
+    ``exit_rules.overlaps_focus_event``.) No event covers more than
+    ``OPEN_FOCUS_EVENT_MAX`` (open or closed), so older ones are not read."""
+    device_id = _focus_device_id(db, session)
+    if device_id is None:
+        return False
+    earliest = left - exit_rules.OPEN_FOCUS_EVENT_MAX - exit_rules.FOCUS_MARGIN
+    rows = db.execute(
+        select(AssessmentTrackerFocusEvent.shown_at, AssessmentTrackerFocusEvent.hidden_at)
+        .where(
+            AssessmentTrackerFocusEvent.company_id == attempt.company_id,
+            AssessmentTrackerFocusEvent.employee_id == attempt.employee_id,
+            AssessmentTrackerFocusEvent.device_id == device_id,
+            AssessmentTrackerFocusEvent.shown_at <= returned + exit_rules.FOCUS_MARGIN,
+            AssessmentTrackerFocusEvent.shown_at >= earliest,
+            or_(
+                AssessmentTrackerFocusEvent.hidden_at.is_(None),
+                AssessmentTrackerFocusEvent.hidden_at >= left - exit_rules.FOCUS_MARGIN,
+            ),
+        )
+        .limit(20)
+    ).all()
+    return any(
+        exit_rules.overlaps_focus_event(left, returned, core.utc(shown), core.utc(hidden), current)
+        for shown, hidden in rows
+    )
+
+
+def record_exit(db: Session, session: AssessmentExamStationSession, payload: StationExit) -> dict:
+    """One exit from the exam page (spec 021). Idempotent per ``client_exit_id``.
+
+    The server alone decides whether it counts and keeps the count, so a reload
+    or a second sign-in never resets it. At the limit the saved answers are
+    submitted at once (``forced``) through the same path as a normal submit."""
+    from app.core.config import settings
+
+    if session.attempt_id is None or (
+        payload.attempt_id is not None and payload.attempt_id != session.attempt_id
+    ):
+        own = _own_attempt(db, session, payload.attempt_id)
+        if own is not None and own.status == "submitted":
+            db.commit()
+            raise _submitted_error(own)
+        raise _no_attempt()
+    attempt = _attempt(db, session)
+    if attempt.status == "submitted":
+        raise _submitted_error(attempt)
+    if attempt.status != "in_progress":
+        raise ApiError("EXAM_NOT_STARTED", "Start the exam before answering.", 409)
+    limit = attempt.exit_limit
+    existing = exits.find_exit(db, attempt, payload.client_exit_id)
+    if existing is not None:
+        used, _ = exits.counted_totals(db, attempt)
+        db.commit()
+        return _exit_view(existing, used, limit, False)
+    current = core.now()
+    deadline = core.utc(attempt.deadline)
+    until = min(current, deadline) if deadline is not None else current
+    left, returned, seconds = exit_rules.place_exit(
+        core.utc(payload.left_at),
+        core.utc(payload.returned_at),
+        core.utc(attempt.started_at),
+        until,
+        away_ms=payload.away_ms,
+        sent_at=core.utc(payload.sent_at),
+        received_at=current,
+    )
+    counted = exit_rules.is_counted(seconds, settings.assessment_exit_threshold_seconds)
+    # Spec 022: a tracker window (idle alert, update, ...) took focus meanwhile.
+    tracker_window = _tracker_window_overlap(db, session, attempt, left, returned, current)
+    if tracker_window:
+        counted = False
+    row = AssessmentExamExit(
+        company_id=attempt.company_id,
+        attempt_id=attempt.id,
+        client_exit_id=payload.client_exit_id,
+        left_at=left,
+        returned_at=returned,
+        seconds_away=seconds,
+        counted=counted,
+        tracker_window=tracker_window,
+        created_at=current,
+    )
+    db.add(row)
+    used = exits.sync_leave_totals(db, attempt)
+    instrument_id = exits.instrument_id_of(db, attempt)
+    exits.log_attempt(
+        db,
+        attempt,
+        "exam_exit",
+        f"Left the exam page for {float(seconds):g} s"
+        + (f" (exit {used} of {limit})" if counted and limit else "")
+        + (" (tracker window, not counted)" if tracker_window else "")
+        + ("" if counted or tracker_window else " (not counted)"),
+        {
+            "left_at": core.iso(left),
+            "returned_at": core.iso(returned),
+            "seconds_away": float(seconds),
+            "counted": counted,
+            "tracker_window": tracker_window,
+            "used": used,
+            "limit": limit,
+        },
+        instrument_id=instrument_id,
+    )
+    if _expire_if_due(db, attempt, current):
+        # Time ran out while away: the exit is kept, the saved answers go in.
+        db.commit()
+        raise _expired()
+    forced = counted and exit_rules.must_force(used, limit)
+    if forced:
+        if attempt.encrypted_answers is None:
+            attempt.encrypted_answers = seal(
+                {"answers": {}, "flags": []}, attempt.company_id, attempt.id, "answers"
+            )
+        _submit_now(db, attempt, current, "forced")
+    db.commit()
+    if forced:
+        session.failed_redemptions = 0
+    return _exit_view(row, used, limit, forced)
 
 
 # ---- autosave and submit ------------------------------------------------------------
@@ -1352,10 +2027,13 @@ def _save_view(attempt: HciAssignment) -> dict:
     }
 
 
-def _record_leave(attempt: HciAssignment, payload: StationAnswers) -> None:
+def _record_leave(db: Session, attempt: HciAssignment, payload: StationAnswers) -> None:
     """Spec 015: running totals of leaving the page; kept only while in progress.
 
-    HR reads them on the answer sheet; no response to the person carries them."""
+    HR reads them on the answer sheet; no response to the person carries them.
+    Spec 021: kept even when the page reports exits (``record_exit`` raises
+    them to the counted exits at least), so HR sees leaves never sent as exits.
+    The forced-submit count uses the stored exits only."""
     if payload.leave is None or attempt.status != "in_progress":
         return
     attempt.exam_leave_count, attempt.exam_leave_seconds = exam_codes.leave_totals(
@@ -1372,7 +2050,7 @@ def save(db: Session, session: AssessmentExamStationSession, payload: StationAns
     if attempt.status != "in_progress":
         raise ApiError("EXAM_NOT_STARTED", "Start the exam before answering.", 409)
     _guard_deadline(db, attempt)
-    _record_leave(attempt, payload)
+    _record_leave(db, attempt, payload)
     packet = results.packet_of(attempt)
     envelope = _envelope(packet, payload)
     if _saved(attempt) == envelope:
@@ -1403,9 +2081,9 @@ def submit(db: Session, session: AssessmentExamStationSession, payload: StationA
         raise ApiError(
             "HCI_REVISION_CONFLICT", "Another change was saved. Refresh before trying again.", 409
         )
-    _record_leave(attempt, payload)
+    _record_leave(db, attempt, payload)
     attempt.encrypted_answers = seal(envelope, attempt.company_id, attempt.id, "answers")
-    _submit_now(db, attempt, core.now())
+    _submit_now(db, attempt, core.now(), "person")
     db.commit()
     session.failed_redemptions = 0
     return {"status": "submitted"}

@@ -24,6 +24,8 @@ import {
 } from "@/api/employee-portal";
 import { ApiClientError } from "@/api/client";
 import { useEmployeeWorkspaceData } from "@/features/employee-workspace/queries/useEmployeeWorkspaceData";
+import { usePortalProfile } from "@/features/profile/queries/profile";
+import { jobDescriptionWaiting } from "@/features/profile/model/profile";
 import type { WorkspaceDrawer } from "@/features/employee-workspace/model/query-policy";
 import { useNotePrompt } from "@/components/note-prompt-dialog";
 import Header from "./Header";
@@ -52,6 +54,7 @@ const DayDetails = lazy(() => import("./DayDetails"));
 const EmployeeAssessments = lazy(
   () => import("@/features/assessments/components/employee/EmployeeAssessments"),
 );
+const EmployeeProfile = lazy(() => import("@/features/profile/components/EmployeeProfile"));
 const DayRibbon = lazy(() => import("@/features/employee-workspace/components/DayRibbon"));
 const ActivityCard = lazy(() => import("./ActivityCard"));
 const EmployeeTracker = lazy(() => import("./EmployeeTracker"));
@@ -107,8 +110,9 @@ export default function EmployeeWorkspace({
   const entry = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
   const entryView = entry.get("view");
   const entryTask = /^[0-9a-f-]{36}$/i.test(entry.get("task_id") ?? "") ? entry.get("task_id") : null;
-  // The desktop app opens ?view=assessments from an assessment notification.
-  const [tab, setTab] = useState<TabKey>(() => entryView === "screenshots" || entryView === "assessments" ? entryView : ["tasks", "auctions", "request-task"].includes(entryView ?? "") ? "tasks" : "overview");
+  // The desktop app opens ?view=assessments from an assessment notification;
+  // spec 022 links to ?view=profile.
+  const [tab, setTab] = useState<TabKey>(() => entryView === "screenshots" || entryView === "assessments" || entryView === "profile" ? entryView : ["tasks", "auctions", "request-task"].includes(entryView ?? "") ? "tasks" : "overview");
   const [drawer, setDrawer] = useState<WorkspaceDrawer>(() => entryView === "task-history" ? "profile" : entryView === "request-task" ? "add-task" : entryView === "tasks" && entryTask ? "task" : "none");
   const [auctionTaskId, setAuctionTaskId] = useState<string | undefined>(() => entryView === "auctions" ? entryTask ?? undefined : undefined);
   const [quotesOpen, setQuotesOpen] = useState(false);
@@ -132,6 +136,8 @@ export default function EmployeeWorkspace({
     workspace,
     sectionErrors,
   } = useEmployeeWorkspaceData(token, { tab, drawer, trackerMode, trackerView, activeTaskId });
+  // Spec 022: the Profile tab shows a dot while a job description waits for an answer.
+  const profileQuery = usePortalProfile(token);
   const entryNotification = entry.get("notification_id");
   useEffect(() => {
     if (!entryNotification || !/^[0-9a-f-]{36}$/i.test(entryNotification)) return;
@@ -611,10 +617,20 @@ export default function EmployeeWorkspace({
                 value={tab}
                 onChange={setTab}
                 counts={{ tasks: tasks.filter((task) => task.status !== "Completed").length }}
+                alerts={{
+                  profile: jobDescriptionWaiting(profileQuery.data)
+                    ? "job description waiting for your answer"
+                    : undefined,
+                }}
               />
             </div>
 
             <Suspense fallback={<SectionLoading />}>
+              {tab === "profile" && (
+                <div role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">
+                  <EmployeeProfile key={me.data.id} token={token} />
+                </div>
+              )}
               {tab === "assessments" && (
                 <div role="tabpanel" id="panel-assessments" aria-labelledby="tab-assessments">
                   <EmployeeAssessments key={me.data.id} token={token} />

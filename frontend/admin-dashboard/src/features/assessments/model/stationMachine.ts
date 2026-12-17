@@ -10,7 +10,7 @@
 
 import type { StationPerson } from "./candidates";
 import { SESSION_ENDED_MESSAGE, VOIDED_MESSAGE } from "./stationErrors.ts";
-import type { StationExamHeader, StationIntroView } from "./stationView";
+import type { StationAccess, StationExamHeader, StationIntroView } from "./stationView";
 
 export type StationPhase =
   | "signIn"
@@ -26,7 +26,8 @@ export type StationPhase =
   /** Every exam on the list is taken; the exam session is signed out. */
   | "allDone";
 
-export type FinishReason = "submitted" | "time_up";
+/** "forced": the server submitted it after too many exits of the page (spec 021). */
+export type FinishReason = "submitted" | "time_up" | "forced";
 
 export type StationState = {
   phase: StationPhase;
@@ -37,12 +38,16 @@ export type StationState = {
   person: StationPerson;
   /** An employee's code list is open in this session (always true for a candidate). */
   listOpen: boolean;
+  /** Spec 022: "own_device" when the tracker's ticket opened the session (there is no code step). */
+  access: StationAccess;
   intro: StationIntroView | null;
   /** The exam being taken, named on every screen (also after a resume). */
   exam: StationExamHeader | null;
   /** This screen was reached by resuming, not by opening the exam just now. */
   resumed: boolean;
   finish: FinishReason | null;
+  /** The exit limit reached when the exam was force-submitted (spec 021). */
+  forcedExits: number | null;
   /** One calm sentence for the next screen. */
   notice: string | null;
   /** The list screen was reached from a finished exam. */
@@ -59,6 +64,8 @@ export type StationEvent =
       attemptId?: string | null;
       /** An employee's code list carried over to this session. */
       listOpen?: boolean;
+      /** Spec 022: absent or anything else: "code". */
+      access?: StationAccess;
     }
   /** A running exam was found: straight back to it. */
   | { type: "RESUMED"; exam?: StationExamHeader | null }
@@ -80,6 +87,8 @@ export type StationEvent =
   | { type: "BACK_TO_EXAM" }
   | { type: "SUBMITTED" }
   | { type: "TIME_UP" }
+  /** The server submitted the exam after `exits` exits of the page (spec 021). */
+  | { type: "FORCED"; exits: number }
   /** From the finished or details screen back to the list. */
   | { type: "BACK_TO_LIST"; notice?: string | null }
   | { type: "ALL_DONE" }
@@ -95,10 +104,12 @@ export const initialStation = (): StationState => ({
   name: null,
   person: "employee",
   listOpen: false,
+  access: "code",
   intro: null,
   exam: null,
   resumed: false,
   finish: null,
+  forcedExits: null,
   notice: null,
   afterSubmit: false,
 });
@@ -139,19 +150,29 @@ const dropExam = (state: StationState): StationState => ({
   exam: null,
   resumed: false,
   finish: null,
+  forcedExits: null,
 });
 
 export const EMPLOYEE_STEPS = ["Sign in", "Exam code", "Your exams", "Check details", "Exam"];
 export const CANDIDATE_STEPS = ["Sign in", "Your exams", "Check details", "Exam"];
 
-/** 1-based step of a phase for this person, or null where no step applies. */
-export function stationStep(phase: StationPhase, person: StationPerson): number | null {
-  const offset = person === "candidate" ? -1 : 0;
+/**
+ * 1-based step of a phase for this person, or null where no step applies.
+ * A candidate, and an employee whose tracker opened the page (spec 022), has
+ * no code step.
+ */
+export function stationStep(
+  phase: StationPhase,
+  person: StationPerson,
+  access: StationAccess = "code",
+): number | null {
+  const noCode = person === "candidate" || access === "own_device";
+  const offset = noCode ? -1 : 0;
   switch (phase) {
     case "signIn":
       return 1;
     case "code":
-      return person === "candidate" ? null : 2;
+      return noCode ? null : 2;
     case "list":
       return 3 + offset;
     case "confirm":
@@ -165,10 +186,17 @@ export function stationStep(phase: StationPhase, person: StationPerson): number 
 }
 
 /** The step labels and current step for whoever is signed in. */
-export const stepsFor = (state: Pick<StationState, "phase" | "person">) => ({
-  labels: state.person === "candidate" ? CANDIDATE_STEPS : EMPLOYEE_STEPS,
-  step: stationStep(state.phase, state.person),
-});
+export const stepsFor = (
+  state: Pick<StationState, "phase" | "person"> & { access?: StationAccess },
+) => {
+  const noCode = state.person === "candidate" || state.access === "own_device";
+  return {
+    labels: noCode ? CANDIDATE_STEPS : EMPLOYEE_STEPS,
+    /** The no-code labels (a candidate's, also an own-device employee's). */
+    noCode,
+    step: stationStep(state.phase, state.person, state.access),
+  };
+};
 
 export function stationReducer(state: StationState, event: StationEvent): StationState {
   switch (event.type) {
@@ -181,6 +209,7 @@ export function stationReducer(state: StationState, event: StationEvent): Statio
         name: event.name,
         person,
         listOpen: person === "candidate" || event.listOpen === true,
+        access: event.access === "own_device" ? "own_device" : "code",
       };
       return { ...next, phase: event.attemptId ? "resume" : landing(next) };
     }
@@ -256,6 +285,16 @@ export function stationReducer(state: StationState, event: StationEvent): Statio
             ...state,
             phase: "finished",
             finish: event.type === "SUBMITTED" ? "submitted" : "time_up",
+            afterSubmit: true,
+          }
+        : state;
+    case "FORCED":
+      return state.phase === "exam" || state.phase === "review"
+        ? {
+            ...state,
+            phase: "finished",
+            finish: "forced",
+            forcedExits: event.exits,
             afterSubmit: true,
           }
         : state;

@@ -1,0 +1,739 @@
+/* Spec 019 Overview. Admin tokens from components/admin/admin.css only (light and dark). */
+
+.admin-ui .asm-ov {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.admin-ui [lang="ar"] .asm-ov,
+.admin-ui .asm-ov:lang(ar) {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+.admin-ui .asm-ov-body {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  transition: opacity 120ms ease;
+}
+.admin-ui .asm-ov-body[data-stale="true"] {
+  opacity: 0.72;
+}
+
+/* ---- filter bar ---- */
+/* One row at 1280px (about 970px of content): presets ~255, two dates 2 x 130,
+   team 160, people 140, reset ~75 and five 10px gaps come to about 950px.
+   Below that the row wraps. The "Updating…" status sits under the row. */
+.admin-ui .asm-ov-filters {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 10px;
+}
+.admin-ui .asm-ov-date {
+  inline-size: 130px;
+}
+.admin-ui .asm-ov-select-team {
+  inline-size: 160px;
+}
+.admin-ui .asm-ov-select-type {
+  inline-size: 140px;
+}
+.admin-ui .asm-ov-filters-end {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+.admin-ui .asm-ov-updating {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+
+/* ---- headline tiles: one band split by hairlines ---- */
+.admin-ui .asm-ov-tiles {
+  /* Grid: five in a row on a laptop, 3 + 2 on a tablet; a short last row
+     keeps the column width instead of one tile stretching across the row. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--admin-card);
+}
+.admin-ui .asm-ov-tiles > li {
+  display: flex;
+  border-inline-end: 1px solid var(--admin-line);
+  border-block-end: 1px solid var(--admin-line);
+  margin-inline-end: -1px;
+  margin-block-end: -1px;
+  min-width: 0;
+}
+.admin-ui .asm-ov-tile {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 100%;
+  padding: 16px 18px 18px;
+  color: inherit;
+  text-decoration: none;
+}
+.admin-ui a.asm-ov-tile:hover {
+  background: var(--admin-hover);
+}
+.admin-ui a.asm-ov-tile:focus-visible,
+.admin-ui .asm-ov-person:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: -2px;
+}
+.admin-ui .asm-ov-tile-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-tile-value {
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-ov-tile-unit {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-tile-none {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  padding-block: 4px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ov-change {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-change[data-direction="up"],
+.admin-ui .asm-ov-change[data-direction="down"] {
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ov-change-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+/* ---- needs action + survey ---- */
+.admin-ui .asm-ov-work {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+}
+.admin-ui .asm-ov-work > :only-child {
+  grid-column: 1 / -1;
+}
+.admin-ui .asm-ov-needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-ui .asm-ov-need {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--admin-line-2);
+}
+.admin-ui .asm-ov-need:first-child {
+  border-top: 0;
+}
+.admin-ui .asm-ov-need-count {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1;
+  color: var(--admin-pink);
+  text-align: end;
+  color: var(--admin-plum);
+  font-variant-numeric: tabular-nums;
+}
+.admin-ui .asm-ov-need-count[data-zero="true"] {
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-need-label {
+  font-size: 14px;
+  color: var(--admin-ink);
+}
+
+/* ---- chart panels ---- */
+/* Bar-list cards are full width and as tall as their rows; the two column
+   charts share one row at the same fixed height (no tall empty twins). */
+.admin-ui .asm-ov-charts {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.admin-ui .asm-ov-chart-pair {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.admin-ui .asm-ov-panel {
+  min-width: 0;
+  padding: 16px 18px 18px;
+}
+.admin-ui .asm-ov-panel-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.admin-ui .asm-ov-panel-head > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.admin-ui .asm-ov-panel-head > .asm-ov-toggle {
+  flex: 0 0 auto;
+}
+.admin-ui .asm-ov-panel > .asm-ov-panel-head {
+  margin-bottom: 12px;
+}
+.admin-ui .asm-ov-panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ov-panel-note {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-panel-empty {
+  margin: 0;
+  padding: 28px 0;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  background: var(--admin-field);
+}
+.admin-ui .asm-ov-toggle button {
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.admin-ui .asm-ov-toggle button[aria-pressed="true"] {
+  background: var(--admin-solid);
+  color: #fff;
+}
+.admin-ui .asm-ov-toggle button:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+/* The SVG is laid out left to right in both languages; Arabic mirrors by axis order. */
+.admin-ui .asm-ov-chart {
+  width: 100%;
+  min-width: 0;
+}
+/* Recharts SVGs are laid out left to right; Arabic mirrors them by axis order. */
+.admin-ui .asm-ov-chart .recharts-responsive-container,
+.admin-ui .asm-ov-chart .recharts-wrapper {
+  direction: ltr;
+}
+.admin-ui .asm-ov-tip {
+  max-width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  background: var(--admin-card);
+  color: var(--admin-ink);
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 6px 18px -10px rgb(28 22 54 / 0.35);
+}
+.admin-ui [lang="ar"] .asm-ov-tip {
+  direction: rtl;
+  text-align: right;
+}
+
+/* ---- tables (chart table view, recent results) ---- */
+.admin-ui .asm-ov-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.admin-ui .asm-ov-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.admin-ui .asm-ov-table th,
+.admin-ui .asm-ov-table td {
+  padding: 8px 10px;
+  text-align: start;
+  border-bottom: 1px solid var(--admin-line-2);
+  vertical-align: top;
+}
+.admin-ui .asm-ov-table thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--admin-muted);
+  white-space: nowrap;
+}
+.admin-ui .asm-ov-table tbody th {
+  font-weight: 500;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ov-table [data-num] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Recent results: name and test share the leftover width and cut at the end;
+   the other columns fit their content (spec 019). */
+.admin-ui .asm-ov-recent {
+  table-layout: auto;
+}
+.admin-ui .asm-ov-recent :is(th, td):not(.asm-ov-flex) {
+  width: 1px;
+  white-space: nowrap;
+}
+.admin-ui .asm-ov-recent tbody .asm-ov-flex {
+  max-width: 0;
+}
+.admin-ui .asm-ov-recent tbody :is(th, td) {
+  vertical-align: middle;
+}
+.admin-ui .asm-ov-minw {
+  display: block;
+  height: 0;
+  overflow: hidden;
+}
+.admin-ui .asm-ov-tag-icon {
+  padding-inline: 4px;
+}
+.admin-ui .asm-ov-recent th:first-child,
+.admin-ui .asm-ov-recent td:first-child {
+  padding-inline-start: 20px;
+}
+.admin-ui .asm-ov-recent th:last-child,
+.admin-ui .asm-ov-recent td:last-child {
+  padding-inline-end: 20px;
+}
+.admin-ui .asm-ov-code {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--admin-ink-2);
+}
+.admin-ui .asm-ov-muted {
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-person {
+  color: var(--admin-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--admin-line);
+  text-underline-offset: 3px;
+}
+.admin-ui .asm-ov-person:hover {
+  text-decoration-color: currentColor;
+}
+.admin-ui .asm-ov-tag {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--admin-pink);
+  background: var(--admin-pink-soft);
+}
+/* Same look as the Results list (table.css .asm-dt-outcome). */
+.admin-ui .asm-ov-outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.admin-ui .asm-ov-outcome svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.admin-ui .asm-ov-outcome[data-passed="true"] {
+  color: var(--admin-green);
+}
+.admin-ui .asm-ov-outcome[data-passed="false"] {
+  color: var(--admin-rose);
+}
+
+/* ---- empty, error, stale ---- */
+.admin-ui .asm-ov-empty {
+  padding: 32px 24px;
+  border: 1px dashed var(--admin-line);
+  border-radius: 14px;
+  text-align: center;
+}
+.admin-ui .asm-ov-empty h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ov-empty p {
+  max-width: 34rem;
+  margin: 6px auto 0;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+.admin-ui .asm-ov-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.admin-ui .asm-ov-error,
+.admin-ui .asm-ov-stale {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--admin-rose) 30%, transparent);
+  border-radius: 10px;
+  background: var(--admin-rose-soft);
+  font-size: 13px;
+}
+
+/* ---- skeletons (static in reduced motion) ---- */
+.admin-ui .asm-ov-skel,
+.admin-ui .asm-ov-chart-skeleton span {
+  border-radius: 12px;
+  background: var(--admin-soft);
+}
+.admin-ui .asm-ov-skel-band {
+  height: 112px;
+  border-radius: 14px;
+}
+.admin-ui .asm-ov-chart-skeleton {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 8px 4px 0;
+}
+.admin-ui .asm-ov-chart-skeleton span {
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+}
+.admin-ui .asm-ov-chart-skeleton span:nth-child(1) {
+  height: 55%;
+}
+.admin-ui .asm-ov-chart-skeleton span:nth-child(2) {
+  height: 80%;
+}
+.admin-ui .asm-ov-chart-skeleton span:nth-child(3) {
+  height: 40%;
+}
+.admin-ui .asm-ov-chart-skeleton span:nth-child(4) {
+  height: 65%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-ui .asm-ov-skel,
+  .admin-ui .asm-ov-chart-skeleton span {
+    animation: asm-ov-pulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes asm-ov-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---- tablet (768px) ---- */
+@media (max-width: 1100px) {
+  .admin-ui .asm-ov-chart-pair,
+  .admin-ui .asm-ov-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .admin-ui .asm-ov-need {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+  }
+  .admin-ui .asm-ov-need > a {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .admin-ui .asm-ov-filters-end {
+    margin-inline-start: 0;
+  }
+}
+
+/* Spec 019 review: few results behind a rate, said in words. */
+.admin-ui .asm-ov-tile-note {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--admin-muted);
+}
+
+/* ---- owner changes (contracts.md section 5) ---- */
+
+/* Pass / below colours: the 017 report's --ok / --bad; dark uses the lighter admin tokens. */
+.admin-ui .asm-ov {
+  --asm-ov-pass: var(--admin-green);
+  --asm-ov-below: var(--admin-rose);
+}
+
+/* Horizontal bar lists (by test, by team). */
+.admin-ui .asm-ov-bars {
+  display: grid;
+  grid-template-columns:
+    minmax(0, min(calc(var(--asm-ov-label-ch, 16) * 1ch), 40%))
+    minmax(0, 1fr)
+    auto;
+  column-gap: 12px;
+  row-gap: 4px;
+  font-size: 12.5px;
+}
+.admin-ui .asm-ov-bar-row {
+  display: contents;
+}
+.admin-ui .asm-ov-bar-label {
+  align-self: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--admin-ink);
+}
+/* The end padding is room for a value placed after the bar (at most 85% along),
+   so it never reaches the side column. Bars, values and the tick sit on the scale. */
+.admin-ui .asm-ov-bar-track {
+  display: block;
+  height: 30px;
+  padding-inline-end: 2.75rem;
+}
+.admin-ui .asm-ov-bar-scale {
+  position: relative;
+  display: block;
+  height: 100%;
+}
+.admin-ui .asm-ov-bar {
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  max-inline-size: 100%;
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+  background: var(--admin-plum);
+}
+.admin-ui .asm-ov-bar[data-tone="pass"] {
+  background: var(--asm-ov-pass);
+}
+.admin-ui .asm-ov-bar[data-tone="below"] {
+  background: var(--asm-ov-below);
+}
+.admin-ui .asm-ov-bar-value {
+  position: absolute;
+  inset-block: 6px;
+  display: flex;
+  align-items: center;
+  padding-inline: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--admin-ink);
+}
+.admin-ui .asm-ov-bar-value[data-inside] {
+  color: var(--admin-card);
+}
+/* The pass mark: notches above and below the bar, so it never covers the value. */
+.admin-ui .asm-ov-bar-mark {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 3px;
+  margin-inline-start: -1.5px;
+  background: linear-gradient(
+    to bottom,
+    var(--admin-pink) 0 6px,
+    transparent 6px calc(100% - 6px),
+    var(--admin-pink) calc(100% - 6px) 100%
+  );
+  box-shadow: 0 0 0 1px var(--admin-card);
+}
+.admin-ui .asm-ov-bar-side {
+  align-self: center;
+  display: grid;
+  min-inline-size: 5.5rem;
+  line-height: 1.25;
+  color: var(--admin-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.admin-ui .asm-ov-bar-note {
+  font-size: 11.5px;
+}
+
+/* Period presets. */
+.admin-ui .asm-ov-presets {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-field);
+}
+.admin-ui .asm-ov-presets button {
+  border: 0;
+  border-radius: 8px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--admin-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.admin-ui .asm-ov-presets button[aria-pressed="true"] {
+  background: var(--admin-solid);
+  color: #fff;
+}
+.admin-ui .asm-ov-presets button:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 2px;
+}
+
+/* Tiles: icon, meter, change tone. */
+.admin-ui .asm-ov-tile-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.admin-ui .asm-ov-tile-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--admin-plum-2);
+}
+.admin-ui .asm-ov-meter {
+  position: relative;
+  display: block;
+  height: 6px;
+  margin-block: 2px;
+  border-radius: 999px;
+  background: var(--admin-soft);
+}
+.admin-ui .asm-ov-meter > span {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 999px;
+  background: var(--admin-plum);
+}
+.admin-ui .asm-ov-meter > i {
+  position: absolute;
+  inset-block: -3px;
+  inline-size: 2px;
+  margin-inline-start: -1px;
+  background: var(--admin-pink);
+  box-shadow: 0 0 0 1px var(--admin-card);
+}
+.admin-ui .asm-ov-change[data-tone="good"] {
+  color: var(--asm-ov-pass);
+}
+.admin-ui .asm-ov-change[data-tone="bad"] {
+  color: var(--asm-ov-below);
+}
+
+/* Needs action, nothing waiting: one short row. */
+.admin-ui .asm-ov-clear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 12px 18px;
+}
+.admin-ui .asm-ov-clear .asm-ov-panel-note {
+  margin: 0;
+}
+.admin-ui .asm-ov-clear-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--asm-ov-pass);
+}
+
+@media (max-width: 640px) {
+  .admin-ui .asm-ov-bars {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .admin-ui .asm-ov-bar-label {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Pass rate by team: each bar on a visible 0–100% track with gridlines at 25,
+   50 and 75% and a scale under the list. Symmetric, so it mirrors for Arabic. */
+.admin-ui .asm-ov-bars[data-scale] .asm-ov-bar-row:not([aria-hidden]) .asm-ov-bar-scale {
+  background:
+    linear-gradient(var(--admin-line), var(--admin-line)) 25% 6px / 1px calc(100% - 12px) no-repeat,
+    linear-gradient(var(--admin-line), var(--admin-line)) 50% 6px / 1px calc(100% - 12px) no-repeat,
+    linear-gradient(var(--admin-line), var(--admin-line)) 75% 6px / 1px calc(100% - 12px) no-repeat,
+    linear-gradient(var(--admin-soft), var(--admin-soft)) 0 6px / 100% calc(100% - 12px) no-repeat;
+}
+.admin-ui .asm-ov-bars[data-scale] .asm-ov-bar {
+  z-index: 0;
+}
+.admin-ui .asm-ov-bar-axis {
+  height: 18px;
+}
+.admin-ui .asm-ov-bar-axis .asm-ov-bar-scale > span {
+  position: absolute;
+  inset-block-start: 0;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+[dir="rtl"] .admin-ui .asm-ov-bar-axis .asm-ov-bar-scale > span,
+.admin-ui [dir="rtl"] .asm-ov-bar-axis .asm-ov-bar-scale > span {
+  transform: translateX(50%);
+}
+.admin-ui .asm-ov-bar-axis .asm-ov-bar-scale > span[data-at="0"] {
+  transform: none;
+}
+.admin-ui .asm-ov-bar-axis .asm-ov-bar-scale > span[data-at="100"] {
+  transform: translateX(-100%);
+}
+[dir="rtl"] .admin-ui .asm-ov-bar-axis .asm-ov-bar-scale > span[data-at="100"],
+.admin-ui [dir="rtl"] .asm-ov-bar-axis .asm-ov-bar-scale > span[data-at="100"] {
+  transform: translateX(100%);
+}

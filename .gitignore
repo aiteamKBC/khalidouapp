@@ -32,6 +32,7 @@ storage/
 !backend/app/storage/
 !backend/app/storage/*.py
 logs/
+!frontend/admin-dashboard/src/features/assessments/components/admin/logs/
 *.sqlite
 *.sqlite3
 *.db
@@ -79,3 +80,6 @@ HANDOVER.md
 !docs/manager-handoff.md
 !docs/protected-rules.md
 !docs/manager-codex-prompt.md
+
+# Spec 022: never commit a loose log file (e.g. backend/api.log).
+*.log

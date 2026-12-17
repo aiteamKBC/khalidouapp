@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
@@ -13,27 +13,50 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/admin/dialog";
 import type { TableBlock } from "../../model/contracts";
 import type { EditorChoice, EditorItem, ItemKind, Passage } from "../../model/admin-types";
 import {
-  CHOICE_IDS,
   KIND_LABEL,
+  MAX_CHOICES,
+  MIN_CHOICES,
   SCALE_MAX,
   SCALE_MIN,
   TABLE_MAX_COLUMNS,
   TABLE_MAX_ROWS,
   addColumn,
+  addChoice,
   addRow,
-  blankChoice,
   blankItem,
   blankTable,
+  moveChoice,
   nextPassageId,
+  removeChoice,
   removeColumn,
   removeRow,
   setCell,
   withKind,
   type EditorProblem,
 } from "../../model/admin-editor";
+import {
+  copyLabelsToEveryScale,
+  labelsEveryPoint,
+  otherScaleCount,
+  pointCount,
+  resizePoints,
+  setEndLabel,
+  setPointLabel,
+  withEndsOnly,
+  withEveryPoint,
+} from "../../model/scale-points";
 import { errorMessage } from "../../queries/admin-common";
 import { Field } from "./AdminParts";
 import { TestImage } from "./TestPreview";
@@ -277,6 +300,7 @@ export function TestItemsEditor({
               {current.kind === "single_choice" ? (
                 <ChoicesField
                   choices={current.choices}
+                  hasPicture={Boolean(current.stimulus_asset_id)}
                   arabic={arabic}
                   readOnly={readOnly}
                   upload={upload}
@@ -308,7 +332,22 @@ export function TestItemsEditor({
               ) : null}
 
               {current.kind === "scale" ? (
-                <ScaleField item={current} arabic={arabic} update={update} />
+                <ScaleField
+                  item={current}
+                  arabic={arabic}
+                  readOnly={readOnly}
+                  otherScales={otherScaleCount(items, current.original_id)}
+                  update={update}
+                  copyToAll={() => {
+                    const result = copyLabelsToEveryScale(items, current.original_id);
+                    setItems(result.items);
+                    toast.success(
+                      result.skipped
+                        ? `Labels copied to ${result.copied} questions; ${result.skipped} with a different scale were left as they were.`
+                        : `Labels copied to ${result.copied} ${result.copied === 1 ? "question" : "questions"}.`,
+                    );
+                  }}
+                />
               ) : null}
 
               {current.kind === "free_text" ? (
@@ -360,79 +399,163 @@ export function ProblemList({ problems }: { problems: EditorProblem[] }) {
 
 function ChoicesField({
   choices,
+  hasPicture,
   arabic,
   readOnly,
   upload,
   onChange,
 }: {
   choices: EditorChoice[];
+  hasPicture: boolean;
   arabic: boolean;
   readOnly: boolean;
   upload: (file: File) => Promise<{ id: string }>;
   onChange: (choices: EditorChoice[]) => void;
 }) {
-  const set = (id: string, patch: Partial<EditorChoice>) =>
-    onChange(choices.map((choice) => (choice.id === id ? { ...choice, ...patch } : choice)));
-  const missing = CHOICE_IDS.find((id) => !choices.some((choice) => choice.id === id));
+  const list = useRef<HTMLDivElement>(null);
+  // After a move, focus stays on the same button of the option that moved.
+  const [focus, setFocus] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!focus || !list.current) return;
+    const [position, direction] = focus.split(":");
+    const row = list.current.querySelector(`[data-option="${position}"]`);
+    const button =
+      row?.querySelector<HTMLButtonElement>(`[data-move="${direction}"]:not(:disabled)`) ??
+      row?.querySelector<HTMLButtonElement>("[data-move]:not(:disabled)");
+    button?.focus();
+    setFocus(null);
+  }, [focus]);
+  const set = (index: number, patch: Partial<EditorChoice>) =>
+    onChange(
+      choices.map((choice, position) => (position === index ? { ...choice, ...patch } : choice)),
+    );
+  const move = (index: number, delta: number) => {
+    const next = moveChoice(choices, index, delta);
+    onChange(next);
+    setFocus(`${index + delta}:${delta < 0 ? "up" : "down"}`);
+    setSaid(`Option moved to ${next[index + delta].id}.`);
+  };
+  const remove = (index: number) => {
+    onChange(removeChoice(choices, index));
+    setSaid(`Option ${choices[index].id} removed; the options after it moved up a letter.`);
+  };
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" ref={list}>
       <p className="text-xs font-medium text-muted-foreground">
-        Options (the correct one is set in Answer keys)
+        Options, {MIN_CHOICES} to {MAX_CHOICES} (the correct one is set in Answer keys). Leave an
+        option&apos;s text empty when the question&apos;s picture shows it.
       </p>
-      {choices.map((choice) => (
-        <div key={choice.id} className="grid gap-2 rounded-md border border-border p-3">
+      {choices.map((choice, index) => {
+        const empty = !choice.text.trim();
+        const hintId = `option-${index}-hint`;
+        return (
           <div
-            className={`grid items-start gap-2 ${arabic ? "md:grid-cols-[2rem_1fr_1fr_auto]" : "md:grid-cols-[2rem_1fr_auto]"}`}
+            key={choice.uid ?? `${index}`}
+            data-option={index}
+            className="grid gap-2 rounded-md border border-border p-3"
           >
-            <b className="pt-2 text-center text-[var(--admin-plum-2)]">{choice.id}</b>
-            <Input
-              aria-label={`Option ${choice.id} in English`}
-              value={choice.text}
-              onChange={(event) => set(choice.id, { text: event.target.value })}
+            <div
+              className={`grid items-start gap-2 ${arabic ? "md:grid-cols-[2rem_1fr_1fr_auto]" : "md:grid-cols-[2rem_1fr_auto]"}`}
+            >
+              <b className="pt-2 text-center text-[var(--admin-plum-2)]">{choice.id}</b>
+              <div className="grid gap-1">
+                <Input
+                  aria-label={`Option ${choice.id} in English`}
+                  aria-describedby={empty ? hintId : undefined}
+                  value={choice.text}
+                  onChange={(event) => set(index, { text: event.target.value })}
+                />
+                {empty ? (
+                  <span
+                    id={hintId}
+                    className={`text-xs ${hasPicture ? "text-muted-foreground" : "text-destructive"}`}
+                  >
+                    Letter only: the picture shows this option
+                    {hasPicture ? "." : ". Add an image on the question first."}
+                  </span>
+                ) : null}
+              </div>
+              {arabic ? (
+                <Input
+                  aria-label={`Option ${choice.id} in Arabic`}
+                  dir="rtl"
+                  lang="ar"
+                  className="asm-rtl"
+                  value={choice.text_ar}
+                  onChange={(event) => set(index, { text_ar: event.target.value })}
+                />
+              ) : null}
+              {!readOnly ? (
+                <div className="flex gap-0.5">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    data-move="up"
+                    aria-label={`Move option ${choice.id} up`}
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    data-move="down"
+                    aria-label={`Move option ${choice.id} down`}
+                    disabled={index === choices.length - 1}
+                    onClick={() => move(index, 1)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remove option ${choice.id}`}
+                    disabled={choices.length <= MIN_CHOICES}
+                    title={
+                      choices.length <= MIN_CHOICES
+                        ? `A question needs at least ${MIN_CHOICES} options`
+                        : undefined
+                    }
+                    onClick={() => remove(index)}
+                  >
+                    <X />
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            <ImageField
+              label={`Image for option ${choice.id}`}
+              compact
+              assetId={choice.stimulus_asset_id}
+              readOnly={readOnly}
+              upload={upload}
+              onChange={(id) => set(index, { stimulus_asset_id: id })}
             />
-            {arabic ? (
-              <Input
-                aria-label={`Option ${choice.id} in Arabic`}
-                dir="rtl"
-                lang="ar"
-                className="asm-rtl"
-                value={choice.text_ar}
-                onChange={(event) => set(choice.id, { text_ar: event.target.value })}
-              />
-            ) : null}
-            {!readOnly && choices.length > 2 ? (
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label={`Remove option ${choice.id}`}
-                onClick={() => onChange(choices.filter((entry) => entry.id !== choice.id))}
-              >
-                <X />
-              </Button>
-            ) : null}
           </div>
-          <ImageField
-            label={`Image for option ${choice.id}`}
-            compact
-            assetId={choice.stimulus_asset_id}
-            readOnly={readOnly}
-            upload={upload}
-            onChange={(id) => set(choice.id, { stimulus_asset_id: id })}
-          />
-        </div>
-      ))}
-      {!readOnly && missing ? (
+        );
+      })}
+      {!readOnly ? (
         <Button
           size="sm"
           variant="outline"
           className="justify-self-start"
-          onClick={() =>
-            onChange([...choices, blankChoice(missing)].sort((a, b) => a.id.localeCompare(b.id)))
+          disabled={choices.length >= MAX_CHOICES}
+          title={
+            choices.length >= MAX_CHOICES ? `At most ${MAX_CHOICES} options (A to H)` : undefined
           }
+          onClick={() => {
+            onChange(addChoice(choices));
+            setSaid(`Option ${String.fromCharCode(65 + choices.length)} added.`);
+          }}
         >
-          <Plus className="h-4 w-4" /> Add option {missing}
+          <Plus className="h-4 w-4" /> Add option
         </Button>
       ) : null}
+      <p className="sr-only" aria-live="polite">
+        {said}
+      </p>
     </div>
   );
 }
@@ -440,15 +563,26 @@ function ChoicesField({
 function ScaleField({
   item,
   arabic,
+  readOnly,
+  otherScales,
   update,
+  copyToAll,
 }: {
   item: EditorItem;
   arabic: boolean;
+  readOnly: boolean;
+  /** Other scale questions in this test (the copy action changes them). */
+  otherScales: number;
   update: (patch: Partial<EditorItem>) => void;
+  copyToAll: () => void;
 }) {
   const labels = item.scale_labels ?? { min: "", max: "", min_ar: "", max_ar: "" };
-  const setLabel = (patch: Partial<typeof labels>) =>
-    update({ scale_labels: { ...labels, ...patch } });
+  const count = pointCount(item.scale_min, item.scale_max);
+  const everyPoint = labelsEveryPoint(labels);
+  const [confirmCopy, setConfirmCopy] = useState(false);
+  const setLabels = (next: typeof labels) => update({ scale_labels: next });
+  const setEnd = (end: "min" | "max", text: string, ar: boolean) =>
+    setLabels(setEndLabel(labels, end, text, ar));
   const range = Array.from(
     { length: SCALE_MAX - SCALE_MIN + 1 },
     (_, offset) => SCALE_MIN + offset,
@@ -461,7 +595,17 @@ function ScaleField({
             <Field label={key === "scale_min" ? "Lowest point" : "Highest point"}>
               <Select
                 value={String(item[key] ?? "")}
-                onValueChange={(value) => update({ [key]: Number(value) })}
+                onValueChange={(value) => {
+                  const bounds = { scale_min: item.scale_min, scale_max: item.scale_max };
+                  bounds[key] = Number(value);
+                  update({
+                    [key]: Number(value),
+                    scale_labels: resizePoints(
+                      labels,
+                      pointCount(bounds.scale_min, bounds.scale_max),
+                    ),
+                  });
+                }}
               >
                 <SelectTrigger aria-label={key === "scale_min" ? "Lowest point" : "Highest point"}>
                   <SelectValue />
@@ -485,49 +629,172 @@ function ScaleField({
           Offer "Not applicable" (left out of averages)
         </label>
       </div>
-      <div className={`grid gap-3 ${arabic ? "md:grid-cols-2" : "md:grid-cols-2"}`}>
-        <Field label="Low end in words" htmlFor="scale-min">
-          <Input
-            id="scale-min"
-            placeholder="Never"
-            value={labels.min}
-            onChange={(event) => setLabel({ min: event.target.value })}
-          />
-        </Field>
-        <Field label="High end in words" htmlFor="scale-max">
-          <Input
-            id="scale-max"
-            placeholder="Always"
-            value={labels.max}
-            onChange={(event) => setLabel({ max: event.target.value })}
-          />
-        </Field>
-        {arabic ? (
-          <>
-            <Field label="Low end in Arabic" htmlFor="scale-min-ar">
-              <Input
-                id="scale-min-ar"
-                dir="rtl"
-                lang="ar"
-                className="asm-rtl"
-                value={labels.min_ar}
-                onChange={(event) => setLabel({ min_ar: event.target.value })}
-              />
-            </Field>
-            <Field label="High end in Arabic" htmlFor="scale-max-ar">
-              <Input
-                id="scale-max-ar"
-                dir="rtl"
-                lang="ar"
-                className="asm-rtl"
-                value={labels.max_ar}
-                onChange={(event) => setLabel({ max_ar: event.target.value })}
-              />
-            </Field>
-          </>
-        ) : null}
-      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <Switch
+          checked={everyPoint}
+          onCheckedChange={(on) =>
+            setLabels(on ? withEveryPoint(labels, count, arabic) : withEndsOnly(labels))
+          }
+          aria-label="Label every point"
+        />
+        Label every point
+        <span className="text-xs text-muted-foreground">
+          {everyPoint
+            ? "Each number shows its own label. Turn off to keep only the two ends."
+            : "Off: only the lowest and highest points are named."}
+        </span>
+      </label>
+      {everyPoint ? (
+        <PointLabelRows
+          labels={labels}
+          count={count}
+          low={item.scale_min ?? SCALE_MIN}
+          arabic={arabic}
+          onChange={(index, text, ar) => setLabels(setPointLabel(labels, index, text, ar, count))}
+        />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="Low end in words" htmlFor="scale-min">
+            <Input
+              id="scale-min"
+              placeholder="Never"
+              value={labels.min}
+              onChange={(event) => setEnd("min", event.target.value, false)}
+            />
+          </Field>
+          <Field label="High end in words" htmlFor="scale-max">
+            <Input
+              id="scale-max"
+              placeholder="Always"
+              value={labels.max}
+              onChange={(event) => setEnd("max", event.target.value, false)}
+            />
+          </Field>
+          {arabic ? (
+            <>
+              <Field label="Low end in Arabic" htmlFor="scale-min-ar">
+                <Input
+                  id="scale-min-ar"
+                  dir="rtl"
+                  lang="ar"
+                  className="asm-rtl"
+                  value={labels.min_ar}
+                  onChange={(event) => setEnd("min", event.target.value, true)}
+                />
+              </Field>
+              <Field label="High end in Arabic" htmlFor="scale-max-ar">
+                <Input
+                  id="scale-max-ar"
+                  dir="rtl"
+                  lang="ar"
+                  className="asm-rtl"
+                  value={labels.max_ar}
+                  onChange={(event) => setEnd("max", event.target.value, true)}
+                />
+              </Field>
+            </>
+          ) : null}
+        </div>
+      )}
+      {everyPoint && !readOnly ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={otherScales === 0}
+            title={otherScales === 0 ? "This is the only scale question in the test" : undefined}
+            onClick={() => setConfirmCopy(true)}
+          >
+            Copy these labels to every scale question in this test
+          </Button>
+        </div>
+      ) : null}
+      <Dialog open={confirmCopy} onOpenChange={setConfirmCopy}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Copy these labels to every scale question?</DialogTitle>
+            <DialogDescription>
+              The point labels of {otherScales} other scale{" "}
+              {otherScales === 1 ? "question" : "questions"} in this test will be replaced with
+              these{arabic ? ", English and Arabic" : ""}. Scales with a different number of points
+              are left as they are. Nothing is saved until you save the draft.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmCopy(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                setConfirmCopy(false);
+                copyToAll();
+              }}
+            >
+              Copy labels
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+/** One row per scale point: its number, the English label and, if offered, Arabic. */
+function PointLabelRows({
+  labels,
+  count,
+  low,
+  arabic,
+  onChange,
+}: {
+  labels: NonNullable<EditorItem["scale_labels"]>;
+  count: number;
+  low: number;
+  arabic: boolean;
+  onChange: (index: number, text: string, arabic: boolean) => void;
+}) {
+  const english = labels.points ?? [];
+  const translated = labels.points_ar ?? [];
+  const endName = (index: number) =>
+    index === 0 ? "lowest point" : index === count - 1 ? "highest point" : "";
+  return (
+    <fieldset className="asm-point-labels" data-arabic={arabic || undefined}>
+      <legend className="text-xs font-medium text-muted-foreground">
+        Point labels (the first and last are the scale's two ends)
+      </legend>
+      <div className="asm-point-head" aria-hidden="true">
+        <span>Point</span>
+        <span>English</span>
+        {arabic ? <span>Arabic</span> : null}
+      </div>
+      {Array.from({ length: count }, (_, index) => {
+        const point = low + index;
+        const end = endName(index);
+        return (
+          <div key={point} className="asm-point-row" data-end={end ? true : undefined}>
+            <span className="asm-point-number">
+              {point}
+              {end ? <small>{index === 0 ? "Low end" : "High end"}</small> : null}
+            </span>
+            <Input
+              aria-label={`Label for point ${point}${end ? `, the ${end}` : ""}`}
+              value={english[index] ?? ""}
+              onChange={(event) => onChange(index, event.target.value, false)}
+            />
+            {arabic ? (
+              <Input
+                aria-label={`Arabic label for point ${point}`}
+                dir="rtl"
+                lang="ar"
+                className="asm-rtl"
+                value={translated[index] ?? ""}
+                onChange={(event) => onChange(index, event.target.value, true)}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+    </fieldset>
   );
 }
 

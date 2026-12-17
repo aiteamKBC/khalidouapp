@@ -4,6 +4,7 @@ Pure functions. Problems never quote question text or answer keys; they name
 the item ID and what is missing, so they are safe to show and to log counts of.
 """
 
+from app.domain.hci import scale_points
 from app.domain.hci.scoring import numeric_value
 
 DRAFT_STATES = frozenset({"draft", "in_review", "approved"})
@@ -15,6 +16,18 @@ WRITTEN_MARKING = ("ai", "mixed", "human")
 MAX_WEIGHT = 20
 MAX_GUIDE_LENGTH = 4000
 DEFAULT_SECTION = "Total"
+# Spec 020: a single-choice question has 2 to 8 options lettered A, B, ... in order.
+CHOICE_LETTERS = "ABCDEFGH"
+MIN_CHOICES = 2
+MAX_CHOICES = len(CHOICE_LETTERS)
+KEY_NOT_AN_OPTION = "The key must be one of the question's option letters (A to H)."
+# Kinds whose sections are shown to the person answering by default (spec 020).
+SECTIONS_SHOWN_KINDS = frozenset({"exam", "reasoning", "conduct"})
+# Spec 021: kinds that may submit an exam after the person leaves the page N times.
+EXIT_LIMIT_KINDS = frozenset({"exam", "reasoning", "conduct"})
+# Owner decision (spec 021): new tests start as "count only, never submit";
+# HR sets a limit per test deliberately (tracked computers can steal focus).
+DEFAULT_EXAM_EXIT_LIMIT: int | None = None
 
 # Which existing HCI module/privacy class a new test is stored under.
 _STORAGE = {
@@ -42,6 +55,42 @@ def team_paper_role(kind: str) -> str:
     return _TEAM_ROLE.get(kind, "other")
 
 
+def default_show_sections(kind: str) -> bool:
+    """Whether a new test of this kind shows its section names to the person."""
+    return kind in SECTIONS_SHOWN_KINDS
+
+
+def default_exam_exit_limit(kind: str) -> int | None:
+    """Exits allowed before a forced submit for a new test of this kind (spec 021).
+
+    None ("count only") for every kind by default; HR chooses a limit per test.
+    """
+    return DEFAULT_EXAM_EXIT_LIMIT if kind in EXIT_LIMIT_KINDS else None
+
+
+def option_uncovered(item: dict, choice: dict) -> bool:
+    """True when an option has no text, no picture of its own and the question
+    has no picture that could show it (spec 020)."""
+    return (
+        not (choice.get("text") or "").strip()
+        and not choice.get("stimulus_asset_id")
+        and not item.get("stimulus_asset_id")
+    )
+
+
+def choice_problems(item: dict, number: int) -> list[str]:
+    """Why a single-choice question's options cannot be published (spec 020)."""
+    choices = item.get("choices", [])
+    problems = []
+    if not MIN_CHOICES <= len(choices) <= MAX_CHOICES:
+        problems.append(f"Question {number}: a question has 2 to 8 options (A to H).")
+    elif [choice.get("id") for choice in choices] != list(CHOICE_LETTERS[: len(choices)]):
+        problems.append(f"Question {number}: options must be lettered A, B, C ... in order.")
+    if any(option_uncovered(item, choice) for choice in choices):
+        problems.append(f"Question {number}: options without text need a picture that shows them.")
+    return problems
+
+
 def is_draft(status: str | None) -> bool:
     return status in DRAFT_STATES
 
@@ -56,7 +105,7 @@ def key_problem(item: dict | None, answer) -> str | None:
         return "This key refers to a question that is not in the test."
     if item["kind"] == "single_choice":
         if answer not in {choice["id"] for choice in item.get("choices", [])}:
-            return "The key must be one of the question's option letters."
+            return KEY_NOT_AN_OPTION
     elif item["kind"] == "numeric_entry":
         try:
             numeric_value(answer)
@@ -91,11 +140,14 @@ def publish_problems(
         problems.append(_problem(None, "An exam needs a time limit."))
     passage_ids = {passage["id"] for passage in passages}
     passage_ar = {passage["id"] for passage in passages if passage.get("text_ar")}
-    for item in items:
+    for number, item in enumerate(items, start=1):
         identity = item["original_id"]
         kind = item["kind"]
         if not item.get("is_active", True):
             problems.append(_problem(identity, "Remove or restore the inactive question."))
+        if kind == "single_choice":
+            for message in choice_problems(item, number):
+                problems.append(_problem(identity, message))
         if kind in OBJECTIVE_KINDS:
             if identity not in keys:
                 problems.append(_problem(identity, "This question has no answer key."))
@@ -105,6 +157,8 @@ def publish_problems(
                     problems.append(_problem(identity, reason))
         if kind == "scale" and (item.get("scale_min"), item.get("scale_max")) != (1, 10):
             problems.append(_problem(identity, "Scale questions use the 1 to 10 scale."))
+        if kind == "scale" and scale_points.points_incomplete(item.get("scale_labels")):
+            problems.append(_problem(identity, scale_points.POINTS_INCOMPLETE.format(n=number)))
         if kind == "free_text" and marker_mode not in WRITTEN_MARKING and track == "exam":
             problems.append(
                 _problem(
@@ -124,7 +178,11 @@ def publish_problems(
         if "ar" in languages:
             missing = (
                 not item.get("prompt_ar")
-                or any(not choice.get("text_ar") for choice in item.get("choices", []))
+                or any(
+                    # A letter-only option (no English text) needs no Arabic text either.
+                    (choice.get("text") or "").strip() and not choice.get("text_ar")
+                    for choice in item.get("choices", [])
+                )
                 or (item.get("table") and not item.get("table_ar"))
                 or (item.get("passage_id") and item["passage_id"] not in passage_ar)
             )
@@ -132,6 +190,8 @@ def publish_problems(
             if (labels.get("min") and not labels.get("min_ar")) or (
                 labels.get("max") and not labels.get("max_ar")
             ):
+                missing = True
+            if scale_points.arabic_points_missing(labels):
                 missing = True
             if missing:
                 problems.append(_problem(identity, "The Arabic text is incomplete."))

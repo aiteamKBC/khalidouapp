@@ -954,6 +954,9 @@ export type BulkAssignBody = {
   employee_ids?: string[];
   team_id?: string;
   due_at?: Iso | null;
+  /** Spec 022: when an assigned exam can be opened (exams only). */
+  available_from?: Iso | null;
+  available_until?: Iso | null;
 };
 
 export type BulkAssignSaveBody = BulkAssignBody & { confirmed_reach: number; request_key: string };
