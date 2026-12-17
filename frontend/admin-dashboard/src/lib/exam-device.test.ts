@@ -24,6 +24,18 @@ test("URL: employee and exam=unchosen kept, anything else dropped", () => {
   assert.deepEqual(parseDevicesSearch({}), {});
 });
 
+test("URL: show and the search box are kept; exam=unchosen wins over show", () => {
+  assert.deepEqual(parseDevicesSearch({ show: "stale", q: "  Invented-PC  " }), {
+    show: "stale",
+    q: "Invented-PC",
+  });
+  assert.deepEqual(parseDevicesSearch({ show: "outdated" }), { show: "outdated" });
+  assert.deepEqual(parseDevicesSearch({ show: "revoked" }), { show: "revoked" });
+  assert.deepEqual(parseDevicesSearch({ show: "everything", q: "   " }), {});
+  assert.deepEqual(parseDevicesSearch({ exam: "unchosen", show: "stale" }), { exam: "unchosen" });
+  assert.equal(parseDevicesSearch({ q: "x".repeat(300) }).q?.length, 100);
+});
+
 test("API params: exam=unchosen maps to exam_device=unchosen", () => {
   assert.deepEqual(devicesFilterParams({ exam: "unchosen" }), {
     employee_id: undefined,
@@ -86,6 +98,18 @@ test("mark: HR or a general admin, on an active computer not already marked", ()
     ),
     false,
   );
+});
+
+test("mark: not offered on someone's only computer, offered when several", () => {
+  const hr = { role: "hr", isSuperAdmin: false };
+  const only = { state: "only" as const, activeDevices: 1 };
+  const unchosen = { state: "unchosen" as const, activeDevices: 2 };
+  const chosen = { state: "chosen" as const, activeDevices: 2 };
+  const device = { active: true, examDeviceMarked: false };
+  assert.equal(canMarkExamDevice(hr, { ...device, employeeExamDevice: only }), false);
+  assert.equal(canMarkExamDevice(hr, { ...device, employeeExamDevice: unchosen }), true);
+  // Another of his computers is marked: HR may move the mark here.
+  assert.equal(canMarkExamDevice(hr, { ...device, employeeExamDevice: chosen }), true);
 });
 
 test("dialog names the computer and the employee and says the mark moves", () => {

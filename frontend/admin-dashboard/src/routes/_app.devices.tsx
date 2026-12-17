@@ -53,16 +53,41 @@ import { useAuth } from "@/lib/auth";
 import { permissions } from "@/lib/permissions";
 import { formatRelative, formatDate } from "@/lib/format";
 import { toast } from "sonner";
-import { GraduationCap, Laptop, ShieldAlert, ShieldCheck, WifiOff, X } from "lucide-react";
+import {
+  ArrowDownToLine,
+  GraduationCap,
+  Laptop,
+  MoreHorizontal,
+  Search,
+  ShieldAlert,
+  WifiOff,
+  X,
+} from "lucide-react";
 import { MetricTile } from "@/components/admin/MetricTile";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/admin/dropdown-menu";
 import { findOtherOnlineDeviceForEmployee } from "@/lib/device-presence";
 import {
   canMarkExamDevice,
-  devicesFilterParams,
   EXAM_DEVICE_TEXT,
   parseDevicesSearch,
   type DevicesSearch,
 } from "@/lib/exam-device";
+import {
+  daysSinceSeen,
+  deviceCounts,
+  isStale,
+  SHOW_TEXT,
+  STALE_DAYS,
+  visibleDevices,
+  type DevicesShow,
+} from "@/lib/devices-view";
 import type { Device } from "@/types";
 import { ExamDeviceNote } from "@/components/admin/ExamDeviceNote";
 import { MarkExamDeviceDialog } from "@/components/admin/MarkExamDeviceDialog";
@@ -88,12 +113,20 @@ function DevicesList() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const setSearch = (next: DevicesSearch) => void navigate({ search: next, replace: true });
-  const filters = devicesFilterParams(search);
-  const filtered = Boolean(search.employee || search.exam);
+  const show: DevicesShow | undefined = search.exam ?? search.show;
+  const setShow = (value: DevicesShow | undefined) =>
+    setSearch({
+      ...search,
+      exam: value === "unchosen" ? "unchosen" : undefined,
+      show: value && value !== "unchosen" ? value : undefined,
+    });
+  const filtered = Boolean(search.employee || show || search.q);
+  // One list for the whole page: the counts, the filters and the search all read
+  // it, so the headline numbers never change with the filter. Shares its cache
+  // with the device detail page.
   const devs = useQuery({
-    // The unfiltered list shares its cache with the device detail page.
-    queryKey: filtered ? ["devices", scope, "filtered", filters] : ["devices", scope],
-    queryFn: ({ signal }) => listDevices(scope, signal, filtered ? filters : undefined),
+    queryKey: ["devices", scope],
+    queryFn: ({ signal }) => listDevices(scope, signal),
   });
   const emps = useQuery({
     queryKey: ["employees", scope],
@@ -162,37 +195,65 @@ function DevicesList() {
       "the chosen employee")
     : null;
 
-  const devicePage = useAdminPagination(devs.data ?? [], JSON.stringify(filters));
+  const now = Date.now();
+  const employeeNames = new Map((emps.data ?? []).map((employee) => [employee.id, employee.name]));
+  const employeeName = (id: string) => employeeNames.get(id);
+  const counts = deviceCounts(devs.data ?? [], now);
+  const rows = visibleDevices(devs.data ?? [], {
+    show,
+    employee: search.employee,
+    query: search.q,
+    employeeName,
+    now,
+  });
+  const devicePage = useAdminPagination(rows, JSON.stringify([show, search.employee, search.q]));
+  const showText = SHOW_TEXT[show ?? "all"];
+  // The search box edits a local copy; the URL follows it so the view can be shared.
+  const [query, setQuery] = useState(search.q ?? "");
 
   return (
     <div className="studio-page">
       <PageHeader title="Devices" description="Managed devices reporting to Khaliduo." />
 
-      <div className="admin-metrics mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="admin-metrics mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricTile
           icon={Laptop}
-          value={(devs.data ?? []).length}
+          value={counts.total}
           label="Registered devices"
-          hint="Managed endpoints"
+          hint={`${counts.online} online, ${counts.offline} offline, ${counts.revoked} revoked`}
           tone="blue"
+          onClick={() => {
+            setQuery("");
+            setSearch({});
+          }}
         />
         <MetricTile
-          icon={ShieldCheck}
-          value={
-            (devs.data ?? []).filter(
-              (device) => device.status !== "offline" && device.tokenStatus === "valid",
-            ).length
+          icon={GraduationCap}
+          value={counts.peopleNeedingExamDevice}
+          label="People needing an exam device"
+          hint={
+            counts.peopleNeedingExamDevice
+              ? "Two or more computers, none chosen"
+              : "Everyone with a computer has one"
           }
-          label="Healthy devices"
-          hint="Online with valid tokens"
-          tone="green"
+          tone={counts.peopleNeedingExamDevice ? "amber" : "green"}
+          onClick={() => setShow("unchosen")}
         />
         <MetricTile
           icon={WifiOff}
-          value={(devs.data ?? []).filter((device) => device.status === "offline").length}
-          label="Devices offline"
-          hint="May need attention"
-          tone="amber"
+          value={counts.stale}
+          label={`Not seen for ${STALE_DAYS}+ days`}
+          hint="Active computers that stopped reporting"
+          tone={counts.stale ? "amber" : "green"}
+          onClick={() => setShow("stale")}
+        />
+        <MetricTile
+          icon={ArrowDownToLine}
+          value={counts.outdated}
+          label="Outdated tracker"
+          hint="Active computers on an older release"
+          tone={counts.outdated ? "amber" : "green"}
+          onClick={() => setShow("outdated")}
         />
       </div>
 
@@ -259,24 +320,57 @@ function DevicesList() {
 
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <div className="grid gap-1">
+          <label htmlFor="devices-search" className="text-xs font-semibold text-muted-foreground">
+            Search
+          </label>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              id="devices-search"
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setSearch({ ...search, q: event.target.value.trim() || undefined });
+              }}
+              placeholder="Computer, employee, IP or MAC"
+              className="w-72 pl-9"
+            />
+          </div>
+        </div>
+        <div className="grid gap-1">
           <label
-            htmlFor="devices-exam-filter"
+            htmlFor="devices-show-filter"
             className="text-xs font-semibold text-muted-foreground"
           >
-            Exam device
+            Show
           </label>
           <Select
-            value={search.exam ?? ALL_DEVICES}
+            value={show ?? ALL_DEVICES}
             onValueChange={(value) =>
-              setSearch({ ...search, exam: value === "unchosen" ? "unchosen" : undefined })
+              setShow(value === ALL_DEVICES ? undefined : (value as DevicesShow))
             }
           >
-            <SelectTrigger id="devices-exam-filter" className="w-64">
+            <SelectTrigger id="devices-show-filter" className="w-64">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL_DEVICES}>All devices</SelectItem>
-              <SelectItem value="unchosen">{EXAM_DEVICE_TEXT.filter}</SelectItem>
+              <SelectItem value={ALL_DEVICES}>{SHOW_TEXT.all.label}</SelectItem>
+              <SelectItem value="unchosen">
+                {SHOW_TEXT.unchosen.label} ({counts.peopleNeedingExamDevice})
+              </SelectItem>
+              <SelectItem value="stale">
+                {SHOW_TEXT.stale.label} ({counts.stale})
+              </SelectItem>
+              <SelectItem value="outdated">
+                {SHOW_TEXT.outdated.label} ({counts.outdated})
+              </SelectItem>
+              <SelectItem value="revoked">
+                {SHOW_TEXT.revoked.label} ({counts.revoked})
+              </SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -297,11 +391,8 @@ function DevicesList() {
             </Button>
           </div>
         ) : null}
-        {search.exam === "unchosen" ? (
-          <p className="max-w-xl text-xs text-muted-foreground">
-            These people have two or more active computers and none is their exam device yet. Until
-            one is marked they can open exams only with an HR code.
-          </p>
+        {showText.help ? (
+          <p className="max-w-xl text-xs text-muted-foreground">{showText.help}</p>
         ) : null}
       </div>
 
@@ -313,29 +404,33 @@ function DevicesList() {
               <TableHead>Employee</TableHead>
               <TableHead>OS</TableHead>
               <TableHead>IP address</TableHead>
-              <TableHead>MAC address</TableHead>
+              <TableHead className="hidden 2xl:table-cell">MAC address</TableHead>
               <TableHead>Agent</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Last seen</TableHead>
-              <TableHead>Registered</TableHead>
-              <TableHead>Token</TableHead>
+              <TableHead className="hidden 2xl:table-cell">Registered</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {devs.isSuccess && devicePage.items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
-                  {search.exam === "unchosen"
-                    ? "Nobody is waiting for an exam device choice."
-                    : filtered
-                      ? "No devices match this view."
-                      : "No devices registered yet."}
+                <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
+                  {search.q
+                    ? `No devices match "${search.q}".`
+                    : show
+                      ? showText.empty
+                      : filtered
+                        ? "No devices match this view."
+                        : SHOW_TEXT.all.empty}
                   {filtered ? (
                     <Button
                       variant="link"
                       size="sm"
-                      onClick={() => setSearch({})}
+                      onClick={() => {
+                        setQuery("");
+                        setSearch({});
+                      }}
                       className="ml-1 h-auto p-0"
                     >
                       Show all devices
@@ -347,10 +442,14 @@ function DevicesList() {
             {devicePage.items.map((device) => {
               const emp = (emps.data ?? []).find((employee) => employee.id === device.employeeId);
               const otherOnlineDevice = findOtherOnlineDeviceForEmployee(devs.data ?? [], device);
+              const stale = isStale(device, now);
+              const canMark = canMarkExamDevice(user, device);
+              // Shown on the row only where HR must act; otherwise it sits in the menu.
+              const markOnRow = canMark && device.employeeExamDevice?.state === "unchosen";
               return (
                 <TableRow key={device.id}>
-                  <TableCell className="font-medium">{device.name}</TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap font-medium">{device.name}</TableCell>
+                  <TableCell className="whitespace-nowrap">
                     <div>{emp?.name ?? "-"}</div>
                     <ExamDeviceNote device={device} />
                     {device.status === "offline" && otherOnlineDevice && (
@@ -361,7 +460,9 @@ function DevicesList() {
                   </TableCell>
                   <TableCell className="text-sm">{device.os}</TableCell>
                   <TableCell className="font-mono text-xs">{device.lastIpAddress ?? "-"}</TableCell>
-                  <TableCell className="font-mono text-xs">{device.macAddress ?? "-"}</TableCell>
+                  <TableCell className="hidden font-mono text-xs 2xl:table-cell">
+                    {device.macAddress ?? "-"}
+                  </TableCell>
                   <TableCell className="font-mono text-xs">
                     v{device.agentVersion}
                     {device.updateRequired && device.status !== "revoked" && (
@@ -376,60 +477,85 @@ function DevicesList() {
                   <TableCell>
                     <StatusBadge status={device.status} />
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
+                  <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                     {formatRelative(device.lastSeen)}
+                    {stale && (
+                      <div
+                        className="mt-1 w-fit rounded px-1.5 py-0.5 text-xs font-semibold bg-warning/15 text-warning-foreground"
+                        title="Still active but silent. If the employee no longer uses this computer, revoke it."
+                      >
+                        Not seen for {daysSinceSeen(device, now)} days
+                      </div>
+                    )}
                   </TableCell>
-                  <TableCell className="text-sm">{formatDate(device.registeredAt)}</TableCell>
+                  <TableCell className="hidden text-sm 2xl:table-cell">
+                    {formatDate(device.registeredAt)}
+                  </TableCell>
                   <TableCell>
-                    <StatusBadge status={device.tokenStatus === "valid" ? "active" : "revoked"} />
-                  </TableCell>
-                  <TableCell className="text-right space-x-1">
-                    <Button asChild variant="ghost" size="sm">
-                      <Link to="/devices/$deviceId" params={{ deviceId: device.id }}>
-                        View
-                      </Link>
-                    </Button>
-                    {canMarkExamDevice(user, device) && (
-                      <Button variant="ghost" size="sm" onClick={() => setMarkTarget(device)}>
-                        <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                        {EXAM_DEVICE_TEXT.mark}
+                    {/* Fixed order, right-aligned: [Mark when needed] View ⋯ */}
+                    <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                      {markOnRow && (
+                        <Button variant="outline" size="sm" onClick={() => setMarkTarget(device)}>
+                          <GraduationCap className="h-4 w-4" aria-hidden="true" />
+                          {EXAM_DEVICE_TEXT.mark}
+                        </Button>
+                      )}
+                      <Button asChild variant="ghost" size="sm">
+                        <Link to="/devices/$deviceId" params={{ deviceId: device.id }}>
+                          View
+                        </Link>
                       </Button>
-                    )}
-                    {canManageDevices && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setReassign({
-                            deviceId: device.id,
-                            deviceName: device.name,
-                            ownerId: device.employeeId,
-                            employeeId: "",
-                          })
-                        }
-                      >
-                        Reassign
-                      </Button>
-                    )}
-                    {canManageDevices && device.tokenStatus === "valid" && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setRevokeId(device.id)}
-                        className="text-destructive hover:text-destructive"
-                      >
-                        Revoke
-                      </Button>
-                    )}
-                    {canManageDevices && device.tokenStatus === "revoked" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setReactivateId(device.id)}
-                      >
-                        Reactivate
-                      </Button>
-                    )}
+                      {canManageDevices || (canMark && !markOnRow) ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="px-2.5">
+                              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                              <span className="sr-only">More actions for {device.name}</span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-56">
+                            {canMark && !markOnRow && (
+                              <DropdownMenuItem onSelect={() => setMarkTarget(device)}>
+                                <GraduationCap className="h-4 w-4" aria-hidden="true" />
+                                {EXAM_DEVICE_TEXT.mark}
+                              </DropdownMenuItem>
+                            )}
+                            {canManageDevices && (
+                              <DropdownMenuItem
+                                onSelect={() =>
+                                  setReassign({
+                                    deviceId: device.id,
+                                    deviceName: device.name,
+                                    ownerId: device.employeeId,
+                                    employeeId: "",
+                                  })
+                                }
+                              >
+                                Reassign
+                              </DropdownMenuItem>
+                            )}
+                            {canManageDevices && device.tokenStatus === "revoked" && (
+                              <DropdownMenuItem onSelect={() => setReactivateId(device.id)}>
+                                Reactivate
+                              </DropdownMenuItem>
+                            )}
+                            {canManageDevices && device.tokenStatus === "valid" && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onSelect={() => setRevokeId(device.id)}
+                                  className="text-destructive focus:text-destructive"
+                                >
+                                  Revoke
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        <span className="inline-block w-[38px]" aria-hidden="true" />
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               );

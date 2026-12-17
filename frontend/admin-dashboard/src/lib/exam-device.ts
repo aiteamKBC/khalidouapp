@@ -15,6 +15,10 @@ export type DevicesSearch = {
   employee?: string;
   /** Only the active computers of people with several and none chosen. */
   exam?: "unchosen";
+  /** Other views of the list: outdated tracker, not seen recently, revoked. */
+  show?: "outdated" | "stale" | "revoked";
+  /** The search box. */
+  q?: string;
 };
 
 /** Route validateSearch: only well-formed values. */
@@ -23,6 +27,9 @@ export function parseDevicesSearch(raw: Record<string, unknown>): DevicesSearch 
   if (typeof raw.employee === "string" && UUID.test(raw.employee.trim()))
     search.employee = raw.employee.trim().toLowerCase();
   if (raw.exam === "unchosen") search.exam = "unchosen";
+  else if (raw.show === "outdated" || raw.show === "stale" || raw.show === "revoked")
+    search.show = raw.show;
+  if (typeof raw.q === "string" && raw.q.trim()) search.q = raw.q.trim().slice(0, 100);
   return search;
 }
 
@@ -68,12 +75,21 @@ export const EXAM_DEVICE_TEXT = {
   mark: "Mark as exam device",
 } as const;
 
-/** "Mark as exam device": HR or a general admin, on an active computer not already marked. */
+/**
+ * "Mark as exam device": HR or a general admin, on an active computer not already
+ * marked, and not when it is the employee's only active computer (it already is
+ * the exam device, so the button would only add noise).
+ */
 export function canMarkExamDevice(
   user: { role: string; isSuperAdmin: boolean } | null | undefined,
-  device: Pick<Device, "active" | "examDeviceMarked">,
+  device: Pick<Device, "active" | "examDeviceMarked" | "employeeExamDevice">,
 ): boolean {
-  return hasHrAuthority(user) && device.active === true && !device.examDeviceMarked;
+  return (
+    hasHrAuthority(user) &&
+    device.active === true &&
+    !device.examDeviceMarked &&
+    examDeviceStateOf(device) !== "only"
+  );
 }
 
 /** The confirmation of "Mark as exam device", naming the computer and the employee. */
