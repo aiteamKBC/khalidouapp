@@ -1,6 +1,6 @@
 // The Devices page: headline counts, the "Show" filters and the search box.
 // Pure rules over the list the page already has; tested in devices-view.test.ts.
-import type { Device } from "@/types";
+import type { Device, Employee } from "@/types";
 
 /** An active computer that has not reported for this many days is "not seen recently". */
 export const STALE_DAYS = 14;
@@ -167,3 +167,18 @@ export const SHOW_TEXT: Record<
     empty: "No revoked computers.",
   },
 };
+
+/**
+ * Who may be given a computer: anyone whose account is active, including a new
+ * employee who accepted the invitation but has no computer yet ("app_pending").
+ * Matches the server, which refuses only non-active employees. Never the owner.
+ */
+export function canReceiveDevice(
+  employee: Pick<Employee, "id" | "accountStatus">,
+  ownerId: string | undefined,
+): boolean {
+  return (
+    (employee.accountStatus === "active" || employee.accountStatus === "app_pending") &&
+    employee.id !== ownerId
+  );
+}

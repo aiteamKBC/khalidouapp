@@ -83,6 +83,7 @@ import {
   daysSinceSeen,
   deviceCounts,
   isStale,
+  canReceiveDevice,
   SHOW_TEXT,
   STALE_DAYS,
   visibleDevices,
@@ -137,13 +138,15 @@ function DevicesList() {
     queryFn: ({ signal }) => listSignInAttempts(signal),
     enabled: canManageDevices,
   });
-  // The computer being reassigned, and who it goes to. `employeeId` is preset
-  // when the dialog is opened from a sign-in attempt.
+  // The computer being reassigned, and who it goes to. Opened from a sign-in
+  // attempt, the person who tried is fixed (`employeeName` set): the dialog only
+  // confirms, with no picker. Opened from the device menu, HR picks the person.
   const [reassign, setReassign] = useState<{
     deviceId: string;
     deviceName: string;
     ownerId: string;
     employeeId: string;
+    employeeName?: string;
   } | null>(null);
   const reassignMutation = useMutation({
     mutationFn: ({ deviceId, employeeId }: { deviceId: string; employeeId: string }) =>
@@ -299,6 +302,7 @@ function DevicesList() {
                       deviceName: attempt.deviceName,
                       ownerId: attempt.currentOwnerEmployeeId,
                       employeeId: attempt.employeeId,
+                      employeeName: attempt.employeeName ?? "this employee",
                     })
                   }
                 >
@@ -576,29 +580,32 @@ function DevicesList() {
               then signs in on it. Work already recorded stays with the current owner.
             </DialogDescription>
           </DialogHeader>
-          <Select
-            value={reassign?.employeeId ?? ""}
-            onValueChange={(employeeId) =>
-              setReassign((current) => (current ? { ...current, employeeId } : current))
-            }
-          >
-            <SelectTrigger aria-label="New owner">
-              <SelectValue placeholder="Choose the employee" />
-            </SelectTrigger>
-            <SelectContent>
-              {(emps.data ?? [])
-                .filter(
-                  (employee) =>
-                    employee.accountStatus === "active" && employee.id !== reassign?.ownerId,
-                )
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((employee) => (
-                  <SelectItem key={employee.id} value={employee.id}>
-                    {employee.name}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
+          {reassign?.employeeName ? (
+            <p className="text-sm">
+              New owner: <span className="font-bold">{reassign.employeeName}</span>
+            </p>
+          ) : (
+            <Select
+              value={reassign?.employeeId ?? ""}
+              onValueChange={(employeeId) =>
+                setReassign((current) => (current ? { ...current, employeeId } : current))
+              }
+            >
+              <SelectTrigger aria-label="New owner">
+                <SelectValue placeholder="Choose the employee" />
+              </SelectTrigger>
+              <SelectContent>
+                {(emps.data ?? [])
+                  .filter((employee) => canReceiveDevice(employee, reassign?.ownerId))
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((employee) => (
+                    <SelectItem key={employee.id} value={employee.id}>
+                      {employee.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setReassign(null)}>
               Cancel
@@ -613,7 +620,7 @@ function DevicesList() {
                 })
               }
             >
-              Reassign
+              {reassign?.employeeName ? `Reassign to ${reassign.employeeName}` : "Reassign"}
             </Button>
           </DialogFooter>
         </DialogContent>

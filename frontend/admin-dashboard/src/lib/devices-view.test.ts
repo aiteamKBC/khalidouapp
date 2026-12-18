@@ -7,6 +7,7 @@ import {
   daysSinceSeen,
   deviceCounts,
   isStale,
+  canReceiveDevice,
   matchesQuery,
   STALE_DAYS,
   visibleDevices,
@@ -162,4 +163,16 @@ test("needs-an-exam-device view keeps each person's computers together", () => {
     rows.map((d) => d.employeeId),
     ["amy", "amy", "zed", "zed"],
   );
+});
+
+// 18 Dec 2026: HR could not reassign a computer to a new employee who had
+// accepted the invitation but had no computer yet ("app pending"): the picker
+// hid her. The server accepts any employee whose account is active.
+test("a computer can go to an active or app-pending employee, not the owner", () => {
+  const owner = "emp-old";
+  assert.equal(canReceiveDevice({ id: "emp-new", accountStatus: "app_pending" }, owner), true);
+  assert.equal(canReceiveDevice({ id: "emp-2", accountStatus: "active" }, owner), true);
+  assert.equal(canReceiveDevice({ id: "emp-3", accountStatus: "invited" }, owner), false);
+  assert.equal(canReceiveDevice({ id: "emp-4", accountStatus: "inactive" }, owner), false);
+  assert.equal(canReceiveDevice({ id: owner, accountStatus: "active" }, owner), false);
 });
