@@ -54,9 +54,7 @@ from app.models import (
 )
 
 
-# These tests place activity at fixed UTC clock times. The real default breaks
-# follow the prayer times and move with the date, so pin the previous fixed
-# defaults here to keep the timelines deterministic.
+# Keep the two-window scenarios in this suite independent of today's company defaults.
 @pytest.fixture(autouse=True)
 def _fixed_default_breaks(monkeypatch):
     monkeypatch.setattr(
@@ -1371,6 +1369,71 @@ def test_schedule_override_rejects_overlapping_breaks(team_client):
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "OVERLAPPING_BREAKS"
+
+
+def test_company_break_defaults_do_not_cross_companies_or_return_staff_details(team_client):
+    client, data = team_client
+    path = "/api/v1/employees/break-defaults"
+    other = client.get(path, headers=data["other_headers"]).json()["data"]
+    response = client.post(
+        "/api/v1/payroll/schedule-overrides",
+        headers=data["general_headers"],
+        json={
+            "scope": "company", "override_type": "breaks", "permanent": True,
+            "reason": "Company lunch", "break_rules": [{
+                "name": "Lunch", "paid": True, "minutes": 60,
+                "start_time": "14:00", "end_time": "15:00",
+            }],
+        },
+    )
+    assert response.status_code == 200
+    assert client.get(path, headers=data["owner_headers"]).json()["data"] == [{
+        "name": "Lunch", "paid": True, "minutes": 60, "anchor": "fixed",
+        "start_time": "14:00:00", "end_time": "15:00:00",
+    }]
+    assert len(other) == 2
+    assert client.get(path, headers=data["other_headers"]).json()["data"] == other
+    with data["session_factory"]() as db:
+        owner = db.get(AdminUser, data["owner"].id)
+        owner.permission_mode = "custom"
+        db.commit()
+    assert client.get(path, headers=data["owner_headers"]).status_code == 403
+
+
+def test_agent_breaks_match_attendance_and_ignore_another_teams_exception(team_client):
+    client, data = team_client
+    today = local_today("UTC")
+    endpoint = "/api/v1/payroll/schedule-overrides"
+
+    def set_exception(scope, target, hour):
+        result = client.post(
+            endpoint,
+            headers=data["general_headers"],
+            json={
+                "scope": scope, f"{scope}_id": str(data[target].id), "override_type": "breaks",
+                "effective_date": today.isoformat(), "permanent": False, "reason": "Coverage",
+                "break_rules": [{
+                    "name": "Lunch", "paid": True, "minutes": 60,
+                    "start_time": f"{hour}:00", "end_time": f"{hour + 1}:00",
+                }],
+            },
+        )
+        assert result.status_code == 200
+
+    def config_times():
+        config = client.get("/api/v1/agent/config", headers=data["device_headers"])
+        assert config.status_code == 200
+        rules = config.json()["data"]["request_policy"]["break_rules"]
+        return [rule["start_time"][:5] for rule in rules]
+
+    initial = config_times()
+    set_exception("team", "team_b", 15)
+    assert config_times() == initial
+    set_exception("team", "team_a", 14)
+    assert config_times() == ["14:00"]
+    set_exception("employee", "employee_a", 12)
+    set_exception("team", "team_a", 16)
+    assert config_times() == ["12:00"]
 
 
 def test_team_day_override_applies_to_members_and_employee_override_wins(team_client):

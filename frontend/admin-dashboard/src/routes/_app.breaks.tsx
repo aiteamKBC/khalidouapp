@@ -37,6 +37,8 @@ import {
 } from "@/api/payroll";
 import { useAuth } from "@/lib/auth";
 import { describeBreakTiming } from "@/lib/break-rules";
+import { useCompanyBreaks } from "@/features/breaks/queries/company-breaks";
+import { BreakDefaultsStatus } from "@/features/breaks/components/BreakDefaultsStatus";
 import { hasHrAuthority, permissions } from "@/lib/permissions";
 import { formatDate, formatTimeOfDay } from "@/lib/format";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -77,10 +79,6 @@ type BreakDraft = {
 type EditorIntent =
   { kind: "company" } | { kind: "employee"; employeeId: string } | { kind: "day" };
 
-const FALLBACK_BREAKS: BreakDraft[] = [
-  { name: "Lunch", startTime: "13:00", endTime: "13:30", paid: true },
-  { name: "Short break", startTime: "16:45", endTime: "17:00", paid: true },
-];
 const DEFAULT_WORKING_DAYS = [0, 1, 2, 3, 5, 6];
 
 function todayIso() {
@@ -90,11 +88,10 @@ function todayIso() {
 }
 
 function toDrafts(rules?: WorkProfile["breakRules"]): BreakDraft[] {
-  if (!rules?.length) return FALLBACK_BREAKS.map((item) => ({ ...item }));
-  return rules.map((rule) => ({
+  return (rules ?? []).map((rule) => ({
     name: rule.name,
-    startTime: rule.start_time?.slice(0, 5) || "13:00",
-    endTime: rule.end_time?.slice(0, 5) || "13:30",
+    startTime: rule.start_time?.slice(0, 5) ?? "",
+    endTime: rule.end_time?.slice(0, 5) ?? "",
     paid: rule.paid,
   }));
 }
@@ -442,7 +439,13 @@ function BreakEditorDialog({
   const [effectiveDate, setEffectiveDate] = useState(todayIso());
   const [shiftStart, setShiftStart] = useState("10:00");
   const [shiftEnd, setShiftEnd] = useState("18:00");
-  const [breaks, setBreaks] = useState<BreakDraft[]>(FALLBACK_BREAKS);
+  const defaults = useCompanyBreaks(Boolean(intent) && intent?.kind !== "employee");
+  const [draft, setDraft] = useState<BreakDraft[] | null>(null);
+  const breaks = useMemo(() => draft ?? toDrafts(defaults.rules), [draft, defaults.rules]);
+  const awaitingDefaults = draft === null && !defaults.rules;
+  function setBreaks(edit: (rows: BreakDraft[]) => BreakDraft[]) {
+    setDraft((prev) => edit(prev ?? breaks));
+  }
   const [updateShift, setUpdateShift] = useState(true);
   const [updateBreaks, setUpdateBreaks] = useState(true);
   const [reason, setReason] = useState("");
@@ -500,7 +503,7 @@ function BreakEditorDialog({
     setEffectiveDate(todayIso());
     setShiftStart(source?.shiftStart ?? "10:00");
     setShiftEnd(source?.shiftEnd ?? "18:00");
-    setBreaks(toDrafts(source?.breakRules));
+    setDraft(intent.kind === "employee" ? toDrafts(source?.breakRules) : null);
     setUpdateShift(true);
     setUpdateBreaks(true);
     setEmployeeName(source?.name ?? "");
@@ -608,7 +611,7 @@ function BreakEditorDialog({
     ...(updateShift && (!shiftStart || !shiftEnd || minutesBetween(shiftStart, shiftEnd) <= 0)
       ? ["Shift end must be later than shift start."]
       : []),
-    ...(updateBreaks && rules.length === 0 ? ["Add at least one break."] : []),
+    ...(updateBreaks && !awaitingDefaults && rules.length === 0 ? ["Add at least one break."] : []),
     ...(updateBreaks ? breakProblems.map((problem) => problem.message) : []),
     ...(!reason.trim() ? ["Enter a reason for this schedule change."] : []),
     ...(scope === "employee" && !employeeId ? ["Select an employee."] : []),
@@ -616,7 +619,7 @@ function BreakEditorDialog({
     ...(scope === "team" && !teamId ? ["Select a team."] : []),
     ...(!permanent && !effectiveDate ? ["Select the effective date."] : []),
   ];
-  const invalid = validationMessages.length > 0;
+  const invalid = validationMessages.length > 0 || (updateBreaks && awaitingDefaults);
   const overrideType = updateShift ? (updateBreaks ? "both" : "shift") : "breaks";
 
   const save = useMutation({
@@ -685,7 +688,7 @@ function BreakEditorDialog({
     if (employee) {
       setShiftStart(employee.shiftStart);
       setShiftEnd(employee.shiftEnd);
-      setBreaks(toDrafts(employee.breakRules));
+      setDraft(toDrafts(employee.breakRules));
       setEmployeeName(employee.name);
       setJobTitle(employee.jobTitle ?? "");
       setTimezone(employee.timezone);
@@ -719,12 +722,16 @@ function BreakEditorDialog({
                 onValueChange={(value) => {
                   const nextScope = value as typeof scope;
                   setScope(nextScope);
+                  setDraft(
+                    nextScope === "employee" && selectedEmployee
+                      ? toDrafts(selectedEmployee.breakRules)
+                      : null,
+                  );
                   if (nextScope === "company") {
                     setEmployeeId("");
                     setEmployeeIds([]);
                     setShiftStart(people[0]?.shiftStart ?? "10:00");
                     setShiftEnd(people[0]?.shiftEnd ?? "18:00");
-                    setBreaks(toDrafts(people[0]?.breakRules));
                   }
                 }}
               >
@@ -1088,14 +1095,14 @@ function BreakEditorDialog({
             <Button
               size="sm"
               variant="outline"
-              disabled={!updateBreaks}
+              disabled={!updateBreaks || awaitingDefaults}
               onClick={() =>
                 setBreaks((current) => [
                   ...current,
                   {
                     name: "New break",
-                    startTime: "14:00",
-                    endTime: "14:15",
+                    startTime: "",
+                    endTime: "",
                     paid: true,
                   },
                 ])
@@ -1105,6 +1112,7 @@ function BreakEditorDialog({
             </Button>
           </div>
 
+          {updateBreaks && awaitingDefaults && <BreakDefaultsStatus {...defaults} />}
           {breaks.map((item, index) => (
             <div
               key={index}

@@ -8,9 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.models import AuditLog, Employee, EmployeeWorkProfile, TeamMember, WorkScheduleOverride
 from app.services.prayer_times import resolve_break_rules
-from app.services.work_profiles import DEFAULT_WORKING_DAYS
 
-
+DEFAULT_WORKING_DAYS = [0, 1, 2, 3, 5, 6]
 _PROFILE_SCHEDULE_FIELDS = (
     "shift_start",
     "shift_end",
@@ -128,6 +127,7 @@ def _latest_day_override(
             WorkScheduleOverride.permanent.is_(False),
         )
         .order_by(WorkScheduleOverride.created_at.desc())
+        .limit(1)
     )
     if employee_override is not None:
         return employee_override
@@ -143,6 +143,7 @@ def _latest_day_override(
             WorkScheduleOverride.permanent.is_(False),
         )
         .order_by(WorkScheduleOverride.created_at.desc())
+        .limit(1)
     )
     if team_override is not None:
         return team_override
@@ -157,7 +158,34 @@ def _latest_day_override(
             WorkScheduleOverride.permanent.is_(False),
         )
         .order_by(WorkScheduleOverride.created_at.desc())
+        .limit(1)
     )
+
+
+def day_schedule_inputs(
+    db: Session,
+    employee: Employee,
+    profile: EmployeeWorkProfile,
+    work_date: date,
+    *,
+    timezone_name: str | None = None,
+) -> tuple[WorkScheduleOverride | None, dict]:
+    """Share scoped exceptions and historical values between attendance and the agent."""
+    override = _latest_day_override(db, employee, work_date)
+    employee_today = datetime.now(UTC).astimezone(timezone_for(employee, timezone_name)).date()
+    audits_by_employee = (
+        profile_schedule_audits_by_employee(db, [employee]) if work_date < employee_today else {}
+    )
+    values = _profile_schedule_values_as_of(
+        employee,
+        profile,
+        work_date,
+        audits_by_employee.get(employee.id),
+        timezone_name=timezone_name,
+    )
+    for field in ("shift_start", "shift_end", "flexible_window_start", "flexible_window_end"):
+        values[field] = _clock(values[field])
+    return override, values
 
 
 def effective_schedule(
@@ -168,23 +196,15 @@ def effective_schedule(
     *,
     timezone_name: str | None = None,
 ) -> dict:
-    override = _latest_day_override(db, employee, work_date)
-    employee_today = datetime.now(UTC).astimezone(timezone_for(employee, timezone_name)).date()
-    audits_by_employee = (
-        profile_schedule_audits_by_employee(db, [employee]) if work_date < employee_today else {}
+    override, values = day_schedule_inputs(
+        db, employee, profile, work_date, timezone_name=timezone_name
     )
     return _schedule_from_override(
         employee,
         profile,
         work_date,
         override,
-        profile_values=_profile_schedule_values_as_of(
-            employee,
-            profile,
-            work_date,
-            audits_by_employee.get(employee.id),
-            timezone_name=timezone_name,
-        ),
+        profile_values=values,
         timezone_name=timezone_name,
     )
 

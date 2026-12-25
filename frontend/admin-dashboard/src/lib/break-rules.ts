@@ -3,6 +3,34 @@
 
 export type BreakAnchor = "fixed" | "dhuhr" | "asr";
 
+export type FixedBreak = {
+  name: string;
+  start_time: string;
+  end_time: string;
+  minutes: number;
+  paid: boolean;
+};
+
+/** Keep the configured list intact, including an intentionally empty schedule. */
+export function fixedBreakDrafts(rules: FixedBreak[]): FixedBreak[] {
+  return rules.map((rule) => {
+    const window = breakWindow(rule);
+    if (!window) throw new Error("The company break needs a start and end time.");
+    return {
+      name: rule.name,
+      minutes: rule.minutes,
+      paid: rule.paid,
+      start_time: window.start,
+      end_time: window.end,
+    };
+  });
+}
+
+/** Omit unchanged defaults so the server inherits the latest permanent policy at creation. */
+export function invitationBreakRules(edited: FixedBreak[] | null) {
+  return edited?.map((item) => ({ ...item, anchor: "fixed" as const }));
+}
+
 /** Start and end clock times of a fixed-time break. */
 export function breakWindow(rule: {
   start_time?: string | null;

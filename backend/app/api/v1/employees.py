@@ -75,9 +75,9 @@ from app.services.employee_queries import employee_task_preview
 from app.services.request_notifications import employee_manager_summaries
 from app.services.input_integrity import summarize_input_integrity
 from app.services.work_profiles import (
-    DEFAULT_BREAK_RULES,
     DEFAULT_WEEKLY_OFF_DAYS,
     DEFAULT_WORKING_DAYS,
+    company_break_rules,
     get_or_create_work_profile,
     payroll_preview,
     profile_completeness,
@@ -172,6 +172,16 @@ def list_employees(
     )
 
 
+@router.get("/employees/break-defaults")
+def get_company_break_defaults(
+    current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    if not has_capability(current_admin, "people.manage"):
+        require_capability(current_admin, "breaks.manage")
+    return success_response(data=company_break_rules(db, current_admin.company_id))
+
+
 @router.get("/employees/break-rules")
 def list_employee_break_rules(
     current_admin: Annotated[AdminUser, Depends(get_current_admin)],
@@ -207,7 +217,11 @@ def list_employee_break_rules(
             EmployeeWorkProfile.salary_type,
         )
         .select_from(Employee)
-        .outerjoin(EmployeeWorkProfile, EmployeeWorkProfile.employee_id == Employee.id)
+        .outerjoin(
+            EmployeeWorkProfile,
+            (EmployeeWorkProfile.employee_id == Employee.id)
+            & (EmployeeWorkProfile.company_id == Employee.company_id),
+        )
         .where(
             Employee.company_id == current_admin.company_id,
             current_employee_clause(),
@@ -216,6 +230,11 @@ def list_employee_break_rules(
     statement = apply_employee_scope(statement, db, current_admin, Employee.id, team_id)
     statement = statement.order_by(Employee.name)
     rows = db.execute(statement).all()
+    defaults = (
+        company_break_rules(db, current_admin.company_id)
+        if any(row.break_rules is None for row in rows)
+        else []
+    )
     data = []
     for (
         employee_id,
@@ -242,7 +261,7 @@ def list_employee_break_rules(
                 "email": email,
                 "job_title": job_title,
                 "timezone": timezone,
-                "break_rules": break_rules if break_rules is not None else DEFAULT_BREAK_RULES,
+                "break_rules": break_rules if break_rules is not None else defaults,
                 "shift_start": shift_start.isoformat(timespec="minutes")
                 if shift_start
                 else "10:00",

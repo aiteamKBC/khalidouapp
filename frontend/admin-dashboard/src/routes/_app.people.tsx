@@ -134,21 +134,9 @@ import { AssignTestsBar } from "@/features/assessments/components/admin/AssignTe
 import { canAssignTests } from "@/features/assessments/model/assignments";
 import { useAssessmentAccess } from "@/features/assessments/queries/access";
 
-type WizardBreak = {
-  name: string;
-  start_time: string;
-  end_time: string;
-  minutes: number;
-  paid: boolean;
-};
-
-// New employees start with the company's standard fixed-time breaks.
-function defaultWizardBreaks(): WizardBreak[] {
-  return [
-    { name: "Lunch", start_time: "13:00", end_time: "13:30", minutes: 30, paid: true },
-    { name: "Short break", start_time: "16:45", end_time: "17:00", minutes: 15, paid: true },
-  ];
-}
+import { invitationBreakRules, type FixedBreak } from "@/lib/break-rules";
+import { useCompanyBreaks } from "@/features/breaks/queries/company-breaks";
+import { BreakDefaultsStatus } from "@/features/breaks/components/BreakDefaultsStatus";
 
 export const Route = createFileRoute("/_app/people")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -2216,7 +2204,13 @@ function AddPersonWizard({
   const [hourlyRate, setHourlyRate] = useState("0");
   const [salaryCurrency, setSalaryCurrency] = useState("EGP");
   const [showSalary, setShowSalary] = useState(false);
-  const [breaks, setBreaks] = useState<WizardBreak[]>(defaultWizardBreaks);
+  const defaults = useCompanyBreaks(open && (step === "work" || step === "review"));
+  const [editedBreaks, setEditedBreaks] = useState<FixedBreak[] | null>(null);
+  const breaks = editedBreaks ?? defaults.rules ?? [];
+  const breaksReady = editedBreaks !== null || defaults.rules !== undefined;
+  function setBreaks(edit: (rows: FixedBreak[]) => FixedBreak[]) {
+    setEditedBreaks((prev) => edit(prev ?? defaults.rules ?? []));
+  }
   const canCreateTeamLeader = canAssignRole(currentUser, "team_owner");
   const canCreateHr = canAssignRole(currentUser, "hr");
   const canCreateGeneralAdmin = canAssignRole(currentUser, "general_admin");
@@ -2245,7 +2239,7 @@ function AddPersonWizard({
     setHourlyRate("0");
     setSalaryCurrency("EGP");
     setShowSalary(false);
-    setBreaks(defaultWizardBreaks());
+    setEditedBreaks(null);
     setCreatedEmployee(null);
     setCreatedInvitation(undefined);
     setInvitationEmailQueued(false);
@@ -2317,7 +2311,7 @@ function AddPersonWizard({
           workingDays: [0, 1, 2, 3, 4, 5, 6].filter((day) => !offDays.includes(day)),
           weeklyOffDays: offDays,
           requiredDailyMinutes: Math.max(60, requiredDailyMinutes),
-          breakRules: breaks.map((item) => ({ ...item, anchor: "fixed" as const })),
+          breakRules: invitationBreakRules(editedBreaks),
           lateGraceMinutes: 15,
           ...(canManagePayroll
             ? {
@@ -2457,7 +2451,8 @@ function AddPersonWizard({
       }),
     );
   useEffect(() => {
-    setBreaks((rows) => {
+    setEditedBreaks((rows) => {
+      if (!rows) return null;
       let changed = false;
       const normalized = rows.map((row) => {
         const duration = Math.max(1, row.minutes || 15);
@@ -2489,7 +2484,7 @@ function AddPersonWizard({
       });
       return changed ? normalized : rows;
     });
-  }, [breaks, shiftEndMinutes, shiftStartMinutes]);
+  }, [editedBreaks, shiftEndMinutes, shiftStartMinutes]);
   const currentLeaveYear = new Date().getFullYear();
   const currentYearLeaveCredit = (() => {
     if (!startDate) return null;
@@ -2827,11 +2822,18 @@ function AddPersonWizard({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <Label>Breaks (must be inside the shift)</Label>
-                <Button type="button" size="sm" variant="outline" onClick={addBreak}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={addBreak}
+                  disabled={!breaksReady}
+                >
                   <Plus className="mr-1 h-4 w-4" />
                   Add break
                 </Button>
               </div>
+              {!breaksReady && <BreakDefaultsStatus {...defaults} />}
               {breaks.map((item, index) => (
                 <div
                   key={index}
@@ -3016,6 +3018,7 @@ function AddPersonWizard({
               <Button
                 disabled={
                   !startDate ||
+                  !breaksReady ||
                   shiftEnd <= shiftStart ||
                   breaks.some(
                     (item) =>
@@ -3080,6 +3083,7 @@ function AddPersonWizard({
               )}
               <div>
                 <span className="text-xs text-muted-foreground">Breaks</span>
+                {!breaksReady && <BreakDefaultsStatus {...defaults} />}
                 <p className="font-bold">
                   {breaks
                     .map(
@@ -3100,7 +3104,7 @@ function AddPersonWizard({
                 Back
               </Button>
               <Button
-                disabled={createMutation.isPending || Boolean(existingPerson)}
+                disabled={!breaksReady || createMutation.isPending || Boolean(existingPerson)}
                 onClick={() => createMutation.mutate()}
               >
                 {createMutation.isPending ? "Creating..." : "Confirm & send invitation"}

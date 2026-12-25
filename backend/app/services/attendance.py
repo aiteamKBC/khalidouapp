@@ -155,6 +155,15 @@ def _mark_saved_break_cover(
             if interval.get("ended_at")
             else _utc(now)
         )
+        # Coverage is measured in whole seconds. A fully covered idle row
+        # can still end a fraction of a second after the last paid second.
+        # Keep its original endpoint instead of rendering a second 00:00 row.
+        if any(
+            begin == start and finish < end < finish + timedelta(seconds=1)
+            for begin, finish in covered
+        ):
+            marked.append({**interval, "saved_break_cover": True})
+            continue
         cuts = {start, end}
         for cover_start, cover_end in covered:
             for point in (cover_start, cover_end):

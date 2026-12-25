@@ -8,7 +8,7 @@ second. The final test proves that with the policy inactive the accounting is
 unchanged.
 """
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import uuid4
 
 import pytest
@@ -37,6 +37,7 @@ from app.services.financial_policy import (
 )
 from app.services.idle_request_periods import build_idle_request_periods
 from app.services.time_adjustments import create_employee_time_adjustment_request
+from app.services.work_profiles import DEFAULT_BREAK_RULES, resolve_day_policy
 
 WORK_DATE = date(2026, 9, 10)
 SHIFT = 8 * 60 * 60
@@ -178,6 +179,75 @@ def _calc(db, employee):
         db, employee=employee, work_date=WORK_DATE, now=datetime(2026, 9, 11, tzinfo=UTC)
     )
     return row
+
+
+def test_paid_lunch_excludes_idle_but_1645_is_regular_work(ctx):
+    db, company, employee, device = ctx
+    employee.work_profile.break_rules = DEFAULT_BREAK_RULES
+    _activate_policy(db, company)
+    _session_with_events(
+        db, employee, device, start=_dt(9), end=_dt(17),
+        idle_windows=[(_dt(14), _dt(15))],
+    )
+    policy = resolve_day_policy(db, employee, employee.work_profile, WORK_DATE)
+    assert [(r["start_time"], r["end_time"], r["paid"]) for r in policy["break_rules"]] == [
+        ("14:00", "15:00", True)
+    ]
+    row, timeline = calculate_daily_attendance(
+        db, employee=employee, work_date=WORK_DATE, now=_dt(18)
+    )
+    assert [(i["type"], i["duration_seconds"]) for i in timeline["intervals"]] == [
+        ("worked", 18000), ("break", 3600), ("worked", 7200)
+    ]
+    assert timeline["intervals"][-1]["started_at"] == _dt(15).isoformat()
+    assert not any(i.get("work_category") == "break_work" for i in timeline["intervals"])
+    assert row.normal_worked_seconds == 25200
+    assert row.paid_break_seconds == 3600
+    assert row.total_payable_seconds == 28800
+    assert row.calculation_sources["raw_idle_seconds"] == 0
+    assert row.calculation_sources["earned_break_credit_seconds"] == 0
+    assert row.recorded_overtime_seconds == 0
+
+
+def test_automatic_idle_after_lunch_uses_grace_once_including_1645(ctx):
+    db, company, employee, device = ctx
+    employee.work_profile.break_rules = DEFAULT_BREAK_RULES
+    _activate_policy(db, company)
+    _session_with_events(
+        db, employee, device, start=_dt(9), end=_dt(17),
+        idle_windows=[(_dt(14), _dt(15, 10)), (_dt(16, 45), _dt(16, 55))],
+    )
+    row = _calc(db, employee)
+    assert row.paid_break_seconds == 3600
+    assert row.calculation_sources["raw_idle_seconds"] == 1200
+    assert row.calculation_sources["paid_idle_grace_seconds"] == 900
+    assert row.idle_seconds == 300
+    assert row.total_payable_seconds == 28500
+
+
+@pytest.mark.parametrize("uncovered", [0, 1])
+def test_lunch_credit_handles_fractional_idle_without_empty_rows(ctx, uncovered):
+    db, company, employee, device = ctx
+    employee.work_profile.break_rules = DEFAULT_BREAK_RULES
+    _activate_policy(db, company)
+    idle_end = _dt(15, 9) + timedelta(seconds=44 + uncovered, microseconds=561000)
+    _session_with_events(
+        db, employee, device, start=_dt(9), end=_dt(17),
+        idle_windows=[(_dt(14, 9) + timedelta(seconds=44), idle_end)],
+    )
+    row, timeline = calculate_daily_attendance(
+        db, employee=employee, work_date=WORK_DATE, now=_dt(18)
+    )
+    idle = [i for i in timeline["intervals"] if i["type"] == "idle"]
+    assert [(i["duration_seconds"], i["saved_break_cover"]) for i in idle] == (
+        [(584, True)] + ([(1, False)] if uncovered else [])
+    )
+    assert idle[-1]["ended_at"] == idle_end.isoformat()
+    assert row.calculation_sources["earned_break_credit_seconds"] == 584
+    assert row.calculation_sources["approved_delayed_break_seconds"] == 584
+    assert row.calculation_sources["paid_idle_grace_seconds"] == uncovered
+    assert row.calculation_sources["remaining_break_credit_seconds"] == 0
+    assert row.idle_seconds == 0
 
 
 def test_full_scheduled_day_pays_eight_hours_with_paid_breaks(ctx):

@@ -76,12 +76,10 @@ def test_schema_drops_clock_times_from_anchored_breaks():
     assert BreakRule(name="Fixed", minutes=15, start_time=time(16), end_time=time(16, 15)).anchor == "fixed"
 
 
-def test_new_profiles_default_to_fixed_breaks():
-    assert [(rule["start_time"], rule["end_time"]) for rule in DEFAULT_BREAK_RULES] == [
-        ("13:00", "13:30"),
-        ("16:45", "17:00"),
+def test_new_profiles_default_to_one_paid_lunch():
+    assert DEFAULT_BREAK_RULES == [
+        {"name": "Lunch", "minutes": 60, "paid": True, "start_time": "14:00", "end_time": "15:00"},
     ]
-    assert not any(rule.get("anchor") for rule in DEFAULT_BREAK_RULES)
 
 
 def test_schedule_and_day_policy_use_that_days_prayer_times():

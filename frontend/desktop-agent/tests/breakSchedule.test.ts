@@ -35,3 +35,14 @@ test("finds the running and the next break", () => {
 test("no policy means no breaks", () => {
   assert.deepEqual(todaysBreaks(null), []);
 });
+
+test("a single paid lunch ends at 15:00 and never reappears at 16:45", () => {
+  const breaks = todaysBreaks([
+    { name: "Lunch", minutes: 60, paid: true, start_time: "14:00:00", end_time: "15:00:00" },
+  ]);
+  assert.equal(breakStatusAt(breaks, 13 * 60 + 59).current, null);
+  assert.equal(breakStatusAt(breaks, 14 * 60).current?.paid, true);
+  assert.equal(breakStatusAt(breaks, 14 * 60 + 59).current?.name, "Lunch");
+  assert.deepEqual(breakStatusAt(breaks, 15 * 60), { current: null, next: null });
+  assert.deepEqual(breakStatusAt(breaks, 16 * 60 + 45), { current: null, next: null });
+});

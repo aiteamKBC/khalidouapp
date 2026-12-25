@@ -18,7 +18,7 @@ export type PersonInvitationInput = {
     workingDays: number[];
     weeklyOffDays: number[];
     requiredDailyMinutes: number;
-    breakRules: Array<{
+    breakRules?: Array<{
       name: string;
       minutes: number;
       paid: boolean;

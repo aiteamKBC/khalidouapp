@@ -19,6 +19,8 @@ from app.core.security import (
 )
 from app.database.base import Base
 from app.database.session import get_db
+from app.services.schedules import effective_schedule
+from app.services.work_profiles import resolve_day_policy
 from app.main import app
 from app.models import (
     AdminPasswordResetToken,
@@ -580,6 +582,65 @@ def test_invited_admin_accepts_link_then_can_change_password(identity_client, mo
     assert old_login.status_code == 401
     assert new_login.status_code == 200
     assert employee_app_login.status_code == 200
+
+
+def test_invitation_inherits_only_company_defaults_and_preserves_explicit_breaks(identity_client):
+    client, data = identity_client
+    headers = data["general_headers"]
+    defaults_url = "/api/v1/employees/break-defaults"
+    assert client.get(defaults_url).status_code == 401
+    assert client.get(defaults_url, headers=headers).json()["data"] == [
+        {"name": "Lunch", "minutes": 60, "paid": True, "start_time": "14:00", "end_time": "15:00"}
+    ]
+
+    def invite(index, *, inherit):
+        onboarding = employee_onboarding_payload()
+        if inherit:
+            del onboarding["work_profile"]["break_rules"]
+        response = client.post(
+            "/api/v1/people/invitations",
+            headers=headers,
+            json={
+                "name": f"Employee {index}", "email": f"employee{index}@kentconsultancy.co",
+                "kind": "employee", "team_ids": [str(data["team_a"].id)], **onboarding,
+            },
+        )
+        assert response.status_code == 200
+        return UUID(response.json()["data"]["employee_id"])
+
+    original = invite(1, inherit=True)
+    custom = [
+        {"name": "Lunch", "minutes": 40, "paid": True, "start_time": "12:00", "end_time": "12:40"},
+        {"name": "Tea", "minutes": 10, "paid": False, "start_time": "16:00", "end_time": "16:10"},
+    ]
+    override = {
+        "scope": "company", "override_type": "breaks", "break_rules": custom,
+        "permanent": True, "reason": "New standard schedule",
+    }
+    endpoint = "/api/v1/payroll/schedule-overrides"
+    assert client.post(endpoint, headers=headers, json=override).status_code == 200
+    temporary = {
+        **override, "permanent": False, "effective_date": "2030-06-10", "break_rules": custom[:1],
+    }
+    assert client.post(endpoint, headers=headers, json=temporary).status_code == 200
+    defaults = client.get(defaults_url, headers=headers).json()["data"]
+    assert [(r["start_time"][:5], r["paid"]) for r in defaults] == [
+        ("12:00", True), ("16:00", False),
+    ]
+    inherited = invite(2, inherit=True)
+    explicit = invite(3, inherit=False)
+    with data["session_factory"]() as db:
+        employee = db.get(Employee, original)
+        assert employee.work_profile.break_rules == defaults
+        assert db.get(Employee, inherited).work_profile.break_rules == defaults
+        assert [r["start_time"][:5] for r in db.get(Employee, explicit).work_profile.break_rules] == [
+            "13:00", "16:30",
+        ]
+        previous_day = (datetime.now(UTC) - timedelta(days=2)).date()
+        prior = effective_schedule(db, employee, employee.work_profile, previous_day)
+        assert [r["seconds"] for r in prior["breaks"]] == [3600]
+        policy = resolve_day_policy(db, employee, employee.work_profile, previous_day)
+        assert [r["start_time"] for r in policy["break_rules"]] == ["14:00"]
 
 
 def test_inviting_team_manager_is_atomic_and_permissions_are_scoped(identity_client, monkeypatch):

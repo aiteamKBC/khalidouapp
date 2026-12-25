@@ -17,9 +17,9 @@ from app.models import (
 )
 
 from app.services.prayer_times import is_prayer_anchored, resolve_break_rules
+from app.services.schedules import DEFAULT_WORKING_DAYS, day_schedule_inputs, timezone_for
 
 STANDARD_MONTH_DAYS = 30
-DEFAULT_WORKING_DAYS = [0, 1, 2, 3, 5, 6]
 DEFAULT_WEEKLY_OFF_DAYS = [4]
 # Clock end of an "any hour" flexible window, for clients that need HH:MM.
 FLEXIBLE_DAY_END = time(23, 59)
@@ -41,22 +41,32 @@ REQUIRED_PROFILE_FIELDS = (
     "salary_type",
 )
 
-# Scheduled breaks are paid portions of the shift under the phase-1 policy. New
-# profiles get paid breaks by default; existing profiles keep their configured
-# paid flag until the effective-dated dry-run (scripts/dry_run_break_policy.py)
-# updates them, so a deliberately unpaid break is preserved and surfaced for
-# review rather than silently changed.
-# Breaks run at fixed clock times that admins edit on the Breaks page; they no
-# longer follow the prayer times.
+# Only for a company with no configured break policy. A saved schedule can
+# contain multiple windows, including explicitly unpaid ones.
 DEFAULT_BREAK_RULES = [
-    {"name": "Lunch", "minutes": 30, "paid": True, "start_time": "13:00", "end_time": "13:30"},
-    {"name": "Short break", "minutes": 15, "paid": True, "start_time": "16:45", "end_time": "17:00"},
+    {"name": "Lunch", "minutes": 60, "paid": True, "start_time": "14:00", "end_time": "15:00"},
 ]
 DEFAULT_DEDUCTION_POLICY = {
     "mode": "review",
     "require_admin_review": True,
     "brackets": [{"after_minutes": 15, "deduct_minutes": 1, "note": "Admin/HR review by minute"}],
 }
+
+
+def company_break_rules(db: Session, company_id: UUID) -> list[dict]:
+    """Use the same permanent policy for new profiles and the admin editors."""
+    rules = db.scalar(
+        select(WorkScheduleOverride.break_rules)
+        .where(
+            WorkScheduleOverride.company_id == company_id,
+            WorkScheduleOverride.scope == "company",
+            WorkScheduleOverride.permanent.is_(True),
+            WorkScheduleOverride.override_type.in_(["breaks", "both"]),
+        )
+        .order_by(WorkScheduleOverride.created_at.desc(), WorkScheduleOverride.id.desc())
+        .limit(1)
+    )
+    return [dict(rule) for rule in (DEFAULT_BREAK_RULES if rules is None else rules)]
 
 
 def get_or_create_work_profile(db: Session, employee: Employee) -> EmployeeWorkProfile:
@@ -77,16 +87,6 @@ def get_or_create_work_profile(db: Session, employee: Employee) -> EmployeeWorkP
                 WorkScheduleOverride.scope == "company",
                 WorkScheduleOverride.permanent.is_(True),
                 WorkScheduleOverride.override_type.in_(["shift", "both"]),
-            )
-            .order_by(WorkScheduleOverride.created_at.desc())
-        )
-        company_break_default = db.scalar(
-            select(WorkScheduleOverride)
-            .where(
-                WorkScheduleOverride.company_id == employee.company_id,
-                WorkScheduleOverride.scope == "company",
-                WorkScheduleOverride.permanent.is_(True),
-                WorkScheduleOverride.override_type.in_(["breaks", "both"]),
             )
             .order_by(WorkScheduleOverride.created_at.desc())
         )
@@ -115,11 +115,7 @@ def get_or_create_work_profile(db: Session, employee: Employee) -> EmployeeWorkP
                 and company_shift_default.shift_end
                 else 480
             ),
-            break_rules=(
-                company_break_default.break_rules
-                if company_break_default and company_break_default.break_rules is not None
-                else DEFAULT_BREAK_RULES
-            ),
+            break_rules=company_break_rules(db, employee.company_id),
             late_grace_minutes=15,
             no_show_threshold_minutes=30,
             schedule_type="fixed",
@@ -135,47 +131,15 @@ def get_or_create_work_profile(db: Session, employee: Employee) -> EmployeeWorkP
     return profile
 
 
-def _latest_day_override(
-    db: Session,
-    employee: Employee,
-    work_date: date,
-    override_types: list[str],
-) -> WorkScheduleOverride | None:
-    common = (
-        WorkScheduleOverride.company_id == employee.company_id,
-        WorkScheduleOverride.permanent.is_(False),
-        WorkScheduleOverride.effective_date == work_date,
-        WorkScheduleOverride.override_type.in_(override_types),
-    )
-    employee_override = db.scalar(
-        select(WorkScheduleOverride)
-        .where(*common, WorkScheduleOverride.employee_id == employee.id)
-        .order_by(WorkScheduleOverride.created_at.desc())
-    )
-    if employee_override:
-        return employee_override
-    return db.scalar(
-        select(WorkScheduleOverride)
-        .where(*common, WorkScheduleOverride.employee_id.is_(None))
-        .order_by(WorkScheduleOverride.created_at.desc())
-    )
-
-
-def _zone(employee: Employee) -> ZoneInfo:
-    try:
-        return ZoneInfo(employee.timezone or "UTC")
-    except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo("UTC")
-
-
 def resolve_day_policy(
     db: Session,
     employee: Employee,
     profile: EmployeeWorkProfile,
     work_date: date,
 ) -> dict:
-    shift_override = _latest_day_override(db, employee, work_date, ["shift", "both"])
-    break_override = _latest_day_override(db, employee, work_date, ["breaks", "both"])
+    override, values = day_schedule_inputs(db, employee, profile, work_date)
+    shift_override = override if override and override.override_type in {"shift", "both"} else None
+    break_override = override if override and override.override_type in {"breaks", "both"} else None
     approved_leave = db.scalar(
         select(LeaveRequest.id).where(
             LeaveRequest.company_id == employee.company_id,
@@ -199,21 +163,22 @@ def resolve_day_policy(
     break_rules = resolve_break_rules(
         break_override.break_rules
         if break_override and break_override.break_rules is not None
-        else profile.break_rules or [],
+        else values["break_rules"] or [],
         work_date,
-        _zone(employee),
+        timezone_for(employee),
     )
     # A day shift exception gives a flexible employee fixed hours for that day.
-    flexible = is_flexible(profile) and shift_override is None
+    flexible = values["schedule_type"] == "flexible" and shift_override is None
+    required_minutes = max(1, int(values["required_daily_minutes"] or 480))
     if flexible:
         # The allowed window stands in for the shift; breaks have no fixed
         # windows and are paid from a bank instead.
         return {
-            "shift_start": profile.flexible_window_start or time.min,
-            "shift_end": profile.flexible_window_end or FLEXIBLE_DAY_END,
+            "shift_start": values["flexible_window_start"] or time.min,
+            "shift_end": values["flexible_window_end"] or FLEXIBLE_DAY_END,
             "break_rules": [],
             "flexible": True,
-            "required_daily_minutes": max(1, int(profile.required_daily_minutes or 480)),
+            "required_daily_minutes": required_minutes,
             "break_bank_minutes": sum(
                 int(rule.get("minutes") or 0) for rule in break_rules if rule.get("paid")
             ),
@@ -224,16 +189,16 @@ def resolve_day_policy(
         "shift_start": (
             shift_override.shift_start
             if shift_override and shift_override.shift_start
-            else profile.shift_start
+            else values["shift_start"]
         ),
         "shift_end": (
             shift_override.shift_end
             if shift_override and shift_override.shift_end
-            else profile.shift_end
+            else values["shift_end"]
         ),
         "break_rules": break_rules,
         "flexible": False,
-        "required_daily_minutes": max(1, int(profile.required_daily_minutes or 480)),
+        "required_daily_minutes": required_minutes,
         "break_bank_minutes": 0,
         "approved_leave": bool(approved_leave),
         "approved_early_leave_from": (

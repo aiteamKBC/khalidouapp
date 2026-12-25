@@ -928,7 +928,10 @@ def create_schedule_override(
         profiles_by_employee = {
             profile.employee_id: profile
             for profile in db.scalars(
-                select(EmployeeWorkProfile).where(EmployeeWorkProfile.employee_id.in_(employee_ids))
+                select(EmployeeWorkProfile).where(
+                    EmployeeWorkProfile.company_id == current_admin.company_id,
+                    EmployeeWorkProfile.employee_id.in_(employee_ids),
+                )
             ).all()
         }
         for employee_id in employee_ids:
@@ -965,7 +968,10 @@ def create_schedule_override(
     db.flush()
     if payload.permanent:
         profiles = db.scalars(
-            select(EmployeeWorkProfile).where(EmployeeWorkProfile.employee_id.in_(employee_ids))
+            select(EmployeeWorkProfile).where(
+                EmployeeWorkProfile.company_id == current_admin.company_id,
+                EmployeeWorkProfile.employee_id.in_(employee_ids),
+            )
         ).all()
         existing_ids = {profile.employee_id for profile in profiles}
         for employee_id in employee_ids:
@@ -976,7 +982,21 @@ def create_schedule_override(
         for profile in profiles:
             if payload.override_type in {"shift", "both"}:
                 profile.shift_start, profile.shift_end = parsed_start, parsed_end
-            if payload.override_type in {"breaks", "both"}:
+            if payload.override_type in {"breaks", "both"} and profile.break_rules != rules:
+                # Historical attendance replays per-employee changes. The
+                # company override alone doesn't contain each previous policy.
+                record_audit_log(
+                    db,
+                    current_admin,
+                    "updated",
+                    "employee_work_profile",
+                    entity_id=profile.employee_id,
+                    details={
+                        "old": {"break_rules": profile.break_rules},
+                        "new": {"break_rules": rules},
+                    },
+                    request=request,
+                )
                 profile.break_rules = rules
             refresh_profile_completed_at(profile)
             db.add(profile)

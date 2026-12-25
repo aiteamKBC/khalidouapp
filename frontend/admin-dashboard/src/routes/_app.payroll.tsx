@@ -53,6 +53,9 @@ import {
   type DailyAttendance,
 } from "@/api/attendance";
 import { useAuth } from "@/lib/auth";
+import { useCompanyBreaks } from "@/features/breaks/queries/company-breaks";
+import { BreakDefaultsStatus } from "@/features/breaks/components/BreakDefaultsStatus";
+import type { FixedBreak } from "@/lib/break-rules";
 import {
   formatAttendanceStart,
   formatClock as attendanceClock,
@@ -1686,16 +1689,24 @@ function ScheduleOverrideDialog({
   const [effectiveDate, setEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
   const [start, setStart] = useState("10:00");
   const [end, setEnd] = useState("18:00");
-  const [breaks, setBreaks] = useState([
-    { name: "Lunch", start_time: "13:00", end_time: "13:30", paid: true },
-    { name: "Short break", start_time: "16:30", end_time: "16:45", paid: true },
-  ]);
+  const defaults = useCompanyBreaks(open && type !== "shift");
+  const [draft, setBreaks] = useState<FixedBreak[] | null>(null);
+  const breaks = draft ?? defaults.rules ?? [];
+  const awaitingDefaults = draft === null && !defaults.rules;
+  useEffect(() => {
+    if (!open) setBreaks(null);
+  }, [open]);
   const [reason, setReason] = useState("");
   const breakRules = breaks.map((item) => ({
     ...item,
     minutes: minutesBetween(item.start_time, item.end_time),
   }));
-  const invalidBreak = breakRules.some((item) => item.minutes <= 0);
+  const invalidBreak =
+    awaitingDefaults ||
+    !breakRules.length ||
+    breakRules.some(
+      (item) => !item.name.trim() || !Number.isFinite(item.minutes) || item.minutes <= 0,
+    );
   const save = useMutation({
     mutationFn: () =>
       createScheduleOverride({
@@ -1835,10 +1846,11 @@ function ScheduleOverrideDialog({
           {type !== "shift" && (
             <div className="space-y-3 sm:col-span-2">
               <Label>Breaks</Label>
+              {awaitingDefaults && <BreakDefaultsStatus {...defaults} />}
               {breaks.map((item, index) => (
                 <div
                   key={index}
-                  className="grid gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_130px_130px_auto]"
+                  className="grid gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_115px_115px_auto_auto]"
                 >
                   <Input
                     value={item.name}
@@ -1885,8 +1897,28 @@ function ScheduleOverrideDialog({
                     />
                     Paid
                   </label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setBreaks(breaks.filter((_, i) => i !== index))}
+                  >
+                    Remove
+                  </Button>
                 </div>
               ))}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={awaitingDefaults}
+                onClick={() =>
+                  setBreaks([
+                    ...breaks,
+                    { name: "New break", start_time: "", end_time: "", minutes: 0, paid: true },
+                  ])
+                }
+              >
+                <Plus /> Add break
+              </Button>
             </div>
           )}
           <div className="sm:col-span-2">
