@@ -19,6 +19,7 @@ from app.models import (
     LeaveRequest,
     TimeAdjustmentRequest,
     OvertimeRecord,
+    PayrollRun,
     WorkScheduleOverride,
     WorkSession,
 )
@@ -30,6 +31,7 @@ from app.services.attendance import (
     serialize_daily_attendance,
 )
 from app.services.activity_timeline import build_workday_timeline, build_workday_timelines
+from app.services.attendance_refresh import refresh_tracking_page
 from app.services.payroll import calculate_employee_metrics
 
 
@@ -418,6 +420,145 @@ def test_idle_recovery_rejects_a_single_stale_active_echo_and_stops_at_idle_evid
     timeline=build_workday_timeline(db, company_id=employee.company_id, employee_id=employee.id,
         timezone_name="UTC", target_date=started.date(), now=session.ended_at)
     assert timeline["worked_seconds"] == (80 if sustained else 0)
+
+
+def _live_day(ctx):
+    db, employee, device, _ = ctx
+    start = datetime(2026, 7, 21, 9, tzinfo=UTC)
+    contact = start + timedelta(hours=1)
+    session = WorkSession(company_id=employee.company_id, employee_id=employee.id,
+                          device_id=device.id, started_at=start, updated_at=contact, status="active")
+    db.add(session)
+    db.flush()
+    db.add(ActivityEvent(
+        company_id=employee.company_id, employee_id=employee.id, device_id=device.id,
+        session_id=session.id, event_type="heartbeat", event_timestamp=contact,
+        created_at=contact, payload={}, idempotency_key=str(uuid4()),
+    ))
+    db.commit()
+    row, _ = calculate_daily_attendance(
+        db, employee=employee, work_date=start.date(), now=contact + timedelta(seconds=30)
+    )
+    row.calculated_at = contact + timedelta(seconds=30)
+    db.commit()
+    assert row.calculation_sources["is_running"]
+    assert row.normal_worked_seconds == 3630
+    return row, session, contact
+
+
+def test_disconnect_rechecks_shift_end_then_late_sync_without_closing_session(attendance_context):
+    db, employee, device, _ = attendance_context
+    row, session, contact = _live_day(attendance_context)
+    assert refresh_tracking_page(db, now=contact + timedelta(minutes=3)) == (None, 0)
+    cursor, n = refresh_tracking_page(db, now=contact + timedelta(minutes=10))
+    assert n == 1
+    db.commit()
+    assert not row.calculation_sources["is_running"]
+    assert row.normal_worked_seconds == 3600
+    assert row.early_leave_seconds == 0
+    assert session.ended_at is None
+    evening = contact + timedelta(hours=8)
+    assert refresh_tracking_page(db, now=evening, after=cursor) == (None, 0)
+    assert refresh_tracking_page(db, now=evening)[1] == 1
+    db.commit()
+    assert row.early_leave_seconds == 7 * 3600
+    assert refresh_tracking_page(db, now=evening + timedelta(minutes=10))[1] == 0
+    # The device reconnects tomorrow and supplies another minute of work.
+    tomorrow = contact + timedelta(days=1)
+    session.ended_at = contact + timedelta(minutes=1)
+    session.updated_at, session.status = tomorrow, "ended"
+    db.commit()
+    assert refresh_tracking_page(db, now=tomorrow + timedelta(minutes=5))[1] == 1
+    db.commit()
+    assert row.normal_worked_seconds == 3660
+    assert row.early_leave_seconds == 7 * 3600 - 60
+    assert refresh_tracking_page(db, now=tomorrow + timedelta(minutes=12))[1] == 0
+
+
+def test_historical_live_cache_expires_even_without_new_signals(attendance_context):
+    db, employee, _, _ = attendance_context
+    row, _, contact = _live_day(attendance_context)
+    result, timeline = cached_daily_attendance(
+        db, employee=employee, work_date=contact.date(), now=contact + timedelta(days=1)
+    )
+    assert result.id == row.id
+    assert not timeline["is_running"]
+    assert result.normal_worked_seconds == 3600
+
+
+def test_refresh_yields_to_concurrent_snapshot_write(attendance_context, monkeypatch):
+    import app.services.attendance_refresh as service
+
+    db, _, _, _ = attendance_context
+    row, _, contact = _live_day(attendance_context)
+    compute = service.calculate_daily_attendance_bulk
+
+    def concurrent_refresh(*args, **kwargs):
+        result = compute(*args, **kwargs)
+        table = row.__table__
+        db.execute(table.update().where(table.c.id == row.id).values(
+            calculated_at=contact + timedelta(minutes=11), normal_worked_seconds=3650
+        ))
+        return result
+
+    monkeypatch.setattr(service, "calculate_daily_attendance_bulk", concurrent_refresh)
+    assert refresh_tracking_page(db, now=contact + timedelta(minutes=10))[1] == 0
+    db.commit()
+    db.refresh(row)
+    assert row.normal_worked_seconds == 3650
+
+
+def test_refresh_replays_an_event_received_after_signout(attendance_context):
+    db, employee, device, _ = attendance_context
+    start = datetime(2026, 7, 21, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    session = _session(db, employee, device, start, end)
+    session.updated_at = end
+    db.commit()
+    row, _ = calculate_daily_attendance(db, employee=employee, work_date=start.date(), now=end)
+    row.calculated_at = end
+    db.commit()
+    assert row.normal_worked_seconds == 3600
+    db.add(ActivityEvent(
+        company_id=employee.company_id, employee_id=employee.id, device_id=device.id,
+        session_id=session.id, event_type="idle_started", event_timestamp=end - timedelta(minutes=20),
+        created_at=end + timedelta(minutes=8), payload={}, idempotency_key=str(uuid4()),
+    ))
+    db.commit()
+    assert refresh_tracking_page(db, now=end + timedelta(minutes=10))[1] == 1
+    db.commit()
+    assert row.normal_worked_seconds == 2400
+    assert row.calculation_sources["observed_idle_seconds"] == 1200
+    assert refresh_tracking_page(db, now=end + timedelta(minutes=20))[1] == 0
+
+
+@pytest.mark.parametrize("guard", ["legacy", "locked", "correction", "fresh", "archived"])
+def test_background_refresh_respects_protected_days(attendance_context, guard):
+    db, employee, device, admin = attendance_context
+    row, session, contact = _live_day(attendance_context)
+    at = contact + timedelta(minutes=10)
+    if guard == "legacy":
+        row.calculation_sources = {"is_running": True}
+    elif guard == "locked":
+        db.add(PayrollRun(company_id=employee.company_id, month=contact.date().replace(day=1),
+                          status="locked", created_by_admin_user_id=admin.id))
+    elif guard == "correction":
+        db.add(AttendanceCorrection(company_id=employee.company_id, employee_id=employee.id,
+                                    work_date=contact.date(), updated_by_admin_user_id=admin.id,
+                                    payable_seconds_delta=60, reason="HR review"))
+    elif guard == "archived":
+        employee.status = "archived"
+    else:
+        db.add(ActivityEvent(
+            company_id=employee.company_id, employee_id=employee.id, device_id=device.id,
+            session_id=session.id, event_type="heartbeat", event_timestamp=at,
+            created_at=at, payload={}, idempotency_key=str(uuid4()),
+        ))
+    db.commit()
+    assert refresh_tracking_page(db, now=at)[1] == 0
+    db.commit()
+    assert row.calculation_sources["is_running"]
+    assert row.normal_worked_seconds == 3630
 
 
 def test_historical_cache_refreshes_when_offline_session_arrives(attendance_context):

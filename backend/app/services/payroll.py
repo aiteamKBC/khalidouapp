@@ -31,6 +31,7 @@ from app.models import (
 from app.services.attendance import (
     calculate_daily_attendance,
     calculate_daily_attendance_bulk,
+    unfinished_tracking_snapshot,
 )
 from app.services.deductions import attendance_deductions, company_policies
 from app.services.employee_archive import cap_to_employment_end, staff_clause
@@ -579,7 +580,14 @@ def calculate_employee_metrics(
             and (now - _as_utc(stored.calculated_at)).total_seconds()
             >= TODAY_ATTENDANCE_REFRESH_SECONDS
         )
-        stale = stored is None or source_changed or today_expired
+        # A device can disappear after its last signal. A draft opened before
+        # the background refresh must not carry a live timer into yesterday.
+        unfinished = (
+            stored is not None
+            and work_date < employee_today
+            and unfinished_tracking_snapshot(stored)
+        )
+        stale = stored is None or source_changed or today_expired or unfinished
         if stale and collect_stale_days is not None:
             collect_stale_days.add(work_date)
             continue

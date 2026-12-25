@@ -175,6 +175,19 @@ def test_batched_stale_rebuild_matches_the_per_day_path(monkeypatch):
     assert batched == per_day
 
 
+def test_draft_rechecks_yesterdays_unfinished_snapshot_before_worker_runs():
+    factory, company, admin = _seed()
+    expected = _payroll_snapshot(factory, company, admin)
+    with factory.begin() as db:
+        row = db.scalars(select(DailyAttendance).where(
+            DailyAttendance.normal_worked_seconds > 0
+        )).first()
+        row.calculation_sources = dict(row.calculation_sources, tracking_refresh=True, is_running=True)
+        row.normal_worked_seconds += 30
+        row.total_payable_seconds += 30
+    assert _payroll_snapshot(factory, company, admin) == expected
+
+
 def test_profile_edit_rebuilds_every_day_in_one_bulk_call(monkeypatch):
     factory, company, admin = _seed()
     first_pass = _payroll_snapshot(factory, company, admin)

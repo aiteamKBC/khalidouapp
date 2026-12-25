@@ -20,6 +20,7 @@ from app.services.agent_ingestion import (
     agent_ingestion_kind,
     is_expensive_agent_read,
 )
+from app.services.attendance_refresh import Cursor, refresh_tracking_page
 from app.services.screenshot_retention import cleanup_expired_screenshots, cleanup_orphan_screenshot_files
 from app.storage.local import LocalScreenshotStorage
 from datetime import UTC, datetime
@@ -74,6 +75,28 @@ async def assessment_log_cleanup_worker() -> None:
         except Exception:
             logger.exception("Assessment log clean-up failed; it will retry later")
         await asyncio.sleep(EXPORT_CLEANUP_SECONDS)
+
+
+ATTENDANCE_REFRESH_SECONDS = 60
+
+
+def _refresh_attendance(cursor: Cursor | None) -> Cursor | None:
+    with get_sessionmaker().begin() as db:
+        next_cursor, refreshed = refresh_tracking_page(db, now=datetime.now(UTC), after=cursor)
+    if refreshed:
+        logger.info("Refreshed %d daily attendance snapshots", refreshed)
+    return next_cursor
+
+
+async def attendance_refresh_worker() -> None:
+    cursor = None
+    while True:
+        await asyncio.sleep(ATTENDANCE_REFRESH_SECONDS)
+        try:
+            cursor = await asyncio.to_thread(_refresh_attendance, cursor)
+        except Exception as error:
+            # SQL exception parameters can contain private attendance details.
+            logger.error("Attendance refresh failed (%s), will retry", type(error).__name__)
 
 
 JOB_DESCRIPTION_REMINDER_SECONDS = 60 * 60
@@ -159,6 +182,8 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(assessment_log_cleanup_worker()),
         asyncio.create_task(job_description_reminder_worker()),
     ]
+    if settings.app_env.lower() == "production":
+        tasks.append(asyncio.create_task(attendance_refresh_worker()))
     try:
         yield
     finally:

@@ -475,20 +475,31 @@ def calculate_daily_attendance_bulk(
     return results
 
 
+def unfinished_tracking_snapshot(row: DailyAttendance) -> bool:
+    sources = row.calculation_sources or {}
+    return bool(sources.get("tracking_refresh") and sources.get("is_running"))
+
+
 def attendance_with_new_tracking(
     db: Session,
     rows: list[DailyAttendance],
     *,
     device_id: UUID | None = None,
 ) -> set[UUID]:
-    """Find snapshots overtaken by accepted tracking evidence in one query.
+    """Check historical or offline snapshots for unfinished or newer tracking.
 
     Yesterday's snapshot may have been calculated during the shift, or before
     offline data arrived. A calendar-day boundary does not finalize its inputs.
     EXISTS checks keep range reads bounded without fetching the event ledger.
     """
     checks = []
+    expired = set()
     for row in rows:
+        # A historical live projection expires even if a disconnected device
+        # never sends another event. Only employee-wide readers own this cache.
+        if device_id is None and unfinished_tracking_snapshot(row):
+            expired.add(row.id)
+            continue
         try:
             zone = ZoneInfo(row.timezone or "UTC")
         except ZoneInfoNotFoundError:
@@ -526,8 +537,8 @@ def attendance_with_new_tracking(
             events = events.where(ActivityEvent.device_id == device_id)
         checks.append(select(literal(row.id)).where(or_(exists(sessions), exists(events))))
     if not checks:
-        return set()
-    return set(db.scalars(union_all(*checks) if len(checks) > 1 else checks[0]).all())
+        return expired
+    return expired.union(db.scalars(union_all(*checks) if len(checks) > 1 else checks[0]))
 
 
 def cached_daily_attendance(
@@ -1372,6 +1383,12 @@ def calculate_daily_attendance(
                 {item[0]["session_id"] for item in intervals if item[0].get("session_id")}
             ),
             "is_running": bool(timeline["is_running"]),
+            # Enrol newly observed employee days, never backfill historical
+            # payroll just because the server was upgraded.
+            "tracking_refresh": device_id is None and (
+                work_date == local_today(schedule["timezone"], calculation_now)
+                or bool((row.calculation_sources or {}).get("tracking_refresh"))
+            ),
             "continued_from_previous_day": bool(timeline.get("continued_from_previous_day", False)),
             "continued_session_started_at": timeline.get("continued_session_started_at"),
             "adjustment_ids": [str(item.id) for item in adjustments],
