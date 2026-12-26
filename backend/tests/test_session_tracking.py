@@ -41,7 +41,7 @@ from app.services.session_tracking import (
 )
 from app.services.activity_timeline import build_workday_timeline, session_observation_bounds
 from app.services.closed_session_recovery import recover_closed_session
-from app.services.heartbeat_replay import replay_heartbeat_history
+from app.services.heartbeat_replay import _checkpoint_window, replay_heartbeat_history
 from app.schemas.session import HeartbeatHistoryRequest
 
 
@@ -129,6 +129,55 @@ def _delayed_checkpoint_context(db, device):
         idle_seconds=0, agent_version="2.0.14",
     ) for minute in range(6, 20)]
     return start, session, frames
+
+
+@pytest.mark.parametrize("first,last,expected", [
+    (1, 2, [5]),
+    (6, 8, [5, 9]),
+    (6, 13, [5, 9, 12, 12, 20]),
+    (12, 12, [9, 12, 12]),
+    (15, 19, [12, 12, 20]),
+    (21, 23, [20]),
+])
+def test_replay_fetches_only_batch_and_nearest_heartbeat_neighbors(
+    tracking_context, first, last, expected,
+):
+    db, device = tracking_context
+    start, session, _ = _delayed_checkpoint_context(db, device)
+    for minute in [9, 12, 12]:
+        db.add(ActivityEvent(
+            company_id=device.company_id, employee_id=device.employee_id, device_id=device.id,
+            session_id=session.id, event_type="heartbeat",
+            event_timestamp=start + timedelta(minutes=minute),
+            idempotency_key=str(uuid4()), payload={},
+        ))
+    db.commit()
+    scope = (
+        ActivityEvent.company_id == device.company_id,
+        ActivityEvent.employee_id == device.employee_id,
+        ActivityEvent.device_id == device.id,
+        ActivityEvent.session_id == session.id,
+    )
+    window = _checkpoint_window(
+        scope, start + timedelta(minutes=first), start + timedelta(minutes=last),
+    )
+    assert [at.minute for at, _ in db.execute(window)] == expected
+
+
+def test_delayed_checkpoint_is_checked_against_the_next_saved_frame(tracking_context):
+    db, device = tracking_context
+    start, session, frames = _delayed_checkpoint_context(db, device)
+    db.add(ActivityEvent(
+        company_id=device.company_id, employee_id=device.employee_id, device_id=device.id,
+        session_id=session.id, event_type="heartbeat",
+        event_timestamp=start + timedelta(minutes=7),
+        idempotency_key=str(uuid4()), payload={"active_seconds": 340, "idle_seconds": 0},
+    ))
+    db.commit()
+    result = replay_heartbeat_history(db, device=device, session_id=session.id,
+        payload=HeartbeatHistoryRequest(heartbeats=[frames[0]]))
+    assert result["accepted_event_ids"] == []
+    assert result["retained"][0]["reason"] == "counter_not_monotonic"
 
 
 def test_owned_delayed_checkpoints_restore_a_network_gap_without_rewinding_live_state(tracking_context):

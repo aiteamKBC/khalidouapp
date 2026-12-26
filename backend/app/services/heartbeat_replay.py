@@ -4,7 +4,7 @@ from bisect import bisect_left
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -13,6 +13,23 @@ from app.models import ActivityEvent, AuditLog, Device, WorkSession
 from app.schemas.session import HeartbeatHistoryRequest
 from app.services.agent_versions import is_agent_version_supported
 from app.services.session_tracking import create_activity_event, mark_device_seen, utc
+
+
+def _checkpoint_window(scope, first: datetime, last: datetime):
+    """Keep all ties at the two boundaries used by the replay's bisect_left."""
+    at = ActivityEvent.event_timestamp
+    heartbeats = (*scope, ActivityEvent.event_type == "heartbeat")
+    # Resolve both neighbors against this device/session only. Looking at the
+    # timestamps first avoids transferring a full shift of diagnostic JSON for
+    # each small retry batch, including when the batch falls in a long gap.
+    stamps = select(at.label("at")).where(*heartbeats).cte("session_stamps")
+    before = select(func.max(stamps.c.at)).where(stamps.c.at < first).scalar_subquery()
+    following = select(func.min(stamps.c.at)).where(stamps.c.at >= last).scalar_subquery()
+    return (
+        select(at, ActivityEvent.payload)
+        .where(*heartbeats, or_(at.between(first, last), at == before, at == following))
+        .order_by(at)
+    )
 
 
 def replay_heartbeat_history(
@@ -41,18 +58,19 @@ def replay_heartbeat_history(
         ActivityEvent.device_id == device.id,
         ActivityEvent.session_id == session.id,
     )
-    latest_signal = db.scalar(select(func.max(ActivityEvent.event_timestamp)).where(*scope))
-    checkpoints = [
-        (utc(at), data or {}) for at, data in db.execute(
-            select(ActivityEvent.event_timestamp, ActivityEvent.payload).where(
-                *scope, ActivityEvent.event_type == "heartbeat",
-            ).order_by(ActivityEvent.event_timestamp)
-        ).all()
-    ]
+    frames = sorted(payload.heartbeats, key=lambda item: utc(item.timestamp))
+    latest_signal = None
+    checkpoints = []
+    if session.ended_at is None and any(key not in existing for key in event_ids):
+        latest_signal = db.scalar(select(func.max(ActivityEvent.event_timestamp)).where(*scope))
+        if latest_signal is not None:
+            window = _checkpoint_window(scope, utc(frames[0].timestamp), utc(frames[-1].timestamp))
+            checkpoints = [(utc(at), data or {}) for at, data in db.execute(window)]
+    stamps = [point[0] for point in checkpoints]
     accepted: list[str] = []
     inserted: list[str] = []
     retained: list[dict] = []
-    for frame in sorted(payload.heartbeats, key=lambda item: utc(item.timestamp)):
+    for frame in frames:
         key, at = str(frame.event_id), utc(frame.timestamp)
         old = existing.get(key)
         reason = None
@@ -93,7 +111,7 @@ def replay_heartbeat_history(
         ):
             reason = "tracking_state_conflict"
         if reason is None:
-            index = bisect_left([point[0] for point in checkpoints], at)
+            index = bisect_left(stamps, at)
             neighbors = []
             if index:
                 neighbors.append((checkpoints[index - 1], True))
@@ -120,7 +138,9 @@ def replay_heartbeat_history(
             event_timestamp=at, idempotency_key=key, payload=frame.model_dump(mode="json"),
         )
         existing[key] = event
-        checkpoints.insert(bisect_left([point[0] for point in checkpoints], at), (at, event.payload))
+        index = bisect_left(stamps, at)
+        stamps.insert(index, at)
+        checkpoints.insert(index, (at, event.payload))
         accepted.append(key)
         if not duplicate:
             inserted.append(key)

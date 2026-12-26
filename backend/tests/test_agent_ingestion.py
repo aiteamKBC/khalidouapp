@@ -8,6 +8,53 @@ from fastapi import Request
 
 from app.core.config import settings
 from app.main import create_app
+from app.services.agent_ingestion import AgentIngestionAdmission
+
+
+def test_tracking_burst_outlasting_quarter_second_does_not_force_retry():
+    async def scenario():
+        slots = AgentIngestionAdmission(1)
+        assert await slots.acquire("tracking")
+        waiter = asyncio.create_task(slots.acquire("tracking"))
+        await asyncio.sleep(0.35)
+        slots.release("tracking")
+        assert await asyncio.wait_for(waiter, 1)
+        slots.release("tracking")
+
+    asyncio.run(scenario())
+
+
+def test_upload_wait_is_bounded_cancel_safe_and_does_not_reserve_tracking():
+    async def scenario():
+        slots = AgentIngestionAdmission(2)
+        assert await slots.acquire("media")
+        waiting = asyncio.create_task(slots.acquire("media"))
+        await asyncio.sleep(0)
+        assert not waiting.done()
+        assert not await slots.acquire("media")
+        assert await slots.acquire("tracking")
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+        waiting = asyncio.create_task(slots.acquire("media"))
+        await asyncio.sleep(0)
+        assert not waiting.done()
+        slots.release("media")
+        assert await asyncio.wait_for(waiting, 1)
+        slots.release("media")
+        waiting = asyncio.create_task(slots.acquire("tracking"))
+        assert await waiting
+        blocked = asyncio.create_task(slots.acquire("media"))
+        await asyncio.sleep(0)
+        blocked.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await blocked
+        slots.release("tracking")
+        slots.release("tracking")
+        assert await slots.acquire("media")
+        slots.release("media")
+
+    asyncio.run(scenario())
 
 
 def admission_app(monkeypatch):

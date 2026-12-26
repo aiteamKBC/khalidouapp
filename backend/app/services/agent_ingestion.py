@@ -5,6 +5,11 @@ from typing import Literal
 
 IngestionKind = Literal["tracking", "media"]
 
+# Stay well within the desktop's six-second request deadline. Queued bodies
+# have not entered FastAPI, the thread pool, or a database transaction yet.
+INGESTION_WAIT_SECONDS = 0.7
+MEDIA_WAIT_SECONDS = 0.2
+
 
 def is_expensive_agent_read(path: str, method: str) -> bool:
     return method.upper() == "GET" and path in {
@@ -35,16 +40,31 @@ class AgentIngestionAdmission:
         self._slots = asyncio.Semaphore(capacity)
         # Includes multipart body reception. One slow sender must not occupy
         # every ingestion slot before FastAPI can even authenticate its upload.
-        self._media_slots = asyncio.Semaphore(max(1, capacity // 4))
+        self._media_limit = max(1, capacity // 4)
+        self._media_slots = asyncio.Semaphore(self._media_limit)
+        self._media_waiting = 0
         self._max_waiting = capacity
         self._waiting = 0
 
     async def acquire(self, kind: IngestionKind) -> bool:
+        deadline = asyncio.get_running_loop().time() + INGESTION_WAIT_SECONDS
         media = kind == "media"
         if media:
             if self._media_slots.locked():
-                return False
-            await self._media_slots.acquire()
+                # Absorb staggered completions without ever reserving a
+                # tracking slot while queued behind a stalled upload.
+                if self._media_waiting >= self._media_limit:
+                    return False
+                self._media_waiting += 1
+                try:
+                    async with asyncio.timeout(MEDIA_WAIT_SECONDS):
+                        await self._media_slots.acquire()
+                except TimeoutError:
+                    return False
+                finally:
+                    self._media_waiting -= 1
+            else:
+                await self._media_slots.acquire()
         acquired = False
         try:
             if self._slots.locked():
@@ -55,7 +75,8 @@ class AgentIngestionAdmission:
                     return False
                 self._waiting += 1
                 try:
-                    await asyncio.wait_for(self._slots.acquire(), timeout=0.25)
+                    async with asyncio.timeout_at(deadline):
+                        await self._slots.acquire()
                 except TimeoutError:
                     return False
                 finally:
