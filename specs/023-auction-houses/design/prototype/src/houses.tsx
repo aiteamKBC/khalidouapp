@@ -11,6 +11,8 @@ import { LotCard } from "./auction";
 import { CrewCard, OfferStrip, joined, useRule } from "./helpers";
 import { BulkFields, KindLine, KindPicker, Panel, Panels, PartsFields, Roll, badBulk, badPart, type BulkDraft, type Kind, type PartDraft } from "./kinds";
 import { Copied, LastTimes, MakeRoutine, RoutineName, VersionMark, newest, type Edited } from "./routines";
+import { CameBack, TakeBack } from "./strikes";
+import { Undo2 } from "lucide-react";
 import { useStore } from "./store";
 
 /* ---------- the hall: one rich card per house, hung from its rail ---------- */
@@ -163,7 +165,7 @@ export function Board() {
           })}
         </div>
       )}
-      {open && <TaskPopup task={open} onClose={() => setOpen(null)} />}
+      {open && <TaskPopup task={tasks.find((one) => one.id === open.id) ?? open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -185,6 +187,8 @@ function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: bo
       <span className="card-title">{l(task.title)}</span><VersionMark task={task} />
       {auction ? (
         <><KindLine task={task} /><PointsRange min={task.min} max={task.max} each={Boolean(task.units)} /><Envelopes count={task.bidders} /><Countdown to={START + task.closes!} plate /></>
+      ) : task.back ? (
+        <span className="card-back"><Undo2 size={15} />{t("Came back to you", "عادت إليك")}</span>
       ) : (
         <>
           <KindLine task={task} />
@@ -208,6 +212,10 @@ function TaskPopup({ task, onClose }: { task: Task; onClose: () => void }) {
   const routine = routines.find((one) => one.id === task.version?.routine);
   const mine = task.owner === viewer && (task.stage === "taken" || task.stage === "progress");
   const jump = (...args: Parameters<typeof go>) => { onClose(); go(...args); };
+  const [taking, setTaking] = useState(false);
+  if (manager && task.back) return (
+    <Popup teams={house(task.house).teams} title={l(task.title)} onClose={onClose}><p className="lead">{l(task.detail)}</p>
+      <CameBack task={task} onEdit={() => jump("publish")} onAgain={() => jump("publish")} /></Popup>);
   return (
     <Popup teams={house(task.house).teams} title={l(task.title)} onClose={onClose}>
       <p className="lead">{l(task.detail)}</p>
@@ -223,6 +231,7 @@ function TaskPopup({ task, onClose }: { task: Task; onClose: () => void }) {
       {task.parts && <Panels>{task.parts.map((part, i) => <Panel key={part.id} n={i + 1} part={part} />)}</Panels>}
       {task.stage === "available" && <Envelopes count={task.bidders} />}
       <CrewCard task={task} manager={manager} />
+      {taking && <TakeBack task={task} onDone={() => setTaking(false)} onCancel={() => setTaking(false)} />}
       {manager && !task.version && !task.from && <MakeRoutine task={task} onDone={(id) => jump("routine", { routine: id })} />}
       {manager && routine && <div className="row"><Button icon={<Repeat2 size={17} />} onClick={() => jump("routine", { routine: routine.id })}>{t("See all versions", "اعرض كل النسخ")}</Button></div>}
       <div className="row">
@@ -232,6 +241,7 @@ function TaskPopup({ task, onClose }: { task: Task; onClose: () => void }) {
         {task.stage === "available" && manager && <p className="hint">{t("Bids open for you when the auction closes. A closed example is under Compare bids.", "تُفتح لك العروض عند إغلاق المزاد. يوجد مثال مغلق في شاشة مقارنة العروض.")}</p>}
         {task.stage === "available" && manager && <Button kind="solid" onClick={() => jump(task.units ? "bulkaward" : task.parts ? "partsaward" : "compare")}>{t("See the closed example", "افتح المثال المغلق")}</Button>}
         {(task.stage === "submitted" || task.stage === "review") && manager && <Button kind="solid" onClick={() => jump("review")}>{t("Open the review queue", "افتح قائمة المراجعة")}</Button>}
+        {manager && task.owner && task.owner !== viewer && task.stage !== "done" && !taking && <Button icon={<Undo2 size={17} />} onClick={() => setTaking(true)}>{t("Take the work back", "استرجع العمل")}</Button>}
         {Boolean(task.tickets) && <Button kind="solid" onClick={() => jump("ticket")}>{t("Open tickets", "افتح التذاكر")}</Button>}
       </div>
     </Popup>

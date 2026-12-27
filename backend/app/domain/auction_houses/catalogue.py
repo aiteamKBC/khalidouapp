@@ -842,6 +842,41 @@ SETTINGS = (
         needs="strikes.enabled",
     ),
     Setting(
+        key="strikes.open_bids",
+        group="strikes",
+        kind="choice",
+        label=T("Bids sent before a ban", "العروض المرسلة قبل الحظر"),
+        default="set_aside",
+        levels=COMPANY_ONLY,
+        needs="strikes.enabled",
+        options=(
+            Option("set_aside", T("Set aside until the ban is lifted", "توضع جانبًا حتى رفع الحظر")),
+            Option("count", T("Can still be chosen", "يمكن اختيارها")),
+        ),
+    ),
+    Setting(
+        key="strikes.reasons_visible_to",
+        group="strikes",
+        kind="choice",
+        label=T("Which managers read the reasons", "من يقرأ الأسباب من المديرين"),
+        default="house",
+        levels=COMPANY_ONLY,
+        needs="strikes.enabled",
+        help=T("Every manager of the person sees how many strikes there are.", "يرى كل مدير للشخص عدد الإنذارات."),
+        options=(
+            Option("house", T("Managers of the house that gave it", "مديرو الدار التي أعطت الإنذار")),
+            Option("managers", T("Every manager of the person", "كل مدير للشخص")),
+        ),
+    ),
+    Setting(
+        key="failure.reason_required",
+        group="strikes",
+        kind="switch",
+        label=T("Taking work back needs a reason", "استرجاع العمل يحتاج إلى سبب"),
+        default=True,
+        levels=ALL_LEVELS,
+    ),
+    Setting(
         key="notifications.auction_opened",
         group="notifications",
         kind="event",
@@ -956,6 +991,19 @@ SETTINGS = (
         group="notifications",
         kind="event",
         label=T("Work accepted, points posted", "قبول العمل وإضافة النقاط"),
+        default=["holder", "helpers"],
+        levels=HOUSE_LEVELS,
+        options=(
+            Option("holder", T("Person doing the work", "منفّذ المهمة")),
+            Option("helpers", T("Helpers", "المساعدون")),
+            Option("managers", T("House managers", "مديرو الدار")),
+        ),
+    ),
+    Setting(
+        key="notifications.returned",
+        group="notifications",
+        kind="event",
+        label=T("Work taken back", "استرجاع عمل"),
         default=["holder", "helpers"],
         levels=HOUSE_LEVELS,
         options=(
@@ -1081,6 +1129,18 @@ SETTINGS = (
         options=(
             Option("house", T("Their house", "دارهم")),
             Option("company", T("The company", "الشركة")),
+        ),
+    ),
+    Setting(
+        key="statistics.average_over",
+        group="visibility",
+        kind="choice",
+        label=T("Who counts in the average", "من يدخل في المتوسط"),
+        default="with_points",
+        levels=HOUSE_LEVELS,
+        options=(
+            Option("with_points", T("People who got points in the period", "من حصل على نقاط في الفترة")),
+            Option("everyone", T("Everyone who takes part", "كل المشاركين")),
         ),
     ),
     Setting(

@@ -11,17 +11,24 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_admin
 from app.api.v1.admin_utils import apply_pagination, count_for, pagination_meta
 from app.api.v1.team_auth import require_general_admin
+from app.core.config import settings
 from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import AdminUser, AuditLog
+from app.services.auction_viewers import veiled, visible_details
 
 router = APIRouter(prefix="/audit-log", tags=["audit-log"])
 
 
-def serialize_audit_log(row: AuditLog) -> dict:
+def serialize_audit_log(row: AuditLog, *, sealed: bool = False) -> dict:
+    """``sealed``: a house task whose price this reader may not see (spec 023, contract-m5.md)."""
+    shown = visible_details(row.details, row.action) if sealed else row.details
     details = None
-    if row.details:
-        details = ", ".join(f"{key}: {value}" for key, value in row.details.items())
+    if shown:
+        details = ", ".join(
+            f"{key}: {value}" for key, value in shown.items()
+            if not (sealed and value is None)
+        )
     return {
         "id": str(row.id),
         "at": row.created_at.isoformat(),
@@ -102,7 +109,16 @@ def list_audit_log(
     meta = pagination_meta(total, page, page_size)
     meta["available_actions"] = available_actions
     meta["available_entity_types"] = available_entity_types
+    sealed: set[UUID] = set()
+    if settings.auction_houses_enabled:
+        house_tasks = {row.entity_id for row in rows if row.entity_type == "house_task"}
+        sealed = veiled(db, current_admin, house_tasks - {None})
     return success_response(
-        data=[serialize_audit_log(row) for row in rows],
+        data=[
+            serialize_audit_log(
+                row, sealed=row.entity_type == "house_task" and row.entity_id in sealed
+            )
+            for row in rows
+        ],
         meta=meta,
     )

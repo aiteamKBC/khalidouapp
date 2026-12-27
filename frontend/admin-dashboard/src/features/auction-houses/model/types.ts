@@ -83,6 +83,8 @@ export type Card = {
   lot: CardLot | null;
   /** The version of a routine this task is, or was cut from. */
   routine: RoutineRef | null;
+  /** Managers: the last person did not finish it and nobody has it now. */
+  came_back: boolean;
   /** A manager who may still bid on related work: `points` is null until they bid or give up bidding. */
   points_hidden: boolean;
 };
@@ -114,8 +116,13 @@ export type Can = {
   rest: boolean;
   /** Not a piece, not in a routine yet, and the house uses routines. */
   make_routine: boolean;
+  /** Someone holds it, it is not finished, and it is not the reader's own work. */
+  take_back: boolean;
+  /** The reader may give the person who holds it, or had it last, a strike. */
+  strike: boolean;
 };
 export type TaskDetail = Card & {
+  returned: Returned | null;
   /** Managers: what archiving also closes. Null when nothing. The server then asks for `confirm_closes`. */
   archive_closes: { units: number | null; parts: number; waiting: { id: string; title: string }[] } | null;
   house: HouseBadge;
@@ -285,10 +292,14 @@ export type ReviewClient = {
   openReviewFile(taskId: string, submissionId: string | null, fileId: string, fileName: string): Promise<void>;
 };
 /** The one balance and where it comes from. Posted house points only. */
-export type MyPoints = { balance: number; pending: number; houses: { house: HouseBadge; points: number; pending: number }[] };
+export type MyPoints = {
+  balance: number; pending: number; houses: { house: HouseBadge; points: number; pending: number }[];
+  month: Period; this_month: number; last_month: number | null; best: { month: Period; points: number } | null;
+};
 /** The tracker's own list; the portal has its bell. */
 export type HouseNotice = {
-  id: string; task_id: string; type: string; title: string; message: string;
+  /** `task_id` is null for a strike without a task, a ban and a lifted ban: open by `type`. */
+  id: string; task_id: string | null; type: string; title: string; message: string;
   title_ar: string | null; message_ar: string | null; created_at: string; read: boolean;
 };
 export type HouseNotices = { unread_count: number; items: HouseNotice[]; next: string | null };
@@ -349,6 +360,11 @@ export type EmployeeClient = SharedTaskCalls & ReviewClient & {
   openDeliveryFile(taskId: string, submissionId: string, fileId: string, fileName: string): Promise<void>;
   replyToTicket(taskId: string, ticketId: string, body: TicketReplyDraft): Promise<TaskDetail>;
   points(): Promise<MyPoints>;
+  pointHistory(before?: string): Promise<PointHistory>;
+  leaderboard(period: Period | "all" | null, houseId: string | null): Promise<Leaderboard>;
+  /** Own numbers only, unless the house shows statistics to everyone: `everyone` then asks for all rows. */
+  statistics(period: Period | "all" | null, houseId: string | null, everyone: boolean): Promise<Statistics>;
+  personStatistics(personId: string, period: Period | "all" | null, houseId: string | null): Promise<PersonStatistics>;
   /** Marks this person's notices about the task as read. Failing is harmless and is not shown. */
   seen(taskId: string): Promise<void>;
   /** Only the tracker has these two. */
@@ -373,8 +389,12 @@ export type EmployeeStatus = {
   offer_count: number;
   /** Work whose acceptance is this person's turn. */
   review_count: number;
+  /** Which of these pages this person may open. `statistics_all`: everyone's, not only their own. */
+  leaderboard: boolean; statistics: boolean; statistics_all: boolean;
+  /** Null without a strike and without a ban. */
+  standing: Standing | null;
 };
-export type Place = { view: "work" | "auction" | "offer" | "review" | null };
+export type Place = { view: "work" | "auction" | "offer" | "review" | "points" | null };
 export type BidState = "sent" | "withdrawn" | "won" | "lost";
 /** One auction as the people who may bid see it. Nothing here comes from another person's bid
  *  except the number of bidders. */
@@ -406,7 +426,7 @@ export type AuctionLot = {
   /** Null when the house hides it. */
   bidder_count: number | null;
   my_bid: { state: BidState; points: number; won_points: number | null; sent_at: string } | null;
-  /** False after bidding, withdrawing or closing. */
+  /** False after bidding, withdrawing or closing, and while banned. */
   can_bid: boolean;
 };
 export type Auctions = {
@@ -497,7 +517,7 @@ export type MyWork = {
 /* ---------- dashboard ---------- */
 /** `review_count`: work whose acceptance is this account's turn, also for a named acceptor who
  *  manages no house. `reviews`: they manage a house, or are or were named, so the queue is shown. */
-export type AdminStatus = { enabled: boolean; is_admin: boolean; house_count: number; review_count: number; reviews: boolean };
+export type AdminStatus = { enabled: boolean; is_admin: boolean; house_count: number; review_count: number; reviews: boolean; strikes: boolean };
 export type HouseCard = HouseBadge & {
   status: "active" | "archived";
   managers: Person[];
@@ -589,6 +609,9 @@ export type ManagedBid = Omit<OwnBid, "state"> & {
   at_limit: boolean;
   /** False when they left the house or the company. */
   still_member: boolean;
+  /** Banned from bidding now. `set_aside`: the bid cannot be chosen until the ban is lifted. */
+  banned: boolean;
+  set_aside: boolean;
   /** Written by the manager with the award. */
   choice_reason: string | null;
   over_limit_reason: string | null;
@@ -601,6 +624,81 @@ export type RelistDraft = RestOf & { lot_size: number | null; min_points: number
 export type AssignRestDraft = RestOf & {
   employee_id: string; points: number | null; units: number | null; unit_points: number | null; over_limit_reason: string | null;
 };
+/* ---------- failure, strikes and bans (M6) ---------- */
+/** Work that came back and that nobody has taken since. Managers only. */
+export type Returned = {
+  person: Person; reason: string | null; at: string; by: string;
+  strikes: number | null; banned: boolean;
+  /** Everyone who bid on it before, cheapest first, one line a person: their last standing bid. Empty while bids are sealed for the reader. */
+  earlier: { person: Person; points: number; units: number | null; unit_points: number | null; deadline: string | null;
+    /** They held it and it came back. */ had_it: boolean; banned: boolean; still_member: boolean; open_tasks: number | null; at_limit: boolean }[];
+};
+/** `reason` is null when none was written; `reason_hidden` when it is another house's business. */
+export type Strike = {
+  id: string; house: HouseBadge | null; task: { id: string; title: string } | null; reason: string | null; reason_hidden: boolean;
+  by: string | null; at: string;
+};
+export type PersonStrikes = {
+  person: Person; count: number; banned_since: string | null; strikes: Strike[];
+  can: { strike: boolean; lift: boolean; cancel: boolean };
+};
+export type StrikeBoard = {
+  rules: { ban_at: number; reason_required: boolean };
+  /** The houses in which the reader may give a strike. Empty: they may not. */
+  give_in: HouseBadge[];
+  banned: PersonStrikes[]; marked: PersonStrikes[];
+};
+export type StrikePeople = { person: Person; count: number; banned: boolean }[];
+/** The employee's own. Always with the reasons. */
+export type Standing = { count: number; ban_at: number; banned_since: string | null; strikes: Strike[] };
+/* ---------- points, leaderboard and statistics (M7) ---------- */
+/** "yyyy-mm" in the company's time zone, or everything. */
+export type Period = string;
+export type PeriodInfo = { period: Period; now: Period; /** The first month with points; `now` when there are none. */ first: Period };
+export type LeaderRow = {
+  place: number; person: Person; team: Name | null; points: number;
+  /** Places gained since the month before. Null for all time, the first month, and someone new. */
+  moved: number | null; gain: number | null;
+  /** Six months, oldest first, ending with the month shown (all time: this month). */
+  trend: number[];
+};
+export type Leaderboard = PeriodInfo & {
+  /** The houses the reader may choose; `house_id` null: every one of them together. */
+  houses: HouseBadge[]; house_id: string | null;
+  /** Houses that keep their leaderboard from this reader. Their points are not in these rows. */
+  left_out: number;
+  /** Equal points share a place. Only people with points. */
+  rows: LeaderRow[];
+  me: string | null;
+};
+export type Band = "far_above" | "above" | "on" | "below";
+export type Measures = {
+  bids: number; won: number; done: number; on_time: number; with_deadline: number; returns: number; tickets: number;
+  /** Null when this reader may not see them. */ strikes: number | null; tracked_seconds: number | null;
+};
+export type StatRow = {
+  person: Person; team: Name | null; points: number;
+  /** What this person is compared with, and points over it. Null: too few people to show an average. */
+  average: number | null; ratio: number | null; band: Band | null;
+  measures: Measures;
+};
+export type StatMonth = { month: Period; points: number; average: number | null; measures: Measures };
+export type StatTotals = { points: number; average: number | null; done: number; on_time: number; with_deadline: number };
+export type Statistics = PeriodInfo & {
+  houses: HouseBadge[]; house_id: string | null;
+  bands: { far_above: number; above: number; below: number };
+  average_of: "house" | "company";
+  totals: StatTotals; /** The month before. Null for all time and the first month. */ before: StatTotals | null;
+  /** Everyone who takes part, most points first. An employee's own page: one row. */
+  rows: StatRow[];
+};
+/** Twelve months, oldest first, ending with the month shown. */
+export type PersonStatistics = { person: Person; months: StatMonth[] };
+export type PointEntry = {
+  id: string; task: { id: string; title: string }; house: HouseBadge; at: string;
+  percent: number; bonus: number; points: number; role: "holder" | "helper";
+};
+export type PointHistory = { items: PointEntry[]; next: string | null };
 /* ---------- routine tasks (M5) ---------- */
 export type RoutineRef = { id: string; name: Name; number: number };
 /** One difference from the version before. `from` and `to` are ready to show; null means it was not set. */
@@ -674,8 +772,8 @@ export type RoutineNext = {
 /** The bidder's own earlier versions, newest first. Never anyone else's. */
 export type OwnVersion = { number: number; points: number; units: number | null; days: number | null; accepted_at: string };
 export type Board = { house: HouseCard; columns: Column[]; cards: Card[] };
-/** `is_you`: nobody gives work to themselves. */
-export type Member = Person & { open_tasks: number; at_limit: boolean; is_you: boolean };
+/** `is_you`: nobody gives work to themselves. `banned`: cannot bid, but may be given work. */
+export type Member = Person & { open_tasks: number; at_limit: boolean; is_you: boolean; banned: boolean };
 export type TaskForm = {
   house: HouseCard;
   /** Resolved for this house (or for the task being edited). */

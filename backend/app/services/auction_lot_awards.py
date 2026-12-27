@@ -38,6 +38,7 @@ from app.models import (
     TaskAuction,
 )
 from app.schemas.auction_houses import AwardParts, AwardUnits
+from app.services.auction_bans import set_aside
 from app.services.auction_lots import (
     cut_piece,
     lock_family,
@@ -48,7 +49,7 @@ from app.services.auction_lots import (
     units_left,
 )
 from app.services.auction_round_common import LIVE_STATES, OPEN, shown_state
-from app.services.auction_rounds import end_round, standing_bids
+from app.services.auction_rounds import end_round, refuse_banned, standing_bids
 from app.services.auction_scope import house_members
 from app.services.auction_task_awards import (
     award as give,
@@ -73,6 +74,7 @@ class Round:
     values: Mapping[str, Any]
     bids: Mapping[UUID, HouseBid]  # those that can still be chosen
     members: Mapping[UUID, Employee]  # the bidders who still take part in the house
+    aside: Collection[UUID]  # bids of banned people: no choice, and no comparison either
 
 
 @dataclass(frozen=True)
@@ -125,7 +127,9 @@ def _closed_round(db: Session, admin: AdminUser, task_id: UUID, kind: str) -> Ro
             )
         )
     }
-    return Round(task, house, auction, task_values(db, task), bids, members)
+    values = task_values(db, task)
+    aside = set_aside(db, bids.values(), values)
+    return Round(task, house, auction, values, bids, members, aside)
 
 
 def _check_chosen(ready: Round, bid_ids: Collection[UUID]) -> None:
@@ -133,6 +137,8 @@ def _check_chosen(ready: Round, bid_ids: Collection[UUID]) -> None:
         raise ApiError(
             "BID_NOT_AVAILABLE", "This bid can no longer be chosen. Refresh and choose another.", 409
         )
+    if any(bid_id in ready.aside for bid_id in bid_ids):
+        raise refuse_banned()
     if any(ready.bids[bid_id].employee_id not in ready.members for bid_id in bid_ids):
         raise ApiError(
             "NOT_IN_HOUSE", "This person no longer takes part in this house. Choose another bid.", 409
@@ -249,6 +255,7 @@ def award_units(db: Session, admin: AdminUser, task_id: UUID, body: AwardUnits) 
         bid_id: offer.price
         for bid_id, offer in offers.items()
         if (person_id := ready.bids[bid_id].employee_id) in ready.members
+        and bid_id not in ready.aside
         and not (blocks and counts.get(person_id, 0) >= limit)
     }
     prices.update({bid_id: offers[bid_id].price for bid_id in order})
@@ -285,8 +292,16 @@ def award_parts(db: Session, admin: AdminUser, task_id: UUID, body: AwardParts) 
     needs_reason = parts_need_reason(
         {line.part_id: line.points for line in chosen},
         parts,
-        lowest_by_part((line.part_id, line.points) for line in priced.values()),
-        [bid.points for bid in ready.bids.values() if bid.id not in lines],
+        lowest_by_part(
+            (line.part_id, line.points)
+            for (bid_id, _part_id), line in priced.items()
+            if bid_id not in ready.aside
+        ),
+        [
+            bid.points
+            for bid in ready.bids.values()
+            if bid.id not in lines and bid.id not in ready.aside
+        ],
     )
     for line in chosen:
         line.won = True

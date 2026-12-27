@@ -10,7 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, case, exists, func, not_, or_, select, true
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.domain.auction_houses.board import DONE, column_for
 from app.models import (
@@ -27,18 +27,22 @@ from app.models import (
     TaskChecklistItem,
     TaskComment,
     TaskDependency,
+    TaskLot,
     TaskMetricScore,
-    WorkSession,
 )
 from app.services import (
     auction_delivery,
+    auction_failure,
     auction_houses,
     auction_lot_views,
+    auction_routines,
     auction_share_views,
     auction_shares,
+    auction_strikes,
     auction_viewers,
 )
-from app.services.auction_lots import cutting
+from app.services.auction_families import routines_of
+from app.services.auction_lots import archive_closes, cutting
 from app.services.auction_scope import get_managed_task, get_own_work
 from app.services.auction_share_views import Held
 from app.services.auction_task_awards import active_award
@@ -51,7 +55,7 @@ from app.services.auction_task_common import (
     person,
     task_values,
 )
-from app.services.task_time import employee_task_time_totals
+from app.services.auction_task_time import tracked_seconds
 
 MAX_ENTRIES = 200  # the same reading limit as the old task workspace
 MAX_ACTIVITY = 100
@@ -93,6 +97,24 @@ def _own_award() -> ColumnElement[bool]:
     )
 
 
+def _came_back() -> ColumnElement[bool]:
+    """SQL condition on ``Task``: ``auction_failure.came_back`` for a list of cards."""
+    last, piece = aliased(TaskAward), aliased(TaskLot)
+    failed_at = (
+        select(last.failed_at)
+        .where(last.task_id == Task.id)
+        .order_by(last.created_at.desc())
+        .limit(1)
+        .correlate(Task)
+        .scalar_subquery()
+    )
+    return and_(
+        Task.assignee_employee_id.is_(None),
+        failed_at.is_not(None),
+        ~exists().where(piece.from_task_id == Task.id).correlate(Task),
+    )
+
+
 def still_shown(values: Mapping[UUID, Mapping[str, Any]]) -> ColumnElement[bool]:
     """SQL condition for ``card_rows``: finished work leaves the board after the house's own time."""
     now = datetime.now(UTC)
@@ -130,6 +152,7 @@ def card_rows(db: Session, *scope: ColumnElement[bool], by_deadline: bool = Fals
             TaskAward.id.label("award_id"),
             TaskAward.agreed_points,
             TaskAward.bonus_percent,
+            _came_back().label("came_back"),
         )
         .outerjoin(TaskAward, _own_award())
         .where(Task.house_id.is_not(None), Task.status == "active", *scope)
@@ -165,10 +188,14 @@ def card(
     parts: Mapping[str, Any] | None = None,
     auction: Mapping[str, Any] | None = None,
     lot: Mapping[str, Any] | None = None,
+    routine: Mapping[str, Any] | None = None,
+    came_back: bool = False,
+    veiled: bool = False,
 ) -> dict[str, Any]:
     """``task`` is a Task or a row from ``card_rows``. ``parts`` comes from
     ``auction_share_views.card_parts``; work nobody holds has none. ``auction`` is for managers only.
-    ``lot`` comes from ``auction_lot_views.card_lots``."""
+    ``lot`` comes from ``auction_lot_views.card_lots`` and ``routine`` from
+    ``auction_families.routines_of``. ``veiled``: a manager who may still bid on this work."""
     parts = parts or {"mine": None, "helpers": 0, "open_tickets": 0}
     return {
         "id": str(task.id),
@@ -182,8 +209,8 @@ def card(
         "labels": task.labels or [],
         "blocked": task.blocked_reason is not None,
         "deadline": task.deadline.isoformat() if task.deadline else None,
-        "points": number(points),
-        "mine": parts["mine"],
+        "points": None if veiled else number(points),
+        "mine": None if veiled else parts["mine"],
         "helpers": parts["helpers"],
         "open_tickets": parts["open_tickets"],
         "checklist": dict(checklist or {"done": 0, "total": 0}),
@@ -191,11 +218,15 @@ def card(
         "can_move": movable,
         "auction": dict(auction) if auction else None,
         "lot": dict(lot) if lot else None,
+        "routine": dict(routine) if routine else None,
+        "came_back": came_back,
+        "points_hidden": veiled,
     }
 
 
 def cards(
     db: Session,
+    company_id: UUID,
     rows: Iterable[Any],
     *,
     values: Mapping[UUID, Mapping[str, Any]],
@@ -203,9 +234,10 @@ def cards(
     movable: Collection[UUID] = (),
     viewer: Employee | None = None,
     auctions: Mapping[UUID, Mapping[str, Any]] | None = None,
+    veiled: Collection[UUID] = (),
 ) -> list[dict[str, Any]]:
-    """``viewer`` is the employee whose work it is, and None for managers. ``auctions`` comes from
-    ``auction_viewers.card_auctions``, for managers only."""
+    """``viewer`` is the employee whose work it is, and None for managers. ``auctions`` and
+    ``veiled`` come from ``auction_viewers``, for managers only."""
     rows = list(rows)
     parts = auction_share_views.card_parts(
         db,
@@ -224,6 +256,7 @@ def cards(
     )
     counts = checklist_counts(db, [row.id for row in rows])
     lots = auction_lot_views.card_lots(db, [row.id for row in rows], manager=viewer is None)
+    routines = routines_of(db, company_id, [row.id for row in rows])
     return [
         card(
             row,
@@ -235,6 +268,9 @@ def cards(
             parts=parts.get(row.id),
             auction=(auctions or {}).get(row.id),
             lot=lots.get(row.id),
+            routine=routines.get(row.id),
+            came_back=viewer is None and bool(row.came_back),
+            veiled=row.id in veiled,
         )
         for row in rows
     ]
@@ -264,30 +300,6 @@ def metric_scores(db: Session, task: Task, values: Mapping[str, Any]) -> list[di
     ]
 
 
-def _tracked_seconds(db: Session, task: Task, employee_id: UUID | None = None) -> int:
-    """The old task workspace's count: session totals, or the shared read model when there was idle."""
-    statement = select(
-        WorkSession.employee_id,
-        func.coalesce(func.sum(WorkSession.active_seconds), 0),
-        func.coalesce(func.sum(WorkSession.idle_seconds), 0),
-        func.coalesce(func.sum(WorkSession.deducted_seconds), 0),
-    ).where(WorkSession.company_id == task.company_id, WorkSession.task_id == task.id)
-    if employee_id is not None:
-        statement = statement.where(WorkSession.employee_id == employee_id)
-    total = 0
-    for worker_id, active, idle, deducted in db.execute(
-        statement.group_by(WorkSession.employee_id)
-    ).all():
-        if int(idle) > 0:
-            totals = employee_task_time_totals(
-                db, company_id=task.company_id, employee_id=worker_id, task_ids=[task.id]
-            )
-            total += totals.get(task.id, {}).get("tracked_seconds", 0)
-        else:
-            total += max(0, int(active) - int(deducted))
-    return total
-
-
 def _shared_parts(
     db: Session,
     task: Task,
@@ -300,6 +312,8 @@ def _shared_parts(
     can: Mapping[str, bool],
     viewer: Employee | None = None,
     auction: Mapping[str, Any] | None = None,
+    came_back: bool = False,
+    veiled: bool = False,
 ) -> dict[str, Any]:
     """The facts of the task itself, the same for everyone who may open it."""
     items = db.scalars(
@@ -352,6 +366,9 @@ def _shared_parts(
             parts=parts.get(task.id),
             auction=auction,
             lot=lot,
+            routine=routines_of(db, task.company_id, [task.id]).get(task.id),
+            came_back=came_back,
+            veiled=veiled,
         ),
         "parts": auction_lot_views.task_parts(db, task) if lot and lot["parts"] else [],
         "house": badge(auction_houses.badges(db, [house])[house.id]),
@@ -526,7 +543,11 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
             else None,
             movable=can["move"], can=can, viewer=employee,
         ),
-        "tracked_seconds": _tracked_seconds(db, task, employee.id),
+        "returned": None,
+        "archive_closes": None,
+        "tracked_seconds": tracked_seconds(
+            db, task.company_id, [task.id], employee_id=employee.id
+        )[task.id],
         "comments": [_comment(row, signed(row)) for row in comments],
         "activity": [
             {
@@ -557,8 +578,10 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
     award = active_award(db, task.id)
     values = task_values(db, task)
     auction = auction_viewers.card_auctions(db, admin, TaskAuction.task_id == task.id).get(task.id)
-    role = auction_viewers.role_on(db, admin, task)
-    delivery = auction_delivery.delivery(db, task, award, values, viewer=admin)
+    standing = auction_viewers.standing_on(db, admin, task)
+    role, veiled = standing.role, standing.veiled
+    delivery = auction_delivery.delivery(db, task, award, values, viewer=admin, veiled=veiled)
+    failed = auction_failure.came_back(db, task)
     can = permissions(
         admin, task, values,
         waiting=False,
@@ -566,6 +589,10 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
         own_work=auction_shares.own_work(db, admin, award),
         named_step=_named_step(delivery),
         bidder=role == auction_viewers.BIDDER,
+        veiled=veiled,
+        can_repeat=auction_routines.can_repeat(db, task, house, values),
+        came_back=failed is not None,
+        can_strike=auction_strikes.can_strike(db, admin, task, house, values),
         cutting=cutting(db, task),
     )
     # While the bids are sealed for this account, so is what colleagues wrote about them and the
@@ -609,11 +636,15 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
         return people.get(("admin", row.admin_user_id)) if row.admin_user_id else None
 
     def details(row: TaskActivity) -> dict[str, Any]:
-        shown = {key: value for key, value in (row.details or {}).items() if key != "employee_id"}
+        said = row.details or {}
+        if veiled:
+            said = auction_viewers.visible_details(said, row.action)
+        shown = {key: value for key, value in said.items() if key != "employee_id"}
         if row.id in named:
             shown["employee"] = (people.get(("employee", named[row.id])) or {}).get("name")
         return shown
 
+    shares = auction_share_views.shares(db, task, award, viewer=None, values=values)
     return {
         **_shared_parts(
             db,
@@ -627,8 +658,14 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
             movable=False,
             can=can,
             auction=auction,
+            came_back=failed is not None,
+            veiled=veiled,
         ),
-        "tracked_seconds": _tracked_seconds(db, task),
+        "returned": auction_failure.returned(db, admin, task, house, values, failed)
+        if failed is not None
+        else None,
+        "archive_closes": archive_closes(db, task) if can["archive"] else None,
+        "tracked_seconds": tracked_seconds(db, task.company_id, [task.id])[task.id],
         "comments": [_comment(row, author(row)) for row in comments],
         "activity": [
             {
@@ -640,7 +677,7 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
             }
             for row in history
         ],
-        "shares": auction_share_views.shares(db, task, award, viewer=None, values=values),
+        "shares": auction_share_views.without_points(shares) if veiled else shares,
         "delivery": delivery,
         "can": can,
     }

@@ -11,7 +11,7 @@ export type Surface = "dashboard" | "portal" | "desktop";
 export type Screen =
   | "houses" | "board" | "publish" | "compare" | "auctions" | "bid"
   | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components"
-  | "settings" | "teams" | "house" | "helpers" | "offers" | "bulkaward" | "partsaward" | "routines" | "routine";
+  | "settings" | "teams" | "house" | "helpers" | "offers" | "bulkaward" | "partsaward" | "routines" | "routine" | "strikes";
 export type Scope = "company" | HouseId | "task";
 type Change = { who: string; where: Scope; key: string; from: string; to: string; when: number };
 const SAVED: Partial<Record<Scope, Record<string, Value>>> = {
@@ -58,6 +58,16 @@ const CREWS: Record<string, Share[]> = {
   t8: [{ who: "yusuf", percent: 25, state: "accepted" }],
 };
 
+export type Strike = { id: number; who: string; by: string; house: HouseId; days: number; reason: Text; task?: Text; gone?: boolean };
+const K = (id: number, who: string, by: string, house: HouseId, days: number, en: string, ar: string): Strike => ({ id, who, by, house, days, reason: { en, ar } });
+const STRIKES: Strike[] = [
+  K(1, "yusuf", "salma", "design", 52, "Took the event photos and did not deliver any of them.", "أخذ صور الفعالية ولم يسلّم أيًا منها."),
+  K(2, "yusuf", "dalia", "studio", 23, "Stopped answering for six days while the client waited.", "لم يرد ستة أيام والعميل ينتظر."),
+  K(3, "yusuf", "dalia", "studio", 3, "Handed in the same draft three times after the tickets were explained.", "سلّم المسودة نفسها ثلاث مرات بعد شرح التذاكر."),
+  K(4, "ziad", "dalia", "ai", 12, "Passed the work to someone outside the company without asking.", "أعطى العمل لشخص خارج الشركة دون استئذان."),
+];
+const MINE = (n: number): Strike[] => [K(11, "nour", "salma", "design", 30, "The workshop signs were not ready on the morning of the workshop.", "لم تكن لافتات الورشة جاهزة صباح يوم الورشة."), K(12, "nour", "dalia", "studio", 14, "Left the badge set without telling anyone.", "تُركت مجموعة الأوسمة دون إبلاغ أحد."), K(13, "nour", "hana", "general", 1, "Did not come to two agreed handovers.", "لم يحضر موعدي تسليم متفق عليهما.")].slice(0, n);
+
 export type MyBid = { points: number; days: number | null; text: string; link: string; files: string[]; units?: number; price?: number; fewer?: boolean; picks?: Record<string, number> };
 
 function useStoreValue() {
@@ -69,6 +79,7 @@ function useStoreValue() {
   const [bids, setBids] = useState<Record<string, MyBid>>({});
   const [withdrawn, setWithdrawn] = useState<string[]>([]);
   const [crews, setCrews] = useState(CREWS);
+  const [strikes, setStrikes] = useState(STRIKES);
   const [routines, setRoutines] = useState<Routine[]>(ROUTINES);
   const [routineId, setRoutine] = useState("news");
   const [again, setAgain] = useState<string | null>(null);
@@ -95,7 +106,10 @@ function useStoreValue() {
       setTasks((all) => all.map((task) => (task.id === id ? { ...task, bidders: task.bidders + by } : task)));
     const fresh = (n: number): Version => ({ n, state: "auction", ago: 0, points: 0, bids: 0, days: 0, hours: 0, late: 0, back: 0, tickets: 0, who: [], changes: [] });
     return {
-      routines, setRoutines, routineId, again,
+      routines, setRoutines, routineId, again, strikes, setStrikes,
+      myStrikes: (n: number) => setStrikes([...STRIKES, ...MINE(n)]),
+      takeBack: (id: string, reason: Text) => setTasks((all) => all.map((task) => { if (task.id !== id) return task; const { owner, agreed, closes: _closes, ...rest } = task; return { ...rest, stage: "available", bidders: 0, back: { who: owner!, reason, bids: [{ who: owner!, points: agreed ?? 40, deadline: 86_400_000 * 5 }, ...["lina", "tarek", "yusuf"].filter((who) => who !== owner).map((who, i) => ({ who, points: (agreed ?? 40) + 4.5 * (i + 1), deadline: 86_400_000 * (6 + i) }))] } }; })),
+      giveTo: (id: string, who: string, points: number) => setTasks((all) => all.map((task) => { if (task.id !== id) return task; const { back: _back, ...rest } = task; return { ...rest, stage: "taken", owner: who, agreed: points }; })),
       /** The task becomes version 1 of a new routine. */
       makeRoutine: (task: Task, name: Text) => {
         const id = `r${Date.now()}`;
@@ -128,7 +142,7 @@ function useStoreValue() {
       },
       dismiss: (id: number) => setNotices((all) => all.filter((item) => item.id !== id)),
     };
-  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, crews, routines, routineId, again, reviews, tickets, notices, arms, admin, scope, saved, log]);
+  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, crews, strikes, routines, routineId, again, reviews, tickets, notices, arms, admin, scope, saved, log]);
 }
 type Store = ReturnType<typeof useStoreValue>;
 const StoreContext = createContext<Store | null>(null);
