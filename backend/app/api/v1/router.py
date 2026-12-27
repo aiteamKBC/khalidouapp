@@ -18,6 +18,7 @@ from app.api.v1 import (
     assessments_report_downloads,
     assessments_reports,
     assessments_rules,
+    auction_houses,
     exam_station,
     attendance,
     audit,
@@ -99,6 +100,8 @@ api_router.include_router(assessments_logs.router)
 api_router.include_router(job_descriptions.router)
 api_router.include_router(job_descriptions.portal_router)
 api_router.include_router(job_descriptions.agent_router)
+# Spec 023: auction houses (AUCTION_HOUSES_ENABLED).
+api_router.include_router(auction_houses.router)
 api_router.include_router(downloads.router)
 api_router.include_router(updates.router)
 api_router.include_router(agent.router)

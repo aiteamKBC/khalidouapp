@@ -148,6 +148,18 @@ def resolve_all(layers: Mapping[str, Mapping[str, Any]]) -> dict[str, Resolved]:
     return {item.key: resolve(item.key, layers) for item in SETTINGS}
 
 
+# The rules ``check_together`` compares.
+TOGETHER = frozenset(
+    {
+        "statistics.below",
+        "statistics.above",
+        "statistics.far_above",
+        "bulk.min_quantity",
+        "bulk.max_quantity",
+    }
+)
+
+
 def check_together(values: Mapping[str, Any]) -> None:
     """Rules that only make sense side by side. ``values`` are the resolved values after a change."""
     if not values["statistics.below"] <= values["statistics.above"] < values["statistics.far_above"]:
