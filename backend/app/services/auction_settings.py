@@ -149,6 +149,48 @@ def values_for_houses(
     }
 
 
+def values_for_tasks(
+    db: Session, company_id: UUID, house_of: Mapping[UUID, UUID]
+) -> dict[UUID, dict[str, Any]]:
+    """Every resolved rule for several tasks, in one query. ``house_of`` gives each task's house."""
+    if not house_of:
+        return {}
+    saved: dict[tuple[str, UUID], dict[str, Any]] = {}
+    for level, owner_id, key, value in db.execute(
+        select(
+            AuctionSettingValue.level,
+            AuctionSettingValue.owner_id,
+            AuctionSettingValue.key,
+            AuctionSettingValue.value,
+        ).where(
+            AuctionSettingValue.company_id == company_id,
+            or_(
+                _at(COMPANY, company_id),
+                and_(
+                    AuctionSettingValue.level == HOUSE,
+                    AuctionSettingValue.owner_id.in_(set(house_of.values())),
+                ),
+                and_(
+                    AuctionSettingValue.level == TASK,
+                    AuctionSettingValue.owner_id.in_(list(house_of)),
+                ),
+            ),
+        )
+    ):
+        saved.setdefault((level, owner_id), {})[key] = value
+    company = saved.get((COMPANY, company_id), {})
+    return {
+        task_id: _values(
+            {
+                COMPANY: company,
+                HOUSE: saved.get((HOUSE, house_id), {}),
+                TASK: saved.get((TASK, task_id), {}),
+            }
+        )
+        for task_id, house_id in house_of.items()
+    }
+
+
 def _owner(
     db: Session, admin: AdminUser, level: str, owner_id: UUID | None, *, lock: bool = False
 ) -> tuple[AuctionHouse | None, Task | None]:

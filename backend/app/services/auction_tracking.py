@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -251,7 +251,11 @@ def notices(db: Session, employee: Employee) -> dict[str, Any]:
             TaskNotification.read_at.is_(None),
             Task.company_id == employee.company_id,
             Task.house_id.is_not(None),
-            Task.status == "active",
+            # Archiving a task cancels its auction, and its bidders still hear about that.
+            or_(
+                Task.status == "active",
+                TaskNotification.notification_type == "house_auction_cancelled",
+            ),
         )
     )
     rows = db.scalars(

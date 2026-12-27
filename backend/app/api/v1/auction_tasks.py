@@ -9,13 +9,14 @@ from collections.abc import Callable
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api.assessment_deps import Admin, Database
 from app.api.deps import DeviceAuthContext, get_current_admin, get_current_device, get_current_employee
 from app.api.hci_cache import no_store
+from app.api.multipart import read_json, uploads
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.models import Employee
@@ -34,6 +35,7 @@ from app.schemas.auction_houses import (
 )
 from app.services import auction_task_parts as parts
 from app.services import auction_tasks
+from app.services.auction_files import written_files
 from app.services.auction_scope import require_enabled
 from app.services.auction_task_common import Actor
 from app.services.auction_task_views import detail
@@ -175,8 +177,18 @@ def form(house_id: UUID, db: Database, admin: Admin, task_id: Annotated[UUID | N
 
 
 @router.post("/{house_id}/tasks", status_code=201)
-def create(house_id: UUID, body: HouseTaskCreate, db: Database, admin: Admin):
-    return _saved(db, admin, auction_tasks.create(db, admin, house_id, body))
+def create(
+    house_id: UUID,
+    db: Database,
+    admin: Admin,
+    task: Annotated[str, Form()],
+    files: Annotated[list[UploadFile] | None, File()] = None,
+):
+    """The files travel with the task, so a house that requires them never gets a task without."""
+    body = read_json(HouseTaskCreate, task)
+    with written_files() as written:
+        task_id = auction_tasks.create(db, admin, house_id, body, uploads(files), written)
+    return _saved(db, admin, task_id)
 
 
 # ---- employee portal and tracker -----------------------------------------------------

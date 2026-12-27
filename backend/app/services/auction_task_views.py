@@ -19,6 +19,7 @@ from app.models import (
     Task,
     TaskActivity,
     TaskAttachment,
+    TaskAuction,
     TaskAward,
     TaskChecklistItem,
     TaskComment,
@@ -26,7 +27,7 @@ from app.models import (
     TaskMetricScore,
     WorkSession,
 )
-from app.services import auction_houses
+from app.services import auction_houses, auction_rounds
 from app.services.auction_scope import get_held_task, get_managed_task
 from app.services.auction_task_common import (
     Actor,
@@ -156,8 +157,9 @@ def card(
     checklist: Mapping[str, int] | None,
     holder: Mapping[str, Any] | None,
     movable: bool,
+    auction: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """``task`` is a Task or a row from ``card_rows``."""
+    """``task`` is a Task or a row from ``card_rows``. ``auction`` is for managers only."""
     return {
         "id": str(task.id),
         "house_id": str(task.house_id),
@@ -174,6 +176,7 @@ def card(
         "checklist": dict(checklist or {"done": 0, "total": 0}),
         "holder": person(holder),
         "can_move": movable,
+        "auction": dict(auction) if auction else None,
     }
 
 
@@ -184,7 +187,9 @@ def cards(
     values: Mapping[UUID, Mapping[str, Any]],
     holders: Mapping[tuple[str, UUID], Mapping[str, Any]],
     movable: Collection[UUID] = (),
+    auctions: Mapping[UUID, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
+    """``auctions`` comes from ``auction_rounds.card_auctions``, for managers only."""
     rows = list(rows)
     counts = checklist_counts(db, [row.id for row in rows])
     return [
@@ -195,6 +200,7 @@ def cards(
             checklist=counts.get(row.id),
             holder=holders.get(("employee", row.assignee_employee_id)),
             movable=row.id in movable,
+            auction=(auctions or {}).get(row.id),
         )
         for row in rows
     ]
@@ -203,7 +209,7 @@ def cards(
 # ---- one task ------------------------------------------------------------------------
 
 
-def _metrics(db: Session, task: Task, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+def metric_scores(db: Session, task: Task, values: Mapping[str, Any]) -> list[dict[str, Any]]:
     scores = {
         metric_id: score
         for metric_id, score in db.execute(
@@ -258,6 +264,7 @@ def _shared_parts(
     movable: bool,
     can: Mapping[str, bool],
     viewer: Employee | None = None,
+    auction: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The facts of the task itself, the same for everyone who may open it."""
     items = db.scalars(
@@ -296,6 +303,7 @@ def _shared_parts(
             checklist={"done": sum(item.completed for item in items), "total": len(items)},
             holder=holder,
             movable=movable,
+            auction=auction,
         ),
         "house": badge(auction_houses.badges(db, [house])[house.id]),
         "columns": values["board.columns"],
@@ -303,7 +311,7 @@ def _shared_parts(
         "start_date": task.start_date.isoformat() if task.start_date else None,
         "estimated_minutes": task.estimated_minutes,
         "blocked_reason": task.blocked_reason,
-        "metrics": _metrics(db, task, values),
+        "metrics": metric_scores(db, task, values),
         "checklist_items": [
             {
                 "id": str(item.id),
@@ -427,7 +435,8 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
 def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
     task, house = get_managed_task(db, admin, task_id)
     values = task_values(db, task)
-    can = permissions(admin, task, values, waiting=False)
+    auction = auction_rounds.card_auctions(db, admin, TaskAuction.task_id == task.id).get(task.id)
+    can = permissions(admin, task, values, waiting=False, round_live=auction is not None)
     comments = _comments(db, task)
     history = db.scalars(
         select(TaskActivity)
@@ -474,6 +483,7 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
             else None,
             movable=False,
             can=can,
+            auction=auction,
         ),
         "tracked_seconds": _tracked_seconds(db, task),
         "comments": [_comment(row, author(row)) for row in comments],

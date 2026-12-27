@@ -4,6 +4,7 @@ Functions flush and never commit; the route commits once.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from app.models import (
     TeamMember,
 )
 from app.schemas.auction_houses import ArmsUpdate, HouseCreate, HouseUpdate, Name
+from app.services.auction_round_common import house_counts
 from app.services.auction_scope import (
     get_managed_house,
     is_house_admin,
@@ -99,6 +101,13 @@ def _teams(
         for team_id, name, members in db.execute(query)
         if team_id in crests  # a team created a moment ago shows from the next read
     ]
+
+
+def teams_by_name(db: Session, company_id: UUID, team_ids: Collection[UUID]) -> list[dict[str, Any]]:
+    """``Team`` rows for these teams, without the ones that are no longer active."""
+    if not team_ids:
+        return []
+    return _teams(db, company_id, arms_by_team(db, company_id), team_ids)
 
 
 def badges(
@@ -259,12 +268,30 @@ def save_arms(
 # ---- houses ----------------------------------------------------------------------------
 
 
+def _rounds(
+    db: Session, company_id: UUID, houses: Sequence[AuctionHouse]
+) -> dict[UUID, dict[str, Any]]:
+    """The live auctions of each house, counted by the house's own "closing soon" rule."""
+    # Imported here because the settings service uses the names and badges above.
+    from app.services.auction_settings import values_for_houses
+
+    values = values_for_houses(db, company_id, [house.id for house in houses])
+    hours = {house_id: own["auction.closing_soon_hours"] for house_id, own in values.items()}
+    counts = house_counts(db, hours, datetime.now(UTC))
+    return {house_id: {**counts[house_id], "hours": hours[house_id]} for house_id in hours}
+
+
 def house_cards(
-    db: Session, admin: AdminUser, houses: Sequence[AuctionHouse]
+    db: Session,
+    admin: AdminUser,
+    houses: Sequence[AuctionHouse],
+    rounds: Mapping[UUID, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """``HouseCard`` for each house, with the same number of queries for one house or many."""
     if not houses:
         return []
+    if rounds is None:
+        rounds = _rounds(db, admin.company_id, houses)
     company_id = admin.company_id
     crests = arms_by_team(db, company_id)
     badge = badges(db, houses, crests=crests)
@@ -299,9 +326,10 @@ def house_cards(
                 ),
                 "can_manage": company_wide or admin.id in named,
                 "counts": counts[house.id],
-                # Auctions start in M2.
-                "open_auctions": 0,
-                "next_close": None,
+                "open_auctions": rounds[house.id]["open"],
+                "waiting_decisions": rounds[house.id]["waiting"],
+                "next_close": rounds[house.id]["next_close"],
+                "closing_soon_hours": rounds[house.id]["hours"],
             }
         )
     return cards
@@ -328,10 +356,14 @@ def list_houses(db: Session, admin: AdminUser, status: str) -> dict[str, Any]:
         .where(managed_house(admin), AuctionHouse.status == status)
         .order_by(AuctionHouse.created_at, AuctionHouse.id)
     ).all()
+    rounds = _rounds(db, admin.company_id, houses)
     return {
-        # Auctions start in M2 and posted points in M3.
-        "summary": {"open_auctions": 0, "closing_soon": 0, "points_this_month": 0},
-        "houses": house_cards(db, admin, houses),
+        "summary": {
+            "open_auctions": sum(one["open"] for one in rounds.values()),
+            "closing_soon": sum(one["closing_soon"] for one in rounds.values()),
+            "points_this_month": 0,  # Points are posted from M3.
+        },
+        "houses": house_cards(db, admin, houses, rounds),
     }
 
 

@@ -11,9 +11,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.exceptions import ApiError
-from app.domain.auction_houses.catalogue import BY_KEY
 from app.models import (
     AdminUser,
     AuctionHouse,
@@ -24,6 +22,7 @@ from app.models import (
     TaskDependency,
 )
 from app.schemas.auction_houses import ChecklistChange
+from app.services.auction_files import TASK_FILES, private_file
 from app.services.auction_scope import managed_house
 from app.services.auction_task_common import (
     Actor,
@@ -37,18 +36,9 @@ from app.services.auction_task_common import (
     task_values,
 )
 from app.services.auction_task_notices import tell
+from app.services.auction_task_rules import field_hidden
 from app.services.task_attachments import stage_task_attachment
 from app.services.task_workflow import mark_task_blocked
-
-
-def field_hidden(field: str, key: str) -> ApiError:
-    label = BY_KEY[key].label.en
-    return ApiError(
-        "FIELD_HIDDEN",
-        f"This house does not use “{label}”. Turn it on in the house settings first.",
-        422,
-        {"field": field},
-    )
 
 
 def _open(db: Session, actor: Actor, task_id: UUID, *, finished: bool = False):
@@ -219,11 +209,7 @@ def attachment_file(
     )
     if attachment is None:
         raise ApiError("ATTACHMENT_NOT_FOUND", "This file was not found.", 404)
-    root = (settings.screenshot_storage_path.parent / "task-attachments").resolve()
-    target = (root / attachment.storage_path).resolve()
-    if root not in target.parents or not target.exists():
-        raise ApiError("ATTACHMENT_FILE_NOT_FOUND", "This file is unavailable.", 404)
-    return target, attachment
+    return private_file(TASK_FILES, attachment.storage_path), attachment
 
 
 # ---- blocked -------------------------------------------------------------------------

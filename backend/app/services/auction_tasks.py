@@ -1,11 +1,10 @@
-"""House tasks: the board, the task form, giving work to a person and moving it (spec 023, M1).
+"""House tasks: the board, the task form, giving out work and moving it (spec 023).
 
 Services flush and the route commits once. Writers lock the task row, then the house row.
 """
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
-from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -15,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.domain.auction_houses.board import (
+    AUCTION,
     DONE,
     HELD,
     OPEN_WORK,
@@ -22,12 +22,12 @@ from app.domain.auction_houses.board import (
     column_for,
     refusal,
 )
-from app.domain.auction_houses.catalogue import BY_KEY
 from app.models import (
     AdminUser,
     AuctionHouse,
     Employee,
     Task,
+    TaskAuction,
     TaskAward,
     TaskChecklistItem,
     TaskMetricScore,
@@ -37,9 +37,11 @@ from app.schemas.auction_houses import (
     HouseTaskCreate,
     HouseTaskUpdate,
     MetricScore,
-    TaskFields,
 )
-from app.services import auction_houses, auction_settings
+from app.services import auction_bids, auction_houses, auction_rounds, auction_settings
+from app.services.auction_files import TASK_FILES, Upload, private_root
+from app.services.auction_labels import house_name
+from app.services.auction_round_common import live_round
 from app.services.auction_scope import (
     get_held_task,
     get_managed_house,
@@ -48,6 +50,14 @@ from app.services.auction_scope import (
     house_members,
     managed_house,
     member_house,
+)
+from app.services.auction_task_awards import (
+    award as award_work,
+    check_direct,
+    check_house,
+    check_person,
+    open_counts,
+    place,
 )
 from app.services.auction_task_common import (
     can_move,
@@ -59,29 +69,25 @@ from app.services.auction_task_common import (
     task_values,
     waiting_among,
 )
-from app.services.auction_labels import house_name
 from app.services.auction_task_notices import named, tell, tell_employee
 from app.services.auction_task_parts import (
-    field_hidden,
     house_edges,
     link_dependencies,
     lock_tasks,
     reachable,
 )
+from app.services.auction_task_rules import (
+    check_dates,
+    check_form,
+    check_new_files,
+    check_points,
+    check_saved_files,
+)
 from app.services.auction_task_views import badge, card_rows, cards, own_person, person
+from app.services.task_attachments import MAX_TASK_ATTACHMENT_BYTES, stage_task_attachment
 
-# Request field -> its rule. The title has none: it is always required.
-FORM_RULES = {
-    "description": "task_form.description",
-    "metrics": "task_form.metrics",
-    "deadline": "task_form.deadline",
-    "priority": "task_form.priority",
-    "labels": "task_form.labels",
-    "estimated_minutes": "task_form.estimate",
-    "checklist": "task_form.checklist",
-    "depends_on": "task_form.dependencies",
-}
-POINT_STEPS = {"whole": Decimal(1), "half": Decimal("0.5")}
+MAX_NEW_FILES = 20
+
 REFUSALS = {
     "ONLY_HOLDER_MOVES": "Only the person doing this work can move its card.",
     "MOVE_IS_A_DECISION": "This step has its own button. A card can be dragged only between "
@@ -92,26 +98,6 @@ REFUSALS = {
 
 
 # ---- reading -------------------------------------------------------------------------
-
-
-def _open_counts(
-    db: Session, house_id: UUID, *, except_task: UUID | None = None, employee_id: UUID | None = None
-) -> dict[UUID, int]:
-    """Unfinished tasks each person holds in this house."""
-    statement = select(Task.assignee_employee_id, func.count()).where(
-        Task.house_id == house_id,
-        Task.status == "active",
-        Task.stage.in_(OPEN_WORK),
-        Task.assignee_employee_id.is_not(None),
-    )
-    if except_task is not None:
-        statement = statement.where(Task.id != except_task)
-    if employee_id is not None:
-        statement = statement.where(Task.assignee_employee_id == employee_id)
-    return {
-        holder_id: count
-        for holder_id, count in db.execute(statement.group_by(Task.assignee_employee_id))
-    }
 
 
 def board(db: Session, admin: AdminUser, house_id: UUID) -> dict[str, Any]:
@@ -127,7 +113,13 @@ def board(db: Session, admin: AdminUser, house_id: UUID) -> dict[str, Any]:
         "house": auction_houses.house_card(db, admin, house),
         "columns": values["board.columns"],
         # Managers decide; only the holder drags.
-        "cards": cards(db, rows, values={house.id: values}, holders=holders),
+        "cards": cards(
+            db,
+            rows,
+            values={house.id: values},
+            holders=holders,
+            auctions=auction_rounds.card_auctions(db, admin, TaskAuction.house_id == house.id),
+        ),
     }
 
 
@@ -144,7 +136,7 @@ def form(
         select(Employee.id).where(house_members(house)).order_by(Employee.name, Employee.id)
     ).all()
     people = auction_houses.people(db, admin.company_id, employee_ids=member_ids)
-    counts = _open_counts(db, house.id, except_task=task_id)
+    counts = open_counts(db, house.id, except_task=task_id)
     limit = values["work.max_open_tasks"]
     # A task cannot depend on itself or on anything that already waits for it.
     waiting_for_it = (
@@ -191,7 +183,7 @@ def _employee_houses(employee: Employee):
 
 def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
     if not settings.auction_houses_enabled:
-        return {"enabled": False, "house_count": 0, "work_count": 0}
+        return {"enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0}
     return {
         "enabled": True,
         "house_count": db.scalar(
@@ -202,6 +194,7 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
             .select_from(Task)
             .where(holds_task(employee), Task.stage.in_(OPEN_WORK))
         ),
+        "auction_count": auction_bids.waiting_count(db, employee),
     }
 
 
@@ -244,47 +237,7 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
     }
 
 
-# ---- the form's rules ----------------------------------------------------------------
-
-
-def _check_form(body: TaskFields, values: Mapping[str, Any], *, creating: bool) -> None:
-    for field, key in FORM_RULES.items():
-        if field not in type(body).model_fields:
-            continue
-        filled = getattr(body, field) not in (None, "", [])
-        if filled and values[key] == "off":
-            raise field_hidden(field, key)
-        asked = creating or field in body.model_fields_set
-        if asked and not filled and values[key] == "required":
-            raise ApiError(
-                "FIELD_REQUIRED",
-                f"Fill in “{BY_KEY[key].label.en}”. This house requires it.",
-                422,
-                {"field": field},
-            )
-
-
-def _check_dates(task: Task) -> None:
-    if task.start_date and task.deadline and task.deadline < task.start_date:
-        raise ApiError(
-            "DEADLINE_BEFORE_START",
-            "The deadline is before the start date. Choose a later deadline.",
-            422,
-            {"field": "deadline"},
-        )
-
-
-def _check_points(points: Decimal, values: Mapping[str, Any]) -> None:
-    precision = values["points.precision"]
-    if points % POINT_STEPS[precision]:
-        raise ApiError(
-            "POINTS_PRECISION",
-            "Points in this house are whole numbers."
-            if precision == "whole"
-            else "Points in this house go up in halves, such as 12 or 12.5.",
-            422,
-            {"field": "points"},
-        )
+# ---- giving work ---------------------------------------------------------------------
 
 
 def _save_metrics(
@@ -325,109 +278,6 @@ def _save_metrics(
     return changed
 
 
-# ---- giving work ---------------------------------------------------------------------
-
-
-def _place(db: Session, task: Task, column: Mapping[str, Any]) -> None:
-    """Put the card at the end of a column."""
-    last = db.scalar(
-        select(func.max(Task.position)).where(Task.house_id == task.house_id, Task.id != task.id)
-    )
-    task.stage = column["meaning"]
-    task.house_column_id = column["id"]
-    task.position = 0 if last is None else last + 1
-
-
-def _check_direct(house: AuctionHouse, values: Mapping[str, Any]) -> None:
-    if house.status != "active":
-        raise ApiError(
-            "HOUSE_ARCHIVED", "This house is archived. Restore it before giving out work.", 409
-        )
-    if not values["assignment.direct"]:
-        raise ApiError(
-            "DIRECT_ASSIGNMENT_OFF",
-            "This house does not allow giving work directly. Change it in the house settings.",
-            409,
-        )
-
-
-def _check_person(
-    db: Session,
-    house: AuctionHouse,
-    task: Task,
-    body: Assignment,
-    values: Mapping[str, Any],
-) -> tuple[Employee, str | None]:
-    """The person who will hold the work, and the reason to keep when they are at the limit."""
-    employee = db.scalar(
-        select(Employee).where(Employee.id == body.employee_id, house_members(house))
-    )
-    if employee is None:
-        raise ApiError(
-            "NOT_IN_HOUSE", "This person does not take part in this house. Choose a member.", 422
-        )
-    limit = values["work.max_open_tasks"]
-    if limit is None:
-        return employee, None
-    held = _open_counts(db, house.id, except_task=task.id, employee_id=employee.id)
-    open_tasks = held.get(employee.id, 0)
-    if open_tasks < limit:
-        return employee, None
-    details = {"open_tasks": open_tasks, "limit": limit}
-    if values["work.limit_action"] == "block":
-        raise ApiError(
-            "OPEN_TASK_LIMIT",
-            "This person already holds as many open tasks as this house allows. "
-            "Choose someone else, or wait until they finish one.",
-            409,
-            details,
-        )
-    if not body.over_limit_reason:
-        raise ApiError(
-            "LIMIT_REASON_REQUIRED",
-            "This person is at the open-task limit. Write a reason to give them more work.",
-            409,
-            details,
-        )
-    return employee, body.over_limit_reason
-
-
-def _award(
-    db: Session,
-    admin: AdminUser,
-    task: Task,
-    house: AuctionHouse,
-    *,
-    employee_id: UUID,
-    points: Decimal,
-    reason: str | None,
-) -> TaskAward:
-    """End the present award and start a new one. The assignee always equals the active award."""
-    for old in db.scalars(
-        select(TaskAward).where(TaskAward.task_id == task.id, TaskAward.state == "active")
-    ):
-        old.state = "ended"
-        old.ended_at = datetime.now(UTC)
-        old.ended_by_admin_id = admin.id
-    # Before the insert: one person can have only one active award on a task.
-    db.flush()
-    award = TaskAward(
-        company_id=task.company_id,
-        house_id=house.id,
-        task_id=task.id,
-        employee_id=employee_id,
-        agreed_points=points,
-        source="direct",
-        state="active",
-        over_limit_reason=reason,
-        awarded_by_admin_id=admin.id,
-    )
-    db.add(award)
-    task.assignee_employee_id = employee_id
-    db.flush()
-    return award
-
-
 def _tell_assigned(
     db: Session,
     admin: AdminUser,
@@ -455,7 +305,60 @@ def _tell_assigned(
     )
 
 
-def create(db: Session, admin: AdminUser, house_id: UUID, body: HouseTaskCreate) -> UUID:
+def _attach(
+    db: Session, admin: AdminUser, task: Task, uploads: Sequence[Upload], written: list[Path]
+) -> None:
+    """The files sent with a new task. ``written`` collects what to remove if a later step fails."""
+    for upload in uploads:
+        saved = stage_task_attachment(
+            db,
+            task,
+            uploader=admin,
+            filename=upload.filename,
+            content_type=upload.content_type,
+            content=upload.read(MAX_TASK_ATTACHMENT_BYTES),
+        )
+        written.append(private_root(TASK_FILES) / saved.storage_path)
+
+
+def _give(
+    db: Session,
+    admin: AdminUser,
+    task: Task,
+    house: AuctionHouse,
+    body: Assignment,
+    values: Mapping[str, Any],
+) -> None:
+    """The first person to hold a new task."""
+    check_points(body.points, values)
+    employee, reason = check_person(db, house, task, body, values)
+    award = award_work(
+        db, admin, task, house, employee_id=employee.id, points=body.points, reason=reason
+    )
+    place(db, task, column_for(values["board.columns"], HELD, None))
+    log(
+        db, admin, task, "assigned",
+        {"employee_id": str(employee.id), "points": number(body.points)},
+    )
+    _tell_assigned(db, admin, task, house, award, employee, values)
+
+
+def create(
+    db: Session,
+    admin: AdminUser,
+    house_id: UUID,
+    body: HouseTaskCreate,
+    uploads: Sequence[Upload],
+    written: list[Path],
+) -> UUID:
+    """A new task with its files, given to a person or published, in one transaction."""
+    if len(uploads) > MAX_NEW_FILES:
+        raise ApiError(
+            "TOO_MANY_FILES",
+            f"A task can start with up to {MAX_NEW_FILES} files. Add the others later.",
+            422,
+            {"field": "attachments", "limit": MAX_NEW_FILES},
+        )
     needed_ids = list(dict.fromkeys(body.depends_on))
     lock_tasks(db, admin, needed_ids)
     # There is no task row to lock yet, so the house row alone orders the open-task count.
@@ -467,6 +370,7 @@ def create(db: Session, admin: AdminUser, house_id: UUID, body: HouseTaskCreate)
     )
     if house is None:
         raise ApiError("HOUSE_NOT_FOUND", "This house was not found.", 404)
+    check_house(house)
     if body.house_settings:
         auction_settings.save(
             db, admin, level="house", owner_id=house.id, set_values=body.house_settings, clear=[]
@@ -477,14 +381,14 @@ def create(db: Session, admin: AdminUser, house_id: UUID, body: HouseTaskCreate)
         name=body.title,
         description=body.description or None,
         status="active",
-        stage=HELD,
+        stage=HELD if body.assignment else AUCTION,
         start_date=body.start_date,
         deadline=body.deadline,
         estimated_minutes=body.estimated_minutes,
         labels=body.labels,
         priority=body.priority or "",
     )
-    _check_dates(task)
+    check_dates(task)
     db.add(task)
     db.flush()
     if body.task_settings:
@@ -492,11 +396,10 @@ def create(db: Session, admin: AdminUser, house_id: UUID, body: HouseTaskCreate)
             db, admin, level="task", owner_id=task.id, set_values=body.task_settings, clear=[]
         )
     values = task_values(db, task)
-    _check_direct(house, values)
-    _check_form(body, values, creating=True)
-    _check_points(body.points, values)
-    employee, reason = _check_person(db, house, task, body, values)
-    _place(db, task, column_for(values["board.columns"], HELD, None))
+    if body.assignment is not None:
+        check_direct(values)
+    check_form(body, values, creating=True)
+    check_new_files(values, len(uploads))
     _save_metrics(db, task, body.metrics, values)
     db.add_all(
         TaskChecklistItem(task_id=task.id, title=title, completed=False, position=position)
@@ -504,15 +407,14 @@ def create(db: Session, admin: AdminUser, house_id: UUID, body: HouseTaskCreate)
     )
     if needed_ids:
         link_dependencies(db, task, house, needed_ids)
-    award = _award(
-        db, admin, task, house, employee_id=employee.id, points=body.points, reason=reason
-    )
     log(db, admin, task, "created")
-    log(
-        db, admin, task, "assigned",
-        {"employee_id": str(employee.id), "points": number(body.points)},
-    )
-    _tell_assigned(db, admin, task, house, award, employee, values)
+    if body.assignment is not None:
+        _give(db, admin, task, house, body.assignment, values)
+    elif body.auction is not None:
+        auction_rounds.open_round(db, admin, task, house, body.auction, values)
+    db.flush()
+    # Last, so a refusal above costs no writing.
+    _attach(db, admin, task, uploads, written)
     db.flush()
     return task.id
 
@@ -521,9 +423,16 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
     """Give the work to someone else, or agree other points with the person who has it."""
     task, house = lock_task(db, admin, task_id)
     require_unfinished(task)
+    check_house(house)
+    if live_round(db, task.id) is not None:
+        raise ApiError(
+            "AUCTION_LIVE",
+            "This task is open for bids. Cancel the auction or choose a bid first.",
+            409,
+        )
     values = task_values(db, task)
-    _check_direct(house, values)
-    _check_points(body.points, values)
+    check_direct(values)
+    check_points(body.points, values)
     current = db.scalar(
         select(TaskAward).where(TaskAward.task_id == task.id, TaskAward.state == "active")
     )
@@ -532,7 +441,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
         if current.agreed_points == body.points:
             return
         # The work stays where it is, so neither membership nor the limit is asked again.
-        award = _award(
+        award = award_work(
             db, admin, task, house,
             employee_id=current.employee_id,
             points=body.points,
@@ -552,11 +461,12 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             )
         db.flush()
         return
-    employee, reason = _check_person(db, house, task, body, values)
-    award = _award(
+    check_saved_files(db, task, values)
+    employee, reason = check_person(db, house, task, body, values)
+    award = award_work(
         db, admin, task, house, employee_id=employee.id, points=body.points, reason=reason
     )
-    _place(db, task, column_for(values["board.columns"], HELD, None))
+    place(db, task, column_for(values["board.columns"], HELD, None))
     log(db, admin, task, "assigned", details)
     _tell_assigned(db, admin, task, house, award, employee, values)
     if current is not None and "holder" in values["notifications.assigned"]:
@@ -580,7 +490,7 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
     sent = body.model_fields_set
     if "title" in sent and not body.title:
         raise ApiError("FIELD_REQUIRED", "Write a title.", 422, {"field": "title"})
-    _check_form(body, values, creating=False)
+    check_form(body, values, creating=False)
     new = {
         "name": ("title", body.title),
         "description": ("description", body.description or None),
@@ -595,7 +505,7 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
         if field in sent and getattr(task, column) != value:
             setattr(task, column, value)
             changed.append(field)
-    _check_dates(task)
+    check_dates(task)
     if "metrics" in sent and _save_metrics(db, task, body.metrics, values):
         changed.append("metrics")
     if changed:
@@ -606,6 +516,7 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
 def archive(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
     """Off the board and out of the tracker's list. The award, history and time stay as they are."""
     task, _house = lock_task(db, admin, task_id)
+    auction_rounds.cancel_for_archive(db, admin, task, reason)
     task.status = "archived"
     log(db, admin, task, "archived", {"reason": reason})
     db.flush()
@@ -639,7 +550,7 @@ def move(db: Session, employee: Employee, task_id: UUID, column_id: str) -> None
 
 def _move(db: Session, employee: Employee, task: Task, target: Mapping[str, Any]) -> None:
     before = task.stage
-    _place(db, task, target)
+    place(db, task, target)
     log(db, employee, task, "moved", {"from": before, "to": target["meaning"]})
     db.flush()
 

@@ -1,0 +1,128 @@
+"""One round of bidding: whether it is open, who it is for, and counts for the house list.
+
+Nothing here reads a bid. Bids are read only in ``auction_bids`` and ``auction_rounds``.
+"""
+
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, and_, exists, or_, select
+from sqlalchemy.orm import Session
+
+from app.models import AuctionHouse, AuctionInvite, Employee, TaskAuction, Team, TeamMember
+from app.services.auction_scope import house_members, member_house
+
+OPEN, CLOSED, AWARDED, CANCELLED = "open", "closed", "awarded", "cancelled"
+LIVE_STATES = (OPEN, CLOSED)
+
+
+def in_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def shown_state(round_: TaskAuction, now: datetime) -> str:
+    """``closes_at`` decides: the minute job may not have written ``closed`` yet."""
+    if round_.state == OPEN and in_utc(round_.closes_at) <= now:
+        return CLOSED
+    return round_.state
+
+
+def is_open(now: datetime) -> ColumnElement[bool]:
+    """SQL condition on ``TaskAuction``: it still takes bids."""
+    return and_(TaskAuction.state == OPEN, TaskAuction.closes_at > now)
+
+
+def latest_round(db: Session, task_id: UUID) -> TaskAuction | None:
+    """The live round, or the last one that ended: a new round starts only after the old one."""
+    return db.scalar(
+        select(TaskAuction)
+        .where(TaskAuction.task_id == task_id)
+        .order_by(TaskAuction.opens_at.desc())
+        .limit(1)
+        .execution_options(populate_existing=True)
+    )
+
+
+def live_round(db: Session, task_id: UUID) -> TaskAuction | None:
+    round_ = latest_round(db, task_id)
+    return round_ if round_ is not None and round_.state in LIVE_STATES else None
+
+
+def invited(employee: Employee) -> ColumnElement[bool]:
+    """SQL condition on ``TaskAuction`` joined to its ``AuctionHouse``: this person may bid."""
+    by_name = (
+        exists()
+        .where(AuctionInvite.auction_id == TaskAuction.id, AuctionInvite.employee_id == employee.id)
+        .correlate(TaskAuction)
+    )
+    by_team = (
+        exists()
+        .where(
+            AuctionInvite.auction_id == TaskAuction.id,
+            AuctionInvite.team_id == TeamMember.team_id,
+            Team.id == TeamMember.team_id,
+            Team.status == "active",
+            TeamMember.employee_id == employee.id,
+            TeamMember.status == "active",
+        )
+        .correlate(TaskAuction)
+    )
+    return and_(
+        member_house(employee),
+        or_(
+            TaskAuction.audience == "house",
+            and_(TaskAuction.audience == "people", by_name),
+            and_(TaskAuction.audience == "teams", by_team),
+        ),
+    )
+
+
+def audience(house: AuctionHouse, round_: TaskAuction) -> ColumnElement[bool]:
+    """SQL condition on ``Employee``: everyone who may bid in this round. Same rule as ``invited``."""
+    scope = house_members(house)
+    if round_.audience == "people":
+        chosen = select(AuctionInvite.employee_id).where(
+            AuctionInvite.auction_id == round_.id, AuctionInvite.employee_id.is_not(None)
+        )
+    elif round_.audience == "teams":
+        chosen = (
+            select(TeamMember.employee_id)
+            .join(Team, Team.id == TeamMember.team_id)
+            .join(AuctionInvite, AuctionInvite.team_id == Team.id)
+            .where(
+                AuctionInvite.auction_id == round_.id,
+                Team.status == "active",
+                TeamMember.status == "active",
+            )
+        )
+    else:
+        return scope
+    return and_(scope, Employee.id.in_(chosen))
+
+
+def house_counts(
+    db: Session, closing_soon_hours: Mapping[UUID, int], now: datetime
+) -> dict[UUID, dict[str, Any]]:
+    """Live rounds of several houses in one query. The keys say which houses."""
+    counts: dict[UUID, dict[str, Any]] = {
+        house_id: {"open": 0, "closing_soon": 0, "waiting": 0, "next_close": None}
+        for house_id in closing_soon_hours
+    }
+    if not counts:
+        return {}
+    for house_id, state, closes_at in db.execute(
+        select(TaskAuction.house_id, TaskAuction.state, TaskAuction.closes_at)
+        .where(TaskAuction.house_id.in_(list(counts)), TaskAuction.state.in_(LIVE_STATES))
+        .order_by(TaskAuction.closes_at)
+    ):
+        house, closes_at = counts[house_id], in_utc(closes_at)
+        if state == CLOSED or closes_at <= now:
+            house["waiting"] += 1
+            continue
+        house["open"] += 1
+        house["next_close"] = house["next_close"] or closes_at.isoformat()
+        if closes_at <= now + timedelta(hours=closing_soon_hours[house_id]):
+            house["closing_soon"] += 1
+    return counts

@@ -120,11 +120,12 @@ def can_move(task: Any, *, waiting: bool) -> bool:
 
 
 def permissions(
-    actor: Actor, task: Task, values: Mapping[str, Any], *, waiting: bool
+    actor: Actor, task: Task, values: Mapping[str, Any], *, waiting: bool, round_live: bool = False
 ) -> dict[str, bool]:
     """The one answer to "what may this person do", used by the screens and by every write.
 
-    An employee only gets here for work they hold.
+    An employee only gets here for work they hold. ``round_live`` decides only what managers do
+    with an auction, so writes to the task's own pieces may leave it out.
     """
     live = task.status == "active"
     unfinished = live and task.stage != DONE
@@ -141,6 +142,8 @@ def permissions(
             "edit": False,
             "assign": False,
             "archive": False,
+            "publish": False,
+            "run_auction": False,
         }
     return {
         "move": False,
@@ -151,8 +154,10 @@ def permissions(
         "attach": unfinished and files,
         "track": False,
         "edit": unfinished,
-        "assign": unfinished and values["assignment.direct"],
+        "assign": unfinished and values["assignment.direct"] and not round_live,
         "archive": live,
+        "publish": unfinished and task.assignee_employee_id is None and not round_live,
+        "run_auction": live and round_live,
     }
 
 

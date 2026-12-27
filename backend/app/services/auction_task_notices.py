@@ -3,13 +3,20 @@
 Every notice is written in English and Arabic. The screen that shows it picks the reader's language.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import insert, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import AdminUser, AuctionHouse, AuctionHouseManager, Employee, Task
+from app.models import (
+    AdminUser,
+    AuctionHouse,
+    AuctionHouseManager,
+    Employee,
+    Task,
+    TaskNotification,
+)
 from app.services.auction_scope import is_house_admin
 from app.services.auction_task_common import Actor
 from app.services.task_workflow import create_notification
@@ -22,13 +29,16 @@ def named(house: AuctionHouse) -> Say:
     return (house.name_en or house.name_ar or "", house.name_ar or house.name_en or "")
 
 
-def _admins(db: Session, house: AuctionHouse, actor: Actor, roles: Collection[str]) -> set[UUID]:
+def admins_for(
+    db: Session, house: AuctionHouse, actor: Actor | None, roles: Collection[str]
+) -> set[UUID]:
+    """The accounts behind the roles "managers" and "admins". No ``actor`` means the server acted."""
     found: set[UUID] = set()
     active = [AdminUser.company_id == house.company_id, AdminUser.status == "active"]
     # Never the person who acted, under either of their accounts.
     if isinstance(actor, Employee):
         active.append(or_(AdminUser.employee_id.is_(None), AdminUser.employee_id != actor.id))
-    else:
+    elif actor is not None:
         active.append(AdminUser.id != actor.id)
     if "managers" in roles:
         found.update(
@@ -93,7 +103,7 @@ def tell(
             db, task, actor, task.assignee_employee_id,
             kind=kind, key=key, title=title, message=to_holder,
         )
-    for admin_id in _admins(db, house, actor, roles):
+    for admin_id in admins_for(db, house, actor, roles):
         create_notification(
             db,
             company_id=task.company_id,
@@ -106,3 +116,49 @@ def tell(
             task_id=task.id,
             admin_user_id=admin_id,
         )
+
+
+def tell_many(
+    db: Session,
+    task: Task,
+    *,
+    kind: str,
+    key: str,
+    title: Say,
+    message: Say,
+    employee_ids: Iterable[UUID] = (),
+    admin_ids: Iterable[UUID] = (),
+) -> None:
+    """One notice for many people in two statements, however many they are."""
+    rows = [
+        {"employee_id": one, "admin_user_id": None, "dedupe_key": f"{kind}:{key}:employee:{one}"}
+        for one in set(employee_ids)
+    ] + [
+        {"employee_id": None, "admin_user_id": one, "dedupe_key": f"{kind}:{key}:admin:{one}"}
+        for one in set(admin_ids)
+    ]
+    if not rows:
+        return
+    told = set(
+        db.scalars(
+            select(TaskNotification.dedupe_key).where(
+                TaskNotification.dedupe_key.in_([row["dedupe_key"] for row in rows])
+            )
+        )
+    )
+    new = [
+        {
+            **row,
+            "company_id": task.company_id,
+            "task_id": task.id,
+            "notification_type": kind,
+            "title": title[0],
+            "message": message[0],
+            "title_ar": title[1],
+            "message_ar": message[1],
+        }
+        for row in rows
+        if row["dedupe_key"] not in told
+    ]
+    if new:
+        db.execute(insert(TaskNotification), new)

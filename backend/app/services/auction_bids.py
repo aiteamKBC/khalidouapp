@@ -1,0 +1,682 @@
+"""Auctions as an employee sees them, and that employee's own bid (spec 023, M2).
+
+Bids are sealed. Every query here on what a bid says filters by the reader's ``employee_id``. The
+only thing read from other people's bids is how many there are. Answers are written out field by
+field, and no refusal says that anybody else sent a bid.
+"""
+
+from collections.abc import Collection, Mapping, Sequence
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import Session, aliased
+
+from app.core.exceptions import ApiError
+from app.domain.auction_houses.catalogue import BY_KEY
+from app.models import (
+    AuctionHouse,
+    Employee,
+    HouseBid,
+    HouseBidFile,
+    Task,
+    TaskAttachment,
+    TaskAuction,
+    TaskChecklistItem,
+)
+from app.schemas.auction_houses import SendBid
+from app.services import auction_houses, auction_settings
+from app.services.activity_timeline import local_today
+from app.services.auction_files import (
+    BID_FILES,
+    MAX_FILE_MB,
+    TASK_FILES,
+    StoredFile,
+    Upload,
+    private_file,
+    store_bid_file,
+)
+from app.services.auction_labels import house_name
+from app.services.auction_round_common import LIVE_STATES, OPEN, in_utc, invited, is_open, shown_state
+from app.services.auction_scope import holds_task, member_house
+from app.services.auction_task_common import number, task_values
+from app.services.auction_task_rules import POINT_STEPS, check_points
+from app.services.auction_task_views import badge, metric_scores
+
+MAX_OPEN = 200
+MAX_PAST = 50
+MAX_FILES_SHOWN = 200
+SENT, WITHDRAWN, WON = "sent", "withdrawn", "won"
+
+
+# ---- which auctions ------------------------------------------------------------------
+
+
+def _bid_in(employee: Employee) -> ColumnElement[bool]:
+    """SQL condition on ``TaskAuction``: this person sent a bid in the round."""
+    return (
+        exists()
+        .where(HouseBid.auction_id == TaskAuction.id, HouseBid.employee_id == employee.id)
+        .correlate(TaskAuction)
+    )
+
+
+def _withdrew(employee: Employee) -> ColumnElement[bool]:
+    """SQL condition on ``TaskAuction``: this person withdrew from any round of its task."""
+    return (
+        exists()
+        .where(
+            HouseBid.task_id == TaskAuction.task_id,
+            HouseBid.employee_id == employee.id,
+            HouseBid.state == WITHDRAWN,
+        )
+        .correlate(TaskAuction)
+    )
+
+
+def _may_see(employee: Employee, now: datetime) -> ColumnElement[bool]:
+    """The audience while the round is open, and always the people who bid in it."""
+    return or_(_bid_in(employee), and_(is_open(now), invited(employee)))
+
+
+def _find(
+    db: Session, employee: Employee, task_id: UUID, condition: ColumnElement[bool]
+) -> tuple[TaskAuction, Task, AuctionHouse] | None:
+    """The latest round of a task that meets ``condition``."""
+    row = (
+        db.execute(
+            select(TaskAuction, Task, AuctionHouse)
+            .join(Task, Task.id == TaskAuction.task_id)
+            .join(AuctionHouse, AuctionHouse.id == TaskAuction.house_id)
+            .where(
+                TaskAuction.task_id == task_id,
+                TaskAuction.company_id == employee.company_id,
+                condition,
+            )
+            .order_by(TaskAuction.opens_at.desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+        .unique()
+        .first()
+    )
+    return (row[0], row[1], row[2]) if row is not None else None
+
+
+def _get(
+    db: Session, employee: Employee, task_id: UUID, condition: ColumnElement[bool]
+) -> tuple[TaskAuction, Task, AuctionHouse]:
+    found = _find(db, employee, task_id, condition)
+    if found is None:
+        # One answer for "no such auction", "not for you" and "over", so nothing can be probed.
+        raise ApiError("AUCTION_NOT_FOUND", "This auction is not available to you.", 404)
+    return found
+
+
+def _lock(db: Session, employee: Employee, task_id: UUID, house_id: UUID) -> None:
+    """The same two locks, in the same order, as every manager's write."""
+    db.execute(
+        select(Task.id)
+        .where(
+            Task.id == task_id,
+            Task.company_id == employee.company_id,
+            Task.house_id == house_id,
+        )
+        .with_for_update()
+    )
+    db.execute(select(AuctionHouse.id).where(AuctionHouse.id == house_id).with_for_update())
+
+
+# ---- bids ----------------------------------------------------------------------------
+
+
+def _own_bids(db: Session, employee: Employee, task_ids: Collection[UUID]) -> Sequence[HouseBid]:
+    if not task_ids:
+        return []
+    return db.scalars(
+        select(HouseBid)
+        .where(HouseBid.employee_id == employee.id, HouseBid.task_id.in_(task_ids))
+        .execution_options(populate_existing=True)
+    ).all()
+
+
+def _bidder_counts(db: Session, auction_ids: Collection[UUID]) -> dict[UUID, int]:
+    """How many people compete. Bids that won or lost still count once the round is over."""
+    if not auction_ids:
+        return {}
+    return {
+        auction_id: count
+        for auction_id, count in db.execute(
+            select(HouseBid.auction_id, func.count())
+            .where(HouseBid.auction_id.in_(auction_ids), HouseBid.state != WITHDRAWN)
+            .group_by(HouseBid.auction_id)
+        )
+    }
+
+
+# ---- answers -------------------------------------------------------------------------
+
+
+def _iso(value: date | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _lot(
+    round_: TaskAuction,
+    task: Any,
+    *,
+    house: Mapping[str, Any],
+    values: Mapping[str, Any],
+    own: Collection[HouseBid],
+    bidders: int,
+    now: datetime,
+) -> dict[str, Any]:
+    """``task`` is a Task or a row with the same columns; ``own`` is the reader's bids on the task."""
+    mine = next((bid for bid in own if bid.auction_id == round_.id), None)
+    state = shown_state(round_, now)
+    live = state in LIVE_STATES
+    # A winner's proposed date becomes the task's deadline. After the round, only they may read it.
+    deadline_is_open = live or (mine is not None and mine.state == WON)
+    return {
+        "task_id": str(round_.task_id),
+        "house": badge(house),
+        "title": task.name,
+        "priority": task.priority or None,
+        "labels": task.labels or [],
+        "state": state,
+        "opens_at": in_utc(round_.opens_at).isoformat(),
+        "closes_at": in_utc(round_.closes_at).isoformat(),
+        "closing_soon_hours": values["auction.closing_soon_hours"],
+        "min_points": number(round_.min_points),
+        "max_points": number(round_.max_points),
+        "deadline": _iso(task.deadline) if deadline_is_open else None,
+        "negotiable": _negotiable(round_, task) if live else round_.negotiable,
+        "bidder_count": bidders if values["auction.show_bidder_count"] else None,
+        "my_bid": {
+            "state": mine.state,
+            "points": number(mine.points),
+            "sent_at": in_utc(mine.sent_at).isoformat(),
+        }
+        if mine is not None
+        else None,
+        "can_bid": state == OPEN
+        and mine is None
+        and not any(bid.state == WITHDRAWN for bid in own),
+    }
+
+
+def _negotiable(round_: TaskAuction, task: Any) -> bool:
+    """There is nothing to negotiate once a manager has removed the deadline."""
+    return round_.negotiable and task.deadline is not None
+
+
+def _rows(db: Session, employee: Employee, *where: ColumnElement[bool]):
+    """Only the task columns a lot shows."""
+    return (
+        select(TaskAuction, Task.name, Task.priority, Task.labels, Task.deadline)
+        .join(Task, Task.id == TaskAuction.task_id)
+        .join(AuctionHouse, AuctionHouse.id == TaskAuction.house_id)
+        .where(TaskAuction.company_id == employee.company_id, *where)
+    )
+
+
+def auctions(db: Session, employee: Employee) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    open_rows = db.execute(
+        _rows(db, employee, is_open(now), _may_see(employee, now))
+        .order_by(TaskAuction.closes_at, TaskAuction.id)
+        .limit(MAX_OPEN)
+    ).all()
+    newer = aliased(TaskAuction)
+    bid_later = (
+        exists()
+        .where(
+            newer.task_id == TaskAuction.task_id,
+            newer.opens_at > TaskAuction.opens_at,
+            HouseBid.auction_id == newer.id,
+            HouseBid.employee_id == employee.id,
+        )
+        .correlate(TaskAuction)
+    )
+    # One lot per task: the latest round this person may open.
+    past_rows = db.execute(
+        _rows(
+            db,
+            employee,
+            ~is_open(now),
+            _bid_in(employee),
+            ~bid_later,
+            TaskAuction.task_id.not_in([row.TaskAuction.task_id for row in open_rows]),
+        )
+        .order_by(func.coalesce(TaskAuction.ended_at, TaskAuction.closes_at).desc(), TaskAuction.id)
+        .limit(MAX_PAST)
+    ).all()
+    rounds = [row.TaskAuction for row in [*open_rows, *past_rows]]
+    houses = sorted(
+        db.scalars(
+            select(AuctionHouse).where(
+                AuctionHouse.company_id == employee.company_id,
+                or_(
+                    member_house(employee),
+                    AuctionHouse.id.in_({round_.house_id for round_ in rounds}),
+                ),
+            )
+        ).all(),
+        key=lambda house: house_name(house).casefold(),
+    )
+    badges = auction_houses.badges(db, houses)
+    values = auction_settings.values_for_tasks(
+        db, employee.company_id, {round_.task_id: round_.house_id for round_ in rounds}
+    )
+    bidders = _bidder_counts(db, [round_.id for round_ in rounds])
+    own: dict[UUID, list[HouseBid]] = {}
+    for bid in _own_bids(db, employee, {round_.task_id for round_ in rounds}):
+        own.setdefault(bid.task_id, []).append(bid)
+
+    def lots(rows: Sequence[Any]) -> list[dict[str, Any]]:
+        return [
+            _lot(
+                row.TaskAuction,
+                row,
+                house=badges[row.TaskAuction.house_id],
+                values=values[row.TaskAuction.task_id],
+                own=own.get(row.TaskAuction.task_id, []),
+                bidders=bidders.get(row.TaskAuction.id, 0),
+                now=now,
+            )
+            for row in rows
+        ]
+
+    return {
+        "houses": [badge(badges[house.id]) for house in houses],
+        "open": lots(open_rows),
+        "past": lots(past_rows),
+        "server_time": now.isoformat(),
+    }
+
+
+def waiting_count(db: Session, employee: Employee) -> int:
+    """Auctions open for this person that they can still bid on."""
+    return (
+        db.scalar(
+            select(func.count(TaskAuction.id))
+            .join(AuctionHouse, AuctionHouse.id == TaskAuction.house_id)
+            .where(
+                TaskAuction.company_id == employee.company_id,
+                is_open(datetime.now(UTC)),
+                invited(employee),
+                ~_bid_in(employee),
+                ~_withdrew(employee),
+            )
+        )
+        or 0
+    )
+
+
+def _own_bid(db: Session, employee: Employee, bid: HouseBid | None) -> dict[str, Any] | None:
+    if bid is None:
+        return None
+    files = db.scalars(
+        select(HouseBidFile)
+        .join(HouseBid, HouseBid.id == HouseBidFile.bid_id)
+        .where(HouseBidFile.bid_id == bid.id, HouseBid.employee_id == employee.id)
+        .order_by(HouseBidFile.created_at, HouseBidFile.id)
+    ).all()
+    return {
+        "state": bid.state,
+        "points": number(bid.points),
+        "proposed_deadline": _iso(bid.proposed_deadline),
+        "deadline_reason": bid.deadline_reason,
+        "proposal": bid.proposal,
+        "link": bid.link,
+        "files": [
+            {
+                "id": str(file.id),
+                "file_name": file.file_name,
+                "content_type": file.content_type,
+                "size_bytes": file.size_bytes,
+            }
+            for file in files
+        ],
+        "sent_at": in_utc(bid.sent_at).isoformat(),
+        "withdrawn_at": in_utc(bid.withdrawn_at).isoformat() if bid.withdrawn_at else None,
+    }
+
+
+def _files_for_bidders(round_: TaskAuction) -> ColumnElement[bool]:
+    """What the managers attached before the round ended. A winner's own files would show who won."""
+    conditions = [
+        TaskAttachment.task_id == round_.task_id,
+        TaskAttachment.company_id == round_.company_id,
+        TaskAttachment.uploader_admin_user_id.is_not(None),
+    ]
+    if round_.ended_at is not None:
+        conditions.append(TaskAttachment.created_at <= round_.ended_at)
+    return and_(*conditions)
+
+
+def _steps_for_bidders(round_: TaskAuction) -> ColumnElement[bool]:
+    conditions = [
+        TaskChecklistItem.task_id == round_.task_id,
+        TaskChecklistItem.created_by_employee_id.is_(None),
+    ]
+    if round_.ended_at is not None:
+        conditions.append(TaskChecklistItem.created_at <= round_.ended_at)
+    return and_(*conditions)
+
+
+def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    round_, task, house = _get(db, employee, task_id, _may_see(employee, now))
+    values = task_values(db, task)
+    own = _own_bids(db, employee, [task.id])
+    mine = next((bid for bid in own if bid.auction_id == round_.id), None)
+    lot = _lot(
+        round_,
+        task,
+        house=auction_houses.badges(db, [house])[house.id],
+        values=values,
+        own=own,
+        bidders=_bidder_counts(db, [round_.id]).get(round_.id, 0),
+        now=now,
+    )
+    files = db.scalars(
+        select(TaskAttachment)
+        .where(_files_for_bidders(round_))
+        .order_by(TaskAttachment.created_at.desc())
+        .limit(MAX_FILES_SHOWN)
+    ).all()
+    steps = db.scalars(
+        select(TaskChecklistItem.title)
+        .where(_steps_for_bidders(round_))
+        .order_by(TaskChecklistItem.position, TaskChecklistItem.created_at)
+    ).all()
+    return {
+        **lot,
+        "description": task.description,
+        "start_date": _iso(task.start_date),
+        "estimated_minutes": task.estimated_minutes,
+        "metrics": metric_scores(db, task, values),
+        "checklist": list(steps),
+        "attachments": [
+            {
+                "id": str(file.id),
+                "file_name": file.file_name,
+                "content_type": file.content_type,
+                "size_bytes": file.size_bytes,
+            }
+            for file in files
+        ],
+        "form": {
+            "points_step": number(POINT_STEPS[values["points.precision"]]),
+            "deadline": values["bid_form.deadline"] if lot["negotiable"] else "off",
+            "text": values["bid_form.text"],
+            "link": values["bid_form.link"],
+            "files": values["bid_form.files"],
+            "max_files": values["bid_form.max_files"],
+            "max_file_mb": min(values["bid_form.max_file_mb"], MAX_FILE_MB),
+        },
+        "bid": _own_bid(db, employee, mine),
+        "can_withdraw": lot["state"] == OPEN
+        and mine is not None
+        and mine.state == SENT
+        and values["auction.allow_withdrawal"],
+        "withdrew_before": any(
+            bid.state == WITHDRAWN and bid.auction_id != round_.id for bid in own
+        ),
+        "server_time": now.isoformat(),
+    }
+
+
+def place(db: Session, employee: Employee, task_id: UUID) -> dict[str, str | None]:
+    """Which screen shows this task to this person now."""
+    if db.scalar(select(Task.id).where(Task.id == task_id, holds_task(employee))) is not None:
+        return {"view": "work"}
+    found = _find(db, employee, task_id, _may_see(employee, datetime.now(UTC)))
+    return {"view": "auction" if found is not None else None}
+
+
+# ---- files ---------------------------------------------------------------------------
+
+
+def _file_missing() -> ApiError:
+    return ApiError("ATTACHMENT_NOT_FOUND", "This file was not found.", 404)
+
+
+def task_file(
+    db: Session, employee: Employee, task_id: UUID, attachment_id: UUID
+) -> tuple[Path, TaskAttachment]:
+    round_, _task, _house = _get(db, employee, task_id, _may_see(employee, datetime.now(UTC)))
+    row = db.scalar(
+        select(TaskAttachment).where(TaskAttachment.id == attachment_id, _files_for_bidders(round_))
+    )
+    if row is None:
+        raise _file_missing()
+    return private_file(TASK_FILES, row.storage_path), row
+
+
+def own_file(
+    db: Session, employee: Employee, task_id: UUID, file_id: UUID
+) -> tuple[Path, HouseBidFile]:
+    row = db.scalar(
+        select(HouseBidFile)
+        .join(HouseBid, HouseBid.id == HouseBidFile.bid_id)
+        .where(
+            HouseBidFile.id == file_id,
+            HouseBid.task_id == task_id,
+            HouseBid.employee_id == employee.id,
+        )
+    )
+    if row is None:
+        raise _file_missing()
+    return private_file(BID_FILES, row.storage_path), row
+
+
+# ---- sending and withdrawing ---------------------------------------------------------
+
+
+def _check_field(filled: bool, field: str, rule: str, key: str) -> None:
+    label = BY_KEY[key].label.en
+    if filled and rule == "off":
+        raise ApiError(
+            "FIELD_HIDDEN",
+            f"This auction does not ask for “{label}”. Remove it and send again.",
+            422,
+            {"field": field},
+        )
+    if not filled and rule == "required":
+        raise ApiError(
+            "FIELD_REQUIRED", f"Fill in “{label}” before sending.", 422, {"field": field}
+        )
+
+
+def _check_points(round_: TaskAuction, body: SendBid, values: Mapping[str, Any]) -> None:
+    check_points(body.points, values)
+    if round_.min_points is not None and body.points < round_.min_points:
+        limit = number(round_.min_points)
+        raise ApiError(
+            "BID_TOO_LOW", f"The lowest bid here is {limit} points.", 422,
+            {"field": "points", "limit": limit},
+        )
+    if round_.max_points is not None and body.points > round_.max_points:
+        limit = number(round_.max_points)
+        raise ApiError(
+            "BID_TOO_HIGH", f"The highest bid here is {limit} points.", 422,
+            {"field": "points", "limit": limit},
+        )
+
+
+def _check_deadline(
+    round_: TaskAuction, task: Task, body: SendBid, values: Mapping[str, Any], today: date
+) -> None:
+    field, key = "proposed_deadline", "bid_form.deadline"
+    proposed = body.proposed_deadline
+    if not _negotiable(round_, task):
+        if proposed is not None:
+            raise ApiError(
+                "DEADLINE_NOT_NEGOTIABLE",
+                "The deadline of this task is fixed. Remove your date and send again.",
+                422,
+                {"field": field},
+            )
+        return
+    _check_field(proposed is not None, field, values[key], key)
+    if proposed is None:
+        return
+    if proposed < today:
+        raise ApiError(
+            "DEADLINE_PAST", "This date has passed. Choose today or later.", 422, {"field": field}
+        )
+    if task.start_date is not None and proposed < task.start_date:
+        raise ApiError(
+            "DEADLINE_BEFORE_START",
+            "This date is before the task starts. Choose a later one.",
+            422,
+            {"field": field},
+        )
+    if proposed != task.deadline and not body.deadline_reason:
+        raise ApiError(
+            "DEADLINE_REASON_REQUIRED",
+            "Write why you propose another date.",
+            422,
+            {"field": "deadline_reason"},
+        )
+
+
+def _check_bid(
+    db: Session,
+    employee: Employee,
+    task_id: UUID,
+    body: SendBid,
+    file_count: int,
+) -> tuple[TaskAuction, Task, AuctionHouse, dict[str, Any]]:
+    # A person who was invited but came too late is told that it closed, not that it never existed.
+    round_, task, house = _get(
+        db, employee, task_id, or_(_bid_in(employee), invited(employee))
+    )
+    now = datetime.now(UTC)
+    if shown_state(round_, now) != OPEN:
+        raise ApiError("AUCTION_CLOSED", "This auction has closed, so it takes no more bids.", 409)
+    own = _own_bids(db, employee, [task.id])
+    if any(bid.state == WITHDRAWN for bid in own):
+        raise ApiError(
+            "BID_WITHDRAWN", "You withdrew your bid on this task, so you cannot bid on it again.", 409
+        )
+    if any(bid.auction_id == round_.id for bid in own):
+        raise _already_bid()
+    values = task_values(db, task)
+    _check_points(round_, body, values)
+    _check_deadline(round_, task, body, values, local_today(employee.timezone, now))
+    _check_field(bool(body.proposal), "proposal", values["bid_form.text"], "bid_form.text")
+    _check_field(bool(body.link), "link", values["bid_form.link"], "bid_form.link")
+    _check_field(file_count > 0, "files", values["bid_form.files"], "bid_form.files")
+    if file_count > values["bid_form.max_files"]:
+        limit = values["bid_form.max_files"]
+        raise ApiError(
+            "TOO_MANY_FILES", f"A bid can carry up to {limit} files. Remove some.", 422,
+            {"field": "files", "limit": limit},
+        )
+    return round_, task, house, values
+
+
+def _already_bid() -> ApiError:
+    return ApiError("ALREADY_BID", "You have already sent your bid. It is final.", 409)
+
+
+def send(
+    db: Session,
+    employee: Employee,
+    task_id: UUID,
+    body: SendBid,
+    uploads: Sequence[Upload],
+    written: list[Path],
+) -> None:
+    """One final bid with its files. ``written`` collects the files to remove if this fails.
+
+    Checked twice: first without a lock, so the files can be written while nobody waits, then
+    again with the task locked, which is the check that counts.
+    """
+    _round, task, house, values = _check_bid(db, employee, task_id, body, len(uploads))
+    stored = [
+        store_bid_file(
+            employee.company_id,
+            task.id,
+            upload,
+            max_mb=values["bid_form.max_file_mb"],
+            written=written,
+        )
+        for upload in uploads
+    ]
+    _lock(db, employee, task_id, house.id)
+    round_, task, _house, _values = _check_bid(db, employee, task_id, body, len(uploads))
+    _save_bid(db, employee, round_, body, stored)
+
+
+def _save_bid(
+    db: Session,
+    employee: Employee,
+    round_: TaskAuction,
+    body: SendBid,
+    stored: Sequence[StoredFile],
+) -> None:
+    bid = HouseBid(
+        company_id=employee.company_id,
+        auction_id=round_.id,
+        task_id=round_.task_id,
+        employee_id=employee.id,
+        points=body.points,
+        proposed_deadline=body.proposed_deadline,
+        deadline_reason=(body.deadline_reason or None) if body.proposed_deadline else None,
+        proposal=body.proposal or None,
+        link=body.link,
+        state=SENT,
+        sent_at=datetime.now(UTC),
+    )
+    # A database error carries the bid's values, and an unexpected error is logged whole. So
+    # none leaves here: ``from None`` keeps it out of the traceback too.
+    try:
+        with db.begin_nested():
+            db.add(bid)
+            db.flush()
+            db.add_all(
+                HouseBidFile(
+                    company_id=employee.company_id,
+                    bid_id=bid.id,
+                    file_name=file.file_name,
+                    content_type=file.content_type,
+                    size_bytes=file.size_bytes,
+                    storage_path=file.storage_path,
+                )
+                for file in stored
+            )
+            db.flush()
+    except IntegrityError:
+        raise _already_bid() from None
+    except DBAPIError:
+        raise ApiError(
+            "BID_NOT_SAVED", "Your bid was not sent. Please try again.", 503
+        ) from None
+
+
+def withdraw(db: Session, employee: Employee, task_id: UUID) -> None:
+    """Final: the bid keeps its row, so this person cannot bid on the task again."""
+    _round, _task, house = _get(db, employee, task_id, _may_see(employee, datetime.now(UTC)))
+    _lock(db, employee, task_id, house.id)
+    now = datetime.now(UTC)
+    round_, task, _house = _get(db, employee, task_id, _may_see(employee, now))
+    if shown_state(round_, now) != OPEN:
+        raise ApiError(
+            "AUCTION_CLOSED", "This auction has closed, so your bid can no longer be withdrawn.", 409
+        )
+    bid = next(
+        (bid for bid in _own_bids(db, employee, [task.id]) if bid.auction_id == round_.id), None
+    )
+    if bid is None or bid.state != SENT:
+        raise ApiError("NOT_BID", "You have no bid to withdraw here.", 409)
+    if not task_values(db, task)["auction.allow_withdrawal"]:
+        raise ApiError("WITHDRAWAL_OFF", "Bids in this auction are final.", 409)
+    bid.state, bid.withdrawn_at = WITHDRAWN, now
+    db.flush()
