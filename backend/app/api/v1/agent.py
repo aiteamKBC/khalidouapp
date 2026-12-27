@@ -852,6 +852,7 @@ def update_own_task(
             Task.company_id == context.device.company_id,
             Task.assignee_employee_id == context.device.employee_id,
             Task.status == "active",
+            Task.house_id.is_(None),
         )
     )
     if task is None:
@@ -960,6 +961,7 @@ def create_own_task_checklist_item(
             Task.company_id == context.device.company_id,
             Task.assignee_employee_id == context.device.employee_id,
             Task.status == "active",
+            Task.house_id.is_(None),
         )
     )
     if task is None:
@@ -1002,6 +1004,7 @@ def update_own_task_checklist_item(
             Task.company_id == context.device.company_id,
             Task.assignee_employee_id == context.device.employee_id,
             Task.status == "active",
+            Task.house_id.is_(None),
         )
     )
     if task is None:
@@ -1048,6 +1051,7 @@ def delete_own_task_checklist_item(
             Task.company_id == context.device.company_id,
             Task.assignee_employee_id == context.device.employee_id,
             Task.status == "active",
+            Task.house_id.is_(None),
         )
     )
     if task is None:

@@ -1005,7 +1005,9 @@ def scoped_history(db, employee, page, page_size, team_ids=None):
     query = (
         select(Task, TaskDelivery)
         .outerjoin(TaskDelivery, TaskDelivery.task_id == Task.id)
-        .where(Task.company_id == employee.company_id, participation)
+        .where(
+            Task.company_id == employee.company_id, Task.house_id.is_(None), participation
+        )
     )
     if team_ids is not None:
         query = query.join(Project, Project.id == Task.project_id).where(
