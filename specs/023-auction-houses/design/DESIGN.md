@@ -199,3 +199,12 @@ node ../../../frontend/admin-dashboard/node_modules/typescript/bin/tsc -p protot
 - **Taking work back says what is lost and what is kept** (no points, the work returns, tracked time stays, no strike) before it asks why.
 - **Work that came back** is a card with "Came back to you". Its pop-up shows who had it, who bid before with their price, and the ways on.
 - **An employee without strikes sees nothing about strikes.** With some, a calm card on "My points". When banned, the card replaces the bid form.
+
+## Points, leaderboard and statistics (M7)
+
+- The stage, the standings, the bars from the average line and the dial are the approved round 2 screens. Each person's line names one of the four bands (far above, above, on, below average); the three groups only
+  gather them.
+- People without points in the period are shown last under "Behind", with a dash instead of a face-sized zero, so the manager sees who has not taken part.
+- With fewer than three people the stage has only the places that exist. With nobody it is an empty stage with one line that says what fills it.
+- Where an average would give away one other person's points, the dial and the line are left out and a sentence says why.
+- When some houses keep their leaderboard private, the company board says so under the ranking.

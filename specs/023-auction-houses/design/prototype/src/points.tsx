@@ -235,7 +235,7 @@ function Diverge({ data, average, who, onPick }: { data: { row: Row; score: numb
       <p className="diverge-average"><span>{t(`Average ${Math.round(average)}`, `المتوسط ${Math.round(average)}`)}</span></p>
       <ol>{data.map(({ row, score }, i) => { const off = score - average; const group = bandOf(score, average).group; const pct = Math.round((off / Math.max(1, average)) * 100); return (
         <li key={row.who} style={{ "--i": i } as React.CSSProperties}><button type="button" data-group={group} aria-pressed={row.who === who} onClick={() => onPick(row.who)}>
-          <Who id={row.who} sub={l(GROUP_LOOK[group].name)} />
+          <Who id={row.who} sub={l(bandOf(score, average).name)} />
           <span className="diverge-track"><i className={off >= 0 ? "is-ahead" : "is-behind"} style={{ width: `${(Math.abs(off) / far) * 36}%` }} /><span className={`off num ${off >= 0 ? "is-ahead" : "is-behind"}`} style={{ insetInlineStart: off >= 0 ? `calc(${50 + (off / far) * 36}% + 8px)` : "auto", insetInlineEnd: off < 0 ? `calc(${50 + (-off / far) * 36}% + 8px)` : "auto" }}><bdi>{pct > 0 ? "+" : pct < 0 ? "\u2212" : ""}{Math.abs(pct)}%</bdi></span></span>
           <strong className="num">{score}</strong></button></li>); })}</ol>
     </div>
