@@ -15,6 +15,7 @@ from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
     payload,
     portal,
     refused,
+    send_task,
 )
 from test_assessment_survey import device_headers
 from test_hci_foundation import data, hci_api  # noqa: F401
@@ -104,9 +105,9 @@ def test_another_manager_gets_404_everywhere(h, actor):
     for method, path, body in (
         ("GET", f"/{h.house}/board", None),
         ("GET", f"/{h.house}/form", None),
-        ("POST", f"/{h.house}/tasks", payload(h)),
     ):
         refused(dash(h, method, path, actor, json=body), 404, "HOUSE_NOT_FOUND")
+    refused(send_task(h, payload(h), actor=actor), 404, "HOUSE_NOT_FOUND")
     unchanged = data(dash(h, "GET", one))
     assert (unchanged["title"], unchanged["comments"]) == ("Invented task", [])
 
@@ -143,7 +144,7 @@ def test_leaving_the_team_keeps_the_work_already_held(h):
     work = data(portal(h, "GET", f"/work?house_id={h.house}"))
     assert [card["id"] for card in work["cards"]] == [task["id"]]
     # But no new work comes from that house.
-    refused(dash(h, "POST", f"/{h.house}/tasks", json=payload(h)), 422, "NOT_IN_HOUSE")
+    refused(send_task(h, payload(h)), 422, "NOT_IN_HOUSE")
 
 
 def test_a_house_without_a_part_in_it_is_not_found(h):

@@ -163,7 +163,9 @@ def test_create_answers_the_full_card(h):
         "can_manage": True,
         "counts": NO_WORK,
         "open_auctions": 0,
+        "waiting_decisions": 0,
         "next_close": None,
+        "closing_soon_hours": 6,
     }
     with h.factory() as db:
         log = db.scalar(select(AuditLog).where(AuditLog.entity_type == "auction_house"))

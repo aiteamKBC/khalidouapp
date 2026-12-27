@@ -5,6 +5,7 @@ employee receives, who may do what, and the code each refusal carries.
 """
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -37,7 +38,7 @@ AGENT = "/api/v1/agent/auction-houses"
 
 CARD_KEYS = {
     "id", "house_id", "title", "meaning", "column_id", "position", "priority", "labels", "blocked",
-    "deadline", "points", "checklist", "holder", "can_move",
+    "deadline", "points", "checklist", "holder", "can_move", "auction",
 }  # fmt: skip
 DETAIL_KEYS = CARD_KEYS | {
     "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
@@ -109,13 +110,27 @@ def portal(h, method, path, key="visible", **kwargs):
     return h.client.request(method, PORTAL + path, headers=employee_headers(h, key), **kwargs)
 
 
-def payload(h, title="Invented task", employee="visible", **extra):
-    return {"title": title, "employee_id": str(h.employees[employee].id), "points": 50, **extra}
+def payload(
+    h, title="Invented task", employee="visible", *, points=50, over_limit_reason=None, **extra
+):
+    """A task given straight to a person."""
+    assignment = {"employee_id": str(h.employees[employee].id), "points": points}
+    if over_limit_reason is not None:
+        assignment["over_limit_reason"] = over_limit_reason
+    return {"title": title, "assignment": assignment, **extra}
 
 
-def new(h, title="Invented task", employee="visible", *, house=None, actor="lead", **extra):
+def send_task(h, body, *, files=(), house=None, actor="lead"):
+    """Create a task: one multipart request with ``task`` as JSON and any number of ``files``."""
+    parts = [("task", (None, json.dumps(body))), *(("files", file) for file in files)]
+    return dash(h, "POST", f"/{house or h.house}/tasks", actor, files=parts)
+
+
+def new(
+    h, title="Invented task", employee="visible", *, house=None, actor="lead", files=(), **extra
+):
     body = payload(h, title, employee, **extra)
-    return data(dash(h, "POST", f"/{house or h.house}/tasks", actor, json=body), 201)
+    return data(send_task(h, body, files=files, house=house, actor=actor), 201)
 
 
 def refused(response, status, code):
@@ -154,7 +169,7 @@ def test_while_off_only_status_answers(h, monkeypatch):
     refused(dash(h, "GET", f"/tasks/{task['id']}"), 404, "NOT_FOUND")
     for base, headers in ((PORTAL, employee_headers(h)), (AGENT, device_headers(h))):
         off = data(h.client.get(f"{base}/status", headers=headers))
-        assert off == {"enabled": False, "house_count": 0, "work_count": 0}
+        assert off == {"enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0}
         refused(h.client.get(f"{base}/work", headers=headers), 404, "NOT_FOUND")
         refused(h.client.get(f"{base}/tasks/{task['id']}", headers=headers), 404, "NOT_FOUND")
 
@@ -207,20 +222,17 @@ def test_only_the_title_person_and_points_are_needed_and_titles_may_repeat(h):
 
 
 def test_creation_refusals_save_nothing(h):
-    path = f"/{h.house}/tasks"
-    refused(dash(h, "POST", path, json=payload(h, employee="hidden")), 422, "NOT_IN_HOUSE")
-    refused(dash(h, "POST", path, json=payload(h, employee="foreign")), 422, "NOT_IN_HOUSE")
-    refused(
-        dash(h, "POST", path, json=payload(h) | {"points": 12.5}), 422, "POINTS_PRECISION"
-    )
+    refused(send_task(h, payload(h, employee="hidden")), 422, "NOT_IN_HOUSE")
+    refused(send_task(h, payload(h, employee="foreign")), 422, "NOT_IN_HOUSE")
+    refused(send_task(h, payload(h, points=12.5)), 422, "POINTS_PRECISION")
     details = refused(
-        dash(h, "POST", path, json=payload(h, metrics=[{"metric_id": "nope", "score": 1}])),
+        send_task(h, payload(h, metrics=[{"metric_id": "nope", "score": 1}])),
         422,
         "UNKNOWN_METRIC",
     )
     assert details == {"metric_id": "nope"}
     refused(
-        dash(h, "POST", path, json=payload(h, start_date="2027-02-02", deadline="2027-02-01")),
+        send_task(h, payload(h, start_date="2027-02-02", deadline="2027-02-01")),
         422,
         "DEADLINE_BEFORE_START",
     )
@@ -230,14 +242,10 @@ def test_creation_refusals_save_nothing(h):
 def test_half_points_and_direct_assignment_are_house_rules(h):
     rule(h, "points.precision", "half")
     assert new(h, points=12.5)["points"] == 12.5
-    refused(
-        dash(h, "POST", f"/{h.house}/tasks", json=payload(h) | {"points": 12.25}),
-        422,
-        "POINTS_PRECISION",
-    )
+    refused(send_task(h, payload(h, points=12.25)), 422, "POINTS_PRECISION")
     task = new(h)
     rule(h, "assignment.direct", False)
-    refused(dash(h, "POST", f"/{h.house}/tasks", json=payload(h)), 409, "DIRECT_ASSIGNMENT_OFF")
+    refused(send_task(h, payload(h)), 409, "DIRECT_ASSIGNMENT_OFF")
     body = {"employee_id": str(h.employees["visible"].id), "points": 9}
     refused(
         dash(h, "POST", f"/tasks/{task['id']}/assign", json=body), 409, "DIRECT_ASSIGNMENT_OFF"
@@ -259,24 +267,20 @@ def test_half_points_and_direct_assignment_are_house_rules(h):
 )
 def test_form_fields_follow_the_house(h, key, field, value):
     rule(h, f"task_form.{key}", "required")
-    path = f"/{h.house}/tasks"
-    assert refused(dash(h, "POST", path, json=payload(h)), 422, "FIELD_REQUIRED") == {
-        "field": field
-    }
+    assert refused(send_task(h, payload(h)), 422, "FIELD_REQUIRED") == {"field": field}
     new(h, **{field: value})
     with h.factory() as db:
         db.scalar(select(AuctionSettingValue)).value = "off"
         db.commit()
-    response = dash(h, "POST", path, json=payload(h, **{field: value}))
+    response = send_task(h, payload(h, **{field: value}))
     assert refused(response, 422, "FIELD_HIDDEN") == {"field": field}
     new(h)
 
 
 def test_open_task_limit_blocks_or_asks_for_a_reason(h):
     rule(h, "work.max_open_tasks", 1)
-    path = f"/{h.house}/tasks"
     first = new(h)
-    details = refused(dash(h, "POST", path, json=payload(h)), 409, "LIMIT_REASON_REQUIRED")
+    details = refused(send_task(h, payload(h)), 409, "LIMIT_REASON_REQUIRED")
     assert details == {"open_tasks": 1, "limit": 1}
     second = new(h, over_limit_reason="Invented reason")
     award = rows(h, TaskAward, TaskAward.task_id == UUID(second["id"]))[0]
@@ -286,7 +290,7 @@ def test_open_task_limit_blocks_or_asks_for_a_reason(h):
     assert data(dash(h, "POST", f"/tasks/{first['id']}/assign", json=body))["points"] == 60
 
     rule(h, "work.limit_action", "block")
-    response = dash(h, "POST", path, json=payload(h, over_limit_reason="Another"))
+    response = send_task(h, payload(h, over_limit_reason="Another"))
     assert refused(response, 409, "OPEN_TASK_LIMIT") == {"open_tasks": 2, "limit": 1}
     # Finished work is not counted.
     finish(h, first["id"])
@@ -311,7 +315,7 @@ def test_rules_chosen_in_the_form_are_saved_at_their_level(h):
     body = payload(
         h, house_settings={"assignment.direct": False}, task_settings={"nope": True}
     )
-    refused(dash(h, "POST", f"/{h.house}/tasks", json=body), 422, "INVALID_SETTING")
+    refused(send_task(h, body), 422, "INVALID_SETTING")
     assert len(rows(h, Task)) == 1
     assert data(dash(h, "GET", f"/{h.house}/form"))["settings"]["assignment.direct"] is True
 
@@ -455,7 +459,7 @@ def test_an_archived_house_gives_out_no_work(h):
     with h.factory() as db:
         db.get(AuctionHouse, h.house).status = "archived"
         db.commit()
-    refused(dash(h, "POST", f"/{h.house}/tasks", json=payload(h)), 409, "HOUSE_ARCHIVED")
+    refused(send_task(h, payload(h)), 409, "HOUSE_ARCHIVED")
 
 
 # ---- moving --------------------------------------------------------------------------
@@ -524,24 +528,105 @@ def test_start_if_held_moves_once_and_never_raises_for_a_refusal(h):
 # ---- checklist, comments, files ------------------------------------------------------
 
 
-def test_checklist_rights_follow_the_house(h):
-    task = new(h, checklist=["One", "Two", "Three"])
+def test_the_holder_ticks_every_step_and_changes_only_their_own(h):
+    task = new(h, checklist=["One", "Two"])
     path = f"/tasks/{task['id']}/checklist"
-    one, _two, three = [item["id"] for item in task["checklist_items"]]
-    ticked = data(portal(h, "PATCH", f"{path}/{one}", json={"completed": True}))
-    assert ticked["checklist"] == {"done": 1, "total": 3}
-    ordered = data(portal(h, "PATCH", f"{path}/{three}", json={"position": 0}))
-    assert [item["title"] for item in ordered["checklist_items"]] == ["Three", "One", "Two"]
-    assert data(portal(h, "POST", path, json={"title": "Four"}))["checklist"]["total"] == 4
+    given = task["checklist_items"][0]["id"]
+    ticked = data(portal(h, "PATCH", f"{path}/{given}", json={"completed": True}))
+    assert ticked["checklist"] == {"done": 1, "total": 2}
+    for change in ({"title": "Mine now"}, {"position": 1}):
+        refused(
+            portal(h, "PATCH", f"{path}/{given}", json=change), 403, "CHECKLIST_ITEM_LOCKED"
+        )
+    refused(portal(h, "DELETE", f"{path}/{given}"), 403, "CHECKLIST_ITEM_LOCKED")
 
-    rule(h, "work.holder_edits_checklist", False)
-    refused(portal(h, "POST", path, json={"title": "Five"}), 403, "CHECKLIST_LOCKED")
-    refused(portal(h, "PATCH", f"{path}/{one}", json={"title": "X"}), 403, "CHECKLIST_LOCKED")
-    refused(portal(h, "DELETE", f"{path}/{one}"), 403, "CHECKLIST_LOCKED")
-    can = data(portal(h, "PATCH", f"{path}/{one}", json={"completed": False}))["can"]
-    assert (can["tick_checklist"], can["edit_checklist"]) == (True, False)
-    assert data(dash(h, "DELETE", f"{path}/{one}"))["checklist"]["total"] == 3
+    added = data(portal(h, "POST", path, json={"title": "Three"}))["checklist_items"]
+    assert [(item["title"], item["can_change"]) for item in added] == [
+        ("One", False), ("Two", False), ("Three", True),
+    ]  # fmt: skip
+    own = added[2]["id"]
+    renamed = data(portal(h, "PATCH", f"{path}/{own}", json={"title": "Third"}))
+    assert [item["title"] for item in renamed["checklist_items"]] == ["One", "Two", "Third"]
+    left = data(portal(h, "DELETE", f"{path}/{own}"))["checklist_items"]
+    assert [(item["title"], item["completed"]) for item in left] == [("One", True), ("Two", False)]
+
+
+def test_a_manager_changes_any_step(h):
+    task = new(h, checklist=["One"])
+    path = f"/tasks/{task['id']}/checklist"
+    assert task["checklist_items"][0]["can_change"] is True
+    data(portal(h, "POST", path, json={"title": "Two"}))
+    items = data(dash(h, "GET", f"/tasks/{task['id']}"))["checklist_items"]
+    assert [item["can_change"] for item in items] == [True, True]
+    data(dash(h, "PATCH", f"{path}/{items[1]['id']}", json={"title": "Reworded"}))
+    left = data(dash(h, "DELETE", f"{path}/{items[0]['id']}"))["checklist_items"]
+    assert [item["title"] for item in left] == ["Reworded"]
     refused(dash(h, "DELETE", f"{path}/{uuid4()}"), 404, "CHECKLIST_ITEM_NOT_FOUND")
+
+
+def test_the_next_holder_does_not_own_the_steps_of_the_one_before(h):
+    join_team(h)
+    task = new(h)
+    path = f"/tasks/{task['id']}"
+    item = data(portal(h, "POST", f"{path}/checklist", json={"title": "Mine"}))["checklist_items"][0]
+    body = {"employee_id": str(h.employees["hidden"].id), "points": 5}
+    data(dash(h, "POST", f"{path}/assign", json=body))
+    theirs = data(portal(h, "GET", path, key="hidden"))["checklist_items"]
+    assert [row["can_change"] for row in theirs] == [False]
+    refused(
+        portal(h, "DELETE", f"{path}/checklist/{item['id']}", key="hidden"),
+        403,
+        "CHECKLIST_ITEM_LOCKED",
+    )
+
+
+def test_with_the_rule_off_the_holder_only_ticks(h):
+    task = new(h, checklist=["One"])
+    path = f"/tasks/{task['id']}/checklist"
+    given = task["checklist_items"][0]["id"]
+    own = data(portal(h, "POST", path, json={"title": "Mine"}))["checklist_items"][1]["id"]
+    rule(h, "work.holder_edits_checklist", False)
+    refused(portal(h, "POST", path, json={"title": "More"}), 403, "CHECKLIST_LOCKED")
+    for item in (given, own):
+        refused(portal(h, "PATCH", f"{path}/{item}", json={"title": "X"}), 403, "CHECKLIST_LOCKED")
+        refused(portal(h, "DELETE", f"{path}/{item}"), 403, "CHECKLIST_LOCKED")
+        shown = data(portal(h, "PATCH", f"{path}/{item}", json={"completed": True}))
+    assert (shown["can"]["tick_checklist"], shown["can"]["edit_checklist"]) == (True, False)
+    assert [(row["completed"], row["can_change"]) for row in shown["checklist_items"]] == [
+        (True, False), (True, False),
+    ]  # fmt: skip
+
+
+def test_every_change_by_the_holder_is_in_the_activity(h):
+    task = new(h, checklist=["One"])
+    path = f"/tasks/{task['id']}"
+    given = task["checklist_items"][0]["id"]
+    items = data(portal(h, "POST", f"{path}/checklist", json={"title": "Mine"}))["checklist_items"]
+    own = f"{path}/checklist/{items[1]['id']}"
+    data(portal(h, "PATCH", f"{path}/checklist/{given}", json={"completed": True}))
+    data(portal(h, "PATCH", f"{path}/checklist/{given}", json={"completed": False}))
+    data(portal(h, "PATCH", own, json={"title": "Reworded"}))
+    data(portal(h, "PATCH", own, json={"position": 0}))
+    data(portal(h, "DELETE", own))
+    data(portal(h, "POST", f"{path}/block", json={"reason": "Invented reason"}))
+    data(portal(h, "POST", f"{path}/unblock", json={"note": "Solved"}))
+    name = h.employees["visible"].name
+    expected = [
+        ("checklist_added", {"title": "Mine"}),
+        ("checklist_changed", {"title": "One", "change": "ticked"}),
+        ("checklist_changed", {"title": "One", "change": "unticked"}),
+        ("checklist_changed", {"title": "Reworded", "change": "renamed"}),
+        ("checklist_changed", {"title": "Reworded", "change": "reordered"}),
+        ("checklist_removed", {"title": "Reworded"}),
+        ("blocked", {"reason": "Invented reason"}),
+        ("unblocked", {"note": "Solved"}),
+    ]
+    for shown in (data(portal(h, "GET", path)), data(dash(h, "GET", path))):
+        theirs = [
+            (row["action"], row["details"]) for row in shown["activity"] if row["actor"] == name
+        ]
+        # Two entries can share a clock tick, so the order is not part of this check.
+        assert sorted(theirs, key=str) == sorted(expected, key=str)
 
 
 def test_checklist_order_has_no_gaps_after_removing_a_step(h):
@@ -631,7 +716,7 @@ def test_a_dependency_stays_inside_the_house(h):
     body = {"depends_on_task_id": there["id"]}
     path = f"/tasks/{task['id']}/dependencies"
     refused(dash(h, "POST", path, json=body), 422, "DEPENDENCY_NOT_IN_HOUSE")
-    response = dash(h, "POST", f"/{h.house}/tasks", json=payload(h, depends_on=[there["id"]]))
+    response = send_task(h, payload(h, depends_on=[there["id"]]))
     refused(response, 422, "DEPENDENCY_NOT_IN_HOUSE")
 
 
@@ -667,7 +752,10 @@ def test_employee_task_answer_is_exactly_this(h):
     assert set(mine["house"]["teams"][0]) == {"id", "name", "arms", "member_count"}
     assert set(mine["columns"][0]) == {"id", "name", "meaning"}
     assert set(mine["metrics"][0]) == {"id", "name", "score"}
-    assert set(mine["checklist_items"][0]) == {"id", "title", "completed", "position"}
+    assert set(mine["checklist_items"][0]) == {
+        "id", "title", "completed", "position", "can_change",
+    }  # fmt: skip
+    assert mine["auction"] is None
     assert set(mine["comments"][0]) == {"id", "body", "author", "created_at"}
     assert set(mine["comments"][0]["author"]) == PERSON_KEYS
     assert [row["author"]["kind"] for row in mine["comments"]] == ["admin", "employee"]
@@ -690,6 +778,8 @@ def test_employee_task_answer_is_exactly_this(h):
         "edit": False,
         "assign": False,
         "archive": False,
+        "publish": False,
+        "run_auction": False,
     }
     everything = json.dumps(mine)
     assert "SECRET-REASON" not in everything and "over_limit" not in everything
@@ -703,7 +793,9 @@ def test_employee_work_answer_is_exactly_this(h):
     mixed = data(portal(h, "GET", "/work"))
     assert set(mixed) == {"houses", "columns", "cards", "focus"}
     assert mixed["columns"] == []
-    assert set(mixed["focus"]) == {"current_task_id", "other_work", "tracker_running", "pending"}
+    assert set(mixed["focus"]) == {
+        "current_task_id", "other_work", "tracker_running", "last_task", "pending",
+    }  # fmt: skip
     (house,) = mixed["houses"]
     assert set(house) == {"id", "name", "everyone", "teams"}
     (card,) = mixed["cards"]
@@ -717,6 +809,7 @@ def test_employee_work_answer_is_exactly_this(h):
         "enabled": True,
         "house_count": 1,
         "work_count": 1,
+        "auction_count": 0,
     }
 
 
@@ -754,3 +847,69 @@ def test_tracked_time_is_the_session_total_and_an_employee_sees_only_their_own(h
     path = f"/tasks/{task['id']}"
     assert data(dash(h, "GET", path))["tracked_seconds"] == 840
     assert data(portal(h, "GET", path))["tracked_seconds"] == 540
+
+
+# ---- notices in two languages --------------------------------------------------------
+
+
+def test_every_notice_about_given_work_is_in_arabic_and_english(h):
+    join_team(h)
+    rule(h, "notifications.assigned", ["holder", "managers"])
+    with h.factory() as db:
+        # A second manager, because nobody is told about what they did themselves.
+        db.add(AuctionHouseManager(house_id=h.house, admin_user_id=h.admins["hr"].id))
+        db.commit()
+    path = f"/tasks/{new(h)['id']}"
+    person = str(h.employees["visible"].id)
+    data(dash(h, "POST", f"{path}/assign", json={"employee_id": person, "points": 60}))
+    for side in (portal, dash):
+        data(side(h, "POST", f"{path}/comments", json={"body": "Invented"}))
+        data(side(h, "POST", f"{path}/block", json={"reason": "Invented"}))
+        data(side(h, "POST", f"{path}/unblock", json={}))
+    other = str(h.employees["hidden"].id)
+    data(dash(h, "POST", f"{path}/assign", json={"employee_id": other, "points": 60}))
+
+    saved = rows(h, TaskNotification)
+    assert {row.title for row in saved} == {
+        "New work assigned", "Agreed points changed", "Work moved to someone else",
+        "New comment", "Work blocked", "Work can continue",
+    }  # fmt: skip
+    arabic = re.compile(r"[\u0600-\u06ff]")
+    for row in saved:
+        assert row.title and row.message, row.title
+        assert arabic.search(row.title_ar or "") and arabic.search(row.message_ar or ""), row.title
+        assert not arabic.search(row.title) and not arabic.search(row.message), row.title
+
+    feeds = {
+        "/employee-portal/notifications": employee_headers(h),
+        "/notifications": h.headers["hr"],
+    }
+    listed = [data(h.client.get("/api/v1" + url, headers=who)) for url, who in feeds.items()]
+    tracker = h.client.get(f"{AGENT}/notices", headers=device_headers(h))
+    listed.append(data(tracker)["items"])
+    for feed in listed:
+        assert feed
+        assert all(arabic.search(row["title_ar"] + row["message_ar"]) for row in feed)
+
+
+def test_old_kinds_carry_no_new_fields(h):
+    with h.factory() as db:
+        for person in (
+            {"employee_id": h.employees["visible"].id}, {"admin_user_id": h.admins["lead"].id}
+        ):
+            db.add(
+                TaskNotification(
+                    company_id=h.company_id, notification_type="deadline_soon", title="Old",
+                    message="Old", dedupe_key=str(uuid4()), **person,
+                )
+            )
+        db.commit()
+    for url, who in (
+        ("/employee-portal/notifications", employee_headers(h)),
+        ("/notifications", h.headers["lead"]),
+    ):
+        (item,) = data(h.client.get("/api/v1" + url, headers=who))
+        assert set(item) == {
+            "id", "task_id", "type", "workflow_request_id", "workflow_request", "title",
+            "message", "read_at", "created_at",
+        }  # fmt: skip
