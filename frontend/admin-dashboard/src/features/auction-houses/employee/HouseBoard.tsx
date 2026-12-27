@@ -4,6 +4,7 @@ import { houseFill } from "../kit/arms";
 import { daysUntil, useText } from "../kit/i18n";
 import { BadgeCheck, CalendarDays, CheckSquare, Flag, Gavel, Hammer, HeartHandshake, Lock, SearchCheck, Send, Ticket, type Icon } from "../kit/icons";
 import { Crest, Face } from "../kit/kit";
+import { KindLine } from "../kit/lots";
 import type { Card, Column, HouseBadge, Meaning, Name } from "../model/types";
 import { MEANING_NAMES, PRIORITY_NAMES, columnOf, dropOn, due, sharedPart, type Drop } from "../model/work";
 import { exact } from "../model/helper-shares";
@@ -119,6 +120,7 @@ export function TaskCard({ card, house, onOpen, draggable }: {
         : (pressing || card.blocked || card.open_tickets > 0) && <span className="card-flags">{flags}</span>}
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
       {house && <span className="card-stage" data-meaning={card.meaning}><Mark size={13} />{l(MEANING_NAMES[card.meaning])}</span>}
+      <KindLine lot={card.lot} />
       {worth !== null && (
         <span className="card-points"><b className="num">{exact(worth)}</b><small>{t(worth === 1 ? "point" : "points", "نقطة")}</small>
           {shared && card.points !== null && <small className="card-share">{shared.role === "helper" && <HeartHandshake size={13} />}{shared.role === "helper"

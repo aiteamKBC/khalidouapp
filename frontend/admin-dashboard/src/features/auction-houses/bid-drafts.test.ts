@@ -4,7 +4,7 @@ import type { Draft } from "./model/auctions.ts";
 import { bidKeeper, isOld, type BidStore, type SavedBid } from "./model/bid-drafts.ts";
 
 const lot = { me: "ann", task_id: "t1", closes_at: "2027-01-01T00:00:00Z" };
-const draft = (points: string): Draft => ({ points, deadline: "", reason: "", proposal: "", link: "", files: [] });
+const draft = (points: string): Draft => ({ kind: "single", units: null, unit_points: null, take_fewer: true, whole: false, parts: {}, points, deadline: "", reason: "", proposal: "", link: "", files: [] });
 function memory() {
   const rows = new Map<string, SavedBid>();
   const writes: string[] = [];

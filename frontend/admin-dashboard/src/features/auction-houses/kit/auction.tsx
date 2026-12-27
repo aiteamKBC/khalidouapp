@@ -27,12 +27,12 @@ export function Envelopes({ count, mine, onRostrum }: { count: number; mine?: bo
   );
 }
 
-/** Either end may be missing when the house does not use it. */
-export function PointsRange({ min, max }: { min: number | null; max: number | null }) {
+/** Either end may be missing when the house does not use it. `each`: for one unit of a quantity. */
+export function PointsRange({ min, max, each }: { min: number | null; max: number | null; each?: boolean }) {
   const { t } = useText();
-  const show = (n: number) => n.toLocaleString("en-GB");
-  if (min === null && max === null) return <span className="range is-open">{t("Any number of points", "عدد النقاط مفتوح")}</span>;
-  const word = <small>{t("points", "نقطة")}</small>;
+  const show = (n: number) => (each ? n.toFixed(2) : n.toLocaleString("en-GB"));
+  if (min === null && max === null) return <span className="range is-open">{each ? t("Any points each", "نقاط الوحدة مفتوحة") : t("Any number of points", "عدد النقاط مفتوح")}</span>;
+  const word = <small>{each ? t("points each", "نقطة للوحدة") : t("points", "نقطة")}</small>;
   if (min === null || max === null || min === max)
     return <span className="range">{min === null ? <small>{t("Up to", "حتى")}</small> : max === null && <small>{t("From", "من")}</small>}<bdi className="num" dir="ltr">{show((min ?? max)!)}</bdi>{word}</span>;
   return <span className="range"><bdi className="num" dir="ltr">{show(min)}<i>–</i>{show(max)}</bdi>{word}</span>;

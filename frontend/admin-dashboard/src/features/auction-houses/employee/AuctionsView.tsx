@@ -26,7 +26,8 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
   active: boolean;
   auctionId: string | null;
   onAuction: (taskId: string | null) => void;
-  onWork: (taskId: string) => void;
+  /** Null: the work itself has other tasks, one for each piece they won. */
+  onWork: (taskId: string | null) => void;
   tabs: ReactNode;
   toasts: ReactNode;
   notify: (notice: Omit<Notice, "id">) => void;
@@ -177,7 +178,7 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
           draft={drafts[auctionId]} onDraft={(draft) => { if (detail) change(detail.answer, draft); }}
           restored={restored.has(auctionId)} onDiscard={() => forget(auctionId)}
           sending={sending === auctionId} blocked={sending !== null && sending !== auctionId} justSealed={sealed === auctionId}
-          onSend={send} onWithdraw={withdraw} onBack={back} onWork={() => onWork(auctionId)} onZero={onZero} tabs={tabs} />
+          onSend={send} onWithdraw={withdraw} onBack={back} onWork={onWork} onZero={onZero} tabs={tabs} />
         {toasts}
       </div>
     );

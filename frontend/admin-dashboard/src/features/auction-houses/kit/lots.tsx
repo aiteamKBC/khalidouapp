@@ -6,6 +6,7 @@ import { PointsRange } from "./auction";
 import { useText } from "./i18n";
 import { Check, Layers, Plus, Ruler } from "./icons";
 import { Face } from "./kit";
+import { latinNumber } from "../model/points";
 import type { CardLot, LotPart, Name, OpenPart, Person } from "../model/types";
 import "./lots.css";
 
@@ -77,7 +78,7 @@ export function Dial({ label, value, onChange, min, max, step = 1, name, small, 
         <input id={id} className="num" inputMode={places ? "decimal" : "numeric"} dir="ltr" value={typed ?? (value === null ? "" : show(value))} aria-invalid={bad} aria-describedby={`${id}-n`}
           onFocus={() => setLeft(false)} onBlur={() => { setLeft(true); setTyped(null); }}
           onChange={(event) => {
-            const raw = event.target.value.replace(places ? /[^\d.]/g : /\D/g, "");
+            const raw = latinNumber(event.target.value).replace(places ? /[^\d.]/g : /\D/g, "");
             setTyped(raw);
             onChange(raw === "" || Number.isNaN(Number(raw)) ? null : Math.round(Number(raw) * 100) / 100);
           }} />

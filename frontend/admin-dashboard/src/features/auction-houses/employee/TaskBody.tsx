@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { daysUntil, useText } from "../kit/i18n";
 import {
-  ArrowDown, ArrowUp, Check, ChevronDown, Clock, Gauge, Hourglass, ListChecks, Lock,
+  ArrowDown, ArrowUp, Check, ChevronDown, Clock, Gauge, Hourglass, Layers, ListChecks, Lock,
   MessageSquare, Paperclip, Pencil, Plus, Send, Trash2, type Icon,
 } from "../kit/icons";
 import { Badge, Button, Face, Field, MetricBars, Who, type Notice } from "../kit/kit";
+import { KindLine } from "../kit/lots";
 import { activitySentence } from "../model/activity";
 import { explain } from "../model/errors";
 import type { SharedTaskCalls, TaskDetail } from "../model/types";
@@ -12,6 +13,7 @@ import { MEANING_NAMES, PRIORITY_NAMES, columnOf, due, duration, sharedPart } fr
 import { exact } from "../model/helper-shares";
 import { FileList } from "./FileList";
 import { MEANING_LOOK } from "./HouseBoard";
+import { PartsList } from "./PartsList";
 
 type Notify = (notice: Omit<Notice, "id">) => void;
 type Item = TaskDetail["checklist_items"][number];
@@ -55,6 +57,7 @@ export function TaskBody({ task, calls, onChange, notify, actions, children }: {
       {actions && <div className="row task-actions">{actions}</div>}
       {children}
       {task.description && <p className="lead task-text" dir="auto">{task.description}</p>}
+      {task.parts.length > 0 && <Group icon={Layers} title={t("Parts", "الأجزاء")}><PartsList parts={task.parts} /></Group>}
       {(task.checklist_items.length > 0 || task.can.edit_checklist) && <Checklist {...part} />}
       {task.dependencies.length > 0 && (
         <Group icon={Hourglass} title={t("Waits for", "تنتظر")} note={waiting ? undefined : t("All finished", "اكتملت كلها")}>
@@ -94,6 +97,7 @@ function Facts({ task }: { task: TaskDetail }) {
     <dl className="facts">
       <div><dt>{t("Status", "الحالة")}</dt><dd><span className="card-stage" data-meaning={task.meaning}><Mark size={13} />{l(column?.name ?? MEANING_NAMES[task.meaning])}</span></dd></div>
       <div><dt>{t("House", "الدار")}</dt><dd><span dir="auto">{l(task.house.name)}</span></dd></div>
+      {task.lot && <div><dt>{task.lot.units !== null ? t("Quantity", "الكمية") : task.lot.from ? t("Part", "الجزء") : t("Parts", "الأجزاء")}</dt><dd><KindLine lot={task.lot} /></dd></div>}
       {task.points !== null && (
         <div><dt>{shared ? t("Your points", "نقاطك") : t("Points", "النقاط")}</dt>
           <dd>{shared ? <>{points(shared.points)}<small>{t(`${shared.percent}% of ${exact(task.points)}`, `${shared.percent}% من ${exact(task.points)}`)}</small></> : points(task.points)}</dd></div>

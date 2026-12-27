@@ -3,6 +3,7 @@ import { houseFill } from "../kit/arms";
 import { useText } from "../kit/i18n";
 import { ArrowRight, Ban, CalendarDays, CircleCheckBig, Flag, Hourglass, Trophy, type Icon } from "../kit/icons";
 import { Badge, Button, Countdown, Crest, Skeleton, TimeLine, type Tone } from "../kit/kit";
+import { KindLine, figure } from "../kit/lots";
 import { STANDING_NAMES, standing, type Standing } from "../model/auctions";
 import type { AuctionLot } from "../model/types";
 import { PRIORITY_NAMES } from "../model/work";
@@ -13,6 +14,10 @@ export function LotCard({ lot, now, skew, onOpen, onZero }: { lot: AuctionLot; n
   const mine = standing(lot, now);
   const bid = mine === "sealed" || mine === "waiting" ? lot.my_bid : null;
   const pressing = lot.priority === "high" || lot.priority === "urgent" ? lot.priority : null;
+  const { least_units: least, most_units: most } = lot;
+  const share = least !== null && most !== null && least !== most ? t(`${figure(least)} to ${figure(most)} per person`, `من ${figure(least)} إلى ${figure(most)} للشخص`)
+    : most !== null ? t(`${least === most ? "" : "up to "}${figure(most)} per person`, `${least === most ? "" : "حتى "}${figure(most)} للشخص`)
+    : least !== null ? t(`${figure(least)} or more per person`, `${figure(least)} على الأقل للشخص`) : null;
   // Drawn on this computer's clock, corrected to the server's.
   const from = Date.parse(lot.opens_at) - skew, to = Date.parse(lot.closes_at) - skew;
   return (
@@ -23,7 +28,11 @@ export function LotCard({ lot, now, skew, onOpen, onZero }: { lot: AuctionLot; n
       </span>
       <Countdown to={Date.parse(lot.closes_at)} skew={skew} soonHours={lot.closing_soon_hours} onZero={onZero} plate />
       <h3 dir="auto" title={lot.title}>{lot.title}</h3>
-      <PointsRange min={lot.min_points} max={lot.max_points} />
+      {lot.kind !== "single" && (
+        <p className="lot-kind"><KindLine lot={{ kind: lot.kind, units: lot.units, unit: lot.unit, parts: lot.part_count, from: null }} />
+          {share && <small>{share}</small>}</p>
+      )}
+      <PointsRange min={lot.min_points} max={lot.max_points} each={lot.kind === "bulk"} />
       <p className="lot-due">{lot.deadline
         ? <><CalendarDays size={15} />{t("Due ", "التسليم ")}{date(lot.deadline)}{lot.negotiable && t(", negotiable", "، قابل للتفاوض")}</>
         : t("No deadline", "دون موعد تسليم")}</p>
@@ -58,13 +67,15 @@ export function StandingBadge({ at }: { at: Exclude<Standing, "bid"> }) {
 export function PastLot({ lot, now, onOpen }: { lot: AuctionLot; now: number; onOpen: () => void }) {
   const { t, l, date, count } = useText();
   const at = standing(lot, now);
+  // Once they won, what they got matters more than what they asked for.
+  const worth = lot.my_bid ? lot.my_bid.won_points ?? lot.my_bid.points : 0;
   return (
     <li data-lot={lot.task_id}>
       <button type="button" className="lot-open" onClick={onOpen}>
         <Crest house={lot.house} size={30} label={l(lot.house.name)} />
         <span className="past-title"><strong dir="auto">{lot.title}</strong>
           <small><span dir="auto">{l(lot.house.name)}</span>{lot.my_bid && <>{t(", bid sent ", "، أُرسل العرض ")}{date(new Date(lot.my_bid.sent_at))}</>}</small></span>
-        {lot.my_bid && <span className="past-points"><b className="num">{lot.my_bid.points.toLocaleString("en-GB")}</b><small>{count(lot.my_bid.points, ["point", "points"], ["نقطة", "نقطة", "نقاط", "نقطة"]).replace(/^[\d.,]+ /, "")}</small></span>}
+        {lot.my_bid && <span className="past-points"><b className="num">{figure(worth)}</b><small>{count(worth, ["point", "points"], ["نقطة", "نقطة", "نقاط", "نقطة"]).replace(/^[\d.,]+ /, "")}</small></span>}
         {at !== "bid" && <StandingBadge at={at} />}
         <ArrowRight size={16} className="flip" />
       </button>
