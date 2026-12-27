@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { useText } from "../kit/i18n";
-import { Mail } from "../kit/icons";
+import { Mail, Ruler } from "../kit/icons";
 import { Skeleton, TimeLine } from "../kit/kit";
+import { KindLine, useUnits } from "../kit/lots";
 import { phaseOf } from "../model/compare";
-import type { HouseCard, TaskDetail } from "../model/types";
+import type { CardLot, HouseCard, TaskDetail } from "../model/types";
 import { useComparison, useRefreshAuction } from "../queries/tasks";
 import { AuctionControls } from "./AuctionControls";
 import { FailedWith } from "./AuctionLayout";
-import { Clock, Envelopes, PointsRange } from "./auction-parts";
+import { Clock, Envelopes, RoundRange } from "./auction-parts";
 
 /** The live round of one task, at the top of its panel. */
 export function AuctionSection({ task, house }: { task: TaskDetail; house: HouseCard }) {
@@ -33,8 +34,9 @@ export function AuctionSection({ task, house }: { task: TaskDetail; house: House
             <TimeLine from={from} to={to} fill="var(--art-gold)" /></>
         : <p className="hint">{t(`Closed ${dateTime(round.closes_at)}`, `أُغلق في ${dateTime(round.closes_at)}`)}</p>}
       <div className="auction-now-facts">
+        <KindLine lot={task.lot} />
         <Envelopes count={sent} />
-        {bids.data && <PointsRange min={bids.data.auction.min_points} max={bids.data.auction.max_points} />}
+        {bids.data && <RoundRange data={bids.data} />}
       </div>
       {bids.data
         ? <>
@@ -47,6 +49,28 @@ export function AuctionSection({ task, house }: { task: TaskDetail; house: House
             </AuctionControls>
           </>
         : bids.isPending ? <Skeleton style={{ height: 42 }} /> : <FailedWith error={bids.error} onRetry={() => void bids.refetch()} />}
+    </section>
+  );
+}
+
+/** "400 photos left", or how many parts. */
+export function useLeft() {
+  const { t, count } = useText();
+  const units = useUnits();
+  return (lot: CardLot) => (lot.kind === "bulk" ? t(`${units(lot.left ?? 0, lot.unit)} left`, `يتبقى ${units(lot.left ?? 0, lot.unit)}`)
+    : t(`${count(lot.left ?? 0, ["part", "parts"], ["", "", "", ""])} left`, `يتبقى ${count(lot.left ?? 0, ["", ""], ["جزء واحد", "جزءان", "أجزاء", "جزءًا"])}`));
+}
+/** What nobody took of a bulk or split task, with the way to decide about it. */
+export function RestSection({ task }: { task: TaskDetail }) {
+  const { t } = useText();
+  const left = useLeft();
+  if (!task.lot) return null;
+  return (
+    <section className="auction-now" aria-label={t("What is left", "المتبقي")}>
+      <h3>{left(task.lot)}</h3>
+      <div className="auction-now-facts"><KindLine lot={{ ...task.lot, from: null }} /></div>
+      <p className="hint">{t("Put it back in auction, give it to someone, or close it.", "أعده إلى المزاد، أو أسنده إلى شخص، أو أغلقه.")}</p>
+      <div className="row mid"><Link to="/auction-houses/task/$taskId/bids" params={{ taskId: task.id }} className="btn btn-solid"><Ruler size={16} />{t("What is left", "المتبقي")}</Link></div>
     </section>
   );
 }

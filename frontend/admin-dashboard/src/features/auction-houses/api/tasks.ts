@@ -2,7 +2,10 @@ import { withQuery } from "@/api/client";
 import { downloadFile } from "../../assessments/api/downloads";
 import { taskForm } from "../model/task-form";
 import type { Comparison, SharedTaskCalls, TaskDetail, TaskForm } from "../model/types";
-import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, DecideShareBody, SetSharesBody, SkipStepBody, UpdateTaskBody } from "../model/requests";
+import type {
+  AssignBody, AssignRestBody, AuctionTermsBody, AwardBody, AwardPartsBody, AwardUnitsBody, CreateTaskBody, DecideShareBody, DropRestBody, RelistBody,
+  SetSharesBody, SkipStepBody, UpdateTaskBody,
+} from "../model/requests";
 import { PREFIX, get, guarded, part, send, upload } from "./http";
 
 const at = (taskId: string, rest = "") => `/tasks/${part(taskId)}${rest}`;
@@ -29,6 +32,12 @@ export const closeAuction = (taskId: string) => send<Comparison>("POST", at(task
 export const extendAuction = (taskId: string, closesAt: string) => send<Comparison>("POST", at(taskId, "/auction/extend"), { closes_at: closesAt });
 export const cancelAuction = (taskId: string, reason: string) => send<TaskDetail>("POST", at(taskId, "/auction/cancel"), { reason });
 export const awardBid = (taskId: string, body: AwardBody) => send<TaskDetail>("POST", at(taskId, "/award"), body);
+export const awardUnits = (taskId: string, body: AwardUnitsBody) => send<Comparison>("POST", at(taskId, "/award-units"), body);
+export const awardParts = (taskId: string, body: AwardPartsBody) => send<Comparison>("POST", at(taskId, "/award-parts"), body);
+/** What nobody took: back in auction, to a person, or closed. */
+export const relistRest = (taskId: string, body: RelistBody) => send<Comparison>("POST", at(taskId, "/rest/relist"), body);
+export const assignRest = (taskId: string, body: AssignRestBody) => send<Comparison>("POST", at(taskId, "/rest/assign"), body);
+export const dropRest = (taskId: string, body: DropRestBody) => send<Comparison>("POST", at(taskId, "/rest/drop"), body);
 
 /** Puts the whole list in force at once and ends every offer. */
 export const setShares = (taskId: string, body: SetSharesBody) => send<TaskDetail>("PUT", at(taskId, "/shares"), body);

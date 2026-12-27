@@ -4,6 +4,7 @@ import type { Meaning, Name, TaskDetail } from "./types.ts";
 import { MEANING_NAMES } from "./work.ts";
 
 type Details = Record<string, unknown>;
+const say = (en: string, ar: string): Name => ({ en, ar });
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
 const about = (en: string, ar: string, value?: unknown): Name => {
   const extra = text(value);
@@ -25,6 +26,18 @@ const share = (en: string, ar: string, to: string, arTo: string, details: Detail
   const why = text(details.reason);
   const end = `${size ? `: ${size}` : ""}${why ? `${size ? ". " : ": "}${why}` : ""}`;
   return { en: `${en}${who ? ` ${to} ${who}` : ""}${end}`, ar: `${ar}${arWho}${end}` };
+};
+
+/** "Awarded 600 units to 3 people". A part is recorded by its title, or several by their number. */
+const pieces = (en: string, ar: string, details: Details): Name => {
+  const { units, parts, people, lots } = details;
+  const part = text(details.part);
+  const what = typeof units === "number" ? say(` ${units.toLocaleString("en-GB")} units`, ` ${units.toLocaleString("en-GB")} وحدة`)
+    : typeof parts === "number" ? say(` ${parts} ${parts === 1 ? "part" : "parts"}`, `: عدد الأجزاء ${parts}`)
+    : part ? say(` ${part}`, ` ${part}`) : say(" the rest", " المتبقي");
+  const who = typeof people === "number" ? say(` to ${people} ${people === 1 ? "person" : "people"}`, `، عدد الأشخاص ${people}`) : say("", "");
+  const cut = typeof lots === "number" && lots > 1 ? say(`, in ${lots} lots`, `، عدد الحصص ${lots}`) : say("", "");
+  return say(`${en}${what.en}${who.en}${cut.en}`, `${ar}${what.ar}${who.ar}${cut.ar}`);
 };
 
 const FIELDS: Record<string, Name> = {
@@ -92,6 +105,12 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
       ar: `ترسية المهمة${who ? ` على ${who}` : ""}${points.ar}`,
     };
   },
+  // Bulk and split tasks. The bids' points are in none of these.
+  units_awarded: (details) => pieces("Awarded", "ترسية", details),
+  parts_awarded: (details) => pieces("Awarded", "ترسية", details),
+  rest_relisted: (details) => pieces("Put back in auction:", "إعادة إلى المزاد:", details),
+  rest_assigned: (details) => pieces("Assigned from what was left:", "إسناد من المتبقي:", details),
+  rest_dropped: (details) => pieces("Closed as not needed:", "إغلاق ما لم يعد مطلوبًا:", details),
   // From here on: handing in, accepting, tickets and shares. A ticket's text is never recorded, only its title.
   handed_in: ({ revision }) =>
     typeof revision === "number" && revision > 1

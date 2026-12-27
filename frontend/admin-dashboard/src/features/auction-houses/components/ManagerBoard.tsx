@@ -1,11 +1,14 @@
 import { useId, useRef, useState, type DragEvent } from "react";
+import { Link } from "@tanstack/react-router";
 import { MEANING_LOOK } from "../employee/HouseBoard";
 import { Art } from "../kit/art";
 import { useText } from "../kit/i18n";
 import { Flag } from "../kit/icons";
+import { KindLine } from "../kit/lots";
 import type { Card, Column } from "../model/types";
 import { PRIORITY_NAMES, columnOf, dropOn } from "../model/work";
 import { phaseOf } from "../model/compare";
+import { useLeft } from "./AuctionSection";
 import { Clock, Envelopes } from "./auction-parts";
 import { WorkCard } from "./WorkCard";
 
@@ -61,6 +64,7 @@ export function ManagerBoard({ columns, cards, soonHours, onOpen, onStay, onEnde
 
 function AuctionCard({ card, soonHours, onOpen, onEnded }: { card: Card; soonHours: number; onOpen: () => void; onEnded: () => void }) {
   const { t, l } = useText();
+  const left = useLeft();
   const title = useRef<HTMLButtonElement>(null);
   const { auction } = card;
   // Hidden from someone who bid here, or still may, when the house keeps the number secret.
@@ -77,7 +81,11 @@ function AuctionCard({ card, soonHours, onOpen, onEnded }: { card: Card; soonHou
       }}>
       {pressing && <span className="card-flags"><span className="card-flag is-priority"><Flag size={12} />{l(PRIORITY_NAMES[pressing])}</span></span>}
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
-      {!auction ? <span className="card-wait is-idle">{t("Not open for bids", "غير مطروحة للعروض")}</span>
+      <KindLine lot={card.lot} />
+      {!auction && card.lot?.left ? (
+        <Link to="/auction-houses/task/$taskId/bids" params={{ taskId: card.id }} className="card-wait" draggable={false} aria-label={t(`${left(card.lot)}. Decide about it: ${card.title}`, `${left(card.lot)}. اتخذ قرارًا بشأنه: ${card.title}`)} onClick={(event) => event.stopPropagation()}>{left(card.lot)}</Link>
+      ) : !auction && card.lot?.left === 0 ? <span className="card-wait is-idle">{t("Everything given out", "وُزّعت بالكامل")}</span>
+        : !auction ? <span className="card-wait is-idle">{t("Not open for bids", "غير مطروحة للعروض")}</span>
         : open ? <Clock to={Date.parse(auction.closes_at)} soonHours={soonHours} onEnd={onEnded} />
         : <span className="card-wait">{bids === null ? t("Closed", "أُغلق") : bids ? t("Waiting for a choice", "بانتظار الاختيار") : t("Closed without a bid", "أُغلق دون عروض")}</span>}
       {auction && (open || bids !== 0) && <Envelopes count={auction.bid_count} />}

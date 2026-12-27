@@ -2,7 +2,10 @@ import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/tasks";
 import { explain } from "../model/messages";
-import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, DecideShareBody, SetSharesBody, SkipStepBody, UpdateTaskBody } from "../model/requests";
+import type {
+  AssignBody, AssignRestBody, AuctionTermsBody, AwardBody, AwardPartsBody, AwardUnitsBody, CreateTaskBody, DecideShareBody, DropRestBody, RelistBody,
+  SetSharesBody, SkipStepBody, UpdateTaskBody,
+} from "../model/requests";
 import { HouseError, type Comparison, type SharedTaskCalls, type TaskDetail } from "../model/types";
 import { LIVE_EVERY } from "./houses";
 import { useHouseKeys } from "./keys";
@@ -103,6 +106,11 @@ export function useAuctionActions(taskId: string) {
     client.setQueryData(keys.bids(taskId), bids);
     for (const queryKey of [keys.task(taskId), keys.board(bids.house.id), keys.lists]) void client.invalidateQueries({ queryKey });
   };
+  // Work changed hands, so the open tasks beside each name moved too.
+  const handedOut = (bids: Comparison) => {
+    onSuccess(bids);
+    void client.invalidateQueries({ queryKey: keys.forms });
+  };
   // Waits for the bids as well, so the buttons stay busy until the page shows the result.
   const settle = async (task: TaskDetail) => {
     remember(task);
@@ -115,6 +123,11 @@ export function useAuctionActions(taskId: string) {
     extend: useMutation({ mutationFn: (closesAt: string) => api.extendAuction(taskId, closesAt), onSuccess }),
     cancel: useMutation({ mutationFn: (reason: string) => api.cancelAuction(taskId, reason), onSuccess: settle }),
     award: useMutation({ mutationFn: (body: AwardBody) => api.awardBid(taskId, body), onSuccess: settle }),
+    awardUnits: useMutation({ mutationFn: (body: AwardUnitsBody) => api.awardUnits(taskId, body), onSuccess: handedOut }),
+    awardParts: useMutation({ mutationFn: (body: AwardPartsBody) => api.awardParts(taskId, body), onSuccess: handedOut }),
+    relist: useMutation({ mutationFn: (body: RelistBody) => api.relistRest(taskId, body), onSuccess: handedOut }),
+    assignRest: useMutation({ mutationFn: (body: AssignRestBody) => api.assignRest(taskId, body), onSuccess: handedOut }),
+    drop: useMutation({ mutationFn: (body: DropRestBody) => api.dropRest(taskId, body), onSuccess: handedOut }),
   };
 }
 /** Reads everything about a task again, for example when its clock reaches zero. */
@@ -123,6 +136,21 @@ export function useRefreshAuction() {
   const keys = useHouseKeys();
   return (taskId: string) => {
     for (const queryKey of [keys.bids(taskId), keys.task(taskId), keys.boards, keys.lists]) void client.invalidateQueries({ queryKey });
+  };
+}
+/** After a refusal: the bids as they are now, so the screen can say what changed. Null when they cannot be read. */
+export function useReread(taskId: string) {
+  const client = useQueryClient();
+  const keys = useHouseKeys();
+  const refresh = useRefreshAuction();
+  return async (): Promise<Comparison | null> => {
+    try {
+      const now = await client.fetchQuery({ queryKey: keys.bids(taskId), queryFn: ({ signal }) => api.readBids(taskId, signal), staleTime: 0 });
+      refresh(taskId);
+      return now;
+    } catch {
+      return null;
+    }
   };
 }
 export const saveBidFile = api.saveBidFile;

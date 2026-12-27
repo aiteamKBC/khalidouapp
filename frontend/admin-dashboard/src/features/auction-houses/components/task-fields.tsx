@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useText } from "../kit/i18n";
 import { Badge, Button, Choice, Face, Field } from "../kit/kit";
 import {
-  PRIORITIES, fieldMode, limitState, metricsIn,
+  PRIORITIES, changesAgreed, fieldMode, limitState, metricsIn,
   type Draft, type ErrorField, type FormErrors, type FormField, type FormSettings, type Rules,
 } from "../model/task-form";
 import type { Member, Name, Priority } from "../model/types";
@@ -143,17 +143,15 @@ export function EstimateField({ draft, set, errors, settings }: FieldsProps) {
   );
 }
 
-/** Who gets the task and for how many points. A person at the limit either needs a written reason or cannot be chosen. */
-export function AssignFields({ draft, set, errors, settings, members, holderId, reasonNeeded }: FieldsProps & {
-  members: Member[]; holderId?: string | null; reasonNeeded?: boolean;
-}) {
+type PersonProps = FieldsProps & { members: Member[]; holderId?: string | null; reasonNeeded?: boolean };
+/** Who gets the work. A person at the limit either needs a written reason or cannot be chosen. */
+export function PersonField({ draft, set, errors, settings, members, holderId, reasonNeeded }: PersonProps) {
   const { t, count } = useText();
   const { error, named } = useField(errors, settings);
   const limit = settings["work.max_open_tasks"];
   const chosen = members.find((member) => member.id === draft.personId);
   const state = chosen ? limitState(settings, chosen, chosen.id === holderId) : "ok";
   const who = named(null, t("Who will do it", "من سينفّذها"));
-  const half = settings["points.precision"] === "half";
   return (
     <>
       <Group label={who} error={error("person")}
@@ -177,10 +175,30 @@ export function AssignFields({ draft, set, errors, settings, members, holderId, 
           </Field>
         </div>
       )}
+    </>
+  );
+}
+
+/** The person, and for how many points. New points for the present holder take a written reason (`agreed` is what they
+ *  hold it for now). */
+export function AssignFields({ agreed, whyNeeded, ...props }: PersonProps & { agreed?: number | null; whyNeeded?: boolean }) {
+  const { t, points } = useText();
+  const { draft, set, errors, settings, holderId } = props;
+  const { error, named } = useField(errors, settings);
+  const half = settings["points.precision"] === "half";
+  return (
+    <>
+      <PersonField {...props} />
       <Field label={named(null, t("Points for this task", "نقاط هذه المهمة"))} error={error("points")}
         hint={half ? t("Whole or half points", "نقاط صحيحة أو أنصافها") : t("Whole points", "نقاط صحيحة")}>
         {(id, note) => <input id={id} aria-describedby={note} aria-invalid={Boolean(errors.points)} aria-required className="input num input-count" inputMode={half ? "decimal" : "numeric"} autoComplete="off" value={draft.points} onChange={(e) => set({ points: e.target.value })} />}
       </Field>
+      {(changesAgreed(draft, holderId, agreed) || whyNeeded) && (
+        <Field label={named(null, agreed == null ? t("Why change the agreed points?", "لماذا تتغير النقاط المتفق عليها؟") : t(`Why change the agreed ${points(agreed)}?`, `لماذا يتغير الاتفاق على ${points(agreed)}؟`))} error={error("why")}
+          hint={t("Kept in the task's history. Only managers and admins see it.", "يُحفظ في سجل المهمة ولا يراه إلا المديرون والمسؤولون.")}>
+          {(id, note) => <textarea id={id} aria-describedby={note} aria-invalid={Boolean(errors.why)} aria-required className="input" rows={2} dir="auto" value={draft.why} onChange={(e) => set({ why: e.target.value })} />}
+        </Field>
+      )}
     </>
   );
 }

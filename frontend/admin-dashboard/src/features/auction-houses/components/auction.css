@@ -99,3 +99,46 @@
   .ah.ah-dashboard .editor:not(.editor-columns) li .grip { display: none; } .ah.ah-dashboard .editor:not(.editor-columns) li { gap: 6px; }
   .ah .crew > ul > li { grid-template-columns: 34px minmax(0, 1fr); } .ah .crew > ul > li > .badge { grid-column: 2; justify-self: start; }
 }
+
+/* ---------- M4: a quantity, parts, and what nobody took ---------- */
+/* a part while it is written: its name and points, then what it covers and its date */
+.ah .part-rows { container: parts / inline-size; }
+.ah .part-rows li { grid-template-columns: 18px minmax(0, 1fr) 44px; gap: var(--s2) 10px; } .ah .part-rows li > .panel-n { grid-row: 1; } .ah .part-rows .icon { align-self: start; margin-top: 26px; } .ah .part-rows .icon:disabled { opacity: 0.35; }
+.ah .part-main { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(88px, 124px)); gap: 10px; } .ah .part-main:not(:has(> :nth-child(3))) { grid-template-columns: minmax(0, 1fr) 124px; } .ah .part-main:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 1fr); }
+.ah .part-more { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 10px; } .ah .part-more:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 1fr); } .ah .part-more textarea { min-height: 46px; field-sizing: content; }
+.ah .part-main .input { height: 52px; } .ah .part-add { justify-self: center; } .ah .kind-sum { min-height: 28px; } .ah .kinds button { min-height: 0; } .ah .input[readonly] { background: var(--ah-bg-2); }
+.ah .panel-form .kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); } .ah .panel-form .kinds button { padding: var(--s3) var(--s2); } .ah .panel-form .kinds-mark { scale: 0.8; }
+@container parts (max-width: 440px) {
+  .ah .part-rows li { grid-template-columns: minmax(0, 1fr) 44px; } .ah .part-rows li > .panel-n { display: none; } .ah .part-rows li > .part-main, .ah .part-rows li > .part-more { grid-column: 1 / -1; } .ah .part-rows li > .icon { grid-row: 1; grid-column: 2; }
+  .ah .part-rows li > .part-main { grid-row: 1; grid-template-columns: 1fr 1fr; } .ah .part-rows .part-main > :first-child { grid-column: 1 / -1; padding-inline-end: 54px; } .ah .part-rows .part-more { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* what a lot's round says about itself: no line of points, because its bids are for different things */
+.ah .compare-top.is-lot { padding-block: var(--s4) calc(var(--s4) + 5px); }
+.ah button.panel-cloth[aria-pressed="true"]:not(.cloth) { box-shadow: 0 0 0 3px var(--ah-accent); }
+.ah .lot-award { display: grid; gap: var(--s5); } .ah .lot-award:focus { outline: none; }
+.ah :is(.compare-facts, .lot) .range { flex-wrap: wrap; justify-content: center; } .ah :is(.compare-facts, .lot) .range .num { white-space: nowrap; }
+.ah .stage-facts { max-width: none; text-align: center; margin-top: var(--s2); }
+
+/* the words and files of a bid, inside its row */
+.ah .offers-who { gap: 2px; min-width: 0; } .ah .offers-who .bid-text { width: 100%; } .ah .offers-who .bid-text p { margin: 0; } .ah .offers-who q { quotes: none; font-size: 14px; color: var(--ah-ink-2); overflow-wrap: anywhere; } .ah .offers-who strong { overflow-wrap: anywhere; }
+.ah .offers-who .bid-links { display: flex; flex-wrap: wrap; justify-content: start; gap: 0 var(--s4); padding: 0; border: 0; } .ah .offers-do .btn { white-space: normal; }
+.ah .offers-list.is-record > li { align-items: start; } .ah .offers-list.is-record .offers-do { align-content: start; gap: var(--s2); overflow-wrap: anywhere; } .ah .offers-list.is-record .offers-do > .badge { justify-self: start; white-space: normal; }
+.ah .offer-lines { display: grid; gap: 6px; width: 250px; } .ah .offer-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s3); align-items: baseline; } .ah .offer-lines li > span:first-child { overflow-wrap: anywhere; } .ah .offer-lines b { font-size: 20px; } .ah .offer-lines .is-won > span:first-child { font-weight: 700; } .ah .offer-lines svg { display: inline; vertical-align: -2px; margin-inline-start: 5px; color: var(--ah-good); } .ah .offer-lines .due-chip { grid-column: 1 / -1; }
+.ah .lot-record { display: grid; gap: var(--s3); } .ah :is(.lot-record, .lot-pieces) > h2 { font-size: 20px; text-align: center; }
+
+/* the rest: its form keeps to the middle, and every piece already given out opens its own task */
+.ah .rest > .field { justify-items: center; } .ah .rest .pick-box, .ah .rest .over-limit { width: 100%; text-align: start; } .ah .rest .group-label, .ah .rest > .field > .field-hint { text-align: center; } .ah .rest .choice { flex-wrap: wrap; justify-content: center; }
+.ah .lot-pieces { display: grid; gap: var(--s3); } .ah .lot-pieces ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: var(--s2) var(--s3); }
+.ah .lot-pieces a { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); min-height: 58px; padding: 8px 12px; border-radius: 12px; color: var(--ah-ink); background: var(--card); box-shadow: var(--lift-1), var(--edge); } .ah .lot-pieces a > span:nth-child(2) { display: grid; line-height: 1.35; overflow-wrap: anywhere; } .ah .lot-pieces small { font-size: 14px; color: var(--ah-ink-2); }
+@media (hover: hover) { .ah .lot-pieces a:hover { box-shadow: var(--lift-2), var(--edge); } } .ah .piece-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #4a3200; background: var(--art-gold); }
+
+/* the board's card and the task panel */
+.ah .card > .kind-line { font-size: 14px; justify-self: center; text-align: center; } .ah a.card-wait { display: grid; place-items: center; min-height: 44px; text-decoration: none; text-align: center; } @media (hover: hover) { .ah a.card-wait:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.ah .cut-from { display: flex; align-items: center; justify-content: center; gap: var(--s2); margin-bottom: var(--s4); padding: 10px 14px; border-radius: 12px; background: var(--ah-bg-2); } .ah .cut-from svg { flex: none; } .ah .cut-from a { font-weight: 700; color: var(--ah-ink); text-decoration: underline; text-underline-offset: 3px; } .ah .auction-now > .row { justify-content: center; }
+@container stage (max-width: 900px) { .ah .offer-lines { width: 220px; } }
+@container stage (max-width: 620px) { .ah .offer-lines { width: auto; grid-column: 1 / -1; } .ah .rest, .ah .rest-done { padding-inline: var(--s4); } }
+/* five facts on one line down to a small laptop */
+@container stage (min-width: 621px) and (max-width: 1000px) { .ah .is-lot .compare-facts > div { padding-inline: 14px; } .ah .is-lot .compare-facts .envelopes { flex-direction: column; } }
+.ah .rest .dials { align-items: start; }
+@media (max-width: 520px) { .ah .panel-form .kinds { grid-template-columns: minmax(0, 1fr); } }

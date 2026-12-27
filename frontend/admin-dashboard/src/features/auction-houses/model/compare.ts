@@ -12,7 +12,9 @@ export const phaseOf = (auction: Round, now: number): Comparison["auction"]["sta
 
 /** Lowest first, then who was first. Withdrawn bids are kept apart, because they can no longer win. */
 export function sortBids(bids: ManagedBid[]): { standing: ManagedBid[]; withdrawn: ManagedBid[] } {
-  const byPoints = (a: ManagedBid, b: ManagedBid) => a.points - b.points || Date.parse(a.sent_at) - Date.parse(b.sent_at);
+  // A bid on a quantity is judged by the points for one unit.
+  const price = (bid: ManagedBid) => bid.unit_points ?? bid.points;
+  const byPoints = (a: ManagedBid, b: ManagedBid) => price(a) - price(b) || Date.parse(a.sent_at) - Date.parse(b.sent_at);
   return {
     standing: bids.filter((bid) => bid.state !== "withdrawn").sort(byPoints),
     withdrawn: bids.filter((bid) => bid.state === "withdrawn").sort(byPoints),

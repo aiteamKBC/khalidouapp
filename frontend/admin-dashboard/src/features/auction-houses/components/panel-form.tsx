@@ -42,9 +42,9 @@ export const PanelWaiting = () => {
   return <div className="panel-wait"><p className="sr" role="status">{t("Loading the task", "جارٍ تحميل المهمة")}</p>{["92%", "70%"].map((width) => <Skeleton key={width} style={{ width }} />)}<Skeleton style={{ height: 62 }} /><Skeleton style={{ height: 42 }} /><Skeleton style={{ height: 120 }} /></div>;
 };
 
-/** Problems found here and refusals from the server, shown beside the field they are about. `asks` lists the
- *  fields of a form that shows only some of them: a refusal about another one is said in full instead. */
-export function useRefusals(asks?: readonly ErrorField[]) {
+/** Problems found here and refusals from the server, shown beside the field they are about. `asks` says
+ *  which fields a form shows, when it shows only some: a refusal about another one is said in full instead. */
+export function useRefusals(asks?: (field: ErrorField) => boolean) {
   const { t, l } = useText();
   const [attempt, setAttempt] = useState(0);
   const [refused, setRefused] = useState<{ errors: FormErrors; general?: string; code?: string }>({ errors: {} });
@@ -57,7 +57,7 @@ export function useRefusals(asks?: readonly ErrorField[]) {
       const code = error instanceof HouseError ? error.code : undefined;
       const field = error instanceof HouseError ? refusedField(error.code, error.details) : null;
       const name = field && field in FIELD_NAMES ? l(FIELD_NAMES[field as FormField]) : null;
-      if (field && (!asks || asks.includes(field))) setRefused({ errors: { [field]: said }, code });
+      if (field && (!asks || asks(field))) setRefused({ errors: { [field]: said }, code });
       else setRefused({ errors: {}, code, general: code === "FIELD_REQUIRED" && name
         ? t(`This house requires “${name}” on a task. Cancel, add it to the task, then try again.`, `حقل «${name}» إلزامي في هذه الدار. ألغِ هذه الخطوة وأضفه إلى المهمة ثم حاول مرة أخرى.`) : l(said) });
       setAttempt((n) => n + 1);

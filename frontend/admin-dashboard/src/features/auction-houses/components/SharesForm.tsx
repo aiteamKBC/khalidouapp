@@ -15,7 +15,7 @@ import { PanelForm, PanelWaiting, useRefusals } from "./panel-form";
 
 export type SharesDraft = { rows: ShareRow[]; reason: string };
 /** Everything this form can be refused for is about the list as a whole. */
-const NO_FIELDS = [] as const;
+const NO_FIELDS = () => false;
 
 /** The manager sets the whole list of helpers. It is in force at once, so the exact result is always in view. */
 export function SharesForm({ house, task, draft, set, before, back }: {

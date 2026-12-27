@@ -5,7 +5,7 @@ import { Bar } from "../kit/hero";
 import { useText } from "../kit/i18n";
 import { BadgeCheck, CalendarDays, ChevronLeft, Coins, FileText, Gauge, Gavel, Link2, ListChecks, Paperclip, UserRound, Users, X } from "../kit/icons";
 import { Button, Empty, Field, Skeleton, Switch } from "../kit/kit";
-import { auctionBody, checkNewAuction, deadlineSet, negotiableOf } from "../model/auction-terms";
+import { anyDeadline, auctionBody, checkNewAuction, deadlineSet, kindOf, negotiableOf } from "../model/auction-terms";
 import { explain } from "../model/messages";
 import {
   changeRule, checkNewTask, createBody, directAllowed, emptyDraft, fieldMode, metricsIn, pickFiles, refusedField, ruleValue, sameDraft, toNumber,
@@ -16,9 +16,10 @@ import { useCreateTask, useTaskForm } from "../queries/tasks";
 import { Ask } from "./Ask";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { Group, ListInput, PickList, focusFirstError } from "./form-parts";
+import { KindPicker, OfferFields } from "./kind-fields";
 import { LotPreview } from "./LotPreview";
 import { AssignFields, DatesFields, DescriptionField, EstimateField, LabelsField, MetricsField, PriorityField, TitleField, shows } from "./task-fields";
-import { AcceptanceField, AudienceField, LengthField, NegotiableField, PointsFields, RuleLayer, type RuleEditing } from "./terms-fields";
+import { AcceptanceField, AudienceField, LengthField, NegotiableField, RuleLayer, type RuleEditing } from "./terms-fields";
 
 type Way = "publish" | "give";
 
@@ -44,8 +45,8 @@ const Section = ({ icon, title, children }: { icon: ReactNode; title: string; ch
   <section className="form-card"><h2 className="section-title"><span className="section-icon">{icon}</span>{title}</h2>{children}</section>
 );
 
-const GIVE_ONLY: ErrorField[] = ["person", "points", "reason"];
-const AUCTION_ONLY: ErrorField[] = ["min", "max", "length", "audience"];
+const GIVE_ONLY: ErrorField[] = ["person", "points", "reason", "why"];
+const AUCTION_ONLY: ErrorField[] = ["min", "max", "length", "audience", "units", "unit", "least", "most", "parts"];
 
 function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
   const { t, l, dateTime } = useText();
@@ -114,7 +115,8 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
       const code = error instanceof HouseError ? error.code : "";
       const about = error instanceof HouseError ? refusedField(code, error.details) : null;
       // A refusal about something this way does not ask is said above the button instead of nowhere.
-      const field = about && (way === "give" ? AUCTION_ONLY : GIVE_ONLY).includes(about) ? null : about;
+      const hidden = about && (way === "give" ? AUCTION_ONLY.includes(about) || about.startsWith("part.") : GIVE_ONLY.includes(about));
+      const field = hidden ? null : about;
       if (code === "LIMIT_REASON_REQUIRED") setReasonFor(draft.personId);
       const unsure = code === "NETWORK_TIMEOUT" || code === "NETWORK_ERROR";
       setRefused({
@@ -124,7 +126,7 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
           : l(said),
       });
       // The rules or the people changed while this form was open.
-      if (field || code.startsWith("FIELD_") || code === "DIRECT_ASSIGNMENT_OFF") onStale();
+      if (field || code.startsWith("FIELD_") || code === "DIRECT_ASSIGNMENT_OFF" || code === "KIND_OFF") onStale();
       setAttempt((n) => n + 1);
     } finally {
       busy.current = false;
@@ -135,6 +137,7 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
     return <Empty art="keys" title={t("This house is archived", "هذه الدار مؤرشفة")}>{t("It takes no new tasks. An admin can open it again in settings.", "لا تستقبل مهام جديدة. يمكن لأحد المسؤولين إعادة فتحها من الإعدادات.")}</Empty>;
 
   const shared = { draft, set, errors, settings, rules };
+  const kind = kindOf(draft, settings);
   const say = (field: keyof FormErrors) => (errors[field] ? l(errors[field]) : undefined);
   const need = (field: Parameters<typeof fieldMode>[1], name: string) => (fieldMode(settings, field) === "required" ? t(`${name} (required)`, `${name} (إلزامي)`) : name);
   const metrics = metricsIn(settings, rules);
@@ -147,6 +150,7 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
         {directAllowed(settings) && (
           <Ways value={way} onChange={(next) => { touched(); setWay(next); }} />
         )}
+        {way === "publish" && <KindPicker {...shared} />}
         <Section icon={<FileText size={19} />} title={t("The task", "المهمة")}>
           <TitleField {...shared} />
           <DescriptionField {...shared} />
@@ -176,7 +180,7 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
           </Section>
         ) : (
           <>
-            <Section icon={<Coins size={19} />} title={t("Points", "النقاط")}><PointsFields {...shared} /></Section>
+            <Section icon={<Coins size={19} />} title={kind === "bulk" ? t("Quantity and points", "الكمية والنقاط") : kind === "split" ? t("Parts and points", "الأجزاء والنقاط") : t("Points", "النقاط")}><OfferFields key={kind} {...shared} /></Section>
             <Section icon={<Gavel size={19} />} title={t("Auction", "المزاد")}>
               <LengthField {...shared} {...editing} deadline={deadlineSet(draft, settings) ? draft.deadline : null} />
               <AudienceField {...shared} {...editing} house={house} members={members} />
@@ -203,7 +207,7 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
         {(shows(settings, "deadline") || shows(settings, "estimate")) && (
           <Section icon={<CalendarDays size={19} />} title={t("Dates and time", "المواعيد والوقت")}>
             <DatesFields {...shared} />
-            {way === "publish" && shows(settings, "deadline") && (draft.deadline
+            {way === "publish" && shows(settings, "deadline") && (anyDeadline(draft, settings, deadlineSet(draft, settings))
               ? <div className="field"><NegotiableField settings={settings} {...editing} /></div>
               : <p className="hint">{t("Set a deadline to let bidders propose another date.", "حدد موعد التسليم ليتمكن المتقدمون من اقتراح موعد آخر.")}</p>)}
             <EstimateField {...shared} />
@@ -287,7 +291,7 @@ function previewCard(draft: Draft, form: TaskForm, placeholder: string): Card {
     id: "preview", house_id: form.house.id, title: draft.title.trim() || placeholder, meaning: "held", column_id: "", position: 0,
     priority: shows(form.settings, "priority") ? draft.priority : null, labels: draft.labels, blocked: false,
     deadline: shows(form.settings, "deadline") ? draft.deadline || null : null, points: toNumber(draft.points),
-    checklist: { done: 0, total: draft.checklist.length }, mine: null, helpers: 0, open_tickets: 0, holder: form.members.find((member) => member.id === draft.personId) ?? null, can_move: false, auction: null,
+    checklist: { done: 0, total: draft.checklist.length }, mine: null, helpers: 0, open_tickets: 0, holder: form.members.find((member) => member.id === draft.personId) ?? null, can_move: false, auction: null, lot: null,
   };
 }
 
