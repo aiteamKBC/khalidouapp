@@ -184,8 +184,10 @@ Decided on 27 Dec 2026, after M0. Every rule below is a setting.
   shows in both languages.
 - Strikes are company-wide only. Admins set the limit and who may give strikes.
   By default any house manager can, with a reason. Only admins lift a ban.
-- The structure of the settings screens is approved. The visual design of every
-  screen (design round 2) needs approval before any M1 product code.
+- The settings screens and design round 2 are approved, with four rules for the
+  build: compact one-line headers on working screens, wide board columns that
+  scroll sideways, no repeated crest on one house's board, and confetti that
+  plays once. `design/DESIGN.md` holds them.
 - The employee moves his own card to In progress, or it moves when he picks
   "working on this now". Award and accept stay buttons. Columns are configurable
   per house, so drag rules follow what a column means, not a fixed list.

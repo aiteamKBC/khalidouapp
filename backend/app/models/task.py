@@ -1,7 +1,7 @@
 from uuid import UUID
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -12,10 +12,19 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "tasks"
     __table_args__ = (
         UniqueConstraint("company_id", "project_id", "name", name="uq_tasks_project_name"),
+        CheckConstraint("(project_id IS NULL) <> (house_id IS NULL)", name="ck_tasks_one_parent"),
     )
 
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
-    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"), nullable=False, index=True)
+    # A task belongs to a project (old system) or to an auction house (spec 023), never both.
+    project_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("projects.id"), nullable=True, index=True
+    )
+    house_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("auction_houses.id"), nullable=True, index=True
+    )
+    # Which board column the card sits in when several share a meaning.
+    house_column_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
     assignee_employee_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("employees.id"), nullable=True, index=True
     )

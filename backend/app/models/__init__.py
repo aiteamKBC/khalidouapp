@@ -1,4 +1,15 @@
 from app.models.activity_event import ActivityEvent
+from app.models.auction_house import (
+    AuctionHouse,
+    AuctionHouseManager,
+    AuctionHouseTeam,
+    AuctionSettingChange,
+    AuctionSettingValue,
+    TaskAward,
+    TaskMetricScore,
+    TeamArms,
+    WorkFocusRequest,
+)
 from app.models.audit_log import AuditLog
 from app.models.admin_refresh_token import AdminRefreshToken
 from app.models.admin_password_reset_token import AdminPasswordResetToken
@@ -60,6 +71,15 @@ from app.models.tracking_settings import TrackingSettings
 from app.models.work_session import WorkSession
 
 __all__ = [
+    "AuctionHouse",
+    "AuctionHouseManager",
+    "AuctionHouseTeam",
+    "AuctionSettingChange",
+    "AuctionSettingValue",
+    "TaskAward",
+    "TaskMetricScore",
+    "TeamArms",
+    "WorkFocusRequest",
     "HciAccessPolicy",
     "HciDepartment",
     "HciEmployeeProfile",

@@ -1,8 +1,10 @@
 # Auction houses: visual direction
 
-Status: the direction and the structure of every screen are approved (27 Dec
-2026). Design round 2, the look described here, waits for the owner's approval.
-No product code exists yet.
+Status: approved, including design round 2 (27 Dec 2026). The owner added four
+rules for the build: compact headers on working screens, wide board columns, no
+repeated crest on one house's board, and confetti once. They are in the table
+below. The prototype still shows the look before these four; where it differs,
+this file wins.
 
 Open `prototype/index.html` in a browser. It is one file with no server, network
 or real data. The dark bar at the top switches surface, screen, palette, light
@@ -17,9 +19,9 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
   made from the teams in it: one team fills the shield, two share it half and
   half, three or four divide it, and five or more carry the company horse. The
   AI + Design house shows both teams. Nobody draws or uploads a crest.
-- **Banner.** Every screen opens under a great banner: the hero. It hangs from
-  the top edge with a pointed hem, gold trim and the company horse on both sides.
-  House cards and auction cards are smaller banners in the house's own colours.
+- **Banner.** The house list, the leaderboard and statistics open under a great
+  banner: the hero. It hangs from the top edge with a pointed hem, gold trim and
+  the company horse on both sides. House cards and auction cards are smaller banners in the house's own colours.
 - **Sealed envelope.** One closed envelope per bidder. It shows how many people
   compete and nothing else, which is exactly what the sealed-bid rule allows.
 - **Figures.** Points and countdowns use heavy, condensed Roboto. The font is
@@ -36,12 +38,16 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Column meaning | Each of the six meanings has one colour and one icon, on the board, in the house summary bar and in settings. The column name is always beside it. |
 | Type | Roboto for English, Tajawal for Arabic, Western digits in both. Sentence case; no capital-letter labels. |
 | Layout | Titles, headers, cards, the podium and key numbers are centred in a column of at most 1120 px (the board 1500 px). Inside a form, a paragraph, a message or a table, text starts from the reading side. |
-| Hero | Every screen uses `Hero`: a drawing or crest, the title, one sentence, then the key numbers or the main choice. Boards and publishing use the low version so work starts higher. A page never shows its title twice. |
+| Hero | Only the house list, the leaderboard and statistics use the full `Hero`: a drawing or crest, the title, one sentence, then the key numbers or the main choice. |
+| Working header | Every working screen (house board, open auctions, bid form, review queue, ticket thread, my work, publish, settings) uses `Bar`: one line with the crest or icon, the title, one short fact and the actions, on the same cloth and gold trim. It is at most 64 px high on a wide window and wraps to two lines on a phone. Content starts directly under it. |
+| First view | In the desktop app at 980 px wide, at least the first full row of cards is visible without scrolling, at the window's minimum height of 640 px. |
+| Board columns | A column is never narrower than 264 px. When they do not all fit, the board scrolls sideways inside its own box and the page does not. Column headings stay in view. An empty column has the same width. |
+| Crest on cards | On one house's board, cards carry no crest and no colour stripe, because every card has the same one. Where houses are mixed (My work, open auctions, review queue), each card shows both. |
 | Depth | Three layers: a lit page background, raised cards with a light top edge, and dark clock plates. No flat pale page. No blur or glass. |
 | Live | Only something live glows: a clock with less than six hours left, and more strongly in the last hour. Nothing else glows except first place and one key number in a hero. |
 | Screen sizes | Screens respond to their own container, so one employee screen fits the portal, the tracker window (980 px minimum) and a phone. |
 | Right-to-left | Logical CSS properties only. Time in charts runs right to left in Arabic. |
-| Motion | Hover and press on every control; key numbers count up once; clocks tick; the envelope seals; the podium rises with one burst of confetti; screens and panels ease in. Everything stops under reduced motion and every result is also written in words. |
+| Motion | Hover and press on every control; key numbers count up once; clocks tick; the envelope seals; the podium rises with one burst of confetti that plays once when the screen opens and then stops, and does not replay when the month or house changes; screens and panels ease in. Everything stops under reduced motion and every result is also written in words. |
 | Drawings | Twelve drawings in `prototype/src/art.tsx`, one style: violet, gold and magenta, no people. An empty state is a drawing, what it means, and the next step. An empty column is a small drawing and a short line, never the word "Empty". |
 | Charts | Averages are marked and labelled. Podium height is proportional to points. Every chart has the numbers beside it. A change shows an arrow, a number and the month it is compared with. |
 | Names | Anything a house or admin names has an English and an Arabic version. One is enough; it then shows in both languages. |
@@ -54,8 +60,9 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
   in-review counts, a bar of its work by column meaning, and its managers. The
   hero carries open auctions, auctions closing within six hours and points this
   month.
-- **Board.** Cards carry the house cloth, people, progress, open tickets and the
-  deadline, or the clock while the auction is open.
+- **Board.** Cards carry people, progress, open tickets and the deadline, or the
+  clock while the auction is open. High priority and blocked show as badges at
+  the top of the card. The house's identity is in the bar above the board.
 - **Compare bids.** All bids sit on one points scale in the hero. A bidder at
   the open-task limit shows a warning and can still win with a written reason,
   or cannot be chosen if the house sets "block".
@@ -64,7 +71,8 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
   the change in points.
 - **Statistics.** Tiles with the change from last month, then three groups:
   ahead, on track, behind. The groups use the band settings (115% and 85%).
-- **Settings.** The levels are crests in the hero. Each section has an icon.
+- **Settings.** The levels are crests in a row under the bar. Each section has an
+  icon.
 
 ## Screens
 

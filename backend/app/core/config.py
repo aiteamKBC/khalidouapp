@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     app_name: str = Field(default="Khaliduo", alias="APP_NAME")
     employee_day_ribbon_enabled: bool = Field(default=False, alias="EMPLOYEE_DAY_RIBBON_ENABLED")
     task_points_enabled: bool = Field(default=False, alias="TASK_POINTS_ENABLED")
+    # Spec 023. While off, no route, screen or behaviour of the feature exists.
+    auction_houses_enabled: bool = Field(default=False, alias="AUCTION_HOUSES_ENABLED")
     database_url: str = Field(default="", alias="DATABASE_URL")
     database_pool_size: int = Field(default=10, alias="DATABASE_POOL_SIZE")
     database_max_overflow: int = Field(default=2, alias="DATABASE_MAX_OVERFLOW")
