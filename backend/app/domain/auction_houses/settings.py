@@ -92,8 +92,9 @@ def validate(key: str, value: Any, level: str) -> Any:
             return None
         if isinstance(value, bool) or not isinstance(value, int):
             raise InvalidSetting(key, "Enter a whole number.")
-        if not item.minimum <= value <= item.maximum:
-            raise InvalidSetting(key, f"Enter a number from {item.minimum} to {item.maximum}.")
+        low, high = item.minimum or 0, item.maximum or 0
+        if not low <= value <= high:
+            raise InvalidSetting(key, f"Enter a number from {low} to {high}.")
         return value
     if item.kind == "name":
         name = clean_name(value)
