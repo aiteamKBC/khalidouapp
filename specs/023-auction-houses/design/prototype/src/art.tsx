@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /** Small drawings from the auction hall. Flat shapes lit from the top; colours come from --art-* so
     they work on a hero, on a card, in light and in dark. All are decorative: the text beside them speaks. */
-export type ArtName = "gavel" | "scroll" | "envelope" | "lens" | "laurel" | "anvil" | "flag" | "coins" | "banners" | "keys" | "ticket" | "torn";
+export type ArtName = "gavel" | "scroll" | "envelope" | "lens" | "laurel" | "anvil" | "flag" | "coins" | "banners" | "keys" | "ticket" | "torn" | "seal";
 
 const Seal = ({ x, y, r = 11 }: { x: number; y: number; r?: number }) => (
   <g transform={`translate(${x} ${y})`}><circle r={r} fill="var(--art-pop)" /><circle r={r * 0.72} fill="none" stroke="#fff" strokeOpacity="0.5" strokeWidth="1.4" />
@@ -17,6 +17,7 @@ const Branch = ({ flip }: { flip?: boolean }) => (
   </g>
 );
 const DRAW: Record<ArtName, ReactNode> = {
+  seal: <g><path d="M60 14c8 0 10 7 18 9s13-2 18 5 0 12 3 20 8 8 8 16-7 8-8 16 2 13-5 18-11 0-20 3-8 9-16 9-8-6-16-9-13 3-20-3 0-10-3-18-8-8-8-16 7-8 8-16-2-13 5-18 11 0 19-3 9-13 17-13Z" fill="var(--ah-accent)" opacity=".9" /><circle cx="60" cy="62" r="29" fill="none" stroke="var(--ah-surface)" strokeWidth="4" /><path d="M46 63l10 10 19-21" fill="none" stroke="var(--ah-surface)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></g>,
   gavel: <>
     <rect x="34" y="94" width="72" height="13" rx="4" fill="var(--art-deep)" /><rect x="42" y="84" width="56" height="12" rx="4" fill="var(--art-mid)" />
     <g transform="rotate(-32 82 48)"><rect x="77" y="58" width="10" height="62" rx="5" fill="var(--art-mid)" /><rect x="77" y="58" width="4" height="62" rx="2" fill="var(--art-light)" opacity="0.5" />

@@ -5,6 +5,7 @@ import { Count, Delta, Hero, Tile, Bar } from "./hero";
 import { HOUSES, LEDGER, ROWS, TEAMS, at, house, monthBack, monthly, person, sum, type HouseId, type Row } from "./data";
 import { useText, type Text } from "./i18n";
 import { Badge, Button, Choice, Crest, Face, Who, useHouseFill, useWidth, type Tone } from "./kit";
+import { Standing } from "./strikes";
 import { useStore } from "./store";
 
 const LAST = 5;
@@ -25,6 +26,7 @@ export function Balance() {
     <div className="page">
       <Bar icon={<Coins size={24} />} title={t("My points", "نقاطي")} fact={t("Recognition only. Points never change attendance, hours or pay.", "تقدير فقط. لا تؤثر النقاط في الحضور أو الساعات أو الراتب.")} />
       <p className="balance"><Count value={total} /><span>{t("points in your balance", "نقطة في رصيدك")}</span></p>
+      <Standing />
       <div className="tiles">
         <Tile icon={<CalendarDays size={20} />} label={month(monthBack(0))} value={me.months[LAST]!}><Delta by={me.months[LAST]! - me.months[LAST - 1]!} than={t(`from ${month(monthBack(1), "short")}`, `عن ${month(monthBack(1), "short")}`)} /></Tile>
         <Tile icon={<Hourglass size={20} />} label={t("Pending acceptance", "بانتظار القبول")} value={62}><span className="delta"><small>{t("Course page header and hero", "رأس صفحة الدورة والواجهة الرئيسية")}</small></span></Tile>

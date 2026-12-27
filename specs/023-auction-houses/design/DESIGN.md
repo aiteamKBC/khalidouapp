@@ -190,3 +190,12 @@ Run `npm ci --prefix frontend/admin-dashboard` first, then from this folder:
 node prototype/build.mjs
 node ../../../frontend/admin-dashboard/node_modules/typescript/bin/tsc -p prototype/tsconfig.json
 ```
+
+## Strikes, bans and work that comes back (M6)
+
+- **The seal.** The right to bid is a wax seal. Each strike cracks it; at the limit it breaks in two. The number is always written beside it, so the drawing
+  is never the only sign. The wax red is used nowhere else.
+- **A strike shows its effect before it is given:** the form draws the seal as it will be afterwards and says so in words. Nobody is banned by surprise.
+- **Taking work back says what is lost and what is kept** (no points, the work returns, tracked time stays, no strike) before it asks why.
+- **Work that came back** is a card with "Came back to you". Its pop-up shows who had it, who bid before with their price, and the ways on.
+- **An employee without strikes sees nothing about strikes.** With some, a calm card on "My points". When banned, the card replaces the bid form.
