@@ -519,7 +519,7 @@ def test_other_points_for_the_same_person_carry_the_delivery_over(h):
     acceptors(h, "tester")
     task_id = handed_in(h)
     data(accept(h, task_id, "tester"))
-    body = {"employee_id": person_id(h, "visible"), "points": 100}
+    body = {"employee_id": person_id(h, "visible"), "points": 100, "reason": "Invented"}
     shown = data(dash(h, "POST", f"/tasks/{task_id}/assign", json=body))
     assert (shown["meaning"], shown["points"]) == ("review", 100)
     present = award_row(h, task_id).id

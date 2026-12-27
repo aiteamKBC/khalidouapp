@@ -72,7 +72,22 @@ def test_the_rules_of_helpers_and_acceptance():
         "board.done_days": (30, houses),
     }
     assert {key: (BY_KEY[key].default, set(BY_KEY[key].levels)) for key in expected} == expected
-    assert len(SETTINGS) == 86
+    assert len(SETTINGS) == 90
+
+
+def test_the_rules_of_bulk_and_split_tasks():
+    """The four added with M4, and the unit in the form that follows a number."""
+    everywhere = {"company", "house", "task"}
+    expected = {
+        "acceptance.employee_screenshots": (False, everywhere),
+        "bulk.award_fewer": ("asked", everywhere),
+        "bulk.relist_lot": (None, everywhere),
+        "split.whole_bids": (True, everywhere),
+        "bulk.unit_name": ({"en": "photos", "ar": "صورة"}, everywhere),
+    }
+    assert {key: (BY_KEY[key].default, set(BY_KEY[key].levels)) for key in expected} == expected
+    options = [option.value for option in BY_KEY["bulk.award_fewer"].options]
+    assert options == ["asked", "always", "never"]
 
 
 def columns(**changes):
@@ -102,6 +117,11 @@ PERSON = "employee:00000000-0000-0000-0000-00000000000a"
         ("acceptance.max_file_mb", 1, 1),
         ("acceptance.show_time", False, False),
         ("acceptance.show_screenshots", False, False),
+        ("acceptance.employee_screenshots", True, True),
+        ("bulk.award_fewer", "never", "never"),
+        ("bulk.relist_lot", None, None),
+        ("bulk.relist_lot", 100000, 100000),
+        ("split.whole_bids", False, False),
         ("acceptance.after_ticket", "restart", "restart"),
         ("notifications.share_answered", ["managers", "holder"], ["holder", "managers"]),
         ("board.done_days", None, None),
@@ -139,6 +159,12 @@ def test_each_kind_accepts_and_cleans(key, value, cleaned):
         ("acceptance.max_file_mb", 21),
         ("acceptance.show_time", None),
         ("acceptance.show_screenshots", 0),
+        ("acceptance.employee_screenshots", None),
+        ("bulk.award_fewer", "sometimes"),
+        ("bulk.award_fewer", None),
+        ("bulk.relist_lot", 0),
+        ("bulk.relist_lot", 100001),
+        ("split.whole_bids", 1),
         ("acceptance.after_ticket", "last"),
         ("notifications.share_answered", ["helpers"]),
         ("board.done_days", 366),

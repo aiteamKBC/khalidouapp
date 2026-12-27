@@ -1,5 +1,5 @@
-"""Shared steps for the auction tests (spec 023 M2, M3): people, publishing, bidding, the clock,
-sharing, handing in and accepting.
+"""Shared steps for the auction tests (spec 023 M2 to M4): people, publishing, bidding, the clock,
+bulk and split tasks, sharing, handing in and accepting.
 
 The world is the one of ``test_auction_tasks``: "Fixture house" has one team, run by "lead";
 "visible" is in the team and "hidden" is not. Invented people only.
@@ -22,6 +22,7 @@ from app.models import (
     AdminUser,
     AuctionHouseManager,
     AuctionHouseTeam,
+    AuctionPart,
     AuctionSettingValue,
     Employee,
     HouseBid,
@@ -30,6 +31,7 @@ from app.models import (
     TaskAuction,
     TaskAward,
     TaskAwardShare,
+    TaskLot,
     TaskNotification,
     TaskPointEntry,
     TaskSubmission,
@@ -37,7 +39,7 @@ from app.models import (
     Team,
     TeamMember,
 )
-from app.services import auction_rounds
+from app.services import auction_round_clock
 
 SOON = timedelta(minutes=30)
 PAST = -timedelta(minutes=1)
@@ -167,14 +169,14 @@ def publish(h, task_id, actor="lead", **changes):
     return dash(h, "POST", f"/tasks/{task_id}/publish", actor, json=terms(**changes))
 
 
-def bid_parts(points: float = 20, *, files=(), **bid):
+def bid_parts(points: float | None = 20, *, files=(), **bid):
     return [
         ("bid", (None, json.dumps({"points": points, **bid}))),
         *(("files", file) for file in files),
     ]
 
 
-def send_bid(h, task_id, key="visible", points: float = 20, *, files=(), **bid):
+def send_bid(h, task_id, key="visible", points: float | None = 20, *, files=(), **bid):
     parts = bid_parts(points, files=files, **bid)
     return portal(h, "POST", f"/auctions/{task_id}/bid", key=key, files=parts)
 
@@ -226,6 +228,109 @@ def tracker(h, method, path, key="visible", **kwargs):
     return h.client.request(method, AGENT + path, headers=device_headers(h, key), **kwargs)
 
 
+# ---- bulk and split tasks --------------------------------------------------------------
+
+
+UNIT = {"en": "photos", "ar": "صورة"}
+
+
+def bulk(units=1000, least=50, most=None, *, unit=UNIT, **changes):
+    """The terms of a bulk task: so many photos, for 0.30 to 0.50 points each."""
+    many = {"units": units, "unit": unit, "least": least, "most": most}
+    return {"min_points": 0.3, "max_points": 0.5, "bulk": many, **changes}
+
+
+def part(title, **changes):
+    return {"title": title, "min_points": 10, "max_points": 100, **changes}
+
+
+def split(*parts, **changes):
+    """The terms of a split task: Header, Footer and Pages, 10 to 100 points each."""
+    return {"parts": list(parts) or [part(name) for name in ("Header", "Footer", "Pages")], **changes}
+
+
+def bid_units(h, task_id, key, units, unit_points, *, take_fewer=False, **bid):
+    """``take_fewer=None`` where the house does not ask."""
+    if take_fewer is not None:
+        bid["take_fewer"] = take_fewer
+    return send_bid(h, task_id, key, None, units=units, unit_points=unit_points, **bid)
+
+
+def part_ids(h, task_id):
+    """The parts of the latest round, by title and in order."""
+    latest = max(rounds(h, task_id), key=lambda row: row.opens_at)
+    found = rows(h, AuctionPart, AuctionPart.auction_id == latest.id)
+    return {row.title: str(row.id) for row in sorted(found, key=lambda row: row.position)}
+
+
+def bid_parts_of(h, task_id, key, prices, *, dates=None, **bid):
+    """Prices by the title of the part."""
+    ids = part_ids(h, task_id)
+    lines = [
+        {"part_id": ids[name], "points": points, "proposed_deadline": (dates or {}).get(name)}
+        for name, points in prices.items()
+    ]
+    return send_bid(h, task_id, key, None, parts=lines, **bid)
+
+
+def award_units(h, task_id, *picks, actor="lead", **reasons):
+    """Each pick is (person, units), in the order they are accepted."""
+    chosen = [{"bid_id": bid_of(h, task_id, key)["id"], "units": units} for key, units in picks]
+    return run(h, task_id, "award-units", actor, picks=chosen, **reasons)
+
+
+def award_parts(h, task_id, winners, actor="lead", **reasons):
+    """``winners``: the person for each part, by title."""
+    ids = part_ids(h, task_id)
+    chosen = [
+        {"part_id": ids[name], "bid_id": bid_of(h, task_id, key)["id"]}
+        for name, key in winners.items()
+    ]
+    return run(h, task_id, "award-parts", actor, picks=chosen, **reasons)
+
+
+def rest(h, task_id, action, actor="lead", **body):
+    """``relist``, ``assign`` or ``drop`` what nobody took."""
+    return run(h, task_id, f"rest/{action}", actor, **body)
+
+
+def lot_of(h, task_id):
+    """What the comparison says about a bulk or split task."""
+    return comparison(h, task_id)["lot"]
+
+
+def cut_from(h, task_id):
+    """The ids of the tasks cut from this one, from the database."""
+    return [str(row.task_id) for row in rows(h, TaskLot, TaskLot.from_task_id == UUID(task_id))]
+
+
+def piece_of(h, task_id, who):
+    """The id of the one piece this person got."""
+    (found,) = [one for one in cut_from(h, task_id) if held_by(h, one) == who]
+    return found
+
+
+def held_by(h, task_id):
+    keys = {person.id: key for key, person in h.employees.items()}
+    return keys.get(task_row(h, task_id).assignee_employee_id)
+
+
+def lot_row(h, task_id):
+    """The ``task_lots`` row, or None for an ordinary task."""
+    return next(iter(rows(h, TaskLot, TaskLot.task_id == UUID(task_id))), None)
+
+
+def entry(h, task_id, action):
+    """The details of the one entry of this kind in the managers' history, without any id."""
+    (found,) = [row for row in task_of(h, task_id)["activity"] if row["action"] == action]
+    return re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "", everything(found["details"]))
+
+
+def on_board(h):
+    """The cards of the house's board, by id."""
+    return {card["id"]: card for card in data(dash(h, "GET", f"/{h.house}/board"))["cards"]}
+
+
 # ---- the clock -------------------------------------------------------------------------
 
 
@@ -247,7 +352,7 @@ def minute(h, times=1):
     """What ``app/main.py`` does every minute."""
     for _ in range(times):
         with h.factory() as db:
-            auction_rounds.run_due(db)
+            auction_round_clock.run_due(db)
 
 
 def rounds(h, task_id=None):
@@ -474,6 +579,12 @@ def fix(h, task_id, key="visible", *, number=1, action="fixed", body=None):
     """What the person doing the work does with a ticket."""
     path = f"/tasks/{task_id}/tickets/{ticket_row(h, task_id, number).id}/reply"
     return portal(h, "POST", path, key=key, json={"action": action, "body": body})
+
+
+def finish_piece(h, task_id, key):
+    """Handed in by its holder and accepted by the managers."""
+    data(hand_in(h, task_id, key))
+    data(accept(h, task_id))
 
 
 def ledger(h, task_id):

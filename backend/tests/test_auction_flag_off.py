@@ -305,7 +305,7 @@ def test_a_day_that_starts_with_no_task_still_picks_the_first_old_one(world):
     assert world.start()["task_id"] == str(first.id)
 
 
-# ---- sharing, handing in and accepting (M3) --------------------------------------------
+# ---- the routes of M3 and M4 -------------------------------------------------------------
 
 
 ONE, SOME = "{task}", str(uuid4())
@@ -344,6 +344,14 @@ DASHBOARD = [
     ("POST", f"/tasks/{ONE}/shares/{SOME}/decide", {"approve": True}),
     ("POST", f"/tasks/{ONE}/skip-step", {"step_id": SOME, "reason": "Invented"}),
     ("POST", f"/tasks/{ONE}/bids/read", None),
+    ("POST", f"/tasks/{ONE}/award-units", {"picks": [{"bid_id": SOME, "units": 1}]}),
+    ("POST", f"/tasks/{ONE}/award-parts", {"picks": [{"part_id": SOME, "bid_id": SOME}]}),
+    ("POST", f"/tasks/{ONE}/rest/relist", {"left": 1, "min_points": 1, "max_points": 2}),
+    (
+        "POST", f"/tasks/{ONE}/rest/assign",
+        {"left": 1, "employee_id": SOME, "units": 1, "unit_points": 1},
+    ),
+    ("POST", f"/tasks/{ONE}/rest/drop", {"left": 1}),
 ]
 
 

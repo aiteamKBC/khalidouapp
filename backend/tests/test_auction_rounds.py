@@ -81,7 +81,7 @@ DAY = timedelta(hours=24)
 
 BADGE_KEYS = {"id", "name", "everyone", "teams"}
 COMPARISON_KEYS = {
-    "viewer", "bid_count", "task", "house", "auction", "rules", "bids", "can", "server_time",
+    "viewer", "bid_count", "task", "house", "lot", "auction", "rules", "bids", "can", "server_time",
 }  # fmt: skip
 ROUND_KEYS = {
     "id", "state", "opens_at", "closes_at", "closing_soon_hours", "min_points", "max_points",
@@ -90,7 +90,8 @@ ROUND_KEYS = {
 MANAGED_BID_KEYS = {
     "id", "state", "points", "proposed_deadline", "deadline_reason", "proposal", "link", "files",
     "sent_at", "withdrawn_at", "person", "lowest", "open_tasks", "at_limit", "still_member",
-    "choice_reason", "over_limit_reason",
+    "choice_reason", "over_limit_reason", "units", "unit_points", "take_fewer", "won_units",
+    "won_points", "parts", "room",
 }  # fmt: skip
 
 
@@ -365,14 +366,14 @@ def test_required_files_are_asked_for_when_publishing_or_giving(h):
     add_person(h, "other")
     rule(h, "task_form.attachments", "required")
 
-    def give(task_id, key, points=9):
-        body = {"employee_id": str(h.employees[key].id), "points": points}
+    def give(task_id, key, points=9, **more):
+        body = {"employee_id": str(h.employees[key].id), "points": points, **more}
         return dash(h, "POST", f"/tasks/{task_id}/assign", json=body)
 
     for response in (publish(h, free), give(free, "visible"), give(held, "other")):
         assert refused(response, "FIELD_REQUIRED", 422)["field"] == "attachments"
     # Other points for the person who has it already: not asked.
-    assert data(give(held, "visible", 70))["points"] == 70
+    assert data(give(held, "visible", 70, reason="Invented"))["points"] == 70
     data(dash(h, "POST", f"/tasks/{free}/attachments", files={"file": NOTE}))
     data(publish(h, free))
 
@@ -408,7 +409,10 @@ def test_the_comparison_is_exactly_this(h):
     assert shown["rules"] == {
         "reason_for_non_lowest": True, "limit_action": "warn", "max_open_tasks": None,
     }  # fmt: skip
-    assert shown["can"] == {"close": True, "extend": True, "cancel": True, "award": False}
+    assert shown["can"] == {
+        "close": True, "extend": True, "cancel": True, "award": False, "rest": False,
+    }  # fmt: skip
+    assert shown["lot"] is None
     low, high = shown["bids"]  # lowest points first
     assert set(high) == MANAGED_BID_KEYS and set(high["person"]) == PERSON_KEYS
     assert (low["points"], low["lowest"]) == (20, True)
@@ -416,6 +420,9 @@ def test_the_comparison_is_exactly_this(h):
     assert (high["proposal"], high["link"]) == ("Invented proposal", "https://example.invalid/a")
     assert (high["proposed_deadline"], high["deadline_reason"]) == ("2031-01-20", "Invented reason")
     assert (high["open_tasks"], high["at_limit"], high["still_member"]) == (0, False, True)
+    assert high["room"] is None  # this house has no limit
+    for only_other_kinds in ("units", "unit_points", "take_fewer", "won_units", "parts"):
+        assert high[only_other_kinds] is None, only_other_kinds
     (file,) = high["files"]
     assert set(file) == {"id", "file_name", "content_type", "size_bytes"}
     opened = dash(h, "GET", f"/tasks/{task_id}/bids/{high['id']}/files/{file['id']}")
@@ -468,7 +475,9 @@ def test_closing_early_ends_bidding_now(h):
     shown = close(h, task_id)
     assert shown["auction"]["state"] == "closed"
     assert moment(shown["auction"]["closes_at"]) <= datetime.now(UTC)
-    assert shown["can"] == {"close": False, "extend": True, "cancel": True, "award": True}
+    assert shown["can"] == {
+        "close": False, "extend": True, "cancel": True, "award": True, "rest": False,
+    }  # fmt: skip
     refused(send_bid(h, task_id, "late"), "AUCTION_CLOSED", 409)
 
 

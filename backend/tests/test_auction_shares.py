@@ -75,8 +75,8 @@ def card(h, who):
     return found
 
 
-def assign(h, task_id, key, points):
-    body = {"employee_id": person_id(h, key), "points": points}
+def assign(h, task_id, key, points, reason="Invented reason"):
+    body = {"employee_id": person_id(h, key), "points": points, "reason": reason}
     return dash(h, "POST", f"/tasks/{task_id}/assign", json=body)
 
 

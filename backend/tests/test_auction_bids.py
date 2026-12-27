@@ -53,15 +53,16 @@ DEADLINE = "2031-01-10"
 LOT_KEYS = {
     "task_id", "house", "title", "priority", "labels", "state", "opens_at", "closes_at",
     "closing_soon_hours", "min_points", "max_points", "deadline", "negotiable", "bidder_count",
-    "my_bid", "can_bid",
+    "my_bid", "can_bid", "kind", "units", "unit", "least_units", "most_units", "part_count",
 }  # fmt: skip
 DETAIL_KEYS = LOT_KEYS | {
     "description", "start_date", "estimated_minutes", "metrics", "checklist", "attachments",
-    "form", "bid", "can_withdraw", "withdrew_before", "me", "server_time",
+    "parts", "form", "bid", "can_withdraw", "withdrew_before", "me", "server_time",
 }  # fmt: skip
 OWN_BID_KEYS = {
     "state", "points", "proposed_deadline", "deadline_reason", "proposal", "link", "files",
-    "sent_at", "withdrawn_at",
+    "sent_at", "withdrawn_at", "units", "unit_points", "take_fewer", "won_units", "won_points",
+    "parts",
 }  # fmt: skip
 
 
@@ -96,10 +97,15 @@ def test_the_auction_page_is_exactly_this(h):
     assert (shown["can_bid"], shown["can_withdraw"], shown["withdrew_before"]) == (
         True, False, False,
     )  # fmt: skip
+    assert (shown["kind"], shown["parts"]) == ("single", [])
+    for other_kinds in ("units", "unit", "least_units", "most_units", "part_count"):
+        assert shown[other_kinds] is None, other_kinds
     assert shown["checklist"] == ["First", "Second"]
     assert [(row["id"], row["score"]) for row in shown["metrics"]] == [("m1", 7)]
     assert shown["form"] == {
         "points_step": 1,
+        "ask_fewer": False,
+        "whole_bids": False,
         "deadline": "shown",
         "text": "shown",
         "link": "shown",
@@ -178,7 +184,11 @@ def test_a_bid_is_kept_as_it_was_sent(h, lot_id):
     assert (mine["state"], mine["points"], mine["withdrawn_at"]) == ("sent", 20, None)
     assert (mine["proposal"], mine["link"]) == ("Invented proposal", "https://example.invalid/a")
     assert (mine["proposed_deadline"], mine["deadline_reason"]) == ("2031-01-20", "Invented reason")
-    assert shown["my_bid"] == {"state": "sent", "points": 20, "sent_at": mine["sent_at"]}
+    assert shown["my_bid"] == {
+        "state": "sent", "points": 20, "won_points": None, "sent_at": mine["sent_at"],
+    }  # fmt: skip
+    for other_kinds in ("units", "unit_points", "take_fewer", "won_units", "won_points", "parts"):
+        assert mine[other_kinds] is None, other_kinds
     assert (shown["can_bid"], shown["can_withdraw"], shown["bidder_count"]) == (False, True, 1)
     (file,) = mine["files"]
     assert (file["file_name"], file["size_bytes"]) == ("plan.txt", len(PLAN[1]))
