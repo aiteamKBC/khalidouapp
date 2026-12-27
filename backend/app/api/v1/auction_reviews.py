@@ -30,11 +30,9 @@ from app.services import (
 from app.services.auction_files import written_files
 from app.services.auction_task_views import detail
 
-# A delivered file must not stay in a shared browser's cache. ``no_store`` does not reach a response
-# that the route makes itself.
+# Nothing may stay in the browser after the turn ends, pictures included. ``no_store`` does not reach
+# a response that the route makes itself.
 PRIVATE = {"Cache-Control": "no-store"}
-# The same headers as the screenshot routes.
-PICTURE = {"Cache-Control": "private, max-age=1800", "Vary": "Authorization"}
 
 
 def _file(found: tuple[Path, Any]) -> FileResponse:
@@ -46,7 +44,7 @@ def _file(found: tuple[Path, Any]) -> FileResponse:
 
 def _picture(found: tuple[Path, str]) -> FileResponse:
     path, media_type = found
-    return FileResponse(path, media_type=media_type, headers=PICTURE)
+    return FileResponse(path, media_type=media_type, headers=PRIVATE)
 
 
 def _review_routes(router: APIRouter, dependency: Callable[..., Any]) -> None:
@@ -150,7 +148,7 @@ _review_routes(router, get_current_admin)
 
 @router.post("/tasks/{task_id}/skip-step")
 def skip_step(task_id: UUID, body: SkipStep, db: Database, admin: Admin):
-    auction_reviews.skip_step(db, admin, task_id, body.reason)
+    auction_reviews.skip_step(db, admin, task_id, body)
     db.commit()
     return success_response(detail(db, admin, task_id))
 

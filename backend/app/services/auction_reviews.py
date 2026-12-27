@@ -27,7 +27,7 @@ from app.models import (
     TaskSubmission,
     TaskTicket,
 )
-from app.schemas.auction_houses import AcceptWork, OpenTicket, TicketReply
+from app.schemas.auction_houses import AcceptWork, OpenTicket, SkipStep, TicketReply
 from app.services import (
     auction_houses,
     auction_points,
@@ -207,12 +207,9 @@ def _changed() -> ApiError:
 
 
 def _lock_turn(db: Session, actor: Actor, task_id: UUID) -> Turn:
-    """The turn with the task row locked, then the house row, read again after both.
-
-    A second press must not act on the step after this one, which may be the same person's.
-    """
+    """The turn with the task row locked, then the house row, read again after both."""
     seen = get_turn(db, actor, task_id)
-    step_id, award_id = seen.step.id, seen.award.id
+    award_id = seen.award.id
     db.execute(
         select(Task.id)
         .where(Task.id == task_id, Task.company_id == actor.company_id)
@@ -222,16 +219,13 @@ def _lock_turn(db: Session, actor: Actor, task_id: UUID) -> Turn:
         select(AuctionHouse.id).where(AuctionHouse.id == seen.house.id).with_for_update()
     )
     try:
-        turn = get_turn(db, actor, task_id)
+        return get_turn(db, actor, task_id)
     except ApiError:
         if db.scalar(select(TaskAward.posted_at).where(TaskAward.id == award_id)) is not None:
             raise ApiError(
                 "POINTS_POSTED", "This work was already accepted and its points are posted.", 409
             ) from None
         raise
-    if turn.step.id != step_id:
-        raise _changed()
-    return turn
 
 
 # ---- accepting -----------------------------------------------------------------------
@@ -279,7 +273,8 @@ def _check_last_step(body: AcceptWork, values: Mapping[str, Any]) -> None:
 def accept(db: Session, actor: Actor, task_id: UUID, body: AcceptWork) -> dict[str, Any]:
     """Pass the work on, or, on the last step, post its points. ``Accepted``."""
     turn = _lock_turn(db, actor, task_id)
-    if body.submission_id != turn.submission.id:
+    # The next step may be the same person's, and a repeated press must not accept that one too.
+    if body.submission_id != turn.submission.id or body.step_id != turn.step.id:
         raise _changed()
     if blocking_tickets(auction_tickets.of_award(db, turn.award.id), turn.step, actor):
         raise ApiError("TICKETS_OPEN", "Close every ticket before you accept this work.", 409)
@@ -384,17 +379,8 @@ def _tell_next(
 # ---- skipping ------------------------------------------------------------------------
 
 
-def _present_step_id(db: Session, admin: AdminUser, task_id: UUID) -> UUID | None:
-    return db.scalar(
-        in_acceptance(admin, TaskAcceptanceStep.id).where(
-            Task.id == task_id, managed_house(admin)
-        )
-    )
-
-
-def skip_step(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
+def skip_step(db: Session, admin: AdminUser, task_id: UUID, body: SkipStep) -> None:
     """Pass over a named person who cannot answer. The last step is never skipped."""
-    seen = _present_step_id(db, admin, task_id)
     task, house = lock_task(db, admin, task_id)
     award = auction_task_awards.active_award(db, task.id)
     submission = live_submission(db, award.id) if award is not None else None
@@ -403,17 +389,17 @@ def skip_step(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None
         raise ApiError("NOT_IN_REVIEW", "This work is not waiting for anyone's review.", 409)
     if admin.employee_id in crew(db, award):
         raise own_work_refusal()
+    if step.id != body.step_id:  # a repeated press must not skip the next person too
+        raise _changed()
     if is_last(step):
         raise ApiError(
             "LAST_STEP", "The last step cannot be skipped. Accept the work or open a ticket.", 409
         )
-    if step.id != seen:  # a second press must not skip the person after this one
-        raise _changed()
     auction_tickets.pass_on(db, award.id, _waits_for(step), admin)
     step.state, step.decided_at = SKIPPED, datetime.now(UTC)
-    step.decided_by_admin_id, step.skip_reason = admin.id, reason
+    step.decided_by_admin_id, step.skip_reason = admin.id, body.reason
     db.flush()
-    log(db, admin, task, "step_skipped", {"reason": reason})
+    log(db, admin, task, "step_skipped", {"reason": body.reason})
     if submission.state == IN_REVIEW:
         _tell_next(db, admin, task, house, award, submission, task_values(db, task))
     db.flush()
@@ -440,6 +426,8 @@ def _ticket_news(
 def open_ticket(db: Session, actor: Actor, task_id: UUID, body: OpenTicket) -> None:
     """The first ticket returns the work. More may follow while it is being fixed."""
     turn = _lock_turn(db, actor, task_id)
+    if body.submission_id != turn.submission.id:
+        raise _changed()
     values = task_values(db, turn.task)
     if not values["tickets.enabled"]:
         raise ApiError("TICKETS_OFF", "This house does not use tickets.", 409)

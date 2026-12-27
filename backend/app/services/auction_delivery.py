@@ -481,6 +481,7 @@ def history(
         ],
         chain=[
             {
+                "id": str(step.id),
                 "person": people.get(person) if (person := _step_person(step)) else None,
                 "last": is_last(step),
                 "state": step_state(step),
@@ -519,8 +520,8 @@ def _coming_chain(
         admin_ids={one for kind, one in named if kind == "admin"},
     )
     return [
-        {"person": people.get(one) if one else None, "last": one is None, "state": "next",
-         "decided_at": None}
+        {"id": None, "person": people.get(one) if one else None, "last": one is None,
+         "state": "next", "decided_at": None}
         for one in [*named, None]
     ]
 
