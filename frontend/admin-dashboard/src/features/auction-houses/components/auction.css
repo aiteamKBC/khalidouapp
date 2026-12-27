@@ -5,6 +5,7 @@
 
 /* the two ways to hand out a task */
 :where(.ah) .ways { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin: 0; padding: 0; border: 0; min-width: 0; }
+.ah .ways > .way { width: 100%; }
 :where(.ah) .way { position: relative; display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); border-radius: 20px; background: var(--card); box-shadow: var(--lift-1), var(--edge); cursor: pointer; transition: box-shadow 180ms, transform 180ms var(--out); }
 :where(.ah) .way input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } :where(.ah) .way .section-icon { flex: none; width: 48px; height: 48px; border-radius: 14px; background: var(--ah-bg-2); color: var(--ah-ink-2); box-shadow: none; transition: background-color 180ms; }
 :where(.ah) .way > span:last-child { display: grid; gap: 2px; } :where(.ah) .way strong { font-size: 18px; line-height: 1.3; } .ah .way small { font-size: 14px; color: var(--ah-ink-2); }
@@ -34,18 +35,20 @@
 .ah .compare-top .axis { --step: 78px; width: min(860px, 100%); padding: calc(34px + (var(--lanes, 1) - 1) * var(--step)) 14px 44px; }
 .ah .compare-top .axis .axis-mark { translate: -50% calc(-20px - var(--lane, 0) * var(--step)); transition: translate 260ms var(--out), inset-inline-start 260ms var(--out); }
 .ah[dir="rtl"] .compare-top .axis .axis-mark { translate: 50% calc(-20px - var(--lane, 0) * var(--step)); }
-.ah .compare-top .axis-mark[data-raised]::after { content: ""; position: absolute; top: 100%; width: 2px; height: calc((var(--lane) - 1) * var(--step) + 26px); background: rgb(255 255 255 / 0.5); z-index: -1; }
+.ah .compare-top .axis-mark[data-raised]::after { content: ""; position: absolute; top: 100%; width: 2px; height: calc((var(--lane) - 1) * var(--step) + 6px); background: rgb(255 255 255 / 0.5); z-index: -1; }
 :where(.ah) .axis-mark .faces .face + .face { margin-inline-start: -14px; } .ah .axis-mark b { white-space: nowrap; }
 :where(.ah) .compare-facts { display: flex; flex-wrap: wrap; justify-content: center; width: 100%; text-align: center; } :where(.ah) .compare-facts > div { display: grid; align-content: start; justify-items: center; gap: 4px; padding: 2px var(--s5); } :where(.ah) .compare-facts > div + div { border-inline-start: 1px solid var(--ah-line); }
 :where(.ah) .compare-facts dt { font-size: 14px; color: var(--ah-muted); } :where(.ah) .compare-facts dd { display: grid; justify-items: center; font-weight: 600; } :where(.ah) .compare-facts small { max-width: 220px; overflow-wrap: anywhere; } .ah .compare-facts .range .num { font-size: 22px; }
 .ah .compare-facts .envelopes { color: #fff; } .ah .compare-facts .envelope { background: rgb(255 255 255 / 0.14); box-shadow: inset 0 0 0 1.4px #fff; } .ah .compare-facts .envelope path { stroke: #fff; } .ah .compare-facts .envelope circle { fill: #fff; }
 @container stage (max-width: 620px) {
+  .ah.ah-dashboard .page-compare .ah-bar-fact { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .ah .compare-top { padding-inline: var(--s4); } .ah .compare-top .axis { gap: 8px; padding-inline: 0; } .ah .compare-top .axis-end { font-size: 18px; } .ah .compare-top .countdown.is-big .num { font-size: 46px; }
+  .ah .compare-facts .envelopes { flex-direction: column; }
   :where(.ah) .compare-facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4) 0; } .ah .compare-facts > div { padding-inline: var(--s2); border: 0; }
 }
 
 .ah .page-compare .bids { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); } .ah .page-compare .bid { max-width: 420px; width: 100%; justify-self: center; } .ah .page-compare .bid h2 { font-size: 20px; overflow-wrap: anywhere; }
-:where(.ah) .bid header:has(.badge) { padding-top: 26px; } .ah .bid-date q { quotes: none; margin-top: 6px; font-weight: 400; font-size: 14px; color: var(--ah-ink-2); overflow-wrap: anywhere; }
+.ah .bid header .badge { z-index: 1; } .ah .bid-date { align-content: start; } .ah .bid-date q { quotes: none; margin-top: 6px; font-weight: 400; font-size: 14px; color: var(--ah-ink-2); overflow-wrap: anywhere; }
 .ah .bid .bid-text { width: 100%; } .ah .bid-text p { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; } .ah .bid-text .is-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 7; overflow: hidden; } .ah .bid-text.is-none { text-align: center; color: var(--ah-muted); } .ah .bid-text .btn { margin-inline-start: -10px; }
 .ah .bid-links :is(a, button) { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; color: var(--ah-ink); text-decoration: underline; text-underline-offset: 3px; text-align: start; } .ah .bid-links button[aria-busy="true"] { opacity: 0.6; cursor: progress; } .ah .bid-links svg { flex: none; } .ah .bid-links .is-none { color: var(--ah-muted); }
 .ah .bid.is-lost { opacity: 1; } .ah .bid.is-lost :is(.bid-price, header .face) { opacity: 0.7; } .ah .bid.is-waiting { grid-template-rows: none !important; }

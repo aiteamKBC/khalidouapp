@@ -41,7 +41,7 @@ def fixture_team(h):
         )
 
 
-def add_person(h, key, *, name=None, team=True):
+def add_person(h, key, *, name=None, team: UUID | bool | None = True):
     """An active employee; ``team`` is True for the fixture team, a team id, or None for no team."""
     team_id = fixture_team(h) if team is True else team
     with h.factory() as db:
@@ -116,14 +116,14 @@ def publish(h, task_id, actor="lead", **changes):
     return dash(h, "POST", f"/tasks/{task_id}/publish", actor, json=terms(**changes))
 
 
-def bid_parts(points=20, *, files=(), **bid):
+def bid_parts(points: float = 20, *, files=(), **bid):
     return [
         ("bid", (None, json.dumps({"points": points, **bid}))),
         *(("files", file) for file in files),
     ]
 
 
-def send_bid(h, task_id, key="visible", points=20, *, files=(), **bid):
+def send_bid(h, task_id, key="visible", points: float = 20, *, files=(), **bid):
     parts = bid_parts(points, files=files, **bid)
     return portal(h, "POST", f"/auctions/{task_id}/bid", key=key, files=parts)
 

@@ -14,7 +14,7 @@ comes from a bid. So:
   other read is a count) and `services/auction_rounds.py` (managers; every function starts with
   `get_managed_task` or runs in the minute job).
 - Answers are built field by field, never by removing fields from a manager's answer.
-- `bidder_count` counts bids in state `sent`. Null when `auction.show_bidder_count` is off.
+- `bidder_count` counts the bids that were not withdrawn. Null when `auction.show_bidder_count` is off.
 - An error on the employee side never says who bid, how much, or that someone else bid.
 - A loser is told that the auction ended without them; never who won or for how much.
 - Bid content never goes into `task_activity`, the audit log, a notification or a log line. "A bid was
@@ -29,6 +29,13 @@ also after a cancellation, until it is published again, assigned or archived.
 
 `closes_at` decides, not `state`: a round whose time has passed is shown and treated as `closed`
 everywhere, even before the minute job has written it.
+
+The round keeps two things as they were when it was published. `deadline` is what bidders see for ever,
+so an award that moves the task to the winner's date tells a loser nothing; a manager's own edit during
+a live round updates it. `managers_may_bid` is the house's rule at that moment: when it is off, house
+managers and company admins who are also employees are not in the audience, because they can read bids.
+
+Comments managers write on a task while a round is live are never shown to the person who wins it.
 
 ## Dashboard routes, prefix `/auction-houses`
 
@@ -95,6 +102,7 @@ teams **who also take part in the house**; `people` likewise.
   the task moves to `held`, and a proposed deadline becomes the task's deadline.
 - Every one of these writes locks the task row first (`get_managed_task(lock=True)`, or the same lock on
   the employee side), so a bid and a close or an award can never cross.
+- Other codes: `AUCTION_ENDED`, `BID_NOT_SAVED` (503, nothing was kept), `EMPTY_ATTACHMENT`.
 - Audit log and task activity: `published`, `auction_closed`, `auction_extended`, `auction_cancelled`,
   `awarded`. Points of the winner may be in the managers' entry; other bids never.
 
@@ -134,6 +142,9 @@ available to you" notice. Dashboard: `/auction-houses/{house}?task={id}`; a clos
   "Continue on <task>". Only a click selects it. The server's own restart on a new day also starts with none.
 
 ## Labels in monitoring (flag on)
+
+Labelled routes: `/employees-overview`, `/screenshots`, the previews and both timelines. `/sessions` and
+`/screenshots` accept a house task in `task_id`.
 
 A session or screenshot on a house task carries `task_name` and `house_name`; with no task, `task_name`
 is "No task". Timeline intervals use `task_name` and `project_name` (the house). With the flag off the

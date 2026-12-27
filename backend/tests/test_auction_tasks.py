@@ -111,7 +111,7 @@ def portal(h, method, path, key="visible", **kwargs):
 
 
 def payload(
-    h, title="Invented task", employee="visible", *, points=50, over_limit_reason=None, **extra
+    h, title="Invented task", employee="visible", *, points: float = 50, over_limit_reason=None, **extra
 ):
     """A task given straight to a person."""
     assignment = {"employee_id": str(h.employees[employee].id), "points": points}

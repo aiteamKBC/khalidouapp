@@ -214,3 +214,25 @@ Original questions:
 - `task_form.attachments = required` is checked by the form only, because files
   are sent after the task exists.
 - Notification text is English only, like the rest of the notification system.
+
+### Owner's answers after M1 (27 Dec 2026)
+
+- Sessions and screenshots with no task, or on a house task, are visible to every manager who has
+  rights over the employee.
+- The selected task is kept across a pause while the tracker stays open. After a restart or on a new day
+  nothing is selected and "Continue on <last task>" is offered.
+- The holder may tick and untick every checklist item and add his own; he may not delete or reword items a
+  manager created. Checklist changes and blocks are in the task's activity log.
+- With the flag off the four tracker task routes, the points history and the automatic restart answer
+  as on main (`test_auction_flag_off.py`). No-task and house-task time stays in every total and is
+  labelled. A house with "everyone" on includes people in no team.
+
+### M2 as built
+
+- 76 settings. Added: `auction.closing_soon_hours` (6) and `auction.managers_may_bid` (off).
+- Migration `20261228_000095` adds the auction tables and nullable columns on shared tables. It must run
+  before this code is deployed, also while the flag is off.
+- "Attachments required" is enforced by the server when a task is published or assigned.
+- Notices are stored in English and Arabic; the screen or tracker shows the language it is in.
+- A bid's draft lives in memory: leaving Work in the tracker loses it. The tracker has no list of
+  house notices; a click there opens the task but does not mark the notice read.

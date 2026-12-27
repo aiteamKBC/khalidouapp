@@ -807,6 +807,7 @@ def test_lists_of_auctions_do_not_ask_the_database_once_per_card(h):
         ]
 
     def publish_some(names):
+        task_id = None
         for name in names:
             task_id = publish_new(h, name)["id"]
             for key in ("visible", "other"):

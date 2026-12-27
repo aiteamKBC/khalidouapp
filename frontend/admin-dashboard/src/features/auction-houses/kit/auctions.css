@@ -12,7 +12,7 @@
 
 /* Lots: small banners in the house's own cloth. */
 .ah .auctions-page .lots { gap: 16px; }
-.ah .auctions-page .lots > .lot { flex: 0 1 calc((100% - 32px) / 3); min-width: 0; max-width: 340px; grid-template-rows: auto auto minmax(48px, 1fr); gap: 7px; padding: 0 20px 18px; cursor: pointer; }
+.ah .auctions-page .lots > .lot { flex: 0 1 calc((100% - 32px) / 3); min-width: 0; max-width: 340px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(48px, 1fr); gap: 7px; padding: 0 20px 18px; cursor: pointer; }
 .ah .auctions-page .lot-cloth { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% + 40px); min-height: 56px; padding: 6px 12px 20px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), 50% 100%, 0 calc(100% - 14px)); }
 .ah .lot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ah .lot-cloth .card-flag { flex: none; }
 .ah .auctions-page .lot > .countdown.is-plate { min-height: 60px; margin-top: -6px; padding: 5px 12px; font-size: 13px; } .ah .auctions-page .lot > .countdown.is-plate .num { font-size: 31px; }

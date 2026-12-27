@@ -318,8 +318,8 @@
 
 /* bar */
 :where(.ah) .ah-bar .back { margin-inline-start: -10px; }
-:where(.ah) .ah-bar-in > .crest { flex: none; } .ah.ah-dashboard .ah-bar h1 { flex: 0 1 auto; min-width: min(140px, 30%); }
-.ah.ah-dashboard .ah-bar-fact { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:where(.ah) .ah-bar-in > .crest { flex: none; } .ah.ah-dashboard .ah-bar h1 { flex: 0 1 auto; min-width: 0; }
+.ah.ah-dashboard .ah-bar-fact { flex: 0 99999 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ah.ah-dashboard .ah-bar-actions, .ah.ah-dashboard .ah-bar .btn { flex: none; }
 .ah.ah-dashboard .ah-bar .house-switch { flex: none; padding: 2px; border-radius: 12px; }
 :where(.ah) .bar-select { min-height: 40px; max-width: 190px; padding: 0 10px; border: 1px solid var(--ah-line); border-radius: var(--r-control); background: rgb(12 4 36 / 0.34); color: #fff; } :where(.ah) .bar-select option { background: #fff; color: #1c1736; }

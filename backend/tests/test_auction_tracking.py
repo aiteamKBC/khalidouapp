@@ -653,6 +653,27 @@ def test_monitoring_and_screenshots_name_the_task_only_while_on(
     assert names == added
 
 
+def test_time_and_screenshots_can_be_listed_by_house_task_only_while_on(
+    world, http, houses, monkeypatch
+):
+    task = world.house_task()
+    now = datetime.now(UTC)
+    session = world.start(task.id, at=now - timedelta(minutes=1))
+    world.beat(session["id"], now, 60)
+
+    listed = http.get(f"/api/v1/sessions?task_id={task.id}", headers=http.admin)
+    assert listed.status_code == 200, listed.text
+    assert [row["id"] for row in listed.json()["data"]] == [session["id"]]
+    shots = http.get(f"/api/v1/screenshots?task_id={task.id}", headers=http.admin)
+    assert (shots.status_code, shots.json()["data"]) == (200, [])
+    unknown = http.get(f"/api/v1/sessions?task_id={uuid4()}", headers=http.admin)
+    assert unknown.status_code == 404
+
+    monkeypatch.setattr(settings, "auction_houses_enabled", False)
+    for path in ("sessions", "screenshots"):
+        assert http.get(f"/api/v1/{path}?task_id={task.id}", headers=http.admin).status_code == 404
+
+
 @pytest.mark.parametrize(
     ("enabled", "kind", "names"),
     [
