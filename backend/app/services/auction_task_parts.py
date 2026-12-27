@@ -1,0 +1,352 @@
+"""The pieces of one house task: checklist, comments, files, blocking and dependencies.
+
+Managers and the person holding the work use the same functions; ``permissions`` decides.
+Everything flushes and leaves the commit to the route.
+"""
+
+from collections.abc import Collection, Iterable
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.exceptions import ApiError
+from app.domain.auction_houses.catalogue import BY_KEY
+from app.models import (
+    AdminUser,
+    AuctionHouse,
+    Task,
+    TaskAttachment,
+    TaskChecklistItem,
+    TaskComment,
+    TaskDependency,
+)
+from app.schemas.auction_houses import ChecklistChange
+from app.services.auction_scope import managed_house
+from app.services.auction_task_common import (
+    Actor,
+    is_waiting,
+    lock_task,
+    log,
+    permissions,
+    read_task,
+    require,
+    require_unfinished,
+    task_values,
+)
+from app.services.auction_task_notices import tell
+from app.services.task_attachments import stage_task_attachment
+from app.services.task_workflow import mark_task_blocked
+
+
+def field_hidden(field: str, key: str) -> ApiError:
+    label = BY_KEY[key].label.en
+    return ApiError(
+        "FIELD_HIDDEN",
+        f"This house does not use “{label}”. Turn it on in the house settings first.",
+        422,
+        {"field": field},
+    )
+
+
+def _open(db: Session, actor: Actor, task_id: UUID, *, finished: bool = False):
+    """The locked task, its house, its rules and what this person may do with it."""
+    task, house = lock_task(db, actor, task_id)
+    if not finished:
+        require_unfinished(task)
+    values = task_values(db, task)
+    can = permissions(actor, task, values, waiting=is_waiting(db, task, values))
+    return task, house, values, can
+
+
+# ---- checklist -----------------------------------------------------------------------
+
+
+def _items(db: Session, task: Task) -> list[TaskChecklistItem]:
+    return list(
+        db.scalars(
+            select(TaskChecklistItem)
+            .where(TaskChecklistItem.task_id == task.id)
+            .order_by(TaskChecklistItem.position, TaskChecklistItem.created_at)
+        )
+    )
+
+
+def _item(items: list[TaskChecklistItem], item_id: UUID) -> TaskChecklistItem:
+    found = next((item for item in items if item.id == item_id), None)
+    if found is None:
+        raise ApiError("CHECKLIST_ITEM_NOT_FOUND", "This checklist item was not found.", 404)
+    return found
+
+
+def _may_edit_checklist(can: dict[str, bool]) -> None:
+    require(
+        can["edit_checklist"],
+        "CHECKLIST_LOCKED",
+        "You can tick items here, but only a house manager can change the list.",
+    )
+
+
+def add_item(db: Session, actor: Actor, task_id: UUID, title: str) -> None:
+    task, _house, values, can = _open(db, actor, task_id)
+    _may_edit_checklist(can)
+    if values["task_form.checklist"] == "off":
+        raise field_hidden("checklist", "task_form.checklist")
+    items = _items(db, task)
+    position = max((item.position for item in items), default=-1) + 1
+    db.add(TaskChecklistItem(task_id=task.id, title=title, completed=False, position=position))
+    log(db, actor, task, "checklist_added", {"title": title})
+    db.flush()
+
+
+def change_item(
+    db: Session, actor: Actor, task_id: UUID, item_id: UUID, change: ChecklistChange
+) -> None:
+    task, _house, _values, can = _open(db, actor, task_id)
+    items = _items(db, task)
+    item = _item(items, item_id)
+    if change.title is not None or change.position is not None:
+        _may_edit_checklist(can)
+    if change.completed is not None:
+        item.completed = change.completed
+    if change.title is not None:
+        item.title = change.title
+    if change.position is not None:
+        items.remove(item)
+        items.insert(change.position, item)
+        for position, row in enumerate(items):
+            row.position = position
+    if change.model_dump(exclude_none=True):
+        details = {"title": item.title, "completed": item.completed}
+        log(db, actor, task, "checklist_changed", details)
+    db.flush()
+
+
+def remove_item(db: Session, actor: Actor, task_id: UUID, item_id: UUID) -> None:
+    task, _house, _values, can = _open(db, actor, task_id)
+    _may_edit_checklist(can)
+    item = _item(_items(db, task), item_id)
+    db.delete(item)
+    log(db, actor, task, "checklist_removed", {"title": item.title})
+    db.flush()
+
+
+# ---- comments and files --------------------------------------------------------------
+
+
+def add_comment(db: Session, actor: Actor, task_id: UUID, body: str) -> None:
+    task, house, values, _can = _open(db, actor, task_id, finished=True)
+    by_admin = isinstance(actor, AdminUser)
+    comment = TaskComment(
+        task_id=task.id,
+        admin_user_id=actor.id if by_admin else None,
+        employee_id=None if by_admin else actor.id,
+        body=body,
+    )
+    db.add(comment)
+    db.flush()
+    log(db, actor, task, "comment_added", {"comment_id": str(comment.id)})
+    tell(
+        db, task, house, actor, values["notifications.comment"],
+        kind="house_comment",
+        key=str(comment.id),
+        title="New comment",
+        to_holder=f"There is a new comment on “{task.name}”.",
+        to_admins=f"{actor.name} commented on “{task.name}”.",
+    )
+    db.flush()
+
+
+def add_attachment(
+    db: Session,
+    actor: Actor,
+    task_id: UUID,
+    *,
+    filename: str | None,
+    content_type: str | None,
+    content: bytes,
+) -> None:
+    task, _house, _values, can = _open(db, actor, task_id)
+    if not can["attach"]:
+        raise field_hidden("attachments", "task_form.attachments")
+    attachment = stage_task_attachment(
+        db, task, uploader=actor, filename=filename, content_type=content_type, content=content
+    )
+    log(db, actor, task, "attachment_added", {"file_name": attachment.file_name})
+    db.flush()
+
+
+def attachment_file(
+    db: Session, actor: Actor, task_id: UUID, attachment_id: UUID
+) -> tuple[Path, TaskAttachment]:
+    task, _house = read_task(db, actor, task_id)
+    attachment = db.scalar(
+        select(TaskAttachment).where(
+            TaskAttachment.id == attachment_id,
+            TaskAttachment.task_id == task.id,
+            TaskAttachment.company_id == task.company_id,
+        )
+    )
+    if attachment is None:
+        raise ApiError("ATTACHMENT_NOT_FOUND", "This file was not found.", 404)
+    root = (settings.screenshot_storage_path.parent / "task-attachments").resolve()
+    target = (root / attachment.storage_path).resolve()
+    if root not in target.parents or not target.exists():
+        raise ApiError("ATTACHMENT_FILE_NOT_FOUND", "This file is unavailable.", 404)
+    return target, attachment
+
+
+# ---- blocked -------------------------------------------------------------------------
+
+
+def _may_block(can: dict[str, bool]) -> None:
+    require(
+        can["block"],
+        "BLOCK_NOT_ALLOWED",
+        "Only a house manager can mark this work as blocked or unblocked.",
+    )
+
+
+def block(db: Session, actor: Actor, task_id: UUID, reason: str) -> None:
+    task, house, values, can = _open(db, actor, task_id)
+    _may_block(can)
+    if isinstance(actor, AdminUser):
+        mark_task_blocked(task, reason, admin=actor)
+    else:
+        mark_task_blocked(task, reason, employee=actor)
+    log(db, actor, task, "blocked", {"reason": reason})
+    tell(
+        db, task, house, actor, values["notifications.blocked"],
+        kind="house_blocked",
+        key=str(uuid4()),
+        title="Work blocked",
+        to_holder=f"“{task.name}” was marked as blocked. Open it to read why.",
+        to_admins=f"{actor.name} marked “{task.name}” as blocked. Open it to read why.",
+    )
+    db.flush()
+
+
+def unblock(db: Session, actor: Actor, task_id: UUID, note: str | None) -> None:
+    task, house, values, can = _open(db, actor, task_id)
+    _may_block(can)
+    if task.blocked_reason is None:
+        raise ApiError("NOT_BLOCKED", "This task is not blocked.", 409)
+    task.blocked_reason = None
+    task.block_resolution_note = note or None
+    log(db, actor, task, "unblocked", {"note": note} if note else None)
+    tell(
+        db, task, house, actor, values["notifications.blocked"],
+        kind="house_blocked",
+        key=str(uuid4()),
+        title="Work can continue",
+        to_holder=f"“{task.name}” is no longer blocked.",
+        to_admins=f"{actor.name} unblocked “{task.name}”.",
+    )
+    db.flush()
+
+
+# ---- dependencies --------------------------------------------------------------------
+
+
+def house_edges(db: Session, house_id: UUID) -> list[tuple[UUID, UUID]]:
+    """(task, the task it needs) for the house's live work."""
+    return [
+        (task_id, needed_id)
+        for task_id, needed_id in db.execute(
+            select(TaskDependency.task_id, TaskDependency.depends_on_task_id)
+            .join(Task, Task.id == TaskDependency.task_id)
+            .where(Task.house_id == house_id, Task.status == "active")
+        )
+    ]
+
+
+def reachable(edges: Iterable[tuple[UUID, UUID]], start: UUID) -> set[UUID]:
+    """Everything that can be reached from ``start``, itself included."""
+    following: dict[UUID, list[UUID]] = {}
+    for source, target in edges:
+        following.setdefault(source, []).append(target)
+    seen, queue = {start}, [start]
+    while queue:
+        for target in following.get(queue.pop(), ()):
+            if target not in seen:
+                seen.add(target)
+                queue.append(target)
+    return seen
+
+
+def lock_tasks(db: Session, admin: AdminUser, task_ids: Collection[UUID]) -> None:
+    """Lock several task rows in one fixed order, before any house row.
+
+    Saving a dependency makes PostgreSQL lock the needed task's row too. Taking it only then,
+    with the house already locked, could deadlock with someone changing that task.
+    """
+    if task_ids:
+        db.execute(
+            select(Task.id)
+            .where(
+                Task.id.in_(task_ids),
+                Task.company_id == admin.company_id,
+                Task.house_id.in_(select(AuctionHouse.id).where(managed_house(admin))),
+            )
+            .order_by(Task.id)
+            .with_for_update(of=Task)
+        ).all()
+
+
+def link_dependencies(
+    db: Session, task: Task, house: AuctionHouse, needed_ids: Collection[UUID]
+) -> None:
+    """Rows locked with ``lock_tasks`` first. Refuses other houses and loops of any length."""
+    found = set(
+        db.scalars(
+            select(Task.id).where(
+                Task.id.in_(needed_ids),
+                Task.company_id == house.company_id,
+                Task.house_id == house.id,
+                Task.status == "active",
+            )
+        )
+    )
+    if found != set(needed_ids):
+        raise ApiError(
+            "DEPENDENCY_NOT_IN_HOUSE", "Choose tasks that belong to this house and are not archived.", 422
+        )
+    edges = house_edges(db, house.id)
+    for needed_id in needed_ids:
+        if (task.id, needed_id) in edges:
+            continue
+        if task.id in reachable(edges, needed_id):
+            raise ApiError(
+                "DEPENDENCY_CYCLE",
+                "That task already waits for this one, directly or through others. Choose another.",
+                409,
+            )
+        db.add(TaskDependency(task_id=task.id, depends_on_task_id=needed_id))
+        edges.append((task.id, needed_id))
+    db.flush()
+
+
+def add_dependency(db: Session, admin: AdminUser, task_id: UUID, needed_id: UUID) -> None:
+    lock_tasks(db, admin, {task_id, needed_id})
+    task, house, values, _can = _open(db, admin, task_id)
+    if values["task_form.dependencies"] == "off":
+        raise field_hidden("depends_on", "task_form.dependencies")
+    link_dependencies(db, task, house, [needed_id])
+    log(db, admin, task, "dependency_added", {"task_id": str(needed_id)})
+    db.flush()
+
+
+def remove_dependency(db: Session, admin: AdminUser, task_id: UUID, dependency_id: UUID) -> None:
+    task, _house, _values, _can = _open(db, admin, task_id)
+    dependency = db.scalar(
+        select(TaskDependency).where(
+            TaskDependency.id == dependency_id, TaskDependency.task_id == task.id
+        )
+    )
+    if dependency is None:
+        raise ApiError("DEPENDENCY_NOT_FOUND", "This dependency was not found.", 404)
+    log(db, admin, task, "dependency_removed", {"task_id": str(dependency.depends_on_task_id)})
+    db.delete(dependency)
+    db.flush()

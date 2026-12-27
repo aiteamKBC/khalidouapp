@@ -1,0 +1,745 @@
+"""Spec 023 M1: house tasks over HTTP (contract-m1.md).
+
+Invented people only. Expected answers are written by hand from the contract: the exact keys an
+employee receives, who may do what, and the code each refusal carries.
+"""
+
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import select
+
+from test_assessment_survey import device_headers, employee_headers
+from test_hci_foundation import data, hci_api  # noqa: F401
+from app.core.config import settings
+from app.models import (
+    AuctionHouse,
+    AuctionHouseManager,
+    AuctionHouseTeam,
+    AuctionSettingValue,
+    AuditLog,
+    Device,
+    Employee,
+    Task,
+    TaskActivity,
+    TaskAward,
+    TaskNotification,
+    TeamMember,
+    WorkSession,
+)
+from app.services.auction_tasks import start_if_held
+
+API = "/api/v1/auction-houses"
+PORTAL = "/api/v1/employee-portal/auction-houses"
+AGENT = "/api/v1/agent/auction-houses"
+
+CARD_KEYS = {
+    "id", "house_id", "title", "meaning", "column_id", "position", "priority", "labels", "blocked",
+    "deadline", "points", "checklist", "holder", "can_move",
+}  # fmt: skip
+DETAIL_KEYS = CARD_KEYS | {
+    "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
+    "tracked_seconds", "metrics", "checklist_items", "comments", "attachments", "dependencies",
+    "activity", "can",
+}  # fmt: skip
+PERSON_KEYS = {"id", "kind", "name", "avatar_url", "team_id", "arms"}
+
+
+@pytest.fixture()
+def h(hci_api, tmp_path, monkeypatch):  # noqa: F811 - the shared HCI fixture
+    monkeypatch.setattr(settings, "auction_houses_enabled", True)
+    monkeypatch.setattr(settings, "screenshot_storage_path", tmp_path / "screenshots")
+    hci_api.house = make_house(hci_api, "Fixture house")
+    return hci_api
+
+
+def make_house(h, name, *, everyone=False, manager="lead", company=None):
+    """A house of the fixture team, run by ``manager``."""
+    with h.factory() as db:
+        team_id = db.scalar(
+            select(TeamMember.team_id).where(TeamMember.employee_id == h.employees["visible"].id)
+        )
+        house = AuctionHouse(
+            company_id=company or h.company_id,
+            name_en=name,
+            everyone=everyone,
+            status="active",
+            created_by_admin_id=h.admins["owner"].id,
+        )
+        db.add(house)
+        db.flush()
+        if not everyone:
+            db.add(AuctionHouseTeam(house_id=house.id, team_id=team_id))
+        db.add(AuctionHouseManager(house_id=house.id, admin_user_id=h.admins[manager].id))
+        db.commit()
+        return house.id
+
+
+def join_team(h, key="hidden"):
+    with h.factory() as db:
+        team_id = db.scalar(
+            select(TeamMember.team_id).where(TeamMember.employee_id == h.employees["visible"].id)
+        )
+        db.add(TeamMember(team_id=team_id, employee_id=h.employees[key].id, status="active"))
+        db.commit()
+
+
+def rule(h, key, value, *, level="house", owner_id=None):
+    with h.factory() as db:
+        db.add(
+            AuctionSettingValue(
+                company_id=h.company_id,
+                level=level,
+                owner_id=owner_id or h.house,
+                key=key,
+                value=value,
+                updated_by_admin_id=h.admins["owner"].id,
+            )
+        )
+        db.commit()
+
+
+def dash(h, method, path, actor="lead", **kwargs):
+    return h.client.request(method, API + path, headers=h.headers[actor], **kwargs)
+
+
+def portal(h, method, path, key="visible", **kwargs):
+    return h.client.request(method, PORTAL + path, headers=employee_headers(h, key), **kwargs)
+
+
+def payload(h, title="Invented task", employee="visible", **extra):
+    return {"title": title, "employee_id": str(h.employees[employee].id), "points": 50, **extra}
+
+
+def new(h, title="Invented task", employee="visible", *, house=None, actor="lead", **extra):
+    body = payload(h, title, employee, **extra)
+    return data(dash(h, "POST", f"/{house or h.house}/tasks", actor, json=body), 201)
+
+
+def refused(response, status, code):
+    assert response.status_code == status, response.text
+    error = response.json()["error"]
+    assert error["code"] == code
+    return error["details"]
+
+
+def rows(h, model, *where):
+    with h.factory() as db:
+        return db.scalars(select(model).where(*where)).all()
+
+
+def notices(h, kind):
+    return {
+        (row.employee_id or row.admin_user_id, row.title)
+        for row in rows(h, TaskNotification, TaskNotification.notification_type == kind)
+    }
+
+
+def finish(h, task_id):
+    """Acceptance arrives in M3; until then a test marks work as done itself."""
+    with h.factory() as db:
+        db.get(Task, UUID(task_id)).stage = "done"
+        db.commit()
+
+
+# ---- the flag ------------------------------------------------------------------------
+
+
+def test_while_off_only_status_answers(h, monkeypatch):
+    task = new(h)
+    monkeypatch.setattr(settings, "auction_houses_enabled", False)
+    refused(dash(h, "GET", f"/{h.house}/board"), 404, "NOT_FOUND")
+    refused(dash(h, "GET", f"/tasks/{task['id']}"), 404, "NOT_FOUND")
+    for base, headers in ((PORTAL, employee_headers(h)), (AGENT, device_headers(h))):
+        off = data(h.client.get(f"{base}/status", headers=headers))
+        assert off == {"enabled": False, "house_count": 0, "work_count": 0}
+        refused(h.client.get(f"{base}/work", headers=headers), 404, "NOT_FOUND")
+        refused(h.client.get(f"{base}/tasks/{task['id']}", headers=headers), 404, "NOT_FOUND")
+
+
+# ---- creating ------------------------------------------------------------------------
+
+
+def test_creating_gives_the_work_at_once(h):
+    task = new(
+        h,
+        description="Invented description",
+        start_date="2027-01-03",
+        deadline="2027-01-10",
+        estimated_minutes=90,
+        labels=["Alpha", "Alpha", " Beta "],
+        priority="high",
+        metrics=[{"metric_id": "m1", "score": 7}],
+        checklist=["First", "Second"],
+    )
+    assert set(task) == DETAIL_KEYS
+    assert (task["meaning"], task["column_id"], task["points"]) == ("held", "c2", 50)
+    assert task["labels"] == ["Alpha", "Beta"]
+    assert (task["start_date"], task["deadline"]) == ("2027-01-03", "2027-01-10")
+    assert (task["estimated_minutes"], task["priority"]) == (90, "high")
+    assert task["metrics"] == [
+        {"id": "m1", "name": {"en": "Difficulty", "ar": "الصعوبة"}, "score": 7}
+    ]
+    assert [item["title"] for item in task["checklist_items"]] == ["First", "Second"]
+    assert task["checklist"] == {"done": 0, "total": 2}
+    assert task["holder"]["id"] == str(h.employees["visible"].id)
+    assert task["can_move"] is False
+
+    saved = rows(h, Task)[0]
+    award = rows(h, TaskAward)[0]
+    assert (saved.project_id, saved.house_id, saved.stage) == (None, h.house, "held")
+    assert saved.assignee_employee_id == award.employee_id == h.employees["visible"].id
+    assert (award.state, award.source, int(award.agreed_points)) == ("active", "direct", 50)
+    assert {row.action for row in rows(h, TaskActivity)} == {"created", "assigned"}
+    assert {
+        row.action for row in rows(h, AuditLog, AuditLog.entity_type == "house_task")
+    } == {"created", "assigned"}
+    assert notices(h, "house_assigned") == {(h.employees["visible"].id, "New work assigned")}
+
+
+def test_only_the_title_person_and_points_are_needed_and_titles_may_repeat(h):
+    first, second = new(h), new(h)
+    assert first["title"] == second["title"]
+    assert first["priority"] is None
+    assert second["position"] > first["position"]
+
+
+def test_creation_refusals_save_nothing(h):
+    path = f"/{h.house}/tasks"
+    refused(dash(h, "POST", path, json=payload(h, employee="hidden")), 422, "NOT_IN_HOUSE")
+    refused(dash(h, "POST", path, json=payload(h, employee="foreign")), 422, "NOT_IN_HOUSE")
+    refused(
+        dash(h, "POST", path, json=payload(h) | {"points": 12.5}), 422, "POINTS_PRECISION"
+    )
+    details = refused(
+        dash(h, "POST", path, json=payload(h, metrics=[{"metric_id": "nope", "score": 1}])),
+        422,
+        "UNKNOWN_METRIC",
+    )
+    assert details == {"metric_id": "nope"}
+    refused(
+        dash(h, "POST", path, json=payload(h, start_date="2027-02-02", deadline="2027-02-01")),
+        422,
+        "DEADLINE_BEFORE_START",
+    )
+    assert rows(h, Task) == [] and rows(h, TaskAward) == []
+
+
+def test_half_points_and_direct_assignment_are_house_rules(h):
+    rule(h, "points.precision", "half")
+    assert new(h, points=12.5)["points"] == 12.5
+    refused(
+        dash(h, "POST", f"/{h.house}/tasks", json=payload(h) | {"points": 12.25}),
+        422,
+        "POINTS_PRECISION",
+    )
+    task = new(h)
+    rule(h, "assignment.direct", False)
+    refused(dash(h, "POST", f"/{h.house}/tasks", json=payload(h)), 409, "DIRECT_ASSIGNMENT_OFF")
+    body = {"employee_id": str(h.employees["visible"].id), "points": 9}
+    refused(
+        dash(h, "POST", f"/tasks/{task['id']}/assign", json=body), 409, "DIRECT_ASSIGNMENT_OFF"
+    )
+    assert data(dash(h, "GET", f"/tasks/{task['id']}"))["can"]["assign"] is False
+
+
+@pytest.mark.parametrize(
+    ("key", "field", "value"),
+    [
+        ("description", "description", "Text"),
+        ("deadline", "deadline", "2027-01-10"),
+        ("priority", "priority", "low"),
+        ("labels", "labels", ["One"]),
+        ("estimate", "estimated_minutes", 30),
+        ("checklist", "checklist", ["One"]),
+        ("metrics", "metrics", [{"metric_id": "m2", "score": 3}]),
+    ],
+)
+def test_form_fields_follow_the_house(h, key, field, value):
+    rule(h, f"task_form.{key}", "required")
+    path = f"/{h.house}/tasks"
+    assert refused(dash(h, "POST", path, json=payload(h)), 422, "FIELD_REQUIRED") == {
+        "field": field
+    }
+    new(h, **{field: value})
+    with h.factory() as db:
+        db.scalar(select(AuctionSettingValue)).value = "off"
+        db.commit()
+    response = dash(h, "POST", path, json=payload(h, **{field: value}))
+    assert refused(response, 422, "FIELD_HIDDEN") == {"field": field}
+    new(h)
+
+
+def test_open_task_limit_blocks_or_asks_for_a_reason(h):
+    rule(h, "work.max_open_tasks", 1)
+    path = f"/{h.house}/tasks"
+    first = new(h)
+    details = refused(dash(h, "POST", path, json=payload(h)), 409, "LIMIT_REASON_REQUIRED")
+    assert details == {"open_tasks": 1, "limit": 1}
+    second = new(h, over_limit_reason="Invented reason")
+    award = rows(h, TaskAward, TaskAward.task_id == UUID(second["id"]))[0]
+    assert award.over_limit_reason == "Invented reason"
+    # Other points for the same person is not more work.
+    body = {"employee_id": str(h.employees["visible"].id), "points": 60}
+    assert data(dash(h, "POST", f"/tasks/{first['id']}/assign", json=body))["points"] == 60
+
+    rule(h, "work.limit_action", "block")
+    response = dash(h, "POST", path, json=payload(h, over_limit_reason="Another"))
+    assert refused(response, 409, "OPEN_TASK_LIMIT") == {"open_tasks": 2, "limit": 1}
+    # Finished work is not counted.
+    finish(h, first["id"])
+    finish(h, second["id"])
+    new(h)
+
+
+def test_rules_chosen_in_the_form_are_saved_at_their_level(h):
+    metrics = [{"id": "x1", "name": {"en": "Invented", "ar": ""}, "active": True}]
+    task = new(
+        h,
+        task_settings={"metrics.list": metrics},
+        house_settings={"points.precision": "half"},
+        metrics=[{"metric_id": "x1", "score": 4}],
+        points=1.5,
+    )
+    assert [metric["id"] for metric in task["metrics"]] == ["x1"]
+    house = data(dash(h, "GET", f"/{h.house}/form"))["settings"]
+    assert house["points.precision"] == "half"
+    assert [metric["id"] for metric in house["metrics.list"]] == ["m1", "m2", "m3", "m4"]
+    # A bad rule leaves neither the task nor the good rule behind.
+    body = payload(
+        h, house_settings={"assignment.direct": False}, task_settings={"nope": True}
+    )
+    refused(dash(h, "POST", f"/{h.house}/tasks", json=body), 422, "INVALID_SETTING")
+    assert len(rows(h, Task)) == 1
+    assert data(dash(h, "GET", f"/{h.house}/form"))["settings"]["assignment.direct"] is True
+
+
+# ---- form, board, editing ------------------------------------------------------------
+
+
+def test_form_lists_members_and_tasks_that_cannot_make_a_loop(h):
+    rule(h, "work.max_open_tasks", 2)
+    a, b, c = new(h, "A"), new(h, "B"), new(h, "C", over_limit_reason="Invented")
+    data(dash(h, "POST", f"/tasks/{b['id']}/dependencies", json={"depends_on_task_id": a["id"]}))
+    form = data(dash(h, "GET", f"/{h.house}/form"))
+    assert set(form) == {"house", "settings", "members", "tasks"}
+    (member,) = form["members"]
+    assert set(member) == PERSON_KEYS | {"open_tasks", "at_limit"}
+    assert (member["open_tasks"], member["at_limit"]) == (3, True)
+    assert [task["title"] for task in form["tasks"]] == ["A", "B", "C"]
+    editing = data(dash(h, "GET", f"/{h.house}/form?task_id={a['id']}"))
+    assert editing["tasks"] == [{"id": c["id"], "title": "C", "done": False}]
+    assert editing["members"][0]["open_tasks"] == 2
+
+
+def test_board_shows_the_house_in_its_own_columns(h):
+    columns = [
+        {"id": "z1", "name": {"en": "Start", "ar": ""}, "meaning": "held"},
+        {"id": "z2", "name": {"en": "Open", "ar": ""}, "meaning": "auction"},
+        {"id": "z3", "name": {"en": "Doing", "ar": ""}, "meaning": "working"},
+        {"id": "z4", "name": {"en": "In", "ar": ""}, "meaning": "submitted"},
+        {"id": "z5", "name": {"en": "Check", "ar": ""}, "meaning": "review"},
+        {"id": "z6", "name": {"en": "End", "ar": ""}, "meaning": "done"},
+    ]
+    task = new(h, checklist=["One"])
+    rule(h, "board.columns", columns)  # the card's old column is gone
+    board = data(dash(h, "GET", f"/{h.house}/board"))
+    assert set(board) == {"house", "columns", "cards"}
+    assert [column["id"] for column in board["columns"]] == ["z1", "z2", "z3", "z4", "z5", "z6"]
+    (card,) = board["cards"]
+    assert set(card) == CARD_KEYS
+    assert (card["id"], card["column_id"], card["points"]) == (task["id"], "z1", 50)
+    assert card["checklist"] == {"done": 0, "total": 1}
+    assert card["can_move"] is False
+
+
+def test_update_changes_only_what_is_sent(h):
+    task = new(
+        h, description="Before", deadline="2027-01-10", metrics=[{"metric_id": "m1", "score": 5}]
+    )
+    path = f"/tasks/{task['id']}"
+    changed = data(dash(h, "PATCH", path, json={"title": "After", "priority": "urgent"}))
+    assert (changed["title"], changed["priority"]) == ("After", "urgent")
+    assert (changed["description"], changed["deadline"]) == ("Before", "2027-01-10")
+    assert changed["metrics"][0]["score"] == 5
+    assert data(dash(h, "PATCH", path, json={"deadline": None}))["deadline"] is None
+    refused(dash(h, "PATCH", path, json={"title": None}), 422, "FIELD_REQUIRED")
+    refused(
+        dash(h, "PATCH", path, json={"metrics": [{"metric_id": "nope", "score": 1}]}),
+        422,
+        "UNKNOWN_METRIC",
+    )
+    assert dash(h, "PATCH", path, json={"points": 3}).status_code == 422
+
+
+def test_a_metric_switched_off_later_keeps_its_name_and_score(h):
+    task = new(h, metrics=[{"metric_id": "m1", "score": 5}, {"metric_id": "m2", "score": 6}])
+    names = {"m1": "First", "m2": "Second"}
+    rule(
+        h,
+        "metrics.list",
+        [
+            {"id": key, "name": {"en": name, "ar": ""}, "active": key == "m2"}
+            for key, name in names.items()
+        ],
+    )
+    path = f"/tasks/{task['id']}"
+    shown = data(dash(h, "PATCH", path, json={"metrics": [{"metric_id": "m2", "score": 9}]}))
+    assert [(row["name"]["en"], row["score"]) for row in shown["metrics"]] == [
+        ("First", 5),
+        ("Second", 9),
+    ]
+    refused(
+        dash(h, "PATCH", path, json={"metrics": [{"metric_id": "m1", "score": 1}]}),
+        422,
+        "UNKNOWN_METRIC",
+    )
+
+
+# ---- giving it to someone else -------------------------------------------------------
+
+
+def test_reassigning_moves_the_work_and_keeps_history(h):
+    join_team(h)
+    task = new(h)
+    path = f"/tasks/{task['id']}"
+    data(portal(h, "POST", f"{path}/move", json={"column_id": "c3"}))
+    body = {"employee_id": str(h.employees["hidden"].id), "points": 40}
+    moved = data(dash(h, "POST", f"{path}/assign", json=body))
+    assert (moved["meaning"], moved["column_id"], moved["points"]) == ("held", "c2", 40)
+    assert moved["holder"]["id"] == str(h.employees["hidden"].id)
+    awards = {row.employee_id: row for row in rows(h, TaskAward)}
+    old, present = awards[h.employees["visible"].id], awards[h.employees["hidden"].id]
+    assert (old.state, old.ended_by_admin_id) == ("ended", h.admins["lead"].id)
+    assert old.ended_at is not None and present.state == "active"
+    assert rows(h, Task)[0].assignee_employee_id == h.employees["hidden"].id
+    assert notices(h, "house_assigned") == {
+        (h.employees["visible"].id, "New work assigned"),
+        (h.employees["hidden"].id, "New work assigned"),
+        (h.employees["visible"].id, "Work moved to someone else"),
+    }
+    refused(portal(h, "GET", path), 404, "TASK_NOT_FOUND")
+    theirs = data(portal(h, "GET", path, key="hidden"))
+    # The new holder does not read what the previous one did.
+    assert "moved" not in {entry["action"] for entry in theirs["activity"]}
+    assert h.employees["visible"].name not in json.dumps(theirs)
+
+
+def test_other_points_for_the_same_person_leave_the_card_where_it_is(h):
+    task = new(h)
+    path = f"/tasks/{task['id']}"
+    data(portal(h, "POST", f"{path}/move", json={"column_id": "c3"}))
+    body = {"employee_id": str(h.employees["visible"].id), "points": 70}
+    changed = data(dash(h, "POST", f"{path}/assign", json=body))
+    assert (changed["meaning"], changed["points"]) == ("working", 70)
+    assert sorted(row.state for row in rows(h, TaskAward)) == ["active", "ended"]
+    data(dash(h, "POST", f"{path}/assign", json=body))  # nothing to change
+    assert len(rows(h, TaskAward)) == 2
+
+
+def test_archived_work_leaves_every_list_and_cannot_change(h):
+    task = new(h)
+    path = f"/tasks/{task['id']}"
+    archived = data(dash(h, "POST", f"{path}/archive", json={"reason": "Invented"}))
+    assert archived == {"archived": True}
+    assert data(dash(h, "GET", f"/{h.house}/board"))["cards"] == []
+    refused(portal(h, "GET", path), 404, "TASK_NOT_FOUND")
+    assert not any(data(dash(h, "GET", path))["can"].values())
+    refused(dash(h, "PATCH", path, json={"title": "New"}), 409, "TASK_ARCHIVED")
+    refused(dash(h, "POST", f"{path}/comments", json={"body": "Late"}), 409, "TASK_ARCHIVED")
+
+
+def test_an_archived_house_gives_out_no_work(h):
+    with h.factory() as db:
+        db.get(AuctionHouse, h.house).status = "archived"
+        db.commit()
+    refused(dash(h, "POST", f"/{h.house}/tasks", json=payload(h)), 409, "HOUSE_ARCHIVED")
+
+
+# ---- moving --------------------------------------------------------------------------
+
+
+def test_the_holder_moves_only_between_waiting_and_working(h):
+    task = new(h)
+    path = f"/tasks/{task['id']}/move"
+    assert data(portal(h, "POST", path, json={"column_id": "c3"}))["meaning"] == "working"
+    assert data(portal(h, "POST", path, json={"column_id": "c2"}))["meaning"] == "held"
+    for column in ("c1", "c4", "c5", "c6"):
+        refused(portal(h, "POST", path, json={"column_id": column}), 409, "MOVE_IS_A_DECISION")
+    refused(portal(h, "POST", path, json={"column_id": "gone"}), 404, "COLUMN_NOT_FOUND")
+    # Managers have no such route.
+    assert dash(h, "POST", path, json={"column_id": "c3"}).status_code in {404, 405}
+    device = h.client.post(AGENT + path, headers=device_headers(h), json={"column_id": "c3"})
+    assert data(device)["meaning"] == "working"
+
+
+def test_blocked_work_does_not_move(h):
+    task = new(h)
+    path = f"/tasks/{task['id']}"
+    blocked = data(portal(h, "POST", f"{path}/block", json={"reason": "Invented reason"}))
+    assert (blocked["blocked"], blocked["can_move"]) == (True, False)
+    assert blocked["blocked_reason"] == "Invented reason"
+    refused(portal(h, "POST", f"{path}/move", json={"column_id": "c3"}), 409, "TASK_BLOCKED")
+    assert notices(h, "house_blocked") == {(h.admins["lead"].id, "Work blocked")}
+    free = data(dash(h, "POST", f"{path}/unblock", json={"note": "Solved"}))
+    assert (free["blocked"], free["blocked_reason"]) == (False, None)
+    assert (h.employees["visible"].id, "Work can continue") in notices(h, "house_blocked")
+    refused(dash(h, "POST", f"{path}/unblock", json={}), 409, "NOT_BLOCKED")
+
+
+def test_waiting_for_dependencies_is_a_rule_one_task_may_change(h):
+    first = new(h, "First")
+    task = new(h, "Second", depends_on=[first["id"]])
+    path = f"/tasks/{task['id']}/move"
+    data(portal(h, "POST", path, json={"column_id": "c3"}))  # off by default
+    data(portal(h, "POST", path, json={"column_id": "c2"}))
+    rule(h, "work.dependencies_block_start", True, level="task", owner_id=UUID(task["id"]))
+    refused(portal(h, "POST", path, json={"column_id": "c3"}), 409, "WAITING_FOR_DEPENDENCIES")
+    cards = {card["title"]: card for card in data(portal(h, "GET", "/work"))["cards"]}
+    assert (cards["First"]["can_move"], cards["Second"]["can_move"]) == (True, False)
+    finish(h, first["id"])
+    assert data(portal(h, "POST", path, json={"column_id": "c3"}))["meaning"] == "working"
+
+
+def test_start_if_held_moves_once_and_never_raises_for_a_refusal(h):
+    task_id = UUID(new(h)["id"])
+    other_id = UUID(new(h, "Other")["id"])
+    data(portal(h, "POST", f"/tasks/{other_id}/block", json={"reason": "Invented"}))
+    with h.factory() as db:
+        employee = db.get(Employee, h.employees["visible"].id)
+        assert start_if_held(db, employee, db.get(Task, task_id)) is True
+        assert start_if_held(db, employee, db.get(Task, task_id)) is False
+        assert start_if_held(db, employee, db.get(Task, other_id)) is False
+        stranger = db.get(Employee, h.employees["hidden"].id)
+        assert start_if_held(db, stranger, db.get(Task, other_id)) is False
+        db.commit()
+    assert {row.name: row.stage for row in rows(h, Task)} == {
+        "Invented task": "working",
+        "Other": "held",
+    }
+
+
+# ---- checklist, comments, files ------------------------------------------------------
+
+
+def test_checklist_rights_follow_the_house(h):
+    task = new(h, checklist=["One", "Two", "Three"])
+    path = f"/tasks/{task['id']}/checklist"
+    one, _two, three = [item["id"] for item in task["checklist_items"]]
+    ticked = data(portal(h, "PATCH", f"{path}/{one}", json={"completed": True}))
+    assert ticked["checklist"] == {"done": 1, "total": 3}
+    ordered = data(portal(h, "PATCH", f"{path}/{three}", json={"position": 0}))
+    assert [item["title"] for item in ordered["checklist_items"]] == ["Three", "One", "Two"]
+    assert data(portal(h, "POST", path, json={"title": "Four"}))["checklist"]["total"] == 4
+
+    rule(h, "work.holder_edits_checklist", False)
+    refused(portal(h, "POST", path, json={"title": "Five"}), 403, "CHECKLIST_LOCKED")
+    refused(portal(h, "PATCH", f"{path}/{one}", json={"title": "X"}), 403, "CHECKLIST_LOCKED")
+    refused(portal(h, "DELETE", f"{path}/{one}"), 403, "CHECKLIST_LOCKED")
+    can = data(portal(h, "PATCH", f"{path}/{one}", json={"completed": False}))["can"]
+    assert (can["tick_checklist"], can["edit_checklist"]) == (True, False)
+    assert data(dash(h, "DELETE", f"{path}/{one}"))["checklist"]["total"] == 3
+    refused(dash(h, "DELETE", f"{path}/{uuid4()}"), 404, "CHECKLIST_ITEM_NOT_FOUND")
+
+
+def test_holder_can_block_is_a_rule(h):
+    rule(h, "work.holder_can_block", False)
+    path = f"/tasks/{new(h)['id']}/block"
+    refused(portal(h, "POST", path, json={"reason": "Invented"}), 403, "BLOCK_NOT_ALLOWED")
+    assert data(dash(h, "POST", path, json={"reason": "Invented"}))["blocked"] is True
+
+
+def test_comments_reach_the_other_side_and_never_the_writer(h):
+    path = f"/tasks/{new(h)['id']}/comments"
+    data(portal(h, "POST", path, json={"body": "From the holder"}))
+    assert notices(h, "house_comment") == {(h.admins["lead"].id, "New comment")}
+    task = data(dash(h, "POST", path, json={"body": "From the manager"}))
+    assert notices(h, "house_comment") == {
+        (h.admins["lead"].id, "New comment"),
+        (h.employees["visible"].id, "New comment"),
+    }
+    assert [(row["body"], row["author"]["kind"]) for row in task["comments"]] == [
+        ("From the holder", "employee"),
+        ("From the manager", "admin"),
+    ]
+
+
+def test_files_are_stored_and_read_like_todays_task_files(h):
+    path = f"/tasks/{new(h)['id']}/attachments"
+    upload = {"file": ("note.txt", b"invented", "text/plain")}
+    (file,) = data(portal(h, "POST", path, files=upload))["attachments"]
+    assert set(file) == {"id", "file_name", "content_type", "size_bytes", "created_at"}
+    for response in (
+        portal(h, "GET", f"{path}/{file['id']}/file"),
+        dash(h, "GET", f"{path}/{file['id']}/file"),
+    ):
+        assert response.content == b"invented"
+        assert response.headers["content-disposition"].startswith("attachment")
+        assert response.headers["x-content-type-options"] == "nosniff"
+    refused(portal(h, "GET", f"{path}/{file['id']}/file", key="hidden"), 404, "TASK_NOT_FOUND")
+    other = new(h, "Other")
+    refused(
+        dash(h, "GET", f"/tasks/{other['id']}/attachments/{file['id']}/file"),
+        404,
+        "ATTACHMENT_NOT_FOUND",
+    )
+    empty = {"file": ("empty.txt", b"", "text/plain")}
+    refused(portal(h, "POST", path, files=empty), 400, "EMPTY_ATTACHMENT")
+    rule(h, "task_form.attachments", "off")
+    refused(portal(h, "POST", path, files=upload), 422, "FIELD_HIDDEN")
+
+
+# ---- dependencies --------------------------------------------------------------------
+
+
+def test_loops_of_any_length_are_refused(h):
+    ids = [new(h, name)["id"] for name in "ABCD"]
+    for task, needed in zip(ids, ids[1:], strict=False):
+        body = {"depends_on_task_id": needed}
+        shown = data(dash(h, "POST", f"/tasks/{task}/dependencies", json=body))
+        assert [row["task_id"] for row in shown["dependencies"]] == [needed]
+    for needed in ids:  # D on A closes a loop of four; D on D one of one
+        body = {"depends_on_task_id": needed}
+        refused(
+            dash(h, "POST", f"/tasks/{ids[3]}/dependencies", json=body), 409, "DEPENDENCY_CYCLE"
+        )
+    dependency = data(dash(h, "GET", f"/tasks/{ids[0]}"))["dependencies"][0]
+    cut = data(dash(h, "DELETE", f"/tasks/{ids[0]}/dependencies/{dependency['id']}"))
+    assert cut["dependencies"] == []
+    data(dash(h, "POST", f"/tasks/{ids[3]}/dependencies", json={"depends_on_task_id": ids[0]}))
+
+
+def test_a_dependency_stays_inside_the_house(h):
+    other = make_house(h, "Second house")
+    there = new(h, house=other)
+    task = new(h)
+    body = {"depends_on_task_id": there["id"]}
+    path = f"/tasks/{task['id']}/dependencies"
+    refused(dash(h, "POST", path, json=body), 422, "DEPENDENCY_NOT_IN_HOUSE")
+    response = dash(h, "POST", f"/{h.house}/tasks", json=payload(h, depends_on=[there["id"]]))
+    refused(response, 422, "DEPENDENCY_NOT_IN_HOUSE")
+
+
+# ---- what an employee receives -------------------------------------------------------
+
+
+def test_employee_task_answer_is_exactly_this(h):
+    join_team(h)
+    rule(h, "work.max_open_tasks", 1)
+    needed = new(h, "Needed", employee="hidden")
+    new(h, "Mine already")
+    task = new(
+        h,
+        "Mine",
+        depends_on=[needed["id"]],
+        over_limit_reason="SECRET-REASON",
+        checklist=["One"],
+        metrics=[{"metric_id": "m1", "score": 2}],
+    )
+    path = f"/tasks/{task['id']}"
+    data(dash(h, "POST", f"{path}/comments", json={"body": "From the manager"}))
+    data(portal(h, "POST", f"{path}/comments", json={"body": "From me"}))
+    upload = {"file": ("note.txt", b"invented", "text/plain")}
+    data(portal(h, "POST", f"{path}/attachments", files=upload))
+    mine = data(portal(h, "GET", path))
+    agent = data(h.client.get(AGENT + path, headers=device_headers(h)))
+    assert agent == mine
+
+    assert set(mine) == DETAIL_KEYS
+    assert set(mine["holder"]) == PERSON_KEYS
+    assert mine["holder"]["id"] == str(h.employees["visible"].id)
+    assert set(mine["house"]) == {"id", "name", "everyone", "teams"}
+    assert set(mine["house"]["teams"][0]) == {"id", "name", "arms", "member_count"}
+    assert set(mine["columns"][0]) == {"id", "name", "meaning"}
+    assert set(mine["metrics"][0]) == {"id", "name", "score"}
+    assert set(mine["checklist_items"][0]) == {"id", "title", "completed", "position"}
+    assert set(mine["comments"][0]) == {"id", "body", "author", "created_at"}
+    assert [row["author"] and row["author"]["id"] for row in mine["comments"]] == [
+        None,
+        str(h.employees["visible"].id),
+    ]
+    assert set(mine["attachments"][0]) == {
+        "id", "file_name", "content_type", "size_bytes", "created_at",
+    }  # fmt: skip
+    (dependency,) = mine["dependencies"]
+    assert set(dependency) == {"id", "task_id", "title", "done"}
+    assert (dependency["title"], dependency["done"]) == ("Needed", False)
+    assert set(mine["activity"][0]) == {"id", "action", "actor", "created_at", "details"}
+    assert mine["can"] == {
+        "move": True,
+        "tick_checklist": True,
+        "edit_checklist": True,
+        "block": True,
+        "comment": True,
+        "attach": True,
+        "track": True,
+        "edit": False,
+        "assign": False,
+        "archive": False,
+    }
+    everything = json.dumps(mine)
+    assert "SECRET-REASON" not in everything and "over_limit" not in everything
+    assert h.employees["hidden"].name not in everything
+    assert h.admins["lead"].name not in everything
+
+
+def test_employee_work_answer_is_exactly_this(h):
+    join_team(h)
+    new(h, "Theirs", employee="hidden")
+    task = new(h, "Mine")
+    mixed = data(portal(h, "GET", "/work"))
+    assert set(mixed) == {"houses", "columns", "cards", "focus"}
+    assert mixed["columns"] == []
+    assert set(mixed["focus"]) == {"current_task_id", "tracker_running", "pending"}
+    (house,) = mixed["houses"]
+    assert set(house) == {"id", "name", "everyone", "teams"}
+    (card,) = mixed["cards"]
+    assert set(card) == CARD_KEYS
+    assert (card["id"], card["can_move"]) == (task["id"], True)
+    assert h.employees["hidden"].name not in json.dumps(mixed)
+    one = data(portal(h, "GET", f"/work?house_id={h.house}"))
+    assert [column["id"] for column in one["columns"]] == ["c1", "c2", "c3", "c4", "c5", "c6"]
+    assert one["cards"] == mixed["cards"]
+    assert data(portal(h, "GET", "/status")) == {
+        "enabled": True,
+        "house_count": 1,
+        "work_count": 1,
+    }
+
+
+def test_tracked_time_is_the_session_total_and_an_employee_sees_only_their_own(h):
+    join_team(h)
+    task = new(h)
+    now = datetime.now(UTC)
+    with h.factory() as db:
+        for key, active, deducted in (("visible", 600, 60), ("hidden", 300, 0)):
+            device = Device(
+                company_id=h.company_id,
+                employee_id=h.employees[key].id,
+                device_name=f"Synthetic {key}",
+                installation_id=str(uuid4()),
+                operating_system="Windows",
+                agent_version="test",
+                status="active",
+            )
+            db.add(device)
+            db.flush()
+            db.add(
+                WorkSession(
+                    company_id=h.company_id,
+                    employee_id=h.employees[key].id,
+                    device_id=device.id,
+                    task_id=UUID(task["id"]),
+                    started_at=now - timedelta(hours=1),
+                    ended_at=now,
+                    status="ended",
+                    active_seconds=active,
+                    deducted_seconds=deducted,
+                )
+            )
+        db.commit()
+    path = f"/tasks/{task['id']}"
+    assert data(dash(h, "GET", path))["tracked_seconds"] == 840
+    assert data(portal(h, "GET", path))["tracked_seconds"] == 540
