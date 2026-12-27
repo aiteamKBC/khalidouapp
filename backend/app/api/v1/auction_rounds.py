@@ -2,7 +2,7 @@
 
 Managers' routes are under ``/auction-houses``. Employee routes are built once by
 ``employee_routes`` and mounted for the portal and for the tracker, so the two cannot differ.
-Managers' answers come from ``auction_rounds`` and employees' from ``auction_bids``; neither side
+Managers' answers come from ``auction_viewers`` and employees' from ``auction_bids``; neither side
 ever calls the other's.
 """
 
@@ -12,13 +12,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
 
 from app.api.assessment_deps import Admin, Database
 from app.api.deps import get_current_employee
 from app.api.multipart import read_json, uploads
 from app.api.v1.auction_tasks import ENABLED, device_employee
 from app.core.responses import success_response
-from app.models import Employee
+from app.models import AdminUser, Employee
 from app.schemas.auction_houses import (
     AuctionTerms,
     AwardBid,
@@ -26,7 +27,7 @@ from app.schemas.auction_houses import (
     ExtendAuction,
     SendBid,
 )
-from app.services import auction_bids, auction_rounds
+from app.services import auction_bids, auction_rounds, auction_viewers
 from app.services.auction_files import written_files
 from app.services.auction_task_views import manager_detail
 
@@ -47,6 +48,13 @@ def _file(found: tuple[Any, Any]) -> FileResponse:
 router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependencies=ENABLED)
 
 
+def _comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
+    """Committed also when only read: whoever was shown the bids may not bid afterwards."""
+    answer = auction_viewers.comparison(db, admin, task_id)
+    db.commit()
+    return success_response(answer)
+
+
 @router.post("/tasks/{task_id}/publish")
 def publish(task_id: UUID, body: AuctionTerms, db: Database, admin: Admin):
     auction_rounds.publish(db, admin, task_id, body)
@@ -56,26 +64,33 @@ def publish(task_id: UUID, body: AuctionTerms, db: Database, admin: Admin):
 
 @router.get("/tasks/{task_id}/bids")
 def comparison(task_id: UUID, db: Database, admin: Admin):
-    return success_response(auction_rounds.comparison(db, admin, task_id))
+    return _comparison(db, admin, task_id)
+
+
+@router.post("/tasks/{task_id}/bids/read")
+def read_bids(task_id: UUID, db: Database, admin: Admin):
+    auction_viewers.read_bids(db, admin, task_id)
+    db.commit()
+    return _comparison(db, admin, task_id)
 
 
 @router.get("/tasks/{task_id}/bids/{bid_id}/files/{file_id}")
 def bid_file(task_id: UUID, bid_id: UUID, file_id: UUID, db: Database, admin: Admin):
-    return _file(auction_rounds.bid_file(db, admin, task_id, bid_id, file_id))
+    return _file(auction_viewers.bid_file(db, admin, task_id, bid_id, file_id))
 
 
 @router.post("/tasks/{task_id}/auction/close")
 def close(task_id: UUID, db: Database, admin: Admin):
     auction_rounds.close(db, admin, task_id)
     db.commit()
-    return success_response(auction_rounds.comparison(db, admin, task_id))
+    return _comparison(db, admin, task_id)
 
 
 @router.post("/tasks/{task_id}/auction/extend")
 def extend(task_id: UUID, body: ExtendAuction, db: Database, admin: Admin):
     auction_rounds.extend(db, admin, task_id, body.closes_at)
     db.commit()
-    return success_response(auction_rounds.comparison(db, admin, task_id))
+    return _comparison(db, admin, task_id)
 
 
 @router.post("/tasks/{task_id}/auction/cancel")

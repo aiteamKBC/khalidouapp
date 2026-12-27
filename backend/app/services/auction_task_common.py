@@ -8,7 +8,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.exceptions import ApiError
-from app.domain.auction_houses.board import DONE, HELD, SELECTABLE, WORKING, refusal
+from app.domain.auction_houses.board import (
+    DONE,
+    HELD,
+    OWN_MOVES,
+    SELECTABLE,
+    WORKING,
+    refusal,
+)
 from app.domain.auction_houses.catalogue import HOUSE, TASK
 from app.domain.auction_houses.settings import resolve
 from app.models import (
@@ -20,7 +27,7 @@ from app.models import (
     TaskDependency,
 )
 from app.services import auction_settings
-from app.services.auction_scope import get_held_task, get_managed_task
+from app.services.auction_scope import get_managed_task, get_own_work
 from app.services.audit import record_audit_log
 from app.services.task_workflow import record_task_activity
 
@@ -30,14 +37,17 @@ WAIT_RULE = "work.dependencies_block_start"
 
 def read_task(db: Session, actor: Actor, task_id: UUID) -> tuple[Task, AuctionHouse]:
     if isinstance(actor, Employee):
-        return get_held_task(db, actor, task_id)
+        return get_own_work(db, actor, task_id)
     return get_managed_task(db, actor, task_id)
 
 
 def lock_task(db: Session, actor: Actor, task_id: UUID) -> tuple[Task, AuctionHouse]:
-    """The task for a change: task row locked, then house row. Archived work is read-only."""
+    """The task for a change: task row locked, then house row. Archived work is read-only.
+
+    A helper gets here too; ``permissions`` says what they may do.
+    """
     if isinstance(actor, Employee):
-        return get_held_task(db, actor, task_id, lock=True)
+        return get_own_work(db, actor, task_id, lock=True)
     task, house = get_managed_task(db, actor, task_id, lock=True)
     if task.status != "active":
         raise ApiError("TASK_ARCHIVED", "This task is archived, so it can no longer change.", 409)
@@ -120,25 +130,43 @@ def can_move(task: Any, *, waiting: bool) -> bool:
 
 
 def permissions(
-    actor: Actor, task: Task, values: Mapping[str, Any], *, waiting: bool, round_live: bool = False
+    actor: Actor,
+    task: Task,
+    values: Mapping[str, Any],
+    *,
+    waiting: bool,
+    round_live: bool = False,
+    handed_in: bool = False,
+    own_work: bool = False,
+    named_step: bool = False,
+    bidder: bool = False,
 ) -> dict[str, bool]:
     """The one answer to "what may this person do", used by the screens and by every write.
 
-    An employee only gets here for work they hold. ``round_live`` decides only what managers do
-    with an auction, so writes to the task's own pieces may leave it out.
+    An employee only gets here for work they hold or help with. ``handed_in``: at least once under
+    the present award, which locks its shares. The other facts are about a manager: ``own_work``,
+    they hold the task or have a share in it; ``named_step``, a named person has to accept next;
+    ``bidder``, they bid on it themselves. Writes to the task's own pieces may leave them out.
     """
     live = task.status == "active"
     unfinished = live and task.stage != DONE
     files = values["task_form.attachments"] != "off"
     if isinstance(actor, Employee):
+        # From handing in until it comes back, the work stays as the acceptors read it.
+        in_hand = live and task.stage in OWN_MOVES
+        holder = task.assignee_employee_id == actor.id
         return {
-            "move": unfinished and can_move(task, waiting=waiting),
-            "tick_checklist": unfinished,
-            "edit_checklist": unfinished and values["work.holder_edits_checklist"],
-            "block": unfinished and values["work.holder_can_block"],
+            "move": holder and in_hand and can_move(task, waiting=waiting),
+            "tick_checklist": in_hand,
+            "edit_checklist": in_hand and values["work.holder_edits_checklist"],
+            "block": holder and in_hand and values["work.holder_can_block"],
             "comment": live,
-            "attach": unfinished and files,
+            "attach": in_hand and files,
             "track": live and task.stage in SELECTABLE,
+            "hand_in": holder and in_hand,
+            "share": holder and in_hand and not handed_in and values["helpers.allowed"],
+            "edit_shares": False,
+            "skip_step": False,
             "edit": False,
             "assign": False,
             "archive": False,
@@ -153,11 +181,18 @@ def permissions(
         "comment": live,
         "attach": unfinished and files,
         "track": False,
+        "hand_in": False,
+        "share": False,
+        "edit_shares": unfinished and task.assignee_employee_id is not None and not own_work,
+        "skip_step": unfinished and named_step and not own_work,
         "edit": unfinished,
-        "assign": unfinished and values["assignment.direct"] and not round_live,
+        "assign": unfinished and values["assignment.direct"] and not round_live and not bidder,
         "archive": live,
-        "publish": unfinished and task.assignee_employee_id is None and not round_live,
-        "run_auction": live and round_live,
+        "publish": unfinished
+        and task.assignee_employee_id is None
+        and not round_live
+        and not bidder,
+        "run_auction": live and round_live and not bidder,
     }
 
 
@@ -181,6 +216,37 @@ def log(
     record_audit_log(
         db, actor, action, "house_task", entity_id=task.id, entity_name=task.name, details=details
     )
+
+
+def badge(value: Mapping[str, Any]) -> dict[str, Any]:
+    """``HouseBadge``, written out so that nothing else of a house can reach an employee."""
+    return {
+        "id": value["id"],
+        "name": value["name"],
+        "everyone": value["everyone"],
+        "teams": [
+            {
+                "id": team["id"],
+                "name": team["name"],
+                "arms": team["arms"],
+                "member_count": team["member_count"],
+            }
+            for team in value["teams"]
+        ],
+    }
+
+
+def person(value: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    return {
+        "id": value["id"],
+        "kind": value["kind"],
+        "name": value["name"],
+        "avatar_url": value["avatar_url"],
+        "team_id": value["team_id"],
+        "arms": value["arms"],
+    }
 
 
 def number(value: Any) -> int | float | None:
