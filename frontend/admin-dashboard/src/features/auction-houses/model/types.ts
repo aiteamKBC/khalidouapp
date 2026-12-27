@@ -156,6 +156,8 @@ export type Submission = {
   state: "review" | "returned" | "accepted" | "ended";
 };
 export type Step = {
+  /** Null before the first hand-in, when no step has been written yet. */
+  id: string | null;
   /** Null on the last step: any manager of the house. After acceptance, whoever accepted. */
   person: Person | null;
   last: boolean;
@@ -227,9 +229,10 @@ export type ReviewDetail = ReviewItem & {
 };
 export type ReviewShot = { id: string; person: Person; captured_at: string };
 export type ReviewShots = { items: ReviewShot[]; next: string | null };
-export type AcceptDraft = { submission_id: string; bonus_percent: number; bonus_reason: string | null; creative: boolean };
+/** `step_id` is the `now` step of `chain`. */
+export type AcceptDraft = { submission_id: string; step_id: string; bonus_percent: number; bonus_reason: string | null; creative: boolean };
 export type Accepted = { posted: Posted | null; next: Person | null };
-export type TicketDraft = { title: string; body: string };
+export type TicketDraft = { submission_id: string; title: string; body: string };
 export type TicketReplyDraft = { body: string | null; action: "fixed" | "close" | "reopen" | null };
 /** The same calls for an employee acceptor (portal, tracker) and for a dashboard account. */
 export type ReviewClient = {
