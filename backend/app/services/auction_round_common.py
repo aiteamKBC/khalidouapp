@@ -8,11 +8,20 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, and_, exists, false, not_, or_, select, true
+from sqlalchemy.orm import Session, selectinload
 
-from app.models import AuctionHouse, AuctionInvite, Employee, TaskAuction, Team, TeamMember
-from app.services.auction_scope import house_members, member_house
+from app.models import (
+    AdminUser,
+    AuctionHouse,
+    AuctionHouseManager,
+    AuctionInvite,
+    Employee,
+    TaskAuction,
+    Team,
+    TeamMember,
+)
+from app.services.auction_scope import house_members, is_house_admin, member_house
 
 OPEN, CLOSED, AWARDED, CANCELLED = "open", "closed", "awarded", "cancelled"
 LIVE_STATES = (OPEN, CLOSED)
@@ -50,7 +59,51 @@ def live_round(db: Session, task_id: UUID) -> TaskAuction | None:
     return round_ if round_ is not None and round_.state in LIVE_STATES else None
 
 
-def invited(employee: Employee) -> ColumnElement[bool]:
+def _reads_bids(db: Session, employee: Employee) -> ColumnElement[bool]:
+    """SQL condition on ``AuctionHouse``: this person can read its bids with a dashboard account."""
+    accounts = db.scalars(
+        select(AdminUser)
+        .options(selectinload(AdminUser.permission_overrides))
+        .where(
+            AdminUser.company_id == employee.company_id,
+            AdminUser.employee_id == employee.id,
+            AdminUser.status == "active",
+        )
+    ).all()
+    if any(is_house_admin(account) for account in accounts):
+        return true()
+    if not accounts:
+        return false()
+    return (
+        exists()
+        .where(
+            AuctionHouseManager.house_id == AuctionHouse.id,
+            AuctionHouseManager.admin_user_id.in_([account.id for account in accounts]),
+        )
+        .correlate(AuctionHouse)
+    )
+
+
+def _bid_readers(db: Session, house: AuctionHouse) -> set[UUID]:
+    """The employees behind the accounts that can read this house's bids."""
+    managers = {link.admin_user_id for link in house.manager_links}
+    accounts = db.scalars(
+        select(AdminUser)
+        .options(selectinload(AdminUser.permission_overrides))
+        .where(
+            AdminUser.company_id == house.company_id,
+            AdminUser.employee_id.is_not(None),
+            AdminUser.status == "active",
+        )
+    )
+    return {
+        account.employee_id
+        for account in accounts
+        if account.employee_id and (account.id in managers or is_house_admin(account))
+    }
+
+
+def invited(db: Session, employee: Employee) -> ColumnElement[bool]:
     """SQL condition on ``TaskAuction`` joined to its ``AuctionHouse``: this person may bid."""
     by_name = (
         exists()
@@ -71,6 +124,7 @@ def invited(employee: Employee) -> ColumnElement[bool]:
     )
     return and_(
         member_house(employee),
+        or_(TaskAuction.managers_may_bid.is_(True), not_(_reads_bids(db, employee))),
         or_(
             TaskAuction.audience == "house",
             and_(TaskAuction.audience == "people", by_name),
@@ -79,9 +133,11 @@ def invited(employee: Employee) -> ColumnElement[bool]:
     )
 
 
-def audience(house: AuctionHouse, round_: TaskAuction) -> ColumnElement[bool]:
+def audience(db: Session, house: AuctionHouse, round_: TaskAuction) -> ColumnElement[bool]:
     """SQL condition on ``Employee``: everyone who may bid in this round. Same rule as ``invited``."""
     scope = house_members(house)
+    if not round_.managers_may_bid:
+        scope = and_(scope, Employee.id.not_in(_bid_readers(db, house)))
     if round_.audience == "people":
         chosen = select(AuctionInvite.employee_id).where(
             AuctionInvite.auction_id == round_.id, AuctionInvite.employee_id.is_not(None)

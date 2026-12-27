@@ -314,6 +314,15 @@ SETTINGS = (
         ),
     ),
     Setting(
+        key="auction.managers_may_bid",
+        group="auction",
+        kind="switch",
+        label=T("Managers and admins may bid too", "يمكن للمديرين والمسؤولين التقديم أيضًا"),
+        default=False,
+        levels=HOUSE_LEVELS,
+        help=T("They can read every bid in the house, so leave this off to keep bidding fair.", "يمكنهم قراءة كل عروض الدار، فاترك هذا الخيار متوقفًا ليبقى التقديم عادلًا."),
+    ),
+    Setting(
         key="auction.show_bidder_count",
         group="auction",
         kind="switch",

@@ -40,7 +40,7 @@ from app.services.auction_files import (
     store_bid_file,
 )
 from app.services.auction_labels import house_name
-from app.services.auction_round_common import LIVE_STATES, OPEN, in_utc, invited, is_open, shown_state
+from app.services.auction_round_common import OPEN, in_utc, invited, is_open, shown_state
 from app.services.auction_scope import holds_task, member_house
 from app.services.auction_task_common import number, task_values
 from app.services.auction_task_rules import POINT_STEPS, check_points
@@ -77,9 +77,9 @@ def _withdrew(employee: Employee) -> ColumnElement[bool]:
     )
 
 
-def _may_see(employee: Employee, now: datetime) -> ColumnElement[bool]:
+def _may_see(db: Session, employee: Employee, now: datetime) -> ColumnElement[bool]:
     """The audience while the round is open, and always the people who bid in it."""
-    return or_(_bid_in(employee), and_(is_open(now), invited(employee)))
+    return or_(_bid_in(employee), and_(is_open(now), invited(db, employee)))
 
 
 def _find(
@@ -177,9 +177,7 @@ def _lot(
     """``task`` is a Task or a row with the same columns; ``own`` is the reader's bids on the task."""
     mine = next((bid for bid in own if bid.auction_id == round_.id), None)
     state = shown_state(round_, now)
-    live = state in LIVE_STATES
-    # A winner's proposed date becomes the task's deadline. After the round, only they may read it.
-    deadline_is_open = live or (mine is not None and mine.state == WON)
+    won = mine is not None and mine.state == WON
     return {
         "task_id": str(round_.task_id),
         "house": badge(house),
@@ -192,8 +190,8 @@ def _lot(
         "closing_soon_hours": values["auction.closing_soon_hours"],
         "min_points": number(round_.min_points),
         "max_points": number(round_.max_points),
-        "deadline": _iso(task.deadline) if deadline_is_open else None,
-        "negotiable": _negotiable(round_, task) if live else round_.negotiable,
+        "deadline": _iso(task.deadline if won else round_.deadline),
+        "negotiable": _negotiable(round_),
         "bidder_count": bidders if values["auction.show_bidder_count"] else None,
         "my_bid": {
             "state": mine.state,
@@ -208,9 +206,9 @@ def _lot(
     }
 
 
-def _negotiable(round_: TaskAuction, task: Any) -> bool:
+def _negotiable(round_: TaskAuction) -> bool:
     """There is nothing to negotiate once a manager has removed the deadline."""
-    return round_.negotiable and task.deadline is not None
+    return round_.negotiable and round_.deadline is not None
 
 
 def _rows(db: Session, employee: Employee, *where: ColumnElement[bool]):
@@ -226,7 +224,7 @@ def _rows(db: Session, employee: Employee, *where: ColumnElement[bool]):
 def auctions(db: Session, employee: Employee) -> dict[str, Any]:
     now = datetime.now(UTC)
     open_rows = db.execute(
-        _rows(db, employee, is_open(now), _may_see(employee, now))
+        _rows(db, employee, is_open(now), _may_see(db, employee, now))
         .order_by(TaskAuction.closes_at, TaskAuction.id)
         .limit(MAX_OPEN)
     ).all()
@@ -307,7 +305,7 @@ def waiting_count(db: Session, employee: Employee) -> int:
             .where(
                 TaskAuction.company_id == employee.company_id,
                 is_open(datetime.now(UTC)),
-                invited(employee),
+                invited(db, employee),
                 ~_bid_in(employee),
                 ~_withdrew(employee),
             )
@@ -370,7 +368,7 @@ def _steps_for_bidders(round_: TaskAuction) -> ColumnElement[bool]:
 
 def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
     now = datetime.now(UTC)
-    round_, task, house = _get(db, employee, task_id, _may_see(employee, now))
+    round_, task, house = _get(db, employee, task_id, _may_see(db, employee, now))
     values = task_values(db, task)
     own = _own_bids(db, employee, [task.id])
     mine = next((bid for bid in own if bid.auction_id == round_.id), None)
@@ -435,7 +433,7 @@ def place(db: Session, employee: Employee, task_id: UUID) -> dict[str, str | Non
     """Which screen shows this task to this person now."""
     if db.scalar(select(Task.id).where(Task.id == task_id, holds_task(employee))) is not None:
         return {"view": "work"}
-    found = _find(db, employee, task_id, _may_see(employee, datetime.now(UTC)))
+    found = _find(db, employee, task_id, _may_see(db, employee, datetime.now(UTC)))
     return {"view": "auction" if found is not None else None}
 
 
@@ -449,7 +447,7 @@ def _file_missing() -> ApiError:
 def task_file(
     db: Session, employee: Employee, task_id: UUID, attachment_id: UUID
 ) -> tuple[Path, TaskAttachment]:
-    round_, _task, _house = _get(db, employee, task_id, _may_see(employee, datetime.now(UTC)))
+    round_, _task, _house = _get(db, employee, task_id, _may_see(db, employee, datetime.now(UTC)))
     row = db.scalar(
         select(TaskAttachment).where(TaskAttachment.id == attachment_id, _files_for_bidders(round_))
     )
@@ -514,7 +512,7 @@ def _check_deadline(
 ) -> None:
     field, key = "proposed_deadline", "bid_form.deadline"
     proposed = body.proposed_deadline
-    if not _negotiable(round_, task):
+    if not _negotiable(round_):
         if proposed is not None:
             raise ApiError(
                 "DEADLINE_NOT_NEGOTIABLE",
@@ -537,7 +535,7 @@ def _check_deadline(
             422,
             {"field": field},
         )
-    if proposed != task.deadline and not body.deadline_reason:
+    if proposed != round_.deadline and not body.deadline_reason:
         raise ApiError(
             "DEADLINE_REASON_REQUIRED",
             "Write why you propose another date.",
@@ -555,7 +553,7 @@ def _check_bid(
 ) -> tuple[TaskAuction, Task, AuctionHouse, dict[str, Any]]:
     # A person who was invited but came too late is told that it closed, not that it never existed.
     round_, task, house = _get(
-        db, employee, task_id, or_(_bid_in(employee), invited(employee))
+        db, employee, task_id, or_(_bid_in(employee), invited(db, employee))
     )
     now = datetime.now(UTC)
     if shown_state(round_, now) != OPEN:
@@ -663,10 +661,10 @@ def _save_bid(
 
 def withdraw(db: Session, employee: Employee, task_id: UUID) -> None:
     """Final: the bid keeps its row, so this person cannot bid on the task again."""
-    _round, _task, house = _get(db, employee, task_id, _may_see(employee, datetime.now(UTC)))
+    _round, _task, house = _get(db, employee, task_id, _may_see(db, employee, datetime.now(UTC)))
     _lock(db, employee, task_id, house.id)
     now = datetime.now(UTC)
-    round_, task, _house = _get(db, employee, task_id, _may_see(employee, now))
+    round_, task, _house = _get(db, employee, task_id, _may_see(db, employee, now))
     if shown_state(round_, now) != OPEN:
         raise ApiError(
             "AUCTION_CLOSED", "This auction has closed, so your bid can no longer be withdrawn.", 409

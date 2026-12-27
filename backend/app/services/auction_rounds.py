@@ -203,7 +203,9 @@ def open_round(
         min_points=minimum,
         max_points=maximum,
         negotiable=negotiable and task.deadline is not None,
+        deadline=task.deadline,
         audience=chosen,
+        managers_may_bid=values["auction.managers_may_bid"],
         opens_at=now,
         closes_at=now + timedelta(hours=terms.length_hours or values["auction.length_hours"]),
         published_by_admin_id=admin.id,
@@ -257,7 +259,9 @@ def publish(db: Session, admin: AdminUser, task_id: UUID, terms: AuctionTerms) -
 # ---- notices -------------------------------------------------------------------------
 
 
-def _may_still_bid(house: AuctionHouse, round_: TaskAuction) -> ColumnElement[bool]:
+def _may_still_bid(
+    db: Session, house: AuctionHouse, round_: TaskAuction
+) -> ColumnElement[bool]:
     """SQL condition on ``Employee``: in the audience, no bid yet and never withdrew on this task."""
     spent = (
         exists()
@@ -268,7 +272,7 @@ def _may_still_bid(house: AuctionHouse, round_: TaskAuction) -> ColumnElement[bo
         )
         .correlate(Employee)
     )
-    return and_(audience(house, round_), ~spent)
+    return and_(audience(db, house, round_), ~spent)
 
 
 def _tell_round(
@@ -288,7 +292,7 @@ def _tell_round(
     # The closing time keeps a round that got more time from being taken for one already told.
     key = f"{round_.id}:{int(in_utc(round_.closes_at).timestamp())}"
     if to_bidders is not None and "bidders" in roles:
-        bidders = select(Employee.id).where(_may_still_bid(house, round_))
+        bidders = select(Employee.id).where(_may_still_bid(db, house, round_))
         if isinstance(actor, AdminUser) and actor.employee_id is not None:
             bidders = bidders.where(Employee.id != actor.employee_id)
         tell_many(
@@ -415,7 +419,8 @@ def comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
         "task": {
             "id": str(task.id),
             "title": task.name,
-            "deadline": task.deadline.isoformat() if task.deadline else None,
+            # The one bidders were shown, so a proposed date is compared with the right one.
+            "deadline": round_.deadline.isoformat() if round_.deadline else None,
         },
         "house": auction_houses.badges(db, [house])[house.id],
         "auction": {
@@ -431,7 +436,7 @@ def comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
             "teams": auction_houses.teams_by_name(db, admin.company_id, team_ids),
             "people": sorted(chosen.values(), key=lambda one: (one["name"].casefold(), one["id"])),
             "invited_count": db.scalar(
-                select(func.count()).select_from(Employee).where(audience(house, round_))
+                select(func.count()).select_from(Employee).where(audience(db, house, round_))
             ),
             "cancel_reason": round_.cancel_reason,
         },
@@ -537,6 +542,13 @@ def cancel(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
     """The task waits in the auction column until it is published again, assigned or archived."""
     task, _house = lock_task(db, admin, task_id)
     _cancel(db, admin, task, _live(db, task), reason)
+
+
+def follow_deadline(db: Session, task: Task) -> None:
+    """A manager changed the deadline: bidders see the new one while the round is live."""
+    round_ = live_round(db, task.id)
+    if round_ is not None:
+        round_.deadline = task.deadline
 
 
 def cancel_for_archive(db: Session, admin: AdminUser, task: Task, reason: str) -> None:

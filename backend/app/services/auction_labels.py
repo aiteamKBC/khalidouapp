@@ -26,7 +26,7 @@ def house_links(
 ) -> dict[UUID, dict[str, str]]:
     """``{task_id: {task_name, house_name}}`` for the house tasks among ``(task_id, project_id)``."""
     wanted = {task_id for task_id, project_id in links if task_id and not project_id}
-    if not wanted:
+    if not wanted or not settings.auction_houses_enabled:
         return {}
     rows = db.execute(
         select(Task.id, Task.name, AuctionHouse)

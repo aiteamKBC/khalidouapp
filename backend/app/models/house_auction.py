@@ -56,7 +56,12 @@ class TaskAuction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     min_points: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     max_points: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     negotiable: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The deadline bidders were shown. An award may move the task's own deadline to the winner's
+    # date, which nobody else may learn.
+    deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     audience: Mapped[str] = mapped_column(String(10), default="house")
+    # Off: people who can read this house's bids are not among the bidders.
+    managers_may_bid: Mapped[bool] = mapped_column(Boolean, default=False)
     opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Set once by the minute job, so a reminder is never sent twice. Cleared when time is added.

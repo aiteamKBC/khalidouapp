@@ -77,14 +77,14 @@ def employee_task_preview(
         for row in rows
     ]
     total = rows[0]["total"] if rows else 0
-    if settings.auction_houses_enabled and not team_ids:
+    if settings.auction_houses_enabled:
         house_items, house_total = _house_preview(db, admin, employee_id)
         items, total = (house_items + items)[:5], total + house_total
     return {"items": items, "total": total}
 
 
 def _house_preview(db: Session, admin: AdminUser, employee_id: UUID) -> tuple[list[dict], int]:
-    """House work this person holds. A house is not a team, so a team filter leaves it out."""
+    """House work this person holds. Every manager with rights over them sees it, whatever the team."""
     rows = db.execute(
         select(Task, AuctionHouse, func.count().over().label("total"))
         .join(AuctionHouse, AuctionHouse.id == Task.house_id)

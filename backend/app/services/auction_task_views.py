@@ -8,7 +8,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.domain.auction_houses.board import DONE, column_for
@@ -345,15 +345,30 @@ def _shared_parts(
     }
 
 
-def _comments(db: Session, task: Task) -> list[TaskComment]:
+def _comments(
+    db: Session, task: Task, *where: ColumnElement[bool]
+) -> list[TaskComment]:
     """The latest ones, oldest first."""
     rows = db.scalars(
         select(TaskComment)
-        .where(TaskComment.task_id == task.id)
+        .where(TaskComment.task_id == task.id, *where)
         .order_by(TaskComment.created_at.desc())
         .limit(MAX_ENTRIES)
     ).all()
     return list(reversed(rows))
+
+
+def _outside_auctions(task: Task) -> ColumnElement[bool]:
+    """Managers may discuss the bids while an auction runs. The winner must not read that later."""
+    return ~(
+        exists()
+        .where(
+            TaskAuction.task_id == task.id,
+            TaskComment.created_at >= TaskAuction.opens_at,
+            or_(TaskAuction.ended_at.is_(None), TaskComment.created_at <= TaskAuction.ended_at),
+        )
+        .correlate(TaskComment)
+    )
 
 
 def _comment(row: TaskComment, author: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -394,7 +409,7 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
         .order_by(TaskActivity.created_at.desc())
         .limit(MAX_ACTIVITY)
     ).all()
-    comments = _comments(db, task)
+    comments = _comments(db, task, _outside_auctions(task))
     managers = auction_houses.people(
         db,
         employee.company_id,
