@@ -139,7 +139,7 @@ function BidCard({ bid, data, phase, chosen, onChoose }: {
       <header><Face who={bid.person} size={58} /><h2 id={heading} dir="auto">{bid.person.name}</h2>
         {bid.lowest && <Badge tone="info">{t("Lowest", "الأقل")}</Badge>}</header>
       <p className="bid-price"><span className="num" aria-hidden="true">{shown(bid.points)}</span><small aria-hidden="true">{t(bid.points === 1 ? "point" : "points", "نقطة")}</small><span className="sr">{points(bid.points)}</span></p>
-      <PromisedDate bid={bid} deadline={data.task.deadline} awarded={phase === "awarded"} />
+      <PromisedDate bid={bid} deadline={data.task.deadline} />
       <Proposal text={bid.proposal} />
       <BidLinks bid={bid} taskId={data.task.id} house={data.house} />
       <dl className="bid-record">
@@ -162,15 +162,15 @@ function BidCard({ bid, data, phase, chosen, onChoose }: {
 }
 
 /** The date this bidder promises, measured against the task's own. */
-function PromisedDate({ bid, deadline, awarded }: { bid: ManagedBid; deadline: string | null; awarded: boolean }) {
+function PromisedDate({ bid, deadline }: { bid: ManagedBid; deadline: string | null }) {
   const { t, date, count } = useText();
-  // After an award the task carries the winner's date, so comparing the others with it would mislead.
-  const shift = awarded ? null : shiftOf(bid.proposed_deadline, deadline);
+  // The server sends the deadline bidders were shown, also after an award has moved the task's own.
+  const shift = shiftOf(bid.proposed_deadline, deadline);
   const days = (n: number) => count(n, ["day", "days"], ["يوم واحد", "يومين", "أيام", "يومًا"]);
-  const when = bid.proposed_deadline ?? (awarded ? null : deadline);
+  const when = bid.proposed_deadline ?? deadline;
   return (
     <div className="bid-date">
-      {when ? date(when) : awarded ? t("Kept your date", "في موعدك الأصلي") : t("No deadline", "بدون موعد تسليم")}
+      {when ? date(when) : t("No deadline", "بدون موعد تسليم")}
       {when && <span className={shift && shift > 0 ? "ink-warn" : shift && shift < 0 ? "ink-good" : ""}>
         {bid.proposed_deadline === null || shift === 0 ? t("Your date", "الموعد الذي حددته")
           : shift === null ? t("Proposed date", "موعد مقترح")
