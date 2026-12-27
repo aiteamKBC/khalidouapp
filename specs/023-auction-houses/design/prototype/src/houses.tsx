@@ -1,83 +1,97 @@
 import { useState, type DragEvent } from "react";
-import { CalendarDays, CheckSquare, Flag, Lock, Paperclip, Plus, Settings2, Ticket as TicketIcon, X } from "lucide-react";
-import { HOUSES, METRICS, PEOPLE, STAGES, START, TEAMS, at, house, person, type Stage, type Task, type TeamId } from "./data";
+import { BadgeCheck, CalendarDays, CheckSquare, Coins, FileText, Flag as FlagIcon, Gauge, Gavel, Hammer, Lock, Paperclip, Plus, SearchCheck, Send, Settings2, Ticket as TicketIcon, X, type LucideIcon } from "lucide-react";
+import type { ArtName } from "./art";
+import { HOUSES, METRICS, PEOPLE, ROWS, STAGES, START, TEAMS, at, house, person, sum, type House, type Stage, type Task, type TeamId } from "./data";
+import { Count, Hero, HeroStats } from "./hero";
+import { Art } from "./art";
 import { useText, type Text } from "./i18n";
-import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Sheet, Switch, TeamNames, TimeLine, Who, useHouseFill } from "./kit";
+import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Sheet, Switch, TeamNames, Who, said, useHouseFill } from "./kit";
 import { CATALOGUE, OWN_MOVES, type Column, type Meaning } from "./catalogue";
 import { LotCard } from "./auction";
 import { useStore } from "./store";
 
-/* ---------- the hall: every house hangs its banner ---------- */
+/* ---------- the hall: one rich card per house, hung from its rail ---------- */
 export function Houses() {
   const { t, l, count } = useText();
-  const houseFill = useHouseFill();
   const { go, viewer, admin } = useStore();
   const [scope, setScope] = useState<"all" | "mine">("all");
   const list = HOUSES.filter((item) => scope === "all" || item.managers.includes(viewer));
+  const month = sum(ROWS.map((row) => sum(list.map((item) => Math.round(row.months.at(-1)! * (row.houses[item.id] ?? 0))))));
   return (
     <div className="page">
-      <header className="page-head">
-        <div><h1>{t("Auction houses", "دور المزادات")}</h1>
-          <p>{t("Each crest carries the arms of the teams inside the house.", "يحمل شعار كل دار شارات الفرق المشاركة فيها.")}</p></div>
+      <Hero art="gavel" title={t("Auction houses", "دور المزادات")} sub={t("Each crest carries the colours of the teams inside the house.", "يحمل شعار كل دار ألوان الفرق المشاركة فيها.")}>
+        <HeroStats items={[
+          { label: t("Open auctions", "مزادات مفتوحة"), value: sum(list.map((item) => item.live)) },
+          { label: t("Closing within 6 hours", "تُغلق خلال 6 ساعات"), value: list.filter((item) => item.nextClose !== null && item.nextClose < 6 * 3_600_000).length, live: true },
+          { label: t("Points this month", "نقاط هذا الشهر"), value: month }]} />
         <div className="row">
-          {admin && <Button icon={<Plus size={16} />} onClick={() => go("house")}>{t("New house", "دار جديدة")}</Button>}
           <Choice label={t("Show", "عرض")} value={scope} onChange={setScope}
             options={[{ value: "all", label: t("All houses", "كل الدور") }, { value: "mine", label: t("I manage", "التي أديرها") }]} />
+          {admin && <Button kind="solid" icon={<Plus size={16} />} onClick={() => go("house")}>{t("New house", "دار جديدة")}</Button>}
         </div>
-      </header>
-      <ul className="hall">
-        {list.map((item, i) => (
-          <li key={item.id} style={{ "--i": i } as React.CSSProperties}>
-            <button type="button" className="banner" onClick={() => go("board", { house: item.id })}
-              aria-label={t(`Open the ${item.name.en} house`, `افتح دار ${item.name.ar}`)}>
-              <span className="banner-cloth" style={{ background: houseFill(item.teams, "105deg") }}>
-                <Crest teams={item.teams} size={92} rim="#fff" />
-                <span className="banner-name">{l(item.name)}</span>
-                <span className="banner-live">
-                  {item.live
-                    ? <><b className="num">{item.live}</b>{item.live === 1 ? t("open auction", "مزاد مفتوح") : t("open auctions", "مزادات مفتوحة")}</>
-                    : t("No open auctions", "لا توجد مزادات مفتوحة")}
-                </span>
-              </span>
-            </button>
-            <dl className="banner-facts">
-              <div><dt>{t("Next to close", "الأقرب إغلاقًا")}</dt><dd>{item.nextClose ? <Countdown to={START + item.nextClose} /> : t("Nothing scheduled", "لا يوجد")}</dd></div>
-              <div><dt>{t("Teams", "الفرق")}</dt><dd><TeamNames teams={item.teams} /></dd></div>
-              <div><dt>{item.managers.length > 1 ? t("Managers", "المديرون") : t("Manager", "المدير")}</dt><dd>{item.managers.map((id) => l(person(id).name)).join(t(", ", "، "))}</dd></div>
-              <div><dt>{t("Work underway", "أعمال جارية")}</dt><dd>{count(item.stages[1] + item.stages[2] + item.stages[3] + item.stages[4], ["task", "tasks"], ["مهمة واحدة", "مهمتان", "مهام", "مهمة"])}</dd></div>
-            </dl>
-          </li>
-        ))}
-      </ul>
+      </Hero>
+      <ul className="hall">{list.map((item, i) => <HouseCard key={item.id} item={item} i={i} count={count} l={l} t={t} />)}</ul>
     </div>
   );
 }
 
+function HouseCard({ item, i, count, l, t }: { item: House; i: number } & Pick<ReturnType<typeof useText>, "count" | "l" | "t">) {
+  const { go } = useStore();
+  const houseFill = useHouseFill();
+  const MEANING_ORDER: Meaning[] = ["auction", "held", "working", "submitted", "review", "done"];
+  const all = sum(item.stages);
+  const underway = item.stages[1] + item.stages[2];
+  return (
+    <li style={{ "--i": i } as React.CSSProperties}>
+      <button type="button" className="house-card" onClick={() => go("board", { house: item.id })} aria-label={t(`Open the ${item.name.en} house`, `افتح دار ${item.name.ar}`)}>
+        <span className="rail" aria-hidden="true" />
+        <span className="banner-cloth cloth" style={{ background: houseFill(item.teams, "105deg") }}>
+          <Crest teams={item.teams} size={86} rim="#fff" />
+          <span className="banner-name">{l(item.name)}</span>
+          {item.teams.length > 1 && <span className="banner-teams"><TeamNames teams={item.teams} /></span>}
+        </span>
+        <span className="house-clock">{item.nextClose ? <Countdown to={START + item.nextClose} plate /> : <span className="countdown is-plate is-quiet">{t("No auction is open", "لا يوجد مزاد مفتوح")}</span>}</span>
+        <span className="house-figures">
+          {([[item.live, t("open", "مفتوح")], [underway, t("underway", "جارٍ")], [item.stages[3] + item.stages[4], t("in review", "للمراجعة")]] as [number, string][]).map(([value, name]) => <span key={name}><b><Count value={value} /></b>{name}</span>)}
+        </span>
+        <span className="house-flow" role="img" aria-label={t(`${all} tasks: ${item.stages.join(", ")} by stage`, `${all} مهمة موزعة على المراحل: ${item.stages.join("، ")}`)}>
+          {item.stages.map((n, k) => n > 0 && <i key={k} data-meaning={MEANING_ORDER[k]} style={{ flexGrow: n }} />)}</span>
+        <span className="house-people"><span className="faces">{item.managers.map((id) => <Face key={id} id={id} size={30} />)}</span>
+          <span><small>{item.managers.length > 1 ? t("Managers", "المديرون") : t("Manager", "المدير")}</small>{item.managers.map((id) => l(person(id).name)).join(t(", ", "، "))}</span></span>
+        <span className="sr">{count(item.live, ["open auction", "open auctions"], ["مزاد مفتوح واحد", "مزادان مفتوحان", "مزادات مفتوحة", "مزادًا مفتوحًا"])}</span>
+      </button>
+    </li>
+  );
+}
+
 /* ---------- house board ---------- */
-export function HouseHead({ children }: { children?: React.ReactNode }) {
+export function HouseHead({ title, children }: { title?: string; children?: React.ReactNode }) {
   const { l, t } = useText();
   const { houseId, setHouse, surface, setScope, go, admin, viewer } = useStore();
   const item = house(houseId);
   const mine = surface === "dashboard" ? HOUSES : HOUSES.filter((h) => h.teams.includes("design"));
   return (
-    <header className="house-head">
-      <Crest teams={item.teams} size={56} rim="var(--ah-surface)" />
-      <div className="house-title">
-        <h1>{l(item.name)}</h1>
-        <p><TeamNames teams={item.teams} />{t(". Managed by ", ". يديرها ")}{item.managers.map((id) => l(person(id).name)).join(t(" and ", " و"))}</p>
-      </div>
-      <nav className="house-switch" aria-label={t("Switch house", "تبديل الدار")}>
+    <Hero low crest={item.teams} title={title ?? l(item.name)}
+      sub={title ? l(item.name) : <>{item.teams.length > 1 && <><TeamNames teams={item.teams} />{t(". ", ". ")}</>}{t("Managed by ", "يديرها ")}{item.managers.map((id) => l(person(id).name)).join(t(" and ", " و"))}</>}
+      back={<nav className="house-switch" aria-label={t("Switch house", "تبديل الدار")}>
         {mine.map((h) => (
-          <button key={h.id} type="button" aria-pressed={h.id === houseId} title={l(h.name)} aria-label={l(h.name)} onClick={() => setHouse(h.id)}>
-            <Crest teams={h.teams} size={26} rim="transparent" />
-          </button>
-        ))}
-      </nav>
-      {surface === "dashboard" && (admin || item.managers.includes(viewer)) && <Button icon={<Settings2 size={16} />} onClick={() => { setScope(houseId); go("settings"); }}>{t("Settings", "الإعدادات")}</Button>}
-      {children}
-    </header>
+          <button key={h.id} type="button" aria-pressed={h.id === houseId} title={l(h.name)} aria-label={l(h.name)} onClick={() => setHouse(h.id)}><Crest teams={h.teams} size={24} rim="#fff" /></button>
+        ))}</nav>}>
+      <div className="row">{children}
+        {surface === "dashboard" && (admin || item.managers.includes(viewer)) && <Button icon={<Settings2 size={16} />} onClick={() => { setScope(houseId); go("settings"); }}>{t("Settings", "الإعدادات")}</Button>}</div>
+    </Hero>
   );
 }
+
+/** What a column means gives it a colour, an icon and a drawing for when it is empty. */
+export const MEANING_LOOK: Record<Meaning, { icon: LucideIcon; art: ArtName; empty: Text }> = {
+  auction: { icon: Gavel, art: "gavel", empty: { en: "No auction is open", ar: "لا يوجد مزاد مفتوح" } },
+  held: { icon: FlagIcon, art: "flag", empty: { en: "Everything has been started", ar: "بدأ العمل على كل شيء" } },
+  working: { icon: Hammer, art: "anvil", empty: { en: "Nobody is working here now", ar: "لا أحد يعمل هنا الآن" } },
+  submitted: { icon: Send, art: "envelope", empty: { en: "Nothing has been handed in", ar: "لم يُسلَّم أي عمل" } },
+  review: { icon: SearchCheck, art: "lens", empty: { en: "Nothing to check", ar: "لا شيء للمراجعة" } },
+  done: { icon: BadgeCheck, art: "laurel", empty: { en: "The first finished task lands here", ar: "هنا تصل أول مهمة مكتملة" } },
+};
 
 const STAGE_MEANING: Record<Stage, Meaning> = { available: "auction", taken: "held", progress: "working", submitted: "submitted", review: "review", done: "done" };
 const DECIDES: Partial<Record<Meaning | "owner", Text>> = {
@@ -89,7 +103,7 @@ const DECIDES: Partial<Record<Meaning | "owner", Text>> = {
 };
 
 export function Board() {
-  const { t, l } = useText();
+  const { t, l, lang } = useText();
   const store = useStore();
   const { houseId, tasks, surface, go, moveTask, notify, viewer, saved } = store;
   const manager = surface === "dashboard";
@@ -122,23 +136,23 @@ export function Board() {
           : <Button kind="solid" onClick={() => go("auctions")}>{t("See open auctions", "المزادات المفتوحة")}</Button>}
       </HouseHead>
       {visible.length === 0 ? (
-        <Empty teams={item.teams} title={manager ? t("Nothing on this board yet", "لا توجد مهام على هذه اللوحة بعد") : t("You hold no work in this house", "ليس لديك عمل في هذه الدار")}
+        <Empty art={manager ? "scroll" : "flag"} title={manager ? t("Nothing on this board yet", "لا توجد مهام على هذه اللوحة بعد") : t("You hold no work in this house", "ليس لديك عمل في هذه الدار")}
           action={<Button kind="solid" onClick={() => go(manager ? "publish" : "auctions")}>{manager ? t("Publish the first task", "انشر أول مهمة") : t("See open auctions", "المزادات المفتوحة")}</Button>}>
           {manager ? t("Published tasks appear here and move across as people take and deliver them.", "تظهر المهام المنشورة هنا وتنتقل بين الأعمدة مع إسنادها وتسليمها.") : t("Win an auction, or ask a manager for a task, and it will appear here.", "اربح مزادًا أو اطلب مهمة من المدير وستظهر هنا.")}
         </Empty>
       ) : (
-        <div className="board" tabIndex={0} role="region" aria-label={t("Task board", "لوحة المهام")}>
+        <div className="board" style={{ gridTemplateColumns: columns.map((column) => (visible.some((task) => columnFor(task)?.id === column.id) ? "minmax(150px, 1.15fr)" : "minmax(122px, 0.85fr)")).join(" ") }} tabIndex={0} role="region" aria-label={t("Task board", "لوحة المهام")}>
           {columns.map((column) => {
             const cards = visible.filter((task) => columnFor(task)?.id === column.id);
-            const known = STAGES.find((one) => one.name.en === column.name);
+            const { icon: Icon, art, empty } = MEANING_LOOK[column.meaning];
             return (
-              <section key={column.id} className={`column${over === column.id ? " is-over" : ""}`}
+              <section key={column.id} data-meaning={column.meaning} className={`column${cards.length ? "" : " is-empty"}${over === column.id ? " is-over" : ""}`}
                 onDragOver={(event) => { event.preventDefault(); if (over !== column.id) setOver(column.id); }}
                 onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); }}
                 onDrop={(event) => drop(event, column)}>
-                <h2>{known ? l(known.name) : column.name}<span className="num">{cards.length}</span></h2>
+                <h2><span className="column-icon"><Icon size={15} /></span><span>{said(column.name, lang)}</span><span className="num">{cards.length}</span></h2>
                 {cards.length ? cards.map((task) => <Card key={task.id} task={task} onOpen={() => setOpen(task)} drag={mayDrag(task)} />)
-                  : <p className="column-empty">{t("Empty", "لا شيء هنا")}</p>}
+                  : <p className="column-empty"><Art name={art} size={108} />{l(empty)}</p>}
               </section>
             );
           })}
@@ -150,30 +164,30 @@ export function Board() {
 }
 
 function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: boolean }) {
-  const { t, l, date, points } = useText();
+  const { t, l, date, count } = useText();
   const houseFill = useHouseFill();
   const teams = house(task.house).teams;
   const auction = task.stage === "available" && task.closes !== undefined;
-  const late = task.deadline < 3 * 86_400_000 && !["available", "done"].includes(task.stage);
+  const days = Math.round(task.deadline / 86_400_000);
+  const late = days < 3;
+  const people = task.owner ? [task.owner, ...(task.helpers ?? [])] : [];
+  const live = task.closes !== undefined && START + task.closes - Date.now() < 3_600_000;
   return (
-    <button type="button" className={`card${auction ? " card-lot" : ""}`} onClick={onOpen} draggable={drag}
+    <button type="button" className={`card${auction && live ? " is-live" : ""}`} onClick={onOpen} draggable={drag}
       onDragStart={(event) => event.dataTransfer.setData("text/plain", task.id)}>
-      {auction && <TimeLine from={START + (task.opened ?? 0)} to={START + task.closes!} fill={houseFill(teams, "to right")} />}
-      <span className="card-title">{task.priority && <Flag size={13} className="ink-bad" aria-label={t("High priority", "أولوية عالية")} />}{l(task.title)}</span>
+      <span className="card-cloth cloth" style={{ background: houseFill(teams, "105deg") }}><Crest teams={teams} size={20} rim="#fff" />
+        {task.priority && <span className="card-flag"><FlagIcon size={12} fill="currentColor" />{t("High", "عالية")}</span>}
+        {task.blocked && <span className="card-flag"><Lock size={12} />{t("Blocked", "متوقفة")}</span>}</span>
+      <span className="card-title">{l(task.title)}</span>
       {auction ? (
-        <><PointsRange min={task.min} max={task.max} /><Envelopes count={task.bidders} /><Countdown to={START + task.closes!} /></>
+        <><PointsRange min={task.min} max={task.max} /><Envelopes count={task.bidders} /><Countdown to={START + task.closes!} plate /></>
       ) : (
         <>
-          <span className="card-meta">
-            {task.blocked && <Badge tone="bad" icon={<Lock size={12} />}>{t("Blocked", "متوقفة")}</Badge>}
-            {Boolean(task.tickets) && <Badge tone="warn" icon={<TicketIcon size={12} />}>{task.tickets}</Badge>}
-            {task.checklist && <span><CheckSquare size={13} /><bdi className="num">{task.checklist[0]}/{task.checklist[1]}</bdi></span>}
-            {task.stage !== "done" && <span className={late ? "ink-warn" : ""}><CalendarDays size={13} />{date(at(task.deadline))}</span>}
-          </span>
-          <span className="card-foot">
-            <span className="faces">{[task.owner!, ...(task.helpers ?? [])].map((id) => <Face key={id} id={id} size={26} />)}</span>
-            <strong>{points(task.agreed ?? 0)}</strong>
-          </span>
+          <span className="card-points"><b className="num">{task.agreed ?? 0}</b><small>{t("points", "نقطة")}</small></span>
+          {task.checklist && <span className="card-progress"><span className="bar"><i style={{ width: `${(task.checklist[0] / task.checklist[1]) * 100}%` }} /></span><span><CheckSquare size={13} /><bdi className="num">{task.checklist[0]}/{task.checklist[1]}</bdi></span></span>}
+          {Boolean(task.tickets) && <Badge tone="warn" icon={<TicketIcon size={12} />}>{count(task.tickets!, ["open ticket", "open tickets"], ["تذكرة مفتوحة", "تذكرتان مفتوحتان", "تذاكر مفتوحة", "تذكرة مفتوحة"])}</Badge>}
+          <span className="card-people"><span className="faces">{people.map((id) => <Face key={id} id={id} size={28} />)}</span><span>{l(person(people[0]!).name)}</span></span>
+          {task.stage !== "done" && <span className={`card-date${late ? " is-late" : ""}`} title={date(at(task.deadline))}><CalendarDays size={13} />{days <= 1 ? t("Due tomorrow", "التسليم غدًا") : t(`${days} days left`, `باقي ${count(days, ["", ""], ["يوم", "يومان", "أيام", "يومًا"])}`)}</span>}
         </>
       )}
     </button>
@@ -186,7 +200,7 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
   const manager = surface === "dashboard";
   const jump = (...args: Parameters<typeof go>) => { onClose(); go(...args); };
   return (
-    <Sheet title={l(task.title)} onClose={onClose}>
+    <Sheet teams={house(task.house).teams} title={l(task.title)} onClose={onClose}>
       <p className="lead">{l(task.detail)}</p>
       <dl className="facts">
         <div><dt>{t("Stage", "المرحلة")}</dt><dd>{l(STAGES.find((s) => s.id === task.stage)!.name)}</dd></div>
@@ -243,10 +257,11 @@ export function Publish() {
   };
   return (
     <div className="page">
-      <HouseHead />
+      <HouseHead title={t("Publish a task", "انشر مهمة")} />
       <div className="publish">
         <form className="publish-form" noValidate onSubmit={(event) => { event.preventDefault(); publish(); }}>
-          <h2>{t("Publish a task", "انشر مهمة")}</h2>
+          <section className="form-card">
+          <h3><span className="section-icon"><FileText size={17} /></span>{t("The task", "المهمة")}</h3>
           <Field label={t("Title", "العنوان")} error={noTitle ? t("Give the task a title. It is the only required field.", "اكتب عنوانًا للمهمة. هو الحقل الإلزامي الوحيد.") : undefined} hint={t("The only required field.", "الحقل الإلزامي الوحيد.")}>
             {(id, note) => <input id={id} aria-describedby={note} aria-invalid={noTitle} className="input input-title" dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} />}
           </Field>
@@ -259,7 +274,8 @@ export function Publish() {
             {photos.map((name) => <span key={name} className="hint" dir="auto">{name}</span>)}
           </div>
 
-          <h3>{t("Points", "النقاط")}</h3>
+          </section><section className="form-card">
+          <h3><span className="section-icon"><Coins size={17} /></span>{t("Points", "النقاط")}</h3>
           <div className="pair">
             <Field label={t("Minimum", "الحد الأدنى")} error={badRange ? t("The minimum must be above zero and no higher than the maximum.", "يجب أن يكون الحد الأدنى أكبر من صفر ولا يتجاوز الأقصى.") : undefined}>
               {(id, note) => <input id={id} aria-describedby={note} aria-invalid={badRange} className="input num" type="number" min={1} value={min} onChange={(e) => setMin(Number(e.target.value))} />}
@@ -267,7 +283,8 @@ export function Publish() {
             <Field label={t("Maximum", "الحد الأقصى")}>{(id) => <input id={id} className="input num" type="number" min={1} value={max} onChange={(e) => setMax(Number(e.target.value))} />}</Field>
           </div>
 
-          <h3>{t("Metrics for bidders", "مقاييس يراها المتقدمون")}</h3>
+          </section><section className="form-card">
+          <h3><span className="section-icon"><Gauge size={17} /></span>{t("Metrics for bidders", "مقاييس يراها المتقدمون")}</h3>
           <div className="scores">
             {METRICS.map((name, i) => (
               <label key={name.en}><span>{l(name)}</span>
@@ -276,14 +293,16 @@ export function Publish() {
             ))}
           </div>
 
-          <h3>{t("Deadline", "موعد التسليم")}</h3>
+          </section><section className="form-card">
+          <h3><span className="section-icon"><CalendarDays size={17} /></span>{t("Deadline", "موعد التسليم")}</h3>
           <div className="pair">
             <Field label={t("Days to deliver", "أيام التنفيذ")}>{(id) => <input id={id} className="input num" type="number" min={1} value={days} onChange={(e) => setDays(Number(e.target.value))} />}</Field>
             <div className="field"><span className="label-gap" /><Switch on={set.negotiable} onChange={(on) => change("negotiable", on)} label={t("Bidders may propose another date", "يمكن للمتقدمين اقتراح موعد آخر")} /></div>
           </div>
           <Layer changed={set.negotiable !== DEFAULTS.negotiable} onUndo={() => change("negotiable", DEFAULTS.negotiable)} />
 
-          <h3>{t("Auction", "المزاد")}</h3>
+          </section><section className="form-card">
+          <h3><span className="section-icon"><Gavel size={17} /></span>{t("Auction", "المزاد")}</h3>
           <Choice label={t("Auction length", "مدة المزاد")} value={set.hours} onChange={(v) => change("hours", v)}
             options={["12", "24", "48", "72"].map((v) => ({ value: v, label: t(`${v} hours`, `${v} ساعة`) }))} />
           <Layer changed={set.hours !== DEFAULTS.hours} onUndo={() => change("hours", DEFAULTS.hours)} />
@@ -297,7 +316,8 @@ export function Publish() {
           <p className="hint">{count(audience, ["person in the sample can bid", "people in the sample can bid"], ["يمكن لشخص واحد التقديم", "يمكن لشخصين التقديم", "أشخاص يمكنهم التقديم", "شخصًا يمكنهم التقديم"])}</p>
           <Layer changed={set.audience !== DEFAULTS.audience} onUndo={() => change("audience", DEFAULTS.audience)} />
 
-          <h3>{t("Who accepts the work", "من يقبل العمل")}</h3>
+          </section><section className="form-card">
+          <h3><span className="section-icon"><BadgeCheck size={17} /></span>{t("Who accepts the work", "من يقبل العمل")}</h3>
           <ol className="chain">
             {set.tester && <li><Who id="nour" sub={t("Tests first", "يختبر أولًا")} /><Button kind="quiet" aria-label={t("Remove the tester", "أزل المختبِر")} onClick={() => change("tester", false)}><X size={16} /></Button></li>}
             <li><Who id={item.managers[0]!} sub={t("House manager, always last", "مدير الدار، دائمًا في النهاية")} /></li>
@@ -305,6 +325,7 @@ export function Publish() {
           {!set.tester && <Button kind="plain" icon={<Plus size={16} />} onClick={() => change("tester", true)}>{t("Add an acceptor", "أضف مراجعًا")}</Button>}
           <Layer changed={set.tester !== DEFAULTS.tester} onUndo={() => change("tester", DEFAULTS.tester)} />
 
+          </section>
           <div className="row form-end">
             <Button kind="solid" type="submit">{t("Publish the auction", "انشر المزاد")}</Button>
             <Button kind="quiet" onClick={() => go("board")}>{t("Back to the board", "العودة إلى اللوحة")}</Button>

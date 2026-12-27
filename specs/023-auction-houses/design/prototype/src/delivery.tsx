@@ -3,6 +3,7 @@ import { Check, Circle, Clock, FileText } from "lucide-react";
 import { at, house, person, type ReviewItem } from "./data";
 import { useText } from "./i18n";
 import { Badge, Button, Crest, Empty, Face, Field, Who } from "./kit";
+import { Count, Hero, HeroStats } from "./hero";
 import { useStore, type Ticket } from "./store";
 
 const openTickets = (tickets: Ticket[]) => tickets.filter((ticket) => ticket.state !== "closed").length;
@@ -44,10 +45,10 @@ export function Review() {
   const [tried, setTried] = useState(false);
   const item = queue.find((one) => one.id === picked) ?? queue[0];
   const head = (
-    <header className="page-head"><div><h1>{t("Waiting for my review", "بانتظار مراجعتي")}</h1>
-      <p>{t("Oldest work first. Points stay pending until the last person accepts.", "الأقدم أولًا. تبقى النقاط معلّقة حتى يقبل آخر مراجع.")}</p></div></header>
+    <Hero art="lens" title={t("Waiting for my review", "بانتظار مراجعتي")} sub={t("Oldest work first. Points stay pending until the last person accepts.", "الأقدم أولًا. تبقى النقاط معلّقة حتى يقبل آخر مراجع.")}>
+      <HeroStats items={[{ label: t("Waiting for you", "بانتظارك"), value: queue.length, live: queue.length > 0 }, { label: t("Points pending", "نقاط معلّقة"), value: queue.reduce((n, one) => n + one.points, 0) }]} /></Hero>
   );
-  if (!item) return <div className="page">{head}<Empty title={t("Nothing is waiting for you", "لا يوجد عمل بانتظارك")} action={<Button onClick={() => go("leaderboard")}>{t("See the leaderboard", "افتح لوحة الصدارة")}</Button>}>{t("When someone submits work and it is your turn to accept it, it appears here.", "عندما يُسلَّم عمل ويأتي دورك في القبول سيظهر هنا.")}</Empty></div>;
+  if (!item) return <div className="page">{head}<Empty art="laurel" title={t("Nothing is waiting for you", "لا يوجد عمل بانتظارك")} action={<Button onClick={() => go("leaderboard")}>{t("See the leaderboard", "افتح لوحة الصدارة")}</Button>}>{t("When someone submits work and it is your turn to accept it, it appears here.", "عندما يُسلَّم عمل ويأتي دورك في القبول سيظهر هنا.")}</Empty></div>;
   const last = item.step === item.chain.length - 1;
   const blocking = item.id === "r3" ? openTickets(tickets) : 0;
   const total = Math.round(item.points * (1 + bonus / 100));
@@ -73,8 +74,8 @@ export function Review() {
         </ul>
         <article className="pane">
           <header className="pane-head">
-            <div><p className="lot-house"><Crest teams={house(item.house).teams} size={22} rim="transparent" />{l(house(item.house).name)}</p><h2>{l(item.title)}</h2></div>
-            <p className="bid-price"><span className="num">{item.points}</span><small>{t("points pending", "نقطة معلّقة")}</small></p>
+            <Crest teams={house(item.house).teams} size={52} rim="transparent" /><h2>{l(item.title)}</h2>
+            <p className="bid-price"><Count value={item.points} /><small>{t("points pending", "نقطة معلّقة")}</small></p>
           </header>
           <Chain item={item} />
           <section><h3>{t(`Submission ${item.revision}`, `التسليم ${item.revision}`)}</h3><Who id={item.who} sub={dateTime(at(item.submitted))} />
@@ -120,12 +121,10 @@ export function TicketScreen() {
   };
   return (
     <div className="page">
-      <header className="page-head">
-        <div><p className="lot-house"><Crest teams={["ai", "design"]} size={22} rim="transparent" />{t("AI + Design", "الذكاء + التصميم")}</p>
-          <h1>{t("Course page header and hero", "رأس صفحة الدورة والواجهة الرئيسية")}</h1>
-          <p>{left ? t(`${count(left, ["ticket", "tickets"], ["", "", "", ""])} to settle before this work can be accepted.`, `المتبقي قبل قبول العمل: ${count(left, ["", ""], ["تذكرة واحدة", "تذكرتان", "تذاكر", "تذكرة"])}.`) : t("Every ticket is closed. The work can be accepted.", "أُغلقت جميع التذاكر، ويمكن قبول العمل.")}</p></div>
+      <Hero art="ticket" title={t("Course page header and hero", "رأس صفحة الدورة والواجهة الرئيسية")} sub={<>{left ? t(`${count(left, ["ticket", "tickets"], ["", "", "", ""])} to settle before this work can be accepted.`, `المتبقي قبل قبول العمل: ${count(left, ["", ""], ["تذكرة واحدة", "تذكرتان", "تذاكر", "تذكرة"])}.`) : t("Every ticket is closed. The work can be accepted.", "أُغلقت جميع التذاكر، ويمكن قبول العمل.")}</>}>
+        <ol className="settled" aria-label={t("Tickets settled", "التذاكر المنتهية")}>{[...tickets].reverse().map((one) => <li key={one.id} data-state={one.state}>{one.state === "closed" ? <Check size={16} /> : <span className="num">{one.id}</span>}<span className="sr">{state[one.state].name}</span></li>)}</ol>
         {owner && <Button kind="solid" disabled={tickets.some((one) => one.state === "open")} onClick={() => notify(t("Resubmitted", "أُعيد التسليم"), t("Dalia Nassar will review it again.", "ستراجعه داليا نصار مرة أخرى."), ["ai", "design"])}>{t("Resubmit the work", "أعد تسليم العمل")}</Button>}
-      </header>
+      </Hero>
       <div className="split">
         <ul className="queue" aria-label={t("Tickets", "التذاكر")}>
           {tickets.map((one) => (

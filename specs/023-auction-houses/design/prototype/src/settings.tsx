@@ -1,10 +1,11 @@
 import { useMemo, useState, type DragEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Lock, Plus, Search, Trash2 } from "lucide-react";
+import { CrestWall, Hero } from "./hero";
 import { COLORS, SHAPES, SHAPE_IDS, type Arms } from "./arms";
 import { CATALOGUE, FIELD_OPTIONS, GROUPS, MEANINGS, OWN_MOVES, type Column, type Level, type Meaning, type Metric, type Setting, type Value } from "./catalogue";
 import { HOUSES, PEOPLE, TEAMS, TEAM_IDS, house, person, type HouseId, type TeamId } from "./data";
 import { useText } from "./i18n";
-import { Badge, Button, Choice, Crest, Empty, Field, Switch, TeamNames, Who } from "./kit";
+import { Badge, Button, Choice, Crest, Empty, NameInputs, Switch, Who, said, type Name } from "./kit";
 import { useStore, type Scope } from "./store";
 
 const same = (a: Value | undefined, b: Value | undefined) => JSON.stringify(a) === JSON.stringify(b);
@@ -12,7 +13,7 @@ const levelOf = (scope: Scope): Level => (scope === "company" || scope === "task
 const TASK_HOUSE: HouseId = "studio";
 
 export function Settings() {
-  const { t, l, count } = useText();
+  const { t, l, lang, count } = useText();
   const { scope, setScope, saved, setSaved, log, setLog, notify, admin, viewer } = useStore();
   const homes = admin ? HOUSES : HOUSES.filter((one) => one.managers.includes(viewer));
   const [group, setGroup] = useState("form");
@@ -35,7 +36,7 @@ export function Settings() {
   const current = (item: Setting) => own(item) ?? (own(item) === null ? null : inherited(item, scope).value);
   const items = CATALOGUE.filter((item) => item.levels.includes(level));
   const byKey = (key: string) => CATALOGUE.find((item) => item.key === key)!;
-  const visible = (item: Setting) => !item.needs || current(byKey(item.needs)) === true;
+  const visible = (item: Setting) => !item.needs || ![false, null].includes(current(byKey(item.needs)) as null);
   const words = find.trim().toLowerCase();
   const matches = words ? items.filter((item) => `${item.label.en} ${item.label.ar} ${item.help?.en ?? ""} ${item.key}`.toLowerCase().includes(words)) : [];
   const groups = GROUPS.filter((one) => items.some((item) => item.group === one.id));
@@ -55,7 +56,8 @@ export function Settings() {
     if (item.type === "number") return `${value} ${l(item.unit)}`;
     if (item.type === "event") return (value as string[]).map((one) => l(item.options.find((o) => o.value === one)!.label)).join(t(", ", "، ")) || t("Nobody", "لا أحد");
     if (item.type === "people") return [...(value as string[]).map((id) => l(person(id).name)), t("house manager", "مدير الدار")].join(t(", then ", "، ثم "));
-    if (Array.isArray(value)) return value.map((one) => (typeof one === "string" ? one : one.name)).join(t(", ", "، "));
+    if (Array.isArray(value)) return value.map((one) => (typeof one === "string" ? one : said(one.name, lang))).join(t(", ", "، "));
+    if (typeof value === "object") return said(value, lang);
     return String(value);
   };
   const problem = findProblem(items, current, t);
@@ -97,25 +99,23 @@ export function Settings() {
   };
   return (
     <div className="page page-settings">
-      <header className="page-head"><div><h1>{t("Auction settings", "إعدادات المزادات")}</h1>
-        <p>{admin ? t("The company sets the starting point. A house can differ, and one task can differ from its house.", "تحدد الشركة نقطة البداية. يمكن للدار أن تختلف عنها، ويمكن لمهمة واحدة أن تختلف عن دارها.") : t("You set the rules of the houses you manage. Anything you leave alone follows the company.", "تحدد قواعد الدور التي تديرها. وكل ما لا تغيّره يتبع إعدادات الشركة.")}</p></div>
-        <SettingsTabs /></header>
-      <div className="scopes" role="group" aria-label={t("Settings for", "إعدادات")}>
-        {admin && <button type="button" aria-pressed={scope === "company"} onClick={() => change("company")}><Crest teams={[]} size={34} rim="transparent" /><span><strong>{t("Company", "الشركة")}</strong><small>{t("Used by every house", "تستخدمها كل الدور")}</small></span></button>}
-        {homes.map((one) => { const n = Object.keys(saved[one.id] ?? {}).length; return (
-          <button key={one.id} type="button" aria-pressed={scope === one.id} onClick={() => change(one.id)}><Crest teams={one.teams} size={34} rim="transparent" /><span><strong>{l(one.name)}</strong><small>{n ? count(n, ["own setting", "own settings"], ["إعداد خاص واحد", "إعدادان خاصان", "إعدادات خاصة", "إعدادًا خاصًا"]) : t("Same as company", "مثل الشركة")}</small></span></button>); })}
-        <button type="button" className="scope-task" aria-pressed={scope === "task"} onClick={() => change("task")}><Crest teams={house(TASK_HOUSE).teams} size={34} rim="transparent" /><span><strong>{t("One task (example)", "مهمة واحدة (مثال)")}</strong><small>{t("Alt text for the photo archive", "نصوص بديلة لأرشيف الصور")}</small></span></button>
-      </div>
+      <Hero low art="keys" title={t("Auction settings", "إعدادات المزادات")} sub={admin ? t("The company sets the starting point. A house can differ, and one task can differ from its house.", "تحدد الشركة نقطة البداية. يمكن للدار أن تختلف عنها، ويمكن لمهمة واحدة أن تختلف عن دارها.") : t("You set the rules of the houses you manage. Anything you leave alone follows the company.", "تحدد قواعد الدور التي تديرها. وكل ما لا تغيّره يتبع إعدادات الشركة.")}>
+        <SettingsTabs />
+        <CrestWall label={t("Settings for", "إعدادات")} value={scope} onChange={change} items={[
+          ...(admin ? [{ value: "company" as Scope, teams: [], name: t("Company", "الشركة"), sub: t("Used by every house", "تستخدمها كل الدور") }] : []),
+          ...homes.map((one) => { const n = Object.keys(saved[one.id] ?? {}).length; return { value: one.id as Scope, teams: one.teams, name: l(one.name), sub: n ? count(n, ["own setting", "own settings"], ["إعداد خاص واحد", "إعدادان خاصان", "إعدادات خاصة", "إعدادًا خاصًا"]) : t("Same as company", "مثل الشركة") }; }),
+          { value: "task" as Scope, teams: house(TASK_HOUSE).teams, name: t("One task", "مهمة واحدة"), sub: t("Example: alt text", "مثال: نصوص بديلة") }]} />
+      </Hero>
       {leaving !== null && <div className="confirm" role="alert"><p>{t(`You have unsaved changes to ${name(scope)}.`, `لديك تغييرات غير محفوظة في ${name(scope)}.`)}</p><div className="row"><Button kind="solid" onClick={() => setLeaving(null)}>{t("Keep editing", "متابعة التعديل")}</Button><Button kind="danger" onClick={() => { setDraft({}); setScope(leaving); setLeaving(null); }}>{t("Discard changes", "تجاهل التغييرات")}</Button></div></div>}
       <div className="settings">
         <nav className="settings-nav" aria-label={t("Sections", "الأقسام")}>
           <label className="search"><Search size={16} aria-hidden="true" /><input type="search" aria-label={t("Find a setting", "ابحث عن إعداد")} placeholder={t("Find a setting", "ابحث عن إعداد")} value={find} onChange={(e) => setFind(e.target.value)} /></label>
-          {groups.map((one) => <button key={one.id} type="button" aria-current={!words && one.id === active.id ? "true" : undefined} onClick={() => { setGroup(one.id); setFind(""); }}>{l(one.name)}{level !== "company" && ownCount(one.id) > 0 && <span className="num" title={t("Different here", "مختلف هنا")}>{ownCount(one.id)}</span>}</button>)}
+          {groups.map((one) => <button key={one.id} type="button" aria-current={!words && one.id === active.id ? "true" : undefined} onClick={() => { setGroup(one.id); setFind(""); }}><one.icon size={18} aria-hidden="true" /><span>{l(one.name)}</span>{level !== "company" && ownCount(one.id) > 0 && <span className="num" title={t("Different here", "مختلف هنا")}>{ownCount(one.id)}</span>}</button>)}
         </nav>
         <section className="settings-body">
           {words ? (matches.length ? <>{groups.map((one) => { const found = matches.filter((item) => item.group === one.id); return found.length > 0 && <div key={one.id}><h2>{l(one.name)}</h2>{found.map(row)}</div>; })}</>
-            : <Empty title={t("No setting matches", "لا يوجد إعداد مطابق")} action={<Button onClick={() => setFind("")}>{t("Clear the search", "امسح البحث")}</Button>}>{t(`Nothing here is called \u201c${find}\u201d. Try a shorter word.`, `لا يوجد إعداد باسم \u00ab${find}\u00bb. جرّب كلمة أقصر.`)}</Empty>)
-            : <div key={active.id}><h2>{l(active.name)}</h2><p className="settings-about">{l(active.about)}</p>
+            : <Empty art="keys" title={t("No setting matches", "لا يوجد إعداد مطابق")} action={<Button onClick={() => setFind("")}>{t("Clear the search", "امسح البحث")}</Button>}>{t(`Nothing here is called \u201c${find}\u201d. Try a shorter word.`, `لا يوجد إعداد باسم \u00ab${find}\u00bb. جرّب كلمة أقصر.`)}</Empty>)
+            : <div key={active.id} className="settings-group"><header><span className="group-icon"><active.icon size={26} aria-hidden="true" /></span><h2>{l(active.name)}</h2><p>{l(active.about)}</p></header>
               {active.id === "form" && <div className="setting"><div className="setting-text"><strong>{t("Title", "العنوان")}</strong></div><div className="setting-control"><span className="fixed"><Lock size={14} />{t("Always required", "إلزامي دائمًا")}</span></div></div>}
               {items.filter((item) => item.group === active.id && visible(item)).map(row)}</div>}
         </section>
@@ -123,7 +123,7 @@ export function Settings() {
       {changes.length > 0 && <div className="award-bar save-bar"><div><strong>{t(`${count(changes.length, ["change", "changes"], ["", "", "", ""])} to ${name(scope)}`, `${count(changes.length, ["", ""], ["تغيير واحد", "تغييران", "تغييرات", "تغييرًا"])} في ${name(scope)}`)}</strong>
         <ul>{changes.slice(0, 3).map((key) => { const item = byKey(key); const next = draft[key]; return <li key={key}>{l(item.label)}: {next === undefined ? show(item, inherited(item, scope).value) : show(item, next)}</li>; })}{changes.length > 3 && <li>{t(`and ${changes.length - 3} more`, `و${changes.length - 3} أخرى`)}</li>}</ul>{problem && <p className="field-error">{l(byKey(problem.key).label)}: {problem.text}</p>}</div>
         <Button kind="solid" onClick={save}>{t("Save changes", "احفظ التغييرات")}</Button><Button kind="quiet" onClick={() => setDraft({})}>{t("Discard", "تجاهل")}</Button></div>}
-      {log.length > 0 && <section><h2>{t("Recent changes", "آخر التغييرات")}</h2><History /></section>}
+      {log.length > 0 && <section className="raised"><h2 className="mid">{t("Recent changes", "آخر التغييرات")}</h2><History /></section>}
     </div>
   );
 }
@@ -141,6 +141,11 @@ function findProblem(items: Setting[], current: (item: Setting) => Value, t: (en
   const smallest = read("bulk.min_quantity"), largest = read("bulk.max_quantity");
   if (smallest !== null && largest !== null && largest < smallest)
     return { key: "bulk.max_quantity", group: "kinds", text: t("The largest quantity cannot be under the smallest.", "لا يمكن أن تقل أكبر كمية عن أصغر كمية.") };
+  for (const item of items) {
+    const value = current(item);
+    const names = item.type === "name" ? [value as Name] : item.type === "columns" || item.type === "metrics" ? (value as { name: Name }[]).map((one) => one.name) : [];
+    if (names.some((name) => !name.en.trim() && !name.ar.trim())) return { key: item.key, group: item.group, text: t("Type a name in English or Arabic.", "اكتب الاسم بالإنجليزية أو العربية.") };
+  }
   return null;
 }
 
@@ -152,7 +157,7 @@ function Control({ item, value, onChange }: { item: Setting; value: Value; onCha
     case "switch": return <Switch on={value === true} onChange={onChange} label={value ? t("On", "مفعّل") : t("Off", "متوقف")} name={label} />;
     case "field": return <Choice small label={label} value={value as string} onChange={onChange} options={FIELD_OPTIONS.map((one) => ({ value: one.value, label: l(one.label) }))} />;
     case "choice": return <Choice small label={label} value={value as string} onChange={onChange} options={item.options.map((one) => ({ value: one.value, label: l(one.label) }))} />;
-    case "text": return <input className="input input-short" aria-label={label} dir="auto" value={value as string} onChange={(e) => onChange(e.target.value)} />;
+    case "name": return <NameInputs label={label} value={value as Name} onChange={onChange} />;
     case "number": return (
       <span className="number">
         {item.none && <Choice small label={label} value={value === null ? "none" : "set"} onChange={(v) => onChange(v === "none" ? null : Math.max(item.min, 3))} options={[{ value: "none", label: l(item.none) }, { value: "set", label: t("Set a number", "حدّد رقمًا") }]} />}
@@ -201,22 +206,22 @@ function Steps({ value, onChange }: { value: string[]; onChange: (value: string[
 }
 
 function Metrics({ value, onChange }: { value: Metric[]; onChange: (value: Metric[]) => void }) {
-  const { t } = useText();
+  const { t, lang } = useText();
   const { move, drag, grip } = useOrder(value, onChange);
   const patch = (id: string, next: Partial<Metric>) => onChange(value.map((one) => (one.id === id ? { ...one, ...next } : one)));
   return (
     <div className="editor"><ol>{value.map((one, i) => (
       <li key={one.id} {...drag(i)} className={one.active ? "" : "is-off"}><span className="grip" {...grip(i)}><GripVertical size={16} /></span>
-        <input className="input" aria-label={t("Metric name", "اسم المقياس")} dir="auto" value={one.name} onChange={(e) => patch(one.id, { name: e.target.value })} />
-        <Switch on={one.active} onChange={(active) => patch(one.id, { active })} label={one.active ? t("In use", "مستخدم") : t("Not used", "غير مستخدم")} name={one.name} />
-        <Arrows i={i} last={value.length - 1} name={one.name} move={move} /></li>))}</ol>
-      <Button icon={<Plus size={16} />} onClick={() => onChange([...value, { id: `m${Date.now()}`, name: t("New metric", "مقياس جديد"), active: true }])}>{t("Add a metric", "أضف مقياسًا")}</Button>
+        <NameInputs label={t("Metric name", "اسم المقياس")} value={one.name} onChange={(name) => patch(one.id, { name })} />
+        <Switch on={one.active} onChange={(active) => patch(one.id, { active })} label={one.active ? t("In use", "مستخدم") : t("Not used", "غير مستخدم")} name={said(one.name, lang)} />
+        <Arrows i={i} last={value.length - 1} name={said(one.name, lang)} move={move} /></li>))}</ol>
+      <Button icon={<Plus size={16} />} onClick={() => onChange([...value, { id: `m${Date.now()}`, name: { en: "New metric", ar: "مقياس جديد" }, active: true }])}>{t("Add a metric", "أضف مقياسًا")}</Button>
       <p className="hint">{t("Turning a metric off keeps its scores on older tasks.", "إيقاف المقياس يُبقي درجاته على المهام السابقة.")}</p></div>
   );
 }
 
 function Columns({ value, onChange }: { value: Column[]; onChange: (value: Column[]) => void }) {
-  const { t, l } = useText();
+  const { t, l, lang } = useText();
   const { move, drag, grip } = useOrder(value, onChange);
   const patch = (id: string, next: Partial<Column>) => onChange(value.map((one) => (one.id === id ? { ...one, ...next } : one)));
   const how: Record<Meaning, string> = {
@@ -228,14 +233,14 @@ function Columns({ value, onChange }: { value: Column[]; onChange: (value: Colum
     <div className="editor editor-columns"><ol>{value.map((one, i) => {
       const alone = value.filter((other) => other.meaning === one.meaning).length === 1;
       return (
-        <li key={one.id} {...drag(i)}><span className="grip" {...grip(i)}><GripVertical size={16} /></span>
-          <input className="input" aria-label={t("Column name", "اسم العمود")} dir="auto" value={one.name} onChange={(e) => patch(one.id, { name: e.target.value })} />
-          <select className="input" aria-label={t(`What ${one.name} means`, `معنى عمود ${one.name}`)} value={one.meaning} disabled={alone} title={alone ? t("Every meaning needs at least one column", "كل معنى يحتاج إلى عمود واحد على الأقل") : undefined} onChange={(e) => patch(one.id, { meaning: e.target.value as Meaning })}>{(Object.keys(MEANINGS) as Meaning[]).map((id) => <option key={id} value={id}>{l(MEANINGS[id])}</option>)}</select>
-          <Arrows i={i} last={value.length - 1} name={one.name} move={move} />
-          <button type="button" className="icon" disabled={alone} aria-label={t(`Remove ${one.name}`, `أزل ${one.name}`)} title={alone ? t("Every meaning needs at least one column", "كل معنى يحتاج إلى عمود واحد على الأقل") : undefined} onClick={() => onChange(value.filter((other) => other.id !== one.id))}><Trash2 size={16} /></button>
+        <li key={one.id} data-meaning={one.meaning} {...drag(i)}><span className="grip" {...grip(i)}><GripVertical size={16} /></span>
+          <NameInputs label={t("Column name", "اسم العمود")} value={one.name} onChange={(name) => patch(one.id, { name })} />
+          <select className="input" aria-label={t(`What ${said(one.name, lang)} means`, `معنى عمود ${said(one.name, lang)}`)} value={one.meaning} disabled={alone} title={alone ? t("Every meaning needs at least one column", "كل معنى يحتاج إلى عمود واحد على الأقل") : undefined} onChange={(e) => patch(one.id, { meaning: e.target.value as Meaning })}>{(Object.keys(MEANINGS) as Meaning[]).map((id) => <option key={id} value={id}>{l(MEANINGS[id])}</option>)}</select>
+          <Arrows i={i} last={value.length - 1} name={said(one.name, lang)} move={move} />
+          <button type="button" className="icon" disabled={alone} aria-label={t(`Remove ${said(one.name, lang)}`, `أزل ${said(one.name, lang)}`)} title={alone ? t("Every meaning needs at least one column", "كل معنى يحتاج إلى عمود واحد على الأقل") : undefined} onClick={() => onChange(value.filter((other) => other.id !== one.id))}><Trash2 size={16} /></button>
           <small className={OWN_MOVES.includes(one.meaning) && one.meaning === "working" ? "is-drag" : ""}>{how[one.meaning]}</small></li>); })}</ol>
-      <Button icon={<Plus size={16} />} onClick={() => { const at = value.findLastIndex((one) => one.meaning === "working") + 1; onChange([...value.slice(0, at), { id: `c${Date.now()}`, name: t("New column", "عمود جديد"), meaning: "working" }, ...value.slice(at)]); }}>{t("Add a column", "أضف عمودًا")}</Button>
-      <div className="mini-board" aria-hidden="true">{value.map((one) => <span key={one.id} data-meaning={one.meaning}><b>{one.name}</b><i /><i /></span>)}</div>
+      <Button icon={<Plus size={16} />} onClick={() => { const at = value.findLastIndex((one) => one.meaning === "working") + 1; onChange([...value.slice(0, at), { id: `c${Date.now()}`, name: { en: "New column", ar: "عمود جديد" }, meaning: "working" }, ...value.slice(at)]); }}>{t("Add a column", "أضف عمودًا")}</Button>
+      <div className="mini-board" aria-hidden="true">{value.map((one) => <span key={one.id} data-meaning={one.meaning}><b>{said(one.name, lang)}</b><i /><i /></span>)}</div>
     </div>
   );
 }
@@ -271,9 +276,9 @@ export function TeamArms() {
   const preview = { ...arms, [team]: draft };
   const houses = HOUSES.filter((one) => one.teams.includes(team) && one.teams.length <= 4);
   return (
-    <div className="page"><header className="page-head"><div><h1>{t("Team crests", "شارات الفرق")}</h1><p>{t("Every team already has a colour and a shape. Change them here; a new team gets the next free pair by itself.", "لكل فريق لون وشكل بالفعل. غيّرهما من هنا، ويحصل أي فريق جديد على أول زوج متاح تلقائيًا.")}</p></div><SettingsTabs /></header>
-      <div className="split">
-        <ul className="queue" aria-label={t("Teams", "الفرق")}>{TEAM_IDS.map((id) => <li key={id}><button type="button" aria-pressed={id === team} onClick={() => choose(id)}><Crest teams={[id]} arms={preview} size={34} rim="transparent" /><span><strong>{l(TEAMS[id].name)}</strong><small>{count(TEAMS[id].members, ["member", "members"], ["عضو واحد", "عضوان", "أعضاء", "عضوًا"])}</small></span></button></li>)}</ul>
+    <div className="page"><Hero low art="banners" title={t("Team crests", "شارات الفرق")} sub={t("Every team already has a colour and a shape. Change them here; a new team gets the next free pair by itself.", "لكل فريق لون وشكل بالفعل. غيّرهما من هنا، ويحصل أي فريق جديد على أول زوج متاح تلقائيًا.")}><SettingsTabs />
+        <CrestWall label={t("Teams", "الفرق")} value={team} onChange={choose} arms={preview} items={TEAM_IDS.map((id) => ({ value: id, teams: [id], name: l(TEAMS[id].name), sub: count(TEAMS[id].members, ["member", "members"], ["عضو واحد", "عضوان", "أعضاء", "عضوًا"]) }))} /></Hero>
+      <div className="narrow">
         <article className="pane arms">
           <div className="arms-now"><Crest teams={[team]} arms={preview} size={132} rim="transparent" /><div><h2>{l(TEAMS[team].name)}</h2><p>{t("In these houses:", "في هذه الدور:")}</p><div className="arms-houses">{houses.map((one) => <span key={one.id}><Crest teams={one.teams} arms={preview} size={48} rim="transparent" /><small>{l(one.name)}</small></span>)}</div></div></div>
           <fieldset><legend>{t("Colour", "اللون")}</legend><div className="swatches">{COLORS.map((id) => <button key={id} type="button" aria-pressed={draft.color === id} onClick={() => setDraft({ ...draft, color: id })}><i style={{ background: `var(--arms-${id})` }} />{t(...COLOR_NAMES[id])}</button>)}</div></fieldset>
@@ -297,31 +302,28 @@ export function HouseEditor() {
   const [picked, setPicked] = useState<HouseId | "new">("new");
   const start = picked === "new" ? null : house(picked);
   return (
-    <div className="page"><header className="page-head"><div><h1>{t("Houses", "الدور")}</h1><p>{t("Only admins create houses and choose their teams and managers.", "ينشئ المسؤولون فقط الدور ويختارون فرقها ومديريها.")}</p></div><SettingsTabs /></header>
-      <div className="split">
-        <ul className="queue" aria-label={t("Houses", "الدور")}>
-          <li><button type="button" aria-pressed={picked === "new"} onClick={() => setPicked("new")}><span className="ticket-no"><Plus size={18} /></span><span><strong>{t("New house", "دار جديدة")}</strong></span></button></li>
-          {HOUSES.map((one) => <li key={one.id}><button type="button" aria-pressed={picked === one.id} onClick={() => setPicked(one.id)}><Crest teams={one.teams} size={34} rim="transparent" /><span><strong>{l(one.name)}</strong><small><TeamNames teams={one.teams} /></small></span></button></li>)}
-        </ul>
-        <HouseForm key={picked} name={start ? l(start.name) : ""} teams={start?.teams ?? []} managers={start?.managers ?? []} isNew={!start}
+    <div className="page"><Hero low art="flag" title={t("Houses", "الدور")} sub={t("Only admins create houses and choose their teams and managers.", "ينشئ المسؤولون فقط الدور ويختارون فرقها ومديريها.")}><SettingsTabs />
+        <CrestWall label={t("Houses", "الدور")} value={picked} onChange={setPicked} items={[...HOUSES.map((one) => ({ value: one.id as HouseId | "new", teams: one.teams, name: l(one.name) })), { value: "new" as const, teams: [], name: t("New house", "دار جديدة"), icon: <span className="new-crest"><Plus size={22} /></span> }]} /></Hero>
+      <div className="narrow">
+        <HouseForm key={picked} name={start?.name ?? { en: "", ar: "" }} teams={start?.teams ?? []} managers={start?.managers ?? []} isNew={!start}
           onSave={(teams) => notify(start ? t("Saved", "حُفظت الدار") : t("House created", "أُنشئت الدار"), t("It uses the company settings until you change them.", "تستخدم إعدادات الشركة حتى تغيّرها."), teams)}
           onSettings={start ? () => { setScope(start.id); go("settings"); } : undefined} members={(teams) => count(teams.reduce((n, id) => n + TEAMS[id].members, 0), ["person can take part", "people can take part"], ["يمكن لشخص واحد المشاركة", "يمكن لشخصين المشاركة", "أشخاص يمكنهم المشاركة", "شخصًا يمكنهم المشاركة"])} />
       </div>
     </div>
   );
 }
-function HouseForm(props: { name: string; teams: TeamId[]; managers: string[]; isNew: boolean; onSave: (teams: TeamId[]) => void; onSettings: (() => void) | undefined; members: (teams: TeamId[]) => string }) {
-  const { t, l } = useText();
+function HouseForm(props: { name: Name; teams: TeamId[]; managers: string[]; isNew: boolean; onSave: (teams: TeamId[]) => void; onSettings: (() => void) | undefined; members: (teams: TeamId[]) => string }) {
+  const { t, l, lang } = useText();
   const [name, setName] = useState(props.name);
   const [everyone, setEveryone] = useState(props.teams.length > 4);
   const [teams, setTeams] = useState(props.teams);
   const [managers, setManagers] = useState(props.managers);
   const [tried, setTried] = useState(false);
   const chosen = everyone ? TEAM_IDS : teams;
-  const errors = useMemo(() => ({ name: !name.trim(), teams: !chosen.length, managers: !managers.length }), [name, chosen.length, managers.length]);
+  const errors = useMemo(() => ({ name: !name.en.trim() && !name.ar.trim(), teams: !chosen.length, managers: !managers.length }), [name, chosen.length, managers.length]);
   return (
     <form className="pane house-form" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (!errors.name && !errors.teams && !errors.managers) props.onSave(chosen); }}>
-      <div className="arms-now"><Crest teams={chosen} size={104} rim="transparent" /><div className="grow"><Field label={t("Name", "الاسم")} error={tried && errors.name ? t("Name the house.", "اكتب اسم الدار.") : undefined}>{(id, note) => <input id={id} aria-describedby={note} aria-invalid={tried && errors.name} className="input input-title" dir="auto" value={name} onChange={(e) => setName(e.target.value)} />}</Field></div></div>
+      <div className="arms-now"><Crest teams={chosen} size={104} rim="transparent" /><div className="grow"><h2>{said(name, lang) || t("New house", "دار جديدة")}</h2><NameInputs label={t("House name", "اسم الدار")} value={name} onChange={setName} invalid={tried && errors.name} /><p className={tried && errors.name ? "field-error" : "hint"} role={tried && errors.name ? "alert" : undefined}>{tried && errors.name ? t("Name the house in English or Arabic.", "اكتب اسم الدار بالإنجليزية أو العربية.") : t("One language is enough. It then shows in both.", "تكفي لغة واحدة، وعندها يظهر الاسم في اللغتين.")}</p></div></div>
       <fieldset><legend>{t("Teams", "الفرق")}</legend>
         <Switch on={everyone} onChange={setEveryone} label={t("Open to every team, including new ones", "مفتوحة لكل الفرق، بما فيها الجديدة")} />
         {!everyone && <div className="ticks">{TEAM_IDS.map((id) => <label key={id} className="check"><input type="checkbox" checked={teams.includes(id)} onChange={() => setTeams(TEAM_IDS.filter((one) => (one === id ? !teams.includes(one) : teams.includes(one))))} /><Crest teams={[id]} size={20} rim="transparent" />{l(TEAMS[id].name)}</label>)}</div>}

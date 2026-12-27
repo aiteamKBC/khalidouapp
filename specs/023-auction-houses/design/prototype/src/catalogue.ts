@@ -1,4 +1,6 @@
+import { Award, Bell, BadgeCheck, Boxes, Coins, Columns3, FileText, Gauge, Gavel, HeartHandshake, Mail, ShieldAlert, Sparkles, Trophy, type LucideIcon } from "lucide-react";
 import type { Text } from "./i18n";
+import type { Name } from "./kit";
 
 /**
  * The settings catalogue. One entry is one rule: its key, type, default and the
@@ -7,21 +9,21 @@ import type { Text } from "./i18n";
  */
 const T = (en: string, ar: string): Text => ({ en, ar });
 export type Level = "company" | "house" | "task";
-export type Value = boolean | number | null | string | string[] | Column[] | Metric[];
-export type Metric = { id: string; name: string; active: boolean };
+export type Value = boolean | number | null | string | string[] | Column[] | Metric[] | Name;
+export type Metric = { id: string; name: Name; active: boolean };
 export type Meaning = "auction" | "held" | "working" | "submitted" | "review" | "done";
-export type Column = { id: string; name: string; meaning: Meaning };
+export type Column = { id: string; name: Name; meaning: Meaning };
 export type Option = { value: string; label: Text };
 export type Setting = {
   key: string; group: string; label: Text; help?: Text; levels: Level[]; value: Value;
-  /** Shown only while another switch is on. */
+  /** Shown only while another setting is on or has a value. */
   needs?: string;
 } & (
   | { type: "switch" }
   | { type: "choice"; options: Option[] }
   | { type: "field" }
   | { type: "number"; unit: Text; min: number; max: number; none?: Text }
-  | { type: "text" }
+  | { type: "name" }
   | { type: "people" }
   | { type: "event"; options: Option[] }
   | { type: "metrics" }
@@ -37,21 +39,21 @@ export const MEANINGS: Record<Meaning, Text> = {
 };
 /** Drag rules follow what a column means, so they work with any columns a house sets. */
 export const OWN_MOVES: Meaning[] = ["held", "working"];
-export const GROUPS: { id: string; name: Text; about: Text }[] = [
-  { id: "form", name: T("Task form", "نموذج المهمة"), about: T("Which fields a manager sees when publishing. The title is always required.", "الحقول التي يراها المدير عند النشر. العنوان إلزامي دائمًا.") },
-  { id: "metrics", name: T("Metrics", "المقاييس"), about: T("Scored from 0 to 10 on each task to inform bidders. They never calculate points.", "تُقيَّم من 0 إلى 10 لكل مهمة لإعلام المتقدمين، ولا تُحتسب منها النقاط.") },
-  { id: "points", name: T("Points and deadline", "النقاط والموعد"), about: T("The limits a bid must stay inside.", "الحدود التي يلتزم بها كل عرض.") },
-  { id: "auction", name: T("Auction", "المزاد"), about: T("How long bidding stays open and who takes part.", "مدة المزاد ومن يشارك فيه.") },
-  { id: "bid", name: T("Bid form", "نموذج العرض"), about: T("What a bidder can send to convince the manager.", "ما يرسله المتقدم لإقناع المدير.") },
-  { id: "award", name: T("Award and workload", "الترسية وحجم العمل"), about: T("Choosing a winner and giving work directly.", "اختيار الفائز وإسناد العمل مباشرة.") },
-  { id: "helpers", name: T("Helpers", "المساعدون"), about: T("Sharing work and points with others in the house.", "تقاسم العمل والنقاط مع آخرين في الدار.") },
-  { id: "acceptance", name: T("Acceptance and tickets", "القبول والتذاكر"), about: T("Who checks the work before points are posted.", "من يراجع العمل قبل إضافة النقاط.") },
-  { id: "bonus", name: T("Bonus and creativity", "المكافأة والإبداع"), about: T("Extra points at final acceptance.", "نقاط إضافية عند القبول النهائي.") },
-  { id: "kinds", name: T("Bulk, split and routine", "الكميات والأجزاء والمتكررة"), about: T("Extra kinds of task this house may publish.", "أنواع إضافية من المهام يمكن للدار نشرها.") },
-  { id: "strikes", name: T("Strikes and bans", "الإنذارات والحظر"), about: T("Strikes count across every house, so only the company sets the limit.", "تُحتسب الإنذارات في كل الدور، لذلك تحدد الشركة وحدها الحد.") },
-  { id: "notifications", name: T("Notifications", "الإشعارات"), about: T("Which people are told about each event.", "من يصله إشعار بكل حدث.") },
-  { id: "board", name: T("Board columns", "أعمدة اللوحة"), about: T("Name and order the columns. What a column means decides which moves are allowed.", "سمِّ الأعمدة ورتّبها. معنى العمود يحدد الحركات المسموحة.") },
-  { id: "visibility", name: T("Leaderboard and statistics", "الصدارة والإحصائيات"), about: T("Who sees results and how people are compared.", "من يرى النتائج وكيف تتم المقارنة.") },
+export const GROUPS: { id: string; icon: LucideIcon; name: Text; about: Text }[] = [
+  { id: "form", icon: FileText, name: T("Task form", "نموذج المهمة"), about: T("Which fields a manager sees when publishing. The title is always required.", "الحقول التي يراها المدير عند النشر. العنوان إلزامي دائمًا.") },
+  { id: "metrics", icon: Gauge, name: T("Metrics", "المقاييس"), about: T("Scored from 0 to 10 on each task to inform bidders. They never calculate points.", "تُقيَّم من 0 إلى 10 لكل مهمة لإعلام المتقدمين، ولا تُحتسب منها النقاط.") },
+  { id: "points", icon: Coins, name: T("Points and deadline", "النقاط والموعد"), about: T("The limits a bid must stay inside.", "الحدود التي يلتزم بها كل عرض.") },
+  { id: "auction", icon: Gavel, name: T("Auction", "المزاد"), about: T("How long bidding stays open and who takes part.", "مدة المزاد ومن يشارك فيه.") },
+  { id: "bid", icon: Mail, name: T("Bid form", "نموذج العرض"), about: T("What a bidder can send to convince the manager.", "ما يرسله المتقدم لإقناع المدير.") },
+  { id: "award", icon: Award, name: T("Award and workload", "الترسية وحجم العمل"), about: T("Choosing a winner and giving work directly.", "اختيار الفائز وإسناد العمل مباشرة.") },
+  { id: "helpers", icon: HeartHandshake, name: T("Helpers", "المساعدون"), about: T("Sharing work and points with others in the house.", "تقاسم العمل والنقاط مع آخرين في الدار.") },
+  { id: "acceptance", icon: BadgeCheck, name: T("Acceptance and tickets", "القبول والتذاكر"), about: T("Who checks the work before points are posted.", "من يراجع العمل قبل إضافة النقاط.") },
+  { id: "bonus", icon: Sparkles, name: T("Bonus and creativity", "المكافأة والإبداع"), about: T("Extra points at final acceptance.", "نقاط إضافية عند القبول النهائي.") },
+  { id: "kinds", icon: Boxes, name: T("Bulk, split and routine", "الكميات والأجزاء والمتكررة"), about: T("Extra kinds of task this house may publish.", "أنواع إضافية من المهام يمكن للدار نشرها.") },
+  { id: "strikes", icon: ShieldAlert, name: T("Strikes and bans", "الإنذارات والحظر"), about: T("Strikes count across every house, so only the company sets the limit. Only admins lift a ban, which resets the strikes to zero.", "تُحتسب الإنذارات في كل الدور، لذلك تحدد الشركة وحدها الحد. ولا يرفع الحظر إلا المسؤولون، وعندها تعود الإنذارات إلى صفر.") },
+  { id: "notifications", icon: Bell, name: T("Notifications", "الإشعارات"), about: T("Which people are told about each event.", "من يصله إشعار بكل حدث.") },
+  { id: "board", icon: Columns3, name: T("Board columns", "أعمدة اللوحة"), about: T("Name and order the columns. What a column means decides which moves are allowed.", "سمِّ الأعمدة ورتّبها. معنى العمود يحدد الحركات المسموحة.") },
+  { id: "visibility", icon: Trophy, name: T("Leaderboard and statistics", "الصدارة والإحصائيات"), about: T("Who sees results and how people are compared.", "من يرى النتائج وكيف تتم المقارنة.") },
 ];
 
 const ALL: Level[] = ["company", "house", "task"];
@@ -86,7 +88,7 @@ export const CATALOGUE: Setting[] = [
   field("task_form.dependencies", "form", T("Dependencies", "الاعتماد على مهام أخرى"), "shown"),
 
   { key: "metrics.list", group: "metrics", label: T("Metrics in use", "المقاييس المستخدمة"), levels: ALL, type: "metrics", value: [
-    { id: "m1", name: "Difficulty", active: true }, { id: "m2", name: "Urgency", active: true }, { id: "m3", name: "Creativity", active: true }, { id: "m4", name: "Research", active: true }] },
+    { id: "m1", name: T("Difficulty", "الصعوبة"), active: true }, { id: "m2", name: T("Urgency", "الاستعجال"), active: true }, { id: "m3", name: T("Creativity", "الإبداع"), active: true }, { id: "m4", name: T("Research", "البحث"), active: true }] },
 
   on("points.use_minimum", "points", T("Minimum points", "حد أدنى للنقاط"), true, ALL, { help: T("Refuse bids under a minimum the manager sets.", "رفض العروض الأقل من الحد الذي يحدده المدير.") }),
   on("points.use_maximum", "points", T("Maximum points", "حد أقصى للنقاط"), true, ALL),
@@ -108,7 +110,8 @@ export const CATALOGUE: Setting[] = [
 
   on("award.reason_for_non_lowest", "award", T("Ask why when the lowest bid does not win", "طلب السبب إذا لم يفز أقل عرض"), true, HOUSE),
   on("award.show_open_tasks", "award", T("Show each bidder's open tasks", "إظهار المهام المفتوحة لكل متقدم"), true, HOUSE),
-  num("work.max_open_tasks", "award", T("Open tasks one person may hold", "المهام المفتوحة للشخص الواحد"), null, T("tasks", "مهام"), 1, 50, HOUSE, { none: T("No limit", "بدون حد"), help: T("Counts tasks in this house. At the limit a person cannot be awarded another.", "تُحتسب مهام هذه الدار. عند بلوغ الحد لا تُسند إلى الشخص مهمة أخرى.") }),
+  num("work.max_open_tasks", "award", T("Open tasks one person may hold", "المهام المفتوحة للشخص الواحد"), null, T("tasks", "مهام"), 1, 50, HOUSE, { none: T("No limit", "بدون حد"), help: T("Counts tasks in this house.", "تُحتسب مهام هذه الدار.") }),
+  pick("work.limit_action", "award", T("When a bidder is at the limit", "عندما يبلغ المتقدم الحد"), "warn", [{ value: "warn", label: T("Warn, manager can override", "تحذير، ويمكن للمدير التجاوز") }, { value: "block", label: T("Block", "منع") }], HOUSE, { needs: "work.max_open_tasks", help: T("To override, the manager writes a reason. It is kept with the award.", "للتجاوز يكتب المدير سببًا يُحفظ مع قرار الترسية.") }),
   on("assignment.direct", "award", T("Managers may assign without an auction", "يمكن للمدير الإسناد دون مزاد"), true, HOUSE),
 
   on("helpers.allowed", "helpers", T("The winner may add helpers", "يمكن للفائز إضافة مساعدين"), true, ALL),
@@ -125,7 +128,7 @@ export const CATALOGUE: Setting[] = [
   pick("creativity.mode", "bonus", T("Creativity", "الإبداع"), "optional", [{ value: "off", label: T("Not used", "غير مستخدم") }, { value: "optional", label: T("Bonus only", "للمكافأة فقط") }, { value: "required", label: T("Required", "إلزامي") }], ALL),
 
   on("bulk.allowed", "kinds", T("Bulk tasks", "مهام الكميات"), true, HOUSE),
-  { key: "bulk.unit_name", group: "kinds", label: T("Usual unit", "الوحدة المعتادة"), levels: ALL, type: "text", value: "photo", needs: "bulk.allowed" },
+  { key: "bulk.unit_name", group: "kinds", label: T("Usual unit", "الوحدة المعتادة"), levels: ALL, type: "name", value: T("photo", "صورة"), needs: "bulk.allowed" },
   num("bulk.min_quantity", "kinds", T("Smallest quantity per person", "أقل كمية للشخص"), 1, UNITS, 1, 100000, ALL, { needs: "bulk.allowed" }),
   num("bulk.max_quantity", "kinds", T("Largest quantity per person", "أكبر كمية للشخص"), null, UNITS, 1, 100000, ALL, { needs: "bulk.allowed", none: T("No limit", "بدون حد") }),
   on("split.allowed", "kinds", T("Split a task into parts", "تقسيم المهمة إلى أجزاء"), true, HOUSE),
@@ -134,7 +137,7 @@ export const CATALOGUE: Setting[] = [
   on("strikes.enabled", "strikes", T("Use strikes", "استخدام الإنذارات"), true, COMPANY),
   num("strikes.ban_at", "strikes", T("Ban from bidding at", "الحظر من التقديم عند"), 3, T("strikes", "إنذارات"), 1, 20, COMPANY, { needs: "strikes.enabled" }),
   pick("strikes.who_gives", "strikes", T("Who may give a strike", "من يمكنه إعطاء إنذار"), "managers", VISIBLE.map((option) => (option.value === "everyone" ? { value: "admins", label: T("Admins only", "المسؤولون فقط") } : option)), COMPANY, { needs: "strikes.enabled" }),
-  pick("strikes.who_lifts", "strikes", T("Who may lift a ban", "من يمكنه رفع الحظر"), "admins", [{ value: "admins", label: T("Admins only", "المسؤولون فقط") }, { value: "managers", label: T("Managers and admins", "المديرون والمسؤولون") }], COMPANY, { needs: "strikes.enabled", help: T("Lifting a ban resets the person's strikes to zero.", "رفع الحظر يعيد إنذارات الشخص إلى صفر.") }),
+  on("strikes.reason_required", "strikes", T("A strike needs a reason", "الإنذار يحتاج إلى سبب"), true, COMPANY, { needs: "strikes.enabled" }),
 
   event("auction_opened", T("New auction", "مزاد جديد"), ["bidders", "managers"], ["bidders"]),
   event("auction_closing", T("Auction about to close", "مزاد على وشك الإغلاق"), ["bidders", "managers"], ["bidders", "managers"]),
@@ -148,8 +151,8 @@ export const CATALOGUE: Setting[] = [
   event("strike", T("Strike, ban or ban lifted", "إنذار أو حظر أو رفع حظر"), ["holder", "managers", "admins"], ["holder", "admins"]),
 
   { key: "board.columns", group: "board", label: T("Columns", "الأعمدة"), levels: HOUSE, type: "columns", value: [
-    { id: "c1", name: "Available", meaning: "auction" }, { id: "c2", name: "Taken", meaning: "held" }, { id: "c3", name: "In progress", meaning: "working" },
-    { id: "c4", name: "Submitted", meaning: "submitted" }, { id: "c5", name: "Under review", meaning: "review" }, { id: "c6", name: "Done", meaning: "done" }] },
+    { id: "c1", name: T("Available", "متاحة"), meaning: "auction" }, { id: "c2", name: T("Taken", "مُسندة"), meaning: "held" }, { id: "c3", name: T("In progress", "قيد التنفيذ"), meaning: "working" },
+    { id: "c4", name: T("Submitted", "مُسلَّمة"), meaning: "submitted" }, { id: "c5", name: T("Under review", "قيد المراجعة"), meaning: "review" }, { id: "c6", name: T("Done", "مكتملة"), meaning: "done" }] },
   on("board.follow_working_on", "board", T("Move the card when someone picks \u201cWorking on this now\u201d", "نقل البطاقة عند اختيار \u00abأعمل عليها الآن\u00bb"), true, HOUSE),
 
   pick("leaderboard.visible_to", "visibility", T("Leaderboard", "لوحة الصدارة"), "everyone", VISIBLE, HOUSE),

@@ -137,3 +137,9 @@ export const LEDGER: Entry[] = [
   { title: T("Welcome session slides", "عرض لقاء الترحيب"), house: "general", daysAgo: 21, share: 100, bonus: 3, points: 31 },
   { title: T("Quiz result illustrations", "رسومات نتائج الاختبارات"), house: "studio", daysAgo: 24, share: 50, bonus: 0, points: 25 },
 ];
+
+/** Sample month-by-month split of a person's results, for the change arrows on the statistics tiles. */
+export const monthly = (row: Row, month: number) => {
+  const share = (row.months[month] ?? 0) / sum(row.months);
+  return { done: Math.round(row.done * share), onTime: Math.min(100, row.onTime + [-5, -3, 1, -2, -4, 2][month]!) };
+};

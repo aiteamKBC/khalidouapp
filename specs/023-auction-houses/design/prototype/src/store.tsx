@@ -15,8 +15,8 @@ export type Scope = "company" | HouseId | "task";
 type Change = { who: string; where: Scope; key: string; from: string; to: string; when: number };
 const SAVED: Partial<Record<Scope, Record<string, Value>>> = {
   studio: { "acceptance.steps": ["nour"], "auction.length_hours": 48, "work.max_open_tasks": 3, "board.columns": [
-    { id: "c1", name: "Available", meaning: "auction" }, { id: "c2", name: "Taken", meaning: "held" }, { id: "c3", name: "In progress", meaning: "working" }, { id: "c7", name: "Waiting for client", meaning: "working" },
-    { id: "c4", name: "Submitted", meaning: "submitted" }, { id: "c5", name: "Under review", meaning: "review" }, { id: "c6", name: "Done", meaning: "done" }] },
+    { id: "c1", name: { en: "Available", ar: "متاحة" }, meaning: "auction" }, { id: "c2", name: { en: "Taken", ar: "مُسندة" }, meaning: "held" }, { id: "c3", name: { en: "In progress", ar: "قيد التنفيذ" }, meaning: "working" }, { id: "c7", name: { en: "Waiting for client", ar: "بانتظار العميل" }, meaning: "working" },
+    { id: "c4", name: { en: "Submitted", ar: "مُسلَّمة" }, meaning: "submitted" }, { id: "c5", name: { en: "Under review", ar: "قيد المراجعة" }, meaning: "review" }, { id: "c6", name: { en: "Done", ar: "مكتملة" }, meaning: "done" }] },
   design: { "creativity.mode": "required", "bonus.max_percent": 30 },
   task: { "auction.length_hours": 72 },
 };
@@ -64,6 +64,7 @@ function useStoreValue() {
       if (options.task) setTask(options.task);
       setScreen(next);
       window.scrollTo({ top: 0 });
+      document.querySelector(".window-body")?.scrollTo({ top: 0 });
     };
     const adjust = (id: string, by: number) =>
       setTasks((all) => all.map((task) => (task.id === id ? { ...task, bidders: task.bidders + by } : task)));

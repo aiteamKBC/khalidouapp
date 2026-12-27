@@ -3,7 +3,12 @@ import { START, TEAMS, TEAM_IDS, TASKS, type TeamId } from "./data";
 import { useText } from "./i18n";
 import { Badge, Button, Countdown, Crest, Empty, Envelopes, Face, Field, MetricBars, PointsRange, Skeleton, TeamNames, useHouseFill } from "./kit";
 import { LotCard } from "./auction";
+import { Art, Medal, type ArtName } from "./art";
+import { Delta, Hero, Tile } from "./hero";
+import { Coins } from "lucide-react";
 import { useStore } from "./store";
+
+const ARTS: ArtName[] = ["gavel", "scroll", "envelope", "lens", "laurel", "anvil", "flag", "coins", "banners", "keys", "ticket", "torn"];
 
 export function Components() {
   const { t, l } = useText();
@@ -14,7 +19,9 @@ export function Components() {
   const load = () => { setState("loading"); setTimeout(() => setState("error"), 2200); };
   return (
     <div className="page sheet-page">
-      <header className="page-head"><div><h1>{t("Shared components", "المكونات المشتركة")}</h1><p>{t("One set for the dashboard, the portal and the desktop app.", "مجموعة واحدة للوحة التحكم والبوابة وتطبيق الكمبيوتر.")}</p></div></header>
+      <Hero art="scroll" title={t("Shared components", "المكونات المشتركة")} sub={t("One set for the dashboard, the portal and the desktop app.", "مجموعة واحدة للوحة التحكم والبوابة وتطبيق الكمبيوتر.")} />
+      <section><h2>{t("Drawings", "الرسومات")}</h2><div className="samples art-samples">{ARTS.map((name) => <Art key={name} name={name} size={132} />)}</div></section>
+      <section><h2>{t("Medals and tiles", "الميداليات والبطاقات")}</h2><div className="samples"><Medal place={1} /><Medal place={2} /><Medal place={3} /><Tile icon={<Coins size={20} />} label={t("Points posted", "نقاط مضافة")} value={318}><Delta by={24} than={t("from Nov", "عن نوفمبر")} /></Tile></div></section>
       <section className="crest-lab">
         <div className="crest-stage" style={{ background: houseFill(teams, "105deg") }}><Crest teams={teams} size={150} rim="#fff" label={t("House crest", "شعار الدار")} /></div>
         <div><h2>{t("A crest is made from its teams", "يتكوّن الشعار من الفرق")}</h2><p>{t("Tick the teams in a house. Nobody has to draw or upload anything.", "حدّد فرق الدار. لا حاجة إلى رسم شعار أو رفع صورة.")}</p>
@@ -33,10 +40,10 @@ export function Components() {
         <Button onClick={() => notify(t("Work is waiting for you", "عمل بانتظارك"), t("Voice-over cleanup tool was submitted.", "سُلّمت أداة تنقية التعليق الصوتي."), ["ai", "design"], () => go("review"))}>{t("Review needed", "مراجعة مطلوبة")}</Button></div>
         <p className="hint">{t("Opening one goes straight to its screen.", "يفتح الإشعار شاشته مباشرة.")}</p></section>
       <section><h2>{t("Empty, loading and error", "الفراغ والتحميل والخطأ")}</h2><div className="lots">
-        <Empty teams={["design"]} title={t("No open auctions here", "لا توجد مزادات مفتوحة هنا")}>{t("You will get a notification when this house publishes a task.", "سيصلك إشعار عندما تنشر هذه الدار مهمة.")}</Empty>
+        <Empty art="gavel" title={t("No open auctions here", "لا توجد مزادات مفتوحة هنا")}>{t("You will get a notification when this house publishes a task.", "سيصلك إشعار عندما تنشر هذه الدار مهمة.")}</Empty>
         <div className="lot lot-skeleton" aria-busy="true" aria-label={t("Loading", "جارٍ التحميل")}><Skeleton style={{ width: "30%" }} /><Skeleton style={{ width: "80%", height: 22 }} /><Skeleton style={{ width: "45%" }} /><Skeleton style={{ width: "100%", height: 40 }} /></div>
         {state === "loading" ? <div className="lot lot-skeleton" aria-busy="true"><Skeleton style={{ width: "50%" }} /><Skeleton style={{ width: "90%" }} /><Skeleton style={{ width: "40%" }} /></div>
-          : <Empty title={t("The auctions did not load", "تعذّر تحميل المزادات")} action={<Button onClick={load}>{t("Try again", "حاول مرة أخرى")}</Button>}>{t("Check your connection. Your sealed bids are safe.", "تحقق من اتصالك. عروضك المغلقة محفوظة.")}</Empty>}
+          : <Empty art="torn" title={t("The auctions did not load", "تعذّر تحميل المزادات")} action={<Button onClick={load}>{t("Try again", "حاول مرة أخرى")}</Button>}>{t("Check your connection. Your sealed bids are safe.", "تحقق من اتصالك. عروضك المغلقة محفوظة.")}</Empty>}
       </div></section>
       <section><h2>{t("Auction card", "بطاقة المزاد")}</h2><div className="lots"><LotCard task={TASKS[0]!} /></div></section>
     </div>

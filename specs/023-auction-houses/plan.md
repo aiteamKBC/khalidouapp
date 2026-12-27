@@ -176,7 +176,16 @@ Decided on 27 Dec 2026, after M0. Every rule below is a setting.
 - A bid may carry several files, at the size limit task attachments use today
   (20 MB). The number of files and the size are settings.
 - No limit on open tasks by default; a house may set one. The bid comparison
-  shows how many open tasks each bidder holds.
+  shows how many open tasks each bidder holds. At the limit it warns, and the
+  manager can still award with a written reason. A house can choose "block"
+  instead (`work.limit_action`).
+- Column names, metric names and any other name a house or admin types have an
+  English and an Arabic version. The second is optional; if only one is typed it
+  shows in both languages.
+- Strikes are company-wide only. Admins set the limit and who may give strikes.
+  By default any house manager can, with a reason. Only admins lift a ban.
+- The structure of the settings screens is approved. The visual design of every
+  screen (design round 2) needs approval before any M1 product code.
 - The employee moves his own card to In progress, or it moves when he picks
   "working on this now". Award and accept stay buttons. Columns are configurable
   per house, so drag rules follow what a column means, not a fixed list.

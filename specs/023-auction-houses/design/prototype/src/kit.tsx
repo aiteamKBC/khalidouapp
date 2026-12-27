@@ -4,7 +4,8 @@ import {
 } from "react";
 import { SHAPES, defaultArms, type Arms } from "./arms";
 import { TEAMS, TEAM_IDS, person, type TeamId } from "./data";
-import { useText } from "./i18n";
+import { useText, type Lang } from "./i18n";
+import { Art, type ArtName } from "./art";
 
 export function useNow(every = 1000) {
   const [now, setNow] = useState(Date.now());
@@ -53,7 +54,7 @@ export function Crest({ teams, size = 40, rim = "var(--ah-surface)", label, arms
   return (
     <svg className="crest" width={size} height={size * 1.2} viewBox="0 0 100 120"
       role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-      <defs><clipPath id={id}><path d={SHIELD} /></clipPath></defs>
+      <defs><clipPath id={id}><path d={SHIELD} /></clipPath><linearGradient id={`${id}-l`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0.3" /><stop offset="0.45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#0c0424" stopOpacity="0.3" /></linearGradient></defs>
       <g clipPath={`url(#${id})`}>
         {company ? (
           <>
@@ -69,6 +70,7 @@ export function Crest({ teams, size = 40, rim = "var(--ah-surface)", label, arms
             </svg>
           );
         })}
+        <rect width="100" height="120" fill={`url(#${id}-l)`} />
       </g>
       <path d={SHIELD} fill="none" stroke={rim} strokeWidth="5" />
     </svg>
@@ -174,16 +176,23 @@ export type Urgency = "calm" | "soon" | "last" | "closed";
 export const urgency = (left: number): Urgency =>
   left <= 0 ? "closed" : left < 3_600_000 ? "last" : left < 6 * 3_600_000 ? "soon" : "calm";
 
-export function Countdown({ to, big }: { to: number; big?: boolean }) {
+/** Only the digits that change move, so a glance shows the clock is alive. */
+const Ticker = ({ text }: { text: string }) => (
+  <><span aria-hidden="true" className="ticker">{[...text].map((ch, i) => <span key={`${i}${ch}`}>{ch === " " ? "\u00a0" : ch}</span>)}</span><span className="sr">{text}</span></>
+);
+/** Arabic day and hour letters join, so that form stays in one piece. */
+const digits = (left: number, lang: Lang) => (left >= 86_400_000 && lang === "ar" ? clock(left, lang) : <Ticker text={clock(left, lang)} />);
+
+export function Countdown({ to, big, plate }: { to: number; big?: boolean; plate?: boolean }) {
   const { lang, t, dateTime } = useText();
   const left = to - useNow();
   const state = urgency(left);
   return (
-    <span className={`countdown is-${state}${big ? " is-big" : ""}`} title={dateTime(new Date(to))}>
+    <span className={`countdown is-${state}${big ? " is-big" : ""}${plate ? " is-plate" : ""}`} title={dateTime(new Date(to))}>
       <span className="countdown-label">
         {state === "closed" ? t("Closed", "أُغلق") : state === "last" ? t("Last hour", "الساعة الأخيرة") : t("Closes in", "يُغلق خلال")}
       </span>
-      {state !== "closed" && <span className="num" dir={left < 86_400_000 ? "ltr" : undefined}>{clock(left, lang)}</span>}
+      {state !== "closed" && <span className="num" dir={left < 86_400_000 ? "ltr" : undefined}>{digits(left, lang)}</span>}
     </span>
   );
 }
@@ -248,8 +257,8 @@ export function MetricBars({ metrics }: { metrics: { name: { en: string; ar: str
 
 /* ---------- states ---------- */
 
-export const Empty = ({ title, children, action, teams = [] }: { title: string; children: ReactNode; action?: ReactNode; teams?: TeamId[] }) => (
-  <div className="empty"><span className="empty-mark"><Crest teams={teams} size={52} rim="transparent" /></span><div><h3>{title}</h3><p>{children}</p>{action}</div></div>
+export const Empty = ({ title, children, action, art }: { title: string; children: ReactNode; action?: ReactNode; art: ArtName }) => (
+  <div className="empty"><Art name={art} size={184} /><h3>{title}</h3><p>{children}</p>{action}</div>
 );
 export const Skeleton = ({ style }: { style?: CSSProperties }) => <span className="skeleton" style={style} aria-hidden="true" />;
 
@@ -272,7 +281,8 @@ export function Toasts({ items, onDismiss }: { items: Notice[]; onDismiss: (id: 
   );
 }
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, teams, onClose, children }: { title: string; teams: TeamId[]; onClose: () => void; children: ReactNode }) {
+  const houseFill = useHouseFill();
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useText();
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -280,9 +290,24 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose}
       onClick={(event) => { if (event.target === ref.current) ref.current?.close(); }}>
       <div className="sheet-body">
-        <header><h2>{title}</h2><Button kind="quiet" onClick={() => ref.current?.close()}>{t("Close", "إغلاق")}</Button></header>
+        <header className="cloth" style={{ background: houseFill(teams, "105deg") }}><Button kind="quiet" onClick={() => ref.current?.close()}>{t("Close", "إغلاق")}</Button><Crest teams={teams} size={64} rim="#fff" /><h2 dir="auto">{title}</h2></header>
         {children}
       </div>
     </dialog>
+  );
+}
+
+/* ---------- names typed by an admin or a manager ---------- */
+
+/** Each typed name has an English and an Arabic version. The second is optional: one version serves both languages. */
+export type Name = { en: string; ar: string };
+export const said = (name: Name, lang: Lang) => name[lang].trim() || name[lang === "en" ? "ar" : "en"].trim();
+export function NameInputs({ value, onChange, label, invalid }: { value: Name; onChange: (value: Name) => void; label: string; invalid?: boolean }) {
+  const { t } = useText();
+  return (
+    <span className="names" role="group" aria-label={label}>
+      <label><span>English</span><input className="input" dir="ltr" lang="en" aria-invalid={invalid} value={value.en} placeholder={value.ar && t(`Shows ${value.ar}`, `يظهر ${value.ar}`)} onChange={(e) => onChange({ ...value, en: e.target.value })} /></label>
+      <label dir="rtl"><span>العربية</span><input className="input" dir="rtl" lang="ar" aria-invalid={invalid} value={value.ar} placeholder={value.en && t(`Shows ${value.en}`, `يظهر ${value.en}`)} onChange={(e) => onChange({ ...value, ar: e.target.value })} /></label>
+    </span>
   );
 }

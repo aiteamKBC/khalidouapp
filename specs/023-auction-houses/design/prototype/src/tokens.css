@@ -20,6 +20,11 @@
   --arms-violet: #4b35b8; --arms-magenta: #d81b66; --arms-green: #00805f; --arms-amber: #a85f00; --arms-blue: #1a76d2; --arms-crimson: #a81f1f; --arms-plum: #8d2f9e; --arms-graphite: #4d566b;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --r-control: 9px; --r-panel: 16px;
+  /* Metals and drawings. Gold is the light of the hall: it marks first place and time running, nothing else. */
+  --art-gold: #f3c14b; --art-gold-2: #c98a1c; --art-pop: #e0246f; --art-light: #a894ff; --art-mid: #6c52d9; --art-deep: #33236f; --art-paper: #fffaf0; --art-ink: #33236f; --art-shade: rgb(25 14 60 / 0.14);
+  --lift-1: 0 1px 2px rgb(25 14 60 / 0.1), 0 6px 16px -8px rgb(25 14 60 / 0.22); --lift-2: 0 2px 4px rgb(25 14 60 / 0.1), 0 22px 44px -20px rgb(25 14 60 / 0.42);
+  --card: linear-gradient(180deg, var(--ah-surface), color-mix(in srgb, var(--ah-surface) 94%, var(--ah-solid-2)));
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.9);
   --out: cubic-bezier(0.16, 1, 0.3, 1);
   --font: "Roboto", "Tajawal", "Segoe UI", Arial, sans-serif;
   min-height: 100vh; background: var(--ah-bg); color: var(--ah-ink);
@@ -42,10 +47,12 @@
 }
 .ah.is-dark {
   --arms-violet: #7a5cf0; --arms-magenta: #f25a94; --arms-green: #0f9a6a; --arms-amber: #c98a10; --arms-blue: #4aa0f5; --arms-crimson: #e0574f; --arms-plum: #bd62d0; --arms-graphite: #8b95ab;
-  --house-navy: #453a86; color-scheme: dark;
+  --house-navy: #453a86; color-scheme: dark; --art-shade: rgb(0 0 0 / 0.3); --art-mid: #7d64ea; --art-deep: #4a3796;
+  --lift-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px -8px rgb(0 0 0 / 0.6); --lift-2: 0 2px 4px rgb(0 0 0 / 0.4), 0 22px 44px -18px rgb(0 0 0 / 0.8);
+  --card: linear-gradient(180deg, color-mix(in srgb, var(--ah-surface) 93%, #fff), var(--ah-surface)); --edge: inset 0 0 0 1px var(--ah-line);
 }
 /* White text sits on banners and faces, so those keep the deeper steps in both modes. */
-.ah.is-dark :is(.banner-cloth, .face, .crest-stage) {
+.ah.is-dark :is(.cloth, .face, .crest-stage, .hero-cloth) {
   --arms-violet: #5a43c9; --arms-magenta: #cf2264; --arms-green: #007a5a; --arms-amber: #9a5b00; --arms-blue: #1a6fc6; --arms-crimson: #a81f1f; --arms-plum: #8d2f9e; --arms-graphite: #566078;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -64,4 +71,7 @@ body { margin: 0; }
 /* The one typographic signature: heavy, condensed Roboto figures (existing font, width axis). */
 .ah .num, .ah .hero-number { font-family: "Roboto", sans-serif; font-stretch: 75%; font-variation-settings: "wdth" 75; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ink-good { color: var(--ah-good); } .ink-warn { color: var(--ah-warn); } .ink-bad { color: var(--ah-bad); }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; } }
+/* A column's meaning, a stage or a standing always has the same colour, with an icon and a word beside it. White text on --m is at least 4.5:1. */
+[data-meaning="auction"] { --m: #c21c5f; } [data-meaning="held"] { --m: #955800; } [data-meaning="working"] { --m: #1a6bbf; } [data-meaning="submitted"] { --m: #5a43c9; } [data-meaning="review"] { --m: #8d2f9e; } [data-meaning="done"] { --m: #007a5a; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .confetti { display: none !important; } .seal-paper { transform: translateY(16px) scale(0.92); } }
