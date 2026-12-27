@@ -2,16 +2,30 @@
  *  (`backend/app/domain/auction_houses/points.py`); the two share `backend/tests/data/auction_points.json`. */
 const cents = (points: number) => Math.round(points * 100);
 
+/** Every sum here passes a hidden amount on as null: a manager who may still bid on related work sees none of them,
+ *  and a 0 in its place would be a lie. A number in always gives a number out. */
+type Hidden = number | null;
+
 /** Agreed points with a bonus, rounded half up to the cent. */
-export const withBonus = (agreed: number, bonusPercent = 0) =>
-  Math.floor((cents(agreed) * (100 + bonusPercent) + 50) / 100) / 100;
+export function withBonus(agreed: number, bonusPercent?: number): number;
+export function withBonus(agreed: Hidden, bonusPercent?: number): Hidden;
+export function withBonus(agreed: Hidden, bonusPercent = 0): Hidden {
+  return agreed === null ? null : Math.floor((cents(agreed) * (100 + bonusPercent) + 50) / 100) / 100;
+}
 
 /** A helper's part, cut to the cent. */
-export const shareOf = (total: number, percent: number) => Math.floor((cents(total) * percent) / 100) / 100;
+export function shareOf(total: number, percent: number): number;
+export function shareOf(total: Hidden, percent: number): Hidden;
+export function shareOf(total: Hidden, percent: number): Hidden {
+  return total === null ? null : Math.floor((cents(total) * percent) / 100) / 100;
+}
 
 /** What stays with the winner: the rest, with every leftover cent. */
-export const keptPoints = (total: number, percents: number[]) =>
-  (cents(total) - percents.reduce((sum, one) => sum + cents(shareOf(total, one)), 0)) / 100;
+export function keptPoints(total: number, percents: number[]): number;
+export function keptPoints(total: Hidden, percents: number[]): Hidden;
+export function keptPoints(total: Hidden, percents: number[]): Hidden {
+  return total === null ? null : (cents(total) - percents.reduce((sum, one) => sum + cents(shareOf(total, one)), 0)) / 100;
+}
 
 export const keptPercent = (percents: number[]) => 100 - percents.reduce((sum, one) => sum + one, 0);
 

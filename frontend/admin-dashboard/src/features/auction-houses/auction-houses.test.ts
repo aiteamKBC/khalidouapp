@@ -26,7 +26,7 @@ const SETTINGS: FormSettings = {
   "assignment.direct": true,
 };
 const person = (id: string, open_tasks = 0, at_limit = false): Member => ({
-  id, kind: "employee", name: `Person ${id}`, avatar_url: null, team_id: null, arms: null, open_tasks, at_limit,
+  id, kind: "employee", name: `Person ${id}`, avatar_url: null, team_id: null, arms: null, open_tasks, at_limit, is_you: false,
 });
 const members = [person("a"), person("full", 2, true)];
 const filled = (change: Partial<Draft> = {}): Draft => ({ ...emptyDraft(), title: "Shelf label", personId: "a", points: "40", ...change });
@@ -186,12 +186,13 @@ test("a changed rule goes to this task or to the house, and undoing it sends not
 const task: TaskDetail = {
   id: "t1", house_id: "h1", title: "Shelf label", meaning: "held", column_id: "c2", position: 0, priority: "high", labels: ["print"], blocked: false,
   deadline: "2027-01-10", points: 40, checklist: { done: 0, total: 0 }, holder: members[0]!, can_move: false, auction: null, mine: null, helpers: 0, open_tickets: 0, lot: null, parts: [],
+  routine: null, points_hidden: false, archive_closes: null,
   shares: { total: 40, owner: null, helpers: [], hidden: false },
   delivery: { state: "none", form: { documentation: "off", creativity: "off", max_files: 1, max_file_mb: 1 }, waiting_for: [], submissions: [], chain: [], tickets: [], posted: null },
   house: { id: "h1", name: { en: "Design", ar: "" }, everyone: false, teams: [] }, columns: [], description: "Text", start_date: null, estimated_minutes: 100,
   blocked_reason: null, tracked_seconds: 0, metrics: [{ id: "m1", name: METRICS[0]!.name, score: 5 }], checklist_items: [], comments: [], attachments: [],
   dependencies: [], activity: [],
-  can: { move: false, tick_checklist: true, edit_checklist: true, block: true, comment: true, attach: true, track: false, hand_in: false, share: false, edit_shares: true, skip_step: false, edit: true, assign: true, archive: true, publish: false, run_auction: false, rest: false },
+  can: { move: false, tick_checklist: true, edit_checklist: true, block: true, comment: true, attach: true, track: false, hand_in: false, share: false, edit_shares: true, skip_step: false, edit: true, assign: true, archive: true, publish: false, run_auction: false, rest: false, make_routine: false },
 };
 
 test("who accepts can differ for one task or become the house's own", () => {

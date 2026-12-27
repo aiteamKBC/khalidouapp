@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/tasks";
 import { explain } from "../model/messages";
 import type {
-  AssignBody, AssignRestBody, AuctionTermsBody, AwardBody, AwardPartsBody, AwardUnitsBody, CreateTaskBody, DecideShareBody, DropRestBody, RelistBody,
+  ArchiveTaskBody, AssignBody, AssignRestBody, AuctionTermsBody, AwardBody, AwardPartsBody, AwardUnitsBody, CreateTaskBody, DecideShareBody, DropRestBody, RelistBody,
   SetSharesBody, SkipStepBody, UpdateTaskBody,
 } from "../model/requests";
 import { HouseError, type Comparison, type SharedTaskCalls, type TaskDetail } from "../model/types";
@@ -34,7 +34,7 @@ export function useRememberTask() {
     // An older read still on its way must not replace the newer answer.
     void client.cancelQueries({ queryKey: keys.task(task.id) });
     client.setQueryData(keys.task(task.id), task);
-    for (const queryKey of [keys.board(task.house_id), keys.lists, keys.forms, keys.bids(task.id)]) void client.invalidateQueries({ queryKey });
+    for (const queryKey of [keys.board(task.house_id), keys.lists, keys.forms, keys.bids(task.id), keys.routines]) void client.invalidateQueries({ queryKey });
   };
 }
 
@@ -58,9 +58,9 @@ export function useTaskActions(houseId: string) {
       },
     }),
     archive: useMutation({
-      mutationFn: (input: { taskId: string; reason: string }) => api.archiveTask(input.taskId, input.reason),
+      mutationFn: (input: { taskId: string; body: ArchiveTaskBody }) => api.archiveTask(input.taskId, input.body),
       onSuccess: () => {
-        for (const queryKey of [keys.board(houseId), keys.lists, keys.forms]) void client.invalidateQueries({ queryKey });
+        for (const queryKey of [keys.board(houseId), keys.lists, keys.forms, keys.routines]) void client.invalidateQueries({ queryKey });
       },
     }),
   };
@@ -104,7 +104,7 @@ export function useAuctionActions(taskId: string) {
   const onSuccess = (bids: Comparison) => {
     void client.cancelQueries({ queryKey: keys.bids(taskId) });
     client.setQueryData(keys.bids(taskId), bids);
-    for (const queryKey of [keys.task(taskId), keys.board(bids.house.id), keys.lists]) void client.invalidateQueries({ queryKey });
+    for (const queryKey of [keys.task(taskId), keys.board(bids.house.id), keys.lists, keys.routines]) void client.invalidateQueries({ queryKey });
   };
   // Work changed hands, so the open tasks beside each name moved too.
   const handedOut = (bids: Comparison) => {

@@ -1,7 +1,7 @@
 /** Rules of the "Share this work" screen, and the words for a share. The server decides; these only say it
  *  early. The arithmetic itself is in points.ts and nowhere else. */
 import { keptPercent, keptPoints, shareOf } from "./points.ts";
-import type { Name, Person, ShareBoard, ShareLine, ShareOfferDraft, Shares, ShareState } from "./types.ts";
+import type { MaybeHidden, Name, Person, ShareBoard, ShareLine, ShareOfferDraft, Shares, ShareState, ShareTerms } from "./types.ts";
 
 const say = (en: string, ar: string): Name => ({ en, ar });
 
@@ -10,15 +10,20 @@ export type ShareEdit = { percent: number; job: string };
 /** By employee id, in the order they were started. */
 export type ShareEdits = Record<string, ShareEdit>;
 
-const open = (line: ShareLine) => (line.offer && line.offer.state !== "declined" ? line.offer : null);
+const open = <P extends MaybeHidden>(line: ShareLine<P>) => (line.offer && line.offer.state !== "declined" ? line.offer : null);
+
+/** For the employee's own screens: the server hides amounts from managers only, so theirs is always a number. */
+export const known = (terms: ShareTerms<MaybeHidden>) => terms as ShareTerms;
 
 /** What a pennon is drawn at: the share in force first, else the one offered. */
-export const drawn = (line: ShareLine) => line.now ?? line.offer!;
+export const drawn = <P extends MaybeHidden>(line: ShareLine<P>) => line.now ?? line.offer!;
 /** Nothing here waits for anyone. */
-export const isSettled = (shares: Shares) => shares.helpers.every((line) => !line.offer);
+export const isSettled = (shares: Shares<MaybeHidden>) => shares.helpers.every((line) => !line.offer);
 
 /** What the owner keeps when every offer that still stands is accepted. A declined part is back with them. */
-export function ownerKeeps(shares: Shares): { percent: number; points: number } {
+export function ownerKeeps(shares: Shares): { percent: number; points: number };
+export function ownerKeeps(shares: Shares<MaybeHidden>): { percent: number; points: MaybeHidden };
+export function ownerKeeps(shares: Shares<MaybeHidden>): { percent: number; points: MaybeHidden } {
   const parts = shares.helpers.flatMap((line) => (line.now || open(line) ? [drawn(line).percent] : []));
   return { percent: keptPercent(parts), points: keptPoints(shares.total, parts) };
 }
