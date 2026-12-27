@@ -1,0 +1,98 @@
+"""Who hears about a change to house work. The roles come from the notification rules."""
+
+from collections.abc import Collection
+from uuid import UUID
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.models import AdminUser, AuctionHouse, AuctionHouseManager, Employee, Task
+from app.services.auction_scope import is_house_admin
+from app.services.auction_task_common import Actor
+from app.services.task_workflow import create_notification
+
+
+def house_name(house: AuctionHouse) -> str:
+    return house.name_en or house.name_ar or ""
+
+
+def _admins(db: Session, house: AuctionHouse, actor: Actor, roles: Collection[str]) -> set[UUID]:
+    found: set[UUID] = set()
+    active = [AdminUser.company_id == house.company_id, AdminUser.status == "active"]
+    # Never the person who acted, under either of their accounts.
+    if isinstance(actor, Employee):
+        active.append(or_(AdminUser.employee_id.is_(None), AdminUser.employee_id != actor.id))
+    else:
+        active.append(AdminUser.id != actor.id)
+    if "managers" in roles:
+        found.update(
+            db.scalars(
+                select(AdminUser.id)
+                .join(AuctionHouseManager, AuctionHouseManager.admin_user_id == AdminUser.id)
+                .where(AuctionHouseManager.house_id == house.id, *active)
+            )
+        )
+    if "admins" in roles:
+        accounts = db.scalars(
+            select(AdminUser).options(selectinload(AdminUser.permission_overrides)).where(*active)
+        )
+        found.update(account.id for account in accounts if is_house_admin(account))
+    return found
+
+
+def tell_employee(
+    db: Session,
+    task: Task,
+    actor: Actor,
+    employee_id: UUID | None,
+    *,
+    kind: str,
+    key: str,
+    title: str,
+    message: str,
+) -> None:
+    own = actor.id if isinstance(actor, Employee) else actor.employee_id
+    if employee_id is None or employee_id == own:
+        return
+    create_notification(
+        db,
+        company_id=task.company_id,
+        notification_type=kind,
+        title=title,
+        message=message,
+        dedupe_key=f"{kind}:{key}:employee:{employee_id}",
+        task_id=task.id,
+        employee_id=employee_id,
+    )
+
+
+def tell(
+    db: Session,
+    task: Task,
+    house: AuctionHouse,
+    actor: Actor,
+    roles: Collection[str],
+    *,
+    kind: str,
+    key: str,
+    title: str,
+    to_holder: str,
+    to_admins: str,
+) -> None:
+    """``to_holder`` names nobody; ``to_admins`` may say who acted."""
+    if "holder" in roles:
+        tell_employee(
+            db, task, actor, task.assignee_employee_id,
+            kind=kind, key=key, title=title, message=to_holder,
+        )
+    for admin_id in _admins(db, house, actor, roles):
+        create_notification(
+            db,
+            company_id=task.company_id,
+            notification_type=kind,
+            title=title,
+            message=to_admins,
+            dedupe_key=f"{kind}:{key}:admin:{admin_id}",
+            task_id=task.id,
+            admin_user_id=admin_id,
+        )

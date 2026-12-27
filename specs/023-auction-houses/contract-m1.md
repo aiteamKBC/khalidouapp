@@ -102,8 +102,9 @@ can never differ.
 - Moves use `board.refusal`. Only the holder moves; managers do not. Codes:
   `ONLY_HOLDER_MOVES`, `MOVE_IS_A_DECISION`, `TASK_BLOCKED`,
   `WAITING_FOR_DEPENDENCIES`, all 409.
-- The award's `over_limit_reason`, other people's names and work, and rule history
-  never appear in an employee answer. Employee answers are built by naming each
+- The award's `over_limit_reason`, colleagues' names and work, and rule history
+  never appear in an employee answer. A manager's own comments and actions are signed;
+  a comment by someone who held the work before has no author. Employee answers are built by naming each
   field, never by removing fields from a manager's answer.
 - Writers lock the task row, then the house row (`auction_scope`), then write.
 - Every admin write calls `record_audit_log`; every task change calls
