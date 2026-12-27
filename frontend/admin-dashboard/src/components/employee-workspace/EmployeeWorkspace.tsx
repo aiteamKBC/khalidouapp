@@ -24,6 +24,7 @@ import {
 } from "@/api/employee-portal";
 import { ApiClientError } from "@/api/client";
 import { useEmployeeWorkspaceData } from "@/features/employee-workspace/queries/useEmployeeWorkspaceData";
+import { useHouseWorkStatus } from "@/features/employee-workspace/queries/useHouseWorkStatus";
 import { usePortalProfile } from "@/features/profile/queries/profile";
 import { jobDescriptionWaiting } from "@/features/profile/model/profile";
 import type { WorkspaceDrawer } from "@/features/employee-workspace/model/query-policy";
@@ -50,6 +51,7 @@ import {
 } from "./adapters";
 import type { SummaryKey, TaskStatus } from "./model";
 
+const HouseWork = lazy(() => import("./HouseWork"));
 const DayDetails = lazy(() => import("./DayDetails"));
 const EmployeeAssessments = lazy(
   () => import("@/features/assessments/components/employee/EmployeeAssessments"),
@@ -138,6 +140,8 @@ export default function EmployeeWorkspace({
   } = useEmployeeWorkspaceData(token, { tab, drawer, trackerMode, trackerView, activeTaskId });
   // Spec 022: the Profile tab shows a dot while a job description waits for an answer.
   const profileQuery = usePortalProfile(token);
+  // Spec 023: off, missing or unreachable all mean the portal looks exactly as it did before.
+  const houseWork = useHouseWorkStatus(token);
   const entryNotification = entry.get("notification_id");
   useEffect(() => {
     if (!entryNotification || !/^[0-9a-f-]{36}$/i.test(entryNotification)) return;
@@ -291,7 +295,10 @@ export default function EmployeeWorkspace({
       false,
     );
     const notification = notificationsQuery.data?.find((item) => item.id === id);
-    if (notification?.task_id) {
+    if (houseWork.enabled && notification?.type.startsWith("house_")) {
+      setTab("house-work");
+      setTrackerMode(false);
+    } else if (notification?.task_id) {
       if (notification.type === "auction_invited") { setAuctionTaskId(notification.task_id); setTab("tasks"); setTrackerMode(false); }
       else openTask(notification.task_id);
     }
@@ -616,7 +623,11 @@ export default function EmployeeWorkspace({
               <Tabs
                 value={tab}
                 onChange={setTab}
-                counts={{ tasks: tasks.filter((task) => task.status !== "Completed").length }}
+                houseWork={houseWork.enabled}
+                counts={{
+                  tasks: tasks.filter((task) => task.status !== "Completed").length,
+                  "house-work": houseWork.count,
+                }}
                 alerts={{
                   profile: jobDescriptionWaiting(profileQuery.data)
                     ? "job description waiting for your answer"
@@ -629,6 +640,16 @@ export default function EmployeeWorkspace({
               {tab === "profile" && (
                 <div role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">
                   <EmployeeProfile key={me.data.id} token={token} />
+                </div>
+              )}
+              {tab === "house-work" && (
+                <div
+                  role="tabpanel"
+                  id="panel-house-work"
+                  aria-labelledby="tab-house-work"
+                  className="mt-3"
+                >
+                  <HouseWork key={me.data.id} token={token} dark={theme === "dark"} />
                 </div>
               )}
               {tab === "assessments" && (
