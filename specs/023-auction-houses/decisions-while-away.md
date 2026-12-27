@@ -52,3 +52,9 @@ Already centred, so not changed: the question box (`components/Ask.tsx`) and the
 | The manager who may still bid still sees the monthly leaderboard. | It shows monthly totals and names no task. | `leaderboard.visible_to` does not cover this; it would need a new rule |
 | Equal points share a place. | Neither person earned a lower one. | Not a setting |
 | Only managers and admins can export, as a CSV file for Excel. | The file holds everyone's numbers. | Not a setting |
+
+More M6 details:
+
+- A manager who is banned from bidding still sees sealed bids like any manager who may bid, because the ban may be lifted. They can choose to read the bids, which ends their right to bid on that task.
+- Seeing who bid before, on work that came back, counts as reading the bids: that manager cannot bid on that work later.
+- Helpers are told that their share ended when work is taken back, but not the reason. The reason is for the holder and the managers.
