@@ -1,18 +1,23 @@
 """What one finished piece of work was like, and several together: each rule once, without SQL.
 
 A version of a routine is a task and every piece cut from it. The pages of a routine use these sums
-and so will the statistics page, so the two can never disagree.
+and so does the statistics page, so the two can never disagree. Below them are the months and the
+comparison of people with each other (contract-m7.md).
 """
 
-from collections.abc import Collection, Iterable, Sequence
+import re
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
+from uuid import UUID
 
 from app.domain.auction_houses.board import AUCTION, DONE, HELD, REVIEW, SUBMITTED, WORKING
 
 CLOSED = "closed"  # nothing runs any more and nobody was paid
 CENT, TENTH = Decimal("0.01"), Decimal("0.1")
+RATIO = Decimal("0.0001")
 DAY_SECONDS = 86_400
 STAGES = (AUCTION, HELD, WORKING, SUBMITTED, REVIEW)
 
@@ -140,3 +145,149 @@ def totals(results: Sequence[Result]) -> Totals:
 
 def _rounded(value: Decimal, step: Decimal) -> Decimal:
     return value.quantize(step, rounding=ROUND_HALF_UP)
+
+
+# ---- months --------------------------------------------------------------------------
+
+# A month is one whole number, so the month before is always one less.
+ALL = "all"
+SMALLEST_GROUP = 3  # with two people the average gives away the other one
+
+
+def month_of(day: date) -> int:
+    return day.year * 12 + day.month - 1
+
+
+def month_text(month: int) -> str:
+    return f"{month // 12:04d}-{month % 12 + 1:02d}"
+
+
+def read_month(text: str) -> int | None:
+    """``yyyy-mm``, or None for anything else."""
+    if not re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", text):
+        return None
+    return month_of(date(int(text[:4]), int(text[5:]), 1))
+
+
+def first_day(month: int) -> date:
+    return date(month // 12, month % 12 + 1, 1)
+
+
+# ---- people beside each other --------------------------------------------------------
+
+
+def places(points: Mapping[UUID, Decimal]) -> dict[UUID, int]:
+    """Equal points share a place, and the next one counts everybody before it: 1, 2, 2, 4."""
+    found: dict[UUID, int] = {}
+    place, last = 0, None
+    ordered = sorted(points.items(), key=lambda item: item[1], reverse=True)
+    for position, (who, amount) in enumerate(ordered, start=1):
+        if amount != last:
+            place, last = position, amount
+        found[who] = place
+    return found
+
+
+@dataclass(frozen=True)
+class Crowd:
+    """The points of one house, or of several together, in one period. ``counting`` is who the
+    average is taken over."""
+
+    points: Mapping[UUID, Decimal]
+    counting: frozenset[UUID]
+
+    @property
+    def total(self) -> Decimal:
+        return sum(self.points.values(), Decimal(0))
+
+    @property
+    def average(self) -> Fraction | None:
+        """Exact, so that a band never depends on rounding. None: nobody counts."""
+        return Fraction(self.total) / len(self.counting) if self.counting else None
+
+
+def crowd(points: Mapping[UUID, Decimal], members: Collection[UUID], *, everyone: bool) -> Crowd:
+    """``everyone``: members without points count too. Whoever has points always does, also after
+    they left, or their points would lift the average of the others."""
+    earned = {who: amount for who, amount in points.items() if amount}
+    return Crowd(earned, frozenset(earned).union(members if everyone else ()))
+
+
+def together(crowds: Iterable[Crowd], members: Collection[UUID], *, everyone: bool) -> Crowd:
+    """Several houses as one, each person once."""
+    points: dict[UUID, Decimal] = {}
+    for one in crowds:
+        for who, amount in one.points.items():
+            points[who] = points.get(who, Decimal(0)) + amount
+    return crowd(points, members, everyone=everyone)
+
+
+def own_average(
+    who: UUID, crowds: Mapping[UUID, Crowd], takes_part_in: Collection[UUID]
+) -> tuple[Fraction | None, set[UUID]]:
+    """The averages of this person's houses, weighted by where they earned, and which houses are
+    in it. Without points: the plain mean over the houses they take part in."""
+    weights = {where: one.points[who] for where, one in crowds.items() if who in one.points}
+    if not weights:
+        weights = {
+            where: Decimal(1)
+            for where in takes_part_in
+            if where in crowds and crowds[where].average is not None
+        }
+    if not weights:
+        return None, set()
+    total = sum(
+        (Fraction(weight) * (crowds[where].average or 0) for where, weight in weights.items()),
+        Fraction(0),
+    )
+    return total / Fraction(sum(weights.values(), Decimal(0))), set(weights)
+
+
+def closed_houses(crowds: Mapping[UUID, Crowd], open_to_reader: Collection[UUID]) -> set[UUID]:
+    """Houses whose average would tell an employee about one colleague: fewer than three people
+    count, and the reader may not see the points of that house anyway."""
+    return {
+        where
+        for where, one in crowds.items()
+        if where not in open_to_reader and len(one.counting) < SMALLEST_GROUP
+    }
+
+
+def together_is_safe(crowds: Mapping[UUID, Crowd], closed: Collection[UUID]) -> bool:
+    """Whether the average of all of them together may be shown. The averages of the open houses are
+    known, so whatever is left when they are taken away has to be a group of three as well."""
+    left = frozenset().union(*(crowds[where].counting for where in closed))
+    return not left or len(left) >= SMALLEST_GROUP
+
+
+@dataclass(frozen=True)
+class Bands:
+    """In percent of the average."""
+
+    far_above: int
+    above: int
+    below: int
+
+
+def ratio(points: Decimal, average_: Fraction | None) -> Fraction | None:
+    """None without an average, and when nobody has points: nothing over nothing says nothing."""
+    return Fraction(points) / average_ if average_ else None
+
+
+def band(ratio_: Fraction | None, bands: Bands) -> str | None:
+    """Read from the top, so when saved limits cross the higher band wins."""
+    if ratio_ is None:
+        return None
+    percent = ratio_ * 100
+    if percent >= bands.far_above:
+        return "far_above"
+    if percent >= bands.above:
+        return "above"
+    return "below" if percent < bands.below else "on"
+
+
+def shown(value: Fraction | None, step: Decimal = CENT) -> Decimal | None:
+    """An exact fraction as the screens get it."""
+    if value is None:
+        return None
+    return _rounded(Decimal(value.numerator) / Decimal(value.denominator), step)
