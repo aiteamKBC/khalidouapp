@@ -1,6 +1,7 @@
 """One round of bidding: whether it is open, who it is for, and counts for the house list.
 
-Nothing here reads a bid. Bids are read only in ``auction_bids`` and ``auction_rounds``.
+Nothing here reads a bid. That happens only in ``auction_bids``, ``auction_rounds`` and
+``auction_viewers``.
 """
 
 from collections.abc import Mapping
@@ -18,6 +19,7 @@ from app.models import (
     AuctionInvite,
     Employee,
     TaskAuction,
+    TaskBidReader,
     Team,
     TeamMember,
 )
@@ -122,8 +124,17 @@ def invited(db: Session, employee: Employee) -> ColumnElement[bool]:
         )
         .correlate(TaskAuction)
     )
+    read_the_bids = (
+        exists()
+        .where(
+            TaskBidReader.task_id == TaskAuction.task_id,
+            TaskBidReader.employee_id == employee.id,
+        )
+        .correlate(TaskAuction)
+    )
     return and_(
         member_house(employee),
+        ~read_the_bids,
         or_(TaskAuction.managers_may_bid.is_(True), not_(_reads_bids(db, employee))),
         or_(
             TaskAuction.audience == "house",
@@ -135,7 +146,12 @@ def invited(db: Session, employee: Employee) -> ColumnElement[bool]:
 
 def audience(db: Session, house: AuctionHouse, round_: TaskAuction) -> ColumnElement[bool]:
     """SQL condition on ``Employee``: everyone who may bid in this round. Same rule as ``invited``."""
-    scope = house_members(house)
+    scope = and_(
+        house_members(house),
+        Employee.id.not_in(
+            select(TaskBidReader.employee_id).where(TaskBidReader.task_id == round_.task_id)
+        ),
+    )
     if not round_.managers_may_bid:
         scope = and_(scope, Employee.id.not_in(_bid_readers(db, house)))
     if round_.audience == "people":
