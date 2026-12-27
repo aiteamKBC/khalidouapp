@@ -1,0 +1,83 @@
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { REVIEWS, TASKS, type HouseId, type ReviewItem, type Task, type TeamId } from "./data";
+import type { Text } from "./i18n";
+import type { Notice } from "./kit";
+
+export type Surface = "dashboard" | "portal" | "desktop";
+export type Screen =
+  | "houses" | "board" | "publish" | "compare" | "auctions" | "bid"
+  | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components";
+
+export type Ticket = {
+  id: number; by: string; state: "open" | "fixed" | "closed"; title: Text; openedHours: number;
+  messages: { by: string; hours: number; text: Text }[];
+};
+const TICKETS: Ticket[] = [
+  { id: 3, by: "dalia", state: "open", openedHours: 6, title: { en: "Header jumps when it becomes sticky", ar: "الرأس يقفز عند التثبيت" }, messages: [
+    { by: "dalia", hours: 6, text: { en: "Scroll slowly on the course page. The header drops about 8 pixels at the moment it sticks. It is easiest to see at 1280 wide.", ar: "مرّر الصفحة ببطء. ينزل الرأس نحو 8 بكسل لحظة التثبيت، ويظهر ذلك بوضوح على عرض 1280." } },
+    { by: "nour", hours: 3, text: { en: "Reproduced it. The shadow adds height, so I am moving it to a pseudo-element.", ar: "ظهرت المشكلة عندي. الظل يزيد الارتفاع، وسأنقله إلى عنصر زائف." } },
+  ] },
+  { id: 2, by: "dalia", state: "fixed", openedHours: 28, title: { en: "Arabic title wraps under the logo", ar: "العنوان العربي ينزل تحت الشعار" }, messages: [
+    { by: "dalia", hours: 28, text: { en: "Long Arabic course names run under the logo on mobile.", ar: "أسماء الدورات العربية الطويلة تدخل تحت الشعار على الهاتف." } },
+    { by: "nour", hours: 9, text: { en: "Fixed: the title now has its own row below 480.", ar: "تم الإصلاح: أصبح للعنوان سطر مستقل تحت عرض 480." } },
+  ] },
+  { id: 1, by: "ziad", state: "closed", openedHours: 40, title: { en: "Hero image is not compressed", ar: "صورة الواجهة غير مضغوطة" }, messages: [
+    { by: "ziad", hours: 40, text: { en: "The hero is 3.1 MB. Please export it under 300 KB.", ar: "حجم الصورة 3.1 ميجابايت. يُرجى تصديرها بأقل من 300 كيلوبايت." } },
+  ] },
+];
+
+export type MyBid = { points: number; days: number | null; text: string; link: string; file: string };
+
+function useStoreValue() {
+  const [surface, setSurface] = useState<Surface>("dashboard");
+  const [screen, setScreen] = useState<Screen>("houses");
+  const [houseId, setHouse] = useState<HouseId>("studio");
+  const [taskId, setTask] = useState("t1");
+  const [tasks, setTasks] = useState<Task[]>(TASKS);
+  const [bids, setBids] = useState<Record<string, MyBid>>({});
+  const [withdrawn, setWithdrawn] = useState<string[]>([]);
+  const [award, setAward] = useState<{ who: string; reason: string } | null>(null);
+  const [reviews, setReviews] = useState<ReviewItem[]>(REVIEWS);
+  const [tickets, setTickets] = useState<Ticket[]>(TICKETS);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  return useMemo(() => {
+    const go = (next: Screen, options: { house?: HouseId; task?: string } = {}) => {
+      if (options.house) setHouse(options.house);
+      if (options.task) setTask(options.task);
+      setScreen(next);
+      window.scrollTo({ top: 0 });
+    };
+    const adjust = (id: string, by: number) =>
+      setTasks((all) => all.map((task) => (task.id === id ? { ...task, bidders: task.bidders + by } : task)));
+    return {
+      surface, setSurface, screen, go, houseId, setHouse, taskId, tasks, bids, withdrawn, award, setAward,
+      reviews, setReviews, tickets, setTickets, notices,
+      viewer: surface === "dashboard" ? "dalia" : "nour",
+      addTask: (task: Task) => setTasks((all) => [task, ...all]),
+      moveTask: (id: string, stage: Task["stage"]) =>
+        setTasks((all) => all.map((task) => (task.id === id ? { ...task, stage } : task))),
+      sealBid: (id: string, bid: MyBid) => { setBids((all) => ({ ...all, [id]: bid })); adjust(id, 1); },
+      withdraw: (id: string) => {
+        setBids(({ [id]: _gone, ...rest }) => rest);
+        setWithdrawn((all) => [...all, id]);
+        adjust(id, -1);
+      },
+      notify: (title: string, body: string, teams: TeamId[], goTo?: () => void) => {
+        const id = Date.now() + Math.random();
+        setNotices((all) => [...all.slice(-2), { id, title, body, teams, ...(goTo ? { go: goTo } : {}) }]);
+        setTimeout(() => setNotices((all) => all.filter((item) => item.id !== id)), 9000);
+      },
+      dismiss: (id: number) => setNotices((all) => all.filter((item) => item.id !== id)),
+    };
+  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, reviews, tickets, notices]);
+}
+type Store = ReturnType<typeof useStoreValue>;
+const StoreContext = createContext<Store | null>(null);
+export function StoreProvider({ children }: { children: ReactNode }) {
+  return <StoreContext.Provider value={useStoreValue()}>{children}</StoreContext.Provider>;
+}
+export function useStore() {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error("StoreProvider is missing");
+  return store;
+}

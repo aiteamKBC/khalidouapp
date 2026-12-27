@@ -1,0 +1,166 @@
+# Spec 023 — Plan
+
+Read `spec.md` first. Findings below come from the code at commit `b4dfaad`.
+
+## 1. What exists
+
+| Area | Today | Consequence |
+|---|---|---|
+| Task ownership | `tasks.project_id` required; `projects.team_id` required; every scope check goes task → project → team (`services/projects.py`, `services/team_scope.py`) | A house spanning teams needs the task's parent changed from project to house. |
+| Task extras | Checklist, comments, attachments, dependencies, activity, labels, priority, estimate, blocked, recurrence hang off `tasks.id` | Keep the `tasks` table and all of these survive. |
+| Time tracking | `work_sessions`, `screenshots`, `meeting_records` carry nullable `task_id` and `project_id`; `list_employee_tasks` and `get_employee_task_context` feed the tracker's picker; `ensure_general_work_project` creates a fallback | Per-task time and screenshots already exist. The fallback is removed and tracking must run with no task. |
+| Points rules | `services/task_delivery.py` (1,346 lines), rules as code | Replaced. |
+| Agreement | `task_deliveries`: one row per task, one auction, one tester slot; `task_bids` | Replaced. Cannot hold quantities, parts, a chain or tickets. |
+| Ledger | `task_point_entries` and `domain/task_points.py` | Kept; add `house_id`. |
+| Reviewers | Admin accounts with `tasks.quality.review` / `tasks.rewards.approve` | Named employee acceptors need an employee-side review path. |
+| Notifications | `task_notifications`; tracker polls every 30 s, one toast per poll (`electron/services/taskNotifications.ts`); toast click unverified | Kept and extended; show every fresh notice; verify the click. |
+| Desktop Tasks page | `src/ui/pages/TaskInbox.tsx`; every action opens the browser portal by signed handoff | Employee screens must render inside the tracker window. |
+| Dashboard Kanban | `routes/_app.projects.tsx` (3,033 lines) | Rebuilt for houses as feature modules, not one route file. |
+
+## 2. Keep, replace, re-parent
+
+- **Keep:** `tasks` and its extras, the ledger and share arithmetic,
+  notifications, activity log, per-task time, capability and scope machinery.
+- **Replace:** `task_deliveries`, `task_bids`, `task_delivery.py`, the
+  `features/task-delivery` components.
+- **Re-parent:** tasks move from project/team to house; scope moves from team
+  ownership to house membership and house management.
+
+While `AUCTION_HOUSES_ENABLED` is off, the old system, including
+`TASK_POINTS_ENABLED`, must behave exactly as today. Build the new modules
+beside the old ones; remove the old ones only in M8.
+
+## 3. Guardrails
+
+- Never touch attendance, payroll, accrual, idle, clock or screenshot capture
+  logic. Removing the tracking fallback changes which task a session is linked
+  to, never how time is counted. State this in the R08 consequence note.
+- Additive migrations only until M8. M8's deletions are a separate, reviewed
+  migration that nulls `task_id`/`project_id` on `work_sessions`, `screenshots`
+  and `meeting_records` before deleting tasks and projects.
+- Company scoping on every table and query. House scope on every read and
+  write. Sealed-bid privacy enforced on the server, never only in the UI:
+  employee responses use an allow-list projection.
+- Writers lock the task row first, then the house, in that order.
+- Points post exactly once; ledger stays append-only and idempotent.
+- No business logic in routers or route files; follow `AGENTS.md` and the
+  architecture checks.
+- English and Arabic with right-to-left for every new screen.
+
+## 4. Settings engine
+
+One resolver: `effective_setting(company, house, task, key)` returning the task
+value, else the house value, else the company default. Typed keys with
+validation, stored as rows or a validated JSON document per level, audited on
+change. Settings screens are generated from the key catalogue so a new key
+appears without new screen code.
+
+Catalogue (minimum):
+
+- Task form: per field, shown / required (title always required).
+- Metrics: list per house (name, order, active); scale fixed 0–10.
+- Points: use minimum, use maximum, whole or decimal.
+- Auction: default length, default audience, show bidder count, allow
+  withdrawal, notify losers, close reminder.
+- Deadline: negotiable by default.
+- Bid form: per element (points, deadline proposal, text, link, attachment),
+  shown / required.
+- Award: reason required for a non-lowest bid.
+- Helpers: allowed, helper must accept, manager must approve.
+- Acceptance: chain steps and people, documentation required, tickets on/off.
+- Bonus: on/off, maximum percent, reason required; creativity options on/off.
+- Bulk and split tasks: allowed, unit name, quantity limits.
+- Routine tasks: allowed.
+- Strikes: on/off, number before a ban, who may give, who may lift.
+- Notifications: event → audience.
+- Kanban: column names and order.
+- Leaderboard and statistics: visible to employees or managers only.
+
+## 5. Data model (direction, not final)
+
+`auction_houses`, `auction_house_teams`, `auction_house_managers`,
+`setting_values` (level, owner id, key, value), `house_metrics`,
+`task_metric_scores`; `tasks.house_id`, `tasks.parent_task_id` (parts),
+`tasks.routine_id` + `routine_tasks` (umbrella); `task_offers` (the auction on a
+task or part: min, max, unit, quantity, closes_at, negotiable, audience),
+`task_offer_bids` (points, quantity, proposed deadline, proposal, state),
+`task_awards` (bid → assignee, quantity, agreed points),
+`task_award_shares` (helper, percent, accepted_at),
+`task_acceptance_steps` (order, person, state), `task_submissions`
+(documentation, revision), `task_tickets` + `task_ticket_messages`,
+`employee_strikes`, `employee_bans`; `task_point_entries.house_id`.
+
+## 6. Milestones
+
+Each milestone ships dashboard, portal and desktop together, is usable on its
+own, ends with a design review against M0, and is one pull request.
+
+**M0 — Design.** Use the frontend-design skill and every other design or UI/UX
+skill available. Produce: one visual direction for dashboard, portal and
+desktop; a shared component set (cards, board columns, bid form, countdowns,
+badges, podium, charts, empty and loading states, notifications); clickable
+versions of the key screens (house list, house Kanban, publish task, auction
+card and bid form, manager bid comparison, review queue, ticket thread,
+balances, leaderboard, statistics) in light and dark, English and Arabic.
+**Stop for the owner's approval before M1.**
+
+**M1 — Houses and boards.** Houses, teams, managers, admin view. Settings
+engine and settings screens. `tasks.house_id` with every existing task setting
+and dependencies. House Kanban. Direct assignment with points. Tracking without
+a task; optional "working on this now". Desktop shell rendering the employee
+screens inside the tracker window (same screens as the portal, authenticated
+without leaving the app).
+
+**M2 — Auctions.** Publish with configurable fields and metrics, min/max,
+deadline and negotiable flag, audience. Sealed single bid with proposal. Close
+and reminder. Award with reason. Results to winners and losers. Desktop
+notifications with verified click-through.
+
+**M3 — Delivery and acceptance.** Submission with documentation, time and
+screenshots. Acceptance chain with named acceptors and their review queue.
+Tickets. Pending points, bonus, posting with house breakdown. Helpers and share
+acceptance.
+
+**M4 — Bulk and split tasks.** Per-unit pricing, quantity bids, several
+winners, re-auction of the remainder. Parts, bids on parts or the whole, mixed
+awards.
+
+**M5 — Routine tasks.** Umbrella and versions, manual republish with edits,
+statistics per version and combined.
+
+**M6 — Failure, strikes and bans.** Failure flow; manual strikes; company-wide
+ban at the configured number; admin lift and reset.
+
+**M7 — Balances, leaderboard and statistics.** As spec section 12.
+
+**M8 — Removal of the old system.** Delete old projects and tasks; unlink, do
+not delete, sessions and screenshots; remove the project screens, the old
+task-delivery code and `TASK_POINTS_ENABLED`.
+
+**M9 — Design polish.** Final pass over every screen with real data: motion,
+spacing, empty states, right-to-left, small-window desktop layout,
+accessibility.
+
+Order: M0 → M1 → M2 → M3 are sequential; a pilot house can run after M3. M4 to
+M7 are independent and may run in parallel or be reordered. M8 only after the
+owner says the new system is in use. M9 last.
+
+## 7. Parallel agents
+
+The lead session writes all migrations and the shared contract for a milestone
+alone, then runs agents in separate worktrees:
+
+| Agent | Scope |
+|---|---|
+| A | Backend services and API for the milestone |
+| B | Dashboard screens (managers, admins) |
+| C | Employee screens shared by portal and desktop, and the desktop shell |
+| D | Notifications, tracker integration, time and screenshots on tasks |
+| E | Tests and end-to-end contracts |
+
+## 8. Open points to bring back to the owner
+
+- Who may see the leaderboard and statistics: everyone, or managers and admins.
+- Whether an employee may hold a maximum number of open tasks at once.
+- Whether proposals may include file uploads, and the size limit.
+- Anything in the spec that the code makes impossible or risky.

@@ -1,0 +1,67 @@
+@font-face { font-family: "Roboto"; src: asset(roboto.woff2) format("woff2"); font-weight: 100 900; font-stretch: 75% 100%; }
+@font-face { font-family: "Tajawal"; src: asset(tajawal-Regular.woff2) format("woff2"); font-weight: 400; }
+@font-face { font-family: "Tajawal"; src: asset(tajawal-Medium.woff2) format("woff2"); font-weight: 500; }
+@font-face { font-family: "Tajawal"; src: asset(tajawal-Bold.woff2) format("woff2"); font-weight: 700 900; }
+
+/* Semantic tokens. Portal and desktop read the employee's own palette (--k-*);
+   the dashboard supplies its existing colours. Components only use --ah-*. */
+.ah {
+  --ah-bg: var(--k-bg); --ah-bg-2: var(--k-bg-2); --ah-surface: var(--k-card);
+  --ah-ink: var(--k-ink); --ah-ink-2: var(--k-ink-2); --ah-muted: color-mix(in srgb, var(--k-muted) 90%, var(--k-ink));
+  --ah-line: var(--k-line); --ah-line-2: var(--k-line-2); --ah-field: var(--k-field); --ah-hover: var(--k-hover);
+  --ah-solid: var(--k-solid); --ah-solid-2: var(--k-solid-2); --ah-solid-ink: #fff;
+  --ah-accent: var(--k-pink); --ah-accent-soft: var(--k-pink-2);
+  --ah-good: color-mix(in srgb, var(--k-green) 80%, var(--k-ink)); --ah-good-soft: var(--k-green-2);
+  --ah-warn: color-mix(in srgb, var(--k-amber) 88%, var(--k-ink)); --ah-warn-soft: var(--k-amber-2);
+  --ah-bad: var(--k-rose); --ah-bad-soft: var(--k-rose-2);
+  --ah-rostrum: var(--k-hero-1); --ah-rostrum-2: var(--k-hero-2);
+  --house-navy: #2c2356;
+  /* Team colours: validated together for colour-blind separation, white text >= 4.5:1. */
+  --team-ai: #4b35b8; --team-design: #d81b66; --team-coaching: #00805f; --team-content: #a85f00; --team-data: #1a76d2;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --r-control: 9px; --r-panel: 16px;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: "Roboto", "Tajawal", "Segoe UI", Arial, sans-serif;
+  min-height: 100vh; background: var(--ah-bg); color: var(--ah-ink);
+  font: 400 15px/1.5 var(--font); -webkit-font-smoothing: antialiased;
+}
+:lang(ar) .ah { --font: "Tajawal", "Roboto", "Segoe UI", Arial, sans-serif; line-height: 1.65; }
+.ah-dashboard {
+  --k-bg: #f4f1f7; --k-bg-2: #ebe6f1; --k-card: #fff; --k-ink: #1c1736; --k-ink-2: #3b3360; --k-muted: #655f7d;
+  --k-line: #ddd4e4; --k-line-2: #ece6f0; --k-field: #fdfcff; --k-hover: #f8f5fb;
+  --k-solid: #2b2168; --k-solid-2: #3d3088; --k-pink: #c8105c; --k-pink-2: #fbe6f0;
+  --k-green: #12785a; --k-green-2: #dff3ea; --k-amber: #8a5c0c; --k-amber-2: #fbeed6; --k-rose: #b3203f; --k-rose-2: #fbe3e7;
+  --k-hero-1: #35286f; --k-hero-2: #211b48;
+}
+.ah-dashboard.is-dark {
+  --k-bg: #100e1d; --k-bg-2: #17142a; --k-card: #1d1935; --k-ink: #f2f0f8; --k-ink-2: #d2cce4; --k-muted: #a49dbd;
+  --k-line: #35304f; --k-line-2: #28233f; --k-field: #15122a; --k-hover: #26213f;
+  --k-solid: #6650c8; --k-solid-2: #7862d8; --k-pink: #f472a8; --k-pink-2: #3a1a30;
+  --k-green: #5cd3a6; --k-green-2: #14332a; --k-amber: #e6b768; --k-amber-2: #35280f; --k-rose: #ff8b9c; --k-rose-2: #3b1720;
+  --k-hero-1: #3a2c7c; --k-hero-2: #1f1945;
+}
+.ah.is-dark {
+  --team-ai: #7a5cf0; --team-design: #f25a94; --team-coaching: #0f9a6a; --team-content: #c98a10; --team-data: #4aa0f5;
+  --house-navy: #453a86; color-scheme: dark;
+}
+/* White text sits on banners and faces, so those keep the deeper steps in both modes. */
+.ah.is-dark :is(.banner-cloth, .face, .crest-stage) {
+  --team-ai: #5a43c9; --team-design: #cf2264; --team-coaching: #007a5a; --team-content: #9a5b00; --team-data: #1a6fc6;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+:where(.ah) :where(h1, h2, h3, h4, p, dl, dd, ul, ol, figure, blockquote) { margin: 0; padding: 0; }
+:where(.ah) :where(ul, ol) { list-style: none; }
+:where(.ah) :where(button, input, select, textarea) { font: inherit; color: inherit; }
+:where(.ah) :where(button) { cursor: pointer; border: 0; background: none; padding: 0; text-align: start; }
+.ah button:disabled { cursor: not-allowed; }
+.ah :is(button, input, select, textarea, a, [tabindex], .file):is(:focus-visible, :focus-within:not([tabindex]):has(:focus-visible)) { outline: 2px solid var(--ah-accent); outline-offset: 2px; }
+.ah h1 { font-size: 30px; line-height: 1.15; font-weight: 750; letter-spacing: -0.02em; text-wrap: balance; }
+.ah h2 { font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.ah h3 { font-size: 16px; line-height: 1.35; font-weight: 700; text-wrap: balance; }
+:lang(ar) .ah :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.4; }
+.ah small { font-size: 13px; color: var(--ah-muted); font-weight: 400; }
+/* The one typographic signature: heavy, condensed Roboto figures (existing font, width axis). */
+.ah .num, .ah .hero-number { font-family: "Roboto", sans-serif; font-stretch: 75%; font-variation-settings: "wdth" 75; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ink-good { color: var(--ah-good); } .ink-warn { color: var(--ah-warn); } .ink-bad { color: var(--ah-bad); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; } }

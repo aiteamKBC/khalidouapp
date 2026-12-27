@@ -1,0 +1,287 @@
+import {
+  useEffect, useId, useLayoutEffect, useRef, useState,
+  type ButtonHTMLAttributes, type CSSProperties, type ReactNode,
+} from "react";
+import { Mail } from "lucide-react";
+import { TEAMS, person, type TeamId } from "./data";
+import { useText } from "./i18n";
+
+export function useNow(every = 1000) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), every);
+    return () => clearInterval(timer);
+  }, [every]);
+  return now;
+}
+
+export function useWidth<E extends HTMLElement>() {
+  const ref = useRef<E>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    setWidth(node.clientWidth);
+    const observer = new ResizeObserver(() => setWidth(node.clientWidth));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+/* ---------- crest: a house's arms are its teams' arms on one shield ---------- */
+
+const SHIELD = "M50 3 C62 11 78 16 93 18 L93 62 C93 88 72 106 50 117 C28 106 7 88 7 62 L7 18 C22 16 38 11 50 3Z";
+/** Each team owns a colour and a shape, so arms never depend on colour alone. */
+const CHARGES: Record<TeamId, string> = {
+  ai: "M0 82 L50 40 L100 82 L100 104 L50 62 L0 104Z",
+  design: "M-6 10 L16 -4 L106 92 L84 108Z",
+  coaching: "M38 0 H62 V120 H38Z",
+  content: "M0 42 H100 V66 H0Z",
+  data: "M50 26 L80 60 L50 94 L20 60Z",
+};
+export const tincture = (team: TeamId) => `var(--team-${team})`;
+
+export function Crest({ teams, size = 40, rim = "var(--ah-surface)", label }: {
+  teams: TeamId[]; size?: number; rim?: string; label?: string;
+}) {
+  const id = useId();
+  const company = teams.length === 0 || teams.length > 4;
+  const cells: [number, number, number, number][] =
+    teams.length === 1 ? [[0, 0, 100, 120]]
+    : teams.length === 2 ? [[0, 0, 50, 120], [50, 0, 50, 120]]
+    : teams.length === 3 ? [[0, 0, 50, 58], [50, 0, 50, 58], [0, 58, 100, 62]]
+    : [[0, 0, 50, 58], [50, 0, 50, 58], [0, 58, 50, 62], [50, 58, 50, 62]];
+  return (
+    <svg className="crest" width={size} height={size * 1.2} viewBox="0 0 100 120"
+      role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <defs><clipPath id={id}><path d={SHIELD} /></clipPath></defs>
+      <g clipPath={`url(#${id})`}>
+        {company ? (
+          <>
+            <rect width="100" height="120" fill="var(--house-navy)" />
+            <foreignObject x="20" y="16" width="62" height="92"><div className="crest-horse" /></foreignObject>
+          </>
+        ) : teams.map((team, i) => {
+          const [x, y, w, h] = cells[i]!;
+          return (
+            <svg key={team} x={x} y={y} width={w} height={h} viewBox="0 0 100 120" preserveAspectRatio="none">
+              <rect width="100" height="120" fill={tincture(team)} />
+              <path d={CHARGES[team]} fill="#fff" />
+            </svg>
+          );
+        })}
+      </g>
+      <path d={SHIELD} fill="none" stroke={rim} strokeWidth="5" />
+    </svg>
+  );
+}
+
+/** Bar and banner fill for a house: one colour per team, in crest order. */
+export function houseFill(teams: TeamId[], direction = "to bottom") {
+  if (teams.length > 4) return "var(--house-navy)";
+  if (teams.length === 1) return tincture(teams[0]!);
+  const step = 100 / teams.length;
+  return `linear-gradient(${direction}, ${teams
+    .map((team, i) => `${tincture(team)} ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
+}
+
+export function TeamNames({ teams }: { teams: TeamId[] }) {
+  const { l, t } = useText();
+  if (teams.length > 4) return <>{t("Every team", "كل الفرق")}</>;
+  return <>{teams.map((team) => l(TEAMS[team].name)).join(t(", ", "، "))}</>;
+}
+
+/* ---------- people ---------- */
+
+export function Face({ id, size = 32 }: { id: string; size?: number }) {
+  const { l } = useText();
+  const who = person(id);
+  const name = l(who.name);
+  const letters = name.split(" ").map((part) => part[0]).slice(0, 2).join("\u200c");
+  return (
+    <span className="face" style={{ width: size, height: size, fontSize: size * 0.38, background: tincture(who.team) }} aria-hidden="true">
+      {letters}
+    </span>
+  );
+}
+export function Who({ id, sub }: { id: string; sub?: ReactNode }) {
+  const { l } = useText();
+  return (
+    <span className="who">
+      <Face id={id} />
+      <span><strong>{l(person(id).name)}</strong>{sub && <small>{sub}</small>}</span>
+    </span>
+  );
+}
+
+/* ---------- controls ---------- */
+
+export function Button({ kind = "plain", icon, children, className = "", ...rest }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "solid" | "plain" | "quiet" | "danger"; icon?: ReactNode }) {
+  return <button type="button" className={`btn btn-${kind} ${className}`} {...rest}>{icon}{children}</button>;
+}
+
+export function Choice<V extends string>({ label, value, options, onChange, small }: {
+  label: string; value: V; options: { value: V; label: ReactNode }[]; onChange: (value: V) => void; small?: boolean;
+}) {
+  return (
+    <div className={`choice${small ? " choice-small" : ""}`} role="group" aria-label={label}>
+      {options.map((option) => (
+        <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <label className="switch">
+      <input type="checkbox" role="switch" checked={on} onChange={(event) => onChange(event.target.checked)} />
+      <span aria-hidden="true" />{label}
+    </label>
+  );
+}
+
+export function Field({ label, hint, error, children }: {
+  label: string; hint?: ReactNode; error?: string | undefined; children: (id: string, describedBy: string) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {children(id, `${id}-note`)}
+      {(error ?? hint) && <p id={`${id}-note`} className={error ? "field-error" : "field-hint"} role={error ? "alert" : undefined}>{error ?? hint}</p>}
+    </div>
+  );
+}
+
+/* ---------- auction vocabulary ---------- */
+
+export function clock(left: number, lang: "en" | "ar") {
+  const s = Math.max(0, Math.floor(left / 1000));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (d) return lang === "ar" ? `${d}ي ${h}س` : `${d}d ${h}h`;
+  return `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+}
+export type Urgency = "calm" | "soon" | "last" | "closed";
+export const urgency = (left: number): Urgency =>
+  left <= 0 ? "closed" : left < 3_600_000 ? "last" : left < 6 * 3_600_000 ? "soon" : "calm";
+
+export function Countdown({ to, big }: { to: number; big?: boolean }) {
+  const { lang, t, dateTime } = useText();
+  const left = to - useNow();
+  const state = urgency(left);
+  return (
+    <span className={`countdown is-${state}${big ? " is-big" : ""}`} title={dateTime(new Date(to))}>
+      <span className="countdown-label">
+        {state === "closed" ? t("Closed", "أُغلق") : state === "last" ? t("Last hour", "الساعة الأخيرة") : t("Closes in", "يُغلق خلال")}
+      </span>
+      {state !== "closed" && <span className="num" dir={left < 86_400_000 ? "ltr" : undefined}>{clock(left, lang)}</span>}
+    </span>
+  );
+}
+export function TimeLine({ from, to, fill }: { from: number; to: number; fill: string }) {
+  const now = useNow(5000);
+  const left = Math.max(0, Math.min(1, (to - now) / (to - from)));
+  return <span className="timeline" aria-hidden="true"><span style={{ width: `${left * 100}%`, background: fill }} /></span>;
+}
+
+/** One closed envelope per bidder. It says how many, and nothing else. */
+export function Envelopes({ count, mine, onRostrum }: { count: number; mine?: boolean; onRostrum?: boolean }) {
+  const text = useText();
+  const label = count === 0
+    ? text.t("No bids yet", "لا توجد عروض بعد")
+    : text.count(count, ["sealed bid", "sealed bids"], ["عرض واحد مغلق", "عرضان مغلقان", "عروض مغلقة", "عرضًا مغلقًا"]);
+  return (
+    <span className={`envelopes${onRostrum ? " on-rostrum" : ""}`}>
+      <span className="envelope-row" aria-hidden="true">
+        {Array.from({ length: Math.min(count, 6) }, (_, i) => <Envelope key={i} mine={Boolean(mine) && i === 0} />)}
+        {count === 0 && <span className="envelope is-ghost" />}
+      </span>
+      <span>{label}{mine && text.t(", yours included", "، منها عرضك")}</span>
+    </span>
+  );
+}
+export const Envelope = ({ mine, className = "" }: { mine?: boolean; className?: string }) => (
+  <span className={`envelope${mine ? " is-mine" : ""} ${className}`}>
+    <svg viewBox="0 0 28 20" aria-hidden="true"><path d="M1 2 L14 12 L27 2" /><circle cx="14" cy="11.5" r="3.4" /></svg>
+  </span>
+);
+
+export function PointsRange({ min, max }: { min: number; max: number }) {
+  const { t } = useText();
+  return (
+    <span className="range">
+      <bdi className="num" dir="ltr">{min}<i>–</i>{max}</bdi><small>{t("points", "نقطة")}</small>
+    </span>
+  );
+}
+
+export type Tone = "good" | "warn" | "bad" | "info" | "quiet";
+export const Badge = ({ tone = "quiet", icon, children }: { tone?: Tone; icon?: ReactNode; children: ReactNode }) => (
+  <span className={`badge is-${tone}`}>{icon}{children}</span>
+);
+
+export function MetricBars({ metrics }: { metrics: { name: { en: string; ar: string }; score: number }[] }) {
+  const { l, t } = useText();
+  return (
+    <dl className="metrics">
+      {metrics.map((metric) => (
+        <div key={metric.name.en}>
+          <dt>{l(metric.name)}</dt>
+          <dd aria-label={t(`${metric.score} out of 10`, `${metric.score} من 10`)}>
+            <span className="pips" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <i key={i} data-on={i < metric.score || undefined} />)}</span>
+            <span className="num">{metric.score}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/* ---------- states ---------- */
+
+export const Empty = ({ title, children, action, teams = [] }: { title: string; children: ReactNode; action?: ReactNode; teams?: TeamId[] }) => (
+  <div className="empty"><span className="empty-mark"><Crest teams={teams} size={52} rim="transparent" /></span><div><h3>{title}</h3><p>{children}</p>{action}</div></div>
+);
+export const Skeleton = ({ style }: { style?: CSSProperties }) => <span className="skeleton" style={style} aria-hidden="true" />;
+
+export type Notice = { id: number; title: string; body: string; teams: TeamId[]; go?: () => void };
+export function Toasts({ items, onDismiss }: { items: Notice[]; onDismiss: (id: number) => void }) {
+  const { t } = useText();
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {items.map((item) => (
+        <div className="toast" key={item.id}>
+          <Crest teams={item.teams} size={30} rim="transparent" />
+          <div><strong>{item.title}</strong><p>{item.body}</p></div>
+          <div className="toast-actions">
+            {item.go && <Button kind="quiet" onClick={() => { item.go?.(); onDismiss(item.id); }}>{t("Open", "افتح")}</Button>}
+            <Button kind="quiet" onClick={() => onDismiss(item.id)}>{t("Dismiss", "إخفاء")}</Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { t } = useText();
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose}
+      onClick={(event) => { if (event.target === ref.current) ref.current?.close(); }}>
+      <div className="sheet-body">
+        <header><h2>{title}</h2><Button kind="quiet" onClick={() => ref.current?.close()}>{t("Close", "إغلاق")}</Button></header>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+export const MailIcon = Mail;
