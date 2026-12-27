@@ -292,7 +292,10 @@ export type ReviewClient = {
   openReviewFile(taskId: string, submissionId: string | null, fileId: string, fileName: string): Promise<void>;
 };
 /** The one balance and where it comes from. Posted house points only. */
-export type MyPoints = { balance: number; pending: number; houses: { house: HouseBadge; points: number; pending: number }[] };
+export type MyPoints = {
+  balance: number; pending: number; houses: { house: HouseBadge; points: number; pending: number }[];
+  month: Period; this_month: number; last_month: number | null; best: { month: Period; points: number } | null;
+};
 /** The tracker's own list; the portal has its bell. */
 export type HouseNotice = {
   id: string; task_id: string; type: string; title: string; message: string;
@@ -356,6 +359,11 @@ export type EmployeeClient = SharedTaskCalls & ReviewClient & {
   openDeliveryFile(taskId: string, submissionId: string, fileId: string, fileName: string): Promise<void>;
   replyToTicket(taskId: string, ticketId: string, body: TicketReplyDraft): Promise<TaskDetail>;
   points(): Promise<MyPoints>;
+  pointHistory(before?: string): Promise<PointHistory>;
+  leaderboard(period: Period | "all" | null, houseId: string | null): Promise<Leaderboard>;
+  /** Own numbers only, unless the house shows statistics to everyone: `everyone` then asks for all rows. */
+  statistics(period: Period | "all" | null, houseId: string | null, everyone: boolean): Promise<Statistics>;
+  personStatistics(personId: string, period: Period | "all" | null, houseId: string | null): Promise<PersonStatistics>;
   /** Marks this person's notices about the task as read. Failing is harmless and is not shown. */
   seen(taskId: string): Promise<void>;
   /** Only the tracker has these two. */
@@ -380,6 +388,8 @@ export type EmployeeStatus = {
   offer_count: number;
   /** Work whose acceptance is this person's turn. */
   review_count: number;
+  /** Which of these pages this person may open. `statistics_all`: everyone's, not only their own. */
+  leaderboard: boolean; statistics: boolean; statistics_all: boolean;
   /** Null without a strike and without a ban. */
   standing: Standing | null;
 };
@@ -640,6 +650,54 @@ export type StrikeBoard = {
 export type StrikePeople = { person: Person; count: number; banned: boolean }[];
 /** The employee's own. Always with the reasons. */
 export type Standing = { count: number; ban_at: number; banned_since: string | null; strikes: Strike[] };
+/* ---------- points, leaderboard and statistics (M7) ---------- */
+/** "yyyy-mm" in the company's time zone, or everything. */
+export type Period = string;
+export type PeriodInfo = { period: Period; now: Period; /** The first month with points; `now` when there are none. */ first: Period };
+export type LeaderRow = {
+  place: number; person: Person; team: Name | null; points: number;
+  /** Places gained since the month before. Null for all time, the first month, and someone new. */
+  moved: number | null; gain: number | null;
+  /** Six months, oldest first, ending with the month shown (all time: this month). */
+  trend: number[];
+};
+export type Leaderboard = PeriodInfo & {
+  /** The houses the reader may choose; `house_id` null: every one of them together. */
+  houses: HouseBadge[]; house_id: string | null;
+  /** Houses that keep their leaderboard from this reader. Their points are not in these rows. */
+  left_out: number;
+  /** Equal points share a place. Only people with points. */
+  rows: LeaderRow[];
+  me: string | null;
+};
+export type Band = "far_above" | "above" | "on" | "below";
+export type Measures = {
+  bids: number; won: number; done: number; on_time: number; with_deadline: number; returns: number; tickets: number;
+  /** Null when this reader may not see them. */ strikes: number | null; tracked_seconds: number | null;
+};
+export type StatRow = {
+  person: Person; team: Name | null; points: number;
+  /** What this person is compared with, and points over it. Null: too few people to show an average. */
+  average: number | null; ratio: number | null; band: Band | null;
+  measures: Measures;
+};
+export type StatMonth = { month: Period; points: number; average: number | null; measures: Measures };
+export type StatTotals = { points: number; average: number | null; done: number; on_time: number; with_deadline: number };
+export type Statistics = PeriodInfo & {
+  houses: HouseBadge[]; house_id: string | null;
+  bands: { far_above: number; above: number; below: number };
+  average_of: "house" | "company";
+  totals: StatTotals; /** The month before. Null for all time and the first month. */ before: StatTotals | null;
+  /** Everyone who takes part, most points first. An employee's own page: one row. */
+  rows: StatRow[];
+};
+/** Twelve months, oldest first, ending with the month shown. */
+export type PersonStatistics = { person: Person; months: StatMonth[] };
+export type PointEntry = {
+  id: string; task: { id: string; title: string }; house: HouseBadge; at: string;
+  percent: number; bonus: number; points: number; role: "holder" | "helper";
+};
+export type PointHistory = { items: PointEntry[]; next: string | null };
 /* ---------- routine tasks (M5) ---------- */
 export type RoutineRef = { id: string; name: Name; number: number };
 /** One difference from the version before. `from` and `to` are ready to show; null means it was not set. */

@@ -1132,6 +1132,18 @@ SETTINGS = (
         ),
     ),
     Setting(
+        key="statistics.average_over",
+        group="visibility",
+        kind="choice",
+        label=T("Who counts in the average", "من يدخل في المتوسط"),
+        default="with_points",
+        levels=HOUSE_LEVELS,
+        options=(
+            Option("with_points", T("People who got points in the period", "من حصل على نقاط في الفترة")),
+            Option("everyone", T("Everyone who takes part", "كل المشاركين")),
+        ),
+    ),
+    Setting(
         key="statistics.far_above",
         group="visibility",
         kind="number",
