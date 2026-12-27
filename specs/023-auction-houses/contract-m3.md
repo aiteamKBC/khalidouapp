@@ -123,8 +123,9 @@ The same routes for employees and for `/auction-houses`, one implementation:
 - These open only while it is the reader's turn: a submission in `review`, or `returned` with the reader's step
   still the present one. After they accept, or once it is finished, it is 404 for them. Managers keep the
   whole history in `TaskDetail`.
-- Accepting: `submission_id` must be the live one, else 409 `DELIVERY_CHANGED`. Any ticket not `closed`:
-  409 `TICKETS_OPEN`. A named step only passes it on (bonus fields refused with 422 `NOT_LAST_STEP`).
+- Accepting: `submission_id` must be the live one and `step_id` the present step, else 409 `DELIVERY_CHANGED`.
+  Skipping checks `step_id` and opening a ticket checks `submission_id` the same way. A named step needs its own
+  tickets closed and the last step needs every ticket closed: 409 `TICKETS_OPEN`. A named step only passes it on (bonus fields refused with 422 `NOT_LAST_STEP`).
 - The last step posts, in one transaction with the task row locked: award `posted_at`, `posted_by_admin_id`,
   bonus and `creative`; submission `accepted`; one `task_point_entries` row per person with
   `house_id`, `entry_key = "award"` and the exact amount (nothing is written for an amount of 0); the card
@@ -135,8 +136,7 @@ The same routes for employees and for `/auction-houses`, one implementation:
   `creative` false: 409 `CREATIVITY_REQUIRED` (open a ticket instead).
 - Skipping: managers only, a named present step only, with a reason: 409 `LAST_STEP` for the last. Their
   tickets not closed pass to the manager who skipped (`opener_*`), who can then close them.
-- `acceptance.show_time`: seconds on this task for the holder and each helper, from the present
-  award on, counted by the shared read model (`task_time`), nothing recomputed. `acceptance.show_screenshots`:
+- `acceptance.show_time`: all seconds on this task for the holder and each helper, counted by the shared read model (`task_time`), nothing recomputed. `acceptance.show_screenshots`:
   rows with this `task_id`, one of those people, captured since the award, not deleted. Off: null, and the
   routes answer 404. Serving a picture reuses the existing protected file reading and blur rules.
 
@@ -148,8 +148,8 @@ The same routes for employees and for `/auction-houses`, one implementation:
 - `open` → holder marks `fixed` → opener `close`, or `reopen` which returns the work again if it was handed
   in. The opener may close an `open` ticket too. Closing the last ticket of returned work does **not** hand
   it in: the holder does.
-- Only the opener closes or reopens: 403 `NOT_YOUR_TICKET`. If the opener's account is no longer active, a
-  manager of the house may. The holder and the opener reply; nobody writes on a `closed` one (409
+- Only the opener closes or reopens: 403 `NOT_YOUR_TICKET`. If the opener is no longer active, now
+  works on the task, or no longer has a turn on it, a manager of the house may take the ticket over. The holder and the opener reply; nobody writes on a `closed` one (409
   `TICKET_CLOSED`). Other acceptors and managers read.
 - A ticket's text never goes into the activity log or a notice. The title does.
 
