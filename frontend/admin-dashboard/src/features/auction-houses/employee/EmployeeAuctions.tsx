@@ -10,7 +10,13 @@ import { HouseBoard, TaskCard } from "./HouseBoard";
 import { TaskBody } from "./TaskBody";
 
 /** The employee's auction-house screens, the same in the portal and in the desktop window. */
-export function EmployeeAuctions({ client, lang, dark }: { client: EmployeeClient; lang: Lang; dark: boolean }) {
+export function EmployeeAuctions({ client, lang, dark }: {
+  client: EmployeeClient;
+  lang: Lang;
+  dark: boolean;
+  /** A task to open, from a notification or a link. `at` makes the same task open again. */
+  open?: { taskId: string; at: number } | null;
+}) {
   return <AuctionRoot lang={lang} dark={dark}><MyWork client={client} /></AuctionRoot>;
 }
 

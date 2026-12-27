@@ -1,11 +1,21 @@
 // The Profile's language (English or Arabic), kept in this browser.
-import { useCallback, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { profileStrings, type ProfileStrings } from "../i18n";
 import type { ProfileLanguage } from "../model/profile";
 
 const KEY = "khaliduo.profile.language";
 
+const listeners = new Set<() => void>();
+// Private mode: the choice lasts for this page only.
+let unsaved: ProfileLanguage | null = null;
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 function stored(): ProfileLanguage {
+  if (unsaved) return unsaved;
   try {
     return typeof window !== "undefined" && window.localStorage.getItem(KEY) === "ar" ? "ar" : "en";
   } catch {
@@ -14,14 +24,16 @@ function stored(): ProfileLanguage {
 }
 
 export function useProfileLanguage() {
-  const [language, setState] = useState<ProfileLanguage>(stored);
+  // One choice for the whole page: a change on one screen shows on the others at once.
+  const language = useSyncExternalStore(subscribe, stored, () => "en" as ProfileLanguage);
   const setLanguage = useCallback((next: ProfileLanguage) => {
-    setState(next);
     try {
       window.localStorage.setItem(KEY, next);
+      unsaved = null;
     } catch {
-      // Private mode: the choice lasts for this page only.
+      unsaved = next;
     }
+    listeners.forEach((listener) => listener());
   }, []);
   return { language, setLanguage, t: profileStrings(language) };
 }

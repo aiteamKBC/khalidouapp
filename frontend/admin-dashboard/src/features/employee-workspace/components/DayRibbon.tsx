@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Clock3, Radio, ScanLine } from "lucide-react";
 import type { PortalSummary, PortalWorkProfile } from "@/api/employee-portal";
 import { fmtSeconds } from "@/components/employee-workspace/format";
+import { useProfileLanguage } from "@/features/profile/components/ProfileLanguage";
 import { buildDayRibbon, ribbonLabels, ribbonStateAt, ribbonTime } from "../model/day-ribbon";
 import { useEmployeeDayData } from "../queries/useEmployeeDayData";
 import "./day-ribbon.css";
@@ -117,6 +118,7 @@ function RibbonView({
 }) {
   const { timeline, attendance } = current;
   const now = useServerClock(serverNow);
+  const { language } = useProfileLanguage();
   const [selection, setSelection] = useState<number | null>(null);
   const model = useMemo(
     () =>
@@ -124,8 +126,9 @@ function RibbonView({
         shiftStart: attendance.scheduled_start_at,
         shiftEnd: attendance.scheduled_end_at,
         observedAt: serverNow,
+        language,
       }),
-    [timeline, attendance.scheduled_start_at, attendance.scheduled_end_at, serverNow],
+    [timeline, attendance.scheduled_start_at, attendance.scheduled_end_at, serverNow, language],
   );
   if (!model) return <p role="status">Full-day timing is not available for this record yet.</p>;
   const at = selection ?? Math.min(model.end - 1000, Math.max(model.start, now));

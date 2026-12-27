@@ -10,6 +10,8 @@ import {
 import { ProtectedImage } from "@/components/ProtectedImage";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import { retryTransientRequest } from "@/api/client";
+import { useProfileLanguage } from "@/features/profile/components/ProfileLanguage";
+import { rowLabel } from "@/lib/task-label";
 import { TrackerFrame, TrackerStage } from "../tracker-ui/TrackerWorkspace";
 import type { Employee, TimeSummary } from "./model";
 import { WorkspaceIcon } from "./WorkspaceIcon";
@@ -63,6 +65,7 @@ export default function EmployeeTracker({
   onViewChange: (view: string) => void;
 }) {
   const client = useQueryClient();
+  const { language } = useProfileLanguage();
   const scope = ["employee-portal", jwtSubjectScopeKey(token)];
   const setView = onViewChange;
   const [projectSelection, setProjectId] = useState<string | null>(null);
@@ -247,7 +250,7 @@ export default function EmployeeTracker({
           synced={!refreshError}
           timeline={summary.todayTimeline.intervals.map((item, index) => ({
             id: `${item.sessionId}-${index}`,
-            label: item.taskName ?? item.type,
+            label: (item.taskName ? rowLabel(item, language) : undefined) ?? item.type,
             time: `${time(item.startedAt) ?? "—"} – ${item.isCurrent ? "Until now" : (time(item.endedAt) ?? "—")}`,
             seconds: item.durationSeconds,
             kind: item.type,

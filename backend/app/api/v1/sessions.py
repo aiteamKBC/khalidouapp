@@ -24,7 +24,8 @@ from app.api.v1.team_auth import (
 from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import AdminUser, Screenshot, WorkSession
-from app.services.projects import get_project_or_404, get_task_or_404
+from app.services.auction_labels import check_task_filter
+from app.services.projects import get_project_or_404
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -76,7 +77,7 @@ def list_sessions(
         get_project_or_404(db, current_admin, project_id)
         statement = statement.where(WorkSession.project_id == project_id)
     if task_id:
-        get_task_or_404(db, current_admin, task_id)
+        check_task_filter(db, current_admin, task_id)
         statement = statement.where(WorkSession.task_id == task_id)
     if start_date:
         statement = statement.where(WorkSession.started_at >= day_bounds(start_date)[0])

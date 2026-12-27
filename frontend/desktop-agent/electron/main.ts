@@ -3,7 +3,9 @@ import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } fro
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { TaskNotificationMonitor } from "./services/taskNotifications.js";
 import { getTaskNoticeFeed, getTaskBoard } from "./services/agentApi.js";
-import { callAuctions, downloadAuctionFile, getAuctionsEnabled, getHouseNotices, getPendingFocus, uploadAuctionFile } from "./services/agentApi.js";
+import { callAuctions, downloadAuctionFile, getAuctionsEnabled, getHouseNotices, getTrackerFocus, type LastTask, uploadAuctionFile } from "./services/agentApi.js";
+import { TaskMemory, type TaskMoment } from "./services/taskMemory.js";
+import { LiveNotices, OpenWorkRequest, isHouseNotice, noticeText, pickHouseNotices, type NoticeLanguage } from "./services/houseNotices.js";
 import { auctionFailure, checkAuctionCall, checkAuctionFile, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
 import type { TaskNotice } from "./services/taskDeliveryTypes.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
@@ -442,6 +444,10 @@ type AgentRuntimeStatus = {
   updateRequired: boolean;
   // Spec 023: this employee has auction houses, so Work is shown.
   auctionHouses: boolean;
+  // Spec 023: the running session's own task, also when it is not in `tasks`.
+  sessionTaskId: string | null;
+  // Spec 023: the last task, offered while nothing is selected.
+  continueTask: LastTask | null;
   // The employee started tracking on this other device, which ended this one.
   trackingMovedToDevice: string | null;
   activeMeeting: ActiveMeeting | null;
@@ -926,6 +932,8 @@ const runtimeStatus: AgentRuntimeStatus = {
   updatePercent: null,
   updateRequired: false,
   auctionHouses: false,
+  sessionTaskId: null,
+  continueTask: null,
   trackingMovedToDevice: null,
   activeMeeting: null,
   meetings: [],
@@ -1191,6 +1199,8 @@ function clearedPersonalRuntimeStatus(): Partial<AgentRuntimeStatus> {
     tasks: [],
     projects: [],
     auctionHouses: false,
+    sessionTaskId: null,
+    continueTask: null,
     selectedTask: null,
     recentTasks: [],
     timeAdjustmentRequests: [],
@@ -2388,6 +2398,7 @@ function syncRuntimeFromSession(session: WorkSession) {
     lastDurationTickAt = trackingElapsedMs();
     idleSecondsBeforeCurrentIdle = session.idle_seconds;
   }
+  runtimeStatus.sessionTaskId = session.task_id ?? null;
   selectRuntimeTask(session.task_id);
 }
 
@@ -8730,18 +8741,32 @@ ipcMain.handle("agent:auction-save-file", async (event, input: unknown): Promise
   }
 });
 
-function openWorkView() {
+const openWork = new OpenWorkRequest();
+const liveNotices = new LiveNotices<Electron.Notification>();
+let noticeLanguage: NoticeLanguage = "en";
+
+/** The request waits here until the window asks for it, so a page still loading misses nothing. */
+function openWorkView(taskId: string | null) {
+  openWork.ask(syncOwnerKey(activeSyncOwner()) ?? "", taskId, Date.now());
   showMainWindow({ forceForeground: true });
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:open-work");
 }
 
+ipcMain.handle("agent:take-open-work", (event) =>
+  fromMainWindow(event) ? openWork.take(syncOwnerKey(activeSyncOwner())) : null);
+ipcMain.on("agent:set-notice-language", (_event, language: unknown) => {
+  noticeLanguage = language === "ar" ? "ar" : "en";
+});
+
 function showTaskNotice(notice: TaskNotice, context: NonNullable<ReturnType<typeof captureSyncContext>>) {
   if (!Notification.isSupported() || !syncContextIsCurrent(context)) return;
-  const notification = new Notification({ title: notice.title, body: notice.message });
+  const notification = new Notification(noticeText(notice, noticeLanguage));
+  liveNotices.keep(notification);
   notification.on("click", () => {
+    liveNotices.drop(notification);
     if (!syncContextIsCurrent(context)) return;
-    if (notice.type.startsWith("house_")) openWorkView();
-    else void openEmployeePortal(notice.type === "auction_invited" ? "auctions" : "tasks", notice.task_id, notice.id);
+    if (isHouseNotice(notice)) openWorkView(notice.task_id);
+    else void openEmployeePortal(notice.type === "auction_invited" ? "auctions" : "tasks", notice.task_id ?? undefined, notice.id);
   });
   notification.show();
 }
@@ -8764,15 +8789,24 @@ const houseNoticeMonitor = new TaskNotificationMonitor({
   load: getHouseNotices,
   now: () => Date.now(),
   update: () => undefined,
+  pick: pickHouseNotices,
   notify: showTaskNotice,
 });
 const taskNoticeTimer = setInterval(() => {
   void taskNoticeMonitor.poll();
   if (!runtimeStatus.auctionHouses) return;
   void houseNoticeMonitor.poll();
-  void applyPortalFocus();
+  void syncTaskChoice();
 }, 30_000);
 taskNoticeTimer.unref();
+// A new session, task or day is looked at soon after it happens. Nothing is asked while all is as it was.
+setInterval(() => {
+  try {
+    watchTaskChoice();
+  } catch (error) {
+    log.warn("The task choice could not be checked", safeErrorForLog(error));
+  }
+}, 2_000).unref();
 ipcMain.handle("agent:get-task-notifications", () => taskNoticeMonitor.poll());
 ipcMain.handle("agent:get-task-board", async (_, view: unknown, page: unknown) => {
   const context = captureSyncContext();
@@ -8830,7 +8864,10 @@ ipcMain.handle("agent:get-recent-screenshots", async () => {
 
 // Counts choices made on this computer; a newer one wins over the portal's.
 let taskChoices = 0;
-let portalFocus: Promise<void> | null = null;
+let taskSync: Promise<void> | null = null;
+const taskMemory = new TaskMemory();
+let taskSituation = "";
+let taskSwitchTriedAt = Number.NEGATIVE_INFINITY;
 
 /** Only while the timer is counting: switching at any other time would start it again. */
 function canApplyPortalFocus() {
@@ -8838,40 +8875,101 @@ function canApplyPortalFocus() {
     runtimeStatus.trackingStatus === "active" && !runtimeStatus.trackingPaused && !unpaidPauseActive;
 }
 
-function applyPortalFocus(): Promise<void> {
-  if (portalFocus) return portalFocus;
+/** One sign-in of one person: signing out and in again is a new one. */
+function taskOwner() {
+  return runtimeStatus.enrolled ? `${enrollmentGeneration}|${runtimeStatus.deviceId ?? ""}` : null;
+}
+
+function taskMoment(): TaskMoment {
+  const startedAt = Date.parse(runtimeStatus.sessionStartedAt ?? "");
+  return {
+    owner: taskOwner(),
+    day: localDateKey(),
+    session: canApplyPortalFocus()
+      ? {
+          taskId: runtimeStatus.sessionTaskId,
+          startedBeforeLaunch: startedAt < trackingNowMs() - process.uptime() * 1000,
+        }
+      : null,
+    openTaskIds: runtimeStatus.tasks.map((task) => task.id),
+  };
+}
+
+function watchTaskChoice() {
+  if (!runtimeStatus.auctionHouses) return;
+  const moment = taskMoment();
+  const due = taskMemory.next(moment) !== null &&
+    trackingElapsedMs() - taskSwitchTriedAt >= 30_000;
+  const situation = [moment.owner, moment.day, moment.session && currentSessionId, runtimeStatus.sessionTaskId].join("|");
+  if (taskSync || !moment.session || (situation === taskSituation && !due)) return;
+  taskSituation = situation;
+  void syncTaskChoice();
+}
+
+/** What the session should name: the portal's new choice first, then what this run remembers. */
+function syncTaskChoice(): Promise<void> {
+  if (taskSync) return taskSync;
   const context = captureSyncContext();
   if (!context || !canApplyPortalFocus()) return Promise.resolve();
   const choices = taskChoices;
   const allowed = () => choices === taskChoices && syncContextIsCurrent(context) && canApplyPortalFocus();
-  portalFocus = (async () => {
+  taskSync = (async () => {
     try {
-      const pending = await getPendingFocus(context);
-      if (!pending || !allowed()) return;
-      if ((await setCurrentTask(pending.task_id, allowed)).success) notifyRendererStatus();
+      const { pending, last_task: lastTask } = await getTrackerFocus(context);
+      if (!allowed()) return;
+      if (pending) {
+        if (!(await setCurrentTask(pending.task_id, allowed)).success) return;
+        taskMemory.chosen(taskOwner(), localDateKey(), pending.task_id);
+        offerLastTask(null);
+        notifyRendererStatus();
+        return;
+      }
+      const wanted = taskMemory.next(taskMoment());
+      if (!wanted) {
+        if (offerLastTask(lastTask ?? null)) notifyRendererStatus();
+        return;
+      }
+      taskSwitchTriedAt = trackingElapsedMs();
+      // Asked again right before the switch: switching would spend a portal choice made meanwhile.
+      const stillWanted = async () => allowed() && !(await getTrackerFocus(context)).pending && allowed();
+      if ((await setCurrentTask(wanted.taskId, stillWanted)).success) notifyRendererStatus();
     } catch (error) {
-      log.warn("The portal's task choice could not be read", safeErrorForLog(error));
+      log.warn("The task choice could not be brought up to date", safeErrorForLog(error));
     } finally {
-      portalFocus = null;
+      taskSync = null;
     }
   })();
-  return portalFocus;
+  return taskSync;
+}
+
+/** Says whether what is offered changed. */
+function offerLastTask(task: LastTask | null) {
+  const offered = task && taskMemory.offersLastTask(taskOwner(), localDateKey()) ? task : null;
+  const changed = offered?.id !== runtimeStatus.continueTask?.id;
+  runtimeStatus.continueTask = offered;
+  return changed;
 }
 
 ipcMain.handle("agent:set-current-task", async (_, taskId: string | null) => {
   taskChoices += 1;
-  if (portalFocus) await portalFocus;
-  return setCurrentTask(taskId);
+  if (taskSync) await taskSync;
+  const owner = taskOwner();
+  runtimeStatus.continueTask = null;
+  const result = await setCurrentTask(taskId);
+  // "No task" is remembered even when it could not be sent, so nothing puts the old one back.
+  if ((result.success || taskId === null) && owner === taskOwner())
+    taskMemory.chosen(owner, localDateKey(), taskId);
+  return result;
 });
 
-async function setCurrentTask(taskId: string | null, allowed?: () => boolean) {
+async function setCurrentTask(taskId: string | null, allowed?: () => boolean | Promise<boolean>) {
   try {
     if (!currentSessionId || !runtimeStatus.enrolled) {
       return { success: false, message: "No active session is available." };
     }
     recalculateWorkedTime();
     await heartbeatTick();
-    if (allowed && !allowed()) return { success: false, message: "The timer is not running." };
+    if (allowed && !(await allowed())) return { success: false, message: "The timer is not running." };
     const result = await updateSessionTask(currentSessionId, taskId);
     await refreshTasks();
     syncRuntimeFromSession(result.session);

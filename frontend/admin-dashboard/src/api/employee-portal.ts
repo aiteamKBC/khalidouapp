@@ -322,6 +322,8 @@ export type PortalNotification = {
   type: string;
   title: string;
   message: string;
+  title_ar?: string | null;
+  message_ar?: string | null;
   read_at?: string | null;
   created_at: string;
 };

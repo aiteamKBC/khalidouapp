@@ -1,4 +1,5 @@
 import type { WorkdayInterval, WorkdayTimeline } from "@/types";
+import { rowLabel } from "../../../lib/task-label.ts";
 
 export type RibbonKind =
   | "worked"
@@ -83,6 +84,7 @@ export function buildDayRibbon(
     shiftStart?: string | null;
     shiftEnd?: string | null;
     observedAt?: string;
+    language?: "en" | "ar";
   },
 ) {
   const start = timestamp(timeline.dayStartedAt),
@@ -114,7 +116,7 @@ export function buildDayRibbon(
       left: percent(from),
       width: percent(to) - percent(from),
       seconds: (to - from) / 1000,
-      task: interval.taskName || interval.projectName,
+      task: rowLabel(interval, options.language),
       current: interval.isCurrent,
     });
   }

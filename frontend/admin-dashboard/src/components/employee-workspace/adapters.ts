@@ -1,6 +1,8 @@
 import { reportingPeriod } from "../../lib/reporting-period.ts";
+import { rowLabel } from "../../lib/task-label.ts";
 import type {
   PortalEmployee,
+  PortalNotification,
   PortalPeriod,
   PortalSummary,
   PortalTask,
@@ -193,7 +195,17 @@ export function mapAttendance(summary: PortalSummary, profile?: PortalWorkProfil
   };
 }
 
-export function mapActivity(summary: PortalSummary): ActivityEntry[] {
+/** The words in the portal's language. English when the server sent no Arabic. */
+export function notificationText(
+  item: Pick<PortalNotification, "title" | "message" | "title_ar" | "message_ar">,
+  language: "en" | "ar",
+) {
+  return language === "ar" && item.title_ar && item.message_ar
+    ? { title: item.title_ar, body: item.message_ar, arabic: true }
+    : { title: item.title, body: item.message, arabic: false };
+}
+
+export function mapActivity(summary: PortalSummary, language: "en" | "ar" = "en"): ActivityEntry[] {
   const clock = (value: string) =>
     new Date(value).toLocaleTimeString("en-GB", {
       hour: "2-digit",
@@ -204,7 +216,7 @@ export function mapActivity(summary: PortalSummary): ActivityEntry[] {
     id: `${item.startedAt}-${index}`,
     from: clock(item.startedAt),
     to: item.endedAt ? clock(item.endedAt) : "Now",
-    task: item.taskName ?? item.projectName ?? item.type,
+    task: rowLabel(item, language) ?? item.type,
     seconds: item.durationSeconds,
     kind:
       item.paidRest || item.savedBreakCover

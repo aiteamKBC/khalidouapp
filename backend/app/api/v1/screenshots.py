@@ -31,10 +31,10 @@ from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import AdminUser, Device, Employee, Screenshot, ScreenshotCaptureEvent, WorkSession
-from app.services.auction_labels import house_links, link_label
+from app.services.auction_labels import check_task_filter, house_links, link_label
 from app.services.audit import record_audit_log
 from app.services.permissions import require_capability
-from app.services.projects import get_project_or_404, get_task_or_404
+from app.services.projects import get_project_or_404
 from app.services.screenshot_deletion import delete_screenshot_with_time
 from app.services.screenshots import (
     available_screenshot_preview_path,
@@ -199,7 +199,7 @@ def list_screenshots(
         get_project_or_404(db, current_admin, project_id)
         statement = statement.where(Screenshot.project_id == project_id)
     if task_id:
-        get_task_or_404(db, current_admin, task_id)
+        check_task_filter(db, current_admin, task_id)
         statement = statement.where(Screenshot.task_id == task_id)
     if day:
         employee_rows = selected_employee_rows or _employee_timezone_rows(

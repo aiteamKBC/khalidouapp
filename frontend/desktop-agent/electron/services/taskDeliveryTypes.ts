@@ -1,9 +1,12 @@
 export type TaskNotice = {
   id: string;
-  task_id: string;
+  /** Null only for the summary the tracker writes itself. */
+  task_id: string | null;
   type: string;
   title: string;
   message: string;
+  title_ar?: string | null;
+  message_ar?: string | null;
   created_at: string;
 };
 export type TaskNoticeFeed = {

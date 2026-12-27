@@ -42,6 +42,8 @@ type BackendEmployeeStatus = {
     team_id?: string | null;
     project_id?: string | null;
     task_id?: string | null;
+    task_name?: string | null;
+    house_name?: string | null;
   } | null;
   session_start_time?: string | null;
   worked_today_seconds?: number;
@@ -242,6 +244,8 @@ function mapEmployee(status: BackendEmployeeStatus, teamIds: string[]): Employee
     currentTeamId: status.current_session?.team_id ?? undefined,
     currentProjectId: status.current_session?.project_id ?? undefined,
     currentTaskId: status.current_session?.task_id ?? undefined,
+    currentTaskName: status.current_session?.task_name ?? undefined,
+    currentHouseName: status.current_session?.house_name ?? undefined,
     inputIntegrity: status.input_integrity
       ? {
           state: status.input_integrity.state,

@@ -150,8 +150,13 @@ export default function Header({
                       <li key={item.id} className="border-b border-ew-line-2 last:border-b-0">
                         <button
                           type="button"
-                          onClick={() => onOpenNotification(item.id)}
-                          className="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-ew-bg-2"
+                          onClick={() => {
+                            onOpenNotification(item.id);
+                            if (item.opensWork) setBellOpen(false);
+                          }}
+                          dir={item.arabic ? "rtl" : undefined}
+                          lang={item.arabic ? "ar" : undefined}
+                          className="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-start transition-colors hover:bg-ew-bg-2"
                         >
                           <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-md bg-ew-pink-2 text-ew-pink">
                             <WorkspaceIcon
