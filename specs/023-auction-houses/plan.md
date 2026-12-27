@@ -334,5 +334,28 @@ Original questions:
 - One request puts at most 50 lots back in auction. This is a safety limit, not a setting.
 - A whole-task award also needs a reason when the cheapest parts together cost less.
 - Archiving a partly given-out task closes what is left of it. Its pieces continue, but tasks that wait for it no longer do.
-- Open for the owner: whether a manager who may bid should see earlier winners' points of the same task on the
-  board before bidding on what is left; whether a manager may give unheld work to themselves at their own points.
+
+### Owner's answers after M4 (28 Dec 2026)
+
+- In a house that lets managers bid, a manager who may still bid on leftover units or parts does not see what
+  earlier winners got until they bid or give up bidding on it. Enforced on the server.
+- A manager cannot assign work to themselves. Another manager of the house or an admin does it, with the points
+  they choose; in a house with one manager, an admin does. Enforced on the server.
+- Archiving a partly given-out task asks for confirmation and says that what is left will be closed and that
+  tasks waiting on it will stop waiting.
+- The other M4 decisions are accepted, including the fixed limit of 50 lots per request.
+- These three changes are built with M5.
+
+### M5 design (28 Dec 2026, waiting for approval)
+
+- A routine is an umbrella with a name (English and Arabic) and numbered versions. Each version is an ordinary
+  task, so bids, award, delivery, points and tracking do not change. A bulk or split task can be a routine too;
+  its pieces count together as one version.
+- Copied to a new version: title, description, files, labels, priority, checklist items (unticked), metrics, kind,
+  points range, auction length, audience, acceptors, and the number of days to deliver. Not copied: bids, winner,
+  helpers, tickets, comments, dates of the last version.
+- A version counts in the combined statistics once it is accepted. Points are the posted ones, bonus included.
+- Managers of the house and admins see every version. An employee sees only the versions they did.
+- A routine can be stopped and started again. Nothing is deleted.
+- New setting proposed: `routine.overlap`, when the last version is not finished: warn (default) or block.
+- Open for the owner: whether the rule about earlier winners' points also covers earlier versions of a routine.

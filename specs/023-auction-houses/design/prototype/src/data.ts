@@ -76,6 +76,8 @@ export type Task = {
   parts?: Part[];
   /** One awarded piece of a bulk or split task. */
   from?: { title: Text; n?: number; of?: number };
+  /** One version of a routine task. */
+  version?: { routine: string; n: number };
 };
 export type Part = { id: string; title: Text; min: number; max: number; deadline: number };
 /** Written the way it follows a number: 300 photos, 300 صورة. */
@@ -107,6 +109,7 @@ export const TASKS: Task[] = [
   { id: "t16", house: "studio", title: T("New course website", "موقع الدورات الجديد"), detail: T("Four parts that share one design. Bid on the ones you want, or take the whole site.", "أربعة أجزاء بتصميم واحد. قدّم على ما يناسبك منها أو على الموقع كاملًا."), stage: "available", min: 110, max: 210, parts: COURSE_PARTS, bidders: 4, opened: -10 * HOUR, closes: 1.7 * DAY, deadline: 14 * DAY, negotiable: true, metrics: M(8, 6, 7, 4) },
   { id: "t17", house: "studio", title: T("Retouch the workshop photos", "تنقيح صور ورش العمل"), detail: T("Your 120 photos from the workshop archive.", "حصتك 120 صورة من أرشيف ورش العمل."), stage: "progress", min: 0.1, max: 0.3, units: 120, unit: PHOTOS, from: { title: T("Workshop photos, 800 in total", "صور ورش العمل، 800 في المجموع") }, agreed: 18, bidders: 5, deadline: 4 * DAY, negotiable: false, owner: "nour", checklist: [3, 6] },
   { id: "t18", house: "studio", title: T("Results page", "صفحة النتائج"), detail: T("The page a learner sees after an exam.", "الصفحة التي يراها المتعلم بعد الاختبار."), stage: "taken", min: 25, max: 50, from: { title: T("Exam portal pages", "صفحات بوابة الاختبارات"), n: 2, of: 3 }, agreed: 38, bidders: 3, deadline: 8 * DAY, negotiable: false, owner: "nour" },
+  { id: "t19", house: "studio", title: T("Weekly newsletter", "النشرة الأسبوعية"), detail: T("Layout, two illustrations and the send test. The text arrives on Sunday morning.", "التصميم ورسمان واختبار الإرسال. يصل النص صباح الأحد."), stage: "available", min: 30, max: 60, version: { routine: "news", n: 6 }, bidders: 3, opened: -5 * HOUR, closes: 19 * HOUR, deadline: 5 * DAY, negotiable: true, metrics: M(4, 7, 6, 2) },
   { id: "t13", house: "general", title: T("Host the January welcome session", "تقديم لقاء الترحيب لشهر يناير"), detail: T("Forty minutes, slides provided.", "أربعون دقيقة، والعرض جاهز."), stage: "available", min: 10, max: 20, bidders: 6, opened: -1 * DAY, closes: 3.2 * DAY, deadline: 14 * DAY, negotiable: false, metrics: M(2, 4, 3, 1) },
 ];
 

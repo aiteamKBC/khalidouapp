@@ -1,15 +1,16 @@
 import { useState, type DragEvent } from "react";
-import { BadgeCheck, CalendarDays, CheckSquare, Coins, FileText, Flag as FlagIcon, Gauge, Gavel, Hammer, HeartHandshake, Lock, Paperclip, Plus, SearchCheck, Send, Settings2, Ticket as TicketIcon, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarDays, CheckSquare, Coins, FileText, Flag as FlagIcon, Gauge, Gavel, Hammer, HeartHandshake, Lock, Paperclip, Plus, Repeat2, SearchCheck, Send, Settings2, Ticket as TicketIcon, X, type LucideIcon } from "lucide-react";
 import type { ArtName } from "./art";
 import { HOUSES, METRICS, PEOPLE, ROWS, STAGES, START, TEAMS, at, house, person, sum, type House, type Stage, type Task, type TeamId } from "./data";
-import { Count, Hero, HeroStats } from "./hero";
+import { Bar, Count, Hero, HeroStats } from "./hero";
 import { Art } from "./art";
 import { useText, type Text } from "./i18n";
 import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Sheet, Switch, TeamNames, Who, said, useHouseFill } from "./kit";
 import { CATALOGUE, OWN_MOVES, type Column, type Meaning } from "./catalogue";
 import { LotCard } from "./auction";
-import { CrewCard, OfferStrip, joined } from "./helpers";
+import { CrewCard, OfferStrip, joined, useRule } from "./helpers";
 import { BulkFields, KindLine, KindPicker, Panel, Panels, PartsFields, Roll, badBulk, badPart, type BulkDraft, type Kind, type PartDraft } from "./kinds";
+import { Copied, LastTimes, MakeRoutine, RoutineName, VersionMark, newest, type Edited } from "./routines";
 import { useStore } from "./store";
 
 /* ---------- the hall: one rich card per house, hung from its rail ---------- */
@@ -136,6 +137,7 @@ export function Board() {
         {manager
           ? <Button kind="solid" icon={<Plus size={17} />} onClick={() => go("publish")}>{t("Publish a task", "انشر مهمة")}</Button>
           : <Button kind="solid" onClick={() => go("auctions")}>{t("See open auctions", "المزادات المفتوحة")}</Button>}
+        {manager && <Button icon={<Repeat2 size={17} />} onClick={() => go("routines")}>{t("Routine tasks", "المهام المتكررة")}</Button>}
       </HouseHead>
       {!manager && <OfferStrip />}
       {visible.length === 0 ? (
@@ -182,7 +184,7 @@ function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: bo
       <span className="card-cloth cloth" style={{ background: houseFill(teams, "105deg") }}><Crest teams={teams} size={20} rim="#fff" />
         {task.priority && <span className="card-flag"><FlagIcon size={12} fill="currentColor" />{t("High", "عالية")}</span>}
         {task.blocked && <span className="card-flag"><Lock size={12} />{t("Blocked", "متوقفة")}</span>}</span>
-      <span className="card-title">{l(task.title)}</span>
+      <span className="card-title">{l(task.title)}</span><VersionMark task={task} />
       {auction ? (
         <><KindLine task={task} /><PointsRange min={task.min} max={task.max} each={Boolean(task.units)} /><Envelopes count={task.bidders} /><Countdown to={START + task.closes!} plate /></>
       ) : (
@@ -204,6 +206,8 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
   const { go, surface, viewer, moveTask } = useStore();
   const manager = surface === "dashboard";
   const { crews } = useStore();
+  const { routines } = useStore();
+  const routine = routines.find((one) => one.id === task.version?.routine);
   const mine = task.owner === viewer && (task.stage === "taken" || task.stage === "progress");
   const jump = (...args: Parameters<typeof go>) => { onClose(); go(...args); };
   return (
@@ -212,6 +216,7 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
       <dl className="facts">
         <div><dt>{t("Stage", "المرحلة")}</dt><dd>{l(STAGES.find((s) => s.id === task.stage)!.name)}</dd></div>
         <div><dt>{t("Points", "النقاط")}</dt><dd>{task.agreed ? points(task.agreed) : <PointsRange min={task.min} max={task.max} each={Boolean(task.units)} />}</dd></div>
+        {routine && <div><dt>{t("Routine", "مهمة متكررة")}</dt><dd>{t(`Version ${task.version!.n} of ${routine.versions.length}`, `النسخة ${task.version!.n} من ${routine.versions.length}`)}</dd></div>}
         {task.from && <div><dt>{t("Part of", "جزء من")}</dt><dd>{l(task.from.title)}</dd></div>}
         <div><dt>{t("Deadline", "موعد التسليم")}</dt><dd>{date(at(task.deadline))}{task.negotiable && t(", negotiable", "، قابل للتفاوض")}</dd></div>
         {task.owner && <div><dt>{t("Held by", "المنفّذ")}</dt><dd><Who id={task.owner} /></dd></div>}
@@ -220,6 +225,8 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
       {task.parts && <Panels>{task.parts.map((part, i) => <Panel key={part.id} n={i + 1} part={part} />)}</Panels>}
       {task.stage === "available" && <Envelopes count={task.bidders} />}
       <CrewCard task={task} manager={manager} />
+      {manager && !task.version && !task.from && <MakeRoutine task={task} onDone={(id) => jump("routine", { routine: id })} />}
+      {manager && routine && <div className="row"><Button icon={<Repeat2 size={17} />} onClick={() => jump("routine", { routine: routine.id })}>{t("See all versions", "اعرض كل النسخ")}</Button></div>}
       <div className="row">
         {mine && !manager && <Button icon={<HeartHandshake size={17} />} onClick={() => jump("helpers", { task: task.id })}>{crews[task.id]?.length ? t("Change who helps", "عدّل المساعدين") : t("Share this work", "شارك هذا العمل")}</Button>}
         {task.stage === "taken" && task.owner === viewer && <Button kind="solid" onClick={() => { moveTask(task.id, "progress"); onClose(); }}>{t("Start work", "ابدأ العمل")}</Button>}
@@ -237,21 +244,27 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
 const DEFAULTS = { hours: "24", negotiable: true, audience: "house", tester: true };
 
 export function Publish() {
-  const { t, l, count } = useText();
-  const { houseId, addTask, go, notify } = useStore();
+  const { t, l, lang, count } = useText();
+  const { houseId, addTask, go, notify, routines, again, addVersion, makeRoutine } = useStore();
   const item = house(houseId);
-  const [title, setTitle] = useState("");
-  const [detail, setDetail] = useState("");
-  const [min, setMin] = useState(30);
-  const [max, setMax] = useState(70);
-  const [days, setDays] = useState(7);
-  const [scores, setScores] = useState([5, 5, 5, 5]);
-  const [set, setSet] = useState(DEFAULTS);
+  const rule = useRule();
+  const routine = routines.find((one) => one.id === again);
+  const last = routine?.last;
+  const words = last ? { title: l(last.title), detail: l(last.detail) } : { title: "", detail: "" };
+  const [title, setTitle] = useState(words.title);
+  const [detail, setDetail] = useState(words.detail);
+  const [min, setMin] = useState(last?.min ?? 30);
+  const [max, setMax] = useState(last?.max ?? 70);
+  const [days, setDays] = useState(last?.days ?? 7);
+  const [scores, setScores] = useState(last?.scores ?? [5, 5, 5, 5]);
+  const [set, setSet] = useState({ ...DEFAULTS, ...(last ? { hours: last.hours } : {}) });
+  const [repeats, setRepeats] = useState(false);
+  const [called, setCalled] = useState({ en: "", ar: "" });
   const [teams, setTeams] = useState<TeamId[]>(item.teams.slice(0, 1));
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<string[]>(last?.files ?? []);
   const [tried, setTried] = useState(false);
-  const [kind, setKind] = useState<Kind>((new URLSearchParams(location.hash.slice(1)).get("kind") as Kind) || "one");
-  const [bulk, setBulk] = useState<BulkDraft>({ units: 1000, unit: { en: "photos", ar: "صورة" }, min: 0.1, max: 0.3, least: 50, most: 400 });
+  const [kind, setKind] = useState<Kind>((new URLSearchParams(location.hash.slice(1)).get("kind") as Kind) || (last?.units ? "bulk" : "one"));
+  const [bulk, setBulk] = useState<BulkDraft>(last?.units ? { units: last.units, unit: last.unit!, min: last.min, max: last.max, least: last.least!, most: last.most ?? null } : { units: 1000, unit: { en: "photos", ar: "صورة" }, min: 0.1, max: 0.3, least: 50, most: 400 });
   const [parts, setParts] = useState<PartDraft[]>([{ id: "a", title: t("Header", "رأس الصفحة"), min: 20, max: 40, days: 6 }, { id: "b", title: t("Footer", "تذييل الصفحة"), min: 10, max: 20, days: 6 }, { id: "c", title: t("Page templates", "قوالب الصفحات"), min: 50, max: 90, days: null }]);
   const noTitle = tried && !title.trim();
   const badRange = !(min > 0) || max < min;
@@ -268,15 +281,42 @@ export function Publish() {
   const publish = () => {
     setTried(true);
     if (!title.trim() || (kind === "one" ? badRange : kind === "bulk" ? badBulk(bulk) : parts.some(badPart))) return;
-    addTask(draft);
-    notify(t("Published", "نُشرت المهمة"), t(`${title} is open for bids.`, `المزاد مفتوح الآن على: ${title}`), item.teams);
-    go("board");
+    if (waits) return;
+    if (routine) {
+      addTask({ ...draft, version: { routine: routine.id, n: number } });
+      addVersion(routine.id, { ...last!, title: draft.title, detail: draft.detail, min: draft.min, max: draft.max, days, hours: set.hours, scores, files: photos, ...(kind === "bulk" ? { units: bulk.units, unit: draft.unit!, least: bulk.least, most: bulk.most ?? bulk.units } : {}) }, edited.map((one) => ({ name: one.name, from: { en: one.from, ar: one.from }, to: { en: one.to, ar: one.to } })));
+    } else if (repeats) makeRoutine(draft, called.en.trim() || called.ar.trim() ? { en: called.en || called.ar, ar: called.ar || called.en } : draft.title);
+    else addTask(draft);
+    notify(t("Published", "نُشرت المهمة"), routine ? t(`Version ${number} is open for bids.`, `النسخة ${number} مفتوحة للعروض.`) : t(`${title} is open for bids.`, `المزاد مفتوح الآن على: ${title}`), item.teams);
+    if (routine) go("routine", { routine: routine.id }); else go(repeats ? "routine" : "board");
   };
+  const number = routine ? newest(routine).n + 1 : 1;
+  const waits = Boolean(routine && newest(routine).state !== "done" && rule(houseId, "routine.overlap") === "block");
+  const edited: Edited[] = [];
+  if (last) {
+    const see = (key: string, name: Text, from: string | number, to: string | number, undo: () => void) => { if (String(from) !== String(to)) edited.push({ key, name, from: String(from) || t("Empty", "فارغ"), to: String(to) || t("Empty", "فارغ"), undo }); };
+    see("title", { en: "Title", ar: "العنوان" }, words.title, title, () => setTitle(words.title));
+    if (words.detail !== detail) edited.push({ key: "detail", name: { en: "Description", ar: "الوصف" }, from: "", to: t("Rewritten", "أُعيدت كتابته"), undo: () => setDetail(words.detail) });
+    see("files", { en: "Files", ar: "الملفات" }, last.files.join(", "), photos.join(", "), () => setPhotos(last.files));
+    if (last.units) {
+      see("units", { en: "Quantity", ar: "الكمية" }, last.units, bulk.units, () => setBulk({ ...bulk, units: last.units! }));
+      see("min", { en: "Lowest points each", ar: "أقل نقاط للوحدة" }, last.min, bulk.min, () => setBulk({ ...bulk, min: last.min }));
+      see("max", { en: "Highest points each", ar: "أعلى نقاط للوحدة" }, last.max, bulk.max, () => setBulk({ ...bulk, max: last.max }));
+    } else {
+      see("min", { en: "Lowest points", ar: "الحد الأدنى" }, last.min, min, () => setMin(last.min));
+      see("max", { en: "Highest points", ar: "الحد الأقصى" }, last.max, max, () => setMax(last.max));
+    }
+    METRICS.forEach((name, i) => see(`m${i}`, name, last.scores[i]!, scores[i]!, () => setScores(scores.map((s, j) => (j === i ? last.scores[i]! : s)))));
+    see("days", { en: "Days to deliver", ar: "أيام التنفيذ" }, last.days, days, () => setDays(last.days));
+    see("hours", { en: "Auction length", ar: "مدة المزاد" }, t(`${last.hours} hours`, `${last.hours} ساعة`), t(`${set.hours} hours`, `${set.hours} ساعة`), () => change("hours", last.hours));
+  }
   return (
     <div className="page">
-      <HouseHead title={t("Publish a task", "انشر مهمة")} />
+      {routine ? <Bar crest={item.teams} title={t(`Publish version ${number}`, `انشر النسخة ${number}`)} fact={said(routine.name, lang)} back={<Button kind="quiet" className="back" icon={<ArrowLeft size={17} />} onClick={() => go("routine", { routine: routine.id })}><span>{t("Versions", "النسخ")}</span></Button>} />
+        : <HouseHead title={t("Publish a task", "انشر مهمة")} />}
       <div className="publish">
         <form className="publish-form" noValidate onSubmit={(event) => { event.preventDefault(); publish(); }}>
+          {routine && <Copied routine={routine} edited={edited} />}
           <KindPicker home={houseId} value={kind} onChange={setKind} />
           <section className="form-card">
           <h3><span className="section-icon"><FileText size={17} /></span>{t("The task", "المهمة")}</h3>
@@ -289,11 +329,12 @@ export function Publish() {
           <div className="row">
             <label className="btn btn-plain file"><Paperclip size={16} />{t("Add photos or files", "أضف صورًا أو ملفات")}
               <input type="file" multiple onChange={(e) => setPhotos([...(e.target.files ?? [])].map((f) => f.name))} /></label>
-            {photos.map((name) => <span key={name} className="hint" dir="auto">{name}</span>)}
+            {photos.map((name) => <span key={name} className="hint" dir="auto">{name}<button type="button" className="icon" aria-label={t(`Remove ${name}`, `أزل ${name}`)} onClick={() => setPhotos(photos.filter((one) => one !== name))}><X size={15} /></button></span>)}
           </div>
 
           </section><section className="form-card">
           <h3><span className="section-icon"><Coins size={17} /></span>{kind === "bulk" ? t("Quantity and points", "الكمية والنقاط") : kind === "parts" ? t("Parts and points", "الأجزاء والنقاط") : t("Points", "النقاط")}</h3>
+          {routine && <LastTimes routine={routine} />}
           {kind === "bulk" ? <BulkFields value={bulk} onChange={setBulk} /> : kind === "parts" ? <PartsFields value={parts} onChange={setParts} tried={tried} days={days} /> : <div className="pair">
             <Field label={t("Minimum", "الحد الأدنى")} error={badRange ? t("The minimum must be above zero and no higher than the maximum.", "يجب أن يكون الحد الأدنى أكبر من صفر ولا يتجاوز الأقصى.") : undefined}>
               {(id, note) => <input id={id} aria-describedby={note} aria-invalid={badRange} className="input num" type="number" min={1} value={min} onChange={(e) => setMin(Number(e.target.value))} />}
@@ -344,14 +385,20 @@ export function Publish() {
           <Layer changed={set.tester !== DEFAULTS.tester} onUndo={() => change("tester", DEFAULTS.tester)} />
 
           </section>
+          {!routine && rule(houseId, "routine.allowed") && <section className="form-card">
+            <h3><span className="section-icon"><Repeat2 size={17} /></span>{t("Does it come back?", "هل تتكرر؟")}</h3>
+            <Switch on={repeats} onChange={setRepeats} label={t("Make this a routine task", "اجعلها مهمة متكررة")} />
+            <p className="hint">{t("You publish each new version yourself, whenever you need it. The settings are copied and the results of all versions stay together.", "تنشر كل نسخة جديدة بنفسك متى احتجت إليها. تُنسخ الإعدادات وتبقى نتائج كل النسخ معًا.")}</p>
+            {repeats && <RoutineName value={called} onChange={setCalled} />}
+          </section>}
           <div className="row form-end">
-            <Button kind="solid" type="submit">{t("Publish the auction", "انشر المزاد")}</Button>
+            <Button kind="solid" type="submit" disabled={waits}>{routine ? t(`Publish version ${number}`, `انشر النسخة ${number}`) : t("Publish the auction", "انشر المزاد")}</Button>
             <Button kind="quiet" onClick={() => go("board")}>{t("Back to the board", "العودة إلى اللوحة")}</Button>
           </div>
         </form>
         <aside className="publish-preview" aria-label={t("Preview", "معاينة")}>
           <h3>{t("What bidders will see", "ما سيراه المتقدمون")}</h3>
-          <LotCard task={draft} preview />
+          <LotCard task={routine || repeats ? { ...draft, version: { routine: "", n: number } } : draft} preview />
         </aside>
       </div>
     </div>

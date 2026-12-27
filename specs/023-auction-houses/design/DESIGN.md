@@ -2,7 +2,8 @@
 
 Status: approved, including design round 2 (27 Dec 2026). The helper screens (sharing work, answering an offered
 share) were added at the start of M3 and approved the same day, with exact points and a bar that never covers
-a row. The bulk and split screens were added at the start of M4 (27 Dec 2026) and approved the same day with two additions (dates beside bids, the parts' total). The owner added four
+a row. The bulk and split screens were added at the start of M4 (27 Dec 2026) and approved the same day with two additions (dates beside bids, the parts' total). The routine screens were added
+at the start of M5 (28 Dec 2026) and wait for the owner's approval. The owner added four
 rules for the build: compact headers on working screens, wide board columns, no
 repeated crest on one house's board, and confetti once. They are in the table
 below. The prototype still shows the look before these four; where it differs,
@@ -52,6 +53,7 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Shares | A task's points hang from one gold rail as pennons, one per person, each as wide as its share. An accepted share hangs full length under the wax seal; an unanswered one is short and pale; a declined one is struck through. The person who won the task always holds the remainder, so shares can never add up wrong. The state is also written in words beside every name. |
 | Quantity | A bulk task is one roll of cloth between two gold finials, with a tape under it. Each accepted bid is a length dyed in that person's colour, as long as its share; bare cloth is what nobody has taken; gold lengths are lots about to go back in auction. The figures are always written on it. |
 | Parts | A split task is one cloth cut into panels, one per part. A panel is dyed in the colour of the person who takes it. When one person takes everything, the gaps close. |
+| Versions | The versions of a routine task hang in order from one gold seam, one pennant each. The length is the chosen measure, always from zero, with the figure under it and the average as a dashed, labelled line. An unfinished version is a short pennant in the colour of its column meaning and is not measured. The empty place at the end publishes the next version. |
 | Points each | Always two decimals (0.15). Quantity times points each is exact to the cent and is never rounded. |
 | Units | The name of a unit is typed the way it follows a number (300 photos, 300 صورة), so sentences say "points each" and never need another form of the word. |
 | Main action | In the tracker at 980 by 640 px the main action of a screen (send, accept, decline) is visible without scrolling: directly under what it answers, or in a footer that stays in view. |
@@ -100,6 +102,19 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
   strip while an offer waits.
 - **Shares elsewhere.** The task panel shows the pennons to the manager, who approves or refuses only when the
   house asks for it. The review queue lists who receives how many points, the bonus included.
+- **Routine tasks of a house.** One card per routine: its pennants, the average, how many were on time, and
+  "Publish version N". Reached from the board.
+- **One routine task.** The pennants, then the chosen version beside the average of all finished ones, what
+  changed from the version before, the combined totals, who did it how often, and a table of every version.
+- **Publish it again.** The normal publish form, already filled in. A strip on top names the version it was copied
+  from and lists only what is different this time, each with "Put back". Beside the points stands what the
+  last three versions really cost. An unfinished last version gives a warning, or stops the publishing if the house says so.
+- **Make it a routine.** A switch at the end of the publish form, or a button in the panel of a task that exists.
+  That task becomes version 1 and carries on unchanged.
+- **A routine for the employee.** Cards carry "Version N". The bid form shows the bidder's own earlier versions
+  and nothing about anyone else's.
+- **Archiving a partly given-out task** asks first and says that what is left will be closed and that tasks
+  waiting on it will stop waiting.
 - **Leaderboard.** A stage with gold, silver and bronze, medals, a crown and a
   wreath for first place. Each row shows the change in place, a six-month trend and
   the change in points.
@@ -120,6 +135,8 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Bid on a quantity, on parts or on the whole task | | yes | yes |
 | Award a quantity, award parts, deal with the rest | yes | | |
 | Share the work, answer an offered share | sees it in the task | yes | yes |
+| Routine tasks, one routine, publish it again | yes | | |
+| Own earlier versions, in the bid form | | yes | yes |
 | Review queue | yes | yes | yes |
 | Ticket thread | yes | yes | yes |
 | My points | | yes | yes |

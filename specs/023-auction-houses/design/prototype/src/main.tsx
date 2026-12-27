@@ -11,6 +11,7 @@ import { BulkAward, PartsAward } from "./kinds";
 import { LangContext, useText, type Lang, type Text } from "./i18n";
 import { Face, Toasts } from "./kit";
 import { Balance, Leaderboard, Statistics } from "./points";
+import { RoutinePage, Routines } from "./routines";
 import { HouseEditor, Settings, TeamArms } from "./settings";
 import { CREW_STATES, StoreProvider, useStore, type Screen, type Surface } from "./store";
 
@@ -22,6 +23,8 @@ const SCREENS: Record<Screen, { name: Text; on: Surface[]; view: () => React.Rea
   compare: { name: T("Compare bids", "مقارنة العروض"), on: ["dashboard"], view: () => <Compare /> },
   bulkaward: { name: T("Award a quantity", "ترسية كمية"), on: ["dashboard"], view: () => <BulkAward /> },
   partsaward: { name: T("Award parts", "ترسية الأجزاء"), on: ["dashboard"], view: () => <PartsAward /> },
+  routines: { name: T("Routine tasks", "المهام المتكررة"), on: ["dashboard"], view: () => <Routines /> },
+  routine: { name: T("One routine task", "مهمة متكررة واحدة"), on: ["dashboard"], view: () => <RoutinePage /> },
   auctions: { name: T("Open auctions", "المزادات المفتوحة"), on: ["portal", "desktop"], view: () => <Auctions /> },
   bid: { name: T("Bid form", "نموذج العرض"), on: ["portal", "desktop"], view: () => <BidScreen /> },
   review: { name: T("Review queue", "قائمة المراجعة"), on: ["dashboard", "portal", "desktop"], view: () => <Review /> },
@@ -55,7 +58,7 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
     const first = query.get("surface") as Surface | null;
     const page = query.get("screen") as Screen | null;
     if (first && SURFACES.some((one) => one.id === first)) setSurface(first);
-    if (page && page in SCREENS) go(page, query.get("task") ? { task: query.get("task")! } : {});
+    if (page && page in SCREENS) go(page, { ...(query.get("task") ? { task: query.get("task")! } : {}), ...(query.get("routine") ? { routine: query.get("routine")! } : {}), ...(query.get("again") ? { again: query.get("again")! } : {}) });
     if (query.get("state")) show(query.get("state")!);
     setReady(true);
     // Read the deep link once.
@@ -77,19 +80,19 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
         <label>{t("Screen", "الشاشة")}<select value={screen} onChange={(e) => go(e.target.value as Screen)}>{(Object.keys(SCREENS) as Screen[]).filter((id) => SCREENS[id].on.includes(surface)).map((id) => <option key={id} value={id}>{l(SCREENS[id].name)}</option>)}</select></label>
         {surface === "dashboard" && <label>{t("Signed in as", "الدخول بصفة")}<select value={admin ? "admin" : "manager"} onChange={(e) => { const next = e.target.value === "admin"; setAdmin(next); setScope(next ? "company" : "studio"); if (!next && (screen === "teams" || screen === "house")) go("settings"); }}><option value="admin">{t("Admin", "مسؤول")}</option><option value="manager">{t("House manager", "مدير دار")}</option></select></label>}
         {surface !== "dashboard" && <label>{t("Palette", "الألوان")}<select value={skin} onChange={(e) => setSkin(e.target.value as Skin)}><option value="orbit">Orbit</option><option value="ember">Ember</option><option value="forest">Forest</option></select></label>}
-        {screen === "bid" && <label>{t("Task", "المهمة")}<select value={store.taskId} onChange={(e) => go("bid", { task: e.target.value })}><option value="t1">{t("One task", "مهمة واحدة")}</option><option value="t15">{t("A quantity", "كمية")}</option><option value="t16">{t("In parts", "على أجزاء")}</option></select></label>}
+        {screen === "bid" && <label>{t("Task", "المهمة")}<select value={store.taskId} onChange={(e) => go("bid", { task: e.target.value })}><option value="t1">{t("One task", "مهمة واحدة")}</option><option value="t15">{t("A quantity", "كمية")}</option><option value="t16">{t("In parts", "على أجزاء")}</option><option value="t19">{t("A routine", "متكررة")}</option></select></label>}
         {screen === "helpers" && <label>{t("Show", "الحالة")}<select value={stateId} onChange={(e) => show(e.target.value)}>{Object.keys(CREW_STATES).map((id) => <option key={id} value={id}>{step(id)}</option>)}</select></label>}
         <button type="button" onClick={() => setDark(!dark)}>{dark ? <Sun size={15} /> : <Moon size={15} />}{dark ? t("Light", "فاتح") : t("Dark", "داكن")}</button>
         <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} lang={lang === "en" ? "ar" : "en"}>{lang === "en" ? "العربية" : "English"}</button>
         <span>{t("Sample data", "بيانات تجريبية")}</span>
       </div>
-      <Shell><main className="stage" key={`${surface}-${screen}`}>{SCREENS[screen].view()}</main></Shell>
+      <Shell><main className="stage" key={`${surface}-${screen}-${store.again ?? ""}`}>{SCREENS[screen].view()}</main></Shell>
       <Toasts items={store.notices} onDismiss={store.dismiss} />
     </div>
   );
 }
 
-const GROUP: Partial<Record<Screen, Screen>> = { bid: "auctions", publish: "houses", compare: "houses", bulkaward: "houses", partsaward: "houses", ticket: "review", teams: "settings", house: "settings" };
+const GROUP: Partial<Record<Screen, Screen>> = { bid: "auctions", publish: "houses", compare: "houses", bulkaward: "houses", partsaward: "houses", routines: "houses", routine: "houses", ticket: "review", teams: "settings", house: "settings" };
 /** An employee reaches tickets from the work he holds; a manager from the review queue. */
 const activeTab = (surface: Surface, screen: Screen): Screen =>
   surface === "dashboard" ? (screen === "board" ? "houses" : GROUP[screen] ?? screen) : screen === "ticket" || screen === "helpers" || screen === "offers" ? "board" : GROUP[screen] ?? screen;

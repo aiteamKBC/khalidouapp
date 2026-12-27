@@ -140,6 +140,7 @@ export const CATALOGUE: Setting[] = [
   on("split.allowed", "kinds", T("Split a task into parts", "تقسيم المهمة إلى أجزاء"), true, HOUSE),
   on("split.whole_bids", "kinds", T("Bidders may bid on the whole task", "يمكن التقديم على المهمة كاملة"), true, ALL, { needs: "split.allowed" }),
   on("routine.allowed", "kinds", T("Routine tasks", "المهام المتكررة"), true, HOUSE),
+  pick("routine.overlap", "kinds", T("New version while the last is not finished", "نسخة جديدة قبل اكتمال السابقة"), "warn", [{ value: "warn", label: T("Warn, and let the manager publish", "تنبيه المدير مع السماح بالنشر") }, { value: "block", label: T("Wait until the last is accepted", "الانتظار حتى قبول السابقة") }], ALL, { needs: "routine.allowed" }),
 
   on("strikes.enabled", "strikes", T("Use strikes", "استخدام الإنذارات"), true, COMPANY),
   num("strikes.ban_at", "strikes", T("Ban from bidding at", "الحظر من التقديم عند"), 3, T("strikes", "إنذارات"), 1, 20, COMPANY, { needs: "strikes.enabled" }),

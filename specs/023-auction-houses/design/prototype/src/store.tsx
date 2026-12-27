@@ -5,12 +5,13 @@ import { ArmsContext, type ArmsMap, type Notice } from "./kit";
 import { TEAM_IDS } from "./data";
 import { defaultArms } from "./arms";
 import type { Value } from "./catalogue";
+import { ROUTINES, type Routine, type Version } from "./routine-data";
 
 export type Surface = "dashboard" | "portal" | "desktop";
 export type Screen =
   | "houses" | "board" | "publish" | "compare" | "auctions" | "bid"
   | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components"
-  | "settings" | "teams" | "house" | "helpers" | "offers" | "bulkaward" | "partsaward";
+  | "settings" | "teams" | "house" | "helpers" | "offers" | "bulkaward" | "partsaward" | "routines" | "routine";
 export type Scope = "company" | HouseId | "task";
 type Change = { who: string; where: Scope; key: string; from: string; to: string; when: number };
 const SAVED: Partial<Record<Scope, Record<string, Value>>> = {
@@ -68,6 +69,9 @@ function useStoreValue() {
   const [bids, setBids] = useState<Record<string, MyBid>>({});
   const [withdrawn, setWithdrawn] = useState<string[]>([]);
   const [crews, setCrews] = useState(CREWS);
+  const [routines, setRoutines] = useState<Routine[]>(ROUTINES);
+  const [routineId, setRoutine] = useState("news");
+  const [again, setAgain] = useState<string | null>(null);
   const [award, setAward] = useState<{ who: string; reason: string } | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>(REVIEWS);
   const [tickets, setTickets] = useState<Ticket[]>(TICKETS);
@@ -78,7 +82,9 @@ function useStoreValue() {
   const [log, setLog] = useState<Change[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   return useMemo(() => {
-    const go = (next: Screen, options: { house?: HouseId; task?: string } = {}) => {
+    const go = (next: Screen, options: { house?: HouseId; task?: string; routine?: string; again?: string } = {}) => {
+      if (options.routine) setRoutine(options.routine);
+      setAgain(options.again ?? null);
       if (options.house) setHouse(options.house);
       if (options.task) setTask(options.task);
       setScreen(next);
@@ -87,7 +93,21 @@ function useStoreValue() {
     };
     const adjust = (id: string, by: number) =>
       setTasks((all) => all.map((task) => (task.id === id ? { ...task, bidders: task.bidders + by } : task)));
+    const fresh = (n: number): Version => ({ n, state: "auction", ago: 0, points: 0, bids: 0, days: 0, hours: 0, late: 0, back: 0, tickets: 0, who: [], changes: [] });
     return {
+      routines, setRoutines, routineId, again,
+      /** The task becomes version 1 of a new routine. */
+      makeRoutine: (task: Task, name: Text) => {
+        const id = `r${Date.now()}`;
+        const last = { title: task.title, detail: task.detail, min: task.min, max: task.max, days: Math.max(1, Math.round(task.deadline / 86_400_000)), hours: "24", scores: task.metrics?.map((one) => one.score) ?? [5, 5, 5, 5], files: [], ...(task.units ? { units: task.units, unit: task.unit!, least: task.least ?? 1, most: task.most ?? task.units } : {}) };
+        const state = ({ available: "auction", taken: "held", progress: "working", submitted: "submitted", review: "review", done: "done" } as const)[task.stage];
+        const one = { ...fresh(1), state, bids: task.bidders, who: task.owner ? [task.owner] : [], ...(state === "done" ? { points: task.agreed ?? 0, days: 5, hours: 8, ago: 9 } : {}) };
+        setRoutines((all) => [...all, { id, house: task.house, name, ...(task.unit ? { unit: task.unit } : {}), versions: [one], last }]);
+        setTasks((all) => { const next = { ...task, version: { routine: id, n: 1 } }; return all.some((it) => it.id === task.id) ? all.map((it) => (it.id === task.id ? next : it)) : [next, ...all]; });
+        setRoutine(id);
+        return id;
+      },
+      addVersion: (id: string, last: Routine["last"], changes: Version["changes"]) => setRoutines((all) => all.map((one) => (one.id === id ? { ...one, last, versions: [...one.versions, { ...fresh(one.versions.length + 1), changes }] } : one))),
       surface, setSurface, screen, go, houseId, setHouse, taskId, tasks, bids, withdrawn, award, setAward,
       reviews, setReviews, tickets, setTickets, notices, arms, setArms, admin, setAdmin, scope, setScope, saved, setSaved, log, setLog,
       crews, setCrew: (id: string, crew: Share[]) => setCrews((all) => ({ ...all, [id]: crew })),
@@ -108,7 +128,7 @@ function useStoreValue() {
       },
       dismiss: (id: number) => setNotices((all) => all.filter((item) => item.id !== id)),
     };
-  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, crews, reviews, tickets, notices, arms, admin, scope, saved, log]);
+  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, crews, routines, routineId, again, reviews, tickets, notices, arms, admin, scope, saved, log]);
 }
 type Store = ReturnType<typeof useStoreValue>;
 const StoreContext = createContext<Store | null>(null);

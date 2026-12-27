@@ -78,6 +78,14 @@ tracking and notification code changed. Use a local or disposable database,
 never the one in `backend/.env`. Check which database the backend suite uses
 before starting it.
 
+Backend type check. **The backend was not type-checked in M4** (no type checker was installed), so it must be at the
+final run, over all of `app`. Install the version the project pins, if any, before running it:
+
+```
+cd backend
+python -m mypy app
+```
+
 Backend:
 
 ```

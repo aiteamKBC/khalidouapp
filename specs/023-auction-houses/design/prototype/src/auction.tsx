@@ -5,6 +5,7 @@ import { useText } from "./i18n";
 import { Badge, Button, Choice, Countdown, Crest, Empty, Envelope, Envelopes, Face, Field, MetricBars, PointsRange, TimeLine, useHouseFill } from "./kit";
 import { Count, Hero, HeroStats } from "./hero";
 import { BulkBid, KindLine, PartsBid, useUnits } from "./kinds";
+import { MyVersions, VersionMark } from "./routines";
 import { useStore } from "./store";
 
 /* ---------- auction card: a small banner with its own clock ---------- */
@@ -19,7 +20,7 @@ export function LotCard({ task, preview }: { task: Task; preview?: boolean }) {
       <div className="lot-cloth cloth" style={{ background: houseFill(home.teams, "105deg") }}><Crest teams={home.teams} size={46} rim="#fff" /><span>{l(home.name)}</span></div>
       <Countdown to={START + (task.closes ?? 0)} plate />
       <h3 dir="auto">{l(task.title)}</h3>
-      <KindLine task={task} />
+      <VersionMark task={task} /><KindLine task={task} />
       <PointsRange min={task.min} max={task.max} each={Boolean(task.units)} />
       <Envelopes count={task.bidders} mine={mine} />
       <p className="lot-due"><CalendarDays size={15} />{t("Due ", "التسليم ")}{date(at(task.deadline))}{task.negotiable && t(", negotiable", "، قابل للتفاوض")}</p>
@@ -82,6 +83,7 @@ function OneBid() {
             <div><dt>{t("Deadline", "موعد التسليم")}</dt><dd>{date(at(task.deadline))}<small>{task.negotiable ? t("You may propose another date", "يمكنك اقتراح موعد آخر") : t("Fixed", "ثابت")}</small></dd></div>
           </dl>
           {task.metrics && <><h3>{t("How the manager describes it", "وصف المدير للمهمة")}</h3><MetricBars metrics={task.metrics} /></>}
+          <MyVersions task={task} />
           <p className="hint">{t("You see how many people are bidding, never who they are or what they offered. They see the same about you.", "ترى عدد المتقدمين فقط، ولا ترى أسماءهم أو عروضهم. وهم لا يرون عنك أكثر من ذلك.")}</p>
         </div>
         {bid ? <Sealed task={task} /> : withdrawn.includes(task.id) ? (
