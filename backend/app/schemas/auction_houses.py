@@ -333,6 +333,26 @@ class DropRest(RestOf):
     """No longer needed. Work already given out stays."""
 
 
+class NextVersion(Strict):
+    """Publishing a routine again. ``number`` is the one on the form: another one means someone was first."""
+
+    routine_id: UUID
+    number: int = Field(ge=2, le=100000)
+    # Files of the last version that stay. Only its own files are accepted.
+    file_ids: list[UUID] = Field(default_factory=list, max_length=50)
+
+
+class MakeRoutine(Strict):
+    name: Name
+
+
+class RoutineUpdate(Strict):
+    """Send only what changes. ``active`` false stops new versions; nothing is deleted."""
+
+    name: Name | None = None
+    active: bool | None = None
+
+
 class HouseTaskCreate(TaskFields):
     """Exactly one of ``assignment`` and ``auction``: given to a person, or published."""
 
@@ -344,6 +364,15 @@ class HouseTaskCreate(TaskFields):
     # Rules changed while filling the form: for this task, or as the new house default.
     task_settings: dict[str, Any] = Field(default_factory=dict, max_length=100)
     house_settings: dict[str, Any] = Field(default_factory=dict, max_length=100)
+    # At most one: a new routine whose version 1 this is, or the next version of one that exists.
+    new_routine: Name | None = None
+    next_version: NextVersion | None = None
+
+    @model_validator(mode="after")
+    def one_routine(self):
+        if self.new_routine is not None and self.next_version is not None:
+            raise ValueError("A task belongs to one routine.")
+        return self
 
     @model_validator(mode="after")
     def one_way_out(self):
@@ -380,6 +409,8 @@ class UnblockTask(Strict):
 
 class ArchiveTask(Strict):
     reason: str = Field(min_length=1, max_length=1000)
+    # The manager was told what is closed with it. Asked for only when something is.
+    confirm_closes: bool = False
 
 
 class ChecklistAdd(Strict):

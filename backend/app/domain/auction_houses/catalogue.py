@@ -787,6 +787,19 @@ SETTINGS = (
         levels=HOUSE_LEVELS,
     ),
     Setting(
+        key="routine.overlap",
+        group="kinds",
+        kind="choice",
+        label=T("Publishing a new version before the last one is finished", "نشر نسخة جديدة قبل اكتمال الأخيرة"),
+        default="warn",
+        levels=HOUSE_LEVELS,
+        needs="routine.allowed",
+        options=(
+            Option("warn", T("Warn the manager", "تنبيه المدير")),
+            Option("block", T("Do not allow it", "عدم السماح بذلك")),
+        ),
+    ),
+    Setting(
         key="strikes.enabled",
         group="strikes",
         kind="switch",
