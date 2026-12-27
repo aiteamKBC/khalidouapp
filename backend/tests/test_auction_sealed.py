@@ -17,6 +17,7 @@ from auction_world import (
     add_manager,
     add_person,
     auction,
+    auctions,
     award,
     bid_of,
     bid_parts,
@@ -29,7 +30,9 @@ from auction_world import (
     publish_new,
     refused,
     rounds,
+    run,
     send_bid,
+    told,
     withdraw,
 )
 from test_assessment_survey import device_headers, employee_headers
@@ -45,7 +48,7 @@ from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
 )
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.main import app
-from app.models import AuditLog, HouseBidFile, TaskActivity, TaskNotification
+from app.models import AdminUser, AuditLog, HouseBidFile, TaskActivity, TaskNotification
 
 NOTE = {"file": ("note.txt", b"invented", "text/plain")}
 
@@ -350,8 +353,8 @@ def test_a_loser_learns_only_that_it_ended_without_them(world):
     give_to_ana(world)
     lost = auction(world.h, world.task_id, "ben")
     assert (lost["state"], lost["bid"]["state"]) == ("awarded", "lost")
-    # Ana's date is the task's deadline now, so the page may not follow the task here.
-    assert lost["deadline"] != SECRETS["ana"]["date"]
+    # Ana's date is the task's deadline now; a loser still sees the one that was published.
+    assert lost["deadline"] == "2031-01-10"
     told = [
         row
         for row in rows(world.h, TaskNotification)
@@ -566,3 +569,42 @@ def test_a_bid_id_of_another_task_opens_no_file(world):
     assert dash(h, "GET", path).status_code == 404
     data(send_bid(h, other, "ana", 20))
     assert portal(h, "GET", f"/auctions/{other}/bid/files/{ben['file_id']}", key="ana").status_code == 404
+
+
+# ---- people who can read the bids -----------------------------------------------------
+
+
+def link_account(h, account, key):
+    """The dashboard account and the employee are the same person."""
+    with h.factory() as db:
+        db.get(AdminUser, h.admins[account].id).employee_id = h.employees[key].id
+        db.commit()
+
+
+def test_a_manager_of_the_house_is_not_among_the_bidders(h):
+    link_account(h, "lead", "visible")
+    task_id = publish_new(h)["id"]
+    assert portal(h, "GET", f"/auctions/{task_id}", key="visible").status_code == 404
+    refused(send_bid(h, task_id), "AUCTION_NOT_FOUND", 404)
+    assert auctions(h)["open"] == []
+    assert comparison(h, task_id)["auction"]["invited_count"] == 0
+    assert told(h, "house_auction_opened") == []
+
+
+def test_a_house_may_let_its_managers_bid(h):
+    link_account(h, "lead", "visible")
+    rule(h, "auction.managers_may_bid", True)
+    task_id = publish_new(h)["id"]
+    data(send_bid(h, task_id))
+    assert comparison(h, task_id)["auction"]["invited_count"] == 1
+
+
+def test_a_winner_never_reads_what_managers_wrote_during_the_auction(h):
+    task_id = publish_new(h)["id"]
+    data(send_bid(h, task_id))
+    data(run(h, task_id, "comments", body="Invented talk about the bids"))
+    close(h, task_id)
+    data(award(h, task_id, "visible"))
+    data(run(h, task_id, "comments", body="Invented welcome"))
+    seen = data(portal(h, "GET", f"/tasks/{task_id}", key="visible"))["comments"]
+    assert [comment["body"] for comment in seen] == ["Invented welcome"]
