@@ -17,7 +17,7 @@
 .ah .pennon-change[data-state="declined"] { color: var(--ah-bad); background: var(--ah-bad-soft); text-decoration: line-through; }
 .ah .pennons.is-low { height: 132px; } .ah .is-low .pennon-cloth { padding-top: 9px; gap: 2px; } .ah .is-low .pennon-cloth strong { font-size: clamp(20px, 26cqi, 32px); } .ah .is-low .pennon-seal { width: 22px; height: 22px; bottom: 5px; } .ah .is-low .pennon-seal svg { width: 12px; } .ah .is-low .pennon-change { bottom: 3px; min-height: 20px; font-size: 14px; }
 @container pennon (max-width: 78px) { .ah .pennon-cloth > span:last-child { font-size: 12px; } .ah .pennon-change { padding: 0 5px; font-size: 13px !important; } .ah .pennon-change svg { display: none; } }
-@container pennon (max-width: 56px) { .ah .pennon-cloth .face { width: 28px !important; height: 28px !important; } }
+@container pennon (max-width: 56px) { .ah .pennon-cloth .face { width: 28px !important; height: 28px !important; } .ah .pennon-cloth { padding-inline: 0; } .ah .pennon-cloth > span:last-child { font-stretch: 80%; letter-spacing: -0.02em; } }
 /* The answer just given, seen once: the helper's own pennon unrolls and is sealed. */
 .ah [data-fresh] [data-me] .pennon-cloth { animation: pennon-unroll 620ms var(--out); } @keyframes pennon-unroll { from { clip-path: polygon(0 0, 100% 0, 100% 64%, 50% 82%, 0 64%); } }
 .ah [data-fresh] [data-me] .pennon-seal { animation: stamp-in 380ms var(--out) 420ms backwards; } @keyframes stamp-in { from { opacity: 0; transform: scale(1.9) rotate(-18deg); } }

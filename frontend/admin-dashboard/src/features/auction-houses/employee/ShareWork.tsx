@@ -201,7 +201,7 @@ function Row({ line, can, busy, onTakeBack, onEdit }: { line: ShareLine; can: bo
         <span className="share-name"><strong dir="auto">{person.name}</strong><Badge tone={badge.tone}>{l(badge.name)}</Badge></span>
         {main.job && <small dir="auto">{main.job}</small>}
         {now && offer && <ShareChange offer={offer} />}
-        {offer?.state === "declined" && offer.reason && <blockquote dir="auto">{offer.reason}</blockquote>}
+        {offer?.state === "declined" && offer.reason && <blockquote><span dir="auto">{offer.reason}</span></blockquote>}
       </div>
       <ShareFigure percent={main.percent} points={main.points} />
       {can && (

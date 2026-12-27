@@ -6,22 +6,18 @@ import { queue } from "../model/queue";
 import type { ReviewClient, ReviewShot } from "../model/types";
 import { useSeen } from "./parts";
 
-type Size = "thumbnail" | "file";
 const inTurn = queue(4);
 
-/** One picture's address, released when it is replaced or leaves the screen. */
-function usePicture(client: ReviewClient, taskId: string, shotId: string, size: Size, wanted: boolean) {
+/** A small picture's address, released when it is replaced or leaves the screen. */
+function useThumb(client: ReviewClient, taskId: string, shotId: string, wanted: boolean) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!wanted) return;
     let here = true, mine: string | null = null;
     setUrl(null);
     setFailed(false);
-    const read = () => client.reviewShot(taskId, shotId, size);
-    // The large picture was asked for, so it does not wait behind small ones.
-    (size === "file" ? read() : inTurn(read, () => here)).then(
+    inTurn(() => client.reviewShot(taskId, shotId, "thumbnail"), () => here).then(
       (fresh) => {
         if (!fresh) return;
         if (!here) return URL.revokeObjectURL(fresh);
@@ -31,8 +27,40 @@ function usePicture(client: ReviewClient, taskId: string, shotId: string, size: 
       () => { if (here) setFailed(true); },
     );
     return () => { here = false; if (mine) URL.revokeObjectURL(mine); };
-  }, [client, taskId, shotId, size, wanted, again]);
-  return { url, failed, retry: () => setAgain((n) => n + 1) };
+  }, [client, taskId, shotId, wanted]);
+  return { url, failed };
+}
+
+/** The large pictures of one opening: each is read once, however often the reader goes back to it, and all are released on closing. */
+function useLarge(client: ReviewClient, taskId: string, shotId: string) {
+  const [read, setRead] = useState<Record<string, string | null>>({});
+  const kept = useRef(new Map<string, string | null>());
+  const open = useRef(false);
+  const load = useCallback((id: string) => {
+    if (kept.current.has(id)) return;
+    const pictures = kept.current;
+    pictures.set(id, null);
+    const show = (url: string | null) => setRead((all) => ({ ...all, [id]: url }));
+    client.reviewShot(taskId, id, "file").then(
+      (url) => {
+        if (!open.current || kept.current !== pictures) return URL.revokeObjectURL(url);
+        pictures.set(id, url);
+        show(url);
+      },
+      () => { if (open.current && kept.current === pictures) { pictures.delete(id); show(null); } },
+    );
+  }, [client, taskId]);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+      for (const url of kept.current.values()) if (url) URL.revokeObjectURL(url);
+      kept.current = new Map();
+    };
+  }, [load]);
+  useEffect(() => { load(shotId); }, [load, shotId]);
+  const retry = () => { setRead(({ [shotId]: _failed, ...rest }) => rest); load(shotId); };
+  return { url: read[shotId] ?? null, failed: read[shotId] === null, retry };
 }
 
 /** Pictures taken while the task was selected. The list is read when this part is reached, each small
@@ -76,7 +104,7 @@ function Thumb({ client, taskId, shot, onOpen }: { client: ReviewClient; taskId:
   const { t, dateTime } = useText();
   const [near, setNear] = useState(false);
   const ref = useSeen<HTMLButtonElement>(() => setNear(true));
-  const { url, failed } = usePicture(client, taskId, shot.id, "thumbnail", near);
+  const { url, failed } = useThumb(client, taskId, shot.id, near);
   const when = dateTime(shot.captured_at);
   return (
     <button ref={ref} type="button" className="shot-tile" onClick={onOpen} aria-label={t(`Open the screenshot of ${shot.person.name}, ${when}`, `افتح لقطة ${shot.person.name}، ${when}`)}>
@@ -94,7 +122,7 @@ function Large({ client, taskId, shots, at, onMove, onClose }: {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   const shot = shots[at]!;
-  const { url, failed, retry } = usePicture(client, taskId, shot.id, "file", true);
+  const { url, failed, retry } = useLarge(client, taskId, shot.id);
   const go = (by: 1 | -1) => { if (shots[at + by]) onMove(at + by); };
   const when = dateTime(shot.captured_at);
   return (

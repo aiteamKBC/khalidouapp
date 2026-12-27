@@ -163,7 +163,7 @@ export function OfferStrip({ offers, waiting, onOpen }: { offers: Answer | null;
         : first.share.percent === 0 ? t(`${first.from.name} asks you to leave a task`, `طلب بترك مهمة من ${first.from.name}`)
         : t(`${first.from.name} is asking for your help`, `طلب مساعدتك: ${first.from.name}`)}</strong>
         {first && <span><bdi>{first.task.title}</bdi>{first.share.percent > 0 && <>{t(", ", "، ")}{points(first.share.points)}</>}</span>}</p>
-      <Button kind="solid" onClick={() => onOpen(first?.task.id ?? null)}>{t("See the offer", "افتح العرض")}</Button>
+      <Button kind="solid" onClick={() => onOpen(first?.task.id ?? null)}>{count > 1 ? t("See the offers", "افتح العروض") : t("See the offer", "افتح العرض")}</Button>
     </div>
   );
 }

@@ -195,7 +195,7 @@ export function ReviewScreen({ client, active, wanted = null, tabs, notify, onCo
             ))}
           </ul>
           {work ? (
-            <Work key={work.task_id} work={work} client={client} notify={notify} changed={changed?.id === work.task_id ? changed.text : null}
+            <Work key={work.task_id} active={active} work={work} client={client} notify={notify} changed={changed?.id === work.task_id ? changed.text : null}
               verdicts={verdicts} onVerdict={(id, verdict) => setVerdicts((all) => ({ ...all, [id]: verdict }))}
               onAccept={accept} onChange={(call) => change(work.task_id, call)} />
           ) : failure ? <div className="pane"><Failed message={l(failure.text)} onRetry={() => { setTrouble(null); void loadDetail(failure.id); }} /></div> : <PaneLoading />}
@@ -205,8 +205,8 @@ export function ReviewScreen({ client, active, wanted = null, tabs, notify, onCo
   );
 }
 
-function Work({ work, client, notify, changed, verdicts, onVerdict, onAccept, onChange }: {
-  work: ReviewDetail; client: ReviewClient; notify: Notify; changed: Name | null;
+function Work({ active, work, client, notify, changed, verdicts, onVerdict, onAccept, onChange }: {
+  active: boolean; work: ReviewDetail; client: ReviewClient; notify: Notify; changed: Name | null;
   verdicts: Record<string, Verdict>; onVerdict: (submissionId: string, verdict: Verdict) => void;
   onAccept: (work: ReviewDetail, verdict: Verdict, step: Turn, submissionId: string) => Promise<Name | null>;
   onChange: (call: () => Promise<ReviewDetail>) => Promise<void>;
@@ -258,7 +258,8 @@ function Work({ work, client, notify, changed, verdicts, onVerdict, onAccept, on
             <div className="review-time"><p className="tracked"><Clock size={20} /><b className="num">{l(duration(work.time.total_seconds))}</b> {t("tracked on this task", "مسجّلة على هذه المهمة")}</p>
               {work.time.people.length > 1 && <ul>{work.time.people.map((one) => <li key={one.person.id}><Face who={one.person} size={26} /><span dir="auto">{one.person.name}</span><b className="num">{l(duration(one.seconds))}</b></li>)}</ul>}</div>
           )}
-          {work.screenshots !== null && <Shots key={work.task_id} client={client} taskId={work.task_id} total={work.screenshots} />}
+          {/* Behind another tab the typed words stay, the pictures do not. */}
+          {active && work.screenshots !== null && <Shots key={work.task_id} client={client} taskId={work.task_id} total={work.screenshots} />}
         </Part>
       )}
       <Part title={t("What was asked", "المطلوب")} note={work.deadline && t(`Deadline ${date(work.deadline)}`, `موعد التسليم ${date(work.deadline)}`)}>
