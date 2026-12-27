@@ -290,6 +290,8 @@ class HandIn(Strict):
 class AcceptWork(Strict):
     # The delivery on the reader's screen: work handed in again is never accepted unseen.
     submission_id: UUID
+    # The turn on the reader's screen: a repeated press never accepts the next step as well.
+    step_id: UUID
     # Read only on the last step.
     bonus_percent: int = Field(default=0, ge=0, le=100)
     bonus_reason: str | None = Field(default=None, max_length=1000)
@@ -297,10 +299,12 @@ class AcceptWork(Strict):
 
 
 class SkipStep(Strict):
+    step_id: UUID
     reason: str = Field(min_length=1, max_length=1000)
 
 
 class OpenTicket(Strict):
+    submission_id: UUID
     title: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=4000)
 
