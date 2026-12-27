@@ -1642,13 +1642,20 @@ export async function getAuctionsEnabled(): Promise<boolean | null> {
   }
 }
 
-/** The portal's "working on this now" choice still waiting for the tracker. */
-export async function getPendingFocus(context: SyncContext): Promise<{ task_id: string | null } | null> {
-  const response = await axios.get<ApiSuccess<{ pending: { task_id: string | null } | null }>>(
+export type LastTask = { id: string; title: string; house: { en: string; ar: string } | null };
+export type TrackerFocus = {
+  /** The portal's "working on this now" choice still waiting for the tracker. */
+  pending: { task_id: string | null } | null;
+  /** Offered with one click while nothing is selected. Older servers leave it out. */
+  last_task?: LastTask | null;
+};
+
+export async function getTrackerFocus(context: SyncContext): Promise<TrackerFocus> {
+  const response = await axios.get<ApiSuccess<TrackerFocus>>(
     `${getApiBaseUrl()}${AUCTIONS_PATH}/focus`,
     { headers: getAuthHeaders(context) },
   );
-  return response.data.data.pending;
+  return response.data.data;
 }
 
 export async function getHouseNotices(context: SyncContext): Promise<TaskNoticeFeed> {

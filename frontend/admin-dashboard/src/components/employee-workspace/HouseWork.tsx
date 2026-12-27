@@ -5,7 +5,15 @@ import { useProfileLanguage } from "@/features/profile/components/ProfileLanguag
 
 /** Hosts the shared auction-house screens in the portal (spec 023). The language is the one the
  *  employee picked in the portal's Profile; it can be changed here too, and both stay the same. */
-export default function HouseWork({ token, dark }: { token: string; dark: boolean }) {
+export default function HouseWork({
+  token,
+  dark,
+  open = null,
+}: {
+  token: string;
+  dark: boolean;
+  open?: { taskId: string; at: number } | null;
+}) {
   const client = useMemo(() => portalClient(token), [token]);
   const { language, setLanguage } = useProfileLanguage();
   return (
@@ -27,7 +35,7 @@ export default function HouseWork({ token, dark }: { token: string; dark: boolea
         ))}
       </div>
       <div className="overflow-clip rounded-xl border border-ew-line">
-        <EmployeeAuctions client={client} lang={language} dark={dark} />
+        <EmployeeAuctions client={client} lang={language} dark={dark} open={open} />
       </div>
     </div>
   );

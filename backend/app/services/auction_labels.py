@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import AuctionHouse, Task
+from app.models import AdminUser, AuctionHouse, Task
 
 NO_TASK = "No task"
 
@@ -37,6 +37,20 @@ def house_links(
         task_id: {"task_name": name, "house_name": house_name(house)}
         for task_id, name, house in rows
     }
+
+
+def check_task_filter(db: Session, admin: AdminUser, task_id: UUID) -> None:
+    """A task a list of time may be filtered by. A house task has no team to check: the list itself
+    holds only the people this manager may see, so no other person's rows can appear."""
+    if settings.auction_houses_enabled and db.scalar(
+        select(Task.id).where(
+            Task.id == task_id, Task.company_id == admin.company_id, Task.house_id.is_not(None)
+        )
+    ):
+        return
+    from app.services.projects import get_task_or_404
+
+    get_task_or_404(db, admin, task_id)
 
 
 def link_label(

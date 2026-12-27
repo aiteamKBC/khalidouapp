@@ -7,7 +7,7 @@ import StarButton from "@/components/motion/StarButton";
 import { useAppearance } from "./useAppearance";
 import { appearanceVariables } from "../../../../shared/appearance-palettes";
 import "./dashboard-skins.css";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createEmployeeTask,
@@ -25,6 +25,7 @@ import {
 import { ApiClientError } from "@/api/client";
 import { useEmployeeWorkspaceData } from "@/features/employee-workspace/queries/useEmployeeWorkspaceData";
 import { useHouseWorkStatus } from "@/features/employee-workspace/queries/useHouseWorkStatus";
+import { useProfileLanguage } from "@/features/profile/components/ProfileLanguage";
 import { usePortalProfile } from "@/features/profile/queries/profile";
 import { jobDescriptionWaiting } from "@/features/profile/model/profile";
 import type { WorkspaceDrawer } from "@/features/employee-workspace/model/query-policy";
@@ -48,6 +49,7 @@ import {
   mapSummaries,
   mapAttendance,
   mapActivity,
+  notificationText,
 } from "./adapters";
 import type { SummaryKey, TaskStatus } from "./model";
 
@@ -142,6 +144,24 @@ export default function EmployeeWorkspace({
   const profileQuery = usePortalProfile(token);
   // Spec 023: off, missing or unreachable all mean the portal looks exactly as it did before.
   const houseWork = useHouseWorkStatus(token);
+  const { language } = useProfileLanguage();
+  const [openWork, setOpenWork] = useState<{ taskId: string; at: number } | null>(null);
+  // Leaving the tab forgets it, or coming back would open the same task again.
+  useEffect(() => {
+    if (tab !== "house-work" || trackerMode) setOpenWork(null);
+  }, [tab, trackerMode]);
+  // A link to a house task: ?view=house-work&task_id=…, or a task_id alone. It waits for the status.
+  const entryWork = useRef(
+    entryView === "house-work" || (!entryView && entryTask) ? { taskId: entryTask } : null,
+  );
+  useEffect(() => {
+    if (!houseWork.enabled || !entryWork.current) return;
+    const { taskId } = entryWork.current;
+    entryWork.current = null;
+    setOpenWork(taskId ? { taskId, at: Date.now() } : null);
+    setTab("house-work");
+    setTrackerMode(false);
+  }, [houseWork.enabled]);
   const entryNotification = entry.get("notification_id");
   useEffect(() => {
     if (!entryNotification || !/^[0-9a-f-]{36}$/i.test(entryNotification)) return;
@@ -296,6 +316,7 @@ export default function EmployeeWorkspace({
     );
     const notification = notificationsQuery.data?.find((item) => item.id === id);
     if (houseWork.enabled && notification?.type.startsWith("house_")) {
+      setOpenWork(notification.task_id ? { taskId: notification.task_id, at: Date.now() } : null);
       setTab("house-work");
       setTrackerMode(false);
     } else if (notification?.task_id) {
@@ -361,7 +382,7 @@ export default function EmployeeWorkspace({
   const profile = mapEmployee(me.data);
   const summaries = mapSummaries(summaryQuery.data, workProfile.data);
   const attendance = mapAttendance(summaryQuery.data, workProfile.data);
-  const todayActivity = mapActivity(summaryQuery.data);
+  const todayActivity = mapActivity(summaryQuery.data, language);
   const tasks = (tasksQuery.data ?? []).map((task) => mapTask(task));
   const activeBackendTask = tasksQuery.data?.find((task) => task.id === activeTaskId);
   const activeTask = activeBackendTask ? mapTask(activeBackendTask, workspace.data) : null;
@@ -372,11 +393,11 @@ export default function EmployeeWorkspace({
   const breakdownSummary = summaries.find((item) => item.key === breakdownScope) ?? summaries[0];
   const notifications = (notificationsQuery.data ?? []).map((item) => ({
     id: item.id,
-    title: item.title,
-    body: item.message,
+    ...notificationText(item, language),
     at: new Date(item.created_at).toLocaleString(),
     unread: !item.read_at,
     icon: "ri-notification-3-line",
+    opensWork: houseWork.enabled && item.type.startsWith("house_"),
   }));
   const unreadCount = notifications.filter((item) => item.unread).length;
   const pendingApprovals = tasks.filter((task) => task.approval === "Pending").length;
@@ -649,7 +670,12 @@ export default function EmployeeWorkspace({
                   aria-labelledby="tab-house-work"
                   className="mt-3"
                 >
-                  <HouseWork key={me.data.id} token={token} dark={theme === "dark"} />
+                  <HouseWork
+                    key={me.data.id}
+                    token={token}
+                    dark={theme === "dark"}
+                    open={openWork}
+                  />
                 </div>
               )}
               {tab === "assessments" && (

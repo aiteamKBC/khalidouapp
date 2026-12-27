@@ -8,6 +8,8 @@ type Dependencies = {
   load: (context: SyncContext) => Promise<TaskNoticeFeed>;
   update: (feed: TaskNoticeFeed) => void;
   notify: (notice: TaskNotice, context: SyncContext) => void;
+  /** Which of the new notices to show; only the newest when left out. */
+  pick?: (fresh: TaskNotice[]) => TaskNotice[];
   now: () => number;
 };
 const empty = (): TaskNoticeFeed => ({
@@ -65,7 +67,8 @@ export class TaskNotificationMonitor {
         this.seen = new Set([...this.seen].slice(-500));
       this.value = { ...next, ownerKey: owner };
       this.dependencies.update(this.value);
-      if (fresh[0]) this.dependencies.notify(fresh[0], context);
+      const shown = this.dependencies.pick?.(fresh) ?? fresh.slice(0, 1);
+      for (const notice of shown) this.dependencies.notify(notice, context);
     } catch (error) {
       if (!this.dependencies.current(context) || this.owner !== owner)
         return this.value;

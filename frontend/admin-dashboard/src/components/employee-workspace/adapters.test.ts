@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PortalPeriod, PortalSummary, PortalTask } from "@/api/employee-portal";
-import { mapAttendance, mapRequests, mapSummaries, mapTask } from "./adapters.ts";
+import { mapAttendance, mapRequests, mapSummaries, mapTask, notificationText } from "./adapters.ts";
 import { countedSeconds } from "./model.ts";
 import { activityData, activityDays } from "./activity-data.ts";
 import {
@@ -269,4 +269,17 @@ test("weekly daily details include days before the reporting month boundary", ()
   assert.equal(rows[0].date, "2026-11-23");
   assert.equal(rows.length, 6);
   assert.equal(rows[5].date, "2026-11-28");
+});
+
+test("a notification is Arabic only when the server sent both Arabic texts", () => {
+  const item = {
+    title: "You won",
+    message: "Start when ready",
+    title_ar: "فزت",
+    message_ar: "ابدأ",
+  };
+  assert.deepEqual(notificationText(item, "ar"), { title: "فزت", body: "ابدأ", arabic: true });
+  assert.equal(notificationText(item, "en").title, "You won");
+  assert.equal(notificationText({ ...item, message_ar: null }, "ar").title, "You won");
+  assert.equal(notificationText({ title: "Old", message: "Kind" }, "ar").arabic, false);
 });

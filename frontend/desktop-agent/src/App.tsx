@@ -74,6 +74,7 @@ import {
 import "sweetalert2/dist/sweetalert2.min.css";
 import "./App.css";
 import { initialThemePreference } from "./themePreference";
+import { continueOffer, workName } from "./continueTask";
 import { TaskInbox } from "./ui/pages/TaskInbox";
 import type { EmployeePortalSection, TaskNoticeFeed } from "../electron/services/taskDeliveryTypes";
 import "./ui/pages/task-inbox.css";
@@ -578,13 +579,28 @@ function App() {
     setActiveView((view) => (view === "assessments" || view === "profile" || view === "work" ? "home" : view));
   }, [spec022Identity]);
   const auctionHouses = Boolean(status.auctionHouses);
+  const [openTask, setOpenTask] = useState<{ taskId: string; at: number } | null>(null);
   useEffect(() => {
     if (!auctionHouses) {
       setActiveView((view) => (view === "work" ? "home" : view));
       return undefined;
     }
-    return window.khaliduo?.onOpenWork?.(() => setActiveView("work"));
+    const host = window.khaliduo;
+    // The main process keeps the request, so a click made while this page was loading is not lost.
+    const take = () => void host?.takeOpenWork?.().then((asked) => {
+      if (!asked) return;
+      setOpenTask(asked.taskId ? { taskId: asked.taskId, at: asked.at } : null);
+      setActiveView("work");
+    }).catch(() => {});
+    const unsubscribe = host?.onOpenWork?.(take);
+    take();
+    return unsubscribe;
   }, [auctionHouses]);
+  // Leaving Work forgets it, or coming back would open the same task again.
+  useEffect(() => {
+    if (activeView !== "work") setOpenTask(null);
+  }, [activeView]);
+  useEffect(() => window.khaliduo?.setNoticeLanguage?.(language022), [language022]);
   const [projectFilterId, setProjectFilterId] = useState("");
   const [sessionNote, setSessionNote] = useState("");
   const [timeRequestReason, setTimeRequestReason] = useState("");
@@ -2204,7 +2220,7 @@ function App() {
           {activeView === "work" && auctionHouses && spec022Identity && (
             <ErrorBoundary key={spec022Identity}>
               <Suspense fallback={null}>
-                <WorkView dark={theme === "dark"} />
+                <WorkView dark={theme === "dark"} open={openTask} />
               </Suspense>
             </ErrorBoundary>
           )}
@@ -2645,6 +2661,7 @@ function HomeView({
           taskId={status.selectedTask?.id ?? "none"}
           taskDisabled={isSubmittingTask}
           noTaskLabel={status.auctionHouses ? "No task" : undefined}
+          continueTask={continueOffer(status)}
           onTaskChange={onTaskChange}
           note={sessionNote}
           onNoteChange={onSessionNoteChange}
@@ -2929,6 +2946,7 @@ function Timeline({
   loggedLabel: string;
   syncFooter: { label: string; ok: boolean };
 }) {
+  const { t } = useT();
   const requestableMinutes = totalRequestableIdleMinutes(idleRequestOptions);
   const rows: TimelineRow[] =
     timeline.intervals.length === 0 && timeline.approved_leave
@@ -2965,7 +2983,7 @@ function Timeline({
       label: timelineLabel(displayType, interval.source),
       detail:
         displaysWork && (interval.task_name || interval.project_name)
-          ? (interval.task_name ?? interval.project_name)
+          ? workName(interval, t("task.none"), t("list.comma"))
           : null,
       range: `${formatClock(interval.started_at, timeline.timezone)} - ${
         presentation.isCurrent
@@ -4590,6 +4608,7 @@ function InsightsView({
   countedTodaySeconds: number;
   extraSeconds: number;
 }) {
+  const { t } = useT();
   const timezone =
     status.todayTimeline?.timezone ??
     status.requestPolicy?.timezone ??
@@ -4944,7 +4963,7 @@ function InsightsView({
                     </em>
                   </div>
                   <strong dir="auto">
-                    {interval.task_name ?? interval.project_name ?? "No task selected"}
+                    {workName(interval, t("task.none"), t("list.comma")) ?? "No task selected"}
                   </strong>
                   <small className="app-num">{formatDuration(interval.duration_seconds)}</small>
                 </div>

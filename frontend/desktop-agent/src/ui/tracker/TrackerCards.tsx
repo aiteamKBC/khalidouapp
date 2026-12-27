@@ -1,4 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
+import type { LastTask } from "../../../electron/services/agentApi";
+import { useT } from "../../i18n";
 import { SwipeTimer } from "./SwipeTimer";
 import { TimerStylePicker } from "./TimerStylePicker";
 import type { TimerStyle } from "./timerStyle";
@@ -56,6 +58,7 @@ export function QuickBar({
   taskId,
   taskDisabled,
   noTaskLabel = "Choose a task",
+  continueTask = null,
   onTaskChange,
   note,
   onNoteChange,
@@ -67,10 +70,15 @@ export function QuickBar({
   taskId: string;
   taskDisabled: boolean;
   noTaskLabel?: string;
+  /** Spec 023: the last task, offered while nothing is selected. Only a click selects it. */
+  continueTask?: LastTask | null;
   onTaskChange: (taskId: string) => void;
   note: string;
   onNoteChange: (note: string) => void;
 }) {
+  const { t, dir, language } = useT();
+  const continueLabel = continueTask ? t("task.continue", { task: continueTask.title }) : "";
+  const continueHouse = continueTask?.house?.[language] ?? "";
   return (
     <section className="flex min-w-0 items-center gap-2.5">
       <label className="tp-pill w-[230px] flex-none">
@@ -108,6 +116,23 @@ export function QuickBar({
           ))}
         </select>
       </label>
+      {continueTask ? (
+        <button
+          type="button"
+          className="tp-action tp-continue"
+          dir={dir}
+          lang={language}
+          disabled={taskDisabled}
+          title={[continueLabel, continueHouse].filter(Boolean).join("\n")}
+          onClick={() => onTaskChange(continueTask.id)}
+        >
+          <i className="ri-play-fill" aria-hidden="true" />
+          <span>
+            <b>{continueLabel}</b>
+            {continueHouse ? <small>{continueHouse}</small> : null}
+          </span>
+        </button>
+      ) : null}
       <label className="tp-pill min-w-0 flex-1">
         <i className="ri-quill-pen-line flex-none text-[13px] text-faint" aria-hidden="true" />
         <input

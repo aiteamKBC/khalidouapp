@@ -123,6 +123,10 @@ export type Employee = {
 };
 
 export type Notification = {
+  /** Shown in Arabic: right to left. */
+  arabic?: boolean;
+  /** Opens the task on this page, so the list closes. */
+  opensWork?: boolean;
   id: string;
   title: string;
   body: string;

@@ -431,6 +431,49 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--k-pink) 14%, transparent);
 }
 
+/* "Continue on <task>": as high as the pills beside it, the house on a second line */
+.tp-action.tp-continue {
+  flex: 0 1 280px;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 14px;
+  border-color: color-mix(in srgb, var(--k-plum-2) 45%, var(--k-line));
+  border-radius: 13px;
+  color: var(--k-ink);
+  text-align: start;
+}
+
+.tp-continue > i {
+  flex: none;
+  font-size: 15px;
+  color: var(--k-plum-2);
+}
+
+.tp-continue:dir(rtl) > i {
+  transform: scaleX(-1);
+}
+
+.tp-continue > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.tp-continue b,
+.tp-continue small {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-continue small {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--k-muted);
+}
+
 /* previous / next face buttons beside the carousel dots */
 .tp-face-nav {
   display: inline-flex;

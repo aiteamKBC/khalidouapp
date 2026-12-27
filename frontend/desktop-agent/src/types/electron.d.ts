@@ -1,5 +1,7 @@
 import type { TrackingHealth } from "../../electron/services/trackingHealth";
 import type { EmployeePortalSection, TaskBoardPage, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
+import type { LastTask } from "../../electron/services/agentApi";
+import type { OpenWork } from "../../electron/services/houseNotices";
 import type { AuctionHost } from "../ui/auctions/auctionClient";
 import type { AssessmentsSummary, Catalogue, IpcResult, JobDescriptionView, Profile } from "./spec022";
 
@@ -10,6 +12,8 @@ export type AgentStatus = {
   serverTime?: string;
   /** Spec 023: show Work and offer "No task". */
   auctionHouses?: boolean;
+  /** Spec 023: offered as one button while nothing is selected. */
+  continueTask?: LastTask | null;
   enrolled: boolean;
   employeeName: string;
   employeeEmail: string | null;
@@ -506,7 +510,10 @@ declare global {
       auctionCall: AuctionHost["auctionCall"];
       auctionUpload: AuctionHost["auctionUpload"];
       auctionSaveFile: AuctionHost["auctionSaveFile"];
+      /** Something asked to open Work; `takeOpenWork` says what, once. */
       onOpenWork: (callback: () => void) => () => void;
+      takeOpenWork: () => Promise<OpenWork | null>;
+      setNoticeLanguage: (language: "en" | "ar") => void;
       setCurrentTask: (taskId: string | null) => Promise<{
         success: boolean;
         message?: string;

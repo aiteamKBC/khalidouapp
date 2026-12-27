@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAdminLanguage } from "@/features/assessments/i18n/admin";
+import { workLabel } from "@/lib/task-label";
 import type { WorkdayIntervalType, WorkdayTimeline as WorkdayTimelineData } from "@/types";
 import {
   formatAttendanceStart,
@@ -239,10 +241,14 @@ function PayableBreakdownBar({ financials }: { financials: PayableBreakdown }) {
 export function WorkdayActivityBar({
   timeline,
   className = "h-3",
+  language: chosen,
 }: {
   timeline: WorkdayTimelineData;
   className?: string;
+  language?: "en" | "ar";
 }) {
+  const admin = useAdminLanguage();
+  const language = chosen ?? admin.language;
   const visibleSeconds = Math.max(
     1,
     timeline.intervals.reduce((total, interval) => total + interval.durationSeconds, 0),
@@ -265,7 +271,7 @@ export function WorkdayActivityBar({
           const Icon = style.icon;
           const showsTask =
             displayType === "worked" || displayType === "extra" || displayType === "break_work";
-          const taskLabel = showsTask ? (interval.taskName ?? interval.projectName) : undefined;
+          const taskLabel = showsTask ? workLabel(interval, language) : undefined;
           return (
             <Tooltip key={`${interval.sessionId}-${interval.startedAt}-${index}`}>
               <TooltipTrigger asChild>
@@ -309,10 +315,15 @@ export function WorkdayActivityBar({
 export function WorkdayTimeline({
   timeline,
   financials,
+  language: chosen,
 }: {
   timeline?: WorkdayTimelineData;
   financials?: PayableBreakdown;
+  /** The portal passes its own choice; the dashboard's is used when left out. */
+  language?: "en" | "ar";
 }) {
+  const admin = useAdminLanguage();
+  const language = chosen ?? admin.language;
   if (!timeline || timeline.intervals.length === 0) {
     if (timeline?.approvedLeave) {
       return (
@@ -375,7 +386,7 @@ export function WorkdayTimeline({
         <Metric label="Untracked" value={formatDurationSeconds(timeline.untrackedSeconds)} />
       </div>
 
-      <WorkdayActivityBar timeline={timeline} />
+      <WorkdayActivityBar timeline={timeline} language={language} />
 
       <p className="text-xs text-muted-foreground">
         Untracked is a gap with no device evidence, so it is not counted as worked or idle. Timeline
@@ -413,7 +424,7 @@ export function WorkdayTimeline({
               </span>
               <span className="min-w-0 truncate text-muted-foreground">
                 {displayType === "worked" || displayType === "extra" || displayType === "break_work"
-                  ? (interval.taskName ?? interval.projectName ?? "-")
+                  ? (workLabel(interval, language) ?? "-")
                   : "-"}
               </span>
               <strong className="text-right text-xs">

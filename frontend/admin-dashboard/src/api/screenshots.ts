@@ -9,6 +9,8 @@ type BackendScreenshot = {
   team_id?: string | null;
   project_id?: string | null;
   task_id?: string | null;
+  task_name?: string | null;
+  house_name?: string | null;
   captured_at: string;
   temporary_url: string;
   thumbnail_url?: string;
@@ -49,6 +51,8 @@ function mapScreenshot(screenshot: BackendScreenshot, teamId: string): Screensho
     teamId: screenshot.team_id ?? teamId,
     projectId: screenshot.project_id ?? undefined,
     taskId: screenshot.task_id ?? undefined,
+    taskName: screenshot.task_name ?? undefined,
+    houseName: screenshot.house_name ?? undefined,
     sessionId: screenshot.session_id ?? undefined,
     deviceId: screenshot.device_id,
     capturedAt: screenshot.captured_at,

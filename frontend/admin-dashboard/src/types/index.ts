@@ -128,6 +128,9 @@ export interface Employee {
   currentTeamId?: string;
   currentProjectId?: string;
   currentTaskId?: string;
+  /** Spec 023: only for a house task, or "No task"; absent while auction houses are off. */
+  currentTaskName?: string;
+  currentHouseName?: string;
   inputIntegrity?: {
     state: "unknown" | "clear" | "review" | "suspicious" | "unavailable";
     confidence: number;
@@ -259,6 +262,9 @@ export interface Screenshot {
   teamId: string;
   projectId?: string;
   taskId?: string;
+  /** Spec 023: only for a house task, or "No task"; absent while auction houses are off. */
+  taskName?: string;
+  houseName?: string;
   sessionId?: string;
   deviceId: string;
   capturedAt: string;

@@ -46,7 +46,9 @@ import {
 import { listEmployees } from "@/api/employees";
 import { listTasks } from "@/api/projects";
 import { listTeams } from "@/api/teams";
+import { useAdminLanguage } from "@/features/assessments/i18n/admin";
 import { useAuth } from "@/lib/auth";
+import { linkedWork } from "@/lib/task-label";
 import { permissions } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 import { toast } from "sonner";
@@ -98,6 +100,7 @@ function dayIsoDate(offset: number): string {
 function ScreenshotsPage() {
   const search = Route.useSearch();
   const { scopedTeamIds, can } = useAuth();
+  const { language } = useAdminLanguage();
   const canManageScreenshots = can(permissions.screenshotsManage);
   const scope = scopedTeamIds();
   const queryClient = useQueryClient();
@@ -272,8 +275,12 @@ function ScreenshotsPage() {
   const empOf = (id: string) =>
     (emps.data ?? []).find((employee) => employee.id === id)?.name ?? "-";
   const teamOf = (id: string) => (teams.data ?? []).find((team) => team.id === id)?.name ?? "-";
-  const taskOf = (screenshot: Screenshot) =>
-    (tasks.data ?? []).find((task) => task.id === screenshot.taskId);
+  const workOf = (screenshot: Screenshot) => {
+    const known = (tasks.data ?? []).find((task) => task.id === screenshot.taskId);
+    const work = linkedWork(known, screenshot, language);
+    if (work.task && !work.project && !screenshot.taskId) return work.task;
+    return `${work.project ?? "No project"} - ${work.task ?? "No task"}`;
+  };
   const selectedFolder = selectedFolderId
     ? folders.data?.items.find((folder) => folder.employeeId === selectedFolderId)
     : null;
@@ -782,10 +789,7 @@ function ScreenshotsPage() {
                   <div className="font-medium">
                     {empOf(current.employeeId)} - {teamOf(current.teamId)}
                   </div>
-                  <div className="text-muted-foreground text-xs">
-                    {taskOf(current)?.projectName ?? "No project"} -{" "}
-                    {taskOf(current)?.name ?? "No task"}
-                  </div>
+                  <div className="text-muted-foreground text-xs">{workOf(current)}</div>
                   <div className="text-muted-foreground text-xs">
                     {formatDateTime(current.capturedAt)} -{" "}
                     {current.sessionId ? `Session ${current.sessionId}` : "Independent capture"}
