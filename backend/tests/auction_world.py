@@ -26,6 +26,7 @@ from app.models import (
     Employee,
     HouseBid,
     Task,
+    TaskAcceptanceStep,
     TaskAuction,
     TaskAward,
     TaskAwardShare,
@@ -417,16 +418,46 @@ def submissions(h, task_id):
     return sorted(found, key=lambda row: (row.created_at, row.revision))
 
 
-def accept(h, task_id, who="admin lead", *, submission_id=None, **body):
-    """Accept the delivery that was handed in last, unless told which one."""
-    seen = submission_id or str(submissions(h, task_id)[-1].id)
-    return ask(
-        h, who, "POST", f"/reviews/{task_id}/accept", json={"submission_id": seen, **body}
-    )
+def latest_id(h, task_id):
+    """The delivery handed in last, as the reviewer's screen names it."""
+    found = submissions(h, task_id)
+    return str(found[-1].id) if found else nobody()
 
 
-def open_ticket(h, task_id, who="admin lead", *, title="Invented ticket", body="Invented problem"):
-    return ask(h, who, "POST", f"/reviews/{task_id}/tickets", json={"title": title, "body": body})
+def present_step(h, task_id):
+    """The id of the first step still waiting; of the last step when none is."""
+    with h.factory() as db:
+        chain = db.scalars(
+            select(TaskAcceptanceStep)
+            .join(TaskAward, TaskAward.id == TaskAcceptanceStep.award_id)
+            .where(TaskAcceptanceStep.task_id == UUID(task_id), TaskAward.state == "active")
+            .order_by(TaskAcceptanceStep.position)
+        ).all()
+    waiting = [row for row in chain if row.state == "waiting"]
+    return str((waiting or chain[-1:])[0].id) if chain else nobody()
+
+
+def accept(h, task_id, who="admin lead", *, submission_id=None, step_id=None, **body):
+    """Accept the last delivery on the present step, unless told which ones."""
+    seen = {
+        "submission_id": submission_id or latest_id(h, task_id),
+        "step_id": step_id or present_step(h, task_id),
+    }
+    return ask(h, who, "POST", f"/reviews/{task_id}/accept", json={**seen, **body})
+
+
+def skip(h, task_id, actor="lead", *, step_id=None, reason="Invented reason"):
+    body = {"step_id": step_id or present_step(h, task_id), "reason": reason}
+    return dash(h, "POST", f"/tasks/{task_id}/skip-step", actor, json=body)
+
+
+def open_ticket(
+    h, task_id, who="admin lead", *, submission_id=None, title="Invented ticket",
+    body="Invented problem",
+):  # fmt: skip
+    seen = submission_id or latest_id(h, task_id)
+    sent = {"submission_id": seen, "title": title, "body": body}
+    return ask(h, who, "POST", f"/reviews/{task_id}/tickets", json=sent)
 
 
 def ticket_row(h, task_id, number=1):

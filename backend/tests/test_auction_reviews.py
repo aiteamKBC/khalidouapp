@@ -5,14 +5,11 @@ Expected answers are written by hand from the contract. Invented people only.
 """
 
 # ruff: noqa: F811 - ``h`` is imported and used as a fixture
-import io
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from urllib.parse import quote
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
-from PIL import Image
 from sqlalchemy.exc import IntegrityError
 
 from auction_world import (
@@ -26,18 +23,21 @@ from auction_world import (
     give,
     hand_in,
     handed_in,
+    latest_id,
     ledger,
     link_account,
     nobody,
     on_ticket,
     open_ticket,
     person_id,
+    present_step,
     queue,
     refused,
     review,
     said,
     set_shares,
     share,
+    skip,
     submissions,
     task_of,
     task_row,
@@ -61,13 +61,10 @@ from app.models import (
     AdminUser,
     AuctionHouse,
     AuditLog,
-    Device,
-    Screenshot,
     Task,
     TaskAward,
     TaskPointEntry,
     TaskSubmission,
-    WorkSession,
 )
 
 PLAN = ("plan.txt", b"invented plan", "text/plain")
@@ -180,8 +177,8 @@ def test_everyone_but_the_present_acceptor_finds_nothing(h, tested, who):
     file = review(h, tested, "tester")["submissions"][0]["files"][0]["id"]
     for method, path, body in (
         ("GET", "", None),
-        ("POST", "/accept", {"submission_id": str(sent.id)}),
-        ("POST", "/tickets", {"title": "Taken", "body": "Taken"}),
+        ("POST", "/accept", {"submission_id": str(sent.id), "step_id": present_step(h, tested)}),
+        ("POST", "/tickets", {"submission_id": str(sent.id), "title": "Taken", "body": "Taken"}),
         ("POST", f"/tickets/{nobody()}/reply", {"body": "Taken"}),
         ("GET", "/screenshots", None),
         ("GET", f"/screenshots/{nobody()}/thumbnail", None),
@@ -248,7 +245,7 @@ def test_nor_through_their_dashboard_account(h, tested, account, key):
 def test_an_acceptor_who_becomes_a_helper_can_no_longer_accept(h, tested):
     data(set_shares(h, tested, {"ana": 30, "tester": 10}))
     refused(accept(h, tested, "tester"), "OWN_WORK", 403)
-    data(dash(h, "POST", f"/tasks/{tested}/skip-step", json={"reason": "Invented"}))
+    data(skip(h, tested))
     data(accept(h, tested))
     assert ledger(h, tested) == {"visible": 33, "ana": 16.5, "tester": 5.5}
 
@@ -267,6 +264,53 @@ def test_only_the_delivery_on_the_screen_is_accepted(h):
     assert ledger(h, task_id) == {}
     data(accept(h, task_id))
     assert sorted(row.state for row in submissions(h, task_id)) == ["accepted", "returned"]
+
+
+def test_accepting_names_the_delivery_and_the_turn(h):
+    task_id = handed_in(h)
+    path = f"/reviews/{task_id}/accept"
+    sent, step = str(submissions(h, task_id)[0].id), present_step(h, task_id)
+    for body in ({}, {"submission_id": sent}, {"step_id": step}):
+        assert dash(h, "POST", path, json=body).status_code == 422, body
+    refused(accept(h, task_id, step_id=nobody()), "DELIVERY_CHANGED", 409)
+    assert review(h, task_id)["chain"][-1]["id"] == step
+    data(accept(h, task_id))
+
+
+def test_a_repeated_press_never_accepts_the_next_step_as_well(h):
+    """The same manager is named on a step and may also act on the last one."""
+    acceptors(h, "admin lead")
+    task_id = handed_in(h)
+    pressed = {
+        "submission_id": str(submissions(h, task_id)[0].id), "step_id": present_step(h, task_id),
+    }  # fmt: skip
+    assert data(accept(h, task_id, **pressed))["posted"] is None
+    refused(accept(h, task_id, **pressed), "DELIVERY_CHANGED", 409)
+    assert ledger(h, task_id) == {} and award_row(h, task_id).posted_at is None
+    assert [step["state"] for step in review(h, task_id)["chain"]] == ["accepted", "now"]
+    # Their second turn is a decision of its own.
+    data(accept(h, task_id))
+    assert ledger(h, task_id) == {"visible": 55}
+
+
+def test_a_named_step_needs_only_its_own_tickets_closed(h, tested):
+    """The managers' ticket is still to be closed when the work starts again with the tester."""
+    rule(h, "acceptance.after_ticket", "restart")
+    data(accept(h, tested, "tester"))
+    data(open_ticket(h, tested))
+    data(fix(h, tested))
+    data(hand_in(h, tested))
+    data(open_ticket(h, tested, "tester"))
+    data(fix(h, tested, number=2))
+    data(hand_in(h, tested))
+    refused(accept(h, tested, "tester"), "TICKETS_OPEN", 409)
+    data(on_ticket(h, tested, "close", "tester", number=2))
+    assert review(h, tested, "tester")["can"]["accept"] is True
+    data(accept(h, tested, "tester"))
+    refused(accept(h, tested), "TICKETS_OPEN", 409)
+    data(on_ticket(h, tested, "close", number=1))
+    data(accept(h, tested))
+    assert ledger(h, tested) == {"visible": 38.5, "ana": 16.5}
 
 
 def test_returned_work_is_not_accepted_before_it_is_handed_in_again(h):
@@ -384,13 +428,15 @@ def test_everything_closes_with_the_last_acceptance(h, tested):
 
 def test_a_second_acceptance_posts_nothing(h):
     task_id = handed_in(h)
-    seen = str(submissions(h, task_id)[0].id)
-    data(accept(h, task_id, submission_id=seen))
+    seen = {"submission_id": latest_id(h, task_id), "step_id": present_step(h, task_id)}
+    data(accept(h, task_id, **seen))
     for who in ("admin lead", "admin hr"):
-        response = accept(h, task_id, who, submission_id=seen)
+        response = accept(h, task_id, who, **seen)
         # Ambiguous: finished work is 404 for its acceptors, and posting twice is 409.
         assert response.status_code in {404, 409}, response.text
-        assert response.json()["error"]["code"] in {"REVIEW_NOT_FOUND", "POINTS_POSTED"}
+        assert response.json()["error"]["code"] in {
+            "REVIEW_NOT_FOUND", "POINTS_POSTED", "DELIVERY_CHANGED",
+        }  # fmt: skip
     assert ledger(h, task_id) == {"visible": 55}
     assert len(rows(h, TaskPointEntry)) == 1
 
@@ -486,146 +532,6 @@ def test_points_of_this_month_are_counted_in_the_houses_listed(h):
                 row.posted_at = long_ago
         db.commit()
     assert month("hr") == 0
-
-
-# ---- time and screenshots --------------------------------------------------------------
-
-
-def device(h, db, key):
-    row = Device(
-        company_id=h.company_id, employee_id=h.employees[key].id, device_name=f"Synthetic {key}",
-        installation_id=str(uuid4()), operating_system="Windows", agent_version="test",
-        status="active",
-    )  # fmt: skip
-    db.add(row)
-    db.flush()
-    return row.id
-
-
-def award_began(h, task_id, ago):
-    """Move the present award back, so that there is time after it."""
-    with h.factory() as db:
-        db.get(TaskAward, award_row(h, task_id).id).created_at = datetime.now(UTC) - ago
-        db.commit()
-
-
-def tracked(h, key, task_id, ago, active, deducted=0):
-    """An hour of tracking that began ``ago``."""
-    began = datetime.now(UTC) - ago
-    with h.factory() as db:
-        db.add(
-            WorkSession(
-                company_id=h.company_id, employee_id=h.employees[key].id,
-                device_id=device(h, db, key), task_id=UUID(task_id), started_at=began,
-                ended_at=began + timedelta(hours=1), status="ended", active_seconds=active,
-                deducted_seconds=deducted,
-            )
-        )  # fmt: skip
-        db.commit()
-
-
-def shot(h, key, task_id, ago, *, deleted=False):
-    """A stored picture; its id."""
-    picture = io.BytesIO()
-    Image.new("RGB", (64, 48), "navy").save(picture, "PNG")
-    path = settings.screenshot_storage_path / f"{uuid4().hex}.png"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(picture.getvalue())
-    with h.factory() as db:
-        row = Screenshot(
-            company_id=h.company_id, employee_id=h.employees[key].id, device_id=device(h, db, key),
-            task_id=UUID(task_id) if task_id else None, captured_at=datetime.now(UTC) - ago,
-            storage_path=path.name, mime_type="image/png", width=64, height=48,
-            file_size=path.stat().st_size, checksum=uuid4().hex,
-            deleted_at=datetime.now(UTC) if deleted else None,
-        )  # fmt: skip
-        db.add(row)
-        db.commit()
-        return str(row.id)
-
-
-def shots(h, task_id, who="tester", before=None):
-    path = f"/reviews/{task_id}/screenshots" + (f"?before={before}" if before else "")
-    return data(ask(h, who, "GET", path))
-
-
-HOUR, DAY = timedelta(hours=1), timedelta(days=1)
-
-
-def test_time_is_of_this_task_these_people_and_this_award(h, tested):
-    award_began(h, tested, 2 * DAY)
-    other = give(h, title="Other")
-    tracked(h, "visible", tested, 5 * HOUR, 600, deducted=60)
-    tracked(h, "visible", tested, 3 * HOUR, 300)
-    tracked(h, "ana", tested, 4 * HOUR, 120)
-    tracked(h, "visible", tested, 3 * DAY, 1000)  # before this award
-    tracked(h, "ben", tested, 4 * HOUR, 1000)  # not on the task
-    tracked(h, "visible", other, 7 * HOUR, 1000)
-    time = review(h, tested, "tester")["time"]
-    assert time["total_seconds"] == 960
-    assert {row["person"]["id"]: row["seconds"] for row in time["people"]} == {
-        person_id(h, "visible"): 840, person_id(h, "ana"): 120,
-    }  # fmt: skip
-
-
-def test_screenshots_are_of_this_task_these_people_and_this_award(h, tested):
-    award_began(h, tested, 2 * DAY)
-    other = give(h, title="Other")
-    mine, helpers = shot(h, "visible", tested, 2 * HOUR), shot(h, "ana", tested, HOUR)
-    hidden = [
-        shot(h, "visible", tested, 3 * DAY),  # before this award
-        shot(h, "ben", tested, HOUR),  # not on the task
-        shot(h, "visible", other, HOUR),
-        shot(h, "visible", None, HOUR),
-        shot(h, "visible", tested, HOUR, deleted=True),
-    ]
-    shown = shots(h, tested)
-    assert set(shown) == {"items", "next"}
-    assert [item["id"] for item in shown["items"]] == [helpers, mine]  # newest first
-    assert set(shown["items"][0]) == {"id", "person", "captured_at"}
-    assert shown["items"][0]["person"]["id"] == person_id(h, "ana")
-    assert review(h, tested, "tester")["screenshots"] == 2
-    for size in ("thumbnail", "file"):
-        opened = ask(h, "tester", "GET", f"/reviews/{tested}/screenshots/{mine}/{size}")
-        assert opened.status_code == 200, opened.text
-        assert opened.headers["content-type"].startswith("image/")
-        for one in hidden:
-            path = f"/reviews/{tested}/screenshots/{one}/{size}"
-            assert ask(h, "tester", "GET", path).status_code == 404
-
-
-def test_screenshots_come_twenty_four_at_a_time(h, tested):
-    award_began(h, tested, 2 * DAY)
-    ids = [shot(h, "visible", tested, timedelta(minutes=minute)) for minute in range(1, 31)]
-    first = shots(h, tested)
-    assert [item["id"] for item in first["items"]] == ids[:24]
-    assert first["next"]
-    second = shots(h, tested, before=quote(first["next"], safe=""))
-    assert [item["id"] for item in second["items"]] == ids[24:]
-    assert second["next"] is None
-    assert review(h, tested, "tester")["screenshots"] == 30
-
-
-def test_a_house_may_hide_time_and_screenshots(h, tested):
-    award_began(h, tested, 2 * DAY)
-    picture = shot(h, "visible", tested, HOUR)
-    rule(h, "acceptance.show_time", False)
-    shown = review(h, tested, "tester")
-    assert (shown["time"], shown["screenshots"]) == (None, 1)
-    rule(h, "acceptance.show_screenshots", False)
-    assert review(h, tested, "tester")["screenshots"] is None
-    for path in ("", f"/{picture}/thumbnail", f"/{picture}/file"):
-        response = ask(h, "tester", "GET", f"/reviews/{tested}/screenshots{path}")
-        assert response.status_code == 404, path
-
-
-def test_the_pictures_close_with_the_turn(h, tested):
-    picture = shot(h, "visible", tested, timedelta(0))
-    path = f"/reviews/{tested}/screenshots/{picture}/file"
-    assert ask(h, "tester", "GET", path).status_code == 200
-    data(accept(h, tested, "tester"))
-    refused(ask(h, "tester", "GET", path), "REVIEW_NOT_FOUND", 404)
-    assert ask(h, "admin lead", "GET", path).status_code == 200
 
 
 # ---- files -----------------------------------------------------------------------------

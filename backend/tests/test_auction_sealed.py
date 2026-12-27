@@ -125,7 +125,7 @@ def body_of(response):
 def assert_sealed(world, response, viewer, where):
     assert response.status_code < 500, (where, response.text)
     # The winner may ask any member of the house to help, so that list names every member.
-    allowed = {"name", "person_id"} if "/shares/" in where[1] else set()
+    allowed = {"name", "person_id"} if "/shares/" in str(where[1]) else set()
     for owner, secret in world.secrets.items():
         if owner == viewer:
             continue
@@ -209,8 +209,11 @@ SHARE = {"employee_id": SOME_ID, "percent": 5}
 REVIEWS = [
     ("GET", "/reviews", None),
     ("GET", "/reviews/{task_id}", None),
-    ("POST", "/reviews/{task_id}/accept", {"json": {"submission_id": SOME_ID}}),
-    ("POST", "/reviews/{task_id}/tickets", {"json": {"title": "Taken", "body": "Taken"}}),
+    ("POST", "/reviews/{task_id}/accept", {"json": {"submission_id": SOME_ID, "step_id": SOME_ID}}),
+    (
+        "POST", "/reviews/{task_id}/tickets",
+        {"json": {"submission_id": SOME_ID, "title": "Taken", "body": "Taken"}},
+    ),
     ("POST", "/reviews/{task_id}/tickets/{ticket_id}/reply", {"json": {"action": "close"}}),
     ("GET", "/reviews/{task_id}/screenshots", None),
     ("GET", "/reviews/{task_id}/screenshots/{shot_id}/thumbnail", None),
@@ -508,7 +511,7 @@ MANAGED = [
     ("POST", "/tasks/{task_id}/bids/read", None),
     ("PUT", "/tasks/{task_id}/shares", {"json": {"shares": [], "reason": "Taken"}}),
     ("POST", "/tasks/{task_id}/shares/{share_id}/decide", {"json": {"approve": True}}),
-    ("POST", "/tasks/{task_id}/skip-step", {"json": {"reason": "Taken"}}),
+    ("POST", "/tasks/{task_id}/skip-step", {"json": {"step_id": nobody(), "reason": "Taken"}}),
     ("GET", "/tasks/{task_id}/submissions/{submission_id}/files/{file_id}", None),
 ]
 # The other dashboard routes. Their own scope is tested with houses, settings and boards.

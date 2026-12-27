@@ -9,7 +9,6 @@ hand from the contract. Invented people only.
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-import pytest
 
 from auction_world import (
     accept,
@@ -27,13 +26,14 @@ from auction_world import (
     on_ticket,
     open_ticket,
     person_id,
+    present_step,
     queue,
     refused,
     review,
     set_admin_status,
-    set_shares,
     set_status,
     share,
+    skip,
     stored_files,
     submissions,
     task_of,
@@ -85,10 +85,6 @@ def nothing_was_kept(h, task_id, tmp_path):
     assert task_of(h, task_id)["meaning"] == "held"
 
 
-def skip(h, task_id, actor="lead", reason="Invented reason"):
-    return dash(h, "POST", f"/tasks/{task_id}/skip-step", actor, json={"reason": reason})
-
-
 # ---- the delivery itself ---------------------------------------------------------------
 
 
@@ -106,6 +102,7 @@ def test_before_the_first_hand_in_the_page_says_what_is_asked_and_who_accepts(h)
     assert (shown["state"], shown["waiting_for"]) == ("none", [])
     assert (shown["submissions"], shown["tickets"], shown["posted"]) == ([], [], None)
     assert steps(h, task_id) == [(person_id(h, "tester"), "next"), (None, "next")]
+    assert [step["id"] for step in shown["chain"]] == [None, None]  # nothing is written yet
     assert rows(h, TaskAcceptanceStep) == []
 
 
@@ -308,6 +305,7 @@ def test_the_steps_are_written_at_the_first_hand_in_and_keep(h):
     task_id = handed_in(h)
     expected = [(person_id(h, "first"), "now"), (person_id(h, "admin hr"), "next"), (None, "next")]
     assert steps(h, task_id) == expected == steps(h, task_id, "admin lead")
+    assert delivery(h, task_id)["chain"][0]["id"] == present_step(h, task_id)
     # The rule changed later is for later work.
     acceptors(h, "second", level="task", owner_id=UUID(task_id))
     assert steps(h, task_id) == expected
@@ -429,6 +427,18 @@ def test_a_manager_skips_a_named_step_with_a_reason(h):
     # Skipped is not accepted, so nothing but the hand-in decides the stage.
     assert shown["meaning"] == "submitted"
     data(accept(h, task_id))
+
+
+def test_a_repeated_skip_never_skips_the_next_person_too(h):
+    for key in ("first", "second"):
+        add_person(h, key)
+    acceptors(h, "first", "second")
+    task_id = handed_in(h)
+    seen = present_step(h, task_id)
+    refused(skip(h, task_id, step_id=nobody()), "DELIVERY_CHANGED", 409)
+    data(skip(h, task_id, step_id=seen))
+    refused(skip(h, task_id, step_id=seen), "DELIVERY_CHANGED", 409)
+    assert states(h, task_id) == ["skipped", "now", "next"]
 
 
 def test_a_skipped_acceptors_tickets_pass_to_the_manager(h):

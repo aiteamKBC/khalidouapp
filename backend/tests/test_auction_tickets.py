@@ -9,6 +9,7 @@ import json
 from uuid import UUID
 
 import pytest
+from sqlalchemy import delete
 
 from auction_world import (
     accept,
@@ -20,6 +21,8 @@ from auction_world import (
     fix,
     give,
     hand_in,
+    latest_id,
+    link_account,
     nobody,
     on_ticket,
     open_ticket,
@@ -27,6 +30,7 @@ from auction_world import (
     refused,
     review,
     set_admin_status,
+    set_shares,
     share,
     submissions,
     task_of,
@@ -42,7 +46,13 @@ from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
     rule,
 )
 from test_hci_foundation import data, hci_api  # noqa: F401
-from app.models import AuditLog, TaskActivity, TaskNotification, TaskTicketMessage
+from app.models import (
+    AuctionHouseManager,
+    AuditLog,
+    TaskActivity,
+    TaskNotification,
+    TaskTicketMessage,
+)
 
 NOTHING = {"reply": False, "mark_fixed": False, "close": False, "reopen": False}
 
@@ -224,15 +234,50 @@ def test_both_sides_talk_on_a_ticket(h, work):
     assert fix(h, work, action=None, body="  ").status_code == 422
 
 
-def test_a_manager_takes_over_when_the_opener_left(h, work):
+def opener_left(h, _task_id):
+    set_admin_status(h, "lead")
+
+
+def opener_helps_now(h, task_id):
+    """The opener's own account can no longer act, because the person now does the work."""
+    link_account(h, "lead", "ben")
+    data(set_shares(h, task_id, {"ana": 30, "ben": 10}, "hr"))
+    refused(on_ticket(h, task_id, "close"), "OWN_WORK", 403)
+
+
+def opener_runs_the_house_no_more(h, _task_id):
+    with h.factory() as db:
+        db.execute(
+            delete(AuctionHouseManager).where(
+                AuctionHouseManager.admin_user_id == h.admins["lead"].id
+            )
+        )
+        db.commit()
+
+
+@pytest.mark.parametrize("change", [opener_left, opener_helps_now, opener_runs_the_house_no_more])
+def test_a_manager_takes_over_a_ticket_whose_opener_cannot_act(h, work, change):
     add_manager(h, "hr")
     data(open_ticket(h, work))
     data(fix(h, work))
     data(hand_in(h, work))
     refused(on_ticket(h, work, "close", "admin hr"), "NOT_YOUR_TICKET", 403)
-    set_admin_status(h, "lead")
+    change(h, work)
     data(on_ticket(h, work, "close", "admin hr"))
     data(accept(h, work, "admin hr"))
+
+
+def test_a_ticket_is_about_the_delivery_on_the_screen(h, work):
+    first = latest_id(h, work)
+    refused(open_ticket(h, work, submission_id=nobody()), "DELIVERY_CHANGED", 409)
+    path = f"/reviews/{work}/tickets"
+    assert dash(h, "POST", path, json={"title": "One", "body": "Words"}).status_code == 422
+    data(open_ticket(h, work, submission_id=first))
+    data(fix(h, work))
+    data(hand_in(h, work))
+    refused(open_ticket(h, work, submission_id=first), "DELIVERY_CHANGED", 409)
+    assert stand(h, work) == ("fixed", "review", "submitted")
+    assert len(tickets(h, work)) == 1
 
 
 def test_a_ticket_is_opened_only_in_ones_own_turn(h):

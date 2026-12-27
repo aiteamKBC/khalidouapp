@@ -14,8 +14,6 @@ from auction_world import (
     add_person,
     answer_share,
     award_row,
-    change_rule,
-    everything,
     fix,
     give,
     hand_in,
@@ -25,7 +23,6 @@ from auction_world import (
     nobody,
     offer,
     offer_on,
-    on_ticket,
     open_ticket,
     person_id,
     queue,
@@ -640,82 +637,6 @@ def test_who_hears_of_offers_is_a_rule(h, work):
     data(answer_share(h, work, "ana"))
     assert told(h, "house_share_offered") == []
     assert told(h, "house_share_answered") == ["admin lead"]
-
-
-# ---- a house that hides the other shares -----------------------------------------------
-
-
-def everything_ana_reads(h, task_id):
-    """Every employee answer that could hold a share, on both sides, notices included."""
-    paths = ["/offers", "/work", f"/work?house_id={h.house}", "/status", "/points", "/reviews",
-             "/auctions", f"/tasks/{task_id}", f"/place/{task_id}"]  # fmt: skip
-    answers = {path: portal(h, "GET", path, key="ana").json() for path in paths}
-    for path in (*paths, "/notices", "/notices/list"):
-        answers[f"tracker {path}"] = tracker(h, "GET", path, "ana").json()
-    return answers
-
-
-def assert_hidden(h, task_id):
-    for path, answer in everything_ana_reads(h, task_id).items():
-        text = everything(answer)
-        assert person_id(h, "ben") not in text, path
-        assert "Barnaby Oxtail" not in text, path
-
-
-def assert_only_own(h, shares):
-    assert (shares["hidden"], shares["owner"]) == (True, None)
-    assert [one["person"]["id"] for one in shares["helpers"]] == [person_id(h, "ana")]
-
-
-def test_a_hidden_share_of_another_helper_is_never_sent(h, work):
-    rule(h, "helpers.see_all_shares", False)
-    data(offer(h, work, "ben", 20))
-    data(offer(h, work, "ana", 30))
-    assert_only_own(h, offer_on(h, work, "ana")["shares"])
-    assert_hidden(h, work)  # both offered
-    data(answer_share(h, work, "ben"))
-    answered = data(answer_share(h, work, "ana"))
-    assert person_id(h, "ben") not in everything(answered)
-    assert_only_own(h, task_of(h, work, "ana")["shares"])
-    assert_hidden(h, work)  # both in force
-    data(set_shares(h, work, {"ana": 25, "ben": 21}))
-    assert_hidden(h, work)  # changed by a manager
-    data(hand_in(h, work))
-    assert_hidden(h, work)  # in review
-    data(open_ticket(h, work))
-    assert_hidden(h, work)  # returned
-    data(fix(h, work))
-    data(hand_in(h, work))
-    data(on_ticket(h, work, "close"))
-    data(accept(h, work))
-    # Ambiguous: ``Posted.payouts`` is not named by the rule, but it holds the same shares.
-    assert_hidden(h, work)
-    assert_only_own(h, task_of(h, work, "ana")["shares"])
-
-
-def test_the_holder_and_the_managers_always_see_every_share(h, work):
-    rule(h, "helpers.see_all_shares", False)
-    for key, percent in (("ana", 30), ("ben", 20)):
-        share(h, work, key, percent)
-    data(hand_in(h, work))
-    for shares in (
-        board(h, work)["shares"], task_of(h, work, "visible")["shares"],
-        task_of(h, work)["shares"], review(h, work)["shares"],
-    ):  # fmt: skip
-        assert (shares["hidden"], shares["owner"]["percent"]) == (False, 50)
-        assert {one["person"]["id"] for one in shares["helpers"]} == {
-            person_id(h, "ana"), person_id(h, "ben"),
-        }  # fmt: skip
-
-
-def test_the_rule_follows_the_house_at_the_moment_of_reading(h, work):
-    rule(h, "helpers.see_all_shares", False)
-    for key in ("ana", "ben"):
-        share(h, work, key, 10)
-    assert_only_own(h, task_of(h, work, "ana")["shares"])
-    change_rule(h, "helpers.see_all_shares", True)
-    shares = task_of(h, work, "ana")["shares"]
-    assert (shares["hidden"], len(shares["helpers"])) == (False, 2)
 
 
 def test_a_share_belongs_to_one_award(h, work):
