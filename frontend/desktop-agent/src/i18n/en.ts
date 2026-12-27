@@ -30,7 +30,7 @@ export const en = {
   "as.ready.start": "Start exam",
   "as.ready.continue": "Continue exam",
   "as.ready.opening": "Opening…",
-  "as.ready.note": "The exam opens in its own Khaliduo window. No code is needed on this computer.",
+  "as.ready.note": "The exam opens in its own Khaliduo window. No code is needed on this computer. If you use more than one screen, the others stay blank until you close the exam window.",
   "as.ready.codeNote": "On this computer, exams need a code from HR. Ask HR for a code, then open the exam link and enter it.",
   "as.device.unchosen.title": "Ask HR to confirm your exam device",
   "as.device.unchosen.body": "You use Khaliduo on more than one computer, so HR needs to choose the one you take exams on. Until then, you can still take exams with a code from HR.",

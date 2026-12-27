@@ -211,3 +211,61 @@ test("a tracker that refuses full screen without answering (2.0.24) still starts
   // Full screen really was asked for and refused: this is the path that hung.
   expect(await app.app.evaluate(() => (globalThis as any).__e2eRefused)).toContain("fullscreen");
 });
+
+/** The covers on the other screens: their page is the only data: page of the app. */
+const coverWindows = (app: Desktop) =>
+  app.app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()
+      .filter((win: any) => win.webContents.getURL().startsWith("data:text/html"))
+      .map((win: any) => ({ x: win.getBounds().x, visible: win.isVisible(), focusable: win.isFocusable() })),
+  ) as Promise<{ x: number; visible: boolean; focusable: boolean }[]>;
+
+test("with a second screen, it is covered while the exam window is open and released after", async () => {
+  test.setTimeout(240_000);
+  const exam = await prepareExam();
+  const app = await openDetails(exam);
+  const real = await app.app.evaluate(({ screen }) => screen.getAllDisplays().length);
+  await expect.poll(async () => (await coverWindows(app)).length).toBe(real - 1);
+
+  // Plug in an invented screen to the right of the real ones.
+  const x = await app.app.evaluate(({ screen }) => {
+    const g = globalThis as any;
+    g.__e2eRealDisplays = screen.getAllDisplays;
+    const displays = screen.getAllDisplays();
+    const right = Math.max(...displays.map((display: any) => display.bounds.x + display.bounds.width));
+    const extra = { ...displays[0], id: 990_001, bounds: { x: right + 50, y: 0, width: 640, height: 480 } };
+    screen.getAllDisplays = () => [...displays, extra];
+    screen.emit("display-added", {}, extra);
+    return right + 50;
+  });
+  await expect.poll(async () => (await coverWindows(app)).length).toBe(real);
+  const covers = await coverWindows(app);
+  expect(covers.every((cover) => cover.visible && !cover.focusable)).toBe(true);
+  expect(covers.some((cover) => Math.abs(cover.x - x) <= 2)).toBe(true);
+
+  // The exam itself is unaffected.
+  await tick(app);
+  await press(app, "Start exam");
+  await poll("the attempt starts on the server", exam.attempt, (attempt) => attempt?.state === "in_progress");
+
+  // Unplugged and plugged in again during the exam.
+  await app.app.evaluate(({ screen }) => {
+    const g = globalThis as any;
+    g.__e2eTwoDisplays = screen.getAllDisplays;
+    screen.getAllDisplays = g.__e2eRealDisplays;
+    screen.emit("display-removed", {}, {});
+  });
+  await expect.poll(async () => (await coverWindows(app)).length).toBe(real - 1);
+  await app.app.evaluate(({ screen }) => {
+    screen.getAllDisplays = (globalThis as any).__e2eTwoDisplays;
+    screen.emit("display-added", {}, {});
+  });
+  await expect.poll(async () => (await coverWindows(app)).length).toBe(real);
+
+  // Closing the exam window gives every screen back.
+  await app.answerNextDialog(1); // "Close the window"
+  await app.app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows().find((win: any) => win.webContents.getURL().includes("/exam"))?.close();
+  });
+  await expect.poll(async () => (await coverWindows(app)).length).toBe(0);
+});

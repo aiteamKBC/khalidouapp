@@ -23,6 +23,7 @@ import {
   isBlockedExamInput,
   shouldAttachWindowKey,
 } from "./services/examWindowPolicy.js";
+import { coverOtherScreens, type ExamCovers } from "./examCovers.js";
 
 const { BrowserWindow, dialog, session } = electronMain;
 
@@ -195,7 +196,14 @@ export async function openExamWindow(options: ExamWindowOptions): Promise<OpenEx
       });
     });
 
+    // More than one screen: the others stay blank while this window is open.
+    let covers: ExamCovers | null = null;
+    window.once("show", () => {
+      covers = coverOtherScreens(window, options.language, options.log);
+    });
+
     window.on("closed", () => {
+      covers?.dispose();
       windowKey = null;
       if (current?.window === window) current = null;
       examSession.webRequest.onBeforeSendHeaders(null);

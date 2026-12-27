@@ -37,6 +37,11 @@ final report and below.
   process knows and adds as a request header in its own isolated window; an
   own-device session keeps requiring it, so a copied session token is useless
   in a browser.
+- More than one screen (27 Dec): while the tracker's exam window is open every
+  other screen is covered with a blank window that cannot take focus, also a
+  screen plugged in later. The exam is not refused, nothing is counted as an
+  exit and nothing is reported to HR. It covers this window only: an exam taken
+  in a browser with HR's code cannot cover other screens.
 - Questionnaires, the staff survey and check-ins open the existing portal
   players (via the existing handoff) instead of being rebuilt in the tracker,
   so the screenshot-pause rules apply unchanged.

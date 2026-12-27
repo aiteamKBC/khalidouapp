@@ -6,6 +6,9 @@ import {
   buildExamUrl,
   classifyTicketError,
   closeConfirmationText,
+  coverPageUrl,
+  coverText,
+  displaysToCover,
   examLoadErrorForLog,
   examOriginFrom,
   examPartitionName,
@@ -181,6 +184,31 @@ test("only full screen is allowed, and only for the exam page's own main frame",
   const source = readFileSync(new URL("../electron/examWindow.ts", import.meta.url), "utf8");
   assert.match(source, /isAllowedExamPermission\(permission, details, options\.examOrigin\)/);
   assert.match(source, /setPermissionCheckHandler\(\(\) => false\)/);
+});
+
+test("every screen but the exam's own is covered; never the exam itself", () => {
+  const [one, two, three] = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  assert.deepEqual(displaysToCover([one], 1), []);
+  assert.deepEqual(displaysToCover([one, two, three], 2), [one, three]);
+  // The exam's screen was just unplugged or is not known: cover nothing.
+  assert.deepEqual(displaysToCover([one, two], 9), []);
+  assert.deepEqual(displaysToCover([one, two], null), []);
+});
+
+test("a covered screen explains itself in both languages and carries nothing else", () => {
+  for (const language of ["en", "ar"] as const) {
+    const url = coverPageUrl(language);
+    assert.match(url, /^data:text\/html/);
+    const html = decodeURIComponent(url);
+    assert.ok(html.includes(coverText(language).title));
+    assert.ok(html.includes(coverText(language).body));
+    assert.doesNotMatch(html, /<script|https?:|ticket/i);
+  }
+  const source = readFileSync(new URL("../electron/examCovers.ts", import.meta.url), "utf8");
+  // A click on a cover must not take focus: that would count as an exit.
+  assert.match(source, /focusable: false/);
+  assert.match(source, /showInactive\(\)/);
+  assert.doesNotMatch(source, /\.(show|focus)\(\)/);
 });
 
 test("a failed exam page load is logged by code only, never with the ticket URL", () => {
