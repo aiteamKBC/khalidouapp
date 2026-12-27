@@ -479,7 +479,9 @@ def test_nothing_is_written_for_an_amount_of_nought(h):
 
 def test_my_points_come_from_the_houses(h, tested):
     before = data(portal(h, "GET", "/points"))
-    assert set(before) == {"balance", "pending", "houses"}
+    assert set(before) == {
+        "balance", "pending", "houses", "month", "this_month", "last_month", "best",
+    }  # fmt: skip
     assert (before["balance"], before["pending"]) == (0, 38.5)
     data(accept(h, tested, "tester"))
     data(accept(h, tested, bonus_percent=20, bonus_reason="Invented"))

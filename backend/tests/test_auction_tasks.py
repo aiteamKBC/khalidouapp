@@ -173,6 +173,7 @@ def test_while_off_only_status_answers(h, monkeypatch):
         assert off == {
             "enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0,
             "offer_count": 0, "review_count": 0, "standing": None,
+            "leaderboard": False, "statistics": False, "statistics_all": False,
         }  # fmt: skip
         refused(h.client.get(f"{base}/work", headers=headers), 404, "NOT_FOUND")
         refused(h.client.get(f"{base}/tasks/{task['id']}", headers=headers), 404, "NOT_FOUND")
@@ -831,6 +832,9 @@ def test_employee_work_answer_is_exactly_this(h):
         "offer_count": 0,
         "review_count": 0,
         "standing": None,
+        "leaderboard": True,
+        "statistics": True,
+        "statistics_all": False,
     }
 
 

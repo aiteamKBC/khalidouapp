@@ -336,6 +336,10 @@ EMPLOYEE = [
     ("POST", f"/tasks/{ONE}/hand-in", "form"),
     ("POST", f"/tasks/{ONE}/tickets/{SOME}/reply", REPLY),
     ("GET", "/points", None),
+    ("GET", "/points/history", None),
+    ("GET", "/leaderboard", None),
+    ("GET", "/statistics", None),
+    ("GET", f"/statistics/{SOME}", None),
     ("POST", "/notices/seen", {"all": True}),
 ]
 DASHBOARD = [
@@ -363,6 +367,9 @@ DASHBOARD = [
     ("POST", "/strikes", {"employee_id": SOME, "house_id": SOME, "reason": "Invented", "seen": 0}),
     ("POST", f"/strikes/{SOME}/cancel", {"reason": "Invented"}),
     ("POST", f"/bans/{SOME}/lift", {}),
+    ("GET", "/leaderboard", None),
+    ("GET", "/statistics", None),
+    ("GET", f"/statistics/{SOME}", None),
 ]
 
 

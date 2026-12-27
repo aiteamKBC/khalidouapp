@@ -14,13 +14,13 @@ State: **nothing on this list has been run.**
 | `backend/tests/auction_world.py` | M2, M3, M4 | new, shared helpers, holds no tests |
 | `backend/tests/test_auction_houses.py` | M1, M2, M3, M6 | new |
 | `backend/tests/test_auction_settings.py` | M1, M3, M4, M5, M6 | new |
-| `backend/tests/test_auction_tasks.py` | M1, M2, M3, M4, M5, M6 | new |
+| `backend/tests/test_auction_tasks.py` | M1, M2, M3, M4, M5, M6, M7 | new |
 | `backend/tests/test_auction_scope.py` | M1, M2, M3 | new |
 | `backend/tests/test_auction_tracking.py` | M1, M2, M3 | new |
-| `backend/tests/test_auction_flag_off.py` | M2, M3, M4, M5, M6 | new |
+| `backend/tests/test_auction_flag_off.py` | M2, M3, M4, M5, M6, M7 | new |
 | `backend/tests/test_auction_rounds.py` | M2, M3, M4, M6 | new |
 | `backend/tests/test_auction_bids.py` | M2, M3, M4, M5 | new |
-| `backend/tests/test_auction_sealed.py` | M2, M3, M4, M5, M6 | new |
+| `backend/tests/test_auction_sealed.py` | M2, M3, M4, M5, M6, M7 | new |
 | `backend/tests/test_auction_clock.py` | M2 | new |
 | `backend/tests/test_agent_ingestion.py` | M1 | existing, changed |
 | `backend/tests/test_session_tracking.py` | M1 | existing, changed |
@@ -45,7 +45,7 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_evidence.py` | M3, M4 | new |
 | `backend/tests/test_auction_hidden_shares.py` | M3 | new |
 | `backend/tests/test_auction_points.py` | M3 | new |
-| `backend/tests/test_auction_reviews.py` | M3 | new |
+| `backend/tests/test_auction_reviews.py` | M3, M7 | new |
 | `backend/tests/test_auction_shares.py` | M3, M4 | new |
 | `backend/tests/test_auction_tickets.py` | M3 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/bid-drafts.test.ts` | M3, M4 | new |
@@ -78,6 +78,11 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_bans.py` | M6 | new |
 | `backend/tests/test_auction_failure.py` | M6 | new |
 | `backend/tests/test_auction_strikes.py` | M6 | new |
+| `backend/tests/auction_points_world.py` | M7 | new, shared helpers for points and statistics, holds no tests |
+| `backend/tests/test_auction_leaderboard.py` | M7 | new |
+| `backend/tests/test_auction_statistics.py` | M7 | new |
+| `backend/tests/test_auction_point_history.py` | M7 | new |
+| `backend/tests/test_auction_points_not_pay.py` | M7 | new |
 
 No end-to-end test covers this feature yet. The existing end-to-end suite still
 has to pass, with the feature off.
@@ -169,6 +174,9 @@ Quality gate, last:
   strikes for a person who has two (one ban, three strikes, the other request is refused); the third strike with a bid
   of that person, and with an award to them; and taking work back with its last acceptance. Each pair must end as if
   one had come after the other, and no request may hang.
+- **Month edges, M7, on PostgreSQL.** The backend tests run on SQLite, which stores times without a zone. On a
+  disposable PostgreSQL database, points posted just before and just after midnight at the end of a month, where the
+  company is, must fall in the right month on the leaderboard, in the statistics and in "My points".
 - **Bulk and split, M4, against a real server:** publish, bid, award, put the rest back in auction and accept a
   piece, on the dashboard, in the portal and in an installed tracker. The screens were seen only in a preview with
   made-up data.
