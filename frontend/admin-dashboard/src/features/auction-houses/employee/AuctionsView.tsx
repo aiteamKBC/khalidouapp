@@ -11,6 +11,7 @@ import { explain, toHouseError } from "../model/errors";
 import type { AuctionDetail, Auctions, EmployeeClient, Name } from "../model/types";
 import { AuctionPage } from "./AuctionPage";
 import { LotCard, LotSkeleton, PastLot } from "./LotCard";
+import { useBidDrafts } from "./useBidDrafts";
 import { useQuietRefresh } from "./useQuietRefresh";
 
 const EVERY = 60_000, PAST_SHOWN = 8;
@@ -19,7 +20,7 @@ type Timed<T> = { answer: T; skew: number };
 const timed = <T extends { server_time: string }>(answer: T): Timed<T> => ({ answer, skew: skewOf(answer.server_time) });
 type Trouble = { id: string; text: Name; gone: boolean };
 
-/** Open auctions, the reader's past bids, and one auction with its bid. Drafts live in memory only. */
+/** Open auctions, the reader's past bids, and one auction with its bid. */
 export function AuctionsView({ client, active, auctionId, onAuction, onWork, tabs, toasts, notify, onCount }: {
   client: EmployeeClient;
   active: boolean;
@@ -39,7 +40,7 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [filter, setFilter] = useState("");
   const [allPast, setAllPast] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const { drafts, restored, change, forget, follow } = useBidDrafts();
   const [sending, setSending] = useState<string | null>(null);
   /** The bid sent a moment ago: only that one is seen being sealed. */
   const [sealed, setSealed] = useState<string | null>(null);
@@ -64,11 +65,13 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
     const mine = ++ticket.current.one;
     try {
       const fresh = timed(await client.auction(id));
-      if (mine === ticket.current.one) { setOne(fresh); setTrouble(null); }
+      if (mine === ticket.current.one) { setOne(fresh); setTrouble(null); follow(fresh.answer); }
     } catch (error) {
-      if (mine === ticket.current.one) setTrouble({ id, text: explain(error), gone: isGone(error) });
+      if (mine !== ticket.current.one) return;
+      setTrouble({ id, text: explain(error), gone: isGone(error) });
+      if (isGone(error)) forget(id);
     }
-  }, [client]);
+  }, [client, follow, forget]);
   const refresh = useCallback(() => {
     if (busy.current) return;
     void loadList();
@@ -76,6 +79,7 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
   }, [loadList, loadOne]);
   useEffect(() => { void loadList(); }, [loadList]);
   useEffect(() => { if (auctionId) void loadOne(auctionId); }, [auctionId, loadOne]);
+  useEffect(() => { if (auctionId && active) void client.seen(auctionId); }, [auctionId, active, client]);
   useQuietRefresh(refresh, EVERY, active);
 
   // A clock reached zero: what it means shows at once, and the server's answer follows. The wait is spread
@@ -110,10 +114,10 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
   const accept = (fresh: AuctionDetail) => {
     ticket.current.one++;
     ticket.current.list++;
+    follow(fresh);
     if (shown.current === fresh.task_id) { setOne(timed(fresh)); setTrouble(null); }
     setList((old) => old && { ...old, answer: withLot(old.answer, fresh) });
   };
-  const forget = (id: string) => setDrafts(({ [id]: _sent, ...rest }) => rest);
   /** Null when the bid stands. The draft is kept until then. */
   const send = async (lot: AuctionDetail, draft: Draft): Promise<Refusal | null> => {
     if (busy.current) return null;
@@ -133,6 +137,7 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
     busy.current = false;
     setSending(null);
     if (answer) accept(answer);
+    if (gone) forget(id);
     if (gone && shown.current === id) { ticket.current.one++; setTrouble(gone); }
     if (!refused) { forget(id); setSealed(id); }
     // The form shows a refusal itself, unless it is out of sight or the auction no longer takes a bid.
@@ -169,7 +174,8 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
       <div key="one" className="page auction-page" ref={page} tabIndex={-1} role="group" aria-label={lot?.title ?? t("Auction", "المزاد")}>
         <AuctionPage key={auctionId} lot={lot} detail={detail?.answer ?? null} skew={detail?.skew ?? list?.skew ?? 0} client={client} notify={notify}
           trouble={trouble?.id === auctionId ? trouble : null} onRetry={() => { setTrouble(null); void loadOne(auctionId); }}
-          draft={drafts[auctionId]} onDraft={(draft) => setDrafts((all) => ({ ...all, [auctionId]: draft }))}
+          draft={drafts[auctionId]} onDraft={(draft) => { if (detail) change(detail.answer, draft); }}
+          restored={restored.has(auctionId)} onDiscard={() => forget(auctionId)}
           sending={sending === auctionId} blocked={sending !== null && sending !== auctionId} justSealed={sealed === auctionId}
           onSend={send} onWithdraw={withdraw} onBack={back} onWork={() => onWork(auctionId)} onZero={onZero} tabs={tabs} />
         {toasts}

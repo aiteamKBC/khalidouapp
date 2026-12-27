@@ -13,7 +13,9 @@ export function useHouseWorkStatus(token: string) {
   // A failed refresh keeps the last answer, so the tab does not vanish while someone is using it.
   return {
     enabled: status.data?.enabled === true,
-    // Held work and the auctions still open to them. An older server sends no auctions.
-    count: status.data?.enabled ? status.data.work_count + (status.data.auction_count ?? 0) : 0,
+    // Held work, open auctions, shares to answer and work to accept. An older server leaves some out.
+    count: status.data?.enabled
+      ? status.data.work_count + (status.data.auction_count ?? 0) + (status.data.offer_count ?? 0) + (status.data.review_count ?? 0)
+      : 0,
   };
 }

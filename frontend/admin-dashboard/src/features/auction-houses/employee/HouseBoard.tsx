@@ -2,10 +2,12 @@ import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Art, type ArtName } from "../kit/art";
 import { houseFill } from "../kit/arms";
 import { daysUntil, useText } from "../kit/i18n";
-import { BadgeCheck, CalendarDays, CheckSquare, Flag, Gavel, Hammer, Lock, SearchCheck, Send, type Icon } from "../kit/icons";
+import { BadgeCheck, CalendarDays, CheckSquare, Flag, Gavel, Hammer, HeartHandshake, Lock, SearchCheck, Send, Ticket, type Icon } from "../kit/icons";
 import { Crest, Face } from "../kit/kit";
 import type { Card, Column, HouseBadge, Meaning, Name } from "../model/types";
-import { MEANING_NAMES, PRIORITY_NAMES, columnOf, dropOn, due, type Drop } from "../model/work";
+import { MEANING_NAMES, PRIORITY_NAMES, columnOf, dropOn, due, sharedPart, type Drop } from "../model/work";
+import { exact } from "../model/helper-shares";
+import "./employee.css";
 
 /** What a column means gives it a colour (tokens.css), an icon and a drawing for when it is empty. */
 export const MEANING_LOOK: Record<Meaning, { icon: Icon; art: ArtName; empty: Name }> = {
@@ -85,16 +87,20 @@ export function HouseBoard({ columns, cards, onOpen, onMove, onRefused }: {
 export function TaskCard({ card, house, onOpen, draggable }: {
   card: Card; house?: HouseBadge; onOpen: () => void; draggable?: boolean;
 }): ReactNode {
-  const { t, l, date } = useText();
+  const { t, l, date, count } = useText();
   const title = useRef<HTMLButtonElement>(null);
   const when = card.deadline ? due(daysUntil(card.deadline), card.meaning) : null;
   const Mark = MEANING_LOOK[card.meaning].icon;
   const pressing = card.priority === "high" || card.priority === "urgent" ? card.priority : null;
   const { done, total } = card.checklist;
+  // Their own part when the points are divided; managers see the whole and how many share it.
+  const shared = sharedPart(card);
+  const worth = shared?.points ?? card.points;
   const flags = (
     <>
       {pressing && <span className="card-flag is-priority"><Flag size={12} />{l(PRIORITY_NAMES[pressing])}</span>}
       {card.blocked && <span className="card-flag is-blocked"><Lock size={12} />{t("Blocked", "متوقفة")}</span>}
+      {card.open_tickets > 0 && <span className="card-flag is-tickets"><Ticket size={12} />{count(card.open_tickets, ["ticket", "tickets"], ["تذكرة واحدة", "تذكرتان", "تذاكر", "تذكرة"])}</span>}
     </>
   );
   return (
@@ -110,10 +116,16 @@ export function TaskCard({ card, house, onOpen, draggable }: {
       }}>
       {house
         ? <span className="card-cloth cloth" style={{ background: houseFill(house) }}><Crest house={house} size={20} rim="#fff" label={l(house.name)} />{flags}</span>
-        : (pressing || card.blocked) && <span className="card-flags">{flags}</span>}
+        : (pressing || card.blocked || card.open_tickets > 0) && <span className="card-flags">{flags}</span>}
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
       {house && <span className="card-stage" data-meaning={card.meaning}><Mark size={13} />{l(MEANING_NAMES[card.meaning])}</span>}
-      {card.points !== null && <span className="card-points"><b className="num">{card.points.toLocaleString("en-GB")}</b><small>{t(card.points === 1 ? "point" : "points", "نقطة")}</small></span>}
+      {worth !== null && (
+        <span className="card-points"><b className="num">{exact(worth)}</b><small>{t(worth === 1 ? "point" : "points", "نقطة")}</small>
+          {shared && card.points !== null && <small className="card-share">{shared.role === "helper" && <HeartHandshake size={13} />}{shared.role === "helper"
+            ? t(`You help, ${shared.percent}% of ${exact(card.points)}`, `تساعد بنسبة ${shared.percent}% من ${exact(card.points)}`)
+            : t(`Your ${shared.percent}% of ${exact(card.points)}`, `حصتك ${shared.percent}% من ${exact(card.points)}`)}</small>}
+          {!card.mine && card.helpers > 0 && <small className="card-share"><HeartHandshake size={13} />{count(card.helpers, ["helper", "helpers"], ["مساعد واحد", "مساعدان", "مساعدين", "مساعدًا"])}</small>}</span>
+      )}
       {total > 0 && (
         <span className="card-progress">
           <span className="bar" aria-hidden="true"><i style={{ width: `${(done / total) * 100}%` }} /></span>

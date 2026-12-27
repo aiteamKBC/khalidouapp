@@ -3,10 +3,10 @@ import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } fro
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { TaskNotificationMonitor } from "./services/taskNotifications.js";
 import { getTaskNoticeFeed, getTaskBoard } from "./services/agentApi.js";
-import { callAuctions, downloadAuctionFile, getAuctionsEnabled, getHouseNotices, getTrackerFocus, type LastTask, sendAuctionBid, uploadAuctionFile } from "./services/agentApi.js";
+import { callAuctions, downloadAuctionFile, downloadAuctionShot, getAuctionsEnabled, getHouseNotices, getTrackerFocus, handInAuctionWork, type LastTask, sendAuctionBid, uploadAuctionFile } from "./services/agentApi.js";
 import { TaskMemory, type TaskMoment } from "./services/taskMemory.js";
-import { LiveNotices, OpenWorkRequest, isHouseNotice, noticeText, pickHouseNotices, type NoticeLanguage } from "./services/houseNotices.js";
-import { auctionFailure, checkAuctionBid, checkAuctionCall, checkAuctionFile, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
+import { LiveNotices, OpenWorkRequest, isHouseNotice, noticeText, pickHouseNotices, seenBody, type NoticeLanguage } from "./services/houseNotices.js";
+import { auctionFailure, checkAuctionBid, checkAuctionCall, checkAuctionFile, checkAuctionHandIn, checkAuctionShot, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
 import type { TaskNotice } from "./services/taskDeliveryTypes.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
@@ -8711,8 +8711,8 @@ ipcMain.handle("agent:auction-call", async (event, input: unknown) => {
   const call = checkAuctionCall(input);
   const result = await auctionCall(event, "Auction houses", "The request could not be completed.",
     call && ((context) => callAuctions(context, call)));
-  // A moved card may have become, or stopped being, a task the timer can name.
-  if (result.success && call?.path.endsWith("/move")) void refreshTasks();
+  // A moved card, or a share just accepted, may have become or stopped being a task the timer can name.
+  if (result.success && call?.method === "POST" && /\/move$|^\/offers\//.test(call.path)) void refreshTasks();
   return result;
 });
 
@@ -8726,6 +8726,20 @@ ipcMain.handle("agent:auction-send-bid", (event, input: unknown) => {
   const bid = checkAuctionBid(input);
   return auctionCall(event, "Auction bid", "The bid could not be sent.",
     bid && ((context) => sendAuctionBid(context, bid)));
+});
+
+ipcMain.handle("agent:auction-hand-in", async (event, input: unknown) => {
+  const work = checkAuctionHandIn(input);
+  const result = await auctionCall(event, "Auction hand-in", "The work could not be handed in.",
+    work && ((context) => handInAuctionWork(context, work)));
+  if (result.success) void refreshTasks();
+  return result;
+});
+
+ipcMain.handle("agent:auction-screenshot", (event, input: unknown) => {
+  const shot = checkAuctionShot(input);
+  return auctionCall(event, "Auction screenshot", "The screenshot could not be loaded.",
+    shot && ((context) => downloadAuctionShot(context, shot)));
 });
 
 ipcMain.handle("agent:auction-save-file", async (event, input: unknown): Promise<AuctionResult> => {
@@ -8752,8 +8766,8 @@ const liveNotices = new LiveNotices<Electron.Notification>();
 let noticeLanguage: NoticeLanguage = "en";
 
 /** The request waits here until the window asks for it, so a page still loading misses nothing. */
-function openWorkView(taskId: string | null) {
-  openWork.ask(syncOwnerKey(activeSyncOwner()) ?? "", taskId, Date.now());
+function openWorkView(taskId: string | null, type?: string) {
+  openWork.ask(syncOwnerKey(activeSyncOwner()) ?? "", taskId, Date.now(), type);
   showMainWindow({ forceForeground: true });
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:open-work");
 }
@@ -8771,8 +8785,12 @@ function showTaskNotice(notice: TaskNotice, context: NonNullable<ReturnType<type
   notification.on("click", () => {
     liveNotices.drop(notification);
     if (!syncContextIsCurrent(context)) return;
-    if (isHouseNotice(notice)) openWorkView(notice.task_id);
-    else void openEmployeePortal(notice.type === "auction_invited" ? "auctions" : "tasks", notice.task_id ?? undefined, notice.id);
+    if (isHouseNotice(notice)) {
+      const seen = checkAuctionCall({ method: "POST", path: "/notices/seen", body: seenBody(notice) });
+      // Reading it here is a courtesy; opening the task marks it as well.
+      if (seen) void callAuctions(context, seen).catch((error) => log.warn("House notice could not be marked as read", safeErrorForLog(error)));
+      openWorkView(notice.task_id, notice.type);
+    } else void openEmployeePortal(notice.type === "auction_invited" ? "auctions" : "tasks", notice.task_id ?? undefined, notice.id);
   });
   notification.show();
 }

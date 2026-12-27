@@ -8,7 +8,8 @@ import { Badge, Button, Face, Field, MetricBars, Who, type Notice } from "../kit
 import { activitySentence } from "../model/activity";
 import { explain } from "../model/errors";
 import type { SharedTaskCalls, TaskDetail } from "../model/types";
-import { MEANING_NAMES, PRIORITY_NAMES, columnOf, due, duration } from "../model/work";
+import { MEANING_NAMES, PRIORITY_NAMES, columnOf, due, duration, sharedPart } from "../model/work";
+import { exact } from "../model/helper-shares";
 import { FileList } from "./FileList";
 import { MEANING_LOOK } from "./HouseBoard";
 
@@ -23,12 +24,14 @@ const MAX_FILE = 20 * 1024 * 1024;
 /** The inside of a task panel, the same for the person doing the work and for a manager. What each one
  *  may do comes from `task.can`. `actions` is the host's own buttons, shown under the facts.
  *  Parts are plain groups, not <section>: the portal animates every section on scroll and would hide them. */
-export function TaskBody({ task, calls, onChange, notify, actions }: {
+export function TaskBody({ task, calls, onChange, notify, actions, children }: {
   task: TaskDetail;
   calls: SharedTaskCalls;
   onChange: (task: TaskDetail) => void;
   notify: Notify;
   actions?: ReactNode;
+  /** The host's own parts, shown before the description. */
+  children?: ReactNode;
 }) {
   const { t, l } = useText();
   const [said, setSaid] = useState("");
@@ -50,6 +53,7 @@ export function TaskBody({ task, calls, onChange, notify, actions }: {
       <Blocking {...part} notify={notify} />
       <Facts task={task} />
       {actions && <div className="row task-actions">{actions}</div>}
+      {children}
       {task.description && <p className="lead task-text" dir="auto">{task.description}</p>}
       {(task.checklist_items.length > 0 || task.can.edit_checklist) && <Checklist {...part} />}
       {task.dependencies.length > 0 && (
@@ -70,7 +74,7 @@ export function TaskBody({ task, calls, onChange, notify, actions }: {
   );
 }
 
-function Group({ icon: Mark, title, note, end, children }: { icon: Icon; title: string; note?: ReactNode; end?: ReactNode; children: ReactNode }) {
+export function Group({ icon: Mark, title, note, end, children }: { icon: Icon; title: string; note?: ReactNode; end?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
     <div className="task-part" role="group" aria-labelledby={id}>
@@ -83,13 +87,17 @@ function Group({ icon: Mark, title, note, end, children }: { icon: Icon; title: 
 function Facts({ task }: { task: TaskDetail }) {
   const { t, l, date, points } = useText();
   const column = columnOf(task, task.columns);
+  const shared = sharedPart(task);
   const Mark = MEANING_LOOK[task.meaning].icon;
   const when = task.deadline ? due(daysUntil(task.deadline), task.meaning) : null;
   return (
     <dl className="facts">
       <div><dt>{t("Status", "الحالة")}</dt><dd><span className="card-stage" data-meaning={task.meaning}><Mark size={13} />{l(column?.name ?? MEANING_NAMES[task.meaning])}</span></dd></div>
       <div><dt>{t("House", "الدار")}</dt><dd><span dir="auto">{l(task.house.name)}</span></dd></div>
-      {task.points !== null && <div><dt>{t("Points", "النقاط")}</dt><dd>{points(task.points)}</dd></div>}
+      {task.points !== null && (
+        <div><dt>{shared ? t("Your points", "نقاطك") : t("Points", "النقاط")}</dt>
+          <dd>{shared ? <>{points(shared.points)}<small>{t(`${shared.percent}% of ${exact(task.points)}`, `${shared.percent}% من ${exact(task.points)}`)}</small></> : points(task.points)}</dd></div>
+      )}
       {task.deadline && (
         <div><dt>{t("Deadline", "موعد التسليم")}</dt>
           <dd>{date(task.deadline)}{when && <small className={when.tone === "late" ? "ink-bad" : when.tone === "soon" ? "ink-warn" : ""}>{l(when.text)}</small>}</dd></div>
@@ -343,7 +351,7 @@ function Comments({ task, calls, run, say }: Part) {
         {comments.map((comment) => (
           <li key={comment.id}>
             <Face who={comment.author ?? { name: "?", arms: null, avatar_url: null }} size={30} />
-            <div><strong dir="auto">{comment.author?.name ?? t("Someone who worked on this before", "شخص عمل على المهمة من قبل")}</strong> <small>{dateTime(comment.created_at)}</small><p className="task-text" dir="auto">{comment.body}</p></div>
+            <div><strong dir="auto">{comment.author?.name ?? t("Someone else on this task", "شخص آخر في المهمة")}</strong> <small>{dateTime(comment.created_at)}</small><p className="task-text" dir="auto">{comment.body}</p></div>
           </li>
         ))}
       </ul>

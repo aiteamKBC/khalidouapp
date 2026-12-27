@@ -37,21 +37,28 @@ export function pickHouseNotices(fresh: TaskNotice[]): TaskNotice[] {
   ];
 }
 
-export type OpenWork = { taskId: string | null; at: number };
+/** What marking a clicked notice as read sends. Null for the summary, which is no single notice. */
+export const seenBody = (notice: { id: string; type: string }) =>
+  isHouseNotice(notice) && !notice.type.startsWith(SUMMARY) ? { notice_id: notice.id } : null;
+
+/** `type` is the notice's kind: an answered share opens the shares, not only the task. */
+export type OpenWork = { taskId: string | null; at: number; type?: string };
 
 /** The last thing a click asked to open, kept until the window is ready to take it. */
 export class OpenWorkRequest {
   private waiting: (OpenWork & { owner: string }) | null = null;
 
-  ask(owner: string, taskId: string | null, at: number) {
-    this.waiting = { owner, taskId, at };
+  ask(owner: string, taskId: string | null, at: number, type?: string) {
+    this.waiting = { owner, taskId, at, ...(type && { type }) };
   }
 
   /** Handed out once, and only to the person whose notice it was. */
   take(owner: string | null): OpenWork | null {
     const asked = this.waiting;
     this.waiting = null;
-    return asked && asked.owner === owner ? { taskId: asked.taskId, at: asked.at } : null;
+    if (!asked || asked.owner !== owner) return null;
+    const { owner: _owner, ...open } = asked;
+    return open;
   }
 }
 

@@ -15,7 +15,7 @@ import { OwnBid } from "./OwnBid";
 type Notify = (notice: Omit<Notice, "id">) => void;
 
 /** One auction: the task on one side, the reader's own bid on the other. */
-export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetry, draft, onDraft, sending, blocked, justSealed, onSend, onWithdraw, onBack, onWork, onZero, tabs }: {
+export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetry, draft, onDraft, restored, onDiscard, sending, blocked, justSealed, onSend, onWithdraw, onBack, onWork, onZero, tabs }: {
   /** Known from the list while the rest loads. */
   lot: AuctionLot | null;
   detail: AuctionDetail | null;
@@ -26,6 +26,9 @@ export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetr
   onRetry: () => void;
   draft: Draft | undefined;
   onDraft: (draft: Draft) => void;
+  /** The draft came back from an earlier visit. */
+  restored: boolean;
+  onDiscard: () => void;
   sending: boolean;
   /** Another bid is on its way; one at a time. */
   blocked: boolean;
@@ -61,7 +64,7 @@ export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetr
         <div className="bid-layout">
           <Brief lot={detail} now={now} skew={skew} client={client} notify={notify} onZero={onZero} />
           {at === "bid" || sending
-            ? <BidForm lot={detail} today={now} draft={draft ?? newDraft(detail)} onDraft={onDraft} sending={sending} blocked={blocked} onSend={(ready) => onSend(detail, ready)} />
+            ? <BidForm lot={detail} today={now} draft={draft ?? newDraft(detail)} onDraft={onDraft} restored={restored} onDiscard={onDiscard} sending={sending} blocked={blocked} onSend={(ready) => onSend(detail, ready)} />
             : <OwnBid lot={detail} at={at} fresh={justSealed} client={client} notify={notify} onWithdraw={() => onWithdraw(detail)} onBack={onBack} onWork={onWork} />}
         </div>
       </>

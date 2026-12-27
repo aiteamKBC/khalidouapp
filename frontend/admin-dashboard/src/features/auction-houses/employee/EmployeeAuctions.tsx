@@ -1,13 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useText } from "../kit/i18n";
 import { AuctionRoot, Choice, Toasts, useNotices } from "../kit/kit";
 import { explain } from "../model/errors";
-import type { EmployeeClient, Lang } from "../model/types";
+import type { EmployeeClient, Lang, MyPoints, MyWork as Work, Name, Offers as OfferList } from "../model/types";
+import { ReviewScreen } from "../review/ReviewScreen";
 import { AuctionsView } from "./AuctionsView";
 import { MyWork } from "./MyWork";
+import { NoticeBell, NoticePanel, useHouseNotices } from "./Notices";
+import { OfferStrip, Offers } from "./Offers";
+import { ShareWork, noShareDraft, type ShareDraft } from "./ShareWork";
+import { useQuietRefresh } from "./useQuietRefresh";
+import { PointsLine } from "./WorkDelivery";
 
-/** A task to open, from a notification. `at` makes the same task open again. */
-export type OpenRequest = { taskId: string; at: number };
+/** A task to open, from a notification. `at` makes the same task open again; `type` is the notice's kind. */
+export type OpenRequest = { taskId: string; at: number; type?: string };
 
 /** The employee's auction-house screens, the same in the portal and in the desktop window. */
 export function EmployeeAuctions({ client, lang, dark, open = null }: {
@@ -16,31 +22,112 @@ export function EmployeeAuctions({ client, lang, dark, open = null }: {
   return <AuctionRoot lang={lang} dark={dark}><Screens client={client} open={open} /></AuctionRoot>;
 }
 
-type View = "work" | "auctions";
+type View = "work" | "review" | "auctions";
+/** Two screens that belong to My work and stand in its place. */
+type Sub = { kind: "share" | "offers"; taskId: string | null };
+const OFFERS_EVERY = 30_000, POINTS_EVERY = 300_000;
 /** The host keeps its last request while these screens come and go; each one is followed once. */
 let followed = 0;
 
-/** Both views stay mounted, so a filter, an open auction or a half-written bid survives switching. */
-function Screens({ client, open }: { client: EmployeeClient; open: OpenRequest | null }) {
+/** The views stay mounted, so a filter, an open auction or a half-written bid survives switching. */
+function Screens({ client: host, open }: { client: EmployeeClient; open: OpenRequest | null }) {
   const { t, l } = useText();
   const { items, notify, dismiss } = useNotices();
   const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("work");
+  const [sub, setSub] = useState<Sub | null>(null);
   const [auctionId, setAuctionId] = useState<string | null>(null);
   const [wanted, setWanted] = useState<{ taskId: string } | null>(null);
+  const [reviewing, setReviewing] = useState<{ taskId: string } | null>(null);
   const [work, setWork] = useState<number | null>(null);
   const [bids, setBids] = useState<number | null>(null);
+  const [reviews, setReviews] = useState(0);
+  /** There is, or was, work to check here: the tab stays once it has appeared. */
+  const [checks, setChecks] = useState(false);
+  const [offerCount, setOfferCount] = useState(0);
+  const [changed, setChanged] = useState(0);
+  const [shareDrafts, setShareDrafts] = useState<Record<string, ShareDraft>>({});
+  const [panel, setPanel] = useState(false);
 
+  /* ---------- the host's calls, and what opening something also does ---------- */
+  const notices = useHouseNotices(host);
+  const { taskSeen } = notices;
+  const client = useMemo<EmployeeClient>(() => {
+    const seen = async (taskId: string) => {
+      taskSeen(taskId);
+      // Harmless when it fails: the notice only stays unread.
+      try { await host.seen(taskId); } catch { /* not shown */ }
+    };
+    const opened = new Set<string>();
+    return {
+      ...host,
+      seen,
+      async reviews() {
+        const queue = await host.reviews();
+        if (queue.items.length) setChecks(true);
+        return queue;
+      },
+      async review(taskId) {
+        const detail = await host.review(taskId);
+        // Once for each state of the work, not at every quiet refresh.
+        const state = `${taskId}:${detail.revision}:${detail.state}:${detail.tickets.reduce((sum, one) => sum + one.messages.length, 0)}`;
+        if (!opened.has(state)) { opened.add(state); void seen(taskId); }
+        return detail;
+      },
+    };
+  }, [host, taskSeen]);
+  // Returned work waits for nobody, so only the list itself says that there is something to follow.
+  useEffect(() => { client.reviews().catch(() => {}); }, [client]);
+
+  /* ---------- offers and points, beside My work ---------- */
+  const [offers, setOffers] = useState<OfferList | null>(null);
+  const [offerTrouble, setOfferTrouble] = useState<Name | null>(null);
+  const offerTicket = useRef(0);
+  const loadOffers = useCallback(async () => {
+    const mine = ++offerTicket.current;
+    try {
+      const fresh = await client.offers();
+      if (mine === offerTicket.current) { setOffers(fresh); setOfferTrouble(null); }
+    } catch (error) {
+      if (mine === offerTicket.current) setOfferTrouble(explain(error));
+    }
+  }, [client]);
+  const showing = sub?.kind;
+  useEffect(() => { if (showing === "offers") void loadOffers(); }, [showing, loadOffers]);
+  useQuietRefresh(() => void loadOffers(), OFFERS_EVERY, view === "work" && showing === "offers");
+  const putOffers = (fresh: OfferList) => { offerTicket.current++; setOffers(fresh); setOfferCount(fresh.waiting); setOfferTrouble(null); setChanged((n) => n + 1); };
+  const onWork = useCallback((fresh: Work) => {
+    setOfferCount(fresh.offer_count);
+    setReviews(fresh.review_count);
+    if (fresh.review_count > 0) setChecks(true);
+    if (fresh.offer_count > 0) void loadOffers();
+  }, [loadOffers]);
+
+  const [mine, setMine] = useState<MyPoints | null>(null);
+  const loadPoints = useCallback(() => { client.points().then(setMine, () => {}); }, [client]);
+  useEffect(() => loadPoints(), [loadPoints]);
+  useQuietRefresh(loadPoints, POINTS_EVERY, view === "work" && !sub);
+
+  /* ---------- going somewhere ---------- */
+  const showWork = (taskId: string) => { setSub(null); setWanted({ taskId }); setView("work"); };
+  const showSub = (next: Sub) => { setSub(next); setView("work"); };
+  const sharing = sub?.kind === "share" ? sub.taskId : null;
+  useEffect(() => { if (sharing) void client.seen(sharing); }, [sharing, client]);
   // A notification may be older than the answer, so the server says where the task is now.
   const asked = useRef(0);
-  const go = async (taskId: string) => {
-    const mine = ++asked.current;
+  const go = async (taskId: string, type?: string) => {
+    const turn = ++asked.current;
     try {
       const place = await client.place(taskId);
-      if (mine !== asked.current) return;
-      if (place.view === "work") {
-        setWanted({ taskId });
-        setView("work");
+      if (turn !== asked.current) return;
+      if (place.view === "offer") showSub({ kind: "offers", taskId });
+      else if (place.view === "review") {
+        setChecks(true);
+        setReviewing({ taskId });
+        setView("review");
+      } else if (place.view === "work") {
+        if (type === "house_share_answered") showSub({ kind: "share", taskId });
+        else showWork(taskId);
       } else if (place.view === "auction") {
         setAuctionId(taskId);
         setView("auctions");
@@ -48,39 +135,76 @@ function Screens({ client, open }: { client: EmployeeClient; open: OpenRequest |
         notify({ title: t("This is no longer available to you", "لم يعد هذا متاحًا لك"), body: t("It may have gone to someone else, been archived, or closed.", "ربما أُسندت المهمة إلى شخص آخر أو أُرشفت أو أُغلق مزادها.") });
       }
     } catch (error) {
-      if (mine === asked.current) notify({ title: t("The task was not opened", "تعذّر فتح المهمة"), body: l(explain(error)), bad: true });
+      if (turn === asked.current) notify({ title: t("The task was not opened", "تعذّر فتح المهمة"), body: l(explain(error)), bad: true });
     }
   };
   useEffect(() => {
     if (!open || open.at === followed) return;
     followed = open.at;
-    void go(open.taskId);
+    void go(open.taskId, open.type);
     // Only a new request opens something.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open?.at, open?.taskId]);
 
   const choose = useCallback((next: View) => {
     setView(next);
+    if (next === "work") setSub(null);
     // The tabs sit in each view's own bar, so the one just pressed is now hidden.
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-view="${next}"] .view-tabs [aria-pressed="true"]`)?.focus());
   }, []);
+  const back = () => {
+    setSub(null);
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-view="work"] .view-tabs [aria-pressed="true"]')?.focus());
+  };
+
+  /* ---------- drawing ---------- */
   const tab = (name: string, count: number | null) => <>{name}{count !== null && count > 0 && <span className="view-count num">{count}</span>}</>;
   const tabs = (
     <div className="view-tabs">
+      {notices.has && <NoticeBell unread={notices.list?.unread_count ?? 0} onOpen={() => setPanel(true)} />}
       <Choice label={t("Choose a view", "اختيار القسم")} value={view} onChange={choose}
-        options={[{ value: "work", label: tab(t("My work", "أعمالي"), work) }, { value: "auctions", label: tab(t("Auctions", "المزادات"), bids) }]} />
+        options={[
+          { value: "work", label: tab(t("My work", "أعمالي"), work) },
+          ...(checks ? [{ value: "review" as const, label: tab(t("To review", "للمراجعة"), reviews) }] : []),
+          { value: "auctions", label: tab(t("Auctions", "المزادات"), bids) },
+        ]} />
     </div>
   );
   const toasts = <Toasts items={items} onDismiss={dismiss} />;
+  const atWork = view === "work" && !sub;
   return (
     <div ref={root}>
-      <div data-view="work" hidden={view !== "work"}>
-        <MyWork client={client} active={view === "work"} wanted={wanted} tabs={tabs} toasts={view === "work" && toasts} notify={notify} onCount={setWork} />
+      <div data-view="work" hidden={!atWork}>
+        <MyWork client={client} active={atWork} wanted={wanted} changed={changed} tabs={tabs} toasts={atWork && toasts} notify={notify}
+          onCount={setWork} onWork={onWork} onShare={(taskId) => showSub({ kind: "share", taskId })}
+          above={<>
+            <PointsLine mine={mine} />
+            <OfferStrip offers={offers} waiting={offerCount} onOpen={(taskId) => showSub({ kind: "offers", taskId })} />
+          </>} />
       </div>
+      {sub && (
+        <div data-view="sub" hidden={view !== "work"}>
+          {sub.kind === "offers" ? (
+            <Offers client={client} offers={offers} trouble={offerTrouble} taskId={sub.taskId} onPick={(taskId) => setSub({ kind: "offers", taskId })} onRetry={() => void loadOffers()}
+              onAnswered={putOffers} onBack={back} onWork={showWork} tabs={tabs} toasts={view === "work" && toasts} notify={notify} />
+          ) : sub.taskId && (
+            <ShareWork key={sub.taskId} client={client} taskId={sub.taskId} active={view === "work"} draft={shareDrafts[sub.taskId] ?? noShareDraft}
+              onDraft={(draft) => setShareDrafts((all) => ({ ...all, [sub.taskId!]: draft }))}
+              onBack={() => showWork(sub.taskId!)} onChanged={() => setChanged((n) => n + 1)} tabs={tabs} toasts={view === "work" && toasts} notify={notify} />
+          )}
+        </div>
+      )}
+      {checks && (
+        <div data-view="review" hidden={view !== "review"}>
+          <ReviewScreen client={client} active={view === "review"} wanted={reviewing} tabs={tabs} notify={notify} onCount={setReviews} />
+          {view === "review" && toasts}
+        </div>
+      )}
       <div data-view="auctions" hidden={view !== "auctions"}>
         <AuctionsView client={client} active={view === "auctions"} auctionId={auctionId} onAuction={setAuctionId} onWork={(taskId) => void go(taskId)}
           tabs={tabs} toasts={view === "auctions" && toasts} notify={notify} onCount={setBids} />
       </div>
+      {panel && <NoticePanel notices={notices} onClose={() => setPanel(false)} onOpen={(notice) => { void notices.read({ notice_id: notice.id }); void go(notice.task_id, notice.type); }} />}
     </div>
   );
 }

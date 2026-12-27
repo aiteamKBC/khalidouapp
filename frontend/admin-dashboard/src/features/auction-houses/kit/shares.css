@@ -1,0 +1,24 @@
+/* One task's points, hung from one rail (approved in design/prototype/src/helpers.css). Each pennon is as wide as
+   its share. In force: full length, solid, sealed. Not answered: half unrolled and pale. */
+.ah .pennons { position: relative; display: flex; gap: 5px; width: 100%; height: 196px; padding: 13px 12px 0; }
+.ah .pennons::before { content: ""; position: absolute; inset: 0 0 auto; height: 9px; border-radius: 5px; background: linear-gradient(180deg, #ffe08a, var(--art-gold) 45%, var(--art-gold-2)); box-shadow: 0 4px 7px -3px rgb(25 14 60 / 0.45); }
+.ah .pennons::after { content: ""; position: absolute; top: -4px; inset-inline: -4px; height: 17px; pointer-events: none; background: radial-gradient(circle at 8px 50%, var(--art-gold-2) 7.5px, transparent 8px), radial-gradient(circle at calc(100% - 8px) 50%, var(--art-gold-2) 7.5px, transparent 8px); }
+.ah .pennon { position: relative; flex: 1 1 0; min-width: 46px; container: pennon / inline-size; transition: flex-grow 260ms var(--out); }
+.ah .pennon.is-rest { min-width: 0; }
+.ah .pennon-cloth { --hem: 82%; height: 100%; display: grid; align-content: start; justify-items: center; gap: 5px; padding: 15px 4px 0; text-align: center; background: var(--p); clip-path: polygon(0 0, 100% 0, 100% var(--hem), 50% calc(var(--hem) + 18%), 0 var(--hem)); transition: clip-path 620ms var(--out), background-color 300ms; }
+.ah .pennon-cloth strong { font-size: clamp(22px, 34cqi, 50px); line-height: 0.95; font-weight: 800; letter-spacing: -0.02em; } .ah .pennon-cloth > span:last-child { font-size: 14px; line-height: 1.25; font-weight: 500; }
+.ah .pennon-cloth .face { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85); }
+.ah .pennon:not([data-state="accepted"]) .pennon-cloth { --hem: 64%; color: var(--ah-ink); background: repeating-linear-gradient(135deg, transparent 0 9px, color-mix(in srgb, var(--p) 13%, transparent) 9px 18px), color-mix(in srgb, var(--p) 17%, var(--ah-surface)); }
+.ah .pennon:not([data-state="accepted"]) .pennon-cloth::after { display: none; }
+.ah .pennon[data-state="declined"] .pennon-cloth { background: var(--ah-bad-soft); color: var(--ah-bad); } .ah .pennon[data-state="declined"] strong { text-decoration: line-through; text-decoration-thickness: 3px; }
+.ah .pennon-seal { position: absolute; bottom: 12px; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; background: radial-gradient(circle at 34% 28%, #ff6ba3, #c8105c 62%, #8d0b41); box-shadow: 0 0 0 3px rgb(255 255 255 / 0.32), 0 4px 9px -2px rgb(20 6 30 / 0.7); }
+/* A change that waits beside a share in force: a paper slip pinned where the seal hangs. */
+.ah .pennon-change { position: absolute; bottom: 8px; left: 50%; translate: -50% 0; display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-height: 24px; padding: 0 8px; border-radius: 6px; font-size: 16px; line-height: 1; white-space: nowrap; color: var(--ah-warn); background: var(--ah-warn-soft); box-shadow: 0 0 0 2px var(--ah-surface), 0 4px 9px -3px rgb(20 6 30 / 0.6); }
+.ah .pennon-change[data-state="declined"] { color: var(--ah-bad); background: var(--ah-bad-soft); text-decoration: line-through; }
+.ah .pennons.is-low { height: 132px; } .ah .is-low .pennon-cloth { padding-top: 9px; gap: 2px; } .ah .is-low .pennon-cloth strong { font-size: clamp(20px, 26cqi, 32px); } .ah .is-low .pennon-seal { width: 22px; height: 22px; bottom: 5px; } .ah .is-low .pennon-seal svg { width: 12px; } .ah .is-low .pennon-change { bottom: 3px; min-height: 20px; font-size: 14px; }
+@container pennon (max-width: 78px) { .ah .pennon-cloth > span:last-child { font-size: 12px; } .ah .pennon-change { padding: 0 5px; font-size: 13px !important; } .ah .pennon-change svg { display: none; } }
+@container pennon (max-width: 56px) { .ah .pennon-cloth .face { width: 28px !important; height: 28px !important; } .ah .pennon-cloth { padding-inline: 0; } .ah .pennon-cloth > span:last-child { font-stretch: 80%; letter-spacing: -0.02em; } }
+/* The answer just given, seen once: the helper's own pennon unrolls and is sealed. */
+.ah [data-fresh] [data-me] .pennon-cloth { animation: pennon-unroll 620ms var(--out); } @keyframes pennon-unroll { from { clip-path: polygon(0 0, 100% 0, 100% 64%, 50% 82%, 0 64%); } }
+.ah [data-fresh] [data-me] .pennon-seal { animation: stamp-in 380ms var(--out) 420ms backwards; } @keyframes stamp-in { from { opacity: 0; transform: scale(1.9) rotate(-18deg); } }
+@container stage (max-width: 720px) { .ah .pennons:not(.is-low) { height: 176px; } }

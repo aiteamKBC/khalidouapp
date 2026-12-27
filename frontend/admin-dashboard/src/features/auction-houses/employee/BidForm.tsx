@@ -12,12 +12,15 @@ import { BidContents } from "./OwnBid";
 
 /** The bid slip: written, then read once more, then sealed. The draft belongs to the caller, so it
  *  survives leaving the page and a failed send. */
-export function BidForm({ lot, today: now, draft, onDraft, sending, blocked, onSend }: {
+export function BidForm({ lot, today: now, draft, onDraft, restored, onDiscard, sending, blocked, onSend }: {
   lot: AuctionDetail;
   /** The server's time now. */
   today: number;
   draft: Draft;
   onDraft: (draft: Draft) => void;
+  /** The draft came back from an earlier visit. */
+  restored: boolean;
+  onDiscard: () => void;
   sending: boolean;
   blocked: boolean;
   onSend: (draft: Draft) => Promise<Refusal | null>;
@@ -104,6 +107,8 @@ export function BidForm({ lot, today: now, draft, onDraft, sending, blocked, onS
   return (
     <form className="slip" noValidate onSubmit={review}>
       <h2>{t("Your bid", "عرضك")}</h2>
+      {restored && <p className="slip-restored" role="status">{t("Your unfinished bid is back.", "استُعيد عرضك غير المكتمل.")}
+        <Button kind="quiet" onClick={() => { setLeft(new Set()); setRefused(null); setFilesNote(null); onDiscard(); setWanted("points"); }}>{t("Start over", "ابدأ من جديد")}</Button></p>}
       <div className="bid-points">
         <label htmlFor={`${id}-points`}>{t("I will do it for", "أنفّذها مقابل")}</label>
         <div className="stepper">

@@ -1,19 +1,30 @@
 import { HouseError } from "../../../../admin-dashboard/src/features/auction-houses/model/types.ts";
 import type {
+  Accepted,
   AuctionDetail,
   Auctions,
   EmployeeClient,
+  HouseNotices,
+  MyPoints,
   MyWork,
+  Offers,
   Place,
+  ReviewDetail,
+  ReviewQueue,
+  ReviewShots,
+  ShareBoard,
   TaskDetail,
 } from "../../../../admin-dashboard/src/features/auction-houses/model/types.ts";
 import {
   MAX_BID_FILES,
   MAX_UPLOAD_BYTES,
+  pictureType,
   type AuctionBid,
   type AuctionCall,
   type AuctionFile,
+  type AuctionHandIn,
   type AuctionResult,
+  type AuctionShot,
   type AuctionUpload,
 } from "../../../electron/services/auctionBridge.ts";
 
@@ -23,6 +34,9 @@ export type AuctionHost = {
   auctionUpload: (file: AuctionUpload) => Promise<AuctionResult>;
   auctionSendBid: (bid: AuctionBid) => Promise<AuctionResult>;
   auctionSaveFile: (file: AuctionFile) => Promise<AuctionResult>;
+  auctionHandIn: (work: AuctionHandIn) => Promise<AuctionResult>;
+  /** The picture's bytes. */
+  auctionScreenshot: (shot: AuctionShot) => Promise<AuctionResult>;
   setCurrentTask: (taskId: string | null) => Promise<{ success: boolean; message?: string }>;
 };
 
@@ -47,17 +61,21 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     open(await host.auctionCall({ method, path, ...(body && { body }) })) as T;
   const change = (method: AuctionCall["method"], id: string, rest: string, body?: Record<string, unknown>) =>
     call<TaskDetail>(method, `/tasks/${id}/${rest}`, body);
-  const save = async (source: AuctionFile["source"], taskId: string, attachmentId: string, name: string) => {
-    open(await host.auctionSaveFile({ source, taskId, attachmentId, name }));
+  const save = async (source: AuctionFile["source"], taskId: string, attachmentId: string, name: string, submissionId?: string) => {
+    open(await host.auctionSaveFile({ source, taskId, ...(submissionId && { submissionId }), attachmentId, name }));
   };
+  const readAll = async (files: File[]) => {
+    if (files.length > MAX_BID_FILES) throw new HouseError("TOO_MANY_FILES", `Attach ${MAX_BID_FILES} files at most.`);
+    const read = [];
+    for (const file of files) read.push(await bytesOf(file));
+    return read;
+  };
+  const older = (before?: string) => (before ? `?before=${encodeURIComponent(before)}` : "");
   return {
     auctions: () => call<Auctions>("GET", "/auctions"),
     auction: (id) => call<AuctionDetail>("GET", `/auctions/${id}`),
     async sendBid(id, bid, files) {
-      if (files.length > MAX_BID_FILES) throw new HouseError("TOO_MANY_FILES", "This bid has too many files.");
-      const read = [];
-      for (const file of files) read.push(await bytesOf(file));
-      return open(await host.auctionSendBid({ taskId: id, bid, files: read })) as AuctionDetail;
+      return open(await host.auctionSendBid({ taskId: id, bid, files: await readAll(files) })) as AuctionDetail;
     },
     withdrawBid: (id) => call<AuctionDetail>("POST", `/auctions/${id}/withdraw`, {}),
     openAuctionFile: (id, attachmentId, name) => save("auction", id, attachmentId, name),
@@ -76,6 +94,39 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
       return open(await host.auctionUpload({ taskId: id, ...(await bytesOf(file)) })) as TaskDetail;
     },
     openFile: (id, attachmentId, name) => save("task", id, attachmentId, name),
+    shareBoard: (id) => call<ShareBoard>("GET", `/shares/${id}`),
+    offerShares: (id, offers) => call<ShareBoard>("POST", `/shares/${id}/offers`, { offers }),
+    dropOffer: (id, employeeId) => call<ShareBoard>("DELETE", `/shares/${id}/offers/${employeeId}`),
+    offers: () => call<Offers>("GET", "/offers"),
+    acceptShare: (id, share) => call<Offers>("POST", `/offers/${id}/accept`, share),
+    declineShare: (id, share) => call<Offers>("POST", `/offers/${id}/decline`, share),
+    async handIn(id, delivery, files) {
+      return open(await host.auctionHandIn({ taskId: id, delivery, files: await readAll(files) })) as TaskDetail;
+    },
+    openDeliveryFile: (id, submissionId, fileId, name) => save("delivery", id, fileId, name, submissionId),
+    replyToTicket: (id, ticketId, body) => change("POST", id, `tickets/${ticketId}/reply`, body),
+    points: () => call<MyPoints>("GET", "/points"),
+    async seen(id) {
+      await call("POST", "/notices/seen", { task_id: id });
+    },
+    notices: (before) => call<HouseNotices>("GET", `/notices/list${older(before)}`),
+    async noticesSeen(what) {
+      await call("POST", "/notices/seen", what);
+    },
+    reviews: () => call<ReviewQueue>("GET", "/reviews"),
+    review: (id) => call<ReviewDetail>("GET", `/reviews/${id}`),
+    acceptWork: (id, body) => call<Accepted>("POST", `/reviews/${id}/accept`, body),
+    openTicket: (id, body) => call<ReviewDetail>("POST", `/reviews/${id}/tickets`, body),
+    replyAsReviewer: (id, ticketId, body) => call<ReviewDetail>("POST", `/reviews/${id}/tickets/${ticketId}/reply`, body),
+    reviewShots: (id, before) => call<ReviewShots>("GET", `/reviews/${id}/screenshots${older(before)}`),
+    async reviewShot(id, shotId, size) {
+      // Copied, so the picture's memory belongs to this window alone.
+      const bytes = new Uint8Array(open(await host.auctionScreenshot({ taskId: id, shotId, size })) as Uint8Array);
+      const type = pictureType(bytes);
+      if (!type) throw new HouseError("NOT_A_PICTURE", "This screenshot could not be read.");
+      return URL.createObjectURL(new Blob([bytes], { type }));
+    },
+    openReviewFile: (id, submissionId, fileId, name) => save("review", id, fileId, name, submissionId ?? undefined),
     async setFocus(taskId) {
       const result = await host.setCurrentTask(taskId);
       if (!result.success) {
