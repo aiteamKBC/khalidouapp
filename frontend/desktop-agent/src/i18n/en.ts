@@ -9,6 +9,7 @@ export const en = {
 
   "nav.assessments": "Assessments",
   "nav.profile": "Profile",
+  "nav.work": "Work",
   "badge.assessments": "{count} assessments ready or due",
   "badge.profile": "A job description is waiting for you",
 

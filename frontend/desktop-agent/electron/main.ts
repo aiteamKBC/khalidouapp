@@ -3,6 +3,9 @@ import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } fro
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { TaskNotificationMonitor } from "./services/taskNotifications.js";
 import { getTaskNoticeFeed, getTaskBoard } from "./services/agentApi.js";
+import { callAuctions, downloadAuctionFile, getAuctionsEnabled, getHouseNotices, getPendingFocus, uploadAuctionFile } from "./services/agentApi.js";
+import { auctionFailure, checkAuctionCall, checkAuctionFile, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
+import type { TaskNotice } from "./services/taskDeliveryTypes.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
 import { createScreenshotRetention, type ScreenshotCleanupEvidence } from "./services/screenshotRetention.js";
@@ -437,6 +440,8 @@ type AgentRuntimeStatus = {
   updatePercent: number | null;
   // The server reported this build is below the supported version.
   updateRequired: boolean;
+  // Spec 023: this employee has auction houses, so Work is shown.
+  auctionHouses: boolean;
   // The employee started tracking on this other device, which ended this one.
   trackingMovedToDevice: string | null;
   activeMeeting: ActiveMeeting | null;
@@ -477,10 +482,10 @@ type RuntimeTask = {
   id: string;
   name: string;
   description: string | null;
-  projectId: string;
+  projectId: string | null;
   projectName: string;
-  teamId: string;
-  teamName: string;
+  teamId: string | null;
+  teamName: string | null;
   stage:
     | "new_requests"
     | "backlog"
@@ -920,6 +925,7 @@ const runtimeStatus: AgentRuntimeStatus = {
   updateVersion: null,
   updatePercent: null,
   updateRequired: false,
+  auctionHouses: false,
   trackingMovedToDevice: null,
   activeMeeting: null,
   meetings: [],
@@ -1184,6 +1190,7 @@ function clearedPersonalRuntimeStatus(): Partial<AgentRuntimeStatus> {
     lastSuccessfulSyncAt: null,
     tasks: [],
     projects: [],
+    auctionHouses: false,
     selectedTask: null,
     recentTasks: [],
     timeAdjustmentRequests: [],
@@ -3027,9 +3034,10 @@ async function refreshTasks() {
   isRefreshingTasks = true;
   const requestGeneration = enrollmentGeneration;
   try {
-    const [tasks, projects] = await Promise.all([
+    const [tasks, projects, auctionHouses] = await Promise.all([
       listAgentTasks(),
       listAgentProjects(),
+      getAuctionsEnabled(),
     ]);
     // Ignore a task/project response that lands after logout / re-enrollment so a
     // prior employee's tasks and recent-task list cannot repopulate the runtime (D4).
@@ -3039,6 +3047,8 @@ async function refreshTasks() {
     const runtimeTasks = tasks.map(mapTask);
     runtimeStatus.tasks = runtimeTasks;
     runtimeStatus.projects = projects;
+    // A dropped connection keeps the last answer, so Work is not closed on someone writing in it.
+    runtimeStatus.auctionHouses = auctionHouses ?? runtimeStatus.auctionHouses;
     runtimeStatus.recentTasks = [...runtimeTasks]
       .sort(
         (a, b) =>
@@ -8663,6 +8673,79 @@ ipcMain.handle("agent:jd-save-pdf", async (event, input: unknown) => {
   }
 });
 
+// ---- Spec 023: auction houses. The renderer names a call; the token stays here. ----
+
+async function auctionCall(
+  event: Electron.IpcMainInvokeEvent,
+  label: string,
+  fallback: string,
+  call: ((context: NonNullable<ReturnType<typeof captureSyncContext>>) => Promise<unknown>) | null,
+): Promise<AuctionResult> {
+  const refused = (code: string, message: string): AuctionResult => ({ success: false, code, message, details: {} });
+  if (!fromMainWindow(event)) return refused("FORBIDDEN", fallback);
+  if (!call) return refused("INVALID_REQUEST", "Check the details and try again.");
+  const context = captureSyncContext();
+  if (!runtimeStatus.enrolled || !context) return refused("NOT_SIGNED_IN", "Sign in first.");
+  try {
+    const data = await call(context);
+    if (!syncContextIsCurrent(context)) return refused("NOT_SIGNED_IN", "Sign in first.");
+    return { success: true, data };
+  } catch (error) {
+    log.warn(`${label} failed`, safeErrorForLog(error));
+    return auctionFailure(error, fallback);
+  }
+}
+
+ipcMain.handle("agent:auction-call", async (event, input: unknown) => {
+  const call = checkAuctionCall(input);
+  const result = await auctionCall(event, "Auction houses", "The request could not be completed.",
+    call && ((context) => callAuctions(context, call)));
+  // A moved card may have become, or stopped being, a task the timer can name.
+  if (result.success && call?.path.endsWith("/move")) void refreshTasks();
+  return result;
+});
+
+ipcMain.handle("agent:auction-upload", (event, input: unknown) => {
+  const file = checkAuctionUpload(input);
+  return auctionCall(event, "Auction file upload", "The file could not be sent.",
+    file && ((context) => uploadAuctionFile(context, file)));
+});
+
+ipcMain.handle("agent:auction-save-file", async (event, input: unknown): Promise<AuctionResult> => {
+  const file = checkAuctionFile(input);
+  const loaded = await auctionCall(event, "Auction file download", "The file could not be downloaded.",
+    file && ((context) => downloadAuctionFile(context, file)));
+  if (!loaded.success || !file || !mainWindow || mainWindow.isDestroyed()) return loaded.success ? { success: true, data: null } : loaded;
+  const choice = await dialog.showSaveDialog(mainWindow, {
+    title: "Save attachment",
+    defaultPath: path.join(app.getPath("downloads"), file.name),
+  });
+  if (choice.canceled || !choice.filePath) return { success: true, data: null };
+  try {
+    await fs.promises.writeFile(choice.filePath, loaded.data as Buffer);
+    return { success: true, data: null };
+  } catch (error) {
+    log.warn("Auction file could not be written", safeErrorForLog(error));
+    return { success: false, code: "WRITE_FAILED", message: "The file could not be saved there. Choose another folder.", details: {} };
+  }
+});
+
+function openWorkView() {
+  showMainWindow({ forceForeground: true });
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:open-work");
+}
+
+function showTaskNotice(notice: TaskNotice, context: NonNullable<ReturnType<typeof captureSyncContext>>) {
+  if (!Notification.isSupported() || !syncContextIsCurrent(context)) return;
+  const notification = new Notification({ title: notice.title, body: notice.message });
+  notification.on("click", () => {
+    if (!syncContextIsCurrent(context)) return;
+    if (notice.type.startsWith("house_")) openWorkView();
+    else void openEmployeePortal(notice.type === "auction_invited" ? "auctions" : "tasks", notice.task_id, notice.id);
+  });
+  notification.show();
+}
+
 const taskNoticeMonitor = new TaskNotificationMonitor({
   capture: captureSyncContext,
   current: syncContextIsCurrent,
@@ -8672,17 +8755,23 @@ const taskNoticeMonitor = new TaskNotificationMonitor({
   update: (feed) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:task-notifications", feed);
   },
-  notify: (notice, context) => {
-    if (!Notification.isSupported() || !syncContextIsCurrent(context)) return;
-    const notification = new Notification({ title: notice.title, body: notice.message });
-    notification.on("click", () => {
-      if (!syncContextIsCurrent(context)) return;
-      void openEmployeePortal(notice.type === "auction_invited" ? "auctions" : "tasks", notice.task_id, notice.id);
-    });
-    notification.show();
-  },
+  notify: showTaskNotice,
 });
-const taskNoticeTimer = setInterval(() => { void taskNoticeMonitor.poll(); }, 30_000);
+const houseNoticeMonitor = new TaskNotificationMonitor({
+  capture: captureSyncContext,
+  current: syncContextIsCurrent,
+  ownerKey: (context) => syncOwnerKey(context.owner) ?? "",
+  load: getHouseNotices,
+  now: () => Date.now(),
+  update: () => undefined,
+  notify: showTaskNotice,
+});
+const taskNoticeTimer = setInterval(() => {
+  void taskNoticeMonitor.poll();
+  if (!runtimeStatus.auctionHouses) return;
+  void houseNoticeMonitor.poll();
+  void applyPortalFocus();
+}, 30_000);
 taskNoticeTimer.unref();
 ipcMain.handle("agent:get-task-notifications", () => taskNoticeMonitor.poll());
 ipcMain.handle("agent:get-task-board", async (_, view: unknown, page: unknown) => {
@@ -8739,13 +8828,50 @@ ipcMain.handle("agent:get-recent-screenshots", async () => {
   }
 });
 
+// Counts choices made on this computer; a newer one wins over the portal's.
+let taskChoices = 0;
+let portalFocus: Promise<void> | null = null;
+
+/** Only while the timer is counting: switching at any other time would start it again. */
+function canApplyPortalFocus() {
+  return runtimeStatus.enrolled && Boolean(currentSessionId) &&
+    runtimeStatus.trackingStatus === "active" && !runtimeStatus.trackingPaused && !unpaidPauseActive;
+}
+
+function applyPortalFocus(): Promise<void> {
+  if (portalFocus) return portalFocus;
+  const context = captureSyncContext();
+  if (!context || !canApplyPortalFocus()) return Promise.resolve();
+  const choices = taskChoices;
+  const allowed = () => choices === taskChoices && syncContextIsCurrent(context) && canApplyPortalFocus();
+  portalFocus = (async () => {
+    try {
+      const pending = await getPendingFocus(context);
+      if (!pending || !allowed()) return;
+      if ((await setCurrentTask(pending.task_id, allowed)).success) notifyRendererStatus();
+    } catch (error) {
+      log.warn("The portal's task choice could not be read", safeErrorForLog(error));
+    } finally {
+      portalFocus = null;
+    }
+  })();
+  return portalFocus;
+}
+
 ipcMain.handle("agent:set-current-task", async (_, taskId: string | null) => {
+  taskChoices += 1;
+  if (portalFocus) await portalFocus;
+  return setCurrentTask(taskId);
+});
+
+async function setCurrentTask(taskId: string | null, allowed?: () => boolean) {
   try {
     if (!currentSessionId || !runtimeStatus.enrolled) {
       return { success: false, message: "No active session is available." };
     }
     recalculateWorkedTime();
     await heartbeatTick();
+    if (allowed && !allowed()) return { success: false, message: "The timer is not running." };
     const result = await updateSessionTask(currentSessionId, taskId);
     await refreshTasks();
     syncRuntimeFromSession(result.session);
@@ -8765,7 +8891,7 @@ ipcMain.handle("agent:set-current-task", async (_, taskId: string | null) => {
       message: getUserFacingError(error, "Task selection failed."),
     };
   }
-});
+}
 
 ipcMain.handle(
   "agent:create-task",

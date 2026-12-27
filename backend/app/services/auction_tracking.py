@@ -1,0 +1,237 @@
+"""The one link between the tracker and auction houses: which house task a session names (spec 023).
+
+Nothing here starts, ends or times a session.
+"""
+
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import ApiError
+from app.domain.auction_houses import board
+from app.models import (
+    AuctionHouse,
+    Device,
+    Employee,
+    Task,
+    TaskNotification,
+    WorkFocusRequest,
+    WorkSession,
+)
+from app.services.auction_scope import get_held_task, holds_task
+from app.services.projects import get_employee_task_context, serialize_task
+from app.services.session_tracking import ACTIVE_SESSION_STATUSES, utc
+from app.services.task_time import employee_task_time_totals
+
+# The tracker knows only the old stage names.
+TRACKER_STAGE = {board.HELD: "assigned", board.WORKING: "in_progress"}
+
+
+def _selectable(employee: Employee):
+    return (
+        select(Task, AuctionHouse)
+        .join(AuctionHouse, AuctionHouse.id == Task.house_id)
+        .where(
+            AuctionHouse.company_id == employee.company_id,
+            holds_task(employee),
+            Task.stage.in_(list(board.SELECTABLE)),
+        )
+    )
+
+
+def _house_name(house: AuctionHouse) -> str:
+    return house.name_en or house.name_ar or ""
+
+
+def selectable_task(
+    db: Session, employee: Employee, task_id: UUID
+) -> tuple[Task, AuctionHouse] | None:
+    row = db.execute(_selectable(employee).where(Task.id == task_id)).unique().one_or_none()
+    return (row[0], row[1]) if row else None
+
+
+def tracker_tasks(db: Session, employee: Employee) -> list[dict[str, Any]]:
+    """Held house work in the shape the tracker already reads."""
+    rows = db.execute(_selectable(employee).order_by(Task.name, Task.id)).unique().all()
+    totals = employee_task_time_totals(
+        db,
+        company_id=employee.company_id,
+        employee_id=employee.id,
+        task_ids=[task.id for task, _house in rows],
+    )
+    return [
+        {
+            **serialize_task(task),
+            "stage": TRACKER_STAGE[task.stage],
+            "project_id": None,
+            "project_name": _house_name(house),
+            "team_name": None,
+            "house_id": str(house.id),
+            # Its stage and checklist change on the house screens, under the house's rules.
+            "can_update_stage": False,
+            **totals.get(task.id, {"active_seconds": 0, "idle_seconds": 0, "tracked_seconds": 0}),
+        }
+        for task, house in rows
+    ]
+
+
+def session_context(db: Session, device: Device, task_id: UUID) -> dict[str, Any] | None:
+    """What a session's event records about a house task, or None when it is not one to select."""
+    employee = db.get(Employee, device.employee_id)
+    found = selectable_task(db, employee, task_id) if employee else None
+    if found is None:
+        return None
+    task, house = found
+    return {
+        "task_id": str(task.id),
+        "task_name": task.name,
+        "project_id": None,
+        "project_name": _house_name(house),
+        "team_id": None,
+        "team_name": None,
+        "house_id": str(house.id),
+    }
+
+
+def carried_task(db: Session, device: Device, task_id: UUID | None) -> UUID | None:
+    """The task a restarted session keeps: the same one while it can still be selected, else none."""
+    if task_id is None or session_context(db, device, task_id):
+        return task_id
+    try:
+        get_employee_task_context(db, device, task_id)
+    except ApiError:
+        return None
+    return task_id
+
+
+def holds(db: Session, employee: Employee, task_id: UUID) -> bool:
+    return db.scalar(select(Task.id).where(Task.id == task_id, holds_task(employee))) is not None
+
+
+def _pending(db: Session, employee: Employee) -> WorkFocusRequest | None:
+    return db.scalar(
+        select(WorkFocusRequest).where(
+            WorkFocusRequest.employee_id == employee.id, WorkFocusRequest.applied_at.is_(None)
+        )
+    )
+
+
+def task_selected(db: Session, employee: Employee, task_id: UUID | None) -> None:
+    """After the tracker switched: the portal's choice is spent, and a held card may start."""
+    pending = _pending(db, employee)
+    if pending is not None:
+        pending.applied_at = datetime.now(UTC)
+        db.flush()
+    found = selectable_task(db, employee, task_id) if task_id else None
+    if found is None or found[0].stage != board.HELD:
+        return
+    from app.services.auction_settings import values_for
+    from app.services.auction_tasks import start_if_held
+
+    task, house = found
+    values = values_for(db, employee.company_id, house_id=house.id, task_id=task.id)
+    if not values["board.follow_working_on"]:
+        return
+    try:
+        task, _house = get_held_task(db, employee, task.id, lock=True)
+    except ApiError:  # Given to someone else a moment ago; the switch itself already succeeded.
+        return
+    start_if_held(db, employee, task)
+
+
+def focus(db: Session, employee: Employee) -> dict[str, Any]:
+    session = db.scalar(
+        select(WorkSession)
+        .where(
+            WorkSession.company_id == employee.company_id,
+            WorkSession.employee_id == employee.id,
+            WorkSession.ended_at.is_(None),
+            WorkSession.status.in_(list(ACTIVE_SESSION_STATUSES)),
+        )
+        .order_by(WorkSession.started_at.desc())
+        .limit(1)
+    )
+    current = None
+    if session is not None and session.task_id is not None:
+        current = db.scalar(
+            select(Task.id).where(Task.id == session.task_id, Task.house_id.is_not(None))
+        )
+    pending = _pending(db, employee)
+    # A choice that can no longer be made is not offered, or the tracker would retry it for ever.
+    if pending and pending.task_id and selectable_task(db, employee, pending.task_id) is None:
+        pending = None
+    return {
+        "current_task_id": str(current) if current else None,
+        "tracker_running": session is not None,
+        "pending": {
+            "task_id": str(pending.task_id) if pending.task_id else None,
+            "requested_at": utc(pending.requested_at).isoformat(),
+        }
+        if pending
+        else None,
+    }
+
+
+def request_focus(db: Session, employee: Employee, task_id: UUID | None) -> dict[str, Any]:
+    if task_id is not None and selectable_task(db, employee, task_id) is None:
+        raise ApiError("TASK_NOT_FOUND", "This task was not found.", 404)
+    now = datetime.now(UTC)
+    mine = select(WorkFocusRequest).where(WorkFocusRequest.employee_id == employee.id)
+    row = db.scalar(mine.with_for_update())
+    if row is None:
+        try:
+            with db.begin_nested():
+                db.add(
+                    WorkFocusRequest(
+                        company_id=employee.company_id,
+                        employee_id=employee.id,
+                        task_id=task_id,
+                        requested_at=now,
+                    )
+                )
+                db.flush()
+        except IntegrityError:  # The same person's other tab saved the first one.
+            row = db.scalar(mine.with_for_update())
+    if row is not None:
+        row.task_id, row.requested_at, row.applied_at = task_id, now, None
+        db.flush()
+    return focus(db, employee)
+
+
+def notices(db: Session, employee: Employee) -> dict[str, Any]:
+    """Unread house notices, in the shape of ``task_delivery.device_notifications``."""
+    query = (
+        select(TaskNotification)
+        .join(Task, Task.id == TaskNotification.task_id)
+        .where(
+            TaskNotification.company_id == employee.company_id,
+            TaskNotification.employee_id == employee.id,
+            TaskNotification.notification_type.startswith("house_", autoescape=True),
+            TaskNotification.read_at.is_(None),
+            Task.company_id == employee.company_id,
+            Task.house_id.is_not(None),
+            Task.status == "active",
+        )
+    )
+    rows = db.scalars(
+        query.order_by(TaskNotification.created_at.desc(), TaskNotification.id).limit(25)
+    ).all()
+    return {
+        "enabled": True,
+        "unread_count": db.scalar(select(func.count()).select_from(query.subquery())) or 0,
+        "items": [
+            {
+                "id": str(row.id),
+                "task_id": str(row.task_id),
+                "type": row.notification_type,
+                "title": row.title,
+                "message": row.message,
+                "created_at": utc(row.created_at).isoformat(),
+            }
+            for row in rows
+        ],
+    }

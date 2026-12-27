@@ -1,6 +1,8 @@
 import { trackingNowMs, trackingNowDate } from "../electron/services/trackingClock";
 import { observeServerTime } from "../electron/services/trackingClock";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -80,6 +82,9 @@ import { ProfilePage } from "./ui/pages/ProfilePage";
 import { useSpec022Badges } from "./ui/pages/useSpec022Badges";
 import { useT } from "./i18n";
 import type { ShellView } from "./ui/shell/TopBar";
+import { ErrorBoundary } from "./ErrorBoundary";
+
+const WorkView = lazy(() => import("./ui/auctions/WorkView"));
 
 const fallbackStatus: AgentStatus = {
   enrolled: false,
@@ -570,8 +575,16 @@ function App() {
   useEffect(() => {
     if (previousSpec022Identity.current === spec022Identity) return;
     previousSpec022Identity.current = spec022Identity;
-    setActiveView((view) => (view === "assessments" || view === "profile" ? "home" : view));
+    setActiveView((view) => (view === "assessments" || view === "profile" || view === "work" ? "home" : view));
   }, [spec022Identity]);
+  const auctionHouses = Boolean(status.auctionHouses);
+  useEffect(() => {
+    if (!auctionHouses) {
+      setActiveView((view) => (view === "work" ? "home" : view));
+      return undefined;
+    }
+    return window.khaliduo?.onOpenWork?.(() => setActiveView("work"));
+  }, [auctionHouses]);
   const [projectFilterId, setProjectFilterId] = useState("");
   const [sessionNote, setSessionNote] = useState("");
   const [timeRequestReason, setTimeRequestReason] = useState("");
@@ -741,6 +754,7 @@ function App() {
 
   useEffect(() => {
     if (
+      auctionHouses ||
       projectFilterId ||
       status.selectedTask ||
       status.projects.length === 0
@@ -752,7 +766,7 @@ function App() {
         (project) => project.name.trim().toLowerCase() === "general work",
       ) ?? status.projects[0];
     setProjectFilterId(defaultProject.id);
-  }, [projectFilterId, status.projects, status.selectedTask]);
+  }, [auctionHouses, projectFilterId, status.projects, status.selectedTask]);
 
   useEffect(() => {
     setTaskCompletionNote("");
@@ -800,7 +814,7 @@ function App() {
   const visibleTasks = useMemo(
     () =>
       projectFilterId
-        ? trackableTasks.filter((task) => task.projectId === projectFilterId)
+        ? trackableTasks.filter((task) => task.projectId === projectFilterId || task.projectId === null)
         : trackableTasks,
     [projectFilterId, trackableTasks],
   );
@@ -1339,7 +1353,7 @@ function App() {
       const result = await window.khaliduo.createTask({
         name,
         description: newTaskDescription || undefined,
-        projectId: newTaskProjectId || status.selectedTask?.projectId,
+        projectId: newTaskProjectId || status.selectedTask?.projectId || undefined,
         stage: "assigned",
         startDate: newTaskStartDate || undefined,
         deadline: newTaskDeadline || undefined,
@@ -1955,6 +1969,7 @@ function App() {
         profileBadgeLabel={t022("badge.profile")}
         assessmentsLabel={t022("nav.assessments")}
         profileLabel={t022("nav.profile")}
+        workLabel={auctionHouses ? t022("nav.work") : undefined}
         onOpenHistory={() => void handleOpenDashboard("task-history")}
       />
 
@@ -2185,6 +2200,13 @@ function App() {
               jobDescriptionWaiting={spec022Badges.jobDescriptionWaiting}
               onChanged={refreshSpec022Badges}
             />
+          )}
+          {activeView === "work" && auctionHouses && spec022Identity && (
+            <ErrorBoundary key={spec022Identity}>
+              <Suspense fallback={null}>
+                <WorkView dark={theme === "dark"} />
+              </Suspense>
+            </ErrorBoundary>
           )}
           {activeView === "insights" && (
             <InsightsView
@@ -2622,6 +2644,7 @@ function HomeView({
           tasks={visibleTasks}
           taskId={status.selectedTask?.id ?? "none"}
           taskDisabled={isSubmittingTask}
+          noTaskLabel={status.auctionHouses ? "No task" : undefined}
           onTaskChange={onTaskChange}
           note={sessionNote}
           onNoteChange={onSessionNoteChange}
@@ -2685,7 +2708,7 @@ function HomeView({
                     : `Paid today ${formatDuration(displayedTimerSeconds)}; ${formatDuration(countedTodaySeconds)} counts toward the ${formatDuration(status.dailyTargetSeconds)} target`
               }
               projectTaskLabel={`${
-                selectedProject?.name ??
+                (status.selectedTask?.projectId === null ? status.selectedTask.projectName : selectedProject?.name) ??
                 status.selectedTask?.projectName ??
                 "No project"
               } - ${status.selectedTask?.name ?? "No task selected"}`}
@@ -3217,7 +3240,7 @@ function TasksView({
             <div>
               <h2 dir="auto">{selectedTask.name}</h2>
               <p className="pg-muted">
-                {selectedTask.teamName} / {selectedTask.projectName}
+                {selectedTask.teamName ? `${selectedTask.teamName} / ` : ""}{selectedTask.projectName}
                 {selectedTask.description
                   ? ` · ${selectedTask.description}`
                   : ""}

@@ -725,6 +725,16 @@ def apply_session_task(
         session.task_id = None
         return None
 
+    if settings.auction_houses_enabled:
+        from app.services import auction_tracking
+
+        context = auction_tracking.session_context(db, device, task_id)
+        if context is not None:
+            session.team_id = None
+            session.project_id = None
+            session.task_id = task_id
+            return context
+
     task, project, team = get_employee_task_context(db, device, task_id)
     session.team_id = project.team_id
     session.project_id = project.id
@@ -737,6 +747,15 @@ def apply_session_task(
         "team_id": str(team.id),
         "team_name": team.name,
     }
+
+
+def restart_task_id(db: Session, device: Device, task_id: UUID | None) -> UUID | None:
+    """The task an automatic restart names. An employee's own choice stays strict."""
+    if not settings.auction_houses_enabled:
+        return task_id
+    from app.services import auction_tracking
+
+    return auction_tracking.carried_task(db, device, task_id)
 
 
 def start_or_get_session(
@@ -944,7 +963,7 @@ def start_or_get_session(
         idle_seconds=0,
     )
     initial_task_id = payload.task_id
-    if initial_task_id is None:
+    if initial_task_id is None and not settings.auction_houses_enabled:
         available_tasks = list_employee_tasks(db, device)
         trackable_tasks = [
             task for task in available_tasks if task.get("stage") in TRACKABLE_STAGES
@@ -1221,7 +1240,9 @@ def record_heartbeat(
         restarted = start_or_get_session(
             db,
             device,
-            SessionStartRequest(started_at=heartbeat_at, task_id=session.task_id),
+            SessionStartRequest(
+                started_at=heartbeat_at, task_id=restart_task_id(db, device, session.task_id)
+            ),
         )
         db.commit()
         return {
@@ -1285,7 +1306,9 @@ def record_heartbeat(
         restarted = start_or_get_session(
             db,
             device,
-            SessionStartRequest(started_at=heartbeat_at, task_id=session.task_id),
+            SessionStartRequest(
+                started_at=heartbeat_at, task_id=restart_task_id(db, device, session.task_id)
+            ),
         )
         db.commit()
         return {
@@ -1480,7 +1503,9 @@ def restart_session_after_long_idle(
     restarted = start_or_get_session(
         db,
         device,
-        SessionStartRequest(started_at=returned_at, task_id=previous_task_id),
+        SessionStartRequest(
+            started_at=returned_at, task_id=restart_task_id(db, device, previous_task_id)
+        ),
         start_source="long_idle_return",
     )
     next_session = get_owned_session(db, device, UUID(restarted["session"]["id"]))

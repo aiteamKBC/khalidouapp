@@ -41,6 +41,14 @@ contextBridge.exposeInMainWorld("khaliduo", {
     ipcRenderer.on("agent:task-notifications", listener);
     return () => ipcRenderer.removeListener("agent:task-notifications", listener);
   },
+  auctionCall: (call: unknown) => ipcRenderer.invoke("agent:auction-call", call),
+  auctionUpload: (file: unknown) => ipcRenderer.invoke("agent:auction-upload", file),
+  auctionSaveFile: (file: unknown) => ipcRenderer.invoke("agent:auction-save-file", file),
+  onOpenWork: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("agent:open-work", listener);
+    return () => ipcRenderer.removeListener("agent:open-work", listener);
+  },
   getRecentScreenshots: () =>
     ipcRenderer.invoke("agent:get-recent-screenshots"),
   setCurrentTask: (taskId: string | null) =>

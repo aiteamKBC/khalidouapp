@@ -5,6 +5,7 @@ import { ThemePicker } from "./ThemePicker";
 export type ShellView =
   | "home"
   | "tasks"
+  | "work"
   | "requests"
   | "meeting"
   | "assessments"
@@ -25,6 +26,8 @@ type Props = {
   profileBadgeLabel?: string;
   assessmentsLabel?: string;
   profileLabel?: string;
+  /** Spec 023: the Work entry's label; the entry is shown only when it is given. */
+  workLabel?: string;
   onOpenHistory?: () => void;
   enrolled: boolean;
   activeView: ShellView;
@@ -56,6 +59,7 @@ type Props = {
 const NAV: { key: ShellView; label: string; icon: string; activeIcon: string }[] = [
   { key: "home", label: "Tracker", icon: "ri-timer-line", activeIcon: "ri-timer-flash-fill" },
   { key: "tasks", label: "Tasks", icon: "ri-task-line", activeIcon: "ri-task-fill" },
+  { key: "work", label: "Work", icon: "ri-auction-line", activeIcon: "ri-auction-fill" },
   { key: "requests", label: "Requests", icon: "ri-calendar-check-line", activeIcon: "ri-calendar-check-fill" },
   { key: "meeting", label: "Meeting", icon: "ri-video-chat-line", activeIcon: "ri-video-chat-fill" },
   { key: "assessments", label: "Assessments", icon: "ri-survey-line", activeIcon: "ri-survey-fill" },
@@ -107,14 +111,16 @@ export function TopBar(props: Props) {
 
         {enrolled ? (
           <nav className="app-topbar-nav" aria-label="Primary navigation">
-            {NAV.map((item) => {
+            {NAV.filter((item) => item.key !== "work" || props.workLabel).map((item) => {
               const active = item.key === activeView;
               const label =
                 item.key === "assessments"
                   ? (props.assessmentsLabel ?? item.label)
                   : item.key === "profile"
                     ? (props.profileLabel ?? item.label)
-                    : item.label;
+                    : item.key === "work"
+                      ? (props.workLabel ?? item.label)
+                      : item.label;
               const badgeNote =
                 item.key === "assessments" && props.assessmentsBadge
                   ? props.assessmentsBadgeLabel

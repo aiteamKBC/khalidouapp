@@ -1,0 +1,64 @@
+/* The shared auction screens (scoped to .ah) inside the tracker. Loaded with the Work view only. */
+@font-face { font-family: "Roboto"; src: url("../../../../admin-dashboard/public/fonts/RobotoVariable.ttf") format("truetype"); font-weight: 100 900; font-stretch: 75% 100%; font-display: swap; }
+@font-face { font-family: "Tajawal"; src: url("../../../../admin-dashboard/public/fonts/Tajawal-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Tajawal"; src: url("../../../../admin-dashboard/public/fonts/Tajawal-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Tajawal"; src: url("../../../../admin-dashboard/public/fonts/Tajawal-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+
+/* Not .app-page: its size container would trap the screens' fixed notices, and its font rules outrank the kit. */
+.work-view {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.work-view > .s22-lang { flex: none; align-self: flex-end; margin: 6px 16px; }
+.work-view > .ah { flex: 1 0 auto; min-width: 0; --board-top: 236px; }
+.work-view .toasts { inset-block-end: 44px; }
+
+/* App.css styles bare elements for the old screens. Two element names outrank those rules and still
+   lose to every class in the kit. */
+:where(.work-view) div label {
+  display: inline;
+  gap: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+}
+:where(.work-view) div input,
+:where(.work-view) div select,
+:where(.work-view) div textarea {
+  width: auto;
+  min-height: 0;
+  padding: revert;
+  border: revert;
+  border-radius: revert;
+  background: revert;
+  color: inherit;
+  font: inherit;
+}
+.work-view .ah :disabled { opacity: 1; }
+
+/* Its focus, hover and dark-theme rules name the shell, so these must as well. */
+.k-app[data-theme] .work-view label { color: inherit; font-family: inherit; font-weight: inherit; }
+.k-app[data-theme] .work-view .field > label { font-weight: 600; }
+.k-app[data-theme] .work-view label.btn { color: var(--ah-ink); }
+.k-app[data-theme] .work-view label.btn-solid { color: var(--ah-solid-ink); }
+.k-app[data-theme] .work-view label.btn-quiet { color: var(--ah-ink-2); }
+.k-app[data-theme] .work-view :is(input, select, textarea):not([type="checkbox"], [type="range"]) {
+  border-color: var(--ah-line);
+  background: var(--ah-field);
+  box-shadow: none;
+  color: inherit;
+}
+.k-app[data-theme] .work-view :is(input, select, textarea)::placeholder { color: var(--ah-muted); }
+.k-app[data-theme] .work-view :is(.search, .stepper) input:not([type="checkbox"]) { background: none; }
+.k-app[data-theme] .work-view :is(input, select, textarea):not([type="checkbox"], [type="range"])[aria-invalid="true"] { border-color: var(--ah-bad); }
+
+/* The shell hides every scrollbar and blocks selection; a wide board needs one, and task text is worth copying. */
+.k-app .work-view :is(.board, .table-wrap) { scrollbar-width: thin; }
+.work-view .ah :is(p, p *, blockquote) { -webkit-user-select: text; user-select: text; }
