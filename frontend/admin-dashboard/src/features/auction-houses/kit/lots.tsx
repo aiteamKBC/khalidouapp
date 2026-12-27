@@ -134,7 +134,8 @@ export function KindLine({ lot }: { lot: Pick<CardLot, "kind" | "units" | "unit"
     const piece = lot.units !== null ? units(lot.units, lot.unit) : from.n !== null && from.of !== null ? t(`Part ${from.n} of ${from.of}`, `الجزء ${from.n} من ${from.of}`) : null;
     return (
       <span className="kind-line is-piece">{piece && <span>{piece}</span>}
-        <small dir="auto">{from.units === null ? from.title : t(`${from.title}, ${units(from.units, lot.unit)} in total`, `${from.title}، ${units(from.units, lot.unit)} في المجموع`)}</small></span>
+        {/* A quantity keeps the name of its task; a part has its own. */}
+        <small dir="auto">{from.units === null ? from.title : t(`of ${units(from.units, lot.unit)}`, `من ${units(from.units, lot.unit)}`)}</small></span>
     );
   }
   if (lot.units !== null) return <span className="kind-line"><Ruler size={15} />{units(lot.units, lot.unit)}</span>;
