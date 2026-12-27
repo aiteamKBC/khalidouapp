@@ -182,9 +182,9 @@ def test_each_person_with_what_they_did_and_got(h, weekly):
     for key, points in (("visible", 42.35), ("ana", 18.15), ("ben", 40)):
         row = shown.pop(person_id(h, key))
         assert (row["versions"], row["points"]) == (1, points), key
-    # Ambiguous: dan's version is running. If it is listed, nothing was paid for it.
-    assert set(shown) <= {person_id(h, "dan")}
-    assert all(row["points"] in (None, 0) for row in shown.values())
+    # Running versions count as well; nothing was paid for dan's yet.
+    running = shown.pop(person_id(h, "dan"))
+    assert (running["versions"], running["points"] or 0, shown) == (1, 0, {})
 
 
 # ---- nothing finished ------------------------------------------------------------------
@@ -210,6 +210,7 @@ def test_handed_in_is_not_finished(h):
     assert (row["state"], row["points"], row["late_days"], row["days"]) == (
         "submitted", None, 3, None,
     )  # fmt: skip
+    assert row["bids"] == 0  # given straight to a person: nobody was asked
     assert routine(h, routine_id)["totals"] == NO_TOTALS
 
 

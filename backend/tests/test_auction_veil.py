@@ -610,6 +610,37 @@ def test_whoever_does_not_see_the_price_decides_nothing_about_it(h, photos):
     assert ledger(h, photos.piece) == {"ana": 48, "ben": 32}
 
 
+def test_nor_about_what_is_left_of_the_quantity(h, photos):
+    """The pieces already given out say what a unit is worth."""
+    to_ben = {"employee_id": person_id(h, "ben"), "units": LEFT, "unit_points": 0.3}
+    again_open = {"min_points": 0.3, "max_points": 0.5}
+    for action, body in (("assign", to_ben), ("relist", again_open), ("drop", {})):
+        response = rest(h, photos.top, action, left=LEFT, **body)
+        refused(response, "POINTS_SEALED", 409)
+        assert numbers_in(response.json(), AGREED) == set(), action
+    assert cut_from(h, photos.top) == [photos.piece]
+    data(rest(h, photos.top, "assign", "hr", left=LEFT, **to_ben))
+
+
+@pytest.mark.parametrize("approve", [True, False])
+def test_nor_about_a_share_that_waits_for_them(h, photos, approve):
+    add_person(h, "cara")
+    rule(h, "helpers.manager_approves", True)
+    data(offer(h, photos.piece, "cara", 10, by="ana"))
+    data(answer_share(h, photos.piece, "cara"))
+    (waiting,) = [
+        line["offer"]["id"]
+        for line in task_of(h, photos.piece, "admin hr")["shares"]["helpers"]
+        if line["person"]["id"] == person_id(h, "cara")
+    ]
+    path = f"/tasks/{photos.piece}/shares/{waiting}/decide"
+    body = {"approve": approve, "reason": None if approve else "Invented"}
+    refused(dash(h, "POST", path, json=body), "POINTS_SEALED", 409)
+    assert in_force(h, photos.piece) == {"ben": 30}
+    data(dash(h, "POST", path, "hr", json=body))
+    assert in_force(h, photos.piece) == {"ben": 30, **({"cara": 10} if approve else {})}
+
+
 def test_once_it_ends_they_decide_as_before(h, photos):
     data(hand_in(h, photos.piece, "ana"))
     refused(accept(h, photos.piece), "POINTS_SEALED", 409)
