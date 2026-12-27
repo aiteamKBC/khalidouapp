@@ -1,10 +1,10 @@
 """One round of bidding: whether it is open, who it is for, and counts for the house list.
 
-Nothing here reads a bid. That happens only in ``auction_bids``, ``auction_rounds`` and
-``auction_viewers``.
+Nothing here reads a bid.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -12,6 +12,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, exists, false, not_, or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.exceptions import ApiError
 from app.models import (
     AdminUser,
     AuctionHouse,
@@ -27,6 +28,16 @@ from app.services.auction_scope import house_members, is_house_admin, member_hou
 
 OPEN, CLOSED, AWARDED, CANCELLED = "open", "closed", "awarded", "cancelled"
 LIVE_STATES = (OPEN, CLOSED)
+
+
+@contextmanager
+def pointing_at(**where: Any) -> Iterator[None]:
+    """Say in a refusal which part of the form it is about."""
+    try:
+        yield
+    except ApiError as refusal:
+        refusal.details.update(where)
+        raise
 
 
 def in_utc(value: datetime) -> datetime:

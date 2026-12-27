@@ -1,40 +1,46 @@
 """Auctions as managers run them: publish, close, add time, cancel, award (spec 023, M2).
 
-Bids are sealed. ``house_bids`` is read here, in ``auction_bids`` (a bidder's own bid) and in
-``auction_viewers`` (what a manager's account may see of the bids), and nowhere else. A manager who
-bid on a task runs none of its auctions. What a bid says never goes into the activity, the audit
-log, a notification or a log line.
+Bids are sealed. A bidder reads their own through ``auction_bids`` and a manager's account reads
+them through ``auction_viewers``. A manager who bid on a task runs none of its auctions. What a bid
+says never goes into the activity, the audit log, a notification or a log line.
 
 Functions flush and the route commits once. Writers lock the task row, then the house row, so a
 bid can never cross a close or an award.
 """
 
-import logging
 from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, exists, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.domain.auction_houses.board import AUCTION, HELD, column_for
+from app.domain.auction_houses.lots import (
+    BULK,
+    SPLIT,
+    cheapest_parts,
+    lowest_by_part,
+    whole_needs_reason,
+)
 from app.models import (
     AdminUser,
     AuctionHouse,
     AuctionHouseTeam,
     AuctionInvite,
+    AuctionPart,
     Employee,
     HouseBid,
+    HouseBidPart,
     Task,
     TaskAuction,
     Team,
 )
 from app.schemas.auction_houses import AuctionTerms, AwardBid
-from app.services import auction_settings
+from app.services.auction_lot_terms import limits, offer_units, offered, write_terms
+from app.services.auction_lots import ancestors, was_cut
 from app.services.auction_round_common import (
     AWARDED,
     CANCELLED,
@@ -64,19 +70,10 @@ from app.services.auction_task_common import (
     task_values,
 )
 from app.services.auction_task_notices import Say, admins_for, named, tell_many
-from app.services.auction_task_rules import (
-    check_points,
-    check_saved_form,
-    field_hidden,
-    field_required,
-)
+from app.services.auction_task_rules import check_saved_form
 from app.services.auction_viewers import latest, refuse_bidder, refuse_sealed
-from app.services.task_workflow import record_task_activity
-
-logger = logging.getLogger(__name__)
 
 MAX_HOURS_AHEAD = 720
-CLOSINGS_PER_RUN = 100
 SENT, WITHDRAWN, WON, LOST = "sent", "withdrawn", "won", "lost"
 
 
@@ -95,28 +92,15 @@ def _live(db: Session, task: Task) -> TaskAuction:
 # ---- publishing ----------------------------------------------------------------------
 
 
-def _limit(
-    points: Decimal | None, field: str, key: str, values: Mapping[str, Any]
-) -> Decimal | None:
-    if points is None:
-        if values[key]:
-            raise field_required(field, key)
-        return None
-    if not values[key]:
-        raise field_hidden(field, key)
-    check_points(points, values, field)
-    return points
-
-
 def _managers_may_bid(db: Session, task: Task, values: Mapping[str, Any]) -> bool:
-    """Not once this task had bids that its managers were free to read."""
+    """Not once this task, or one it was cut from, had bids that its managers were free to read."""
     if not values["auction.managers_may_bid"]:
         return False
     return not db.scalar(
         select(
             exists().where(
                 HouseBid.auction_id == TaskAuction.id,
-                TaskAuction.task_id == task.id,
+                TaskAuction.task_id.in_([task.id, *ancestors(db, task.id)]),
                 TaskAuction.managers_may_bid.is_(False),
             )
         )
@@ -124,8 +108,17 @@ def _managers_may_bid(db: Session, task: Task, values: Mapping[str, Any]) -> boo
 
 
 def _invites(
-    db: Session, house: AuctionHouse, chosen: str, terms: AuctionTerms
+    db: Session, house: AuctionHouse, chosen: str, terms: AuctionTerms, after: TaskAuction | None
 ) -> list[dict[str, UUID]]:
+    if after is not None:
+        return [
+            {"team_id": team_id} if team_id else {"employee_id": employee_id}
+            for team_id, employee_id in db.execute(
+                select(AuctionInvite.team_id, AuctionInvite.employee_id).where(
+                    AuctionInvite.auction_id == after.id
+                )
+            )
+        ]
     if chosen == "house":
         return []
     if chosen == "teams":
@@ -162,24 +155,32 @@ def open_round(
     house: AuctionHouse,
     terms: AuctionTerms,
     values: Mapping[str, Any],
-) -> None:
-    """Start bidding on a locked task that nobody holds. The caller has checked the form."""
-    minimum = _limit(terms.min_points, "min_points", "points.use_minimum", values)
-    maximum = _limit(terms.max_points, "max_points", "points.use_maximum", values)
-    chosen = terms.audience or values["auction.audience"]
-    invites = _invites(db, house, chosen, terms)
-    negotiable = (
-        values["deadline.negotiable"] if terms.negotiable is None else terms.negotiable
-    )
+    *,
+    bulk: tuple[int, int, int | None] | None = None,
+    after: TaskAuction | None = None,
+    lots: int = 1,
+    tell: bool = True,
+) -> TaskAuction:
+    """Start bidding on a locked task that nobody holds. The caller has checked the form.
+
+    ``after``: the round whose audience and negotiable deadline this one follows. ``bulk``: the
+    units, least and most of a lot cut from it, whose lot row is already written. ``lots``: how
+    many the notice speaks for.
+    """
+    if after is not None:
+        chosen, negotiable = after.audience, after.negotiable
+    else:
+        chosen = terms.audience or values["auction.audience"]
+        negotiable = values["deadline.negotiable"] if terms.negotiable is None else terms.negotiable
+    invites = _invites(db, house, chosen, terms, after)
+    has_deadline = task.deadline is not None or any(part.deadline for part in terms.parts or ())
     now = datetime.now(UTC)
     round_ = TaskAuction(
         company_id=task.company_id,
         house_id=house.id,
         task_id=task.id,
         state=OPEN,
-        min_points=minimum,
-        max_points=maximum,
-        negotiable=negotiable and task.deadline is not None,
+        negotiable=negotiable and has_deadline,
         deadline=task.deadline,
         audience=chosen,
         managers_may_bid=_managers_may_bid(db, task, values),
@@ -189,6 +190,11 @@ def open_round(
     )
     db.add(round_)
     db.flush()
+    if bulk is not None:
+        round_.min_points, round_.max_points = limits(terms, values, one_unit=True)
+        offer_units(round_, *bulk)
+    else:
+        write_terms(db, task, round_, terms, values)
     db.add_all(AuctionInvite(auction_id=round_.id, **invite) for invite in invites)
     place(db, task, column_for(values["board.columns"], AUCTION, None))
     db.flush()
@@ -196,26 +202,43 @@ def open_round(
         db, admin, task, "published",
         {
             "closes_at": round_.closes_at.isoformat(),
-            "min_points": number(minimum),
-            "max_points": number(maximum),
+            "min_points": number(round_.min_points),
+            "max_points": number(round_.max_points),
             "audience": chosen,
         },
     )
+    if tell:
+        _tell_opened(db, admin, task, house, round_, values, parts=len(terms.parts or ()), lots=lots)
+    db.flush()
+    return round_
+
+
+def _tell_opened(
+    db: Session,
+    admin: AdminUser,
+    task: Task,
+    house: AuctionHouse,
+    round_: TaskAuction,
+    values: Mapping[str, Any],
+    *,
+    parts: int,
+    lots: int,
+) -> None:
     house_en, house_ar = named(house)
-    _tell_round(
+    what_en, what_ar = offered(db, task.id, round_, parts=parts, lots=lots)
+    tell_round(
         db, task, house, round_, admin, values["notifications.auction_opened"],
         kind="house_auction_opened",
         title=("New auction", "مزاد جديد"),
         to_bidders=(
-            f"“{task.name}” in {house_en} is open for bids.",
-            f"«{task.name}» في {house_ar} مفتوحة الآن لتقديم العروض.",
+            f"“{task.name}”{what_en} in {house_en} is open for bids.",
+            f"«{task.name}»{what_ar} في {house_ar} مفتوحة الآن لتقديم العروض.",
         ),
         to_managers=(
-            f"{admin.name} published “{task.name}” in {house_en}.",
-            f"نُشرت «{task.name}» في {house_ar} بواسطة {admin.name}.",
+            f"{admin.name} published “{task.name}”{what_en} in {house_en}.",
+            f"نُشرت «{task.name}»{what_ar} في {house_ar} بواسطة {admin.name}.",
         ),
     )
-    db.flush()
 
 
 def publish(db: Session, admin: AdminUser, task_id: UUID, terms: AuctionTerms) -> None:
@@ -229,6 +252,12 @@ def publish(db: Session, admin: AdminUser, task_id: UUID, terms: AuctionTerms) -
         )
     if live_round(db, task.id) is not None:
         raise ApiError("AUCTION_LIVE", "This task is already published for bids.", 409)
+    if was_cut(db, task.id):
+        raise ApiError(
+            "ALREADY_CUT",
+            "Some of this task was already given out. Decide about what is left instead.",
+            409,
+        )
     values = task_values(db, task)
     check_saved_form(db, task, values)
     open_round(db, admin, task, house, terms, values)
@@ -253,7 +282,7 @@ def _may_still_bid(
     return and_(audience(db, house, round_), ~spent)
 
 
-def _tell_round(
+def tell_round(
     db: Session,
     task: Task,
     house: AuctionHouse,
@@ -283,7 +312,7 @@ def _tell_round(
     )
 
 
-def _tell_closed(
+def tell_closed(
     db: Session,
     task: Task,
     house: AuctionHouse,
@@ -292,7 +321,7 @@ def _tell_closed(
     values: Mapping[str, Any],
 ) -> None:
     house_en, house_ar = named(house)
-    _tell_round(
+    tell_round(
         db, task, house, round_, actor, values["notifications.auction_closed"],
         kind="house_auction_closed",
         title=("Auction closed", "أُغلق المزاد"),
@@ -317,7 +346,7 @@ def close(db: Session, admin: AdminUser, task_id: UUID) -> None:
         raise ApiError("AUCTION_CLOSED", "Bidding on this task has already closed.", 409)
     round_.state, round_.closes_at = CLOSED, now
     log(db, admin, task, "auction_closed")
-    _tell_closed(db, task, house, round_, admin, task_values(db, task))
+    tell_closed(db, task, house, round_, admin, task_values(db, task))
     db.flush()
 
 
@@ -395,26 +424,61 @@ def cancel_for_archive(db: Session, admin: AdminUser, task: Task, reason: str) -
 # ---- choosing the winner -------------------------------------------------------------
 
 
+def standing_bids(db: Session, round_: TaskAuction) -> list[HouseBid]:
+    """The bids a manager can still choose from, in the order they were sent."""
+    return list(
+        db.scalars(
+            select(HouseBid)
+            .where(HouseBid.auction_id == round_.id, HouseBid.state == SENT)
+            .order_by(HouseBid.sent_at, HouseBid.id)
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
+def end_round(db: Session, admin: AdminUser, round_: TaskAuction, now: datetime) -> None:
+    round_.state, round_.ended_at, round_.ended_by_admin_id = AWARDED, now, admin.id
+    db.flush()
+
+
+def _lower_exists(
+    db: Session, round_: TaskAuction, bid: HouseBid, standing: Collection[HouseBid]
+) -> bool:
+    """A lower bid was sent, or lower bids on all the parts together."""
+    if round_.kind != SPLIT:
+        return any(other.points < bid.points for other in standing)
+    lines = db.execute(
+        select(HouseBidPart.bid_id, HouseBidPart.part_id, HouseBidPart.points).where(
+            HouseBidPart.bid_id.in_([other.id for other in standing])
+        )
+    ).all()
+    in_parts = {line.bid_id for line in lines}
+    if bid.id in in_parts:
+        raise _other_kind()
+    parts = db.scalars(select(AuctionPart.id).where(AuctionPart.auction_id == round_.id)).all()
+    return whole_needs_reason(
+        bid.points,
+        [other.points for other in standing if other.id not in in_parts],
+        cheapest_parts(parts, lowest_by_part((line.part_id, line.points) for line in lines)),
+    )
+
+
+def _other_kind() -> ApiError:
+    return ApiError(
+        "BID_KIND", "This bid is not for the whole task, so it is accepted another way.", 409
+    )
+
+
 def _reasons(
     db: Session,
     house: AuctionHouse,
     task: Task,
     bid: HouseBid,
+    lower_exists: bool,
     body: AwardBid,
     values: Mapping[str, Any],
 ) -> tuple[str | None, str | None]:
     """Why this bid, and why this person at the limit: what to keep, or the refusal."""
-    lower_exists = bool(
-        db.scalar(
-            select(
-                exists().where(
-                    HouseBid.auction_id == bid.auction_id,
-                    HouseBid.state == SENT,
-                    HouseBid.points < bid.points,
-                )
-            )
-        )
-    )
     full = at_limit(db, house, task, bid.employee_id, values)
     refused = limit_refusal(full, body.over_limit_reason, values)
     # No reason helps when the house blocks, so that answer comes before asking for one.
@@ -436,6 +500,7 @@ def _reasons(
 
 
 def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
+    """One bid takes the whole task. A split task won whole is held as it is and never cut."""
     task, house = lock_task(db, admin, task_id)
     refuse_bidder(db, admin, task)
     require_unfinished(task)
@@ -447,34 +512,30 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
         raise ApiError(
             "AUCTION_STILL_OPEN", "Bidding is still open. Close it before choosing a winner.", 409
         )
-    bid = db.scalar(
-        select(HouseBid)
-        .where(HouseBid.id == body.bid_id, HouseBid.auction_id == round_.id)
-        .execution_options(populate_existing=True)
-    )
-    if bid is None or bid.state != SENT:
+    if round_.kind == BULK:
+        raise _other_kind()
+    standing = standing_bids(db, round_)
+    bid = next((one for one in standing if one.id == body.bid_id), None)
+    if bid is None:
         raise ApiError(
             "BID_NOT_AVAILABLE", "This bid can no longer be chosen. Refresh and choose another.", 409
         )
+    lower_exists = _lower_exists(db, round_, bid, standing)
     winner = member(db, house, bid.employee_id)
     if winner is None:
         raise ApiError(
             "NOT_IN_HOUSE", "This person no longer takes part in this house. Choose another bid.", 409
         )
     values = task_values(db, task)
-    choice_reason, limit_reason = _reasons(db, house, task, bid, body, values)
-    others = db.scalars(
-        select(HouseBid.employee_id).where(
-            HouseBid.auction_id == round_.id, HouseBid.state == SENT, HouseBid.id != bid.id
-        )
-    ).all()
+    choice_reason, limit_reason = _reasons(db, house, task, bid, lower_exists, body, values)
+    others = [one.employee_id for one in standing if one.id != bid.id]
     db.execute(
         update(HouseBid)
         .where(HouseBid.auction_id == round_.id, HouseBid.state == SENT, HouseBid.id != bid.id)
         .values(state=LOST)
     )
     bid.state = WON
-    round_.state, round_.ended_at, round_.ended_by_admin_id = AWARDED, now, admin.id
+    end_round(db, admin, round_, now)
     if bid.proposed_deadline is not None:
         task.deadline = bid.proposed_deadline
     give(
@@ -537,152 +598,3 @@ def _tell_result(
         admin_ids=admins_for(db, house, admin, roles)
         - set(db.scalars(select(AdminUser.id).where(AdminUser.employee_id.in_(others)))),
     )
-
-
-# ---- the minute job ------------------------------------------------------------------
-
-
-def _due_reminders(db: Session, now: datetime) -> list[tuple[UUID, UUID]]:
-    """(round, task) for open rounds inside their house's reminder time."""
-    rows = db.execute(
-        select(
-            TaskAuction.id,
-            TaskAuction.task_id,
-            TaskAuction.company_id,
-            TaskAuction.house_id,
-            TaskAuction.closes_at,
-        )
-        .join(AuctionHouse, AuctionHouse.id == TaskAuction.house_id)
-        .where(
-            TaskAuction.state == OPEN,
-            TaskAuction.closes_at > now,
-            TaskAuction.reminded_at.is_(None),
-            AuctionHouse.status == "active",
-        )
-        .order_by(TaskAuction.closes_at)
-    ).all()
-    houses: dict[UUID, set[UUID]] = {}
-    for row in rows:
-        houses.setdefault(row.company_id, set()).add(row.house_id)
-    hours = {
-        house_id: values["auction.close_reminder_hours"]
-        for company_id, house_ids in houses.items()
-        for house_id, values in auction_settings.values_for_houses(
-            db, company_id, house_ids
-        ).items()
-    }
-    return [
-        (row.id, row.task_id)
-        for row in rows
-        if hours[row.house_id] is not None
-        and in_utc(row.closes_at) <= now + timedelta(hours=hours[row.house_id])
-    ]
-
-
-def _claim(
-    db: Session, round_id: UUID, task_id: UUID
-) -> tuple[Task, AuctionHouse, TaskAuction] | None:
-    """Lock one round for the job. None when a manager or another process has it right now."""
-    if (
-        db.scalar(select(Task.id).where(Task.id == task_id).with_for_update(skip_locked=True))
-        is None
-    ):
-        return None
-    round_ = db.scalar(
-        select(TaskAuction)
-        .where(TaskAuction.id == round_id, TaskAuction.state == OPEN)
-        .with_for_update(skip_locked=True)
-        .execution_options(populate_existing=True)
-    )
-    if round_ is None:
-        return None
-    task = db.get(Task, task_id, populate_existing=True)
-    house = db.get(AuctionHouse, round_.house_id, populate_existing=True)
-    return (task, house, round_) if task is not None and house is not None else None
-
-
-def _close_due(db: Session, round_id: UUID, task_id: UUID) -> bool:
-    claimed = _claim(db, round_id, task_id)
-    if claimed is None:
-        return False
-    task, house, round_ = claimed
-    if in_utc(round_.closes_at) > datetime.now(UTC):  # given more time a moment ago
-        return False
-    round_.state = CLOSED
-    # Nobody did this, so there is an entry in the task's history but none in the audit log.
-    record_task_activity(db, task, "auction_closed")
-    _tell_closed(db, task, house, round_, None, task_values(db, task))
-    return True
-
-
-def _remind(db: Session, round_id: UUID, task_id: UUID) -> bool:
-    claimed = _claim(db, round_id, task_id)
-    if claimed is None:
-        return False
-    task, house, round_ = claimed
-    now = datetime.now(UTC)
-    values = task_values(db, task)
-    hours = values["auction.close_reminder_hours"]
-    closes_at = in_utc(round_.closes_at)
-    if (
-        round_.reminded_at is not None
-        or hours is None
-        or not now < closes_at <= now + timedelta(hours=hours)
-    ):
-        return False
-    round_.reminded_at = now
-    # Shorter than the reminder time: people were told it opened just as recently.
-    if closes_at - in_utc(round_.opens_at) <= timedelta(hours=hours):
-        return True
-    house_en, house_ar = named(house)
-    _tell_round(
-        db, task, house, round_, None, values["notifications.auction_closing"],
-        kind="house_auction_closing",
-        title=("Auction closing soon", "المزاد على وشك الإغلاق"),
-        to_bidders=(
-            f"Bidding on “{task.name}” in {house_en} closes soon. You have not sent a bid yet.",
-            f"يُغلق مزاد «{task.name}» في {house_ar} قريبًا، ولم ترسل عرضًا بعد.",
-        ),
-        to_managers=(
-            f"Bidding on “{task.name}” in {house_en} closes soon.",
-            f"يُغلق مزاد «{task.name}» في {house_ar} قريبًا.",
-        ),
-    )
-    return True
-
-
-def run_due(db: Session) -> int:
-    """Close the rounds whose time has passed and send the closing reminders. How many it did.
-
-    Every process runs this each minute. A round is one short transaction with its rows locked, so
-    two processes never do the same one, and one that fails does not stop the others.
-    """
-    if not settings.auction_houses_enabled:
-        return 0
-    now = datetime.now(UTC)
-    closings = [
-        (round_id, task_id)
-        for round_id, task_id in db.execute(
-            select(TaskAuction.id, TaskAuction.task_id)
-            .where(TaskAuction.state == OPEN, TaskAuction.closes_at <= now)
-            .order_by(TaskAuction.closes_at)
-            .limit(CLOSINGS_PER_RUN)
-        )
-    ]
-    reminders = _due_reminders(db, now)
-    db.rollback()  # Ends the reading transaction before the first lock is taken.
-    done = 0
-    for step, due in ((_close_due, closings), (_remind, reminders)):
-        for round_id, task_id in due:
-            try:
-                changed = step(db, round_id, task_id)
-                if changed:
-                    db.commit()
-                    done += 1
-                else:
-                    db.rollback()
-            except Exception as error:
-                db.rollback()
-                # SQL errors carry their parameters, so only the kind of error is logged.
-                logger.error("An auction round was not updated (%s), will retry", type(error).__name__)
-    return done

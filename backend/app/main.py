@@ -120,7 +120,7 @@ AUCTION_ROUNDS_SECONDS = 60
 
 
 def _run_auction_rounds() -> None:
-    from app.services.auction_rounds import run_due
+    from app.services.auction_round_clock import run_due
 
     with get_sessionmaker()() as db:
         run_due(db)

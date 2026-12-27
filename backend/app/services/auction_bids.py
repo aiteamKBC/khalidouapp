@@ -5,8 +5,8 @@ only thing read from other people's bids is how many there are. Answers are writ
 field, and no refusal says that anybody else sent a bid.
 """
 
-from collections.abc import Collection, Mapping, Sequence
-from datetime import UTC, date, datetime
+from collections.abc import Collection, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -16,12 +16,12 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.core.exceptions import ApiError
-from app.domain.auction_houses.catalogue import BY_KEY
 from app.models import (
     AuctionHouse,
     Employee,
     HouseBid,
     HouseBidFile,
+    HouseBidPart,
     Task,
     TaskAttachment,
     TaskAuction,
@@ -41,16 +41,29 @@ from app.services.auction_files import (
     store_bid_file,
 )
 from app.services.auction_labels import house_name
-from app.services.auction_round_common import OPEN, in_utc, invited, is_open, shown_state
+from app.services.auction_lot_bids import (
+    SENT,
+    WITHDRAWN,
+    check_dates,
+    check_field,
+    check_price,
+    iso,
+    lot as show_lot,
+    offered,
+    own_bid,
+    own_lines,
+    parts_for_bidders,
+    price_form,
+    total,
+)
+from app.services.auction_round_common import OPEN, invited, is_open, shown_state
 from app.services.auction_scope import member_house, works_on
-from app.services.auction_task_common import badge, number, task_values
-from app.services.auction_task_rules import POINT_STEPS, check_points
+from app.services.auction_task_common import badge, task_values
 from app.services.auction_task_views import metric_scores
 
 MAX_OPEN = 200
 MAX_PAST = 50
 MAX_FILES_SHOWN = 200
-SENT, WITHDRAWN, WON = "sent", "withdrawn", "won"
 
 
 # ---- which auctions ------------------------------------------------------------------
@@ -161,57 +174,6 @@ def _bidder_counts(db: Session, auction_ids: Collection[UUID]) -> dict[UUID, int
 # ---- answers -------------------------------------------------------------------------
 
 
-def _iso(value: date | None) -> str | None:
-    return value.isoformat() if value else None
-
-
-def _lot(
-    round_: TaskAuction,
-    task: Any,
-    *,
-    house: Mapping[str, Any],
-    values: Mapping[str, Any],
-    own: Collection[HouseBid],
-    bidders: int,
-    now: datetime,
-) -> dict[str, Any]:
-    """``task`` is a Task or a row with the same columns; ``own`` is the reader's bids on the task."""
-    mine = next((bid for bid in own if bid.auction_id == round_.id), None)
-    state = shown_state(round_, now)
-    won = mine is not None and mine.state == WON
-    return {
-        "task_id": str(round_.task_id),
-        "house": badge(house),
-        "title": task.name,
-        "priority": task.priority or None,
-        "labels": task.labels or [],
-        "state": state,
-        "opens_at": in_utc(round_.opens_at).isoformat(),
-        "closes_at": in_utc(round_.closes_at).isoformat(),
-        "closing_soon_hours": values["auction.closing_soon_hours"],
-        "min_points": number(round_.min_points),
-        "max_points": number(round_.max_points),
-        "deadline": _iso(task.deadline if won else round_.deadline),
-        "negotiable": _negotiable(round_),
-        "bidder_count": bidders if values["auction.show_bidder_count"] else None,
-        "my_bid": {
-            "state": mine.state,
-            "points": number(mine.points),
-            "sent_at": in_utc(mine.sent_at).isoformat(),
-        }
-        if mine is not None
-        else None,
-        "can_bid": state == OPEN
-        and mine is None
-        and not any(bid.state == WITHDRAWN for bid in own),
-    }
-
-
-def _negotiable(round_: TaskAuction) -> bool:
-    """There is nothing to negotiate once a manager has removed the deadline."""
-    return round_.negotiable and round_.deadline is not None
-
-
 def _rows(db: Session, employee: Employee, *where: ColumnElement[bool]):
     """Only the task columns a lot shows."""
     return (
@@ -274,15 +236,19 @@ def auctions(db: Session, employee: Employee) -> dict[str, Any]:
     own: dict[UUID, list[HouseBid]] = {}
     for bid in _own_bids(db, employee, {round_.task_id for round_ in rounds}):
         own.setdefault(bid.task_id, []).append(bid)
+    lines = own_lines(db, employee, [bid for bids in own.values() for bid in bids])
+    offers = offered(db, rounds)
 
     def lots(rows: Sequence[Any]) -> list[dict[str, Any]]:
         return [
-            _lot(
+            show_lot(
                 row.TaskAuction,
                 row,
+                offer=offers[row.TaskAuction.id],
                 house=badges[row.TaskAuction.house_id],
                 values=values[row.TaskAuction.task_id],
                 own=own.get(row.TaskAuction.task_id, []),
+                lines=lines,
                 bidders=bidders.get(row.TaskAuction.id, 0),
                 now=now,
             )
@@ -315,36 +281,6 @@ def waiting_count(db: Session, employee: Employee) -> int:
     )
 
 
-def _own_bid(db: Session, employee: Employee, bid: HouseBid | None) -> dict[str, Any] | None:
-    if bid is None:
-        return None
-    files = db.scalars(
-        select(HouseBidFile)
-        .join(HouseBid, HouseBid.id == HouseBidFile.bid_id)
-        .where(HouseBidFile.bid_id == bid.id, HouseBid.employee_id == employee.id)
-        .order_by(HouseBidFile.created_at, HouseBidFile.id)
-    ).all()
-    return {
-        "state": bid.state,
-        "points": number(bid.points),
-        "proposed_deadline": _iso(bid.proposed_deadline),
-        "deadline_reason": bid.deadline_reason,
-        "proposal": bid.proposal,
-        "link": bid.link,
-        "files": [
-            {
-                "id": str(file.id),
-                "file_name": file.file_name,
-                "content_type": file.content_type,
-                "size_bytes": file.size_bytes,
-            }
-            for file in files
-        ],
-        "sent_at": in_utc(bid.sent_at).isoformat(),
-        "withdrawn_at": in_utc(bid.withdrawn_at).isoformat() if bid.withdrawn_at else None,
-    }
-
-
 def _files_for_bidders(round_: TaskAuction) -> ColumnElement[bool]:
     """What the managers attached before the round ended. A winner's own files would show who won."""
     conditions = [
@@ -373,12 +309,16 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
     values = task_values(db, task)
     own = _own_bids(db, employee, [task.id])
     mine = next((bid for bid in own if bid.auction_id == round_.id), None)
-    lot = _lot(
+    lines = own_lines(db, employee, own)
+    offer = offered(db, [round_])[round_.id]
+    lot = show_lot(
         round_,
         task,
+        offer=offer,
         house=auction_houses.badges(db, [house])[house.id],
         values=values,
         own=own,
+        lines=lines,
         bidders=_bidder_counts(db, [round_.id]).get(round_.id, 0),
         now=now,
     )
@@ -396,10 +336,11 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
     return {
         **lot,
         "description": task.description,
-        "start_date": _iso(task.start_date),
+        "start_date": iso(task.start_date),
         "estimated_minutes": task.estimated_minutes,
         "metrics": metric_scores(db, task, values),
         "checklist": list(steps),
+        "parts": parts_for_bidders(round_, offer),
         "attachments": [
             {
                 "id": str(file.id),
@@ -410,7 +351,7 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
             for file in files
         ],
         "form": {
-            "points_step": number(POINT_STEPS[values["points.precision"]]),
+            **price_form(round_, values),
             "deadline": values["bid_form.deadline"] if lot["negotiable"] else "off",
             "text": values["bid_form.text"],
             "link": values["bid_form.link"],
@@ -418,7 +359,7 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
             "max_files": values["bid_form.max_files"],
             "max_file_mb": min(values["bid_form.max_file_mb"], MAX_FILE_MB),
         },
-        "bid": _own_bid(db, employee, mine),
+        "bid": own_bid(db, employee, mine, lines),
         "can_withdraw": lot["state"] == OPEN
         and mine is not None
         and mine.state == SENT
@@ -482,74 +423,6 @@ def own_file(
 # ---- sending and withdrawing ---------------------------------------------------------
 
 
-def _check_field(filled: bool, field: str, rule: str, key: str) -> None:
-    label = BY_KEY[key].label.en
-    if filled and rule == "off":
-        raise ApiError(
-            "FIELD_HIDDEN",
-            f"This auction does not ask for “{label}”. Remove it and send again.",
-            422,
-            {"field": field},
-        )
-    if not filled and rule == "required":
-        raise ApiError(
-            "FIELD_REQUIRED", f"Fill in “{label}” before sending.", 422, {"field": field}
-        )
-
-
-def _check_points(round_: TaskAuction, body: SendBid, values: Mapping[str, Any]) -> None:
-    check_points(body.points, values)
-    if round_.min_points is not None and body.points < round_.min_points:
-        limit = number(round_.min_points)
-        raise ApiError(
-            "BID_TOO_LOW", f"The lowest bid here is {limit} points.", 422,
-            {"field": "points", "limit": limit},
-        )
-    if round_.max_points is not None and body.points > round_.max_points:
-        limit = number(round_.max_points)
-        raise ApiError(
-            "BID_TOO_HIGH", f"The highest bid here is {limit} points.", 422,
-            {"field": "points", "limit": limit},
-        )
-
-
-def _check_deadline(
-    round_: TaskAuction, task: Task, body: SendBid, values: Mapping[str, Any], today: date
-) -> None:
-    field, key = "proposed_deadline", "bid_form.deadline"
-    proposed = body.proposed_deadline
-    if not _negotiable(round_):
-        if proposed is not None:
-            raise ApiError(
-                "DEADLINE_NOT_NEGOTIABLE",
-                "The deadline of this task is fixed. Remove your date and send again.",
-                422,
-                {"field": field},
-            )
-        return
-    _check_field(proposed is not None, field, values[key], key)
-    if proposed is None:
-        return
-    if proposed < today:
-        raise ApiError(
-            "DEADLINE_PAST", "This date has passed. Choose today or later.", 422, {"field": field}
-        )
-    if task.start_date is not None and proposed < task.start_date:
-        raise ApiError(
-            "DEADLINE_BEFORE_START",
-            "This date is before the task starts. Choose a later one.",
-            422,
-            {"field": field},
-        )
-    if proposed != round_.deadline and not body.deadline_reason:
-        raise ApiError(
-            "DEADLINE_REASON_REQUIRED",
-            "Write why you propose another date.",
-            422,
-            {"field": "deadline_reason"},
-        )
-
-
 def _check_bid(
     db: Session,
     employee: Employee,
@@ -580,11 +453,12 @@ def _check_bid(
     if any(bid.auction_id == round_.id for bid in own):
         raise _already_bid()
     values = task_values(db, task)
-    _check_points(round_, body, values)
-    _check_deadline(round_, task, body, values, local_today(employee.timezone, now))
-    _check_field(bool(body.proposal), "proposal", values["bid_form.text"], "bid_form.text")
-    _check_field(bool(body.link), "link", values["bid_form.link"], "bid_form.link")
-    _check_field(file_count > 0, "files", values["bid_form.files"], "bid_form.files")
+    offer = offered(db, [round_])[round_.id]
+    check_price(round_, offer, body, values)
+    check_dates(round_, task, offer, body, values, local_today(employee.timezone, now))
+    check_field(bool(body.proposal), "proposal", values["bid_form.text"], "bid_form.text")
+    check_field(bool(body.link), "link", values["bid_form.link"], "bid_form.link")
+    check_field(file_count > 0, "files", values["bid_form.files"], "bid_form.files")
     if file_count > values["bid_form.max_files"]:
         limit = values["bid_form.max_files"]
         raise ApiError(
@@ -634,14 +508,19 @@ def _save_bid(
     body: SendBid,
     stored: Sequence[StoredFile],
 ) -> None:
+    lines = body.parts or []
+    dated = body.proposed_deadline or any(line.proposed_deadline for line in lines)
     bid = HouseBid(
         company_id=employee.company_id,
         auction_id=round_.id,
         task_id=round_.task_id,
         employee_id=employee.id,
-        points=body.points,
+        points=total(body),
+        units=body.units,
+        unit_points=body.unit_points,
+        take_fewer=body.take_fewer,
         proposed_deadline=body.proposed_deadline,
-        deadline_reason=(body.deadline_reason or None) if body.proposed_deadline else None,
+        deadline_reason=(body.deadline_reason or None) if dated else None,
         proposal=body.proposal or None,
         link=body.link,
         state=SENT,
@@ -664,6 +543,16 @@ def _save_bid(
                 )
                 for file in stored
             )
+            db.add_all(
+                HouseBidPart(
+                    company_id=employee.company_id,
+                    bid_id=bid.id,
+                    part_id=line.part_id,
+                    points=line.points,
+                    proposed_deadline=line.proposed_deadline,
+                )
+                for line in lines
+            )
             db.flush()
     except IntegrityError:
         raise _already_bid() from None
@@ -674,7 +563,7 @@ def _save_bid(
 
 
 def withdraw(db: Session, employee: Employee, task_id: UUID) -> None:
-    """Final: the bid keeps its row, so this person cannot bid on the task again."""
+    """All of it, and final: the bid keeps its row, so this person cannot bid on the task again."""
     _round, _task, house = _get(db, employee, task_id, _may_see(db, employee, datetime.now(UTC)))
     _lock(db, employee, task_id, house.id)
     now = datetime.now(UTC)
