@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,7 @@ from app.models import (
     WorkSession,
 )
 from app.schemas.auction_houses import NoticesSeen
+from app.services.auction_bans import STRIKE_NOTICES
 from app.services.auction_labels import house_name
 from app.services.auction_paging import before_mark, page_mark
 from app.services.auction_scope import get_held_task, works_on
@@ -250,18 +251,24 @@ def notices(db: Session, employee: Employee) -> dict[str, Any]:
     """Unread house notices, in the shape of ``task_delivery.device_notifications``."""
     query = (
         select(TaskNotification)
-        .join(Task, Task.id == TaskNotification.task_id)
+        .outerjoin(Task, Task.id == TaskNotification.task_id)
         .where(
             TaskNotification.company_id == employee.company_id,
             TaskNotification.employee_id == employee.id,
             TaskNotification.notification_type.startswith("house_", autoescape=True),
             TaskNotification.read_at.is_(None),
-            Task.company_id == employee.company_id,
-            Task.house_id.is_not(None),
-            # Archiving a task cancels its auction, and its bidders still hear about that.
             or_(
-                Task.status == "active",
-                TaskNotification.notification_type == "house_auction_cancelled",
+                # About the person, with or without a task.
+                TaskNotification.notification_type.in_(STRIKE_NOTICES),
+                and_(
+                    Task.company_id == employee.company_id,
+                    Task.house_id.is_not(None),
+                    # Archiving a task cancels its auction, and its bidders still hear about that.
+                    or_(
+                        Task.status == "active",
+                        TaskNotification.notification_type == "house_auction_cancelled",
+                    ),
+                ),
             ),
         )
     )
@@ -274,7 +281,7 @@ def notices(db: Session, employee: Employee) -> dict[str, Any]:
         "items": [
             {
                 "id": str(row.id),
-                "task_id": str(row.task_id),
+                "task_id": str(row.task_id) if row.task_id else None,
                 "type": row.notification_type,
                 "title": row.title,
                 "message": row.message,
@@ -291,7 +298,10 @@ def _house_notices(employee: Employee):
         TaskNotification.company_id == employee.company_id,
         TaskNotification.employee_id == employee.id,
         TaskNotification.notification_type.startswith("house_", autoescape=True),
-        TaskNotification.task_id.is_not(None),
+        or_(
+            TaskNotification.task_id.is_not(None),
+            TaskNotification.notification_type.in_(STRIKE_NOTICES),
+        ),
     )
 
 
@@ -316,7 +326,7 @@ def notice_list(db: Session, employee: Employee, before: str | None) -> dict[str
         "items": [
             {
                 "id": str(row.id),
-                "task_id": str(row.task_id),
+                "task_id": str(row.task_id) if row.task_id else None,
                 "type": row.notification_type,
                 "title": row.title,
                 "message": row.message,
