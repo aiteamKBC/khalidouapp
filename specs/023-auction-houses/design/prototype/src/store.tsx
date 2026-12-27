@@ -10,7 +10,7 @@ export type Surface = "dashboard" | "portal" | "desktop";
 export type Screen =
   | "houses" | "board" | "publish" | "compare" | "auctions" | "bid"
   | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components"
-  | "settings" | "teams" | "house";
+  | "settings" | "teams" | "house" | "helpers" | "offers";
 export type Scope = "company" | HouseId | "task";
 type Change = { who: string; where: Scope; key: string; from: string; to: string; when: number };
 const SAVED: Partial<Record<Scope, Record<string, Value>>> = {
@@ -39,6 +39,24 @@ const TICKETS: Ticket[] = [
   ] },
 ];
 
+/** One helper's part of a task. The person who won the task keeps the rest. */
+export type Share = { who: string; percent: number; state: "draft" | "waiting" | "approval" | "accepted" | "declined"; job?: Text; reason?: Text };
+const LINA: Share = { who: "lina", percent: 25, state: "accepted", job: { en: "Ink and colour the eight badges", ar: "تحبير الأوسمة الثمانية وتلوينها" } };
+const TAREK: Share = { who: "tarek", percent: 15, state: "waiting", job: { en: "Generate the pattern behind each badge", ar: "توليد النقش خلف كل وسام" } };
+/** Review-bar shortcuts to each state of the two helper screens. */
+export const CREW_STATES: Record<string, Share[]> = {
+  none: [], draft: [LINA, { ...TAREK, state: "draft" }], waiting: [LINA, TAREK],
+  declined: [LINA, { ...TAREK, state: "declined", reason: { en: "I'm on the support classifier until Thursday, so I would hold you up.", ar: "أعمل على تصنيف الدعم حتى الخميس وسأؤخرك." } }],
+  accepted: [LINA, { ...TAREK, state: "accepted" }],
+};
+const CREWS: Record<string, Share[]> = {
+  t14: CREW_STATES.draft!,
+  t6: [{ who: "lina", percent: 30, state: "accepted" }],
+  t4: [{ who: "nour", percent: 30, state: "waiting", job: { en: "Draw the eight icons for the language courses. I will do the other sixteen and the export.", ar: "رسم ثماني أيقونات لدورات اللغات. سأرسم الست عشرة الأخرى وأجهز الملفات." } }],
+  t5: [{ who: "nour", percent: 20, state: "waiting" }, { who: "rami", percent: 25, state: "accepted" }],
+  t8: [{ who: "yusuf", percent: 25, state: "accepted" }],
+};
+
 export type MyBid = { points: number; days: number | null; text: string; link: string; files: string[] };
 
 function useStoreValue() {
@@ -49,6 +67,7 @@ function useStoreValue() {
   const [tasks, setTasks] = useState<Task[]>(TASKS);
   const [bids, setBids] = useState<Record<string, MyBid>>({});
   const [withdrawn, setWithdrawn] = useState<string[]>([]);
+  const [crews, setCrews] = useState(CREWS);
   const [award, setAward] = useState<{ who: string; reason: string } | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>(REVIEWS);
   const [tickets, setTickets] = useState<Ticket[]>(TICKETS);
@@ -71,6 +90,7 @@ function useStoreValue() {
     return {
       surface, setSurface, screen, go, houseId, setHouse, taskId, tasks, bids, withdrawn, award, setAward,
       reviews, setReviews, tickets, setTickets, notices, arms, setArms, admin, setAdmin, scope, setScope, saved, setSaved, log, setLog,
+      crews, setCrew: (id: string, crew: Share[]) => setCrews((all) => ({ ...all, [id]: crew })),
       viewer: surface === "dashboard" ? "dalia" : "nour",
       addTask: (task: Task) => setTasks((all) => [task, ...all]),
       moveTask: (id: string, stage: Task["stage"]) =>
@@ -88,7 +108,7 @@ function useStoreValue() {
       },
       dismiss: (id: number) => setNotices((all) => all.filter((item) => item.id !== id)),
     };
-  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, reviews, tickets, notices, arms, admin, scope, saved, log]);
+  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, crews, reviews, tickets, notices, arms, admin, scope, saved, log]);
 }
 type Store = ReturnType<typeof useStoreValue>;
 const StoreContext = createContext<Store | null>(null);

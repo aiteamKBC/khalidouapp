@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from "react";
-import { BadgeCheck, CalendarDays, CheckSquare, Coins, FileText, Flag as FlagIcon, Gauge, Gavel, Hammer, Lock, Paperclip, Plus, SearchCheck, Send, Settings2, Ticket as TicketIcon, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, CalendarDays, CheckSquare, Coins, FileText, Flag as FlagIcon, Gauge, Gavel, Hammer, HeartHandshake, Lock, Paperclip, Plus, SearchCheck, Send, Settings2, Ticket as TicketIcon, X, type LucideIcon } from "lucide-react";
 import type { ArtName } from "./art";
 import { HOUSES, METRICS, PEOPLE, ROWS, STAGES, START, TEAMS, at, house, person, sum, type House, type Stage, type Task, type TeamId } from "./data";
 import { Count, Hero, HeroStats } from "./hero";
@@ -8,6 +8,7 @@ import { useText, type Text } from "./i18n";
 import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Sheet, Switch, TeamNames, Who, said, useHouseFill } from "./kit";
 import { CATALOGUE, OWN_MOVES, type Column, type Meaning } from "./catalogue";
 import { LotCard } from "./auction";
+import { CrewCard, OfferStrip, joined } from "./helpers";
 import { useStore } from "./store";
 
 /* ---------- the hall: one rich card per house, hung from its rail ---------- */
@@ -105,14 +106,14 @@ const DECIDES: Partial<Record<Meaning | "owner", Text>> = {
 export function Board() {
   const { t, l, lang } = useText();
   const store = useStore();
-  const { houseId, tasks, surface, go, moveTask, notify, viewer, saved } = store;
+  const { houseId, tasks, surface, go, moveTask, notify, viewer, saved, crews } = store;
   const manager = surface === "dashboard";
-  const [open, setOpen] = useState<Task | null>(null);
+  const [open, setOpen] = useState<Task | null>(() => tasks.find((one) => one.id === new URLSearchParams(location.hash.slice(1)).get("task")) ?? null);
   const [over, setOver] = useState<string | null>(null);
   const [columnOf, setColumnOf] = useState<Record<string, string>>({});
   const item = house(houseId);
   const visible = tasks.filter((task) => task.house === houseId &&
-    (manager || task.owner === viewer || task.helpers?.includes(viewer)));
+    (manager || task.owner === viewer || joined(crews[task.id]).some((one) => one.who === viewer)));
   const columns = ((saved[houseId]?.["board.columns"] ?? saved.company?.["board.columns"] ?? CATALOGUE.find((one) => one.key === "board.columns")!.value) as Column[]).filter((one) => manager || one.meaning !== "auction");
   const meaningOf = (task: Task): Meaning => STAGE_MEANING[task.stage];
   const columnFor = (task: Task) => columns.find((one) => one.id === columnOf[task.id] && one.meaning === meaningOf(task)) ?? columns.find((one) => one.meaning === meaningOf(task));
@@ -135,6 +136,7 @@ export function Board() {
           ? <Button kind="solid" icon={<Plus size={17} />} onClick={() => go("publish")}>{t("Publish a task", "انشر مهمة")}</Button>
           : <Button kind="solid" onClick={() => go("auctions")}>{t("See open auctions", "المزادات المفتوحة")}</Button>}
       </HouseHead>
+      {!manager && <OfferStrip />}
       {visible.length === 0 ? (
         <Empty art={manager ? "scroll" : "flag"} title={manager ? t("Nothing on this board yet", "لا توجد مهام على هذه اللوحة بعد") : t("You hold no work in this house", "ليس لديك عمل في هذه الدار")}
           action={<Button kind="solid" onClick={() => go(manager ? "publish" : "auctions")}>{manager ? t("Publish the first task", "انشر أول مهمة") : t("See open auctions", "المزادات المفتوحة")}</Button>}>
@@ -165,12 +167,13 @@ export function Board() {
 
 function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: boolean }) {
   const { t, l, date, count } = useText();
+  const { crews } = useStore();
   const houseFill = useHouseFill();
   const teams = house(task.house).teams;
   const auction = task.stage === "available" && task.closes !== undefined;
   const days = Math.round(task.deadline / 86_400_000);
   const late = days < 3;
-  const people = task.owner ? [task.owner, ...(task.helpers ?? [])] : [];
+  const people = task.owner ? [task.owner, ...joined(crews[task.id]).map((one) => one.who)] : [];
   const live = task.closes !== undefined && START + task.closes - Date.now() < 3_600_000;
   return (
     <button type="button" className={`card${auction && live ? " is-live" : ""}`} onClick={onOpen} draggable={drag}
@@ -198,6 +201,8 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
   const { t, l, date, points } = useText();
   const { go, surface, viewer, moveTask } = useStore();
   const manager = surface === "dashboard";
+  const { crews } = useStore();
+  const mine = task.owner === viewer && (task.stage === "taken" || task.stage === "progress");
   const jump = (...args: Parameters<typeof go>) => { onClose(); go(...args); };
   return (
     <Sheet teams={house(task.house).teams} title={l(task.title)} onClose={onClose}>
@@ -209,7 +214,9 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
         {task.owner && <div><dt>{t("Held by", "المنفّذ")}</dt><dd><Who id={task.owner} /></dd></div>}
       </dl>
       {task.stage === "available" && <Envelopes count={task.bidders} />}
+      <CrewCard task={task} manager={manager} />
       <div className="row">
+        {mine && !manager && <Button icon={<HeartHandshake size={17} />} onClick={() => jump("helpers", { task: task.id })}>{crews[task.id]?.length ? t("Change who helps", "عدّل المساعدين") : t("Share this work", "شارك هذا العمل")}</Button>}
         {task.stage === "taken" && task.owner === viewer && <Button kind="solid" onClick={() => { moveTask(task.id, "progress"); onClose(); }}>{t("Start work", "ابدأ العمل")}</Button>}
         {task.stage === "available" && !manager && <Button kind="solid" onClick={() => jump("bid", { task: task.id })}>{t("Prepare a bid", "جهّز عرضك")}</Button>}
         {task.stage === "available" && manager && <p className="hint">{t("Bids open for you when the auction closes. A closed example is under Compare bids.", "تُفتح لك العروض عند إغلاق المزاد. يوجد مثال مغلق في شاشة مقارنة العروض.")}</p>}

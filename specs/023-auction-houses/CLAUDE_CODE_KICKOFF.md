@@ -62,19 +62,24 @@ Risky parts, report on each explicitly:
   hours and screenshots are never deleted. Do not write or run M8 until I say
   the new system is in use.
 
-Testing: write the tests, but DO NOT run them. Do not run pytest, the desktop
-or web test suites, Playwright, or the quality gate. I will run them myself.
-You may run only the type check and the architecture check. Say clearly in each
-final message that the tests were written and not run.
+Testing: write the tests in every milestone, but DO NOT run them yet. Do not
+run pytest, the desktop or web test suites, Playwright, or the quality gate.
+During a milestone run only the type check and the architecture check, and say
+clearly in the final message that the tests were written and not run. Record
+every test file you add or change, and the command that runs it, in
+`specs/023-auction-houses/final-test-run.md`. After the last milestone, when I
+ask, you run every suite on that list (backend, dashboard, tracker, end-to-end)
+and fix what fails. I do not run the tests myself. The Windows notification
+click stays on that list until it is verified.
 
 Hard rules: no push to `main`, no merge, no force-push, no deploy, no installer
 publication, nothing against the database in `backend/.env`, no secrets or
 employee data in Git or logs. Do not touch attendance, payroll, accrual, idle,
 clock or screenshot-capture logic.
 
-At the end of each milestone, push the branch and give me: what was built per screen, the reports listed under "Risky parts" that
-apply, the settings keys added, the test files added (unrun), the commands I
-should run, and anything you were unsure about or that the spec left open
+At the end of each milestone, push the branch and give me: what was built per screen, the reports listed
+under "Risky parts" that apply, the settings keys added, the test files added
+(unrun, also recorded in `final-test-run.md`), and anything you were unsure about or that the spec left open
 (plan.md section 8). Then wait.
 
-M0 is approved. Continue from the milestone the owner names.
+M0, M1 and M2 are approved. Continue from the milestone the owner names.

@@ -68,7 +68,7 @@ export type Task = {
   id: string; house: HouseId; title: Text; detail: Text; stage: Stage;
   min: number; max: number; agreed?: number; bidders: number;
   opened?: number; closes?: number; deadline: number; negotiable: boolean;
-  owner?: string; helpers?: string[]; tickets?: number; metrics?: { name: Text; score: number }[];
+  owner?: string; tickets?: number; metrics?: { name: Text; score: number }[];
   priority?: "high"; checklist?: [number, number]; blocked?: boolean;
 };
 export const METRICS = [T("Difficulty", "الصعوبة"), T("Urgency", "الاستعجال"), T("Creativity", "الإبداع"), T("Research", "البحث")];
@@ -81,7 +81,7 @@ export const TASKS: Task[] = [
   { id: "t4", house: "studio", title: T("Icon set for course categories", "مجموعة أيقونات لتصنيفات الدورات"), detail: T("Twenty-four icons in one stroke weight.", "أربع وعشرون أيقونة بسُمك خط واحد."), stage: "taken", min: 30, max: 70, agreed: 55, bidders: 3, deadline: 6 * DAY, negotiable: false, owner: "salma" },
   { id: "t5", house: "studio", title: T("Slide template with chart styles", "قالب عروض بأنماط الرسوم البيانية"), detail: T("One master template with light and dark charts.", "قالب رئيسي واحد برسوم فاتحة وداكنة."), stage: "taken", min: 20, max: 45, agreed: 30, bidders: 2, deadline: 8 * DAY, negotiable: false, owner: "yusuf", blocked: true },
   { id: "t14", house: "studio", title: T("Badge artwork for finished courses", "تصميم أوسمة إتمام الدورات"), detail: T("Eight badges, one per level.", "ثمانية أوسمة، واحد لكل مستوى."), stage: "taken", min: 20, max: 50, agreed: 34, bidders: 3, deadline: 7 * DAY, negotiable: false, owner: "nour" },
-  { id: "t6", house: "studio", title: T("Course page header and hero", "رأس صفحة الدورة والواجهة الرئيسية"), detail: T("Desktop and mobile header for the new course pages.", "رأس الصفحة لنسختي الكمبيوتر والهاتف في صفحات الدورات الجديدة."), stage: "progress", min: 45, max: 80, agreed: 62, bidders: 5, deadline: 2 * DAY, negotiable: false, owner: "nour", helpers: ["lina"], tickets: 2, checklist: [5, 8], priority: "high" },
+  { id: "t6", house: "studio", title: T("Course page header and hero", "رأس صفحة الدورة والواجهة الرئيسية"), detail: T("Desktop and mobile header for the new course pages.", "رأس الصفحة لنسختي الكمبيوتر والهاتف في صفحات الدورات الجديدة."), stage: "progress", min: 45, max: 80, agreed: 62, bidders: 5, deadline: 2 * DAY, negotiable: false, owner: "nour", tickets: 2, checklist: [5, 8], priority: "high" },
   { id: "t7", house: "studio", title: T("Classify support questions by topic", "تصنيف أسئلة الدعم حسب الموضوع"), detail: T("Label six months of questions and report accuracy.", "تصنيف أسئلة ستة أشهر مع تقرير بالدقة."), stage: "progress", min: 50, max: 100, agreed: 85, bidders: 3, deadline: 5 * DAY, negotiable: false, owner: "rami", checklist: [2, 6] },
   { id: "t8", house: "studio", title: T("Email banners for the spring intake", "بانرات البريد لدفعة الربيع"), detail: T("Six banners in two sizes.", "ستة بانرات بمقاسين."), stage: "submitted", min: 20, max: 40, agreed: 28, bidders: 4, deadline: 1 * DAY, negotiable: false, owner: "lina" },
   { id: "t9", house: "studio", title: T("Voice-over cleanup tool", "أداة تنقية التعليق الصوتي"), detail: T("Remove noise and even out levels in recorded lessons.", "إزالة الضوضاء وموازنة مستوى الصوت في الدروس المسجلة."), stage: "review", min: 60, max: 120, agreed: 95, bidders: 2, deadline: 1.5 * DAY, negotiable: false, owner: "tarek" },

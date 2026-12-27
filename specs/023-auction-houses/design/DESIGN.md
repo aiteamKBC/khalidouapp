@@ -1,6 +1,7 @@
 # Auction houses: visual direction
 
-Status: approved, including design round 2 (27 Dec 2026). The owner added four
+Status: approved, including design round 2 (27 Dec 2026). The helper screens (sharing work, answering an offered
+share) were added at the start of M3 and wait for approval. The owner added four
 rules for the build: compact headers on working screens, wide board columns, no
 repeated crest on one house's board, and confetti once. They are in the table
 below. The prototype still shows the look before these four; where it differs,
@@ -45,6 +46,8 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Crest on cards | On one house's board, cards carry no crest and no colour stripe, because every card has the same one. Where houses are mixed (My work, open auctions, review queue), each card shows both. |
 | Depth | Three layers: a lit page background, raised cards with a light top edge, and dark clock plates. No flat pale page. No blur or glass. |
 | Live | Only something live glows: a clock with less than six hours left, and more strongly in the last hour. Nothing else glows except first place and one key number in a hero. |
+| Shares | A task's points hang from one gold rail as pennons, one per person, each as wide as its share. An accepted share hangs full length under the wax seal; an unanswered one is short and pale; a declined one is struck through. The person who won the task always holds the remainder, so shares can never add up wrong. The state is also written in words beside every name. |
+| Main action | In the tracker at 980 by 640 px the main action of a screen (send, accept, decline) is visible without scrolling: directly under what it answers, or in a footer that stays in view. |
 | Screen sizes | Screens respond to their own container, so one employee screen fits the portal, the tracker window (980 px minimum) and a phone. |
 | Right-to-left | Logical CSS properties only. Time in charts runs right to left in Arabic. |
 | Motion | Hover and press on every control; key numbers count up once; clocks tick; the envelope seals; the podium rises with one burst of confetti that plays once when the screen opens and then stops, and does not replay when the month or house changes; screens and panels ease in. Everything stops under reduced motion and every result is also written in words. |
@@ -66,6 +69,13 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 - **Compare bids.** All bids sit on one points scale in the hero. A bidder at
   the open-task limit shows a warning and can still win with a written reason,
   or cannot be chosen if the house sets "block".
+- **Share the work.** The winner sees the pennons change while moving a slider, and picks people from a list of
+  the house beside it. Shares not sent yet come first; "You keep whatever you don't share" comes last.
+- **A share offered to me.** Who asks, what the helper would do, the pennons, then the points and the answer.
+  Accepting unrolls the helper's own pennon and stamps the seal. Declining may carry a reason. My work shows a
+  strip while an offer waits.
+- **Shares elsewhere.** The task panel shows the pennons to the manager, who approves or refuses only when the
+  house asks for it. The review queue lists who receives how many points, the bonus included.
 - **Leaderboard.** A stage with gold, silver and bronze, medals, a crown and a
   wreath for first place. Each row shows the change in place, a six-month trend and
   the change in points.
@@ -83,6 +93,7 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Publish a task, with "this task only" or "house default" | yes | | |
 | Open auctions and bid form | | yes | yes |
 | Compare bids and award | yes | | |
+| Share the work, answer an offered share | sees it in the task | yes | yes |
 | Review queue | yes | yes | yes |
 | Ticket thread | yes | yes | yes |
 | My points | | yes | yes |

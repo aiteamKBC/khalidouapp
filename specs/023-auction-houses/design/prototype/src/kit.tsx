@@ -119,6 +119,11 @@ export function Who({ id, sub }: { id: string; sub?: ReactNode }) {
   );
 }
 
+export function usePersonFill() {
+  const arms = useContext(ArmsContext);
+  return (id: string) => paint(arms[person(id).team]);
+}
+
 /* ---------- controls ---------- */
 
 export function Button({ kind = "plain", icon, children, className = "", ...rest }:

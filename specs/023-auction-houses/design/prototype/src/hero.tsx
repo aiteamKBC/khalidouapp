@@ -52,6 +52,15 @@ export function Hero({ title, sub, art, crest, crestArms, back, children, stage,
   );
 }
 
+/** Working screens: one line, so the content starts near the top. */
+export function Bar({ crest, icon, title, fact, back }: { crest?: TeamId[]; icon?: ReactNode; title: ReactNode; fact?: ReactNode; back?: ReactNode }) {
+  return (
+    <header className="ah-bar"><div className="ah-bar-in">{back}
+      {crest ? <Crest teams={crest} size={30} rim="#fff" /> : icon && <span className="ah-bar-icon" aria-hidden="true">{icon}</span>}
+      <h1 dir="auto">{title}</h1>{fact && <span className="ah-bar-fact">{fact}</span>}</div></header>
+  );
+}
+
 /** Crests are how a person picks a house, a team or a settings level, everywhere. */
 export function CrestWall<V extends string>({ label, value, onChange, items, arms }: {
   label: string; value: V; onChange: (value: V) => void; arms?: ArmsMap;

@@ -5,12 +5,13 @@ import { appearanceVariables } from "../../../../../frontend/shared/appearance-p
 import { Auctions, BidScreen, Compare } from "./auction";
 import { Components } from "./components";
 import { Review, TicketScreen } from "./delivery";
+import { Offers, ShareWork, useOffers } from "./helpers";
 import { Board, Houses, Publish } from "./houses";
 import { LangContext, useText, type Lang, type Text } from "./i18n";
 import { Face, Toasts } from "./kit";
 import { Balance, Leaderboard, Statistics } from "./points";
 import { HouseEditor, Settings, TeamArms } from "./settings";
-import { StoreProvider, useStore, type Screen, type Surface } from "./store";
+import { CREW_STATES, StoreProvider, useStore, type Screen, type Surface } from "./store";
 
 const T = (en: string, ar: string): Text => ({ en, ar });
 const SCREENS: Record<Screen, { name: Text; on: Surface[]; view: () => React.ReactNode }> = {
@@ -22,6 +23,8 @@ const SCREENS: Record<Screen, { name: Text; on: Surface[]; view: () => React.Rea
   bid: { name: T("Bid form", "نموذج العرض"), on: ["portal", "desktop"], view: () => <BidScreen /> },
   review: { name: T("Review queue", "قائمة المراجعة"), on: ["dashboard", "portal", "desktop"], view: () => <Review /> },
   ticket: { name: T("Ticket thread", "محادثة التذكرة"), on: ["dashboard", "portal", "desktop"], view: () => <TicketScreen /> },
+  helpers: { name: T("Share the work with helpers", "تقاسم العمل مع مساعدين"), on: ["portal", "desktop"], view: () => <ShareWork /> },
+  offers: { name: T("A share offered to me", "حصة معروضة عليّ"), on: ["portal", "desktop"], view: () => <Offers /> },
   balance: { name: T("My points", "نقاطي"), on: ["portal", "desktop"], view: () => <Balance /> },
   leaderboard: { name: T("Leaderboard", "لوحة الصدارة"), on: ["dashboard", "portal", "desktop"], view: () => <Leaderboard /> },
   settings: { name: T("Settings: rules", "الإعدادات: القواعد"), on: ["dashboard"], view: () => <Settings /> },
@@ -42,12 +45,15 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
   const query = new URLSearchParams(location.hash.slice(1));
   const [dark, setDark] = useState(query.get("theme") === "dark");
   const [skin, setSkin] = useState<Skin>((query.get("skin") as Skin) || "orbit");
+  const [stateId, setStateId] = useState("draft");
+  const show = (id: string) => { setStateId(id); store.setCrew("t14", CREW_STATES[id] ?? []); };
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const first = query.get("surface") as Surface | null;
     const page = query.get("screen") as Screen | null;
     if (first && SURFACES.some((one) => one.id === first)) setSurface(first);
     if (page && page in SCREENS) go(page);
+    if (query.get("state")) show(query.get("state")!);
     setReady(true);
     // Read the deep link once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,6 +63,7 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
     document.documentElement.lang = lang;
     if (ready) history.replaceState(null, "", `#${new URLSearchParams({ surface, screen, theme: dark ? "dark" : "light", lang, skin })}`);
   }, [lang, surface, screen, dark, skin, ready]);
+  const step = (id: string) => ({ none: t("No helpers yet", "بلا مساعدين"), draft: t("Setting a share", "تحديد حصة"), waiting: t("Waiting for an answer", "بانتظار الرد"), declined: t("One declined", "رُفضت حصة"), accepted: t("All accepted", "قُبلت كلها") })[id] ?? id;
   const change = (next: Surface) => { setSurface(next); if (!SCREENS[screen].on.includes(next)) go(next === "dashboard" ? "houses" : "auctions"); };
   const vars = surface === "dashboard" ? {} : (appearanceVariables({ skin, mode: dark ? "dark" : "light" }) as React.CSSProperties);
   return (
@@ -67,6 +74,7 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
         <label>{t("Screen", "الشاشة")}<select value={screen} onChange={(e) => go(e.target.value as Screen)}>{(Object.keys(SCREENS) as Screen[]).filter((id) => SCREENS[id].on.includes(surface)).map((id) => <option key={id} value={id}>{l(SCREENS[id].name)}</option>)}</select></label>
         {surface === "dashboard" && <label>{t("Signed in as", "الدخول بصفة")}<select value={admin ? "admin" : "manager"} onChange={(e) => { const next = e.target.value === "admin"; setAdmin(next); setScope(next ? "company" : "studio"); if (!next && (screen === "teams" || screen === "house")) go("settings"); }}><option value="admin">{t("Admin", "مسؤول")}</option><option value="manager">{t("House manager", "مدير دار")}</option></select></label>}
         {surface !== "dashboard" && <label>{t("Palette", "الألوان")}<select value={skin} onChange={(e) => setSkin(e.target.value as Skin)}><option value="orbit">Orbit</option><option value="ember">Ember</option><option value="forest">Forest</option></select></label>}
+        {screen === "helpers" && <label>{t("Show", "الحالة")}<select value={stateId} onChange={(e) => show(e.target.value)}>{Object.keys(CREW_STATES).map((id) => <option key={id} value={id}>{step(id)}</option>)}</select></label>}
         <button type="button" onClick={() => setDark(!dark)}>{dark ? <Sun size={15} /> : <Moon size={15} />}{dark ? t("Light", "فاتح") : t("Dark", "داكن")}</button>
         <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} lang={lang === "en" ? "ar" : "en"}>{lang === "en" ? "العربية" : "English"}</button>
         <span>{t("Sample data", "بيانات تجريبية")}</span>
@@ -80,14 +88,15 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
 const GROUP: Partial<Record<Screen, Screen>> = { bid: "auctions", publish: "houses", compare: "houses", ticket: "review", teams: "settings", house: "settings" };
 /** An employee reaches tickets from the work he holds; a manager from the review queue. */
 const activeTab = (surface: Surface, screen: Screen): Screen =>
-  surface === "dashboard" ? (screen === "board" ? "houses" : GROUP[screen] ?? screen) : screen === "ticket" ? "board" : GROUP[screen] ?? screen;
+  surface === "dashboard" ? (screen === "board" ? "houses" : GROUP[screen] ?? screen) : screen === "ticket" || screen === "helpers" || screen === "offers" ? "board" : GROUP[screen] ?? screen;
 function Shell({ children }: { children: React.ReactNode }) {
   const { t, l } = useText();
   const { surface, screen, go, reviews, viewer, admin } = useStore();
+  const offers = useOffers().filter((one) => one.share.state === "waiting").length;
   const waiting = reviews.filter((item) => item.chain[item.step] === viewer).length;
   const link = (id: Screen, name: Text, Icon: LucideIcon) => (
     <button key={id} type="button" aria-current={activeTab(surface, screen) === id ? "page" : undefined} onClick={() => go(id)}>
-      <Icon size={18} />{l(name)}{id === "review" && waiting > 0 && <span className="nav-count num">{waiting}</span>}</button>
+      <Icon size={18} />{l(name)}{id === "review" && waiting > 0 && <span className="nav-count num">{waiting}</span>}{id === "board" && surface !== "dashboard" && offers > 0 && <span className="nav-count num">{offers}</span>}</button>
   );
   if (surface === "dashboard") return (
     <div className="dash">

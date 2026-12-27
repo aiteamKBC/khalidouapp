@@ -4,8 +4,11 @@ import { at, house, person, type ReviewItem } from "./data";
 import { useText } from "./i18n";
 import { Badge, Button, Crest, Empty, Face, Field, Who } from "./kit";
 import { Count, Hero, HeroStats } from "./hero";
+import { pointsOf } from "./helpers";
 import { useStore, type Ticket } from "./store";
 
+/** The sample submissions and the board tasks they belong to. */
+const TASK_OF: Record<string, string> = { r1: "t9", r2: "t8", r3: "t6" };
 const openTickets = (tickets: Ticket[]) => tickets.filter((ticket) => ticket.state !== "closed").length;
 
 export function Chain({ item }: { item: ReviewItem }) {
@@ -37,7 +40,7 @@ function Shots() {
 
 export function Review() {
   const { t, l, dateTime, points } = useText();
-  const { reviews, setReviews, viewer, tickets, go, notify } = useStore();
+  const { reviews, setReviews, viewer, tickets, go, notify, crews } = useStore();
   const queue = reviews.filter((item) => item.chain[item.step] === viewer).sort((a, b) => a.submitted - b.submitted);
   const [picked, setPicked] = useState("");
   const [bonus, setBonus] = useState(0);
@@ -52,11 +55,14 @@ export function Review() {
   const last = item.step === item.chain.length - 1;
   const blocking = item.id === "r3" ? openTickets(tickets) : 0;
   const total = Math.round(item.points * (1 + bonus / 100));
+  const crew = crews[TASK_OF[item.id]!] ?? [];
+  const parts = crew.map((one) => ({ who: one.who, percent: one.percent, points: pointsOf(total, one.percent) }));
+  const split = [{ who: item.who, percent: 100 - parts.reduce((n, one) => n + one.percent, 0), points: total - parts.reduce((n, one) => n + one.points, 0) }, ...parts];
   const accept = () => {
     setTried(true);
     if (bonus > 0 && !why.trim()) return;
     setReviews(reviews.flatMap((one) => (one.id !== item.id ? [one] : last ? [] : [{ ...one, step: one.step + 1 }])));
-    notify(t("Accepted", "قُبل العمل"), last ? t(`${total} points posted to ${person(item.who).name.en}.`, `أُضيفت ${points(total)} إلى رصيد ${person(item.who).name.ar}.`) : t(`Passed to ${person(item.chain[item.step + 1]!).name.en}.`, `انتقل العمل إلى ${person(item.chain[item.step + 1]!).name.ar}.`), house(item.house).teams);
+    notify(t("Accepted", "قُبل العمل"), last ? t(`${total} points posted to ${split.map((one) => person(one.who).name.en).join(" and ")}.`, `أُضيفت ${points(total)} إلى: ${split.map((one) => person(one.who).name.ar).join("، ")}.`) : t(`Passed to ${person(item.chain[item.step + 1]!).name.en}.`, `انتقل العمل إلى ${person(item.chain[item.step + 1]!).name.ar}.`), house(item.house).teams);
     setBonus(0); setWhy(""); setTried(false);
   };
   return (
@@ -89,6 +95,8 @@ export function Review() {
               {bonus > 0 && <Field label={t("Reason for the bonus", "سبب المكافأة")} error={tried && !why.trim() ? t("Write why this work earned a bonus.", "اكتب سبب استحقاق هذا العمل للمكافأة.") : undefined}>{(id, note) => <input id={id} aria-describedby={note} className="input" dir="auto" value={why} onChange={(e) => setWhy(e.target.value)} />}</Field>}
             </section>
           )}
+          {crew.length > 0 && <section><h3>{t("Who receives the points", "من يحصل على النقاط")}</h3>
+            <ul className="payout">{split.map((one) => <li key={one.who}><Face id={one.who} size={36} /><span><strong>{l(person(one.who).name)}</strong><span><Count value={one.points} /> <small>{t(`points, ${one.percent}%`, `نقطة، ${one.percent}%`)}</small></span></span></li>)}</ul></section>}
           <footer className="pane-foot">
             {blocking > 0 && <p className="ink-warn">{t("Close every ticket before you accept this work.", "أغلق جميع التذاكر قبل قبول العمل.")}</p>}
             <Button kind="solid" disabled={blocking > 0} onClick={accept}>{last ? t(`Accept and post ${total} points`, `اقبل وأضف ${points(total)}`) : t("Accept and pass on", "اقبل ومرّر العمل")}</Button>

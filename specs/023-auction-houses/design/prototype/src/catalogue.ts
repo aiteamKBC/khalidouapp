@@ -116,6 +116,8 @@ export const CATALOGUE: Setting[] = [
 
   on("helpers.allowed", "helpers", T("The winner may add helpers", "يمكن للفائز إضافة مساعدين"), true, ALL),
   on("helpers.must_accept", "helpers", T("A helper must accept the share", "يجب أن يقبل المساعد حصته"), true, HOUSE, { needs: "helpers.allowed" }),
+  num("helpers.max_people", "helpers", T("Helpers on one task", "عدد المساعدين في المهمة"), null, T("people", "أشخاص"), 1, 50, ALL, { needs: "helpers.allowed", none: T("No limit", "بدون حد") }),
+  num("helpers.keep_percent", "helpers", T("Least the winner keeps", "أقل ما يحتفظ به الفائز"), 10, PERCENT, 1, 99, ALL, { needs: "helpers.allowed" }),
   on("helpers.manager_approves", "helpers", T("The manager approves helpers", "يوافق المدير على المساعدين"), false, HOUSE, { needs: "helpers.allowed" }),
 
   { key: "acceptance.steps", group: "acceptance", label: T("Who accepts, in order", "من يقبل العمل، بالترتيب"), help: T("The house manager is always the last step.", "مدير الدار هو الخطوة الأخيرة دائمًا."), levels: ALL, type: "people", value: [] },
@@ -145,6 +147,7 @@ export const CATALOGUE: Setting[] = [
   event("result", T("Result: won or lost", "النتيجة: فوز أو خسارة"), ["entrants", "managers"], ["entrants"]),
   event("assigned", T("Task assigned directly", "إسناد مباشر"), ["holder", "managers"], ["holder"]),
   event("share_offered", T("Helper share offered", "عرض حصة على مساعد"), ["helpers", "managers"], ["helpers", "managers"]),
+  event("share_answered", T("Helper accepted or declined", "قبول المساعد أو رفضه"), ["holder", "managers"], ["holder", "managers"]),
   event("review_waiting", T("Work waiting for review", "عمل بانتظار المراجعة"), ["acceptors", "managers"], ["acceptors"]),
   event("ticket", T("Ticket opened or closed", "فتح تذكرة أو إغلاقها"), ["holder", "helpers", "acceptors", "managers"], ["holder", "acceptors"]),
   event("accepted", T("Work accepted, points posted", "قبول العمل وإضافة النقاط"), ["holder", "helpers", "managers"], ["holder", "helpers"]),

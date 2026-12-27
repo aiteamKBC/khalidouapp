@@ -99,6 +99,11 @@ All milestones are built on one branch, `feat/023-auction-houses`, and pushed
 when each is done. No pull request is opened for a milestone; the owner opens
 one when ready to merge.
 
+Tests are written in every milestone and not run until the end. After the last
+milestone the owner asks for one full run of every suite, and what fails is
+fixed then. `final-test-run.md` is the running list of test files, commands and
+hand checks; it is updated in the same commit as the tests.
+
 **M0 — Design.** Use the frontend-design skill and every other design or UI/UX
 skill available. Produce: one visual direction for dashboard, portal and
 desktop; a shared component set (cards, board columns, bid form, countdowns,
@@ -236,3 +241,16 @@ Original questions:
 - Notices are stored in English and Arabic; the screen or tracker shows the language it is in.
 - A bid's draft lives in memory: leaving Work in the tracker loses it. The tracker has no list of
   house notices; a click there opens the task but does not mark the notice read.
+
+### Owner's answers after M2 (27 Dec 2026)
+
+- Managers and admins cannot bid by default. Where a house allows it, a manager or admin who bids on a
+  task cannot see the other bids on that task and cannot award it; another manager of the house or an
+  admin does. The server enforces this. Built in M3.
+- 6 hours for "closing soon" stays, as a setting.
+- A half-written bid survives leaving the screen. The draft stays on that device until the bid is sent
+  or withdrawn, or the auction closes. Built in M3.
+- M3 adds a list of past house notices to the tracker, with unread marks. A notice is read when it is
+  clicked or when its task is opened.
+- Managers seeing house tasks on the employee page is accepted as built.
+- The owner does not run the tests. See section 6 and `final-test-run.md`.
