@@ -59,6 +59,7 @@
 .k-app[data-theme] .work-view :is(input, select, textarea)::placeholder { color: var(--ah-muted); }
 .k-app[data-theme] .work-view :is(.search, .stepper) input:not([type="checkbox"]) { background: none; }
 .k-app[data-theme] .work-view :is(input, select, textarea):not([type="checkbox"], [type="range"])[aria-invalid="true"] { border-color: var(--ah-bad); }
+.k-app[data-theme] .work-view .stepper input[aria-invalid="true"]:not([type="checkbox"]) { color: var(--ah-bad); }
 
 /* The shell hides every scrollbar and blocks selection; a wide board needs one, and task text is worth copying. */
 .k-app .work-view :is(.board, .table-wrap) { scrollbar-width: thin; }

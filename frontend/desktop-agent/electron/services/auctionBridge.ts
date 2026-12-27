@@ -4,18 +4,33 @@
 
 export type AuctionCall = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: string; body?: Record<string, unknown> };
 export type AuctionUpload = { taskId: string; name: string; type: string; bytes: Uint8Array };
-export type AuctionFile = { taskId: string; attachmentId: string; name: string };
+/** Where a file belongs: work the person holds, a task open for bids, or their own bid. */
+export type AuctionFileSource = "task" | "auction" | "bid";
+export type AuctionFile = { source: AuctionFileSource; taskId: string; attachmentId: string; name: string };
+/** The body the server calls `SendBid`. */
+export type AuctionBidFields = {
+  points: number;
+  proposed_deadline: string | null;
+  deadline_reason: string | null;
+  proposal: string | null;
+  link: string | null;
+};
+export type AuctionBidFile = { name: string; type: string; bytes: Uint8Array };
+export type AuctionBid = { taskId: string; bid: AuctionBidFields; files: AuctionBidFile[] };
 export type AuctionResult =
   | { success: true; data: unknown }
   | { success: false; code: string; message: string; details: Record<string, unknown> };
 
 /** The server's own limit for one attachment. */
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+/** The most files any house can allow in one bid. The house's own, lower limits are the server's to apply. */
+export const MAX_BID_FILES = 20;
 const MAX_BODY_LENGTH = 32_000;
 
 const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const UUID = new RegExp(`^${ID}$`);
 const TASK = `/tasks/${ID}`;
+const AUCTION = `/auctions/${ID}`;
 const ROUTES: [AuctionCall["method"], RegExp][] = (
   [
     ["GET", "/status"],
@@ -24,6 +39,10 @@ const ROUTES: [AuctionCall["method"], RegExp][] = (
     ["POST", `${TASK}/(move|checklist|comments|block|unblock)`],
     ["PATCH", `${TASK}/checklist/${ID}`],
     ["DELETE", `${TASK}/checklist/${ID}`],
+    ["GET", "/auctions"],
+    ["GET", AUCTION],
+    ["POST", `${AUCTION}/withdraw`],
+    ["GET", `/place/${ID}`],
   ] as [AuctionCall["method"], string][]
 ).map(([method, path]) => [method, new RegExp(`^${path}$`)]);
 
@@ -48,19 +67,60 @@ export function checkAuctionCall(input: unknown): AuctionCall | null {
   return { method: route[0], path, body };
 }
 
-export function checkAuctionUpload(input: unknown): AuctionUpload | null {
-  if (!isRecord(input) || !isId(input.taskId) || typeof input.name !== "string") return null;
+function checkFile(input: unknown): AuctionBidFile | null {
+  if (!isRecord(input) || typeof input.name !== "string") return null;
   const { bytes } = input;
   if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > MAX_UPLOAD_BYTES) return null;
   const type = typeof input.type === "string" && /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/.test(input.type)
     ? input.type
     : "application/octet-stream";
-  return { taskId: input.taskId, name: safeFileName(input.name), type, bytes };
+  return { name: safeFileName(input.name), type, bytes };
 }
+
+export function checkAuctionUpload(input: unknown): AuctionUpload | null {
+  if (!isRecord(input) || !isId(input.taskId)) return null;
+  const file = checkFile(input);
+  return file && { taskId: input.taskId, ...file };
+}
+
+/** Text of at most `max` characters, or null when there is none. Undefined means it cannot be sent. */
+const words = (value: unknown, max: number) =>
+  value === null ? null : typeof value === "string" && value.length <= max ? value : undefined;
+
+/** A bid is final, so it is rebuilt field by field: nothing but these five values and the files leaves here. */
+export function checkAuctionBid(input: unknown): AuctionBid | null {
+  if (!isRecord(input) || !isId(input.taskId) || !isRecord(input.bid) || !Array.isArray(input.files)) return null;
+  const { points } = input.bid;
+  if (typeof points !== "number" || !Number.isFinite(points) || points <= 0 || points > 1_000_000) return null;
+  const day = input.bid.proposed_deadline;
+  if (day !== null && (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day))) return null;
+  const reason = words(input.bid.deadline_reason, 1000);
+  const proposal = words(input.bid.proposal, 4000);
+  const link = words(input.bid.link, 1000);
+  if (reason === undefined || proposal === undefined || link === undefined) return null;
+  if (input.files.length > MAX_BID_FILES) return null;
+  const files: AuctionBidFile[] = [];
+  for (const each of input.files) {
+    const file = checkFile(each);
+    if (!file) return null;
+    files.push(file);
+  }
+  return { taskId: input.taskId, bid: { points, proposed_deadline: day, deadline_reason: reason, proposal, link }, files };
+}
+
+const FILE_PATHS: Record<AuctionFileSource, (file: AuctionFile) => string> = {
+  task: (file) => `/tasks/${file.taskId}/attachments/${file.attachmentId}/file`,
+  auction: (file) => `/auctions/${file.taskId}/attachments/${file.attachmentId}/file`,
+  bid: (file) => `/auctions/${file.taskId}/bid/files/${file.attachmentId}`,
+};
+export const auctionFilePath = (file: AuctionFile) => FILE_PATHS[file.source](file);
 
 export function checkAuctionFile(input: unknown): AuctionFile | null {
   if (!isRecord(input) || !isId(input.taskId) || !isId(input.attachmentId)) return null;
+  const { source } = input;
+  if (source !== "task" && source !== "auction" && source !== "bid") return null;
   return {
+    source,
     taskId: input.taskId,
     attachmentId: input.attachmentId,
     name: safeFileName(typeof input.name === "string" ? input.name : ""),

@@ -509,6 +509,7 @@ declare global {
       }>;
       auctionCall: AuctionHost["auctionCall"];
       auctionUpload: AuctionHost["auctionUpload"];
+      auctionSendBid: AuctionHost["auctionSendBid"];
       auctionSaveFile: AuctionHost["auctionSaveFile"];
       /** Something asked to open Work; `takeOpenWork` says what, once. */
       onOpenWork: (callback: () => void) => () => void;

@@ -19,7 +19,7 @@ import { busyReadRetryDelayMs } from "./busyReadRetryPolicy.js";
 import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
 import type { TaskBoardPage, TaskNoticeFeed } from "./taskDeliveryTypes.js";
-import type { AuctionCall, AuctionFile, AuctionUpload } from "./auctionBridge.js";
+import { auctionFilePath, type AuctionBid, type AuctionCall, type AuctionFile, type AuctionUpload } from "./auctionBridge.js";
 import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
 import { activeSyncOwner, syncContextIsCurrent, syncOwnerKey, type SyncContext, type SyncOwner } from "./syncIdentity.js";
 
@@ -1621,9 +1621,28 @@ export async function uploadAuctionFile(context: SyncContext, file: AuctionUploa
   return response.data.data;
 }
 
+/** The bid and its files in one request, so a bid is never half sent. */
+export async function sendAuctionBid(context: SyncContext, { taskId, bid, files }: AuctionBid): Promise<unknown> {
+  const form = new FormData();
+  form.append("bid", JSON.stringify(bid));
+  for (const file of files) {
+    form.append("files", Buffer.from(file.bytes), {
+      filename: file.name,
+      contentType: file.type,
+      knownLength: file.bytes.byteLength,
+    });
+  }
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/auctions/${taskId}/bid`,
+    form,
+    { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 600_000 },
+  );
+  return response.data.data;
+}
+
 export async function downloadAuctionFile(context: SyncContext, file: AuctionFile): Promise<Buffer> {
   const response = await axios.get<ArrayBuffer>(
-    `${getApiBaseUrl()}${AUCTIONS_PATH}/tasks/${file.taskId}/attachments/${file.attachmentId}/file`,
+    `${getApiBaseUrl()}${AUCTIONS_PATH}${auctionFilePath(file)}`,
     { headers: getAuthHeaders(context), responseType: "arraybuffer", timeout: 60_000, maxContentLength: 25 * 1024 * 1024 },
   );
   return Buffer.from(response.data);
