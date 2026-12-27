@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import DeviceAuthContext, get_current_device, get_current_employee
@@ -10,7 +10,7 @@ from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import Employee
-from app.schemas.auction_houses import FocusChoice
+from app.schemas.auction_houses import FocusChoice, NoticesSeen
 from app.services import auction_tracking
 from app.services.auction_scope import require_enabled
 
@@ -51,3 +51,26 @@ def tracker_focus(employee: Tracker, db: DB):
 @router.get("/agent/auction-houses/notices")
 def tracker_notices(employee: Tracker, db: DB):
     return success_response(data=auction_tracking.notices(db, employee))
+
+
+@router.get("/agent/auction-houses/notices/list")
+def tracker_notice_list(
+    employee: Tracker, db: DB, before: Annotated[str | None, Query(max_length=100)] = None
+):
+    return success_response(data=auction_tracking.notice_list(db, employee, before))
+
+
+def _seen(db: Session, employee: Employee, what: NoticesSeen):
+    updated = auction_tracking.notices_seen(db, employee, what)
+    db.commit()
+    return success_response(data={"updated": updated})
+
+
+@router.post("/employee-portal/auction-houses/notices/seen")
+def portal_notices_seen(payload: NoticesSeen, employee: Portal, db: DB):
+    return _seen(db, employee, payload)
+
+
+@router.post("/agent/auction-houses/notices/seen")
+def tracker_notices_seen(payload: NoticesSeen, employee: Tracker, db: DB):
+    return _seen(db, employee, payload)

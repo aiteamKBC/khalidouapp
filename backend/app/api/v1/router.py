@@ -22,6 +22,7 @@ from app.api.v1 import (
     exam_station,
     attendance,
     auction_focus,
+    auction_reviews,
     auction_rounds,
     auction_tasks,
     audit,
@@ -104,6 +105,9 @@ api_router.include_router(job_descriptions.router)
 api_router.include_router(job_descriptions.portal_router)
 api_router.include_router(job_descriptions.agent_router)
 # Spec 023: auction houses (AUCTION_HOUSES_ENABLED).
+api_router.include_router(auction_reviews.router)
+api_router.include_router(auction_reviews.portal_router)
+api_router.include_router(auction_reviews.agent_router)
 api_router.include_router(auction_rounds.router)
 api_router.include_router(auction_rounds.portal_router)
 api_router.include_router(auction_rounds.agent_router)
