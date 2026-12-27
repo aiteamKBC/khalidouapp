@@ -27,6 +27,7 @@ from app.models import (
     TaskAttachment,
     TaskAuction,
     TaskAward,
+    TaskAwardShare,
     TaskBidReader,
     TaskChecklistItem,
 )
@@ -404,7 +405,7 @@ def place(db: Session, employee: Employee, task_id: UUID) -> dict[str, str | Non
 
 
 def _went_wrong(db: Session, employee: Employee, task_id: UUID) -> bool:
-    """This task was taken back from this person, or they have a strike for it."""
+    """This task was taken back while this person did it or helped, or they have a strike for it."""
     return bool(
         db.scalar(
             select(
@@ -412,6 +413,13 @@ def _went_wrong(db: Session, employee: Employee, task_id: UUID) -> bool:
                     exists().where(
                         TaskAward.task_id == task_id,
                         TaskAward.employee_id == employee.id,
+                        TaskAward.failed_at.is_not(None),
+                    ),
+                    exists().where(
+                        TaskAwardShare.task_id == task_id,
+                        TaskAwardShare.employee_id == employee.id,
+                        TaskAwardShare.state == "ended",
+                        TaskAward.id == TaskAwardShare.award_id,
                         TaskAward.failed_at.is_not(None),
                     ),
                     exists().where(
