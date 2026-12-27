@@ -438,7 +438,7 @@ export type AuctionDetail = AuctionLot & {
   /** They withdrew from an earlier round of this task, so they cannot bid on it again. */
   withdrew_before: boolean;
   /** The reader, so a half-written bid is kept for them alone on a shared computer. */
-  me: string;
+  me: Person;
   server_time: string;
 };
 export type BidFile = { id: string; file_name: string; content_type: string | null; size_bytes: number };

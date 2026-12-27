@@ -367,7 +367,9 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
         "withdrew_before": any(
             bid.state == WITHDRAWN and bid.auction_id != round_.id for bid in own
         ),
-        "me": str(employee.id),
+        "me": auction_houses.people(db, employee.company_id, employee_ids=[employee.id])[
+            "employee", employee.id
+        ],
         "server_time": now.isoformat(),
     }
 

@@ -38,7 +38,7 @@ export function useBidDrafts() {
   /** Called with every answer about an auction: brings a draft back once, and drops it when no bid can follow. */
   const follow = useCallback((lot: AuctionDetail) => {
     const id = lot.task_id;
-    readers.current.set(id, lot.me);
+    readers.current.set(id, lot.me.id);
     if (!lot.can_bid) return forget(id);
     if (asked.current.has(id)) return;
     asked.current.add(id);

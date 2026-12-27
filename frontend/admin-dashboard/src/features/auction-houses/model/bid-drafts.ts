@@ -41,13 +41,13 @@ export function bidKeeper(store: BidStore, now: () => number = Date.now) {
   return {
     /** The draft of an earlier visit, or null. */
     async load(lot: Lot): Promise<Draft | null> {
-      const record = await then(() => store.get(draftKey(lot.me, lot.task_id)), undefined);
-      return record && record.me === lot.me && record.task_id === lot.task_id ? record.draft : null;
+      const record = await then(() => store.get(draftKey(lot.me.id, lot.task_id)), undefined);
+      return record && record.me === lot.me.id && record.task_id === lot.task_id ? record.draft : null;
     },
     save(lot: Lot, draft: Draft) {
-      const key = draftKey(lot.me, lot.task_id);
+      const key = draftKey(lot.me.id, lot.task_id);
       clearTimeout(waiting.get(key)?.timer);
-      const record = { key, me: lot.me, task_id: lot.task_id, saved_at: now(), closes_at: lot.closes_at, draft };
+      const record = { key, me: lot.me.id, task_id: lot.task_id, saved_at: now(), closes_at: lot.closes_at, draft };
       waiting.set(key, { record, timer: setTimeout(() => write(key), SAVE_AFTER) });
     },
     drop(me: string, taskId: string) {

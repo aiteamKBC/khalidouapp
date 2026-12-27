@@ -320,3 +320,19 @@ test("the client names routes the bridge allows and rethrows HouseError", async 
     (error) => error instanceof HouseError && error.code === "ATTACHMENT_TYPE" && Array.isArray(error.details.allowed),
   );
 });
+
+test("a bid leaves with exactly one kind of price", () => {
+  const rest = { proposed_deadline: null, deadline_reason: null, proposal: null, link: null };
+  const none = { points: null, units: null, unit_points: null, take_fewer: null, parts: null };
+  const check = (price: object) => checkAuctionBid({ taskId: task, bid: { ...none, ...rest, ...price }, files: [] })?.bid;
+  const quantity = { ...none, units: 300, unit_points: 0.15, take_fewer: true };
+  const parts = { ...none, parts: [{ part_id: item, points: 20, proposed_deadline: "2027-01-22" }] };
+  assert.deepEqual(check(quantity), { ...quantity, ...rest });
+  assert.deepEqual(check(parts), { ...parts, ...rest });
+  assert.deepEqual(check({ parts: [{ ...parts.parts[0], note: "x" }] }), { ...parts, ...rest }, "nothing extra leaves");
+  for (const price of [
+    {}, { ...quantity, points: 45 }, { ...parts, units: 3, unit_points: 1 }, { units: 3 }, { units: 1.5, unit_points: 1 }, { units: 0, unit_points: 1 },
+    { ...quantity, take_fewer: "yes" }, { points: 5, take_fewer: true }, { parts: [] }, { parts: [{ part_id: "x", points: 5, proposed_deadline: null }] },
+    { parts: [{ part_id: item, points: 0, proposed_deadline: null }] }, { parts: [{ part_id: item, points: 5, proposed_deadline: "soon" }] },
+  ]) assert.equal(check(price), undefined, JSON.stringify(price));
+});

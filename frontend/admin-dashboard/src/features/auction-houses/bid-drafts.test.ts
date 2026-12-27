@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import type { Draft } from "./model/auctions.ts";
 import { bidKeeper, isOld, type BidStore, type SavedBid } from "./model/bid-drafts.ts";
 
-const lot = { me: "ann", task_id: "t1", closes_at: "2027-01-01T00:00:00Z" };
+const person = (id: string) => ({ kind: "employee" as const, id, name: id, avatar_url: null, team_id: null, arms: null });
+const lot = { me: person("ann"), task_id: "t1", closes_at: "2027-01-01T00:00:00Z" };
 const draft = (points: string): Draft => ({ kind: "single", units: null, unit_points: null, take_fewer: true, whole: false, parts: {}, points, deadline: "", reason: "", proposal: "", link: "", files: [] });
 function memory() {
   const rows = new Map<string, SavedBid>();
@@ -33,7 +34,7 @@ test("another person on the same computer never sees it", async () => {
   const keeper = bidKeeper(store);
   keeper.save(lot, draft("5"));
   await keeper.flush();
-  assert.equal(await keeper.load({ ...lot, me: "ben" }), null);
+  assert.equal(await keeper.load({ ...lot, me: person("ben") }), null);
   assert.equal(await keeper.load({ ...lot, task_id: "t2" }), null);
 });
 

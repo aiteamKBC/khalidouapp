@@ -5,12 +5,11 @@ import { Dial, Panel, Panels } from "../kit/lots";
 import { asksDate, asksDeadline, bidTotal, chosenParts, middlePoints, pointsRange, pricedBy, rangeOf, readPoints, type PartPrice } from "../model/auctions";
 import type { OpenPart } from "../model/types";
 import { DateStep, Finish, ReasonField, type Writing } from "./BidFields";
-import { useMe } from "./useMe";
 
 /** Parts: the panels are the buttons, and each chosen one gets its own points and date. Or one total for everything. */
 export function BidParts({ writing, above, note }: { writing: Writing; above: ReactNode; note: string | undefined }) {
   const { t, count } = useText();
-  const me = useMe(writing.lot);
+  const { me } = writing.lot;
   const { lot, draft, set, problem, leave } = writing;
   const step = lot.form.points_step;
   const whole = pricedBy(draft, lot) === "points";

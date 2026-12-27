@@ -63,7 +63,7 @@
 
 /* ---------- bidding on a quantity or on parts (approved in design/prototype/src/kinds.css) ---------- */
 /* The reader's own cloth has the screen's colour: which team they belong to is not known here. */
-.ah .kind-slip { --house-navy: var(--ah-solid); } .ah .kind-slip :is(.face, .panel-who:not(:has(b))) { display: none; }
+.ah .kind-slip { --house-navy: var(--ah-solid); }
 .ah .kind-layout { padding-top: 6px; } .ah .kind-slip > * { min-width: 0; } .ah .kind-slip .switch { justify-self: start; }
 .ah .date-field { display: grid; justify-items: center; gap: 4px; min-width: 0; } .ah .date-step { position: relative; overflow: hidden; }
 .ah .date-step button { display: grid; place-content: center; text-align: center; transition: background-color 120ms; } .ah .date-step .date-step-day { font-size: 16px; line-height: 1.2; padding: 3px 0; } .ah .date-step button:focus-visible { outline-offset: -2px !important; border-radius: 11px; }

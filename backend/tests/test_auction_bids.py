@@ -89,7 +89,7 @@ def test_the_auction_page_is_exactly_this(h):
     )
     shown = auction(h, task["id"])
     assert set(shown) == DETAIL_KEYS
-    assert shown["me"] == str(h.employees["visible"].id)
+    assert shown["me"]["id"] == str(h.employees["visible"].id)
     assert (shown["task_id"], shown["title"], shown["state"]) == (task["id"], "Invented lot", "open")
     assert (shown["min_points"], shown["max_points"]) == (10, 50)
     assert (shown["deadline"], shown["negotiable"]) == (DEADLINE, True)

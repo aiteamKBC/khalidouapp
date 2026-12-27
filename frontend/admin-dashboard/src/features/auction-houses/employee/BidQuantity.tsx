@@ -3,13 +3,12 @@ import { Switch } from "../kit/kit";
 import { Dial, Roll, useUnits } from "../kit/lots";
 import { asksDeadline, bidTotal, pointsRange, unitsRange } from "../model/auctions";
 import { DateStep, Finish, ReasonField, type Writing } from "./BidFields";
-import { useMe } from "./useMe";
 
 /** A quantity: how many, and the points for each one. The roll shows only the bidder's own length. */
 export function BidQuantity({ writing, note }: { writing: Writing; note: string | undefined }) {
   const { t, l } = useText();
   const say = useUnits();
-  const me = useMe(writing.lot);
+  const { me } = writing.lot;
   const { lot, draft, set, problem, leave } = writing;
   const { unit } = lot, all = lot.units ?? 0;
   const many = unitsRange(lot), price = pointsRange(lot);
