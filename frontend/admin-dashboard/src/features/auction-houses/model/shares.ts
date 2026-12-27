@@ -6,19 +6,17 @@ import type { Name, Person, ShareLine, Shares } from "./types";
 
 const say = (en: string, ar: string): Name => ({ en, ar });
 
-/** One helper being edited. `now` is the percent in force, null for someone being added. */
-export type ShareRow = { person: Person; percent: string; job: string; now: number | null };
+/** One helper being edited. */
+export type ShareRow = { person: Person; percent: string; job: string };
 export type ShareRules = { keep: number; most: number | null };
 
 /** Only shares in force are filled in. Offers nobody has settled end with the change, so they are not put
  *  in force by accident. */
 export const rowsFrom = (shares: Shares): ShareRow[] =>
-  shares.helpers.flatMap(({ person, now }) => (now ? [{ person, percent: String(now.percent), job: now.job ?? "", now: now.percent }] : []));
+  shares.helpers.flatMap(({ person, now }) => (now ? [{ person, percent: String(now.percent), job: now.job ?? "" }] : []));
 /** Offers still waiting for the helper or for a manager. */
 export const unsettled = (shares: Shares): ShareLine[] =>
   shares.helpers.filter(({ offer }) => offer?.state === "waiting" || offer?.state === "approval");
-/** What waits for a manager's yes or no. */
-export const toApprove = (shares: Shares): ShareLine[] => shares.helpers.filter(({ offer }) => offer?.state === "approval");
 
 export function shareRules(settings: Record<string, unknown>): ShareRules {
   const keep = settings["helpers.keep_percent"], most = settings["helpers.max_people"];

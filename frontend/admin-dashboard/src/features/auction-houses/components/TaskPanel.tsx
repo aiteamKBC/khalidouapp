@@ -78,7 +78,7 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
     <Button key={to} kind={kind} icon={icon} data-mode={to} onClick={() => start(to)}>{name}</Button>
   );
   const change = task?.can.edit_shares && button("shares", <Coins size={16} />, t("Change shares", "تعديل الحصص"));
-  const delivery = held && task && <DeliverySection task={task} skip={task.can.skip_step && step && !step.last && button("skip", <ChevronRight size={16} className="flips" />, t("Skip this step", "تخطَّ هذه الخطوة"))} />;
+  const delivery = held && task && <DeliverySection task={task} skip={task.can.skip_step && step?.id && !step.last && button("skip", <ChevronRight size={16} className="flips" />, t("Skip this step", "تخطَّ هذه الخطوة"))} />;
   return (
     <>
       <Sheet key={opened} title={task?.title ?? card?.title ?? t("Task", "المهمة")} house={house} onClose={onClose}>

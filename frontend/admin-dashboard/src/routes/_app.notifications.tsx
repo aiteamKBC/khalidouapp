@@ -111,10 +111,7 @@ function NotificationsPage() {
         return;
       }
       void navigate({
-        to:
-          opens === "bids"
-            ? "/auction-houses/task/$taskId/bids"
-            : "/auction-houses/task/$taskId",
+        to: opens === "bids" ? "/auction-houses/task/$taskId/bids" : "/auction-houses/task/$taskId",
         params: { taskId },
       });
       return;

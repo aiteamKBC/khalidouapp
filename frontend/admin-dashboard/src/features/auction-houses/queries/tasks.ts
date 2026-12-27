@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/tasks";
 import { explain } from "../model/messages";
-import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, DecideShareBody, SetSharesBody, UpdateTaskBody } from "../model/requests";
+import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, DecideShareBody, SetSharesBody, SkipStepBody, UpdateTaskBody } from "../model/requests";
 import { HouseError, type Comparison, type SharedTaskCalls, type TaskDetail } from "../model/types";
 import { LIVE_EVERY } from "./houses";
 import { useHouseKeys } from "./keys";
@@ -47,7 +47,7 @@ export function useTaskActions(houseId: string) {
     setShares: useMutation({ mutationFn: (input: { taskId: string; body: SetSharesBody }) => api.setShares(input.taskId, input.body), onSuccess }),
     decideShare: useMutation({ mutationFn: (input: { taskId: string; shareId: string; body: DecideShareBody }) => api.decideShare(input.taskId, input.shareId, input.body), onSuccess }),
     skipStep: useMutation({
-      mutationFn: (input: { taskId: string; reason: string }) => api.skipStep(input.taskId, input.reason),
+      mutationFn: (input: { taskId: string; body: SkipStepBody }) => api.skipStep(input.taskId, input.body),
       onSuccess: (task: TaskDetail) => {
         onSuccess(task);
         // The turn may now be this reader's own.

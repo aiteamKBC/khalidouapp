@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
 import { useText } from "../kit/i18n";
@@ -9,7 +9,7 @@ import { myTurn, openTickets, presentStep, waitingReasons } from "../model/deliv
 import { explain } from "../model/messages";
 import type { HouseCard, Posted, Step, TaskDetail } from "../model/types";
 import { useReviewClient } from "../queries/reviews";
-import { saveDeliveryFile, useTaskActions } from "../queries/tasks";
+import { saveDeliveryFile, useRefreshAuction, useTaskActions } from "../queries/tasks";
 import { Chain, PayoutList, SubmissionList, TicketDesk } from "../review/parts";
 import { useAuction } from "./AuctionLayout";
 import { PanelForm, useRefusals } from "./panel-form";
@@ -106,13 +106,16 @@ function Tickets({ task }: { task: TaskDetail }) {
 }
 
 /** Passing over the named person whose turn it is. */
-export function SkipForm({ house, task, step, reason, setReason, back }: {
+export function SkipForm({ house, task, step: present, reason, setReason, back }: {
   house: HouseCard; task: TaskDetail; step: Step; reason: string; setReason: (reason: string) => void; back: () => void;
 }) {
   const { t } = useText();
   const { notify } = useAuction();
   const { skipStep } = useTaskActions(house.id);
   const { attempt, refused, show, clear, refuse } = useRefusals();
+  // The turn this question is about. A newer answer may already name the next person, who was not asked about.
+  const [step] = useState(present);
+  const refresh = useRefreshAuction();
   const empty = !reason.trim();
   const who = step.person?.name ?? t("this person", "هذا الشخص");
   const open = openTickets(task.delivery);
@@ -122,10 +125,10 @@ export function SkipForm({ house, task, step, reason, setReason, back }: {
         clear();
         if (empty) return show();
         try {
-          await skipStep.mutateAsync({ taskId: task.id, reason: reason.trim() });
+          await skipStep.mutateAsync({ taskId: task.id, body: { step_id: step.id ?? "", reason: reason.trim() } });
           notify({ title: t("Step skipped", "تم تخطي الخطوة"), body: task.title, house });
           back();
-        } catch (error) { refuse(error); }
+        } catch (error) { refuse(error); refresh(task.id); }
       }}>
       <p>{t("The work goes to the next person without this acceptance. This cannot be undone.", "ينتقل العمل إلى الشخص التالي دون هذا القبول، ولا يمكن التراجع عن ذلك.")}</p>
       {open > 0 && <p className="limit-note"><BadgeCheck size={16} />{t("Tickets that are not closed pass to you, so you can close them.", "تنتقل إليك التذاكر غير المغلقة لتتمكن من إغلاقها.")}</p>}

@@ -99,4 +99,7 @@ test("house notices follow the language and other kinds stay as they were", () =
   assert.equal(noticeWords({ ...item, type: "task_assigned" }, "ar").title, "Awarded");
   assert.equal(noticeOpens("house_auction_closed"), "bids");
   assert.equal(noticeOpens("house_bid_sent"), "task");
+  assert.equal(noticeOpens("house_review_waiting"), "review");
+  for (const kind of ["house_share_offered", "house_share_answered", "house_share_changed", "house_ticket", "house_work_accepted"])
+    assert.equal(noticeOpens(kind), "task");
 });

@@ -2,7 +2,7 @@ import { withQuery } from "@/api/client";
 import { downloadFile } from "../../assessments/api/downloads";
 import { taskForm } from "../model/task-form";
 import type { Comparison, SharedTaskCalls, TaskDetail, TaskForm } from "../model/types";
-import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, DecideShareBody, SetSharesBody, UpdateTaskBody } from "../model/requests";
+import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, DecideShareBody, SetSharesBody, SkipStepBody, UpdateTaskBody } from "../model/requests";
 import { PREFIX, get, guarded, part, send, upload } from "./http";
 
 const at = (taskId: string, rest = "") => `/tasks/${part(taskId)}${rest}`;
@@ -34,7 +34,7 @@ export const awardBid = (taskId: string, body: AwardBody) => send<TaskDetail>("P
 export const setShares = (taskId: string, body: SetSharesBody) => send<TaskDetail>("PUT", at(taskId, "/shares"), body);
 export const decideShare = (taskId: string, shareId: string, body: DecideShareBody) =>
   send<TaskDetail>("POST", at(taskId, `/shares/${part(shareId)}/decide`), body);
-export const skipStep = (taskId: string, reason: string) => send<TaskDetail>("POST", at(taskId, "/skip-step"), { reason });
+export const skipStep = (taskId: string, body: SkipStepBody) => send<TaskDetail>("POST", at(taskId, "/skip-step"), body);
 export const saveDeliveryFile = (taskId: string, submissionId: string, fileId: string, fileName: string) =>
   guarded(async () => void (await downloadFile(`${PREFIX}${at(taskId, `/submissions/${part(submissionId)}/files/${part(fileId)}`)}`, fileName)));
 

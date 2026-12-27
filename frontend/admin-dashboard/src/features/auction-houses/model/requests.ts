@@ -25,6 +25,8 @@ export type AuctionTermsBody = {
 export type AwardBody = { bid_id: string; choice_reason?: string; over_limit_reason?: string };
 /** The whole list of helpers. Whoever is left out has no share any more. */
 export type SetSharesBody = { shares: { employee_id: string; percent: number; job: string | null }[]; reason: string };
+/** `step_id`: the turn on the screen, so a second press never skips the next person too. */
+export type SkipStepBody = { step_id: string; reason: string };
 export type DecideShareBody = { approve: boolean; reason?: string | null };
 export type NewTaskBody = TaskFieldsBody & {
   title: string;

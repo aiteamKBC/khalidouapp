@@ -134,7 +134,7 @@ function People({ rows, rules, members, owner, start, onChange }: {
           none={t("Nobody else takes part in this house.", "لا يوجد مشاركون آخرون في هذه الدار.")}
           onChange={(next) => onChange([
             ...rows.filter((row) => next.includes(row.person.id) || !members.some((one) => one.id === row.person.id)),
-            ...members.filter((one) => next.includes(one.id) && !chosen.includes(one.id)).map((person) => ({ person, percent: "", job: "", now: null })),
+            ...members.filter((one) => next.includes(one.id) && !chosen.includes(one.id)).map((person) => ({ person, percent: "", job: "" })),
           ])}
           items={members.filter((one) => one.id !== owner).map((one) => ({
             id: one.id, name: one.name, face: <Face who={one} size={34} />, disabled: full && !chosen.includes(one.id),
