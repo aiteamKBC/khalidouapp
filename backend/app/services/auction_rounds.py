@@ -388,6 +388,7 @@ def cancel_for_archive(db: Session, admin: AdminUser, task: Task, reason: str) -
     """The caller holds the task lock and is archiving the task."""
     round_ = live_round(db, task.id)
     if round_ is not None:
+        refuse_bidder(db, admin, task)
         _cancel(db, admin, task, round_, reason)
 
 
