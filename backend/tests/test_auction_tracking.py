@@ -1,11 +1,12 @@
 """Spec 023: a session's link to a house task, and proof that the link never changes counted time."""
 
+import json
 from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -31,6 +32,7 @@ from app.models import (
     Employee,
     EmployeeWorkProfile,
     Project,
+    Screenshot,
     Task,
     TaskNotification,
     Team,
@@ -252,19 +254,36 @@ def test_tracker_list_has_old_and_open_house_work(world, houses):
     assert house["can_update_stage"] is False
 
 
+def lose_connection(world, session_id):
+    """What the server records when a tracker stops answering in the middle of a day."""
+    world.db.get(WorkSession, UUID(session_id)).status = "offline"
+    world.db.commit()
+
+
 @pytest.mark.parametrize("kind", ["house", "old"])
 @pytest.mark.parametrize("still_selectable", [True, False])
-def test_heartbeat_restart_keeps_the_task_only_while_selectable(world, houses, kind, still_selectable):
+def test_same_day_restart_keeps_the_task_only_while_selectable(world, houses, kind, still_selectable):
     task = world.house_task() if kind == "house" else world.old_task()
     session = world.start(task.id)
     assert session["task_id"] == str(task.id)
     world.beat(session["id"], START + timedelta(minutes=5), 300)
+    lose_connection(world, session["id"])
     if not still_selectable:
         task.stage = "submitted" if kind == "house" else "ready_for_review"
         world.db.commit()
-    result = world.beat(session["id"], START + timedelta(days=1), 300)
+    result = world.beat(session["id"], START + timedelta(hours=1), 300)
     assert result["restarted"] is True
     assert result["session"]["task_id"] == (str(task.id) if still_selectable else None)
+
+
+@pytest.mark.parametrize("kind", ["house", "old"])
+def test_a_new_day_starts_with_no_task(world, houses, kind):
+    task = world.house_task() if kind == "house" else world.old_task()
+    session = world.start(task.id)
+    world.beat(session["id"], START + timedelta(minutes=5), 300)
+    result = world.beat(session["id"], START + timedelta(days=1), 300)
+    assert result["restarted"] is True
+    assert result["session"]["task_id"] is None
 
 
 def test_long_idle_restart_drops_a_task_given_to_someone_else(world, houses):
@@ -348,6 +367,7 @@ def test_portal_choice_waits_for_the_tracker_and_is_spent_once(world, http, hous
         "current_task_id": str(task.id),
         "other_work": False,
         "tracker_running": True,
+        "last_task": None,
         "pending": None,
     }
 
@@ -463,12 +483,14 @@ def test_losing_a_task_on_restart_does_not_change_the_new_sessions_time(world, h
         task = world.house_task(employee, name=key)
         first = world.start(task.id, device=device)
         world.beat(first["id"], START + timedelta(minutes=30), 1800, device=device)
+        lose_connection(world, first["id"])
         if lose:
             task.stage = "submitted"
             world.db.commit()
-        next_day = START + timedelta(days=1)
-        second = world.beat(first["id"], next_day, 1800, device=device)["session"]
-        world.beat(second["id"], next_day + timedelta(minutes=20), 1200, device=device)
+        back = START + timedelta(hours=1)
+        second = world.beat(first["id"], back, 1800, device=device)["session"]
+        assert second["task_id"] == (None if lose else str(task.id))
+        world.beat(second["id"], back + timedelta(minutes=20), 1200, device=device)
         rows = world.db.scalars(
             select(WorkSession).where(WorkSession.employee_id == employee.id).order_by(WorkSession.started_at)
         ).all()
@@ -476,3 +498,260 @@ def test_losing_a_task_on_restart_does_not_change_the_new_sessions_time(world, h
             [(r.started_at, r.ended_at, r.active_seconds, r.idle_seconds, r.normal_seconds, r.extra_seconds) for r in rows]
         )
     assert results[0] == results[1]
+
+
+REPORT = f"/api/v1/reports/employees?date_from={START.date()}&date_to={START.date()}"
+
+
+def test_timesheet_and_report_show_the_same_day_with_and_without_a_task(world, http, houses):
+    """The same recorded hour as above, read through the screens' own routes."""
+    kinds = {
+        "old": lambda employee: world.old_task(employee),
+        "none": lambda _employee: None,
+        "house": lambda employee: world.house_task(employee),
+    }
+    for key, make_task in kinds.items():
+        _day(world, key, make_task)
+    world.db.commit()
+
+    report = {row["name"]: row for row in http.get(REPORT, headers=http.admin).json()["data"]}
+    sheets = {}
+    for key in kinds:
+        person = report[key]["employee_id"]
+        answer = http.get(
+            f"/api/v1/attendance/employee/{person}"
+            f"?start_date={START.date()}&end_date={START.date()}",
+            headers=http.admin,
+        )
+        assert answer.status_code == 200, answer.text
+        sheet = answer.json()["data"]
+        (row,) = sheet["rows"]
+        sheets[key] = {
+            **{f"summary.{name}": value for name, value in sheet["summary"].items()},
+            **{name: value for name, value in row.items() if name.endswith("_seconds")},
+        }
+    assert sheets["old"]["summary.worked_days"] == 1
+    assert sheets["old"]["summary.normal_seconds"] > 0
+    assert sheets["none"] == sheets["old"] and sheets["house"] == sheets["old"]
+
+    def totals(key):
+        return {name: report[key][name] for name in ("active_seconds", "idle_seconds", "total_seconds")}
+
+    assert totals("old")["active_seconds"] == 2400
+    assert totals("none") == totals("old") and totals("house") == totals("old")
+
+
+# ---- the last task is offered, never selected ----
+
+
+def _focus(world):
+    return auction_tracking.focus(world.db, world.employee)
+
+
+@pytest.mark.parametrize(
+    ("kind", "house"), [("house", {"en": "Design house", "ar": "Design house"}), ("old", None)]
+)
+def test_the_last_task_is_offered_on_a_new_day_and_never_selected(world, houses, kind, house):
+    task = world.house_task() if kind == "house" else world.old_task()
+    session = world.start(task.id)
+    assert _focus(world)["last_task"] is None  # it is selected now
+    world.beat(session["id"], START + timedelta(minutes=5), 300)
+    fresh = world.beat(session["id"], START + timedelta(days=1), 300)["session"]
+
+    seen = _focus(world)
+    assert seen["last_task"] == {"id": str(task.id), "title": task.name, "house": house}
+    assert (seen["current_task_id"], seen["other_work"], seen["pending"]) == (None, False, None)
+    row = world.db.get(WorkSession, UUID(fresh["id"]))
+    world.db.refresh(row)
+    world.db.refresh(task)
+    assert row.task_id is None
+    assert task.stage == ("held" if kind == "house" else "assigned")
+
+
+@pytest.mark.parametrize("kind", ["house", "old"])
+@pytest.mark.parametrize("change", ["finished", "given away", "archived"])
+def test_a_last_task_that_is_no_longer_theirs_or_open_is_not_offered(world, houses, kind, change):
+    task = world.house_task() if kind == "house" else world.old_task()
+    session = world.start(task.id)
+    world.beat(session["id"], START + timedelta(minutes=5), 300)
+    world.beat(session["id"], START + timedelta(days=1), 300)
+    if change == "finished":
+        task.stage = "submitted" if kind == "house" else "completed"
+    elif change == "given away":
+        task.assignee_employee_id = world.person("two")[0].id
+    else:
+        task.status = "archived"
+    world.db.commit()
+    assert _focus(world)["last_task"] is None
+
+
+def test_a_waiting_portal_choice_replaces_the_offer(world, houses):
+    last, chosen = world.house_task(name="Last"), world.house_task(name="Chosen")
+    session = world.start(last.id)
+    world.beat(session["id"], START + timedelta(minutes=5), 300)
+    world.beat(session["id"], START + timedelta(days=1), 300)
+    auction_tracking.request_focus(world.db, world.employee, chosen.id)
+    seen = _focus(world)
+    assert (seen["pending"]["task_id"], seen["last_task"]) == (str(chosen.id), None)
+
+
+# ---- names on the monitoring screens ----
+
+
+OLD_SESSION_KEYS = {"id", "team_id", "project_id", "task_id"}
+NO_TASK = {"task_name": "No task"}
+HOUSE_TASK = {"task_name": "House task", "house_name": "Design house"}
+
+
+def _selected(world, kind):
+    make = {"none": lambda: None, "house": world.house_task, "old": world.old_task}[kind]
+    return make()
+
+
+# While the feature is off a house task can only be left over from before.
+@pytest.mark.parametrize(
+    ("enabled", "kind", "added"),
+    [
+        (True, "none", NO_TASK),
+        (True, "house", HOUSE_TASK),
+        (True, "old", {}),
+        (False, "none", {}),
+        (False, "house", {}),
+        (False, "old", {}),
+    ],
+)
+def test_monitoring_and_screenshots_name_the_task_only_while_on(
+    world, http, houses, monkeypatch, enabled, kind, added
+):
+    task = _selected(world, kind)
+    now = datetime.now(UTC)
+    session = world.start(task.id if task else None, at=now - timedelta(minutes=1))
+    world.beat(session["id"], now, 60)
+    row = world.db.get(WorkSession, UUID(session["id"]))
+    world.add(
+        Screenshot(
+            company_id=world.company.id, employee_id=world.employee.id, device_id=world.device.id,
+            session_id=row.id, team_id=row.team_id, project_id=row.project_id, task_id=row.task_id,
+            captured_at=now, storage_path="invented.png", mime_type="image/png", width=1, height=1,
+            file_size=1, checksum="invented",
+        )
+    )
+    world.db.commit()
+    monkeypatch.setattr(settings, "auction_houses_enabled", enabled)
+
+    overview = http.get("/api/v1/employees-overview", headers=http.admin)
+    assert overview.status_code == 200, overview.text
+    (person,) = overview.json()["data"]
+    shown = person["current_session"]
+    assert shown["task_id"] == (str(task.id) if task else None)
+    assert {key: shown[key] for key in shown.keys() - OLD_SESSION_KEYS} == added
+
+    listed = http.get("/api/v1/screenshots", headers=http.admin)
+    assert listed.status_code == 200, listed.text
+    (shot,) = listed.json()["data"]
+    names = {key: shot[key] for key in ("task_name", "house_name") if key in shot}
+    assert names == added
+
+
+@pytest.mark.parametrize(
+    ("enabled", "kind", "names"),
+    [
+        (True, "none", ("No task", None)),
+        (True, "house", ("House task", "Design house")),
+        (True, "old", ("Old task", "Site")),
+        (False, "none", (None, None)),
+        (False, "old", ("Old task", "Site")),
+    ],
+)
+def test_the_workday_timeline_names_the_task(world, monkeypatch, enabled, kind, names):
+    monkeypatch.setattr(settings, "auction_houses_enabled", enabled)
+    task = _selected(world, kind)
+    session = world.start(task.id if task else None)
+    for minute in range(2, 21, 2):
+        world.beat(session["id"], START + timedelta(minutes=minute), minute * 60)
+    _attendance, timeline = calculate_daily_attendance(
+        world.db, employee=world.employee, work_date=START.date(), now=START + timedelta(minutes=20)
+    )
+    worked = [item for item in timeline["intervals"] if item["type"] == "worked"]
+    assert worked
+    assert {(item["task_name"], item["project_name"]) for item in worked} == {names}
+
+
+def test_the_employee_page_lists_house_work_only_while_on(world, http, houses, monkeypatch):
+    old, held = world.old_task(), world.house_task()
+    world.house_task(employee=world.person("two")[0], name="Not theirs")
+    path = f"/api/v1/employees/{world.employee.id}/task-preview"
+    shown = http.get(path, headers=http.admin).json()["data"]
+    assert shown["total"] == 2
+    items = {item["id"]: item for item in shown["items"]}
+    assert set(items) == {str(old.id), str(held.id)}
+    assert (items[str(held.id)]["name"], items[str(held.id)]["project_name"]) == (
+        "House task", "Design house",
+    )  # fmt: skip
+    monkeypatch.setattr(settings, "auction_houses_enabled", False)
+    shown = http.get(path, headers=http.admin).json()["data"]
+    assert ([item["id"] for item in shown["items"]], shown["total"]) == ([str(old.id)], 1)
+
+
+# ---- a house open to everyone ----
+
+
+def _names(people):
+    return {person["name"] for person in people}
+
+
+def test_someone_in_no_team_works_in_a_house_open_to_everyone(world, http, houses):
+    world.db.execute(delete(TeamMember).where(TeamMember.employee_id == world.employee.id))
+    world.person("left")[0].status = "archived"
+    world.db.commit()
+    dashboard = "/api/v1/auction-houses"
+    form = http.get(f"{dashboard}/{world.house.id}/form", headers=http.admin).json()["data"]
+    listed = http.get(f"{dashboard}/directory", headers=http.admin).json()["data"]
+    assert _names(form["members"]) == _names(listed["employees"]) == {"one"}
+
+    body = {"title": "Given", "assignment": {"employee_id": str(world.employee.id), "points": 5}}
+    created = http.post(
+        f"{dashboard}/{world.house.id}/tasks", headers=http.admin,
+        files=[("task", (None, json.dumps(body)))],
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["data"]["id"]
+    work = http.get("/api/v1/employee-portal/auction-houses/work", headers=http.portal)
+    assert [card["id"] for card in work.json()["data"]["cards"]] == [task_id]
+    tracker = http.get("/api/v1/agent/tasks", headers=http.agent).json()["data"]
+    assert [item["id"] for item in tracker] == [task_id]
+
+    started = http.post(
+        "/api/v1/agent/sessions/start", headers=http.agent, json={"task_id": task_id}
+    )
+    assert started.status_code == 200, started.text
+    session = started.json()["data"]["session"]
+    assert (session["task_id"], session["team_id"], session["project_id"]) == (task_id, None, None)
+
+
+def test_a_new_employee_takes_part_at_once_and_one_who_left_does_not(world, http, houses):
+    path = f"/api/v1/auction-houses/{world.house.id}"
+
+    def members():
+        return _names(http.get(f"{path}/form", headers=http.admin).json()["data"]["members"])
+
+    def give(employee):
+        body = {"title": "Given", "assignment": {"employee_id": str(employee.id), "points": 5}}
+        return http.post(
+            f"{path}/tasks", headers=http.admin, files=[("task", (None, json.dumps(body)))]
+        )
+
+    fresh = world.add(
+        Employee(
+            company_id=world.company.id, name="fresh", email="fresh@example.com",
+            employee_code="fresh", timezone="UTC", status="active",
+        )
+    )
+    world.db.commit()
+    assert members() == {"one", "fresh"}
+    assert give(fresh).status_code == 201
+    fresh.status = "archived"
+    world.db.commit()
+    assert members() == {"one"}
+    answer = give(fresh)
+    assert (answer.status_code, answer.json()["error"]["code"]) == (422, "NOT_IN_HOUSE")
