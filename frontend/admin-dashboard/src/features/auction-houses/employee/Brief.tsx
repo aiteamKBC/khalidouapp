@@ -10,13 +10,16 @@ import type { AuctionDetail, EmployeeClient } from "../model/types";
 import { PRIORITY_NAMES, duration } from "../model/work";
 import { FileList } from "./FileList";
 import { PartsList } from "./PartsList";
+import { MyVersions, VersionFact } from "./Versions";
 
 type Notify = (notice: Omit<Notice, "id">) => void;
 type Reading = { lot: AuctionDetail; client: EmployeeClient; notify: Notify };
 
 /** What there is to bid on, under the house's own banner and its clock. */
-export function Brief({ lot, now, skew, client, notify, onZero }: {
-  lot: AuctionDetail; now: number; skew: number; client: EmployeeClient; notify: Notify; onZero: () => void;
+export function Brief({ lot, now, skew, client, notify, onZero, writing }: Reading & {
+  now: number; skew: number; onZero: () => void;
+  /** The bid is being written beside it, so what they got before is worth knowing. */
+  writing: boolean;
 }) {
   const { t, l, date } = useText();
   const running = lot.state === "open";
@@ -34,11 +37,13 @@ export function Brief({ lot, now, skew, client, notify, onZero }: {
         <div><dt>{t("Points", "النقاط")}</dt><dd><PointsRange min={lot.min_points} max={lot.max_points} /></dd></div>
         <div><dt>{t("Deadline", "موعد التسليم")}</dt><dd>{lot.deadline ? date(lot.deadline) : t("None", "دون موعد")}
           {lot.deadline && <small>{asksDeadline(lot) ? t("You may propose another date", "يمكنك اقتراح موعد آخر") : t("Fixed", "ثابت")}</small>}</dd></div>
+        <VersionFact routine={lot.routine} title={lot.title} />
         {lot.start_date && <div><dt>{t("Start date", "تاريخ البدء")}</dt><dd>{date(lot.start_date)}</dd></div>}
         {lot.estimated_minutes !== null && <div><dt>{t("Estimate", "التقدير")}</dt><dd>{l(duration(lot.estimated_minutes * 60))}</dd></div>}
         {lot.priority && <div><dt>{t("Priority", "الأولوية")}</dt><dd>{l(PRIORITY_NAMES[lot.priority])}</dd></div>}
       </dl>
       {lot.description ? <p className="lead task-text" dir="auto">{lot.description}</p> : <p className="hint">{t("The manager gave no description.", "لا يوجد وصف لهذه المهمة.")}</p>}
+      {writing && <MyVersions versions={lot.my_versions} />}
       <More lot={lot} client={client} notify={notify} />
       <SealedNote lot={lot} now={now} />
     </div>
@@ -71,6 +76,7 @@ export function KindBrief({ lot, now, client, notify, writing }: Reading & {
         ) : <div><dt>{t("Whole task", "المهمة كاملة")}</dt><dd><PointsRange min={min} max={max} /></dd></div>}
         <div><dt>{lot.kind === "split" ? t("Last part due", "تسليم آخر جزء") : t("Deadline", "موعد التسليم")}</dt><dd>{due ? date(due) : t("None", "دون موعد")}
           {due && writing && <small>{free ? t("You may propose another", "يمكنك اقتراح غيره") : t("Fixed", "ثابت")}</small>}</dd></div>
+        <VersionFact routine={lot.routine} title={lot.title} />
         {lot.start_date && <div><dt>{t("Start date", "تاريخ البدء")}</dt><dd>{date(lot.start_date)}</dd></div>}
         {lot.estimated_minutes !== null && <div><dt>{t("Estimate", "التقدير")}</dt><dd>{l(duration(lot.estimated_minutes * 60))}</dd></div>}
         {lot.priority && <div><dt>{t("Priority", "الأولوية")}</dt><dd>{l(PRIORITY_NAMES[lot.priority])}</dd></div>}

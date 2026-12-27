@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useText } from "../kit/i18n";
-import { Bell, CheckCheck, RefreshCw, X } from "../kit/icons";
+import { Bell, CheckCheck, RefreshCw } from "../kit/icons";
 import { Button, Skeleton, Popup } from "../kit/kit";
 import { explain } from "../model/errors";
 import { markRead, noticeSays, unreadLabel, withNewest, withOlder } from "../model/house-notices";

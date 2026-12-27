@@ -1,5 +1,5 @@
 import {
-  useEffect, useId, useRef, useState,
+  createContext, useContext, useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type CSSProperties, type ReactNode,
 } from "react";
 import { X } from "./icons";
@@ -11,15 +11,25 @@ import "./tokens.css";
 import "./kit.css";
 import "./screens.css";
 
+/** What someone has typed but not sent, by name. It lives as long as the screens do, so closing a pop-up loses nothing. */
+const Unsent = createContext<Map<string, string> | null>(null);
+export function useDraft(name: string) {
+  const kept = useContext(Unsent);
+  const [text, setText] = useState(() => kept?.get(name) ?? "");
+  useEffect(() => { if (text) kept?.set(name, text); else kept?.delete(name); }, [kept, name, text]);
+  return [text, setText] as const;
+}
+
 /** Every auction-house screen lives inside one of these. `dashboard` uses the dashboard's colours;
     otherwise the colours come from the employee's own palette (--k-*). */
 export function AuctionRoot({ lang, dark, dashboard, children }: { lang: Lang; dark: boolean; dashboard?: boolean; children: ReactNode }) {
+  const [unsent] = useState(() => new Map<string, string>());
   return (
-    <LangContext.Provider value={lang}>
+    <LangContext.Provider value={lang}><Unsent.Provider value={unsent}>
       <div className={`ah ah-ground${dashboard ? " ah-dashboard" : ""}${dark ? " is-dark" : ""}`} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
         <div className="stage">{children}</div>
       </div>
-    </LangContext.Provider>
+    </Unsent.Provider></LangContext.Provider>
   );
 }
 
@@ -242,7 +252,11 @@ export function Toasts({ items, onDismiss }: { items: Notice[]; onDismiss: (id: 
         <div className={`toast${item.bad ? " is-bad-news" : ""}`} key={item.id}>
           {item.house ? <Crest house={item.house} size={30} rim="transparent" /> : <span />}
           <div><strong>{item.title}</strong>{item.body && <p dir="auto">{item.body}</p>}</div>
-          <div className="toast-actions"><Button kind="quiet" onClick={() => onDismiss(item.id)}>{t("Dismiss", "إخفاء")}</Button></div>
+          <div className="toast-actions"><Button kind="quiet" onClick={(event) => {
+            // The button goes away with its message; inside a pop-up the keyboard would be left nowhere.
+            event.currentTarget.closest("dialog")?.querySelector<HTMLElement>(".popup-x")?.focus({ preventScroll: true });
+            onDismiss(item.id);
+          }}>{t("Dismiss", "إخفاء")}</Button></div>
         </div>
       ))}
     </div>
@@ -262,8 +276,18 @@ export function Popup({ title, house, icon, narrow, onClose, children }: {
     // Closing by any route, a removed dialog included, gives focus back to what opened it.
     return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, []);
+  // The page behind stays where it was, also when the wheel turns over the dimmed part or the banner. The
+  // listener is the window's: a browser does not wait for one on the dialog when the wheel is over its backdrop.
+  useEffect(() => {
+    const hold = (event: WheelEvent) => {
+      const over = event.target as Element;
+      if (ref.current?.contains(over) && !over.closest(".popup-body")) event.preventDefault();
+    };
+    window.addEventListener("wheel", hold, { passive: false });
+    return () => window.removeEventListener("wheel", hold);
+  }, []);
   return (
-    <dialog ref={ref} className={narrow ? "popup is-narrow" : "popup"} aria-label={title} onClose={onClose}
+    <dialog ref={ref} data-lenis-prevent="" className={narrow ? "popup is-narrow" : "popup"} aria-label={title} onClose={onClose}
       onPointerDown={(event) => { pressed.current = event.target === ref.current; }}
       onClick={(event) => { if (pressed.current && event.target === ref.current) ref.current?.close(); }}>
       <header className="popup-head"><div className={house ? "cloth" : "cloth is-rostrum"} style={house && { background: houseFill(house) }}>{house ? <Crest house={house} size={54} rim="#fff" /> : icon}<h2 dir="auto">{title}</h2></div>

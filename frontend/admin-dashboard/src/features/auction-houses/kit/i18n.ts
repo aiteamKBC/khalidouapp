@@ -35,6 +35,11 @@ export function useText() {
     points: (n: number) => count(n, ["point", "points"], ["نقطة واحدة", "نقطتان", "نقاط", "نقطة"]),
     date: (value: Date | string) =>
       (typeof value === "string" ? asDay(value) : value).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" }),
+    /** A day that may be long past: the year is there when it is another one. */
+    day: (value: string) => {
+      const at = new Date(value);
+      return at.toLocaleDateString(locale, { day: "numeric", month: "short", ...(at.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+    },
     dateTime: (value: Date | string) =>
       new Date(value).toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
   };

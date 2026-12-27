@@ -63,7 +63,7 @@ export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetr
             <Button kind="quiet" icon={<RefreshCw size={15} />} onClick={onRetry}>{t("Try again", "إعادة المحاولة")}</Button></p>
         )}
         {kind === "single"
-          ? <div className="bid-layout"><Brief lot={detail} now={now} skew={skew} client={client} notify={notify} onZero={onZero} />{slip}</div>
+          ? <div className="bid-layout"><Brief lot={detail} now={now} skew={skew} client={client} notify={notify} onZero={onZero} writing={writing} />{slip}</div>
           : <div className={`kind-layout${writing && kind === "split" ? " is-wide" : ""}${writing && detail.parts.length > 4 ? " is-many" : ""}`}>{slip}<KindBrief lot={detail} now={now} client={client} notify={notify} writing={writing} /></div>}
       </>
     );

@@ -7,6 +7,7 @@ import { KindLine, figure } from "../kit/lots";
 import { STANDING_NAMES, standing, type Standing } from "../model/auctions";
 import type { AuctionLot } from "../model/types";
 import { PRIORITY_NAMES } from "../model/work";
+import { VersionMark } from "./Versions";
 
 /** One open auction as a small banner with its own clock. Houses are mixed here, so it carries the cloth and crest. */
 export function LotCard({ lot, now, skew, onOpen, onZero }: { lot: AuctionLot; now: number; skew: number; onOpen: () => void; onZero: () => void }) {
@@ -28,6 +29,7 @@ export function LotCard({ lot, now, skew, onOpen, onZero }: { lot: AuctionLot; n
       </span>
       <Countdown to={Date.parse(lot.closes_at)} skew={skew} soonHours={lot.closing_soon_hours} onZero={onZero} plate />
       <h3 dir="auto" title={lot.title}>{lot.title}</h3>
+      <VersionMark routine={lot.routine} />
       {lot.kind !== "single" && (
         <p className="lot-kind"><KindLine lot={{ kind: lot.kind, units: lot.units, unit: lot.unit, parts: lot.part_count, from: null }} />
           {share && <small>{share}</small>}</p>
@@ -74,7 +76,7 @@ export function PastLot({ lot, now, onOpen }: { lot: AuctionLot; now: number; on
       <button type="button" className="lot-open" onClick={onOpen}>
         <Crest house={lot.house} size={30} label={l(lot.house.name)} />
         <span className="past-title"><strong dir="auto">{lot.title}</strong>
-          <small><span dir="auto">{l(lot.house.name)}</span>{lot.my_bid && <>{t(", bid sent ", "، أُرسل العرض ")}{date(new Date(lot.my_bid.sent_at))}</>}</small></span>
+          <small><span dir="auto">{l(lot.house.name)}</span>{lot.my_bid && <>{t(", bid sent ", "، أُرسل العرض ")}{date(new Date(lot.my_bid.sent_at))}</>}</small><VersionMark routine={lot.routine} /></span>
         {lot.my_bid && <span className="past-points"><b className="num">{figure(worth)}</b><small>{count(worth, ["point", "points"], ["نقطة", "نقطة", "نقاط", "نقطة"]).replace(/^[\d.,]+ /, "")}</small></span>}
         {at !== "bid" && <StandingBadge at={at} />}
         <ArrowRight size={16} className="flip" />

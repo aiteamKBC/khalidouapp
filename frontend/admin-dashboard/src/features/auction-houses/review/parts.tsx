@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useText } from "../kit/i18n";
 import { Check, ChevronDown, FileText, Send, Sparkles } from "../kit/icons";
-import { Badge, Button, Face, Field, Who } from "../kit/kit";
+import { Badge, Button, Face, Field, Who, useDraft } from "../kit/kit";
 import { STEP_STATES, TICKET_STATES, explainWork, ticketOrder } from "../model/handing-in";
 import { exact } from "../model/helper-shares";
 import type { DeliveryFile, Name, Payout, Step, Submission, Ticket, TicketReplyDraft } from "../model/types";
@@ -129,7 +129,7 @@ export function TicketDesk({ tickets, onReply }: { tickets: Ticket[]; onReply?: 
 
 function Thread({ ticket, onReply }: { ticket: Ticket; onReply?: (ticketId: string, body: TicketReplyDraft) => Promise<void> }) {
   const { t, l, dateTime } = useText();
-  const [words, setWords] = useState("");
+  const [words, setWords] = useDraft(`reply:${ticket.id}`);
   const [sending, setSending] = useState<TicketReplyDraft["action"] | "reply" | "">("");
   const [problem, setProblem] = useState<Name | null>(null);
   const [said, setSaid] = useState("");

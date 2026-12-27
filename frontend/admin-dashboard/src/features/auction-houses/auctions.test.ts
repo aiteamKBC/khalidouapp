@@ -12,7 +12,7 @@ const lot = (change: Partial<AuctionLot> = {}): AuctionLot => ({
   task_id: "t1", house, title: "Poster", priority: null, labels: [], state: "open",
   opens_at: "2027-01-10T00:00:00Z", closes_at: "2027-01-10T18:00:00Z", closing_soon_hours: 6,
   min_points: 20, max_points: 60, deadline: "2027-01-20", negotiable: true, bidder_count: 2, my_bid: null, can_bid: true,
-  kind: "single", units: null, unit: null, least_units: null, most_units: null, part_count: null, ...change,
+  kind: "single", units: null, unit: null, least_units: null, most_units: null, part_count: null, routine: null, ...change,
 });
 const FORM: AuctionDetail["form"] = { points_step: 1, ask_fewer: false, whole_bids: false, deadline: "shown", text: "shown", link: "shown", files: "shown", max_files: 2, max_file_mb: 1 };
 const terms = (change: Partial<Terms> = {}, form: Partial<AuctionDetail["form"]> = {}): Terms => ({

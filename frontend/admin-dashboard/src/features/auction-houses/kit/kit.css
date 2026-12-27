@@ -103,7 +103,7 @@
 :where(.ah) .toast p { font-size: 14px; color: var(--ah-ink-2); } :where(.ah) .toast-actions { grid-column: 2; display: flex; gap: var(--s2); margin-inline-start: -10px; }
 @keyframes toast { from { opacity: 0; transform: translateY(14px); } }
 /* A pop-up: centred, its own scrolling, never from a side. The head is a small banner with a gold hem. */
-:where(.ah) .popup { border: 0; padding: 0; margin: auto; width: min(760px, calc(100vw - 48px)); max-width: none; height: fit-content; max-height: min(900px, calc(100dvh - 48px)); overflow: hidden; border-radius: 22px; background: var(--ah-surface); color: var(--ah-ink); box-shadow: 0 0 0 1px var(--ah-line), 0 40px 90px -20px rgb(8 2 28 / 0.75); }
+:where(.ah) .popup { border: 0; padding: 0; margin: auto; width: min(760px, calc(100vw - 48px)); max-width: none; height: fit-content; max-height: min(900px, calc(100dvh - 48px)); overflow: clip; border-radius: 22px; background: var(--ah-surface); color: var(--ah-ink); box-shadow: 0 0 0 1px var(--ah-line), 0 40px 90px -20px rgb(8 2 28 / 0.75); }
 :where(.ah) .popup.is-narrow { width: min(560px, calc(100vw - 48px)); }
 :where(.ah) .popup::backdrop { background: rgb(14 8 34 / 0.62); animation: popup-dim 200ms ease-out; }
 :where(.ah) .popup[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: popup 220ms var(--out); }
@@ -113,9 +113,10 @@
 .ah .popup-head h2 { font-size: 24px; line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; outline: 0; } :where(.ah) .popup-head .crest { filter: drop-shadow(0 6px 8px rgb(8 2 28 / 0.45)); }
 .ah .popup-x { position: absolute; z-index: 1; top: 12px; inset-inline-end: 12px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: #fff; background: rgb(12 4 36 / 0.42); transition: background-color 140ms, scale 140ms; } .ah .popup-x:active { scale: 0.95; } .ah .popup-x:focus-visible { outline: 3px solid #fff; outline-offset: -4px; } @media (hover: hover) { .ah .popup-x:hover { background: rgb(12 4 36 / 0.66); } }
 :where(.ah) .popup-head > .is-rostrum { background: radial-gradient(60% 160% at 50% 0, color-mix(in srgb, var(--ah-rostrum) 80%, #a996ff), transparent), linear-gradient(180deg, var(--ah-rostrum), var(--ah-rostrum-2)); }
-:where(.ah) .popup-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: var(--s4) var(--s5) var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-content: start; }
+/* Only the body scrolls. Clip, not hidden, and a positioned body: focus moving inside must never push the banner and its X away. */
+:where(.ah) .popup-body { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: var(--s4) var(--s5) var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-content: start; }
 @media (max-height: 760px) { :where(.ah) .popup-head > .cloth { grid-auto-flow: column; justify-content: center; align-items: center; gap: var(--s3); padding-block: 12px 28px; } .ah .popup-head h2 { font-size: 20px; } :where(.ah) .popup-head .crest { width: 34px; height: 40px; } }
-@media (max-width: 620px) { :where(.ah) .popup, :where(.ah) .popup.is-narrow { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; } :where(.ah) .popup-body { padding-inline: var(--s4); } }
+@media (max-width: 620px) { :where(.ah) .popup, :where(.ah) .popup.is-narrow { width: 100%; height: 100dvh; max-height: none; border-radius: 0; } :where(.ah) .popup-body { padding-inline: var(--s4); } }
 :where(.ah) .table-wrap { overflow-x: auto; max-width: 100%; }
 :where(.ah) .ah-table { border-collapse: collapse; width: 100%; font-size: 15px; }
 :where(.ah) .ah-table :is(th, td) { text-align: start; padding: 11px 12px; border-bottom: 1px solid var(--ah-line-2); white-space: nowrap; }

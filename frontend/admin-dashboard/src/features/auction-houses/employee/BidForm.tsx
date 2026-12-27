@@ -11,6 +11,7 @@ import { Pitch, type Writing } from "./BidFields";
 import { BidParts } from "./BidParts";
 import { BidQuantity } from "./BidQuantity";
 import { BidSingle } from "./BidSingle";
+import { MyVersions } from "./Versions";
 
 /** The bid slip: written, then read once more, then sealed. The draft belongs to the caller, so it
  *  survives leaving the page and a failed send. */
@@ -109,6 +110,8 @@ export function BidForm({ lot, today: now, draft, onDraft, restored, onDiscard, 
       {kind === "bulk" ? <BidQuantity writing={writing} note={unplaced} />
         : kind === "split" ? <BidParts writing={writing} above={kept} note={problem("parts") ?? unplaced} />
         : <BidSingle writing={writing} />}
+      {/* An ordinary task has them beside the form, with what the task is about. */}
+      {kind !== "single" && <MyVersions versions={lot.my_versions} />}
       <Pitch writing={writing} />
       {kind === "single" && (
         <>
