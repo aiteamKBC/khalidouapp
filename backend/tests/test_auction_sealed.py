@@ -26,6 +26,7 @@ from auction_world import (
     close,
     comparison,
     in_days,
+    link_account,
     nobody,
     publish_new,
     refused,
@@ -48,7 +49,7 @@ from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
 )
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.main import app
-from app.models import AdminUser, AuditLog, HouseBidFile, TaskActivity, TaskNotification
+from app.models import AuditLog, HouseBidFile, TaskActivity, TaskNotification
 
 NOTE = {"file": ("note.txt", b"invented", "text/plain")}
 
@@ -123,10 +124,12 @@ def body_of(response):
 
 def assert_sealed(world, response, viewer, where):
     assert response.status_code < 500, (where, response.text)
+    # The winner may ask any member of the house to help, so that list names every member.
+    allowed = {"name", "person_id"} if "/shares/" in where[1] else set()
     for owner, secret in world.secrets.items():
         if owner == viewer:
             continue
-        assert leaks(body_of(response), secret) == set(), (viewer, where, response.text)
+        assert leaks(body_of(response), secret) <= allowed, (viewer, where, response.text)
         assert secret["content"] not in response.content, (viewer, where)
     assert CHOICE not in response.text, (viewer, where)
 
@@ -200,6 +203,21 @@ PHASES = {
 # ---- the walk --------------------------------------------------------------------------
 
 
+SOME_ID = nobody()
+SHARE = {"employee_id": SOME_ID, "percent": 5}
+# The same routes for an employee and for a dashboard account.
+REVIEWS = [
+    ("GET", "/reviews", None),
+    ("GET", "/reviews/{task_id}", None),
+    ("POST", "/reviews/{task_id}/accept", {"json": {"submission_id": SOME_ID}}),
+    ("POST", "/reviews/{task_id}/tickets", {"json": {"title": "Taken", "body": "Taken"}}),
+    ("POST", "/reviews/{task_id}/tickets/{ticket_id}/reply", {"json": {"action": "close"}}),
+    ("GET", "/reviews/{task_id}/screenshots", None),
+    ("GET", "/reviews/{task_id}/screenshots/{shot_id}/thumbnail", None),
+    ("GET", "/reviews/{task_id}/screenshots/{shot_id}/file", None),
+    ("GET", "/reviews/{task_id}/files/{file_id}", None),
+    ("GET", "/reviews/{task_id}/submissions/{submission_id}/files/{file_id}", None),
+]
 # Every employee route: method, path, the body it takes, and where it exists if not on both.
 # "own" and "others" files are both tried. Withdrawing changes the answers, so it comes last.
 PORTAL_ONLY, AGENT_ONLY = "portal", "agent"
@@ -226,6 +244,21 @@ WALK = [
     ("POST", "/tasks/{task_id}/unblock", {"json": {}}, None),
     # Under the minimum, so a person who may still bid is refused and stays without one.
     ("POST", "/auctions/{task_id}/bid", {"files": bid_parts(1)}, None),
+    # Shares, delivery, reviews and points (M3). Nobody bids through these, and refusals talk too.
+    ("GET", "/shares/{task_id}", None, None),
+    ("POST", "/shares/{task_id}/offers", {"json": {"offers": [SHARE]}}, None),
+    ("DELETE", "/shares/{task_id}/offers/{employee_id}", None, None),
+    ("GET", "/offers", None, None),
+    ("POST", "/offers/{task_id}/accept", {"json": {"share_id": SOME_ID, "points": 5}}, None),
+    ("POST", "/offers/{task_id}/decline", {"json": {"share_id": SOME_ID}}, None),
+    # Without the documentation the house asks for, so the winner keeps the work.
+    ("POST", "/tasks/{task_id}/hand-in", {"files": [("delivery", (None, "{}"))]}, None),
+    ("GET", "/tasks/{task_id}/submissions/{submission_id}/files/{file_id}", None, None),
+    ("POST", "/tasks/{task_id}/tickets/{ticket_id}/reply", {"json": {"action": "fixed"}}, None),
+    *((method, path, body, None) for method, path, body in REVIEWS),
+    ("GET", "/points", None, None),
+    ("GET", "/notices/list", None, AGENT_ONLY),
+    ("POST", "/notices/seen", {"json": {"all": True}}, None),
     ("POST", "/auctions/{task_id}/withdraw", None, None),
 ]
 # Read by the same people outside the auction prefixes.
@@ -264,7 +297,8 @@ def addresses(world, path):
     for file_id in file_ids if "{file_id}" in path else [""]:
         yield path.format(
             task_id=world.task_id, item_id=world.item_id, attachment_id=world.brief_id,
-            file_id=file_id,
+            file_id=file_id, employee_id=SOME_ID, ticket_id=SOME_ID, submission_id=SOME_ID,
+            shot_id=SOME_ID,
         )  # fmt: skip
 
 
@@ -297,7 +331,7 @@ def test_every_route_is_listed_here():
     for side, prefix in SIDES.items():
         listed = {(method, plain(path)) for method, path, _body, only in WALK if only in (None, side)}
         assert app_routes(prefix) == listed, side
-    listed = {(method, plain(path)) for method, path, _body in [*DASHBOARD, *MANAGED]}
+    listed = {(method, plain(path)) for method, path, _body in [*DASHBOARD, *MANAGED, *REVIEWS]}
     assert app_routes(API) == listed
 
 
@@ -344,7 +378,7 @@ def test_each_bidder_sees_the_same_page_but_for_their_own_bid(world):
     mine, theirs = (auction(world.h, world.task_id, key) for key in ("ana", "ben"))
     assert mine["bidder_count"] == theirs["bidder_count"] == 2
     for page in (mine, theirs):
-        for own in ("bid", "my_bid", "server_time"):
+        for own in ("bid", "my_bid", "me", "server_time"):
             page.pop(own)
     assert mine == theirs
 
@@ -471,6 +505,11 @@ MANAGED = [
     ("POST", "/tasks/{task_id}/auction/extend", {"json": {"closes_at": in_days(5)}}),
     ("POST", "/tasks/{task_id}/auction/cancel", {"json": {"reason": "Taken"}}),
     ("POST", "/tasks/{task_id}/award", {"json": {"bid_id": "{bid_id}"}}),
+    ("POST", "/tasks/{task_id}/bids/read", None),
+    ("PUT", "/tasks/{task_id}/shares", {"json": {"shares": [], "reason": "Taken"}}),
+    ("POST", "/tasks/{task_id}/shares/{share_id}/decide", {"json": {"approve": True}}),
+    ("POST", "/tasks/{task_id}/skip-step", {"json": {"reason": "Taken"}}),
+    ("GET", "/tasks/{task_id}/submissions/{submission_id}/files/{file_id}", None),
 ]
 # The other dashboard routes. Their own scope is tested with houses, settings and boards.
 DASHBOARD = [
@@ -497,6 +536,8 @@ def managed_requests(world):
         "item_id": world.item_id,
         "attachment_id": world.brief_id,
         "dependency_id": nobody(),
+        "share_id": nobody(),
+        "submission_id": nobody(),
         "bid_id": world.secrets["ben"]["bid_id"],
         "file_id": world.secrets["ben"]["file_id"],
     }
@@ -529,6 +570,11 @@ def test_an_employee_token_opens_no_dashboard_route(world, side):
         *(
             (method, path.format(house_id=world.h.house, team_id=nobody()), {})
             for method, path, _body in DASHBOARD
+        ),
+        *(
+            (method, address, body or {})
+            for method, path, body in REVIEWS
+            for address in addresses(world, path)
         ),
     ]
     for method, path, request in requests:
@@ -572,13 +618,6 @@ def test_a_bid_id_of_another_task_opens_no_file(world):
 
 
 # ---- people who can read the bids -----------------------------------------------------
-
-
-def link_account(h, account, key):
-    """The dashboard account and the employee are the same person."""
-    with h.factory() as db:
-        db.get(AdminUser, h.admins[account].id).employee_id = h.employees[key].id
-        db.commit()
 
 
 def test_a_manager_of_the_house_is_not_among_the_bidders(h):

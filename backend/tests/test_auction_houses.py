@@ -76,7 +76,10 @@ def add_team(h, name, *, company_id=None, status="active", created_at=None):
 def test_flag_off_hides_every_route_except_status(h, monkeypatch):
     house_id = house(h)["id"]
     monkeypatch.setattr(settings, "auction_houses_enabled", False)
-    assert data(call(h, "GET", "/status")) == {"enabled": False, "is_admin": True, "house_count": 0}
+    off = data(call(h, "GET", "/status"))
+    assert off == {
+        "enabled": False, "is_admin": True, "house_count": 0, "review_count": 0, "reviews": False,
+    }  # fmt: skip
     for method, path in (
         ("GET", ""),
         ("POST", ""),
@@ -96,9 +99,11 @@ def test_flag_off_hides_every_route_except_status(h, monkeypatch):
 def test_status_counts_only_the_houses_the_account_runs(h):
     house(h)
     house(h, managers=("hr",))
-    assert data(call(h, "GET", "/status")) == {"enabled": True, "is_admin": True, "house_count": 2}
+    assert data(call(h, "GET", "/status")) == {
+        "enabled": True, "is_admin": True, "house_count": 2, "review_count": 0, "reviews": True,
+    }  # fmt: skip
     assert data(call(h, "GET", "/status", "lead")) == {
-        "enabled": True, "is_admin": False, "house_count": 1,
+        "enabled": True, "is_admin": False, "house_count": 1, "review_count": 0, "reviews": True,
     }
     assert data(call(h, "GET", "/status", "foreign"))["house_count"] == 0
 

@@ -57,7 +57,7 @@ LOT_KEYS = {
 }  # fmt: skip
 DETAIL_KEYS = LOT_KEYS | {
     "description", "start_date", "estimated_minutes", "metrics", "checklist", "attachments",
-    "form", "bid", "can_withdraw", "withdrew_before", "server_time",
+    "form", "bid", "can_withdraw", "withdrew_before", "me", "server_time",
 }  # fmt: skip
 OWN_BID_KEYS = {
     "state", "points", "proposed_deadline", "deadline_reason", "proposal", "link", "files",
@@ -88,6 +88,7 @@ def test_the_auction_page_is_exactly_this(h):
     )
     shown = auction(h, task["id"])
     assert set(shown) == DETAIL_KEYS
+    assert shown["me"] == str(h.employees["visible"].id)
     assert (shown["task_id"], shown["title"], shown["state"]) == (task["id"], "Invented lot", "open")
     assert (shown["min_points"], shown["max_points"]) == (10, 50)
     assert (shown["deadline"], shown["negotiable"]) == (DEADLINE, True)

@@ -34,6 +34,8 @@ from app.models import (
     Project,
     Screenshot,
     Task,
+    TaskAward,
+    TaskAwardShare,
     TaskNotification,
     Team,
     TeamMember,
@@ -776,3 +778,203 @@ def test_a_new_employee_takes_part_at_once_and_one_who_left_does_not(world, http
     assert members() == {"one"}
     answer = give(fresh)
     assert (answer.status_code, answer.json()["error"]["code"]) == (422, "NOT_IN_HOUSE")
+
+
+# ---- helpers select the work too (M3) ----
+
+
+def _helped(world, *, stage="held", state="accepted", award_state="active", name="Helped"):
+    """Another person's work, with a share for ``world.employee``. The task and the share."""
+    holder, _device = world.person(f"holder of {name}")
+    task = world.house_task(employee=holder, stage=stage, name=name)
+    award = world.add(
+        TaskAward(
+            company_id=world.company.id, house_id=world.house.id, task_id=task.id,
+            employee_id=holder.id, agreed_points=55, source="direct", state=award_state,
+            awarded_by_admin_id=world.admin.id,
+        )
+    )
+    share = world.add(
+        TaskAwardShare(
+            company_id=world.company.id, task_id=task.id, award_id=award.id,
+            employee_id=world.employee.id, percent=30, state=state,
+        )
+    )
+    world.db.commit()
+    return task, share
+
+
+def test_a_helper_selects_the_work_like_the_holder(world, http, houses):
+    task, _share = _helped(world)
+    working, _other = _helped(world, stage="working", name="Going on")
+    items = {item["id"]: item for item in list_employee_tasks(world.db, world.device)}
+    assert set(items) == {str(task.id), str(working.id)}
+    assert (items[str(task.id)]["stage"], items[str(working.id)]["stage"]) == (
+        "assigned", "in_progress",
+    )  # fmt: skip
+
+    path = "/api/v1/employee-portal/auction-houses/focus"
+    chosen = http.put(path, headers=http.portal, json={"task_id": str(task.id)})
+    assert chosen.status_code == 200, chosen.text
+    assert chosen.json()["data"]["pending"]["task_id"] == str(task.id)
+    session = world.start(at=datetime.now(UTC) - timedelta(minutes=1))
+    answer = _switch(http, session["id"], str(task.id))
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["data"]["session"]["task_id"] == str(task.id)
+    seen = http.get(path, headers=http.portal).json()["data"]
+    assert (seen["current_task_id"], seen["pending"]) == (str(task.id), None)
+    # Ambiguous: a helper cannot move the card, so choosing the work does not move it either.
+    world.db.refresh(task)
+    assert task.stage == "held"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"state": state} for state in ("waiting", "approval", "declined", "ended")]
+    + [{"award_state": "ended"}]
+    + [{"stage": stage} for stage in ("submitted", "review", "done")],
+)
+def test_only_a_share_in_force_on_open_work_can_be_selected(world, houses, change):
+    task, _share = _helped(world, **change)
+    assert list_employee_tasks(world.db, world.device) == []
+    assert auction_tracking.selectable_task(world.db, world.employee, task.id) is None
+    with pytest.raises(ApiError) as refused:
+        world.start(task.id)
+    assert refused.value.code == "TASK_NOT_FOUND"
+
+
+@pytest.mark.parametrize("still_helps", [True, False])
+def test_a_helpers_restart_keeps_the_task_only_while_they_help(world, houses, still_helps):
+    task, share = _helped(world)
+    session = world.start(task.id)
+    world.beat(session["id"], START + timedelta(minutes=5), 300)
+    lose_connection(world, session["id"])
+    if not still_helps:
+        share.state = "ended"
+        world.db.commit()
+    result = world.beat(session["id"], START + timedelta(hours=1), 300)
+    assert result["session"]["task_id"] == (str(task.id) if still_helps else None)
+    assert world.db.get(WorkSession, UUID(session["id"])).active_seconds == 300
+
+
+def test_the_day_of_a_helper_counts_like_any_other(world, houses):
+    without = _day(world, "none", lambda _employee: None)
+
+    def helping(employee):
+        task, share = _helped(world)
+        share.employee_id = employee.id
+        world.db.commit()
+        return task
+
+    assert _day(world, "helper", helping) == without
+
+
+# ---- the tracker's own list of notices (M3) ----
+
+
+NOTICES = "/api/v1/agent/auction-houses/notices"
+SEEN = {
+    "agent": "/api/v1/agent/auction-houses/notices/seen",
+    "portal": "/api/v1/employee-portal/auction-houses/notices/seen",
+}
+
+
+def _notice(world, key, task, *, kind="house_assigned", employee=None, read=False, at=START):
+    row = world.add(
+        TaskNotification(
+            company_id=world.company.id, employee_id=(employee or world.employee).id,
+            task_id=task.id, notification_type=kind, title=key, message=f"{key} message",
+            title_ar="عنوان", message_ar="رسالة", dedupe_key=key, read_at=START if read else None,
+            created_at=at,
+        )
+    )
+    world.db.commit()
+    return row
+
+
+def _listed(http, before=None):
+    params = {"before": before} if before else None
+    answer = http.get(f"{NOTICES}/list", headers=http.agent, params=params)
+    assert answer.status_code == 200, answer.text
+    return answer.json()["data"]
+
+
+def test_the_list_keeps_read_notices_newest_first(world, http, houses):
+    task = world.house_task()
+    other, _device = world.person("two")
+    for minute, (key, read) in enumerate((("old", True), ("middle", False), ("new", True))):
+        _notice(world, key, task, read=read, at=START + timedelta(minutes=minute))
+    _notice(world, "theirs", task, employee=other)
+    _notice(world, "old feature", task, kind="houses")
+    shown = _listed(http)
+    assert set(shown) == {"unread_count", "items", "next"}
+    assert (shown["unread_count"], shown["next"]) == (1, None)
+    assert [(item["title"], item["read"]) for item in shown["items"]] == [
+        ("new", True), ("middle", False), ("old", True),
+    ]  # fmt: skip
+    first = shown["items"][0]
+    assert set(first) == {
+        "id", "task_id", "type", "title", "message", "title_ar", "message_ar", "created_at", "read",
+    }  # fmt: skip
+    assert (first["task_id"], first["title_ar"]) == (str(task.id), "عنوان")
+    # What the running tracker reads is still the unread ones.
+    unread = http.get(NOTICES, headers=http.agent).json()["data"]
+    assert [item["title"] for item in unread["items"]] == ["middle"]
+    assert http.get(f"{NOTICES}/list", headers=http.portal).status_code == 401
+
+
+def test_the_list_comes_thirty_at_a_time(world, http, houses):
+    task = world.house_task()
+    for number in range(35):
+        _notice(world, f"{number:02}", task, at=START + timedelta(minutes=number))
+    first = _listed(http)
+    assert [item["title"] for item in first["items"]] == [f"{n:02}" for n in range(34, 4, -1)]
+    assert first["unread_count"] == 35 and first["next"]
+    second = _listed(http, first["next"])
+    assert [item["title"] for item in second["items"]] == [f"{n:02}" for n in range(4, -1, -1)]
+    assert second["next"] is None
+
+
+@pytest.mark.parametrize("side", SEEN)
+def test_opening_a_task_reads_its_notices_and_no_others(world, http, houses, side):
+    headers = {"agent": http.agent, "portal": http.portal}[side]
+    task, second = world.house_task(), world.house_task(name="Second")
+    other, _device = world.person("two")
+    rows = {
+        "one": _notice(world, "one", task),
+        "two": _notice(world, "two", task),
+        "elsewhere": _notice(world, "elsewhere", second),
+        "last": _notice(world, "last", second),
+        "theirs": _notice(world, "theirs", task, employee=other),
+    }
+
+    def unread():
+        world.db.expire_all()
+        return {key for key, row in rows.items() if row.read_at is None}
+
+    def seen(body):
+        return http.post(SEEN[side], headers=headers, json=body)
+
+    assert seen({"task_id": str(task.id)}).status_code == 200
+    assert unread() == {"elsewhere", "last", "theirs"}
+    assert seen({"notice_id": str(rows["elsewhere"].id)}).status_code == 200
+    assert unread() == {"last", "theirs"}
+    # Someone else's notice stays unread, whatever is answered.
+    assert seen({"notice_id": str(rows["theirs"].id)}).status_code in {200, 404}
+    assert unread() == {"last", "theirs"}
+    assert seen({"all": True}).status_code == 200
+    assert unread() == {"theirs"}
+
+
+def test_seen_names_exactly_one_thing_and_leaves_old_notices_alone(world, http, houses):
+    task = world.house_task()
+    old = _notice(world, "old feature", world.old_task(), kind="deadline_soon")
+    for body in (
+        {}, {"all": False}, {"all": True, "task_id": str(task.id)},
+        {"task_id": str(task.id), "notice_id": str(old.id)},
+    ):  # fmt: skip
+        assert http.post(SEEN["agent"], headers=http.agent, json=body).status_code == 422, body
+    assert http.post(SEEN["agent"], headers=http.agent, json={"all": True}).status_code == 200
+    # Ambiguous: "all" is read as all of this list, which holds house notices only.
+    world.db.expire_all()
+    assert old.read_at is None
