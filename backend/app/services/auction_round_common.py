@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, false, not_, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, exists, false, not_, or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import ApiError
@@ -166,7 +166,7 @@ def audience(db: Session, house: AuctionHouse, round_: TaskAuction) -> ColumnEle
     if not round_.managers_may_bid:
         scope = and_(scope, Employee.id.not_in(_bid_readers(db, house)))
     if round_.audience == "people":
-        chosen = select(AuctionInvite.employee_id).where(
+        chosen: Select[Any] = select(AuctionInvite.employee_id).where(
             AuctionInvite.auction_id == round_.id, AuctionInvite.employee_id.is_not(None)
         )
     elif round_.audience == "teams":

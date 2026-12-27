@@ -101,12 +101,14 @@ def messages(db: Session, tickets: Sequence[TaskTicket]) -> dict[UUID, list[Task
 def opener(ticket: TaskTicket) -> Who:
     if ticket.opener_employee_id is not None:
         return "employee", ticket.opener_employee_id
+    assert ticket.opener_admin_id is not None  # ck_task_ticket_opener: always one of the two
     return "admin", ticket.opener_admin_id
 
 
 def author(message: TaskTicketMessage) -> Who:
     if message.employee_id is not None:
         return "employee", message.employee_id
+    assert message.admin_user_id is not None  # ck_task_ticket_message_author: one of the two
     return "admin", message.admin_user_id
 
 

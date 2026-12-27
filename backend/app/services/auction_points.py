@@ -270,13 +270,15 @@ def history(db: Session, employee: Employee, before: str | None) -> dict[str, An
         db, list({house.id: house for _entry, _title, _award, house in page}.values())
     )
 
-    def item(entry: TaskPointEntry, title: str, award: TaskAward) -> dict[str, Any]:
+    def item(
+        entry: TaskPointEntry, title: str, award: TaskAward, house: AuctionHouse
+    ) -> dict[str, Any]:
         shares = helpers[award.id]
         without_bonus = payouts(award, shares).get(employee.id, Decimal(0))
         return {
             "id": str(entry.id),
             "task": {"id": str(entry.task_id), "title": title},
-            "house": badge(badges[entry.house_id]),
+            "house": badge(badges[house.id]),
             "at": in_utc(entry.created_at).isoformat(),
             "percent": shares.get(employee.id, kept_percent(shares)),
             "bonus": number(entry.amount - without_bonus),
@@ -284,10 +286,11 @@ def history(db: Session, employee: Employee, before: str | None) -> dict[str, An
             "role": "helper" if employee.id in shares else "holder",
         }
 
-    last = page[-1][0] if page else None
     return {
-        "items": [item(entry, title, award) for entry, title, award, _house in page],
-        "next": page_mark(last.created_at, last.id) if len(rows) > len(page) else None,
+        "items": [item(*row) for row in page],
+        "next": page_mark(page[-1][0].created_at, page[-1][0].id)
+        if len(rows) > len(page)
+        else None,
     }
 
 

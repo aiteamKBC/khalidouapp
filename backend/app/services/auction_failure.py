@@ -239,7 +239,9 @@ def _of_the_whole(db: Session, task: Task, whole: Task) -> list[_Earlier]:
     return [
         _Earlier(
             bid,
-            worth(lot.units, bid.unit_points) if lot.units else bid.points,
+            worth(lot.units, bid.unit_points)
+            if lot.units and bid.unit_points is not None
+            else bid.points,
             bid.proposed_deadline,
         )
         for bid in db.scalars(select(HouseBid).where(*stood, HouseBid.unit_points.is_not(None)))

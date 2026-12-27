@@ -133,7 +133,7 @@ def still_shown(values: Mapping[UUID, Mapping[str, Any]]) -> ColumnElement[bool]
 
 def card_rows(db: Session, *scope: ColumnElement[bool], by_deadline: bool = False) -> Sequence[Any]:
     """Only the columns a card shows, so a long board stays light. ``scope`` is the caller's."""
-    order = (Task.position, Task.created_at)
+    order: tuple[Any, ...] = (Task.position, Task.created_at)
     if by_deadline:  # positions mean nothing across houses
         order = (Task.deadline.is_(None), Task.deadline, *order)
     return db.execute(
@@ -522,11 +522,12 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
         .limit(MAX_ACTIVITY)
     ).all()
     comments = _comments(db, task, _outside_auctions(task))
+    entries: list[TaskComment | TaskActivity] = [*comments, *history]
     people = auction_houses.people(
         db,
         employee.company_id,
         employee_ids=known,
-        admin_ids={row.admin_user_id for row in [*comments, *history] if row.admin_user_id},
+        admin_ids={row.admin_user_id for row in entries if row.admin_user_id},
     )
 
     def signed(row: TaskComment | TaskActivity) -> Mapping[str, Any] | None:
@@ -618,7 +619,7 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
         for row in history
         if (row.details or {}).get("employee_id")
     }
-    entries = [*comments, *history]
+    entries: list[TaskComment | TaskActivity] = [*comments, *history]
     people = auction_houses.people(
         db,
         admin.company_id,
