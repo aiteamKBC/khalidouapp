@@ -38,3 +38,12 @@ Already centred, so not changed: the question box (`components/Ask.tsx`) and the
 | Taking work back needs a written reason, and the person reads it. | Fair to the person, and the next manager knows what happened. | Setting `failure.reason_required` (on by default) |
 | When work is taken back, helpers' shares end too and nobody gets points. | Spec section 11: no points. | Not a setting |
 | Strikes stay in the history after a lift. | They explain an earlier ban. They no longer count. | Not a setting |
+
+## M5: routine tasks and hidden points
+
+| Choice | Why | How to change it |
+|---|---|---|
+| Hidden points begin when a new version or the rest goes to auction. A manager can still read old points before that and bid afterwards. | Before the auction there is nothing to bid on, and managers need the figures to run the house. | Keep managers unable to bid in that house (the default), or say so and I add a longer hiding period |
+| The percentages of helpers stay visible while the points are hidden. | They do not give the price away. | Not a setting |
+| A manager whose view is hidden also cannot accept that work, change its points or shares, or decide about what is left. | They would be deciding about an amount they cannot see. Another manager or an admin does it. | Not a setting |
+| An archived last version never blocks the next one. | It will never be finished. | `routine.overlap` decides only about running versions |
