@@ -25,6 +25,7 @@ from auction_world import (
     offer_on,
     open_ticket,
     person_id,
+    publish_new,
     queue,
     refused,
     review,
@@ -155,7 +156,7 @@ def test_a_house_may_not_allow_helpers(h, work):
     rule(h, "helpers.allowed", False)
     assert board(h, work)["can_change"] is False
     assert task_of(h, work, "visible")["can"]["share"] is False
-    assert 400 <= offer(h, work, "ana", 30).status_code < 500  # the contract names no code
+    refused(offer(h, work, "ana", 30), "HELPERS_OFF", 409)
     assert rows(h, TaskAwardShare) == []
 
 
@@ -387,7 +388,7 @@ def test_nobody_approves_their_own_share(h, work, key):
 def locked(h, task_id):
     assert board(h, task_id)["can_change"] is False
     assert task_of(h, task_id, "visible")["can"]["share"] is False
-    assert 400 <= offer(h, task_id, "ben", 10).status_code < 500  # the contract names no code
+    refused(offer(h, task_id, "ben", 10), "SHARES_LOCKED", 409)
     assert in_force(h, task_id) == {"ana": 30}
 
 
@@ -430,6 +431,13 @@ def test_a_manager_sets_the_whole_list_at_once_with_a_reason(h, work):
     seen = task_of(h, work, "visible")
     entry = next(row for row in seen["activity"] if row["action"] == "shares_changed")
     assert entry["details"] == {}
+
+
+def test_work_nobody_holds_has_no_shares_to_set(h, work):
+    lot = publish_new(h)["id"]
+    assert task_of(h, lot)["can"]["edit_shares"] is False
+    refused(set_shares(h, lot, {"ana": 30}), "NO_HOLDER", 409)
+    assert rows(h, TaskAwardShare) == []
 
 
 def test_a_managers_change_needs_nobodys_approval(h, work):

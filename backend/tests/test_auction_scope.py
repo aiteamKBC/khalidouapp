@@ -8,6 +8,7 @@ from sqlalchemy import event, select
 from auction_world import (
     accept,
     add_person,
+    answer_share,
     ask,
     give,
     hand_in,
@@ -265,6 +266,20 @@ def test_a_helper_who_leaves_the_team_keeps_helping(h):
     share(h, task_id, "ana", 30)
     leave_team(h, "ana")
     assert task_of(h, task_id, "ana")["mine"]["points"] == 16.5
+
+
+def test_a_helper_who_left_the_house_accepts_no_more_of_it(h):
+    add_person(h, "ana")
+    first, second = give(h), give(h, title="Second")
+    data(offer(h, first, "ana", 30))
+    share(h, second, "ana", 30)
+    data(offer(h, second, "ana", 0))
+    leave_team(h, "ana")
+    refused(answer_share(h, first, "ana"), 409, "NOT_IN_HOUSE")
+    assert (in_force(h, first), in_force(h, second)) == ({}, {"ana": 30})
+    # Ambiguous: only taking part more needs membership, so they may still agree to leave.
+    data(answer_share(h, second, "ana"))
+    assert in_force(h, second) == {}
 
 
 @pytest.mark.parametrize("actor", ["empty", "foreign"])

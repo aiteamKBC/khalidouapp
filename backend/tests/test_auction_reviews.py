@@ -546,14 +546,29 @@ def test_an_acceptor_opens_the_files_of_this_task_only(h, tested):
     (brief,) = shown["attachments"]
     assert set(brief) == {"id", "file_name", "content_type", "size_bytes"}
     path = f"/reviews/{tested}"
-    assert ask(h, "tester", "GET", f"{path}/files/{brief['id']}").content == b"invented brief"
     assert ask(h, "tester", "GET", f"{path}/files/{foreign['id']}").status_code == 404
     (sent,) = shown["submissions"]
     file = f"{path}/submissions/{sent['id']}/files/{sent['files'][0]['id']}"
-    assert ask(h, "tester", "GET", file).content == b"invented plan"
+    addresses = {f"{path}/files/{brief['id']}": b"invented brief", file: b"invented plan"}
+    for address, content in addresses.items():
+        opened = ask(h, "tester", "GET", address)
+        assert opened.content == content, address
+        assert "no-store" in opened.headers["cache-control"], address
     assert data(tracker(h, "GET", "/reviews", "tester"))["waiting"] == 1
     # The task itself stays closed to them.
     refused(portal(h, "GET", f"/tasks/{tested}", key="tester"), "TASK_NOT_FOUND", 404)
+    own = file.replace("/reviews/", "/tasks/")
+    assert ask(h, "tester", "GET", own).status_code == 404
+    # The files close with the turn.
+    data(accept(h, tested, "tester"))
+    for address in addresses:
+        refused(ask(h, "tester", "GET", address), "REVIEW_NOT_FOUND", 404)
+        assert ask(h, "admin lead", "GET", address).status_code == 200, address
+    data(accept(h, tested))
+    for address in addresses:
+        refused(ask(h, "admin lead", "GET", address), "REVIEW_NOT_FOUND", 404)
+    # The managers keep the history through the task.
+    assert ask(h, "admin lead", "GET", own).content == b"invented plan"
 
 
 # ---- notices and places ----------------------------------------------------------------

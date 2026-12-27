@@ -13,7 +13,7 @@ from PIL import Image
 
 from auction_world import accept, ask, award_row, give, person_id, refused, review
 from test_auction_reviews import tested  # noqa: F401 - a fixture
-from test_auction_tasks import h, rule  # noqa: F401 - ``h`` is a fixture
+from test_auction_tasks import dash, h, rule  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.core.config import settings
 from app.models import Device, Screenshot, TaskAward, WorkSession
@@ -117,6 +117,7 @@ def test_screenshots_are_of_this_task_these_people_and_this_award(h, tested):
         opened = ask(h, "tester", "GET", f"/reviews/{tested}/screenshots/{mine}/{size}")
         assert opened.status_code == 200, opened.text
         assert opened.headers["content-type"].startswith("image/")
+        assert "no-store" in opened.headers["cache-control"]
         for one in hidden:
             path = f"/reviews/{tested}/screenshots/{one}/{size}"
             assert ask(h, "tester", "GET", path).status_code == 404
@@ -149,8 +150,26 @@ def test_a_house_may_hide_time_and_screenshots(h, tested):
 
 def test_the_pictures_close_with_the_turn(h, tested):
     picture = shot(h, "visible", tested, timedelta(0))
-    path = f"/reviews/{tested}/screenshots/{picture}/file"
-    assert ask(h, "tester", "GET", path).status_code == 200
+    base = f"/reviews/{tested}/screenshots"
+    paths = [base, f"{base}/{picture}/thumbnail", f"{base}/{picture}/file"]
+
+    def opened(who):
+        return [ask(h, who, "GET", path).status_code for path in paths]
+
+    assert (opened("tester"), opened("admin lead")) == ([200] * 3, [404] * 3)
     data(accept(h, tested, "tester"))
-    refused(ask(h, "tester", "GET", path), "REVIEW_NOT_FOUND", 404)
-    assert ask(h, "admin lead", "GET", path).status_code == 200
+    for path in paths:
+        refused(ask(h, "tester", "GET", path), "REVIEW_NOT_FOUND", 404)
+    assert opened("admin lead") == [200] * 3
+    data(accept(h, tested))
+    assert opened("admin lead") == [404] * 3
+
+
+def test_other_agreed_points_keep_the_pictures(h, tested):
+    """The same person goes on with the same work, though the points make a new award row."""
+    award_began(h, tested, 2 * DAY)
+    picture = shot(h, "visible", tested, HOUR)
+    body = {"employee_id": person_id(h, "visible"), "points": 100}
+    data(dash(h, "POST", f"/tasks/{tested}/assign", json=body))
+    assert [item["id"] for item in shots(h, tested)["items"]] == [picture]
+    assert review(h, tested, "tester")["screenshots"] == 1

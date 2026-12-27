@@ -129,6 +129,7 @@ def test_handing_in_keeps_the_note_the_files_and_moves_the_card(h, tmp_path):
         opened = ask(h, who, "GET", address)
         assert opened.content == b"invented plan", who
         assert opened.headers["content-disposition"].startswith("attachment"), who
+        assert "no-store" in opened.headers["cache-control"], who
     # Task, delivery and file must belong together.
     wrong = f"/tasks/{waiting}/submissions/{sent['id']}/files/{file['id']}"
     assert portal(h, "GET", wrong).status_code == 404
@@ -439,6 +440,11 @@ def test_a_repeated_skip_never_skips_the_next_person_too(h):
     data(skip(h, task_id, step_id=seen))
     refused(skip(h, task_id, step_id=seen), "DELIVERY_CHANGED", 409)
     assert states(h, task_id) == ["skipped", "now", "next"]
+    # Also when only the managers are left: the page is old, whatever step comes next.
+    seen = present_step(h, task_id)
+    data(skip(h, task_id, step_id=seen))
+    refused(skip(h, task_id, step_id=seen), "DELIVERY_CHANGED", 409)
+    assert states(h, task_id) == ["skipped", "skipped", "now"]
 
 
 def test_a_skipped_acceptors_tickets_pass_to_the_manager(h):
@@ -541,9 +547,9 @@ def test_work_handed_in_is_no_longer_changed_by_its_people(h):
         response = portal(
             h, "PATCH", f"/tasks/{task_id}/checklist/{item}", key=key, json={"completed": True}
         )
-        assert 400 <= response.status_code < 500
+        refused(response, "WORK_HANDED_IN", 409)
     response = portal(h, "POST", f"/tasks/{task_id}/block", json={"reason": "Invented"})
-    assert 400 <= response.status_code < 500
+    refused(response, "WORK_HANDED_IN", 409)
     data(open_ticket(h, task_id))  # back in the holder's hands
     assert task_of(h, task_id, "visible")["can"]["tick_checklist"] is True
 

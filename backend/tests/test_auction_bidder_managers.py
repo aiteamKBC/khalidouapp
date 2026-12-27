@@ -22,6 +22,7 @@ from auction_world import (
     refused,
     rounds,
     send_bid,
+    task_row,
     terms,
     withdraw,
 )
@@ -125,6 +126,34 @@ def test_a_manager_outside_the_audience_reads_at_once(h, lot):
     assert compare(h, other)["viewer"] == "reader"
 
 
+def another_round_for_everyone(h, task_id):
+    data(do(h, task_id, "auction/cancel", "hr", reason="Invented"))
+    data(do(h, task_id, "publish", "hr", min_points=10, max_points=50, audience="house"))
+
+
+def test_whoever_was_shown_bids_never_bids_on_that_task(h, lot):
+    """Outside the audience the bids open at once, and a later round may include this person."""
+    bens = terms(audience="people", employee_ids=[person_id(h, "ben")])
+    other = publish_new(h, auction=bens)["id"]
+    data(send_bid(h, other, "ben"))
+    assert len(compare(h, other)["bids"]) == 1
+    another_round_for_everyone(h, other)
+    refused(send_bid(h, other, "boss"), "BIDS_READ", 409)
+    assert compare(h, other)["viewer"] == "reader"
+    # Only that task.
+    assert compare(h, lot)["viewer"] == "may_bid"
+    data(send_bid(h, lot, "boss", 20))
+
+
+def test_whoever_opened_an_empty_comparison_may_still_bid(h, lot):
+    # Ambiguous: "was shown bids" is read as at least one bid on the screen.
+    bens = terms(audience="people", employee_ids=[person_id(h, "ben")])
+    other = publish_new(h, auction=bens)["id"]
+    assert compare(h, other)["bids"] == []
+    another_round_for_everyone(h, other)
+    data(send_bid(h, other, "boss"))
+
+
 def test_every_account_of_the_person_counts(h, lot):
     """A second account of the same person sees no more than the first."""
     link_account(h, "hr", "boss")
@@ -166,9 +195,10 @@ def test_the_choice_stands_for_every_later_round(h, lot):
 
 def test_whoever_bid_cannot_choose_to_read(h, lot):
     data(send_bid(h, lot, "boss", 20))
-    # Ambiguous: the contract does not say how it is refused, only that nothing may be read.
     response = read(h, lot)
+    refused(response, "OWN_BID", 409)
     assert_sealed(h, response.json())
+    assert rows(h, TaskBidReader) == []
     assert compare(h, lot)["viewer"] == "bidder"
 
 
@@ -275,6 +305,28 @@ def test_a_bidder_decides_nothing_about_the_round(h, lot):
     assert rows(h, TaskAward) == []
 
 
+def test_a_bidder_cannot_end_the_auction_by_archiving_the_task(h, lot):
+    def archive(actor="lead"):
+        return do(h, lot, "archive", actor, reason="Invented")
+
+    data(send_bid(h, lot, "boss", 20))
+    refused(archive(), "OWN_BID", 409)
+    data(do(h, lot, "auction/close", "hr"))  # closed is still live: nobody has decided
+    refused(archive(), "OWN_BID", 409)
+    assert [row.state for row in rounds(h, lot)] == ["closed"]
+    assert {row.state for row in bids(h, lot)} == {"sent"}
+    assert task_row(h, lot).status == "active"
+    data(do(h, lot, "auction/cancel", "hr", reason="Invented"))
+    data(archive())  # the auction is over, so nothing of theirs is decided
+    assert task_row(h, lot).status == "archived"
+
+
+def test_another_manager_may_archive_it(h, lot):
+    data(send_bid(h, lot, "boss", 20))
+    data(do(h, lot, "archive", "hr", reason="Invented"))
+    assert [row.state for row in rounds(h, lot)] == ["cancelled"]
+
+
 def test_only_ones_own_file_opens(h, lot):
     data(send_bid(h, lot, "boss", 20, files=[("own.txt", b"own words", "text/plain")]))
     address = {
@@ -291,9 +343,12 @@ def test_who_may_still_bid_opens_no_file(h, lot):
     path = f"/tasks/{lot}/bids/{bid['id']}/files/{bid['files'][0]['id']}"
     # The bids are sealed until they choose to read them, files included.
     response = dash(h, "GET", path)
-    assert 400 <= response.status_code < 500 and b"ANA-CONTENT" not in response.content
+    refused(response, "ATTACHMENT_NOT_FOUND", 404)
+    assert b"ANA-CONTENT" not in response.content
     data(read(h, lot))
-    assert dash(h, "GET", path).content == b"ANA-CONTENT"
+    opened = dash(h, "GET", path)
+    assert opened.content == b"ANA-CONTENT"
+    assert "no-store" in opened.headers["cache-control"]
 
 
 def test_who_may_bid_still_runs_the_round_but_does_not_choose(h, lot):
@@ -301,7 +356,7 @@ def test_who_may_bid_still_runs_the_round_but_does_not_choose(h, lot):
     data(do(h, lot, "auction/close"))
     (bid,) = compare(h, lot, "hr")["bids"]
     response = do(h, lot, "award", bid_id=bid["id"])
-    assert 400 <= response.status_code < 500  # the contract names no code for this one
+    refused(response, "BIDS_SEALED", 409)
     assert_sealed(h, response.json())
     assert rows(h, TaskAward) == []
 
