@@ -3,6 +3,7 @@ import { Bar } from "../kit/hero";
 import { useText } from "../kit/i18n";
 import { Check, CheckSquare, Clock, ClipboardCheck, RefreshCw, Ticket as TicketIcon } from "../kit/icons";
 import { Badge, Button, Crest, Empty, Face, Failed, Field, MetricBars, Skeleton } from "../kit/kit";
+import { Veil } from "../kit/routines";
 import { useQuietRefresh } from "../employee/useQuietRefresh";
 import { toHouseError } from "../model/errors";
 import {
@@ -171,7 +172,7 @@ export function ReviewScreen({ client, active, wanted = null, tabs, notify, onCo
   return (
     <div className="page review-page" ref={page}>
       <Bar icon={<ClipboardCheck size={24} />} title={t("To review", "للمراجعة")}
-        fact={queue && (queue.waiting ? t(`${queue.waiting} waiting for you, ${points(queue.points_pending)} pending`, `بانتظارك ${queue.waiting}، ونقاط معلّقة: ${exact(queue.points_pending)}`) : t("Nothing is waiting", "لا شيء بانتظارك"))}>{tabs}</Bar>
+        fact={queue && (queue.waiting ? queue.points_pending === null ? t(`${queue.waiting} waiting for you`, `بانتظارك ${queue.waiting}`) : t(`${queue.waiting} waiting for you, ${points(queue.points_pending)} pending`, `بانتظارك ${queue.waiting}، ونقاط معلّقة: ${exact(queue.points_pending)}`) : t("Nothing is waiting", "لا شيء بانتظارك"))}>{tabs}</Bar>
       {queue && queueTrouble && (
         <p className="work-stale" role="status">{t("This could not be refreshed. You are seeing the last copy.", "تعذّر التحديث. ما تراه هو آخر نسخة.")}
           <Button kind="quiet" icon={<RefreshCw size={15} />} onClick={refresh}>{t("Try again", "حاول مرة أخرى")}</Button></p>
@@ -188,7 +189,7 @@ export function ReviewScreen({ client, active, wanted = null, tabs, notify, onCo
             {items.map((one) => (
               <li key={one.task_id}><button type="button" aria-pressed={one.task_id === chosen} onClick={() => { setPicked(one.task_id); setChanged(null); }}>
                 <Face who={one.by} size={34} />
-                <span><strong dir="auto">{one.title}</strong><small dir="auto">{one.by.name}</small><small>{points(one.points)}{t(", ", "، ")}{dateTime(one.submitted_at)}</small></span>
+                <span><strong dir="auto">{one.title}</strong><small dir="auto">{one.by.name}</small><small>{one.points === null ? t("Points hidden", "النقاط مخفية") : points(one.points)}{t(", ", "، ")}{dateTime(one.submitted_at)}</small></span>
                 {one.state === "returned" ? <Badge tone="quiet">{t("Being fixed", "قيد الإصلاح")}</Badge>
                   : one.open_tickets > 0 && <Badge tone="warn" icon={<TicketIcon size={13} />}>{one.open_tickets} {t("to close", "للإغلاق")}</Badge>}
               </button></li>
@@ -248,8 +249,9 @@ function Work({ active, work, client, notify, changed, verdicts, onVerdict, onAc
       {changed && <p className="review-changed" role="alert">{l(changed)}</p>}
       <header className="pane-head">
         <h2><Crest house={work.house} size={30} rim="transparent" label={l(work.house.name)} /><span dir="auto">{work.title}</span></h2>
-        <p className="review-points"><b className="num">{exact(work.points)}</b><small>{t("points pending", "نقطة معلّقة")}</small></p>
+        {work.points !== null && <p className="review-points"><b className="num">{exact(work.points)}</b><small>{t("points pending", "نقطة معلّقة")}</small></p>}
       </header>
+      {work.points === null && <Veil />}
       <Chain steps={work.chain} />
       <Part title={t("What was handed in", "ما تم تسليمه")}><SubmissionList submissions={work.submissions} onOpen={open} /></Part>
       {(work.time || work.screenshots !== null) && (
@@ -302,7 +304,7 @@ function Work({ active, work, client, notify, changed, verdicts, onVerdict, onAc
         </Part>
       )}
       {(last || people.length > 1) && (
-        <Part title={t("Who receives the points", "من يحصل على النقاط")} note={verdict.bonus > 0 && last && t(`${exact(work.points)} and a ${verdict.bonus}% bonus make ${exact(total)}`, `${exact(work.points)} مع مكافأة ${verdict.bonus}% تساوي ${exact(total)}`)}>
+        <Part title={t("Who receives the points", "من يحصل على النقاط")} note={verdict.bonus > 0 && last && work.points !== null && total !== null && t(`${exact(work.points)} and a ${verdict.bonus}% bonus make ${exact(total)}`, `${exact(work.points)} مع مكافأة ${verdict.bonus}% تساوي ${exact(total)}`)}>
           <PayoutList payouts={people} />
         </Part>
       )}
@@ -310,7 +312,7 @@ function Work({ active, work, client, notify, changed, verdicts, onVerdict, onAc
         {refused && <p className="field-error" role="alert">{l(refused)}</p>}
         {work.can.accept && stops === 0 ? (
           <Button kind="solid" icon={<Check size={17} />} aria-disabled={sending} onClick={() => void accept()}>{sending ? t("Accepting…", "جارٍ القبول…")
-            : last ? t(`Accept and post ${exact(total)} ${total === 1 ? "point" : "points"}`, `اقبل وأضف النقاط: ${exact(total)}`) : t("Accept and pass on", "اقبل ومرّر العمل")}</Button>
+            : last && total !== null ? t(`Accept and post ${exact(total)} ${total === 1 ? "point" : "points"}`, `اقبل وأضف النقاط: ${exact(total)}`) : last ? t("Accept the work", "اقبل العمل") : t("Accept and pass on", "اقبل ومرّر العمل")}</Button>
         ) : (
           <p>{work.state === "returned"
             ? stops > 0 ? t(`${work.by.name} is fixing this. Close each ticket when it is solved; you can accept after the work is handed in again.`, `العمل قيد الإصلاح لدى ${work.by.name}. أغلق كل تذكرة عند حلها، ويمكن القبول بعد إعادة التسليم.`)

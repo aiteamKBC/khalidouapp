@@ -1,5 +1,5 @@
 import { explain as shared } from "./errors.ts";
-import type { Name } from "./types";
+import { HouseError, type Name } from "./types.ts";
 
 type Failure = { code: string; message: string; details?: Record<string, unknown> };
 const say = (en: string, ar: string): Name => ({ en, ar });
@@ -32,8 +32,24 @@ const KNOWN: Record<string, Name> = {
   CLOSING_TIME: say("Choose a time after the present closing time and within 30 days.", "اختر وقتًا بعد موعد الإغلاق الحالي وخلال 30 يومًا."),
   AUDIENCE_NOT_IN_HOUSE: say("Someone or a team you chose no longer takes part in this house. Choose again.", "أحد المختارين لم يعد مشاركًا في هذه الدار. اختر من جديد."),
   TOO_MANY_FILES: say("A task takes up to 20 files. Remove some and try again.", "تقبل المهمة حتى 20 ملفًا. أزل بعضها ثم حاول مرة أخرى."),
+  ROUTINE_NOT_FOUND: say("This routine task is no longer available to you.", "لم تعد هذه المهمة المتكررة متاحة لك."),
+  ROUTINE_STOPPED: say("This task was stopped from repeating. Start it again on its page, then publish the next version.", "أُوقف تكرار هذه المهمة. استأنف التكرار من صفحتها ثم انشر النسخة التالية."),
+  ROUTINES_OFF: say("Routine tasks are turned off in this house. Turn them on in the house settings.", "المهام المتكررة غير مفعّلة في هذه الدار. فعّلها من إعدادات الدار."),
+  VERSION_EXISTS: say("Someone already published this version. See it on the routine's page before you publish another one.", "سبق أن نُشرت هذه النسخة. راجعها في صفحة المهمة المتكررة قبل نشر نسخة أخرى."),
+  VERSION_UNFINISHED: say("The last version is not finished. This house publishes the next one after the last is accepted.", "لم تكتمل النسخة السابقة. لا تنشر هذه الدار نسخة جديدة قبل قبول السابقة."),
+  UNKNOWN_FILE: say("One of the copied files is no longer on the last version. Remove it here, or add the file again.", "أحد الملفات المنسوخة لم يعد موجودًا في النسخة السابقة. أزله من هنا أو أضف الملف من جديد."),
+  ALREADY_ROUTINE: say("This task already belongs to a routine task.", "هذه المهمة تابعة لمهمة متكررة بالفعل."),
+  PIECE_OF_TASK: say("This is one piece of a larger task. Make the larger task a routine instead.", "هذه حصة من مهمة أكبر. اجعل المهمة الأكبر متكررة بدلًا منها."),
+  OWN_ASSIGNMENT: say("You cannot give work to yourself. Ask another manager or an admin.", "لا يمكنك إسناد العمل إلى نفسك. اطلب ذلك من مدير آخر أو أحد المسؤولين."),
+  POINTS_SEALED: say("You may still bid on related work, so its points are hidden from you and another manager or an admin has to do this.", "ما زال بإمكانك التقديم على عمل مرتبط بهذه المهمة، لذلك نقاطها مخفية عنك، ويتولى هذا الإجراء مدير آخر أو أحد المسؤولين."),
+  BIDS_SEALED: say("These bids are sealed to you while you may still bid on this task or another version of it. Another manager or an admin can open them and decide.", "تبقى هذه العروض مغلقة أمامك ما دام بإمكانك التقديم على هذه المهمة أو على نسخة أخرى منها. يمكن لمدير آخر أو أحد المسؤولين فتحها واتخاذ القرار."),
+  CONFIRM_CLOSES: say("This also closes work nobody has taken yet. Read what will be closed, then confirm.", "تُغلق الأرشفة أيضًا عملًا لم يأخذه أحد بعد. راجع ما سيُغلق ثم أكّد."),
   DEPENDENCY_CYCLE: say("That task already waits for this one, directly or through others, so this one cannot wait for it.", "تلك المهمة تنتظر هذه المهمة، مباشرة أو عبر مهام أخرى، فلا يمكن أن تنتظرها هذه."),
 };
+
+/** The server uses one code for every kind of work a house has turned off. Where only a routine can be meant, say so. */
+export const aboutRoutine = (error: unknown): unknown =>
+  error instanceof HouseError && error.code === "KIND_OFF" ? new HouseError("ROUTINES_OFF", error.message, error.details) : error;
 
 /** What to tell the person. Codes we know are said in both languages; anything else keeps the server's words. */
 export function explain(error: unknown): Name {

@@ -5,7 +5,7 @@ import { Badge, Button, Face, Field, type Notice } from "../kit/kit";
 import { Pennons } from "../kit/shares";
 import { toHouseError } from "../model/errors";
 import { WAITING, addDelivered, explainWork, handInBody, handInProblems, unclosed, type HandIn, type HandInField } from "../model/handing-in";
-import { SHARE_STATES, exact } from "../model/helper-shares";
+import { known, SHARE_STATES, exact } from "../model/helper-shares";
 import type { EmployeeClient, MyPoints, Name, TaskDetail, WaitingFor } from "../model/types";
 import { fileSize } from "../model/work";
 import { Chain, PayoutList, SubmissionList, TicketDesk } from "../review/parts";
@@ -56,7 +56,7 @@ export function WorkDelivery({ task, client, onChange, onStale, onShare, notify 
               <ul className="crew">{shares.helpers.map((line) => {
                 const at = line.now ?? line.offer!;
                 return (
-                  <li key={line.person.id}><Face who={line.person} size={30} /><span><strong dir="auto">{line.person.name}</strong>{at.job && <small dir="auto">{at.job}</small>}{line.now && line.offer && <ShareChange offer={line.offer} />}</span>
+                  <li key={line.person.id}><Face who={line.person} size={30} /><span><strong dir="auto">{line.person.name}</strong>{at.job && <small dir="auto">{at.job}</small>}{line.now && line.offer && <ShareChange offer={known(line.offer)} />}</span>
                     <Badge tone={SHARE_STATES[at.state].tone}>{l(SHARE_STATES[at.state].name)}</Badge></li>
                 );
               })}</ul>

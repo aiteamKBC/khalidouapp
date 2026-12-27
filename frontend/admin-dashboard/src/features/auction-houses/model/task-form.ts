@@ -9,7 +9,7 @@ export type PartField = "title" | "description" | "min" | "max" | "deadline";
 /** `why` is the reason for changing agreed points. A part is named by its number from 1. */
 export type ErrorField =
   | "title" | "person" | "points" | "reason" | "why" | "start" | "min" | "max" | "length" | "audience"
-  | "units" | "unit" | "least" | "most" | "parts" | `part.${number}.${PartField}` | FormField;
+  | "units" | "unit" | "least" | "most" | "parts" | "routine" | `part.${number}.${PartField}` | FormField;
 export type FormErrors = Partial<Record<ErrorField, Name>>;
 
 export const PRIORITIES: Priority[] = ["low", "medium", "high", "urgent"];
@@ -149,8 +149,8 @@ export function addItems(items: string[], typed: string, unique = false): string
   const found = typed.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
   return unique ? [...new Set([...items, ...found])] : [...items, ...found];
 }
-const labelsOf = (draft: Draft) => addItems(draft.labels, draft.labelText, true);
-const checklistOf = (draft: Draft) => addItems(draft.checklist, draft.checkText).map((item) => item.trim()).filter(Boolean);
+export const labelsOf = (draft: Draft) => addItems(draft.labels, draft.labelText, true);
+export const checklistOf = (draft: Draft) => addItems(draft.checklist, draft.checkText).map((item) => item.trim()).filter(Boolean);
 const minutesOf = (draft: Draft) => {
   const hours = toNumber(draft.hours);
   return hours === null ? null : Math.round(hours * 60);
@@ -190,11 +190,16 @@ export type Check = {
 export const changesAgreed = (draft: Draft, holderId?: string | null, agreed?: number | null): boolean =>
   Boolean(holderId) && draft.personId === holderId && agreed != null && toNumber(draft.points) !== null && toNumber(draft.points) !== agreed;
 
+/** True for managers and admins alike, so nobody sets the points of their own work. */
+export const OWN_WORK = say("You cannot give work to yourself. Choose someone else, or ask another manager or an admin to give it to you.",
+  "لا يمكنك إسناد العمل إلى نفسك. اختر شخصًا آخر، أو اطلب من مدير آخر أو أحد المسؤولين إسناده إليك.");
+
 export function checkAssignment(draft: Draft, { settings, members, reasonNeeded, holderId, agreed, whyNeeded }: Check): FormErrors {
   const errors: FormErrors = {};
   const member = members.find((one) => one.id === draft.personId);
   const limit = member ? limitState(settings, member, member.id === holderId) : "ok";
   if (!member) errors.person = say("Choose who will do this task.", "اختر من سينفّذ هذه المهمة.");
+  else if (member.is_you) errors.person = OWN_WORK;
   else if (limit === "block")
     errors.person = say(`${member.name} is at the open-task limit of this house. Choose someone else.`, `بلغ ${member.name} حد المهام المفتوحة في هذه الدار. اختر شخصًا آخر.`);
   else if ((limit === "warn" || reasonNeeded) && !draft.reason.trim())
@@ -306,12 +311,13 @@ export function newTaskBody(draft: Draft, settings: FormSettings, rules: Rules):
 
 /* ---------- files ---------- */
 
-/** Adds what fits and says what did not, so nothing is dropped in silence. */
-export function pickFiles<F extends { name: string; size: number }>(now: F[], picked: F[]) {
+/** Adds what fits and says what did not, so nothing is dropped in silence. `kept`: files copied from the last
+ *  version, which count for the limit too. */
+export function pickFiles<F extends { name: string; size: number }>(now: F[], picked: F[], kept = 0) {
   const big = picked.filter((file) => file.size > MAX_FILE_BYTES);
   const empty = picked.filter((file) => file.size === 0);
   const fit = picked.filter((file) => file.size > 0 && file.size <= MAX_FILE_BYTES);
-  const room = Math.max(0, MAX_FILES - now.length);
+  const room = Math.max(0, MAX_FILES - kept - now.length);
   const names = (files: F[]) => files.map((file) => file.name);
   return { files: [...now, ...fit.slice(0, room)], big: names(big), empty: names(empty), extra: names(fit.slice(room)) };
 }
@@ -353,12 +359,12 @@ export function refusedField(code: string, details: Record<string, unknown> = {}
   const part = Number(details.part);
   if (Number.isInteger(part) && part > 0) return PART_FIELD[field] ? `part.${part}.${PART_FIELD[field]}` : "parts";
   if (code === "LIMIT_REASON_REQUIRED") return "reason";
-  if (code === "OPEN_TASK_LIMIT" || code === "NOT_IN_HOUSE") return "person";
+  if (code === "OPEN_TASK_LIMIT" || code === "NOT_IN_HOUSE" || code === "OWN_ASSIGNMENT") return "person";
   if (code === "POINTS_PRECISION") return SERVER_FIELD[field] ?? "points";
   if (code === "AUDIENCE_NOT_IN_HOUSE") return "audience";
   if (code === "POINTS_TOO_LARGE") return "max";
   if (code === "UNITS_FIXED") return "units";
-  if (code === "ATTACHMENT_TOO_LARGE" || code === "EMPTY_ATTACHMENT" || code === "TOO_MANY_FILES") return "attachments";
+  if (code === "ATTACHMENT_TOO_LARGE" || code === "EMPTY_ATTACHMENT" || code === "TOO_MANY_FILES" || code === "UNKNOWN_FILE") return "attachments";
   if (code === "UNKNOWN_METRIC") return "metrics";
   if (code === "DEPENDENCY_CYCLE") return "dependencies";
   if (code === "FIELD_REQUIRED") return SERVER_FIELD[field] ?? null;

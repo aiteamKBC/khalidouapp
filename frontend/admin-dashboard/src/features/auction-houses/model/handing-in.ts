@@ -4,7 +4,7 @@ import { explain, toHouseError } from "./errors.ts";
 import { keptPercent, keptPoints, shareOf, withBonus } from "./points.ts";
 import { exact } from "./helper-shares.ts";
 import type {
-  AcceptDraft, Delivery, HandInDraft, Name, Payout, Person, ReviewDetail, ReviewQueue, Shares, Step, Submission, Ticket, TicketState, WaitingFor,
+  AcceptDraft, Delivery, HandInDraft, MaybeHidden, Name, Payout, Person, ReviewDetail, ReviewQueue, Shares, Step, Submission, Ticket, TicketState, WaitingFor,
 } from "./types.ts";
 
 const say = (en: string, ar: string): Name => ({ en, ar });
@@ -76,7 +76,7 @@ export const liveSubmission = (submissions: Submission[]) => submissions.find((o
 /* ---------- accepting ---------- */
 
 /** Who receives what if it is accepted with this bonus. Only shares in force count. */
-export function payouts(shares: Shares, by: Person, agreed: number, bonusPercent: number): { total: number; people: Payout[] } {
+export function payouts(shares: Shares<MaybeHidden>, by: Person, agreed: MaybeHidden, bonusPercent: number): { total: MaybeHidden; people: Payout[] } {
   const total = withBonus(agreed, bonusPercent);
   const helpers = shares.helpers.flatMap((line) => (line.now ? [{ person: line.person, percent: line.now.percent, points: shareOf(total, line.now.percent) }] : []));
   const parts = helpers.map((one) => one.percent);
@@ -158,7 +158,7 @@ export function explainWork(error: unknown, form?: Delivery["form"]): Name {
 
 const list = (names: string[], comma: string, and: string) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(comma)}${and}${names.at(-1)}`);
 /** "38.5 points to Nour and 16.5 to Tarek", always the exact figures. */
-export const postedLine = (people: Payout[]): Name => say(
-  `Points added: ${list(people.map((one) => `${one.person.name} ${exact(one.points)}`), ", ", " and ")}.`,
-  `أُضيفت النقاط: ${list(people.map((one) => `${one.person.name} ${exact(one.points)}`), "، ", "، ")}.`,
-);
+export const postedLine = (people: Payout[]): Name => {
+  const lines = people.map((one) => (one.points === null ? one.person.name : `${one.person.name} ${exact(one.points)}`));
+  return say(`Points added: ${list(lines, ", ", " and ")}.`, `أُضيفت النقاط: ${list(lines, "، ", "، ")}.`);
+};

@@ -161,9 +161,9 @@ export function PersonField({ draft, set, errors, settings, members, holderId, r
           items={members.map((member) => {
             const at = limitState(settings, member, member.id === holderId);
             return {
-              id: member.id, name: member.name, face: <Face who={member} size={34} />, disabled: at === "block",
-              sub: <>{member.open_tasks === 0 ? t("No open tasks", "لا مهام مفتوحة") : count(member.open_tasks, ["open task", "open tasks"], ["مهمة مفتوحة واحدة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"])}{member.id === holderId && t(", holds this task now", "، ينفّذ هذه المهمة الآن")}</>,
-              badge: at !== "ok" && <Badge tone={at === "block" ? "bad" : "warn"}>{at === "block" ? t("At the limit, cannot be chosen", "بلغ الحد ولا يمكن اختياره") : t("At the limit", "بلغ الحد")}</Badge>,
+              id: member.id, name: member.name, face: <Face who={member} size={34} />, disabled: at === "block" || member.is_you,
+              sub: member.is_you ? t("This is you. Nobody gives work to themselves, so another manager or an admin has to do it.", "هذا حسابك. لا يُسند أحد العمل إلى نفسه، لذلك يتولى ذلك مدير آخر أو أحد المسؤولين.") : <>{member.open_tasks === 0 ? t("No open tasks", "لا مهام مفتوحة") : count(member.open_tasks, ["open task", "open tasks"], ["مهمة مفتوحة واحدة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"])}{member.id === holderId && t(", holds this task now", "، ينفّذ هذه المهمة الآن")}</>,
+              badge: at !== "ok" && !member.is_you && <Badge tone={at === "block" ? "bad" : "warn"}>{at === "block" ? t("At the limit, cannot be chosen", "بلغ الحد ولا يمكن اختياره") : t("At the limit", "بلغ الحد")}</Badge>,
             };
           })} />
       </Group>

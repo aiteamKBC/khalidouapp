@@ -58,7 +58,8 @@ const CHECKLIST: Record<string, Name> = {
 };
 
 const SENTENCES: Record<string, (details: Details) => Name> = {
-  created: () => about("Created the task", "إنشاء المهمة"),
+  created: ({ version }) => (typeof version === "number" ? say(`Created version ${version} of a routine task`, `إنشاء النسخة ${version} من مهمة متكررة`) : about("Created the task", "إنشاء المهمة")),
+  routine_made: (details) => about("Made this a routine task", "جعلها مهمة متكررة", details.routine),
   assigned: (details) => {
     const who = text(details.employee), points = forPoints(details);
     return {

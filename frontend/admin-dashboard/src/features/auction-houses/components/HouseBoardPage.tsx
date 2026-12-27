@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bar } from "../kit/hero";
 import { useText } from "../kit/i18n";
-import { ChevronLeft, Plus, Settings2 } from "../kit/icons";
+import { ChevronLeft, Plus, Repeat2, Settings2 } from "../kit/icons";
 import { Badge, Crest, Empty, Skeleton } from "../kit/kit";
 import type { HouseCard } from "../model/types";
 import { useBoard, useHouses } from "../queries/houses";
@@ -33,6 +33,7 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
         fact={house && <HouseFact house={house} />}>
         {house?.status === "archived" && <Badge>{t("Archived", "مؤرشفة")}</Badge>}
         {usable && newTask}
+        {house?.can_manage && <Link to="/auction-houses/$houseId/routines" params={{ houseId }} className="btn btn-plain"><Repeat2 size={16} />{t("Routine tasks", "المهام المتكررة")}</Link>}
         <ReviewsLink />
         {house?.can_manage && <Link to="/auction-houses/settings" search={{ house: houseId }} className="btn btn-plain"><Settings2 size={16} />{t("Settings", "الإعدادات")}</Link>}
         <LanguageButton />

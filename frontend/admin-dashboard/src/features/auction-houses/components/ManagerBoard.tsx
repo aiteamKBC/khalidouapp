@@ -5,6 +5,7 @@ import { Art } from "../kit/art";
 import { useText } from "../kit/i18n";
 import { Flag } from "../kit/icons";
 import { KindLine } from "../kit/lots";
+import { VersionMark } from "../kit/routines";
 import type { Card, Column } from "../model/types";
 import { PRIORITY_NAMES, columnOf, dropOn } from "../model/work";
 import { phaseOf } from "../model/compare";
@@ -81,6 +82,7 @@ function AuctionCard({ card, soonHours, onOpen, onEnded }: { card: Card; soonHou
       }}>
       {pressing && <span className="card-flags"><span className="card-flag is-priority"><Flag size={12} />{l(PRIORITY_NAMES[pressing])}</span></span>}
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
+      <VersionMark routine={card.routine} />
       <KindLine lot={card.lot} />
       {!auction && card.lot?.left ? (
         <Link to="/auction-houses/task/$taskId/bids" params={{ taskId: card.id }} className="card-wait" draggable={false} aria-label={t(`${left(card.lot)}. Decide about it: ${card.title}`, `${left(card.lot)}. اتخذ قرارًا بشأنه: ${card.title}`)} onClick={(event) => event.stopPropagation()}>{left(card.lot)}</Link>
