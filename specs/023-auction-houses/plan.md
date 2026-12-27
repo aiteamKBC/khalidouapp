@@ -200,3 +200,17 @@ Original questions:
 - Whether an employee may hold a maximum number of open tasks at once.
 - Whether proposals may include file uploads, and the size limit.
 - Anything in the spec that the code makes impossible or risky.
+
+### M1 as built
+
+- 74 settings exist. Five were added after the approved prototype:
+  `work.holder_edits_checklist`, `work.holder_can_block`,
+  `work.dependencies_block_start` (off by default), `notifications.comment`
+  and `notifications.blocked`.
+- In M1 a manager creates a task and assigns it directly. Auctions arrive in
+  M2, handing in and accepting in M3; their settings can be edited already.
+- The kit keeps the approved bid, leaderboard and statistics styles for the
+  milestones that build those screens.
+- `task_form.attachments = required` is checked by the form only, because files
+  are sent after the task exists.
+- Notification text is English only, like the rest of the notification system.

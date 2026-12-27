@@ -183,8 +183,8 @@ function History({ rows, catalogue, show }: { rows: SettingChange[]; catalogue: 
             return (
               <tr key={one.id}>
                 <th scope="row">{item ? l(item.label) : one.key}</th>
-                <td dir="auto">{one.level === "company" || !one.owner_name ? t("Company", "الشركة") : l(one.owner_name)}</td>
-                <td>{text(one.before)}</td><td>{text(one.after)}</td><td dir="auto">{one.changed_by}</td><td>{dateTime(one.created_at)}</td>
+                <td><span dir="auto">{one.level === "company" || !one.owner_name ? t("Company", "الشركة") : l(one.owner_name)}</span></td>
+                <td>{text(one.before)}</td><td>{text(one.after)}</td><td><span dir="auto">{one.changed_by}</span></td><td>{dateTime(one.created_at)}</td>
               </tr>
             );
           })}

@@ -87,7 +87,7 @@ function Facts({ task }: { task: TaskDetail }) {
   return (
     <dl className="facts">
       <div><dt>{t("Status", "الحالة")}</dt><dd><span className="card-stage" data-meaning={task.meaning}><Mark size={13} />{l(column?.name ?? MEANING_NAMES[task.meaning])}</span></dd></div>
-      <div><dt>{t("House", "الدار")}</dt><dd dir="auto">{l(task.house.name)}</dd></div>
+      <div><dt>{t("House", "الدار")}</dt><dd><span dir="auto">{l(task.house.name)}</span></dd></div>
       {task.points !== null && <div><dt>{t("Points", "النقاط")}</dt><dd>{points(task.points)}</dd></div>}
       {task.deadline && (
         <div><dt>{t("Deadline", "موعد التسليم")}</dt>
@@ -155,7 +155,7 @@ function Blocking({ task, calls, run, notify }: Part & { notify: Notify }) {
       </div>
     );
   return open ? <div className="task-part">{form}</div> : (
-    <button ref={opener} type="button" className="btn btn-quiet task-block" onClick={() => setOpen(true)}><Lock size={16} />{t("Something is stopping this work", "هناك ما يوقف هذا العمل")}</button>
+    <button ref={opener} type="button" className="btn btn-quiet task-block" onClick={() => setOpen(true)}><Lock size={16} />{t("Report a block", "أبلِغ عن عائق")}</button>
   );
 }
 

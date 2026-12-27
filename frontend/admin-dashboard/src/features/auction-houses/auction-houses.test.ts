@@ -197,6 +197,7 @@ test("a refusal lands beside its field and is said in both languages", () => {
   const said = explain({ code: "OPEN_TASK_LIMIT", message: "", details: { open_tasks: 5, limit: 4 } });
   assert.match(said.en, /5 open tasks .* 4/);
   assert.match(said.ar, /5.*4/);
-  assert.deepEqual(explain({ code: "NEW_CODE", message: "Server words" }), { en: "Server words", ar: "Server words" });
+  assert.equal(explain({ code: "NEW_CODE", message: "Server words" }).en, "Server words");
+  assert.match(explain({ code: "NEW_CODE", message: "Server words" }).ar, /[\u0600-\u06ff]/);
   assert.ok(explain(undefined).en);
 });

@@ -55,6 +55,7 @@
   box-shadow: none;
   color: inherit;
 }
+.k-app[data-theme] .work-view select { appearance: auto; text-overflow: ellipsis; }
 .k-app[data-theme] .work-view :is(input, select, textarea)::placeholder { color: var(--ah-muted); }
 .k-app[data-theme] .work-view :is(.search, .stepper) input:not([type="checkbox"]) { background: none; }
 .k-app[data-theme] .work-view :is(input, select, textarea):not([type="checkbox"], [type="range"])[aria-invalid="true"] { border-color: var(--ah-bad); }
