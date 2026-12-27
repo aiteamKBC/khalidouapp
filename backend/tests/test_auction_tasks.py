@@ -39,12 +39,12 @@ AGENT = "/api/v1/agent/auction-houses"
 CARD_KEYS = {
     "id", "house_id", "title", "meaning", "column_id", "position", "priority", "labels", "blocked",
     "deadline", "points", "mine", "helpers", "open_tickets", "checklist", "holder", "can_move",
-    "auction", "lot",
+    "auction", "lot", "routine", "points_hidden", "came_back",
 }  # fmt: skip
 DETAIL_KEYS = CARD_KEYS | {
     "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
     "tracked_seconds", "metrics", "checklist_items", "comments", "attachments", "dependencies",
-    "activity", "shares", "delivery", "parts", "can",
+    "activity", "shares", "delivery", "parts", "can", "archive_closes", "returned",
 }  # fmt: skip
 PERSON_KEYS = {"id", "kind", "name", "avatar_url", "team_id", "arms"}
 
@@ -172,7 +172,7 @@ def test_while_off_only_status_answers(h, monkeypatch):
         off = data(h.client.get(f"{base}/status", headers=headers))
         assert off == {
             "enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0,
-            "offer_count": 0, "review_count": 0,
+            "offer_count": 0, "review_count": 0, "standing": None,
         }  # fmt: skip
         refused(h.client.get(f"{base}/work", headers=headers), 404, "NOT_FOUND")
         refused(h.client.get(f"{base}/tasks/{task['id']}", headers=headers), 404, "NOT_FOUND")
@@ -334,8 +334,9 @@ def test_form_lists_members_and_tasks_that_cannot_make_a_loop(h):
     form = data(dash(h, "GET", f"/{h.house}/form"))
     assert set(form) == {"house", "settings", "members", "tasks"}
     (member,) = form["members"]
-    assert set(member) == PERSON_KEYS | {"open_tasks", "at_limit"}
+    assert set(member) == PERSON_KEYS | {"open_tasks", "at_limit", "is_you", "banned"}
     assert (member["open_tasks"], member["at_limit"]) == (3, True)
+    assert (member["is_you"], member["banned"]) == (False, False)
     assert [task["title"] for task in form["tasks"]] == ["A", "B", "C"]
     editing = data(dash(h, "GET", f"/{h.house}/form?task_id={a['id']}"))
     assert editing["tasks"] == [{"id": c["id"], "title": "C", "done": False}]
@@ -789,8 +790,13 @@ def test_employee_task_answer_is_exactly_this(h):
         "publish": False,
         "run_auction": False,
         "rest": False,
+        "make_routine": False,
+        "take_back": False,
+        "strike": False,
     }
     assert (mine["lot"], mine["parts"]) == (None, [])
+    assert (mine["routine"], mine["points_hidden"], mine["archive_closes"]) == (None, False, None)
+    assert (mine["came_back"], mine["returned"]) == (False, None)
     everything = json.dumps(mine)
     assert "SECRET-REASON" not in everything and "over_limit" not in everything
     assert h.employees["hidden"].name not in everything
@@ -824,6 +830,7 @@ def test_employee_work_answer_is_exactly_this(h):
         "auction_count": 0,
         "offer_count": 0,
         "review_count": 0,
+        "standing": None,
     }
 
 

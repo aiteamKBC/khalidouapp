@@ -12,15 +12,15 @@ State: **nothing on this list has been run.**
 | File | Milestone | |
 |---|---|---|
 | `backend/tests/auction_world.py` | M2, M3, M4 | new, shared helpers, holds no tests |
-| `backend/tests/test_auction_houses.py` | M1, M2, M3 | new |
-| `backend/tests/test_auction_settings.py` | M1, M3, M4 | new |
-| `backend/tests/test_auction_tasks.py` | M1, M2, M3, M4 | new |
+| `backend/tests/test_auction_houses.py` | M1, M2, M3, M6 | new |
+| `backend/tests/test_auction_settings.py` | M1, M3, M4, M5, M6 | new |
+| `backend/tests/test_auction_tasks.py` | M1, M2, M3, M4, M5, M6 | new |
 | `backend/tests/test_auction_scope.py` | M1, M2, M3 | new |
 | `backend/tests/test_auction_tracking.py` | M1, M2, M3 | new |
-| `backend/tests/test_auction_flag_off.py` | M2, M3, M4 | new |
-| `backend/tests/test_auction_rounds.py` | M2, M3, M4 | new |
-| `backend/tests/test_auction_bids.py` | M2, M3, M4 | new |
-| `backend/tests/test_auction_sealed.py` | M2, M3, M4 | new |
+| `backend/tests/test_auction_flag_off.py` | M2, M3, M4, M5, M6 | new |
+| `backend/tests/test_auction_rounds.py` | M2, M3, M4, M6 | new |
+| `backend/tests/test_auction_bids.py` | M2, M3, M4, M5 | new |
+| `backend/tests/test_auction_sealed.py` | M2, M3, M4, M5, M6 | new |
 | `backend/tests/test_auction_clock.py` | M2 | new |
 | `backend/tests/test_agent_ingestion.py` | M1 | existing, changed |
 | `backend/tests/test_session_tracking.py` | M1 | existing, changed |
@@ -40,7 +40,7 @@ State: **nothing on this list has been run.**
 | `frontend/desktop-agent/tests/houseNotices.test.ts` | M2, M3 | new |
 | `frontend/desktop-agent/tests/continueTask.test.ts` | M2 | new |
 | `backend/tests/data/auction_points.json` | M3 | new, shared cases for both points calculators, holds no tests |
-| `backend/tests/test_auction_bidder_managers.py` | M3, M4 | new |
+| `backend/tests/test_auction_bidder_managers.py` | M3, M4, M5 | new |
 | `backend/tests/test_auction_delivery.py` | M3, M4 | new |
 | `backend/tests/test_auction_evidence.py` | M3, M4 | new |
 | `backend/tests/test_auction_hidden_shares.py` | M3 | new |
@@ -57,16 +57,27 @@ State: **nothing on this list has been run.**
 | `backend/tests/data/auction_lots.json` | M4 | new, shared cases for the bulk and split sums in both languages, holds no tests |
 | `backend/tests/test_auction_lot_awards.py` | M4 | new |
 | `backend/tests/test_auction_lot_bids.py` | M4 | new |
-| `backend/tests/test_auction_lot_sealed.py` | M4 | new |
+| `backend/tests/test_auction_lot_sealed.py` | M4, M5 | new |
 | `backend/tests/test_auction_lot_sums.py` | M4 | new |
 | `backend/tests/test_auction_lot_terms.py` | M4 | new |
-| `backend/tests/test_auction_own_work.py` | M4 | new |
+| `backend/tests/test_auction_own_work.py` | M4, M5 | new |
 | `backend/tests/test_auction_part_awards.py` | M4 | new |
-| `backend/tests/test_auction_pieces.py` | M4 | new |
+| `backend/tests/test_auction_pieces.py` | M4, M5 | new |
 | `backend/tests/test_auction_rest.py` | M4 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/lots.test.ts` | M4 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/award.test.ts` | M4 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/lot-bids.test.ts` | M4 | new |
+| `backend/tests/auction_routine_world.py` | M5 | new, shared helpers for routines, holds no tests |
+| `backend/tests/test_auction_performance.py` | M5 | new |
+| `backend/tests/test_auction_routine_employees.py` | M5 | new |
+| `backend/tests/test_auction_routine_next.py` | M5 | new |
+| `backend/tests/test_auction_routine_stats.py` | M5 | new |
+| `backend/tests/test_auction_routines.py` | M5 | new |
+| `backend/tests/test_auction_veil.py` | M5, M6 | new |
+| `backend/tests/auction_strike_world.py` | M6 | new, shared helpers for failure, strikes and bans, holds no tests |
+| `backend/tests/test_auction_bans.py` | M6 | new |
+| `backend/tests/test_auction_failure.py` | M6 | new |
+| `backend/tests/test_auction_strikes.py` | M6 | new |
 
 No end-to-end test covers this feature yet. The existing end-to-end suite still
 has to pass, with the feature off.
@@ -151,6 +162,13 @@ Quality gate, last:
   of the same quantity, two awards of the same part, "back in auction" with "give to a person" for the same
   units, and the acceptance of the last two pieces of one task. Units and parts must be given out once, no request
   may hang, and the task above must end as done.
+- **Two managers publish the next version at the same moment, M5, on PostgreSQL.** The backend tests send the
+  second request after the first one ended. On a disposable PostgreSQL database, send version 2 twice together:
+  one succeeds, the other answers `VERSION_EXISTS`, no task is left over and no request hangs.
+- **Strikes and bans at the same moment, M6, on PostgreSQL.** On a disposable PostgreSQL database, send together: two
+  strikes for a person who has two (one ban, three strikes, the other request is refused); the third strike with a bid
+  of that person, and with an award to them; and taking work back with its last acceptance. Each pair must end as if
+  one had come after the other, and no request may hang.
 - **Bulk and split, M4, against a real server:** publish, bid, award, put the rest back in auction and accept a
   piece, on the dashboard, in the portal and in an installed tracker. The screens were seen only in a preview with
   made-up data.
