@@ -28,13 +28,14 @@ from app.schemas.auction_houses import (
     ChecklistChange,
     CommentAdd,
     DependencyAdd,
+    FailTask,
     HouseTaskCreate,
     HouseTaskUpdate,
     MoveTask,
     UnblockTask,
 )
 from app.services import auction_task_parts as parts
-from app.services import auction_tasks
+from app.services import auction_failure, auction_tasks
 from app.services.auction_files import written_files
 from app.services.auction_scope import require_enabled
 from app.services.auction_task_common import Actor
@@ -54,6 +55,9 @@ def _task_routes(router: APIRouter, dependency: Callable[..., Any]) -> None:
 
     @router.get("/tasks/{task_id}")
     def read(task_id: UUID, db: Database, actor: Annotated[Any, Depends(dependency)]):
+        # A manager about to see who bid before is written down as a reader of those bids first.
+        if auction_failure.open_earlier(db, actor, task_id):
+            db.commit()
         return success_response(detail(db, actor, task_id))
 
     @router.post("/tasks/{task_id}/checklist")
@@ -144,6 +148,12 @@ def update(task_id: UUID, body: HouseTaskUpdate, db: Database, admin: Admin):
 @router.post("/tasks/{task_id}/assign")
 def assign(task_id: UUID, body: Assignment, db: Database, admin: Admin):
     auction_tasks.assign(db, admin, task_id, body)
+    return _saved(db, admin, task_id)
+
+
+@router.post("/tasks/{task_id}/fail")
+def fail(task_id: UUID, body: FailTask, db: Database, admin: Admin):
+    auction_failure.fail(db, admin, task_id, body)
     return _saved(db, admin, task_id)
 
 
