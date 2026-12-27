@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { notFound } from "@tanstack/react-router";
 import { useAdminLanguage } from "../../assessments/i18n/admin";
 import { useText } from "../kit/i18n";
@@ -7,7 +7,6 @@ import { showsAuctionHouses } from "../model/access";
 import { explain } from "../model/messages";
 import type { AdminStatus } from "../model/types";
 import { useAuctionStatus } from "../queries/houses";
-import type { FailedFile } from "../queries/tasks";
 import { useDark } from "./use-dark";
 
 type Shared = {
@@ -15,9 +14,6 @@ type Shared = {
   notices: Notice[];
   notify: (notice: Omit<Notice, "id">) => void;
   dismiss: (id: number) => void;
-  /** Files that did not reach a task just created, kept until they are sent or given up. */
-  waitingFiles: Record<string, FailedFile[]>;
-  setWaitingFiles: (taskId: string, files: FailedFile[]) => void;
 };
 const Context = createContext<Shared | null>(null);
 
@@ -35,15 +31,11 @@ export function AuctionLayout({ children }: { children: ReactNode }) {
   const dark = useDark();
   const status = useAuctionStatus();
   const { items, notify, dismiss } = useNotices();
-  const [waitingFiles, setAll] = useState<Record<string, FailedFile[]>>({});
   if (status.data && !showsAuctionHouses(status.data)) throw notFound();
   return (
     <AuctionRoot lang={language} dark={dark} dashboard>
       {status.data ? (
-        <Context.Provider value={{
-          status: status.data, notices: items, notify, dismiss, waitingFiles,
-          setWaitingFiles: (taskId, files) => setAll((all) => ({ ...all, [taskId]: files })),
-        }}>
+        <Context.Provider value={{ status: status.data, notices: items, notify, dismiss }}>
           {children}
         </Context.Provider>
       ) : (

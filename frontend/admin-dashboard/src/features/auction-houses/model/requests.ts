@@ -1,4 +1,4 @@
-/** Request bodies for auction houses, M1. They mirror backend/app/schemas/auction_houses.py. */
+/** Request bodies for auction houses, M1 and M2. They mirror backend/app/schemas/auction_houses.py. */
 import type { Arms, Level, Name, Priority, SettingValue } from "./types";
 
 export type AssignBody = { employee_id: string; points: number; over_limit_reason?: string };
@@ -11,14 +11,27 @@ export type TaskFieldsBody = {
   priority?: Priority | null;
   metrics?: { metric_id: string; score: number }[];
 };
-export type CreateTaskBody = TaskFieldsBody &
-  AssignBody & {
-    title: string;
-    checklist?: string[];
-    depends_on?: string[];
-    task_settings?: Record<string, SettingValue>;
-    house_settings?: Record<string, SettingValue>;
-  };
+export type Audience = "house" | "teams" | "people";
+/** What bidders agree to. Whatever is left out follows the rules. */
+export type AuctionTermsBody = {
+  min_points?: number;
+  max_points?: number;
+  length_hours?: number;
+  negotiable?: boolean;
+  audience?: Audience;
+  team_ids?: string[];
+  employee_ids?: string[];
+};
+export type AwardBody = { bid_id: string; choice_reason?: string; over_limit_reason?: string };
+export type NewTaskBody = TaskFieldsBody & {
+  title: string;
+  checklist?: string[];
+  depends_on?: string[];
+  task_settings?: Record<string, SettingValue>;
+  house_settings?: Record<string, SettingValue>;
+};
+/** Exactly one of the two: given to a person, or published. */
+export type CreateTaskBody = NewTaskBody & ({ assignment: AssignBody } | { auction: AuctionTermsBody });
 /** Only what changes. */
 export type UpdateTaskBody = TaskFieldsBody & { title?: string };
 

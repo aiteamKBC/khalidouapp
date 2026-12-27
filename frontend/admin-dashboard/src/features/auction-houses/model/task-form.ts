@@ -1,15 +1,16 @@
 /** The task form: what it shows, what it checks and what it sends. The house's resolved rules decide. */
-import type { AssignBody, CreateTaskBody, UpdateTaskBody } from "./requests";
+import type { AssignBody, CreateTaskBody, NewTaskBody, UpdateTaskBody } from "./requests";
 import type { Member, Metric, Name, Priority, SettingValue, TaskDetail } from "./types";
 
 export type FormSettings = Record<string, SettingValue>;
 export type FormField =
   | "description" | "attachments" | "metrics" | "deadline" | "priority" | "labels" | "estimate" | "checklist" | "dependencies";
-export type ErrorField = "title" | "person" | "points" | "reason" | "start" | FormField;
+export type ErrorField = "title" | "person" | "points" | "reason" | "start" | "min" | "max" | "length" | "audience" | FormField;
 export type FormErrors = Partial<Record<ErrorField, Name>>;
 
 export const PRIORITIES: Priority[] = ["low", "medium", "high", "urgent"];
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_FILES = 20;
 
 export type Draft = {
   title: string;
@@ -29,10 +30,18 @@ export type Draft = {
   checklist: string[];
   checkText: string;
   dependsOn: string[];
+  /** The terms of an auction. The length, the audience and "negotiable" are rules, so they live in `Rules`. */
+  min: string;
+  max: string;
+  /** Hours typed by hand; null while one of the ready lengths is chosen. */
+  lengthText: string | null;
+  teamIds: string[];
+  employeeIds: string[];
 };
 export const emptyDraft = (): Draft => ({
   title: "", description: "", labels: [], labelText: "", priority: null, personId: null, points: "", reason: "",
   scores: {}, start: "", deadline: "", hours: "", checklist: [], checkText: "", dependsOn: [],
+  min: "", max: "", lengthText: null, teamIds: [], employeeIds: [],
 });
 export const draftFrom = (task: TaskDetail): Draft => ({
   ...emptyDraft(),
@@ -59,8 +68,11 @@ export function fieldMode(settings: FormSettings, field: FormField): "off" | "sh
 export const directAllowed = (settings: FormSettings): boolean => settings["assignment.direct"] !== false;
 
 /** The rules that can be changed while creating: a task may set them, and they already act on a task given
- *  directly. Later milestones add theirs (acceptance, helpers, bonus) when those exist. */
-export type RuleKey = "metrics.list" | "work.dependencies_block_start";
+ *  directly or published. Later milestones add theirs (acceptance, helpers, bonus) when those exist. */
+export type RuleKey =
+  | "metrics.list" | "work.dependencies_block_start"
+  | "auction.length_hours" | "auction.audience" | "deadline.negotiable";
+const AUCTION_RULES: RuleKey[] = ["auction.length_hours", "auction.audience", "deadline.negotiable"];
 export type Scope = "task" | "house";
 export type Rules = Partial<Record<RuleKey, { value: SettingValue; scope: Scope }>>;
 
@@ -81,6 +93,11 @@ export function rulesFor(rules: Rules, scope: Scope): Record<string, SettingValu
 export function metricsIn(settings: FormSettings, rules: Rules = {}): Metric[] {
   const value = ruleValue(settings, rules, "metrics.list");
   return Array.isArray(value) ? (value as Metric[]) : [];
+}
+
+/** Changes to rules that this way of handing out work does not use are left behind. */
+export function withoutRules(rules: Rules, dropped: readonly RuleKey[] = AUCTION_RULES): Rules {
+  return Object.fromEntries(Object.entries(rules).filter(([key]) => !dropped.includes(key as RuleKey)));
 }
 
 export type LimitState = "ok" | "warn" | "block";
@@ -119,6 +136,19 @@ const minutesOf = (draft: Draft) => {
 
 const say = (en: string, ar: string): Name => ({ en, ar });
 
+/** What is wrong with a number of points, by the house's precision. Null when it is fine. */
+export function pointsProblem(text: string, settings: FormSettings): Name | null {
+  const points = toNumber(text);
+  const half = settings["points.precision"] === "half";
+  if (points === null || points <= 0) return say("Enter the points as a number above zero.", "اكتب النقاط رقمًا أكبر من صفر.");
+  if (points > 1_000_000) return say("Enter 1,000,000 points or fewer.", "اكتب 1,000,000 نقطة أو أقل.");
+  if (!Number.isInteger(half ? points * 2 : points))
+    return half
+      ? say("This house uses whole and half points, for example 12 or 12.5.", "تستخدم هذه الدار النقاط الصحيحة وأنصافها، مثل 12 أو 12.5.")
+      : say("This house uses whole points only.", "تستخدم هذه الدار النقاط الصحيحة فقط.");
+  return null;
+}
+
 export type Check = {
   settings: FormSettings;
   members: Member[];
@@ -141,14 +171,8 @@ export function checkAssignment(draft: Draft, { settings, members, reasonNeeded,
     errors.reason = say("Write why this task should go to them anyway.", "اكتب سبب إسناد المهمة رغم بلوغ الحد.");
   else if (draft.reason.trim().length > 1000) errors.reason = say("Keep the reason under 1,000 letters.", "اجعل السبب أقل من 1000 حرف.");
 
-  const points = toNumber(draft.points);
-  const half = settings["points.precision"] === "half";
-  if (points === null || points <= 0) errors.points = say("Enter the points as a number above zero.", "اكتب النقاط رقمًا أكبر من صفر.");
-  else if (points > 1_000_000) errors.points = say("Enter 1,000,000 points or fewer.", "اكتب 1,000,000 نقطة أو أقل.");
-  else if (!Number.isInteger(half ? points * 2 : points))
-    errors.points = half
-      ? say("This house uses whole and half points, for example 12 or 12.5.", "تستخدم هذه الدار النقاط الصحيحة وأنصافها، مثل 12 أو 12.5.")
-      : say("This house uses whole points only.", "تستخدم هذه الدار النقاط الصحيحة فقط.");
+  const points = pointsProblem(draft.points, settings);
+  if (points) errors.points = points;
   return errors;
 }
 
@@ -193,9 +217,12 @@ export function checkFields(draft: Draft, { settings, rules, before }: Pick<Chec
   return errors;
 }
 
-export function checkNewTask(draft: Draft, check: Check): FormErrors {
+export const checkNewTask = (draft: Draft, check: Check): FormErrors =>
+  ({ ...checkNewFields(draft, check), ...checkAssignment(draft, check) });
+/** Everything about a new task except who does it. */
+export function checkNewFields(draft: Draft, check: Check): FormErrors {
   const { settings, fileCount = 0 } = check;
-  const errors = { ...checkFields(draft, check), ...checkAssignment(draft, check) };
+  const errors = checkFields(draft, check);
   const needs = (field: FormField, empty: boolean) => empty && fieldMode(settings, field) === "required";
   const checklist = checklistOf(draft);
   if (needs("attachments", !fileCount)) errors.attachments = say("Add at least one photo or file.", "أضف صورة أو ملفًا واحدًا على الأقل.");
@@ -219,10 +246,14 @@ const scoresOf = (draft: Draft, settings: FormSettings, rules: Rules = {}) =>
     .filter((metric) => metric.active && draft.scores[metric.id] !== undefined)
     .map((metric) => ({ metric_id: metric.id, score: draft.scores[metric.id]! }));
 
+/** A task given to a person at once. */
+export const createBody = (draft: Draft, settings: FormSettings, rules: Rules): CreateTaskBody =>
+  ({ ...newTaskBody(draft, settings, withoutRules(rules)), assignment: assignmentBody(draft) });
+
 /** A hidden field is left out, because the server refuses it. */
-export function createBody(draft: Draft, settings: FormSettings, rules: Rules): CreateTaskBody {
+export function newTaskBody(draft: Draft, settings: FormSettings, rules: Rules): NewTaskBody {
   const shown = (field: FormField) => fieldMode(settings, field) !== "off";
-  const body: CreateTaskBody = { title: draft.title.trim(), ...assignmentBody(draft) };
+  const body: NewTaskBody = { title: draft.title.trim() };
   if (shown("description") && draft.description.trim()) body.description = draft.description.trim();
   if (shown("labels") && labelsOf(draft).length) body.labels = labelsOf(draft);
   if (shown("priority") && draft.priority) body.priority = draft.priority;
@@ -236,6 +267,25 @@ export function createBody(draft: Draft, settings: FormSettings, rules: Rules): 
   if (Object.keys(forTask).length) body.task_settings = forTask;
   if (Object.keys(forHouse).length) body.house_settings = forHouse;
   return body;
+}
+
+/* ---------- files ---------- */
+
+/** Adds what fits and says what did not, so nothing is dropped in silence. */
+export function pickFiles<F extends { name: string; size: number }>(now: F[], picked: F[]) {
+  const big = picked.filter((file) => file.size > MAX_FILE_BYTES);
+  const empty = picked.filter((file) => file.size === 0);
+  const fit = picked.filter((file) => file.size > 0 && file.size <= MAX_FILE_BYTES);
+  const room = Math.max(0, MAX_FILES - now.length);
+  const names = (files: F[]) => files.map((file) => file.name);
+  return { files: [...now, ...fit.slice(0, room)], big: names(big), empty: names(empty), extra: names(fit.slice(room)) };
+}
+/** One request: the task as JSON and its files beside it, so a task never exists without them. */
+export function taskForm(body: CreateTaskBody, files: File[]): FormData {
+  const form = new FormData();
+  form.append("task", JSON.stringify(body));
+  for (const file of files) form.append("files", file, file.name);
+  return form;
 }
 
 /** Only what changed, so two managers editing different fields do not undo each other. */
@@ -259,13 +309,17 @@ const SERVER_FIELD: Record<string, ErrorField> = {
   title: "title", description: "description", attachments: "attachments", metrics: "metrics", deadline: "deadline",
   start_date: "start", priority: "priority", labels: "labels", estimate: "estimate", estimated_minutes: "estimate",
   checklist: "checklist", dependencies: "dependencies", depends_on: "dependencies",
+  min_points: "min", max_points: "max", length_hours: "length", audience: "audience", team_ids: "audience", employee_ids: "audience",
 };
 export function refusedField(code: string, details: Record<string, unknown> = {}): ErrorField | null {
+  const field = String(details.field ?? "").split(".").at(-1)!;
   if (code === "LIMIT_REASON_REQUIRED") return "reason";
   if (code === "OPEN_TASK_LIMIT" || code === "NOT_IN_HOUSE") return "person";
-  if (code === "POINTS_PRECISION") return "points";
+  if (code === "POINTS_PRECISION") return SERVER_FIELD[field] ?? "points";
+  if (code === "AUDIENCE_NOT_IN_HOUSE") return "audience";
+  if (code === "ATTACHMENT_TOO_LARGE" || code === "EMPTY_ATTACHMENT" || code === "TOO_MANY_FILES") return "attachments";
   if (code === "UNKNOWN_METRIC") return "metrics";
   if (code === "DEPENDENCY_CYCLE") return "dependencies";
-  if (code === "FIELD_REQUIRED") return SERVER_FIELD[String(details.field).replace("task_form.", "")] ?? null;
+  if (code === "FIELD_REQUIRED") return SERVER_FIELD[field] ?? null;
   return null;
 }

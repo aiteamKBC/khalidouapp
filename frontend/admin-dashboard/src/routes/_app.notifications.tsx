@@ -30,6 +30,8 @@ import type { Task } from "@/types";
 import { toast } from "sonner";
 import { MetricTile } from "@/components/admin/MetricTile";
 import { formatDateTime } from "@/lib/format";
+import { useAdminLanguage } from "@/features/assessments/i18n/admin";
+import { isHouseNotice, noticeOpens, noticeWords } from "@/features/auction-houses/model/notices";
 
 export const Route = createFileRoute("/_app/notifications")({ component: NotificationsPage });
 
@@ -49,6 +51,7 @@ function NotificationsPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { scopedTeamIds, user } = useAuth();
+  const { language } = useAdminLanguage();
   const scope = scopedTeamIds();
   const notifications = useQuery({
     queryKey: ["task-notifications", scope],
@@ -97,8 +100,19 @@ function NotificationsPage() {
   const taskById = new Map((tasks.data ?? []).map((task) => [task.id, task]));
 
   const openTask = (notificationId: string, taskId?: string) => {
-    if (!(notifications.data ?? []).find((item) => item.id === notificationId)?.readAt) {
+    const notice = (notifications.data ?? []).find((item) => item.id === notificationId);
+    if (!notice?.readAt) {
       readOne.mutate(notificationId);
+    }
+    if (taskId && notice && isHouseNotice(notice.type)) {
+      void navigate({
+        to:
+          noticeOpens(notice.type) === "bids"
+            ? "/auction-houses/task/$taskId/bids"
+            : "/auction-houses/task/$taskId",
+        params: { taskId },
+      });
+      return;
     }
     if (taskId) void navigate({ to: "/projects", search: { taskId } });
   };
@@ -142,6 +156,7 @@ function NotificationsPage() {
       </div>
       <div className="space-y-2">
         {(notifications.data ?? []).map((item) => {
+          const words = noticeWords(item, language);
           const taskId = item.taskId ?? item.workflowRequest?.taskId;
           const task = taskId ? taskById.get(taskId) : undefined;
           const request = item.workflowRequest;
@@ -166,12 +181,16 @@ function NotificationsPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="font-medium">{item.title}</p>
+                    <p className="font-medium" lang={words.lang} dir="auto">
+                      {words.title}
+                    </p>
                     <time className="shrink-0 text-xs text-muted-foreground">
                       {formatDateTime(item.createdAt)}
                     </time>
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{item.message}</p>
+                  <p className="mt-1 text-sm text-muted-foreground" lang={words.lang} dir="auto">
+                    {words.message}
+                  </p>
                   {request && request.requestNote && (
                     <p className="mt-2 rounded-md bg-muted px-3 py-2 text-xs">
                       Employee note: {request.requestNote}

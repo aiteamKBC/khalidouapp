@@ -569,6 +569,9 @@ export type TaskNotification = {
   type: string;
   title: string;
   message: string;
+  /** Only some kinds carry an Arabic version. */
+  titleAr?: string;
+  messageAr?: string;
   readAt?: string;
   createdAt: string;
 };
@@ -597,6 +600,8 @@ export async function listTaskNotifications(signal?: AbortSignal): Promise<TaskN
       type: string;
       title: string;
       message: string;
+      title_ar?: string | null;
+      message_ar?: string | null;
       read_at?: string | null;
       created_at: string;
     }>
@@ -625,6 +630,8 @@ export async function listTaskNotifications(signal?: AbortSignal): Promise<TaskN
     type: row.type,
     title: row.title,
     message: row.message,
+    titleAr: row.title_ar ?? undefined,
+    messageAr: row.message_ar ?? undefined,
     readAt: row.read_at ?? undefined,
     createdAt: row.created_at,
   }));
