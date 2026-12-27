@@ -11,6 +11,7 @@ import type { HouseCard as House, Meaning, Name } from "../model/types";
 import { useHouses } from "../queries/houses";
 import { Clock } from "./auction-parts";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
+import { ReviewsLink } from "./ReviewsPage";
 import { useTeamsLine } from "./teams-line";
 
 const SUMMARY: Record<SummaryId, Name> = {
@@ -59,6 +60,7 @@ export function HouseList() {
           {canSplit && <Choice label={t("Houses to show", "الدور المعروضة")} value={scope} onChange={setScope}
             options={[{ value: "all", label: t("All houses", "كل الدور") }, { value: "mine", label: t("I manage", "التي أديرها") }]} />}
           {status.is_admin && all.length > 0 && newHouse}
+          <ReviewsLink />
           <Link to="/auction-houses/settings" className="btn btn-plain"><Settings2 size={16} />{t("Settings", "الإعدادات")}</Link>
           <LanguageButton />
         </div>

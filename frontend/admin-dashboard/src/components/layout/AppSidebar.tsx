@@ -36,7 +36,7 @@ import type { Role } from "@/types";
 import type { LucideIcon } from "lucide-react";
 import { hasHrAuthority, permissions, type PermissionKey } from "@/lib/permissions";
 import { showsAssessments, useAssessmentAccess } from "@/features/assessments/queries/access";
-import { showsAuctionHouses } from "@/features/auction-houses/model/access";
+import { reviewsOnly, showsAuctionHouses } from "@/features/auction-houses/model/access";
 import { useAuctionStatus } from "@/features/auction-houses/queries/houses";
 
 interface NavItem {
@@ -51,6 +51,8 @@ interface NavItem {
   assessments?: boolean;
   /** Spec 023: visible when the feature is on and this account is an admin or manages a house. */
   auctionHouses?: boolean;
+  /** Spec 023: for an account that only accepts work. A manager reaches the same page from the houses. */
+  auctionReviews?: boolean;
 }
 
 const navGroups: { label: string; items: NavItem[] }[] = [
@@ -107,6 +109,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         permission: permissions.projectsView,
       },
       { to: "/auction-houses", label: "Auction houses", icon: Gavel, auctionHouses: true },
+      { to: "/auction-houses/reviews", label: "Work to review", icon: Gavel, auctionReviews: true },
     ],
   },
   {
@@ -205,7 +208,9 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const assessmentAccess = useAssessmentAccess(Boolean(user));
   const assessmentsVisible = showsAssessments(assessmentAccess.data);
-  const auctionHousesVisible = showsAuctionHouses(useAuctionStatus(Boolean(user)).data);
+  const auctionStatus = useAuctionStatus(Boolean(user)).data;
+  const auctionHousesVisible = showsAuctionHouses(auctionStatus);
+  const auctionReviewsVisible = reviewsOnly(auctionStatus);
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
@@ -215,6 +220,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           (!item.superAdminOrHr || hasHrAuthority(user)) &&
           (!item.assessments || assessmentsVisible) &&
           (!item.auctionHouses || auctionHousesVisible) &&
+          (!item.auctionReviews || auctionReviewsVisible) &&
           (!item.permission || can(item.permission)),
       ),
     }))
@@ -277,6 +283,12 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
                       <span className="truncate">{item.label}</span>
+                      {item.auctionReviews && Boolean(auctionStatus?.review_count) && (
+                        <span className="ml-auto rounded-md bg-[#c21c5f] px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
+                          {auctionStatus?.review_count}
+                          <span className="sr-only"> waiting</span>
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );

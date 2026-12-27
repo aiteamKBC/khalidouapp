@@ -14,6 +14,7 @@ import { saveBidFile, useAuctionActions, useComparison, useRefreshAuction } from
 import { AuctionControls, CloseNow } from "./AuctionControls";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { Clock, Envelopes, PointsRange } from "./auction-parts";
+import { BidderNote, SealedBids } from "./SealedBids";
 
 const NOTHING: Reasons = { choice: "", limit: "" };
 const shown = (points: number) => points.toLocaleString("en-GB");
@@ -25,7 +26,7 @@ export function ComparePage({ taskId }: { taskId: string }) {
   const { data } = query;
   const missing = query.error instanceof HouseError && query.error.code === "AUCTION_NOT_FOUND";
   const phase = data && phaseOf(data.auction, Date.now() + query.offset);
-  const fact = phase && { open: t("Open for bids", "مفتوحة للعروض"), closed: t("Waiting for your choice", "بانتظار اختيارك"), awarded: t("Awarded", "رُسّيت"), cancelled: t("Cancelled", "أُلغي المزاد") }[phase];
+  const fact = phase && { open: t("Open for bids", "مفتوحة للعروض"), closed: data.viewer === "reader" ? t("Waiting for your choice", "بانتظار اختيارك") : t("Waiting for a choice", "بانتظار الاختيار"), awarded: t("Awarded", "رُسّيت"), cancelled: t("Cancelled", "أُلغي المزاد") }[phase];
   return (
     <div className="page page-compare" aria-busy={query.isPending}>
       <Bar house={data?.house} title={data?.task.title ?? t("Compare bids", "مقارنة العروض")} fact={fact}
@@ -55,32 +56,40 @@ function Bids({ data, offset }: { data: Comparison; offset: number }) {
   const phase = phaseOf(data.auction, Date.now() + offset);
   const live = phase === "open" || phase === "closed";
   const winner = standing.find((bid) => bid.state === "won");
-  const pick = live ? standing.find((bid) => bid.id === chosen && !choiceOf(bid, data.rules).refused) : undefined;
+  const reader = data.viewer === "reader", bidder = data.viewer === "bidder";
+  // Opening the sealed bids takes the pressed button away, so the focus goes to what it revealed.
+  const list = useRef<HTMLDivElement>(null);
+  const read = () => requestAnimationFrame(() => list.current?.focus());
+  const pick = live && reader ? standing.find((bid) => bid.id === chosen && !choiceOf(bid, data.rules).refused) : undefined;
   return (
     <>
       <Scale data={data} standing={standing} offset={offset} lit={pick?.id ?? winner?.id} />
+      {bidder && <BidderNote />}
       {phase === "awarded" && winner && <Awarded data={data} winner={winner} />}
+      {phase === "awarded" && bidder && !winner && (
+        <div className="outcome" role="status"><div><h2>{t("This task went to someone else", "ذهبت هذه المهمة إلى شخص آخر")}</h2></div></div>
+      )}
       {phase === "cancelled" && (
         <div className="outcome is-cancelled" role="status"><div><h2>{t("This auction was cancelled", "أُلغي هذا المزاد")}</h2>
           {data.auction.cancel_reason && <p dir="auto">{data.auction.cancel_reason}</p>}
-          <p className="hint">{t("Nobody won. Open the task to publish it again or give it to someone.", "لم يفز أحد. افتح المهمة لنشرها من جديد أو إسنادها مباشرة.")}</p></div>
+          <p className="hint">{reader ? t("Nobody won. Open the task to publish it again or give it to someone.", "لم يفز أحد. افتح المهمة لنشرها من جديد أو إسنادها مباشرة.") : t("Nobody won.", "لم يفز أحد.")}</p></div>
           <TaskLink data={data} className="btn btn-solid">{t("Open the task", "افتح المهمة")}</TaskLink></div>
       )}
       {live && <AuctionControls data={data} offset={offset} />}
-      {standing.length > 0 ? (
-        <div className="bids">
+      {data.viewer === "may_bid" ? <SealedBids data={data} open={phase === "open"} onRead={read} /> : standing.length > 0 ? (
+        <div className="bids" ref={list} tabIndex={-1} role="group" aria-label={bidder ? t("Your bid", "عرضك") : t("Bids", "العروض")}>
           {standing.map((bid) => (
             <BidCard key={bid.id} bid={bid} data={data} phase={phase} chosen={pick?.id === bid.id} onChoose={() => setChosen(bid.id)} />
           ))}
         </div>
-      ) : live && (
+      ) : live && reader && (
         <Empty art="envelope" title={phase === "open" ? t("No bids yet", "لا توجد عروض بعد") : t("The auction closed without a bid", "أُغلق المزاد دون عروض")}>
           {phase === "open"
             ? t("Each bid appears here as soon as it is sealed.", "يظهر كل عرض هنا فور إغلاقه.")
             : t("Open it again with more time, or cancel it and change the points or who may bid.", "أعد فتحه بوقت إضافي، أو ألغِه وغيّر النقاط أو من يحق له التقديم.")}
         </Empty>
       )}
-      {withdrawn.length > 0 && <Withdrawn bids={withdrawn} />}
+      {withdrawn.length > 0 && <Withdrawn bids={withdrawn} own={bidder} />}
       {pick && <AwardBar key={pick.id} data={data} bid={pick} open={phase === "open"} low={standing[0]!.points} onLeave={() => setChosen(null)} />}
     </>
   );
@@ -95,7 +104,7 @@ function Scale({ data, standing, offset, lit }: { data: Comparison; standing: Ma
   const { low, high, marks, lanes } = scale(standing, auction.min_points, auction.max_points);
   const said = marks.map((mark) => `${mark.bids.map((bid) => bid.person.name).join(t(", ", "، "))}: ${shown(mark.points)}`).join(t("; ", "؛ "));
   return (
-    <section className="compare-top" aria-label={t("All bids on one line", "كل العروض على خط واحد")}>
+    <section className="compare-top" aria-label={t("The auction", "المزاد")}>
       {phase === "open"
         ? <Clock big to={Date.parse(auction.closes_at)} offset={offset} soonHours={auction.closing_soon_hours} onEnd={() => refresh(task.id)} />
         : <p className="compare-closed">{t(`Bids closed ${dateTime(auction.closes_at)}`, `أُغلق التقديم في ${dateTime(auction.closes_at)}`)}</p>}
@@ -116,7 +125,7 @@ function Scale({ data, standing, offset, lit }: { data: Comparison; standing: Ma
         </div>
       )}
       <dl className="compare-facts">
-        <div><dt>{t("Bids", "العروض")}</dt><dd><Envelopes count={standing.length} /></dd></div>
+        <div><dt>{t("Bids", "العروض")}</dt><dd><Envelopes count={data.viewer === "reader" ? standing.length : data.bid_count} /></dd></div>
         <div><dt>{t("May bid", "يحق لهم التقديم")}</dt><dd>{count(auction.invited_count, ["person", "people"], ["شخص واحد", "شخصان", "أشخاص", "شخصًا"])}
           {auction.audience !== "house" && <small dir="auto">{[...auction.teams, ...auction.people].slice(0, 4).map((one) => one.name).join(t(", ", "، "))}{auction.teams.length + auction.people.length > 4 && "…"}</small>}</dd></div>
         <div><dt>{t("Points", "النقاط")}</dt><dd><PointsRange min={auction.min_points} max={auction.max_points} /></dd></div>
@@ -131,19 +140,19 @@ function BidCard({ bid, data, phase, chosen, onChoose }: {
 }) {
   const { t, points, dateTime } = useText();
   const { refused, needsLimit } = choiceOf(bid, data.rules);
-  const live = phase === "open" || phase === "closed";
+  const live = data.viewer === "reader" && (phase === "open" || phase === "closed");
   const { max_open_tasks: limit } = data.rules;
   const heading = useId();
   return (
     <article className={`bid${chosen || bid.state === "won" ? " is-chosen" : ""}${bid.state === "lost" && phase === "awarded" ? " is-lost" : ""}`} aria-labelledby={heading}>
       <header><Face who={bid.person} size={58} /><h2 id={heading} dir="auto">{bid.person.name}</h2>
-        {bid.lowest && <Badge tone="info">{t("Lowest", "الأقل")}</Badge>}</header>
+        {bid.lowest && data.viewer === "reader" && <Badge tone="info">{t("Lowest", "الأقل")}</Badge>}</header>
       <p className="bid-price"><span className="num" aria-hidden="true">{shown(bid.points)}</span><small aria-hidden="true">{t(bid.points === 1 ? "point" : "points", "نقطة")}</small><span className="sr">{points(bid.points)}</span></p>
-      <PromisedDate bid={bid} deadline={data.task.deadline} />
+      <PromisedDate bid={bid} deadline={data.task.deadline} own={data.viewer === "bidder"} />
       <Proposal text={bid.proposal} />
       <BidLinks bid={bid} taskId={data.task.id} house={data.house} />
       <dl className="bid-record">
-        {bid.open_tasks !== null && (
+        {bid.open_tasks !== null && data.viewer === "reader" && (
           <div><dt>{t("Open tasks", "مهام مفتوحة")}</dt><dd className={bid.at_limit ? "ink-warn" : ""}><span className="num">{bid.open_tasks}</span>{bid.at_limit && limit !== null && t(`House limit is ${limit}`, `حد الدار ${limit}`)}</dd></div>
         )}
         <div><dt>{t("Sent", "وقت الإرسال")}</dt><dd>{dateTime(bid.sent_at)}</dd></div>
@@ -162,7 +171,7 @@ function BidCard({ bid, data, phase, chosen, onChoose }: {
 }
 
 /** The date this bidder promises, measured against the task's own. */
-function PromisedDate({ bid, deadline }: { bid: ManagedBid; deadline: string | null }) {
+function PromisedDate({ bid, deadline, own }: { bid: ManagedBid; deadline: string | null; own: boolean }) {
   const { t, date, count } = useText();
   // The server sends the deadline bidders were shown, also after an award has moved the task's own.
   const shift = shiftOf(bid.proposed_deadline, deadline);
@@ -172,8 +181,8 @@ function PromisedDate({ bid, deadline }: { bid: ManagedBid; deadline: string | n
     <div className="bid-date">
       {when ? date(when) : t("No deadline", "بدون موعد تسليم")}
       {when && <span className={shift && shift > 0 ? "ink-warn" : shift && shift < 0 ? "ink-good" : ""}>
-        {bid.proposed_deadline === null || shift === 0 ? t("Your date", "الموعد الذي حددته")
-          : shift === null ? t("Proposed date", "موعد مقترح")
+        {bid.proposed_deadline === null || shift === 0 ? (own ? t("The task's date", "موعد المهمة") : t("Your date", "الموعد الذي حددته"))
+          : shift === null || own ? t("Proposed date", "موعد مقترح")
           : shift < 0 ? t(`${days(-shift)} earlier than your date`, `أبكر من موعدك بـ ${days(-shift)}`) : t(`${days(shift)} later than your date`, `بعد موعدك بـ ${days(shift)}`)}</span>}
       {bid.deadline_reason && <q dir="auto">{bid.deadline_reason}</q>}
     </div>
@@ -217,7 +226,7 @@ function BidLinks({ bid, taskId, house }: { bid: ManagedBid; taskId: string; hou
   );
 }
 
-function Withdrawn({ bids }: { bids: ManagedBid[] }) {
+function Withdrawn({ bids, own }: { bids: ManagedBid[]; own: boolean }) {
   const { t, points, dateTime } = useText();
   return (
     <section className="withdrawn" aria-label={t("Withdrawn bids", "عروض مسحوبة")}>
@@ -226,7 +235,7 @@ function Withdrawn({ bids }: { bids: ManagedBid[] }) {
         <li key={bid.id}><Face who={bid.person} size={32} /><strong dir="auto">{bid.person.name}</strong><span>{points(bid.points)}</span>
           {bid.withdrawn_at && <small>{t(`Withdrawn ${dateTime(bid.withdrawn_at)}`, `سُحب في ${dateTime(bid.withdrawn_at)}`)}</small>}</li>
       ))}</ul>
-      <p className="hint">{t("These can no longer be chosen, and the same person cannot bid on this task again.", "لا يمكن اختيار هذه العروض، ولا يمكن لأصحابها التقديم على هذه المهمة مرة أخرى.")}</p>
+      <p className="hint">{own ? t("You withdrew this bid, so you cannot bid on this task again.", "سحبت هذا العرض، فلا يمكنك التقديم على هذه المهمة مرة أخرى.") : t("These can no longer be chosen, and the same person cannot bid on this task again.", "لا يمكن اختيار هذه العروض، ولا يمكن لأصحابها التقديم على هذه المهمة مرة أخرى.")}</p>
     </section>
   );
 }

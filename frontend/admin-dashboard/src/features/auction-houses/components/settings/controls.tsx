@@ -97,7 +97,8 @@ function Arrows({ i, last, name, move }: { i: number; last: number; name: string
 export const personKey = (one: Person) => `${one.kind}:${one.id}`;
 export const allPeople = (directory: Directory | undefined) => [...(directory?.admins ?? []), ...(directory?.employees ?? [])];
 
-function Steps({ value, onChange, directory }: { value: string[]; onChange: (value: string[]) => void; directory: Directory | undefined }) {
+/** Who accepts, in order. The house manager is always the last one and cannot be moved. */
+export function Steps({ value, onChange, directory }: { value: string[]; onChange: (value: string[]) => void; directory: Directory | undefined }) {
   const { t } = useText();
   const { move, drag, grip } = useOrder(value, onChange);
   const people = allPeople(directory);
@@ -106,11 +107,11 @@ function Steps({ value, onChange, directory }: { value: string[]; onChange: (val
       <ol>
         {value.map((id, i) => {
           const who = people.find((one) => personKey(one) === id);
-          const name = who?.name ?? t("Someone no longer active", "شخص لم يعد نشطًا");
+          const name = who?.name ?? (directory ? t("Someone not on your list", "شخص ليس في قائمتك") : t("Loading the name", "جارٍ تحميل الاسم"));
           return (
             <li key={id} {...drag(i)}>
-              <span className="grip" {...grip(i)}><GripVertical size={16} /></span>
-              {who ? <Who who={who} /> : <span className="who">{name}</span>}
+              <span className="grip" {...grip(i)}><GripVertical size={16} /></span><span className="num step-place" aria-hidden="true">{i + 1}</span>
+              {who ? <Who who={who} /> : <span className="who"><span><strong>{name}</strong>{directory && <small>{t("They left, or belong to a house you do not manage", "غادر الشركة أو ينتمي إلى دار لا تديرها")}</small>}</span></span>}
               <Arrows i={i} last={value.length - 1} name={name} move={move} />
               <button type="button" className="icon" aria-label={t(`Remove ${name}`, `أزل ${name}`)} onClick={() => onChange(value.filter((one) => one !== id))}><Trash2 size={16} /></button>
             </li>

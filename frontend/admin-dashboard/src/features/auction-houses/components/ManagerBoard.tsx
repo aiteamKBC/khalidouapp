@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type DragEvent } from "react";
-import { MEANING_LOOK, TaskCard } from "../employee/HouseBoard";
+import { MEANING_LOOK } from "../employee/HouseBoard";
 import { Art } from "../kit/art";
 import { useText } from "../kit/i18n";
 import { Flag } from "../kit/icons";
@@ -7,6 +7,7 @@ import type { Card, Column } from "../model/types";
 import { PRIORITY_NAMES, columnOf, dropOn } from "../model/work";
 import { phaseOf } from "../model/compare";
 import { Clock, Envelopes } from "./auction-parts";
+import { WorkCard } from "./WorkCard";
 
 /** A house's columns as a manager sees them: auctions carry their clock and envelopes. Nobody drags from the
  *  dashboard, so a card that is dropped goes back and `onStay` says why. */
@@ -49,7 +50,7 @@ export function ManagerBoard({ columns, cards, soonHours, onOpen, onStay, onEnde
             {here.length
               ? here.map((card) => card.meaning === "auction"
                 ? <AuctionCard key={card.id} card={card} soonHours={soonHours} onOpen={() => onOpen(card)} onEnded={() => onEnded(card)} />
-                : <TaskCard key={card.id} card={card} onOpen={() => onOpen(card)} draggable />)
+                : <WorkCard key={card.id} card={card} onOpen={() => onOpen(card)} />)
               : <p className="column-empty"><Art name={art} size={108} />{l(empty)}</p>}
           </div>
         );
@@ -62,6 +63,8 @@ function AuctionCard({ card, soonHours, onOpen, onEnded }: { card: Card; soonHou
   const { t, l } = useText();
   const title = useRef<HTMLButtonElement>(null);
   const { auction } = card;
+  // Hidden from someone who bid here, or still may, when the house keeps the number secret.
+  const bids: number | null | undefined = auction?.bid_count;
   const open = auction && phaseOf(auction, Date.now()) === "open";
   const pressing = card.priority === "high" || card.priority === "urgent" ? card.priority : null;
   return (
@@ -76,8 +79,8 @@ function AuctionCard({ card, soonHours, onOpen, onEnded }: { card: Card; soonHou
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
       {!auction ? <span className="card-wait is-idle">{t("Not open for bids", "غير مطروحة للعروض")}</span>
         : open ? <Clock to={Date.parse(auction.closes_at)} soonHours={soonHours} onEnd={onEnded} />
-        : <span className="card-wait">{auction.bid_count ? t("Waiting for your choice", "بانتظار اختيارك") : t("Closed without a bid", "أُغلق دون عروض")}</span>}
-      {auction && (open || auction.bid_count > 0) && <Envelopes count={auction.bid_count} />}
+        : <span className="card-wait">{bids === null ? t("Closed", "أُغلق") : bids ? t("Waiting for a choice", "بانتظار الاختيار") : t("Closed without a bid", "أُغلق دون عروض")}</span>}
+      {auction && (open || bids !== 0) && <Envelopes count={auction.bid_count} />}
     </article>
   );
 }

@@ -1,4 +1,4 @@
-/** Request bodies for auction houses, M1 and M2. They mirror backend/app/schemas/auction_houses.py. */
+/** Request bodies for auction houses, M1 to M3. They mirror backend/app/schemas/auction_houses.py. */
 import type { Arms, Level, Name, Priority, SettingValue } from "./types";
 
 export type AssignBody = { employee_id: string; points: number; over_limit_reason?: string };
@@ -23,6 +23,9 @@ export type AuctionTermsBody = {
   employee_ids?: string[];
 };
 export type AwardBody = { bid_id: string; choice_reason?: string; over_limit_reason?: string };
+/** The whole list of helpers. Whoever is left out has no share any more. */
+export type SetSharesBody = { shares: { employee_id: string; percent: number; job: string | null }[]; reason: string };
+export type DecideShareBody = { approve: boolean; reason?: string | null };
 export type NewTaskBody = TaskFieldsBody & {
   title: string;
   checklist?: string[];

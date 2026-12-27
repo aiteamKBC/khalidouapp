@@ -2,7 +2,7 @@ import { withQuery } from "@/api/client";
 import { downloadFile } from "../../assessments/api/downloads";
 import { taskForm } from "../model/task-form";
 import type { Comparison, SharedTaskCalls, TaskDetail, TaskForm } from "../model/types";
-import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, UpdateTaskBody } from "../model/requests";
+import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, DecideShareBody, SetSharesBody, UpdateTaskBody } from "../model/requests";
 import { PREFIX, get, guarded, part, send, upload } from "./http";
 
 const at = (taskId: string, rest = "") => `/tasks/${part(taskId)}${rest}`;
@@ -23,10 +23,20 @@ export const publishTask = (taskId: string, body: AuctionTermsBody) => send<Task
 export const readBids = (taskId: string, signal?: AbortSignal) => get<Comparison>(at(taskId, "/bids"), signal);
 export const saveBidFile = (taskId: string, bidId: string, fileId: string, fileName: string) =>
   guarded(async () => void (await downloadFile(`${PREFIX}${at(taskId, `/bids/${part(bidId)}/files/${part(fileId)}`)}`, fileName)));
+/** Ends this person's own right to bid on the task, for good. */
+export const openBids = (taskId: string) => send<Comparison>("POST", at(taskId, "/bids/read"));
 export const closeAuction = (taskId: string) => send<Comparison>("POST", at(taskId, "/auction/close"));
 export const extendAuction = (taskId: string, closesAt: string) => send<Comparison>("POST", at(taskId, "/auction/extend"), { closes_at: closesAt });
 export const cancelAuction = (taskId: string, reason: string) => send<TaskDetail>("POST", at(taskId, "/auction/cancel"), { reason });
 export const awardBid = (taskId: string, body: AwardBody) => send<TaskDetail>("POST", at(taskId, "/award"), body);
+
+/** Puts the whole list in force at once and ends every offer. */
+export const setShares = (taskId: string, body: SetSharesBody) => send<TaskDetail>("PUT", at(taskId, "/shares"), body);
+export const decideShare = (taskId: string, shareId: string, body: DecideShareBody) =>
+  send<TaskDetail>("POST", at(taskId, `/shares/${part(shareId)}/decide`), body);
+export const skipStep = (taskId: string, reason: string) => send<TaskDetail>("POST", at(taskId, "/skip-step"), { reason });
+export const saveDeliveryFile = (taskId: string, submissionId: string, fileId: string, fileName: string) =>
+  guarded(async () => void (await downloadFile(`${PREFIX}${at(taskId, `/submissions/${part(submissionId)}/files/${part(fileId)}`)}`, fileName)));
 
 export const sharedCalls: SharedTaskCalls = {
   task: (id) => readTask(id),

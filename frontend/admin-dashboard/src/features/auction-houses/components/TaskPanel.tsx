@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { TaskBody } from "../employee/TaskBody";
 import { useText } from "../kit/i18n";
-import { Archive, Gavel, Link2, Mail, Pencil, Settings2, UserRound } from "../kit/icons";
+import { Archive, ChevronRight, Coins, Gavel, Link2, Mail, Pencil, Settings2, UserRound } from "../kit/icons";
 import { Badge, Button, Field, Sheet } from "../kit/kit";
+import { presentStep } from "../model/delivery";
 import { explain } from "../model/messages";
+import { rowsFrom, sameRows, type ShareRow } from "../model/shares";
 import {
   assignmentBody, checkAssignment, checkFields, draftFrom, emptyDraft, sameDraft, updateBody,
   type Draft, type Rules,
@@ -14,21 +16,24 @@ import { useRememberTask, useSharedCalls, useTask, useTaskActions, useTaskForm }
 import { Ask } from "./Ask";
 import { FailedWith, PanelNotices, useAuction } from "./AuctionLayout";
 import { AuctionSection } from "./AuctionSection";
+import { CrewSection } from "./CrewSection";
+import { DeliverySection, SkipForm } from "./DeliverySection";
 import { Group, PickList } from "./form-parts";
 import { PanelForm, PanelWaiting, useRefusals } from "./panel-form";
 import { PublishForm } from "./PublishForm";
+import { SharesForm } from "./SharesForm";
 import { AssignFields, DatesFields, DescriptionField, EstimateField, LabelsField, MetricsField, PriorityField, TitleField } from "./task-fields";
 
-type Mode = "view" | "publish" | "edit" | "assign" | "depends" | "archive";
+type Mode = "view" | "publish" | "edit" | "assign" | "depends" | "archive" | "shares" | "skip";
 
 /** One task, opened over the board. What was typed lives here rather than inside the sheet, so closing by
  *  accident can be undone. */
 export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; taskId: string; card?: Card; onClose: () => void }) {
-  const { t, l } = useText();
+  const { t, lang } = useText();
   const { notify } = useAuction();
   const query = useTask(taskId);
   const remember = useRememberTask();
-  const calls = useSharedCalls(l);
+  const calls = useSharedCalls(lang);
   const actions = useTaskActions(house.id);
   const task = query.data;
   const [mode, setMode] = useState<Mode>("view");
@@ -36,12 +41,16 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
   const [before, setBefore] = useState<Draft>(emptyDraft);
   const [rules, setRules] = useState<Rules>({});
   const [reason, setReason] = useState("");
+  const [rows, setRows] = useState<ShareRow[]>([]);
+  const [rowsBefore, setRowsBefore] = useState<ShareRow[]>([]);
   const [opened, setOpened] = useState(0);
   const gone = useRef(false);
   const manage = useRef<HTMLDivElement>(null);
   const came = useRef<Mode>("view");
 
-  const dirty = mode === "archive" ? Boolean(reason.trim()) : (mode === "edit" || mode === "assign" || mode === "publish") && (!sameDraft(draft, before) || Object.keys(rules).length > 0);
+  const dirty = mode === "archive" || mode === "skip" ? Boolean(reason.trim())
+    : mode === "shares" ? Boolean(reason.trim()) || !sameRows(rows, rowsBefore)
+    : (mode === "edit" || mode === "assign" || mode === "publish") && (!sameDraft(draft, before) || Object.keys(rules).length > 0);
   const leaving = useBlocker({ shouldBlockFn: () => dirty && !gone.current, enableBeforeUnload: () => dirty && !gone.current, withResolver: true });
   // Coming back from a form returns to the button that opened it.
   useEffect(() => {
@@ -52,39 +61,57 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
   const start = (next: Mode) => {
     if (!task) return;
     const now = draftFrom(task);
-    setDraft(now); setBefore(now); setRules({}); setReason(""); setMode(next);
+    const shared = rowsFrom(task.shares);
+    setDraft(now); setBefore(now); setRules({}); setReason(""); setRows(shared); setRowsBefore(shared); setMode(next);
   };
   const back = () => setMode("view");
   // Managers get every entry, so this says whether there were ever bids to read.
   const hadAuction = task?.activity.some((one) => one.action === "published" || one.action === "awarded");
+  // Nobody holds a task that is still open for bids, so there is nothing to share or to accept.
+  const held = Boolean(task?.holder) && task?.meaning !== "auction";
+  const crew = held && !task?.delivery.posted && Boolean(task?.shares.helpers.length);
+  // With nothing handed in and nothing in the way, who will accept is background, so it comes after the work.
+  const early = task?.delivery.state === "none" && !task.delivery.waiting_for.length;
+  const step = task && presentStep(task.delivery);
   const form = { house, draft, set: (change: Partial<Draft>) => setDraft((now) => ({ ...now, ...change })), before, back };
   const button = (to: Mode, icon: ReactNode, name: string, kind: "solid" | "plain" | "danger" = "plain") => (
     <Button key={to} kind={kind} icon={icon} data-mode={to} onClick={() => start(to)}>{name}</Button>
   );
+  const change = task?.can.edit_shares && button("shares", <Coins size={16} />, t("Change shares", "تعديل الحصص"));
+  const delivery = held && task && <DeliverySection task={task} skip={task.can.skip_step && step && !step.last && button("skip", <ChevronRight size={16} className="flips" />, t("Skip this step", "تخطَّ هذه الخطوة"))} />;
   return (
     <>
       <Sheet key={opened} title={task?.title ?? card?.title ?? t("Task", "المهمة")} house={house} onClose={onClose}>
         {task ? (
           <>
-            <div hidden={mode !== "view"} className="panel-view">
+            <div hidden={mode !== "view"} className="panel-view" ref={manage}>
               {(task.can.run_auction || task.auction) && <AuctionSection task={task} house={house} />}
+              {!early && delivery}
+              {crew && <CrewSection task={task} change={change} />}
               <TaskBody task={task} calls={calls} onChange={remember} notify={(notice) => notify({ house, ...notice })}
-                actions={(task.can.edit || task.can.assign || task.can.archive || task.can.publish || hadAuction) && (
-                  <div className="row panel-actions" ref={manage} role="group" aria-label={t("Manage this task", "إدارة المهمة")}>
+                actions={(task.can.edit || task.can.assign || task.can.archive || task.can.publish || hadAuction || (change && !crew)) && (
+                  <div className="row panel-actions" role="group" aria-label={t("Manage this task", "إدارة المهمة")}>
                     {task.can.publish && button("publish", <Gavel size={16} />, t("Publish for bids", "انشرها للعروض"), "solid")}
                     {hadAuction && !task.auction && <Link to="/auction-houses/task/$taskId/bids" params={{ taskId }} className="btn btn-plain"><Mail size={16} />{t("See the bids", "اعرض العروض")}</Link>}
                     {task.can.edit && button("edit", <Pencil size={16} />, t("Edit", "تعديل"))}
                     {task.can.assign && button("assign", <UserRound size={16} />, task.holder ? t("Reassign", "إعادة إسناد") : t("Assign", "إسناد"))}
+                    {!crew && change}
                     {task.can.edit && button("depends", <Link2 size={16} />, t("Depends on", "تعتمد على"))}
                     {task.can.edit && <Link to="/auction-houses/settings" search={{ house: house.id, task: taskId }} className="btn btn-plain"><Settings2 size={16} />{t("Rules for this task", "قواعد هذه المهمة")}</Link>}
                     {task.can.archive && button("archive", <Archive size={16} />, t("Archive", "أرشفة"), "danger")}
                   </div>
                 )} />
+              {early && delivery}
             </div>
             {mode === "publish" && <PublishForm {...form} task={task} rules={rules} setRules={setRules} />}
             {mode === "edit" && <EditForm {...form} task={task} save={(body) => actions.update.mutateAsync({ taskId, body })} />}
             {mode === "assign" && <AssignForm {...form} task={task} save={() => actions.assign.mutateAsync({ taskId, body: assignmentBody(draft) })} />}
             {mode === "depends" && <DependsForm house={house} task={task} back={back} />}
+            {mode === "shares" && <SharesForm house={house} task={task} draft={{ rows, reason }} before={rowsBefore} back={back}
+              set={(next) => { if (next.rows) setRows(next.rows); if (next.reason !== undefined) setReason(next.reason); }} />}
+            {mode === "skip" && (step && !step.last
+              ? <SkipForm house={house} task={task} step={step} reason={reason} setReason={setReason} back={back} />
+              : <PanelForm title={t("This step is over", "انتهت هذه الخطوة")} attempt={0} back={back}><p>{t("The work has already moved on, so there is nothing to skip.", "انتقل العمل بالفعل، فلا توجد خطوة لتخطيها.")}</p></PanelForm>)}
             {mode === "archive" && <ArchiveForm reason={reason} setReason={setReason} back={back}
               save={async () => {
                 await actions.archive.mutateAsync({ taskId, reason: reason.trim() });

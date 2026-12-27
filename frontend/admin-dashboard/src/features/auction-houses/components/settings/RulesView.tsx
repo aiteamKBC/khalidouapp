@@ -33,7 +33,7 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, 
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
 
   const people = allPeople(directory);
-  const personName = (id: string) => people.find((one) => personKey(one) === id)?.name ?? t("someone no longer active", "شخص لم يعد نشطًا");
+  const personName = (id: string) => people.find((one) => personKey(one) === id)?.name ?? t("someone not on your list", "شخص ليس في قائمتك");
   const show = (item: Setting, value: SettingValue | undefined) => describe(item, value, lang, t, personName);
   const source = (from: SettingsAt["inherited"][string]["source"]) =>
     from === "house" ? (at.house ? l(at.house.name) : t("the house", "الدار")) : from === "company" ? t("the company", "الشركة") : t("the starting value", "القيمة الأولية");

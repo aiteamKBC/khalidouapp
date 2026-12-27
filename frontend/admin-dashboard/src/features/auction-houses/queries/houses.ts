@@ -6,16 +6,17 @@ import { useHouseKeys } from "./keys";
 /** How often a screen with an open auction asks again. A hidden tab does not. */
 export const LIVE_EVERY = 60_000;
 
-/** Asks whether the feature exists for this account. A failure hides it, as if it were off. */
-export function useAuctionStatus(enabled = true) {
+/** Asks whether the feature exists for this account. A failure hides it, as if it were off. `live` also asks
+ *  again when the window returns, for the screens that show how much work waits for this reader. */
+export function useAuctionStatus(enabled = true, live = false) {
   const keys = useHouseKeys();
   return useQuery({
     queryKey: keys.status,
     queryFn: ({ signal }) => api.readStatus(signal),
     enabled,
-    staleTime: 5 * 60_000,
+    staleTime: live ? 30_000 : 5 * 60_000,
     retry: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: live,
   });
 }
 export function useHouses(status: "active" | "archived" = "active", enabled = true) {

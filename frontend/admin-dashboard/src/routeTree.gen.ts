@@ -64,6 +64,7 @@ import { Route as AppAssessmentsSettingsRouteImport } from './routes/_app.assess
 import { Route as AppAssessmentsTestsRouteImport } from './routes/_app.assessments.tests'
 import { Route as AppAuctionHousesIndexRouteImport } from './routes/_app.auction-houses.index'
 import { Route as AppAuctionHousesHouseIdRouteImport } from './routes/_app.auction-houses.$houseId'
+import { Route as AppAuctionHousesReviewsRouteImport } from './routes/_app.auction-houses.reviews'
 import { Route as AppAuctionHousesSettingsRouteImport } from './routes/_app.auction-houses.settings'
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
@@ -376,6 +377,12 @@ const AppAuctionHousesHouseIdRoute = AppAuctionHousesHouseIdRouteImport.update({
   path: '/$houseId',
   getParentRoute: () => AppAuctionHousesRoute,
 } as any)
+const AppAuctionHousesReviewsRoute =
+  AppAuctionHousesReviewsRouteImport.update({
+    id: '/reviews',
+    path: '/reviews',
+    getParentRoute: () => AppAuctionHousesRoute,
+  } as any)
 const AppAuctionHousesSettingsRoute =
   AppAuctionHousesSettingsRouteImport.update({
     id: '/settings',
@@ -634,6 +641,7 @@ export interface FileRoutesByFullPath {
   '/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/assessments/tests': typeof AppAssessmentsTestsRoute
   '/auction-houses/$houseId': typeof AppAuctionHousesHouseIdRoute
+  '/auction-houses/reviews': typeof AppAuctionHousesReviewsRoute
   '/auction-houses/settings': typeof AppAuctionHousesSettingsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -723,6 +731,7 @@ export interface FileRoutesByTo {
   '/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/assessments/tests': typeof AppAssessmentsTestsRoute
   '/auction-houses/$houseId': typeof AppAuctionHousesHouseIdRoute
+  '/auction-houses/reviews': typeof AppAuctionHousesReviewsRoute
   '/auction-houses/settings': typeof AppAuctionHousesSettingsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -816,6 +825,7 @@ export interface FileRoutesById {
   '/_app/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/_app/assessments/tests': typeof AppAssessmentsTestsRoute
   '/_app/auction-houses/$houseId': typeof AppAuctionHousesHouseIdRoute
+  '/_app/auction-houses/reviews': typeof AppAuctionHousesReviewsRoute
   '/_app/auction-houses/settings': typeof AppAuctionHousesSettingsRoute
   '/_app/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -910,6 +920,7 @@ export interface FileRouteTypes {
     | '/assessments/settings'
     | '/assessments/tests'
     | '/auction-houses/$houseId'
+    | '/auction-houses/reviews'
     | '/auction-houses/settings'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
@@ -999,6 +1010,7 @@ export interface FileRouteTypes {
     | '/assessments/settings'
     | '/assessments/tests'
     | '/auction-houses/$houseId'
+    | '/auction-houses/reviews'
     | '/auction-houses/settings'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
@@ -1091,6 +1103,7 @@ export interface FileRouteTypes {
     | '/_app/assessments/settings'
     | '/_app/assessments/tests'
     | '/_app/auction-houses/$houseId'
+    | '/_app/auction-houses/reviews'
     | '/_app/auction-houses/settings'
     | '/_app/devices/$deviceId'
     | '/_app/employees/$employeeId'
@@ -1532,6 +1545,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAuctionHousesHouseIdRouteImport
       parentRoute: typeof AppAuctionHousesRoute
     }
+    '/_app/auction-houses/reviews': {
+      id: '/_app/auction-houses/reviews'
+      path: '/reviews'
+      fullPath: '/auction-houses/reviews'
+      preLoaderRoute: typeof AppAuctionHousesReviewsRouteImport
+      parentRoute: typeof AppAuctionHousesRoute
+    }
     '/_app/auction-houses/settings': {
       id: '/_app/auction-houses/settings'
       path: '/settings'
@@ -1853,6 +1873,7 @@ const AppAssessmentsRouteWithChildren = AppAssessmentsRoute._addFileChildren(
 
 interface AppAuctionHousesRouteChildren {
   AppAuctionHousesHouseIdRoute: typeof AppAuctionHousesHouseIdRoute
+  AppAuctionHousesReviewsRoute: typeof AppAuctionHousesReviewsRoute
   AppAuctionHousesSettingsRoute: typeof AppAuctionHousesSettingsRoute
   AppAuctionHousesIndexRoute: typeof AppAuctionHousesIndexRoute
   AppAuctionHousesHouseIdNewRoute: typeof AppAuctionHousesHouseIdNewRoute
@@ -1862,6 +1883,7 @@ interface AppAuctionHousesRouteChildren {
 
 const AppAuctionHousesRouteChildren: AppAuctionHousesRouteChildren = {
   AppAuctionHousesHouseIdRoute: AppAuctionHousesHouseIdRoute,
+  AppAuctionHousesReviewsRoute: AppAuctionHousesReviewsRoute,
   AppAuctionHousesSettingsRoute: AppAuctionHousesSettingsRoute,
   AppAuctionHousesIndexRoute: AppAuctionHousesIndexRoute,
   AppAuctionHousesHouseIdNewRoute: AppAuctionHousesHouseIdNewRoute,

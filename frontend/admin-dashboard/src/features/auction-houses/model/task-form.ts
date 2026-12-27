@@ -71,6 +71,7 @@ export const directAllowed = (settings: FormSettings): boolean => settings["assi
  *  directly or published. Later milestones add theirs (acceptance, helpers, bonus) when those exist. */
 export type RuleKey =
   | "metrics.list" | "work.dependencies_block_start"
+  | "acceptance.steps"
   | "auction.length_hours" | "auction.audience" | "deadline.negotiable";
 const AUCTION_RULES: RuleKey[] = ["auction.length_hours", "auction.audience", "deadline.negotiable"];
 export type Scope = "task" | "house";

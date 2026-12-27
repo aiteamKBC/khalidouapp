@@ -105,9 +105,14 @@ function NotificationsPage() {
       readOne.mutate(notificationId);
     }
     if (taskId && notice && isHouseNotice(notice.type)) {
+      const opens = noticeOpens(notice.type);
+      if (opens === "review") {
+        void navigate({ to: "/auction-houses/reviews", search: { task: taskId } });
+        return;
+      }
       void navigate({
         to:
-          noticeOpens(notice.type) === "bids"
+          opens === "bids"
             ? "/auction-houses/task/$taskId/bids"
             : "/auction-houses/task/$taskId",
         params: { taskId },

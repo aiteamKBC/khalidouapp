@@ -3,6 +3,23 @@ import type { AdminStatus } from "./types";
 /** The feature exists in the dashboard only for admins and for people who manage a house. */
 export const showsAuctionHouses = (status: AdminStatus | undefined): boolean =>
   Boolean(status?.enabled && (status.is_admin || status.house_count > 0));
+/** The queue of work to accept. A named acceptor has it without managing any house. */
+export const showsReviews = (status: AdminStatus | undefined): boolean => Boolean(status?.enabled && status.reviews);
+/** This account sees the review page and nothing else of the section. */
+export const reviewsOnly = (status: AdminStatus | undefined): boolean => showsReviews(status) && !showsAuctionHouses(status);
+
+export type Entry = { kind: "open" } | { kind: "reviews"; task?: string } | { kind: "missing" };
+/** What an address inside the section leads to. An account that only accepts work is taken to the review page
+ *  from the section's front door and from a notice about a task; every other address does not exist for it. */
+export function entryTo(status: AdminStatus, pathname: string): Entry {
+  if (showsAuctionHouses(status)) return { kind: "open" };
+  if (!reviewsOnly(status)) return { kind: "missing" };
+  const rest = pathname.replace(/\/+$/, "").split("/auction-houses").at(-1)!;
+  if (rest === "/reviews") return { kind: "open" };
+  if (rest === "") return { kind: "reviews" };
+  const task = /^\/task\/([^/]+)$/.exec(rest)?.[1];
+  return task ? { kind: "reviews", task: decodeURIComponent(task) } : { kind: "missing" };
+}
 
 export type SettingsSearch = {
   /** Open on this house's rules, or on this task's. Neither means the company, or the first house. */
@@ -27,6 +44,7 @@ export function parseSettingsSearch(search: Record<string, unknown>): SettingsSe
   if (search.view === "crests" || search.view === "houses") found.view = search.view;
   return found;
 }
+/** The board and the review page both open one task from their address. */
 export type BoardSearch = { task?: string };
 export const parseBoardSearch = (search: Record<string, unknown>): BoardSearch => {
   const task = text(search.task);
