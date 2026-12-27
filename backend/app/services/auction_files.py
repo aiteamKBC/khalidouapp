@@ -1,4 +1,5 @@
-"""Files that travel with a new task or a bid: read with a limit, kept private, removed on failure."""
+"""Files that travel with a new task, a bid or a delivery: read with a limit, kept private, removed
+on failure."""
 
 import logging
 import os
@@ -22,6 +23,7 @@ MEGABYTE = 1024 * 1024
 # Folders beside the screenshots, outside anything the web server serves.
 TASK_FILES = "task-attachments"
 BID_FILES = "bid-attachments"
+DELIVERY_FILES = "delivery-files"
 MAX_FILE_MB = MAX_TASK_ATTACHMENT_BYTES // MEGABYTE
 logger = logging.getLogger(__name__)
 
@@ -76,10 +78,16 @@ def private_file(folder: str, storage_path: str) -> Path:
     return target
 
 
-def store_bid_file(
-    company_id: UUID, task_id: UUID, upload: Upload, *, max_mb: int, written: list[Path]
+def store_private_file(
+    folder: str,
+    company_id: UUID,
+    task_id: UUID,
+    upload: Upload,
+    *,
+    max_mb: int,
+    written: list[Path],
 ) -> StoredFile:
-    """The path holds ids and a random name only, never what the bidder called the file."""
+    """The path holds ids and a random name only, never what the sender called the file."""
     max_mb = min(max_mb, MAX_FILE_MB)
     content = upload.read(max_mb * MEGABYTE)
     if not content:
@@ -91,7 +99,7 @@ def store_bid_file(
             413,
             {"limit_mb": max_mb},
         )
-    root = private_root(BID_FILES)
+    root = private_root(folder)
     relative = Path(str(company_id)) / str(task_id) / uuid4().hex
     target = root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -106,4 +114,12 @@ def store_bid_file(
         content_type=clean_media_type(upload.content_type),
         size_bytes=len(content),
         storage_path=relative.as_posix(),
+    )
+
+
+def store_bid_file(
+    company_id: UUID, task_id: UUID, upload: Upload, *, max_mb: int, written: list[Path]
+) -> StoredFile:
+    return store_private_file(
+        BID_FILES, company_id, task_id, upload, max_mb=max_mb, written=written
     )
