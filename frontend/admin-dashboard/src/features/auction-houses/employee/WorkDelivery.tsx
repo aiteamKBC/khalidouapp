@@ -42,7 +42,7 @@ export function WorkDelivery({ task, client, onChange, onStale, onShare, notify 
         </Group>
       )}
       {(delivery.submissions.length > 0 || delivery.chain.length > 0) && (
-        <Group icon={SearchCheck} title={delivery.submissions.length ? t("What you handed in", "ما تم تسليمه") : t("Who checks the work", "من يراجع العمل")}>
+        <Group icon={SearchCheck} title={delivery.submissions.length ? (task.mine?.role === "helper" ? t("What was handed in", "ما تم تسليمه") : t("What you handed in", "ما تم تسليمه")) : t("Who checks the work", "من يراجع العمل")}>
           {delivery.chain.length > 0 && <Chain steps={delivery.chain} />}
           <SubmissionList submissions={delivery.submissions} onOpen={open} />
         </Group>
