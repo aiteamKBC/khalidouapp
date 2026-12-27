@@ -166,6 +166,8 @@ def focus(db: Session, employee: Employee) -> dict[str, Any]:
         pending = None
     return {
         "current_task_id": str(current) if current else None,
+        # A task from the old projects: the screens say so instead of "No task".
+        "other_work": bool(session and session.task_id and not current),
         "tracker_running": session is not None,
         "pending": {
             "task_id": str(pending.task_id) if pending.task_id else None,

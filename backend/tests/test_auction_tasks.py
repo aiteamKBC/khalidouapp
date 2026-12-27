@@ -544,6 +544,19 @@ def test_checklist_rights_follow_the_house(h):
     refused(dash(h, "DELETE", f"{path}/{uuid4()}"), 404, "CHECKLIST_ITEM_NOT_FOUND")
 
 
+def test_checklist_order_has_no_gaps_after_removing_a_step(h):
+    task = new(h, checklist=["One", "Two", "Three", "Four"])
+    path = f"/tasks/{task['id']}/checklist"
+    one, two, _three, _four = [item["id"] for item in task["checklist_items"]]
+    left = data(dash(h, "DELETE", f"{path}/{two}"))["checklist_items"]
+    assert [(item["title"], item["position"]) for item in left] == [
+        ("One", 0), ("Three", 1), ("Four", 2),
+    ]  # fmt: skip
+    # The screens move a step by sending its neighbour's position.
+    moved = data(dash(h, "PATCH", f"{path}/{one}", json={"position": left[1]["position"]}))
+    assert [item["title"] for item in moved["checklist_items"]] == ["Three", "One", "Four"]
+
+
 def test_holder_can_block_is_a_rule(h):
     rule(h, "work.holder_can_block", False)
     path = f"/tasks/{new(h)['id']}/block"
@@ -690,7 +703,7 @@ def test_employee_work_answer_is_exactly_this(h):
     mixed = data(portal(h, "GET", "/work"))
     assert set(mixed) == {"houses", "columns", "cards", "focus"}
     assert mixed["columns"] == []
-    assert set(mixed["focus"]) == {"current_task_id", "tracker_running", "pending"}
+    assert set(mixed["focus"]) == {"current_task_id", "other_work", "tracker_running", "pending"}
     (house,) = mixed["houses"]
     assert set(house) == {"id", "name", "everyone", "teams"}
     (card,) = mixed["cards"]

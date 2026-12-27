@@ -48,7 +48,7 @@ EMPLOYEE_ACTIVITY: dict[str, tuple[str, ...]] = {
     "updated": ("fields",),
     "moved": ("from", "to"),
     "checklist_added": ("title",),
-    "checklist_changed": ("title", "completed"),
+    "checklist_changed": ("title", "change"),
     "checklist_removed": ("title",),
     "comment_added": (),
     "attachment_added": ("file_name",),

@@ -269,6 +269,7 @@ function Now({ work, busy, onChoose, onOpen }: { work: Work; busy: boolean; onCh
   const { t, l } = useText();
   const { focus } = work;
   const value = focus.pending ? focus.pending.task_id : focus.current_task_id;
+  const elsewhere = !focus.pending && focus.other_work;
   const card = work.cards.find((one) => one.id === value);
   const groups = groupByHouse(work.houses, work.cards.filter((one) => isOwnMove(one.meaning)));
   const listed = value === null || groups.some((group) => group.cards.some((one) => one.id === value));
@@ -278,13 +279,15 @@ function Now({ work, busy, onChoose, onOpen }: { work: Work; busy: boolean; onCh
       : t("No time is being counted. Start the tracker in the desktop app.", "لا يُحتسب أي وقت الآن. شغّل المتتبّع من تطبيق الكمبيوتر.")
     : focus.pending
       ? t("Your tracker will switch shortly.", "سيتحول المتتبّع خلال لحظات.")
+      : elsewhere ? t("Your tracker is on a task from your projects. Choose one here to switch.", "المتتبّع على مهمة من مشاريعك. اختر مهمة من هنا للتبديل.")
       : value ? t("Your time is linked to this task.", "وقتك مرتبط بهذه المهمة.")
       : t("Your time is counted with or without a task.", "يُحتسب وقتك بمهمة أو دون مهمة.");
   return (
     <div className={`now-strip${focus.tracker_running ? "" : " is-off"}`} role="group" aria-label={t("Working on this now", "أعمل على هذا الآن")}>
       <label htmlFor="ah-now"><Hammer size={18} />{t("Working on this now", "أعمل على هذا الآن")}</label>
-      <select id="ah-now" className="input" value={value ?? ""} aria-describedby="ah-now-note" aria-busy={busy}
+      <select id="ah-now" className="input" value={elsewhere ? "other" : value ?? ""} aria-describedby="ah-now-note" aria-busy={busy}
         onChange={(event) => onChoose(event.target.value || null)}>
+        {elsewhere && <option value="other" disabled>{t("A task from your projects", "مهمة من مشاريعك")}</option>}
         <option value="">{t("No task", "دون مهمة")}</option>
         {!listed && <option value={value ?? ""} disabled>{card?.title ?? t("A task that is no longer on your list", "مهمة لم تعد في قائمتك")}</option>}
         {groups.map((group) => (

@@ -60,7 +60,9 @@ can never differ.
 | GET `/work?house_id=` | | `MyWork`. Without `house_id`: every house he takes part in or holds work in |
 | GET `/tasks/{task_id}` | | `TaskDetail` |
 | POST `/tasks/{task_id}/move` | `MoveTask` | `TaskDetail` |
+| GET `/focus` | | `Focus`. `other_work` is true while the tracker is on a task from the old projects |
 | PUT `/focus` | `FocusChoice` | `Focus`. Portal only; the desktop app uses its existing session route |
+| GET `/notices` | | Unread house notices for the tracker. Tracker only, same shape as its present notice feed |
 | Shared task routes, below | | |
 
 ## Shared task routes (dashboard and employee prefixes)
@@ -106,6 +108,11 @@ can never differ.
   never appear in an employee answer. A manager's own comments and actions are signed;
   a comment by someone who held the work before has no author. Employee answers are built by naming each
   field, never by removing fields from a manager's answer.
+- Other refusals. 409: `TASK_ARCHIVED`, `TASK_FINISHED`, `HOUSE_ARCHIVED`, `NOT_BLOCKED`,
+  `DEPENDENCY_CYCLE`. 422: `DEADLINE_BEFORE_START`, `DEPENDENCY_NOT_IN_HOUSE`. 403:
+  `CHECKLIST_LOCKED`, `BLOCK_NOT_ALLOWED`. A missing piece is 404 with its own name.
+- `task_form.attachments` = required is checked by the form only: files are uploaded after
+  the task exists.
 - Writers lock the task row, then the house row (`auction_scope`), then write.
 - Every admin write calls `record_audit_log`; every task change calls
   `record_task_activity`.

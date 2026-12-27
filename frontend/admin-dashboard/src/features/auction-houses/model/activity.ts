@@ -1,76 +1,76 @@
-/** Turns a recorded action into a sentence. An action this list does not know still reads as plain words. */
-import type { Column, Meaning, Name, TaskDetail } from "./types.ts";
+/** Turns a recorded action into a sentence. An action this list does not know still reads as plain words.
+ *  The actions and their details are the ones `auction_tasks` and `auction_task_parts` record. */
+import type { Meaning, Name, TaskDetail } from "./types.ts";
 import { MEANING_NAMES } from "./work.ts";
 
 type Details = Record<string, unknown>;
-const text = (details: Details, ...keys: string[]) => {
-  for (const key of keys) {
-    const value = details[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return null;
+const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+const about = (en: string, ar: string, value?: unknown): Name => {
+  const extra = text(value);
+  return extra ? { en: `${en}: ${extra}`, ar: `${ar}: ${extra}` } : { en, ar };
 };
-const about = (name: Name, value: string | null): Name =>
-  value ? { en: `${name.en}: ${value}`, ar: `${name.ar}: ${value}` } : name;
+const forPoints = (details: Details): Name =>
+  typeof details.points === "number"
+    ? { en: ` for ${details.points} points`, ar: ` مقابل ${details.points} نقطة` }
+    : { en: "", ar: "" };
 
-const either = (name: Name): Name => ({ en: name.en || name.ar, ar: name.ar || name.en });
-/** A place is a column id, a meaning or an old stage. Anything else is a code nobody should read. */
-function place(value: string | null, columns: Column[]): Name | null {
-  if (!value) return null;
-  const column = columns.find((one) => one.id === value);
-  if (column) return either(column.name);
-  return value in MEANING_NAMES ? MEANING_NAMES[value as Meaning] : null;
-}
-
-const PLAIN: Record<string, Name> = {
-  task_created: { en: "Created the task", ar: "إنشاء المهمة" },
-  task_updated: { en: "Changed the task's details", ar: "تعديل تفاصيل المهمة" },
-  task_assigned: { en: "Gave the task to someone", ar: "إسناد المهمة" },
-  assigned: { en: "Gave the task to someone", ar: "إسناد المهمة" },
-  task_reassigned: { en: "Gave the task to someone else", ar: "إسناد المهمة إلى شخص آخر" },
-  reassigned: { en: "Gave the task to someone else", ar: "إسناد المهمة إلى شخص آخر" },
-  auction_awarded: { en: "Awarded the task", ar: "ترسية المهمة" },
-  auction_assigned_directly: { en: "Gave the task without an auction", ar: "إسناد المهمة دون مزاد" },
-  comment_added: { en: "Added a comment", ar: "إضافة تعليق" },
-  completed: { en: "Finished the task", ar: "إكمال المهمة" },
-  archived: { en: "Archived the task", ar: "أرشفة المهمة" },
-  task_archived: { en: "Archived the task", ar: "أرشفة المهمة" },
-  deleted: { en: "Archived the task", ar: "أرشفة المهمة" },
+const FIELDS: Record<string, Name> = {
+  title: { en: "title", ar: "العنوان" },
+  description: { en: "description", ar: "الوصف" },
+  metrics: { en: "metrics", ar: "المقاييس" },
+  start_date: { en: "start date", ar: "تاريخ البدء" },
+  deadline: { en: "deadline", ar: "موعد التسليم" },
+  priority: { en: "priority", ar: "الأولوية" },
+  labels: { en: "labels", ar: "التصنيفات" },
+  estimated_minutes: { en: "estimate", ar: "التقدير" },
 };
-const NAMED: Record<string, { name: Name; keys: string[] }> = {
-  checklist_item_added: { name: { en: "Added to the checklist", ar: "إضافة إلى قائمة الخطوات" }, keys: ["item", "title"] },
-  checklist_item_deleted: { name: { en: "Removed from the checklist", ar: "حذف من قائمة الخطوات" }, keys: ["item", "title"] },
-  checklist_item_removed: { name: { en: "Removed from the checklist", ar: "حذف من قائمة الخطوات" }, keys: ["item", "title"] },
-  attachment_added: { name: { en: "Added a file", ar: "إضافة ملف" }, keys: ["file_name"] },
-  dependency_added: { name: { en: "Made this task wait for another", ar: "ربط المهمة بمهمة تسبقها" }, keys: ["title", "task"] },
-  dependency_removed: { name: { en: "This task no longer waits for another", ar: "إلغاء الربط بمهمة تسبقها" }, keys: ["title", "task"] },
-  blocked: { name: { en: "Marked the task as blocked", ar: "تحديد المهمة كمتوقفة" }, keys: ["reason"] },
-  task_blocked: { name: { en: "Marked the task as blocked", ar: "تحديد المهمة كمتوقفة" }, keys: ["reason"] },
-  unblocked: { name: { en: "Removed the block", ar: "إزالة سبب التوقف" }, keys: ["note"] },
-  task_unblocked: { name: { en: "Removed the block", ar: "إزالة سبب التوقف" }, keys: ["note"] },
+const CHECKLIST: Record<string, Name> = {
+  ticked: { en: "Ticked", ar: "إتمام خطوة" },
+  unticked: { en: "Unticked", ar: "إلغاء إتمام خطوة" },
+  renamed: { en: "Renamed a checklist item", ar: "إعادة تسمية خطوة" },
+  reordered: { en: "Reordered the checklist", ar: "إعادة ترتيب الخطوات" },
 };
-const MOVES = new Set(["stage_changed", "task_moved", "moved", "column_changed"]);
-const CHECKLIST = new Set(["checklist_item_completed", "checklist_item_changed", "checklist_item_updated"]);
 
-function checklistChange(details: Details): Name {
-  const item = text(details, "item", "title");
-  if (typeof details.completed === "boolean")
-    return details.completed
-      ? about({ en: "Ticked", ar: "إتمام خطوة" }, item)
-      : about({ en: "Unticked", ar: "إلغاء إتمام خطوة" }, item);
-  if (typeof details.title === "string") return about({ en: "Renamed a checklist item", ar: "إعادة تسمية خطوة" }, text(details, "title"));
-  if (typeof details.position === "number") return about({ en: "Reordered the checklist", ar: "إعادة ترتيب الخطوات" }, item);
-  return about({ en: "Changed the checklist", ar: "تعديل قائمة الخطوات" }, item);
-}
+const SENTENCES: Record<string, (details: Details) => Name> = {
+  created: () => about("Created the task", "إنشاء المهمة"),
+  assigned: (details) => {
+    const who = text(details.employee), points = forPoints(details);
+    return {
+      en: `Gave the task ${who ? `to ${who}` : "to its holder"}${points.en}`,
+      ar: `إسناد المهمة${who ? ` إلى ${who}` : ""}${points.ar}`,
+    };
+  },
+  points_changed: (details) =>
+    typeof details.points === "number"
+      ? { en: `Changed the agreed points to ${details.points}`, ar: `تعديل النقاط المتفق عليها إلى ${details.points}` }
+      : about("Changed the agreed points", "تعديل النقاط المتفق عليها"),
+  updated: (details) => {
+    const fields = Array.isArray(details.fields) ? details.fields.flatMap((key) => FIELDS[String(key)] ?? []) : [];
+    return fields.length
+      ? { en: `Changed: ${fields.map((one) => one.en).join(", ")}`, ar: `تعديل: ${fields.map((one) => one.ar).join("، ")}` }
+      : about("Changed the task's details", "تعديل تفاصيل المهمة");
+  },
+  moved: (details) => {
+    const to = text(details.to);
+    const place = to && to in MEANING_NAMES ? MEANING_NAMES[to as Meaning] : null;
+    return place ? { en: `Moved to ${place.en}`, ar: `نقل إلى ${place.ar}` } : about("Moved the card", "نقل البطاقة");
+  },
+  checklist_added: (details) => about("Added to the checklist", "إضافة إلى قائمة الخطوات", details.title),
+  checklist_changed: (details) => {
+    const change = CHECKLIST[String(details.change)];
+    return change ? about(change.en, change.ar, details.title) : about("Changed the checklist", "تعديل قائمة الخطوات");
+  },
+  checklist_removed: (details) => about("Removed from the checklist", "حذف من قائمة الخطوات", details.title),
+  comment_added: () => about("Added a comment", "إضافة تعليق"),
+  attachment_added: (details) => about("Added a file", "إضافة ملف", details.file_name),
+  blocked: (details) => about("Marked the task as blocked", "تحديد المهمة كمتوقفة", details.reason),
+  unblocked: (details) => about("Removed the block", "إزالة سبب التوقف", details.note),
+  dependency_added: () => about("Made this task wait for another", "ربط المهمة بمهمة تسبقها"),
+  dependency_removed: () => about("This task no longer waits for another", "إلغاء الربط بمهمة تسبقها"),
+  archived: (details) => about("Archived the task", "أرشفة المهمة", details.reason),
+};
 
-export function activitySentence(entry: TaskDetail["activity"][number], columns: Column[] = []): Name {
-  const details = entry.details ?? {};
-  if (CHECKLIST.has(entry.action)) return checklistChange(details);
-  if (MOVES.has(entry.action)) {
-    const to = place(text(details, "to_column", "to_column_id", "column_id", "to", "to_stage", "stage"), columns);
-    return to ? { en: `Moved to ${to.en}`, ar: `نقل إلى ${to.ar}` } : { en: "Moved the card", ar: "نقل البطاقة" };
-  }
-  const named = NAMED[entry.action];
-  if (named) return about(named.name, text(details, ...named.keys));
-  return PLAIN[entry.action] ?? { en: "Updated the task", ar: "تحديث المهمة" };
+export function activitySentence(entry: TaskDetail["activity"][number]): Name {
+  const known = Object.hasOwn(SENTENCES, entry.action) ? SENTENCES[entry.action] : undefined;
+  return known ? known(entry.details ?? {}) : about("Updated the task", "تحديث المهمة");
 }

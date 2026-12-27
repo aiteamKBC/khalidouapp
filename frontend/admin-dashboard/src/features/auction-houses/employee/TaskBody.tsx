@@ -345,7 +345,7 @@ function Comments({ task, calls, run, say }: Part) {
         {comments.map((comment) => (
           <li key={comment.id}>
             <Face who={comment.author ?? { name: "?", arms: null, avatar_url: null }} size={30} />
-            <div><strong dir="auto">{comment.author?.name ?? t("Someone who left", "شخص لم يعد هنا")}</strong> <small>{dateTime(comment.created_at)}</small><p className="task-text" dir="auto">{comment.body}</p></div>
+            <div><strong dir="auto">{comment.author?.name ?? t("Someone who worked on this before", "شخص عمل على المهمة من قبل")}</strong> <small>{dateTime(comment.created_at)}</small><p className="task-text" dir="auto">{comment.body}</p></div>
           </li>
         ))}
       </ul>
@@ -372,7 +372,7 @@ function Activity({ task }: { task: TaskDetail }) {
       <summary className="task-part-head"><Clock size={18} /><h3>{t("What happened so far", "ما حدث حتى الآن")}</h3><span className="task-note num">{entries.length}</span><ChevronDown size={18} className="task-chevron" /></summary>
       <ol>
         {(all ? entries : entries.slice(0, RECENT)).map((entry) => (
-          <li key={entry.id}><span className="task-text" dir="auto">{l(activitySentence(entry, task.columns))}</span>
+          <li key={entry.id}><span className="task-text" dir="auto">{l(activitySentence(entry))}</span>
             <small>{entry.actor && <><bdi>{entry.actor}</bdi>{t(", ", "، ")}</>}{dateTime(entry.created_at)}</small></li>
         ))}
       </ol>

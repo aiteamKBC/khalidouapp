@@ -109,25 +109,32 @@ def change_item(
     item = _item(items, item_id)
     if change.title is not None or change.position is not None:
         _may_edit_checklist(can)
-    if change.completed is not None:
+    changes = []
+    if change.completed is not None and change.completed != item.completed:
         item.completed = change.completed
-    if change.title is not None:
+        changes.append("ticked" if change.completed else "unticked")
+    if change.title is not None and change.title != item.title:
         item.title = change.title
-    if change.position is not None:
+        changes.append("renamed")
+    if change.position is not None and change.position != items.index(item):
+        changes.append("reordered")
         items.remove(item)
         items.insert(change.position, item)
         for position, row in enumerate(items):
             row.position = position
-    if change.model_dump(exclude_none=True):
-        details = {"title": item.title, "completed": item.completed}
-        log(db, actor, task, "checklist_changed", details)
+    for done in changes:
+        log(db, actor, task, "checklist_changed", {"title": item.title, "change": done})
     db.flush()
 
 
 def remove_item(db: Session, actor: Actor, task_id: UUID, item_id: UUID) -> None:
     task, _house, _values, can = _open(db, actor, task_id)
     _may_edit_checklist(can)
-    item = _item(_items(db, task), item_id)
+    items = _items(db, task)
+    item = _item(items, item_id)
+    items.remove(item)
+    for position, row in enumerate(items):  # no gaps, so a position is always a place in the list
+        row.position = position
     db.delete(item)
     log(db, actor, task, "checklist_removed", {"title": item.title})
     db.flush()

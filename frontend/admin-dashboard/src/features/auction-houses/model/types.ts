@@ -111,6 +111,8 @@ export type EmployeeStatus = { enabled: boolean; house_count: number; work_count
 export type Focus = {
   /** The house task the running tracker session is linked to, if any. */
   current_task_id: string | null;
+  /** The running session is linked to a task from the old projects. */
+  other_work: boolean;
   tracker_running: boolean;
   /** Chosen in the portal and not yet picked up by the tracker. */
   pending: { task_id: string | null; requested_at: string } | null;

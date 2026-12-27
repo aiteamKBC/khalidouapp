@@ -344,7 +344,12 @@ def test_portal_choice_waits_for_the_tracker_and_is_spent_once(world, http, hous
     assert seen["pending"]["task_id"] == str(task.id)
     assert _switch(http, session["id"], str(task.id)).status_code == 200
     after = http.get(path, headers=http.portal).json()["data"]
-    assert after == {"current_task_id": str(task.id), "tracker_running": True, "pending": None}
+    assert after == {
+        "current_task_id": str(task.id),
+        "other_work": False,
+        "tracker_running": True,
+        "pending": None,
+    }
 
     again = http.put(path, headers=http.portal, json={"task_id": None}).json()["data"]
     assert again["pending"]["task_id"] is None
