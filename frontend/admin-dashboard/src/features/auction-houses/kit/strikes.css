@@ -1,0 +1,75 @@
+/* Strikes, bans and work that came back (approved in design/prototype/src/strikes.css). The right to bid is a
+   wax seal: each strike cracks it, a ban breaks it in two. This red is used nowhere else. */
+.ah .seal { display: inline-grid; place-items: center; flex: none; }
+.ah .seal svg { overflow: visible; filter: drop-shadow(0 5px 9px rgb(40 8 12 / .34)); }
+.ah .wax { fill: #a3272f; stroke: #7c1a22; stroke-width: 1.5; }
+.ah .wax-ring { fill: #b73139; stroke: #7c1a22; stroke-width: 1.5; }
+.ah .wax-mark { fill: none; stroke: #f3c9b8; stroke-width: 3.4; stroke-linecap: round; opacity: .92; }
+.ah .crack { fill: none; stroke: #35070b; stroke-width: 2.1; stroke-linejoin: round; stroke-dasharray: 1 2; stroke-dashoffset: calc(1 - var(--grown, 1)); animation: ah-crack 420ms cubic-bezier(.23,1,.32,1) both; }
+@keyframes ah-crack { from { stroke-dashoffset: 1; } }
+.ah .half-a { transform: translate(-4px, 1px) rotate(-7deg); transform-origin: 32px 60px; }
+.ah .half-b { transform: translate(5px, 3px) rotate(8deg); transform-origin: 32px 60px; }
+.ah .is-broken .half-a { animation: ah-part-a 380ms cubic-bezier(.23,1,.32,1) both; }
+.ah .is-broken .half-b { animation: ah-part-b 380ms cubic-bezier(.23,1,.32,1) both; }
+@keyframes ah-part-a { from { transform: none; } }
+@keyframes ah-part-b { from { transform: none; } }
+
+.ah .bans { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 440px)); justify-content: center; gap: 24px; }
+.ah .ban { display: grid; justify-items: center; align-content: start; gap: 16px; padding: 0 24px 24px; overflow: hidden; text-align: center; }
+.ah .ban-cloth { width: calc(100% + 48px); display: grid; place-items: center; padding: 26px 0 38px; background: linear-gradient(105deg, #3a1118, #6d1c26 55%, #45131b); clip-path: polygon(0 0, 100% 0, 100% 74%, 50% 100%, 0 74%); }
+.ah .ban-who { display: grid; justify-items: center; gap: 6px; }
+.ah .ban-who p { margin: 0; color: var(--ah-ink-2); }
+.ah .ban-name { font: 750 22.4px/1.2 var(--font); }
+.ah .ban .btn { margin-block-start: auto; }
+.ah .reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; text-align: start; width: 100%; }
+.ah .reasons li { padding-inline-start: 14px; border-inline-start: 3px solid #b73139; }
+.ah .reasons p { margin: 0; max-width: 62ch; overflow-wrap: anywhere; white-space: pre-line; }
+.ah .reasons .is-unsaid { color: var(--ah-ink-2); font-style: italic; }
+.ah .is-ban .reasons .is-unsaid { color: #f0cfc4; }
+.ah .reasons small { color: var(--ah-ink-2); }
+.ah .strike-list { list-style: none; margin: 0 auto; padding: 0; display: grid; gap: 14px; max-width: 1040px; }
+.ah .strike-list li.raised { display: grid; grid-template-columns: auto minmax(170px, 220px) 1fr auto; align-items: center; gap: 20px; padding: 16px 22px; }
+.ah .strike-form { display: grid; gap: 18px; }
+.ah .strike-after { display: grid; justify-items: center; gap: 12px; padding: 22px; border-radius: 16px; background: var(--ah-bg-2); text-align: center; }
+.ah .strike-after p { margin: 0; max-width: 46ch; text-wrap: pretty; }
+.ah .strike-after.is-ban { background: linear-gradient(105deg, #3a1118, #6d1c26 55%, #45131b); color: #fff3ec; }
+.ah .strike-after.is-mend { grid-template-columns: auto auto auto; justify-content: center; align-items: center; column-gap: 22px; }
+.ah .strike-after.is-mend p { grid-column: 1 / -1; }
+.ah .mend-arrow { display: grid; }
+.ah [dir="rtl"] .mend-arrow svg, .ah[dir="rtl"] .mend-arrow svg { transform: scaleX(-1); }
+
+.ah .takeback, .ah .cameback { display: grid; gap: 16px; padding: 20px; border-radius: 16px; background: var(--ah-bg-2); }
+.ah .takeback h3, .ah .cameback h3 { margin: 0; text-align: center; font-size: 18.4px; }
+.ah .losses { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.ah .losses li { display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; font-size: 14.9px; }
+.ah .losses b { font-size: 32px; line-height: 1; }
+.ah .losses svg { height: 32px; }
+.ah .cameback-note { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+.ah .cameback-note p { margin: 0; }
+.ah .earlier { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ah .earlier button { width: 100%; min-height: 60px; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; text-align: start; padding: 8px 14px; border: 0; border-radius: 12px; background: var(--ah-surface); color: inherit; font: inherit; cursor: pointer; box-shadow: 0 0 0 1px var(--ah-line); transition: box-shadow 150ms ease, transform 150ms ease; }
+.ah .earlier button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ah-accent); }
+.ah .earlier button:active { transform: scale(.98); }
+.ah .earlier small { display: block; color: var(--ah-ink-2); }
+.ah .earlier b { font-size: 21.6px; }
+.ah .cameback-give { display: grid; grid-template-columns: 1fr 130px auto; gap: 12px; align-items: end; }
+.ah .cameback > .row, .ah .takeback > .row, .ah .strike-form > .row { justify-content: center; }
+
+.ah .standing-note { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; max-width: 900px; margin-inline: auto; padding: 20px 26px; }
+.ah .standing-note h2 { margin: 0 0 4px; text-align: start; }
+.ah .standing-note p { margin: 0 0 6px; max-width: 64ch; }
+.ah .standing-note > div { min-width: 0; }
+.ah .standing-note.is-ban { background: linear-gradient(105deg, #3a1118, #6d1c26 55%, #45131b); color: #fff3ec; }
+.ah .standing-note.is-ban .btn { color: inherit; }
+.ah .standing-note.is-ban .reasons small { color: #f0cfc4; }
+@container stage (max-width: 760px) {
+  .ah .strike-list li.raised { grid-template-columns: auto 1fr; }
+  .ah .strike-list .reasons, .ah .strike-list .btn { grid-column: 1 / -1; }
+  .ah .losses, .ah .cameback-give { grid-template-columns: 1fr; }
+  .ah .cameback-note { grid-template-columns: auto 1fr; }
+  .ah .cameback-note .btn { grid-column: 1 / -1; }
+  .ah .standing-note { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .ah .standing-note h2 { text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .ah .crack, .ah .is-broken .half-a, .ah .is-broken .half-b { animation: none; } }
+.ah .card-back { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px; border-radius: 10px; background: var(--ah-bad-soft); color: var(--ah-bad); font-weight: 700; }
