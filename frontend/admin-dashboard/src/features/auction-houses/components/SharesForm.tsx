@@ -7,7 +7,7 @@ import {
   checkShares, hasErrors, percentOf, roomFor, shareRules, sharesBody, sharesNow, unsettled,
   type ShareErrors, type ShareRow, type ShareRules,
 } from "../model/shares";
-import type { HouseCard, Member, Shares, TaskDetail } from "../model/types";
+import type { HouseCard, MaybeHidden, Member, Shares, TaskDetail } from "../model/types";
 import { useTaskActions, useTaskForm } from "../queries/tasks";
 import { FailedWith, useAuction } from "./AuctionLayout";
 import { PickList } from "./form-parts";
@@ -41,6 +41,7 @@ export function SharesForm({ house, task, draft, set, before, back }: {
     people: problems.people, total: attempt || over ? problems.total : undefined, reason: attempt ? problems.reason : undefined,
   };
   const live = sharesNow(task.shares, rows);
+  const amount = (n: number | null) => (n === null ? t("Points hidden", "النقاط مخفية") : points(n));
   const change = (next: Partial<SharesDraft>) => { clear(); set(next); };
   const edit = (id: string, next: Partial<ShareRow>) => change({ rows: rows.map((row) => (row.person.id === id ? { ...row, ...next } : row)) });
   return (
@@ -51,7 +52,7 @@ export function SharesForm({ house, task, draft, set, before, back }: {
         try {
           const saved = await setShares.mutateAsync({ taskId: task.id, body: sharesBody(rows, reason) });
           const { owner } = saved.shares;
-          notify({ title: t("Shares saved", "حُفظت الحصص"), body: owner ? t(`${owner.person.name} keeps ${points(owner.points)}.`, `يبقى لـ ${owner.person.name}: ${points(owner.points)}.`) : undefined, house });
+          notify({ title: t("Shares saved", "حُفظت الحصص"), body: owner && owner.points !== null ? t(`${owner.person.name} keeps ${points(owner.points)}.`, `يبقى لـ ${owner.person.name}: ${points(owner.points)}.`) : undefined, house });
           back();
         } catch (error) { refuse(error); void form.refetch(); }
       }}>
@@ -64,7 +65,7 @@ export function SharesForm({ house, task, draft, set, before, back }: {
       {rows.length > 0 && (
         <ul className="share-rows">
           {rows.map((row, i) => (
-            <Row key={row.person.id} row={row} room={roomFor(rows, i, rules)} points={points(live.helpers[i]!.now!.points)} error={errors.rows[row.person.id] && l(errors.rows[row.person.id]!)}
+            <Row key={row.person.id} row={row} room={roomFor(rows, i, rules)} points={amount(live.helpers[i]!.now!.points)} error={errors.rows[row.person.id] && l(errors.rows[row.person.id]!)}
               gone={!form.data.members.some((one) => one.id === row.person.id)}
               onLeave={() => { if (row.percent.trim()) setLeft((all) => [...new Set([...all, row.person.id])]); }}
               onChange={(next) => edit(row.person.id, next)} onRemove={() => { change({ rows: rows.filter((one) => one !== row) }); people.current?.focus(); }} />
@@ -83,13 +84,13 @@ export function SharesForm({ house, task, draft, set, before, back }: {
 }
 
 /** What each person receives if this is saved, exact to the cent. */
-function Result({ shares }: { shares: Shares }) {
+function Result({ shares }: { shares: Shares<MaybeHidden> }) {
   const { t, points } = useText();
   const { owner } = shares;
   return (
     <div className="share-result">
       <Pennons low shares={shares} />
-      {owner && <p role="status"><bdi>{owner.person.name}</bdi> <b>{t(`keeps ${owner.percent}%, ${points(owner.points)} of ${points(shares.total)}`, `يحتفظ بنسبة ${owner.percent}%، أي ${points(owner.points)} من أصل ${points(shares.total)}`)}</b></p>}
+      {owner && <p role="status"><bdi>{owner.person.name}</bdi> <b>{owner.points === null || shares.total === null ? t(`keeps ${owner.percent}%`, `يحتفظ بنسبة ${owner.percent}%`) : t(`keeps ${owner.percent}%, ${points(owner.points)} of ${points(shares.total)}`, `يحتفظ بنسبة ${owner.percent}%، أي ${points(owner.points)} من أصل ${points(shares.total)}`)}</b></p>}
     </div>
   );
 }
@@ -139,8 +140,9 @@ function People({ opener, rows, rules, members, owner, start, onChange }: {
             ...members.filter((one) => next.includes(one.id) && !chosen.includes(one.id)).map((person) => ({ person, percent: "", job: "" })),
           ])}
           items={members.filter((one) => one.id !== owner).map((one) => ({
-            id: one.id, name: one.name, face: <Face who={one} size={34} />, disabled: full && !chosen.includes(one.id),
-            sub: count(one.open_tasks, ["open task", "open tasks"], ["مهمة واحدة مفتوحة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"]),
+            // Nobody gives themselves a part of the points. Someone who already helps keeps their place.
+            id: one.id, name: one.name, face: <Face who={one} size={34} />, disabled: (full || one.is_you) && !chosen.includes(one.id),
+            sub: one.is_you && !chosen.includes(one.id) ? t("This is you. Another manager or an admin has to give you a share.", "هذا حسابك. يمنحك الحصة مدير آخر أو أحد المسؤولين.") : count(one.open_tasks, ["open task", "open tasks"], ["مهمة واحدة مفتوحة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"]),
           }))} />
         {full && <p className="hint">{t("The list is full. Untick someone to choose another person.", "اكتمل العدد. ألغِ تحديد أحدهم لاختيار شخص آخر.")}</p>}
       </div>

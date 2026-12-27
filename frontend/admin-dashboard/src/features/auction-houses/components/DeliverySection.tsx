@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/auth";
 import { useText } from "../kit/i18n";
 import { BadgeCheck, Hourglass, SearchCheck, Sparkles } from "../kit/icons";
 import { Badge, Field } from "../kit/kit";
+import { HiddenValue } from "../kit/routines";
 import { showsReviews } from "../model/access";
 import { myTurn, openTickets, presentStep, waitingReasons } from "../model/delivery";
 import { explain } from "../model/messages";
@@ -82,7 +83,7 @@ function PostedPoints({ posted }: { posted: Posted }) {
   return (
     <div className="delivery-part">
       <h4>{t("Points posted", "النقاط المسجّلة")}</h4>
-      <p className="posted-total"><b>{points(posted.total)}</b>
+      <p className="posted-total">{posted.total === null ? <HiddenValue /> : <b>{points(posted.total)}</b>}
         {posted.bonus_percent > 0 && <Badge tone="good">{t(`with a ${posted.bonus_percent}% bonus`, `شاملة مكافأة ${posted.bonus_percent}%`)}</Badge>}
         {posted.creative && <Badge tone="info" icon={<Sparkles size={13} />}>{t("Creative work", "عمل إبداعي")}</Badge>}
         <small>{dateTime(posted.posted_at)}</small></p>
