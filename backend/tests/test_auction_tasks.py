@@ -39,12 +39,12 @@ AGENT = "/api/v1/agent/auction-houses"
 CARD_KEYS = {
     "id", "house_id", "title", "meaning", "column_id", "position", "priority", "labels", "blocked",
     "deadline", "points", "mine", "helpers", "open_tickets", "checklist", "holder", "can_move",
-    "auction", "lot",
+    "auction", "lot", "routine", "points_hidden",
 }  # fmt: skip
 DETAIL_KEYS = CARD_KEYS | {
     "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
     "tracked_seconds", "metrics", "checklist_items", "comments", "attachments", "dependencies",
-    "activity", "shares", "delivery", "parts", "can",
+    "activity", "shares", "delivery", "parts", "can", "archive_closes",
 }  # fmt: skip
 PERSON_KEYS = {"id", "kind", "name", "avatar_url", "team_id", "arms"}
 
@@ -334,8 +334,8 @@ def test_form_lists_members_and_tasks_that_cannot_make_a_loop(h):
     form = data(dash(h, "GET", f"/{h.house}/form"))
     assert set(form) == {"house", "settings", "members", "tasks"}
     (member,) = form["members"]
-    assert set(member) == PERSON_KEYS | {"open_tasks", "at_limit"}
-    assert (member["open_tasks"], member["at_limit"]) == (3, True)
+    assert set(member) == PERSON_KEYS | {"open_tasks", "at_limit", "is_you"}
+    assert (member["open_tasks"], member["at_limit"], member["is_you"]) == (3, True, False)
     assert [task["title"] for task in form["tasks"]] == ["A", "B", "C"]
     editing = data(dash(h, "GET", f"/{h.house}/form?task_id={a['id']}"))
     assert editing["tasks"] == [{"id": c["id"], "title": "C", "done": False}]
@@ -789,8 +789,10 @@ def test_employee_task_answer_is_exactly_this(h):
         "publish": False,
         "run_auction": False,
         "rest": False,
+        "make_routine": False,
     }
     assert (mine["lot"], mine["parts"]) == (None, [])
+    assert (mine["routine"], mine["points_hidden"], mine["archive_closes"]) == (None, False, None)
     everything = json.dumps(mine)
     assert "SECRET-REASON" not in everything and "over_limit" not in everything
     assert h.employees["hidden"].name not in everything

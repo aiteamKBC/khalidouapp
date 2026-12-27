@@ -54,10 +54,12 @@ LOT_KEYS = {
     "task_id", "house", "title", "priority", "labels", "state", "opens_at", "closes_at",
     "closing_soon_hours", "min_points", "max_points", "deadline", "negotiable", "bidder_count",
     "my_bid", "can_bid", "kind", "units", "unit", "least_units", "most_units", "part_count",
+    "routine",
 }  # fmt: skip
 DETAIL_KEYS = LOT_KEYS | {
     "description", "start_date", "estimated_minutes", "metrics", "checklist", "attachments",
     "parts", "form", "bid", "can_withdraw", "withdrew_before", "me", "server_time",
+    "my_versions",
 }  # fmt: skip
 OWN_BID_KEYS = {
     "state", "points", "proposed_deadline", "deadline_reason", "proposal", "link", "files",
@@ -98,6 +100,7 @@ def test_the_auction_page_is_exactly_this(h):
         True, False, False,
     )  # fmt: skip
     assert (shown["kind"], shown["parts"]) == ("single", [])
+    assert (shown["routine"], shown["my_versions"]) == (None, [])
     for other_kinds in ("units", "unit", "least_units", "most_units", "part_count"):
         assert shown[other_kinds] is None, other_kinds
     assert shown["checklist"] == ["First", "Second"]
