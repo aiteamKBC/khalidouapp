@@ -3,8 +3,8 @@ import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } fro
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { TaskNotificationMonitor } from "./services/taskNotifications.js";
 import { getTaskNoticeFeed, getTaskBoard } from "./services/agentApi.js";
-import { callAuctions, downloadAuctionFile, getAuctionsEnabled, getHouseNotices, getPendingFocus, uploadAuctionFile } from "./services/agentApi.js";
-import { auctionFailure, checkAuctionCall, checkAuctionFile, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
+import { callAuctions, downloadAuctionFile, getAuctionsEnabled, getHouseNotices, getPendingFocus, sendAuctionBid, uploadAuctionFile } from "./services/agentApi.js";
+import { auctionFailure, checkAuctionBid, checkAuctionCall, checkAuctionFile, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
 import type { TaskNotice } from "./services/taskDeliveryTypes.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
@@ -8709,6 +8709,12 @@ ipcMain.handle("agent:auction-upload", (event, input: unknown) => {
   const file = checkAuctionUpload(input);
   return auctionCall(event, "Auction file upload", "The file could not be sent.",
     file && ((context) => uploadAuctionFile(context, file)));
+});
+
+ipcMain.handle("agent:auction-send-bid", (event, input: unknown) => {
+  const bid = checkAuctionBid(input);
+  return auctionCall(event, "Auction bid", "The bid could not be sent.",
+    bid && ((context) => sendAuctionBid(context, bid)));
 });
 
 ipcMain.handle("agent:auction-save-file", async (event, input: unknown): Promise<AuctionResult> => {

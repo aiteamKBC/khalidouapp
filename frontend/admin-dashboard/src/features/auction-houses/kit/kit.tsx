@@ -144,8 +144,9 @@ export function clock(left: number, lang: "en" | "ar") {
   return `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 export type Urgency = "calm" | "soon" | "last" | "closed";
-export const urgency = (left: number): Urgency =>
-  left <= 0 ? "closed" : left < 3_600_000 ? "last" : left < 6 * 3_600_000 ? "soon" : "calm";
+/** `soonHours` is the house's own rule for when a clock lights up. */
+export const urgency = (left: number, soonHours = 6): Urgency =>
+  left <= 0 ? "closed" : left < 3_600_000 ? "last" : left < soonHours * 3_600_000 ? "soon" : "calm";
 
 /** Only the digits that change move, so a glance shows the clock is alive. */
 const Ticker = ({ text }: { text: string }) => (
@@ -154,10 +155,20 @@ const Ticker = ({ text }: { text: string }) => (
 /** Arabic day and hour letters join, so that form stays in one piece. */
 const digits = (left: number, lang: Lang) => (left >= 86_400_000 && lang === "ar" ? clock(left, lang) : <Ticker text={clock(left, lang)} />);
 
-export function Countdown({ to, big, plate }: { to: number; big?: boolean; plate?: boolean }) {
+/** `skew` is what to add to this computer's clock to get the server's. `onZero` runs once, when a running
+ *  clock reaches its end. */
+export function Countdown({ to, big, plate, skew = 0, soonHours, onZero }: {
+  to: number; big?: boolean; plate?: boolean; skew?: number; soonHours?: number; onZero?: () => void;
+}) {
   const { lang, t, dateTime } = useText();
-  const left = to - useNow();
-  const state = urgency(left);
+  const left = to - (useNow() + skew);
+  const state = urgency(left, soonHours);
+  const closed = state === "closed";
+  const was = useRef(closed);
+  useEffect(() => {
+    if (closed && !was.current) onZero?.();
+    was.current = closed;
+  }, [closed, onZero]);
   return (
     <span className={`countdown is-${state}${big ? " is-big" : ""}${plate ? " is-plate" : ""}`} title={dateTime(new Date(to))}>
       <span className="countdown-label">

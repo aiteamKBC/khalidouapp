@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld("khaliduo", {
   },
   auctionCall: (call: unknown) => ipcRenderer.invoke("agent:auction-call", call),
   auctionUpload: (file: unknown) => ipcRenderer.invoke("agent:auction-upload", file),
+  auctionSendBid: (bid: unknown) => ipcRenderer.invoke("agent:auction-send-bid", bid),
   auctionSaveFile: (file: unknown) => ipcRenderer.invoke("agent:auction-save-file", file),
   onOpenWork: (callback: () => void) => {
     const listener = () => callback();

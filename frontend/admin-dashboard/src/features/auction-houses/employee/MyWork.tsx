@@ -1,0 +1,367 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { HouseSwitch } from "../kit/auction";
+import { useText } from "../kit/i18n";
+import { ArrowRight, Hammer, Landmark, Monitor, Play, RefreshCw } from "../kit/icons";
+import { Bar } from "../kit/hero";
+import { Badge, Button, Crest, Empty, Failed, Sheet, Skeleton, type Notice } from "../kit/kit";
+import { explain } from "../model/errors";
+import type { Card, Column, EmployeeClient, Focus, HouseBadge, MyWork as Work, Name, TaskDetail } from "../model/types";
+import { cardFrom, columnOf, groupByHouse, isOwnMove, replaceCard } from "../model/work";
+import { HouseBoard, TaskCard } from "./HouseBoard";
+import { TaskBody } from "./TaskBody";
+import { useQuietRefresh } from "./useQuietRefresh";
+
+/** The mixed list is the view with no house chosen. */
+const ALL = "";
+const EVERY = 60_000, WHILE_WAITING = 15_000;
+
+const UNKNOWN_HOUSE: HouseBadge = { id: "", name: { en: "", ar: "" }, everyone: true, teams: [] };
+type Shown = { id: string; title: string; house: HouseBadge };
+
+/** What the person holds. It stays mounted behind the auctions, so switching back finds it as it was. */
+export function MyWork({ client, active, wanted, tabs, toasts, notify, onCount }: {
+  client: EmployeeClient;
+  /** This view is the one on screen. */
+  active: boolean;
+  /** Open this task's panel. A new object asks again. */
+  wanted: { taskId: string } | null;
+  tabs: ReactNode;
+  toasts: ReactNode;
+  notify: (notice: Omit<Notice, "id">) => void;
+  onCount: (count: number) => void;
+}) {
+  const { t, l, count } = useText();
+  const page = useRef<HTMLDivElement>(null);
+  const [views, setViews] = useState<Record<string, Work>>({});
+  const [failures, setFailures] = useState<Record<string, Name | null>>({});
+  const [chosen, setChosen] = useState(ALL);
+  const [open, setOpen] = useState<Shown | null>(null);
+  const [detail, setDetail] = useState<TaskDetail | null>(null);
+  const [detailFailure, setDetailFailure] = useState<Name | null>(null);
+
+  const every = views[ALL];
+  // A house that is gone from the list falls back to the mixed view.
+  const houseId = every?.houses.some((one) => one.id === chosen) ? chosen : ALL;
+  const view = views[houseId];
+  const openId = open?.id ?? null;
+
+  /* ---------- reading ---------- */
+  // Only the newest answer for each view counts, and a change made here cancels the reads before it.
+  const ticket = useRef(0);
+  const newest = useRef<Record<string, number>>({});
+  const changes = useRef(0);
+  const shown = useRef({ houseId, openId });
+  useEffect(() => { shown.current = { houseId, openId }; }, [houseId, openId]);
+
+  const load = useCallback(async (key: string): Promise<Work | null> => {
+    const mine = ++ticket.current;
+    newest.current[key] = mine;
+    try {
+      const fresh = await client.work(key || undefined);
+      if (newest.current[key] !== mine) return null;
+      setViews((all) => ({ ...all, [key]: fresh }));
+      setFailures((all) => ({ ...all, [key]: null }));
+      return fresh;
+    } catch (error) {
+      if (newest.current[key] === mine) setFailures((all) => ({ ...all, [key]: explain(error) }));
+      return null;
+    }
+  }, [client]);
+
+  const loadTask = useCallback(async (id: string, quiet = false) => {
+    const key = `task:${id}`, mine = ++ticket.current;
+    newest.current[key] = mine;
+    if (!quiet) setDetailFailure(null);
+    try {
+      const fresh = await client.task(id);
+      if (newest.current[key] === mine && shown.current.openId === id) { setDetail(fresh); setDetailFailure(null); }
+    } catch (error) {
+      if (newest.current[key] === mine && shown.current.openId === id && !quiet) setDetailFailure(explain(error));
+    }
+  }, [client]);
+
+  const refresh = useCallback(async () => {
+    const { houseId: house, openId: task } = shown.current;
+    const [all] = await Promise.all([load(ALL), house ? load(house) : null, task ? loadTask(task, true) : null]);
+    return all;
+  }, [load, loadTask]);
+
+  useEffect(() => { void load(ALL); }, [load]);
+  useEffect(() => { if (houseId) void load(houseId); }, [houseId, load]);
+  useEffect(() => { if (openId) void loadTask(openId); }, [openId, loadTask]);
+
+  const waiting = Boolean(every?.focus.pending);
+  useQuietRefresh(() => { if (changes.current === 0) void refresh(); }, waiting ? WHILE_WAITING : EVERY, active);
+
+  const holding = every?.cards.filter((card) => card.meaning !== "done").length;
+  useEffect(() => { if (holding !== undefined) onCount(holding); }, [holding, onCount]);
+
+  /* ---------- changing ---------- */
+  const changing = async <T,>(call: () => Promise<T>): Promise<T> => {
+    changes.current++;
+    newest.current = {};
+    try { return await call(); } finally { changes.current--; newest.current = {}; }
+  };
+  const putCard = (card: Card) => setViews((all) =>
+    Object.fromEntries(Object.entries(all).map(([key, one]) => [key, { ...one, cards: replaceCard(one.cards, card) }])));
+  const putFocus = (focus: Focus) => setViews((all) =>
+    Object.fromEntries(Object.entries(all).map(([key, one]) => [key, { ...one, focus }])));
+  const accept = (fresh: TaskDetail) => {
+    newest.current = {};
+    putCard(cardFrom(fresh));
+    if (shown.current.openId === fresh.id) setDetail(fresh);
+  };
+
+  /** The button just used may be gone (Start work, once started); the panel keeps the focus. */
+  const keepFocus = () => requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    page.current?.querySelector<HTMLElement>("dialog .task-actions button, dialog header button")?.focus();
+  });
+  const moving = useRef(new Set<string>());
+  const move = async (card: Card, column: Column, columns: Column[], house: HouseBadge) => {
+    if (moving.current.has(card.id)) return;
+    moving.current.add(card.id);
+    const before = columnOf(card, columns);
+    const starting = card.meaning === "held" && column.meaning === "working";
+    putCard({ ...card, column_id: column.id, meaning: column.meaning });
+    try {
+      accept(await changing(() => client.move(card.id, column.id)));
+      notify({ title: starting ? t("Work started", "بدأ العمل") : t(`Moved to ${l(column.name)}`, `نُقلت إلى ${l(column.name)}`), body: card.title, house });
+    } catch (error) {
+      putCard(card);
+      notify({ title: before ? t(`The card is back in ${l(before.name)}`, `عادت البطاقة إلى ${l(before.name)}`) : t("The card was not moved", "لم تُنقل البطاقة"), body: l(explain(error)), house, bad: true });
+    } finally {
+      moving.current.delete(card.id);
+      keepFocus();
+      if (changes.current === 0) void refresh();
+    }
+  };
+
+  const [switching, setSwitching] = useState(false);
+  const choose = async (taskId: string | null) => {
+    if (!every || switching) return;
+    const before = every.focus;
+    setSwitching(true);
+    putFocus({ ...before, pending: { task_id: taskId, requested_at: new Date().toISOString() } });
+    try {
+      await changing(() => client.setFocus(taskId));
+      const fresh = await refresh();
+      const later = (fresh?.focus ?? before).pending !== null || !fresh;
+      notify({
+        title: taskId ? t("Task chosen", "اختيرت المهمة") : t("No task chosen", "اخترت العمل دون مهمة"),
+        body: !(fresh?.focus ?? before).tracker_running ? t("It takes effect when your tracker is running.", "يسري الاختيار عندما يعمل المتتبّع.")
+          : later ? t("Your tracker will switch shortly.", "سيتحول المتتبّع خلال لحظات.")
+          : t("Your tracker has switched.", "تحوّل المتتبّع بالفعل."),
+      });
+    } catch (error) {
+      putFocus(before);
+      notify({ title: t("Your choice was not saved", "لم يُحفظ اختيارك"), body: l(explain(error)), bad: true });
+    } finally { setSwitching(false); keepFocus(); }
+  };
+
+  /* ---------- the task panel ---------- */
+  const openTask = useCallback((next: Shown) => {
+    // The same task again only needs a fresh copy; clearing it would leave the panel loading for ever.
+    if (shown.current.openId === next.id) return void refresh();
+    setDetail(null);
+    setDetailFailure(null);
+    setOpen(next);
+  }, [refresh]);
+  const show = (card: Card) =>
+    openTask({ id: card.id, title: card.title, house: every?.houses.find((one) => one.id === card.house_id) ?? UNKNOWN_HOUSE });
+  // Asked for from outside: a notification, or an auction just won, so the list may not hold it yet.
+  const answered = useRef(wanted);
+  useEffect(() => {
+    if (!wanted || answered.current === wanted) return;
+    answered.current = wanted;
+    openTask({ id: wanted.taskId, title: "", house: UNKNOWN_HOUSE });
+    void load(ALL);
+  }, [wanted, openTask, load]);
+  useEffect(() => { if (!active) setOpen(null); }, [active]);
+  const close = () => {
+    const id = openId;
+    setOpen(null);
+    setDetail(null);
+    // A card that changed column was drawn again, so the browser could not return focus to it.
+    requestAnimationFrame(() => {
+      if (!id || (document.activeElement && document.activeElement !== document.body)) return;
+      page.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"] .card-open`)?.focus();
+    });
+  };
+
+  /* ---------- drawing ---------- */
+  const house = every?.houses.find((one) => one.id === houseId);
+  const amount = view && count(view.cards.length, ["task", "tasks"], ["مهمة واحدة", "مهمتان", "مهام", "مهمة"]);
+  const failure = failures[houseId] ?? failures[ALL];
+
+  let body: ReactNode;
+  if (!every || !view) {
+    body = failure
+      ? <Failed message={l(failure)} onRetry={() => { setFailures({}); void refresh(); }} />
+      : <Loading board={houseId !== ALL} strip={!every} />;
+  } else if (every.houses.length === 0 && every.cards.length === 0) {
+    body = (
+      <Empty art="banners" title={t("You are not in an auction house yet", "لست في أي دار مزادات بعد")}>
+        {t("Ask your manager to add your team to a house. Your tasks from it will appear here.", "اطلب من مديرك إضافة فريقك إلى دار، وستظهر مهامك منها هنا.")}
+      </Empty>
+    );
+  } else if (view.cards.length === 0) {
+    body = house ? (
+      <Empty art="flag" title={t("You hold no work in this house", "ليس لديك عمل في هذه الدار")}
+        action={<Button kind="solid" onClick={() => setChosen(ALL)}>{t("Show all my work", "اعرض كل أعمالي")}</Button>}>
+        {t("When a manager gives you a task here, it appears on this board.", "عندما يسند إليك مدير مهمة هنا ستظهر على هذه اللوحة.")}
+      </Empty>
+    ) : (
+      <Empty art="flag" title={t("You hold no work right now", "ليس لديك عمل الآن")}
+        action={<Button icon={<RefreshCw size={16} />} onClick={() => void refresh()}>{t("Check again", "تحقق مرة أخرى")}</Button>}>
+        {t("When a manager gives you a task it appears here. Until then your tracker counts your time without one.", "عندما يسند إليك مدير مهمة ستظهر هنا. وحتى ذلك الحين يحتسب المتتبّع وقتك دون مهمة.")}
+      </Empty>
+    );
+  } else if (house) {
+    // Auctions have their own screen; a column that can never hold this person's work only takes room.
+    const columns = view.columns.filter((column) => column.meaning !== "auction");
+    body = (
+      <HouseBoard columns={columns} cards={view.cards} onOpen={show}
+        onMove={(card, column) => void move(card, column, columns, house)}
+        onRefused={(reason) => notify({ title: t("The card stays where it is", "بقيت البطاقة في مكانها"), body: reason, house })} />
+    );
+  } else {
+    body = groupByHouse(every.houses, view.cards).map((group) => (
+      <div key={group.house.id} className="work-group" role="group" aria-label={l(group.house.name)}>
+        <h2><Crest house={group.house} size={24} /><span dir="auto">{l(group.house.name)}</span>
+          <small>{count(group.cards.length, ["task", "tasks"], ["مهمة واحدة", "مهمتان", "مهام", "مهمة"])}</small></h2>
+        <div className="work-cards">
+          {/* Every card here is this person's own, so the holder's face would only repeat itself. */}
+          {group.cards.map((card) => <TaskCard key={card.id} card={{ ...card, holder: null }} house={group.house} onOpen={() => show(card)} />)}
+        </div>
+      </div>
+    ));
+  }
+
+  return (
+    <div className="page my-work" ref={page}>
+      <Bar {...(house ? { house } : { icon: <Landmark size={24} /> })} title={house ? l(house.name) : t("My work", "أعمالي")} fact={house && amount ? t(`My work, ${amount}`, `أعمالي، ${amount}`) : amount}>
+        {every && <HouseSwitch houses={every.houses} value={houseId} onChange={setChosen} />}
+        {tabs}
+      </Bar>
+      {every && (every.houses.length + every.cards.length > 0 || every.focus.last_task) && <Now work={every} busy={switching} onChoose={(id) => void choose(id)} onOpen={show} />}
+      {view && failure && (
+        <p className="work-stale" role="status">{t("This could not be refreshed. You are seeing the last copy.", "تعذّر التحديث. ما تراه هو آخر نسخة.")}
+          <Button kind="quiet" icon={<RefreshCw size={15} />} onClick={() => void refresh()}>{t("Try again", "حاول مرة أخرى")}</Button></p>
+      )}
+      {body}
+      {open ? (
+        // The panel is a modal dialog, and anything outside it is covered, so results are shown inside.
+        <Sheet title={(detail?.title ?? open.title) || t("Task", "المهمة")} house={detail?.house ?? open.house} onClose={close}>
+          {detail && every ? (
+            <TaskBody key={detail.id} task={detail} calls={client} onChange={accept} notify={notify}
+              actions={<Steps task={detail} focus={every.focus} busy={switching}
+                onMove={(column) => void move(cardFrom(detail), column, detail.columns, detail.house)} onTrack={() => void choose(detail.id)} />} />
+          ) : detailFailure ? <Failed message={l(detailFailure)} onRetry={() => void loadTask(open.id)} /> : <PanelLoading />}
+          {toasts}
+        </Sheet>
+      ) : toasts}
+    </div>
+  );
+}
+
+/** What the tracker is linked to, and the one control that changes it. */
+function Now({ work, busy, onChoose, onOpen }: { work: Work; busy: boolean; onChoose: (id: string | null) => void; onOpen: (card: Card) => void }) {
+  const { t, l } = useText();
+  const { focus } = work;
+  const value = focus.pending ? focus.pending.task_id : focus.current_task_id;
+  const elsewhere = !focus.pending && focus.other_work;
+  const card = work.cards.find((one) => one.id === value);
+  const groups = groupByHouse(work.houses, work.cards.filter((one) => isOwnMove(one.meaning)));
+  // Offered, never chosen for them: only this click selects it. It may be a task from the old projects.
+  const last = focus.last_task;
+  const offered = value === null && !elsewhere && !focus.pending ? last : null;
+  const listed = value === null || groups.some((group) => group.cards.some((one) => one.id === value));
+  const note = !focus.tracker_running
+    ? focus.pending
+      ? t("Your choice is saved, but the tracker is not running. Start it in the desktop app.", "حُفظ اختيارك، لكن المتتبّع لا يعمل. شغّله من تطبيق الكمبيوتر.")
+      : t("No time is being counted. Start the tracker in the desktop app.", "لا يُحتسب أي وقت الآن. شغّل المتتبّع من تطبيق الكمبيوتر.")
+    : focus.pending
+      ? t("Your tracker will switch shortly.", "سيتحول المتتبّع خلال لحظات.")
+      : elsewhere ? t("Your tracker is on a task from your projects. Choose one here to switch.", "المتتبّع على مهمة من مشاريعك. اختر مهمة من هنا للتبديل.")
+      : value ? t("Your time is linked to this task.", "وقتك مرتبط بهذه المهمة.")
+      : t("Your time is counted with or without a task.", "يُحتسب وقتك بمهمة أو دون مهمة.");
+  return (
+    <div className={`now-strip${focus.tracker_running ? "" : " is-off"}`} role="group" aria-label={t("Working on this now", "أعمل على هذا الآن")}>
+      <label htmlFor="ah-now"><Hammer size={18} />{t("Working on this now", "أعمل على هذا الآن")}</label>
+      <select id="ah-now" className="input" value={elsewhere ? "other" : value ?? ""} aria-describedby="ah-now-note" aria-busy={busy}
+        onChange={(event) => onChoose(event.target.value || null)}>
+        {elsewhere && <option value="other" disabled>{t("A task from your projects", "مهمة من مشاريعك")}</option>}
+        <option value="">{t("No task", "دون مهمة")}</option>
+        {!listed && <option value={value ?? ""} disabled>{card?.title ?? (last?.id === value ? last?.title : undefined) ?? t("A task that is no longer on your list", "مهمة لم تعد في قائمتك")}</option>}
+        {groups.map((group) => (
+          <optgroup key={group.house.id} label={l(group.house.name)}>{group.cards.map((one) => <option key={one.id} value={one.id}>{one.title}</option>)}</optgroup>
+        ))}
+      </select>
+      {card && <Button kind="quiet" aria-label={t(`Open the task: ${card.title}`, `افتح المهمة: ${card.title}`)} onClick={() => onOpen(card)}>{t("Open", "افتح")}<ArrowRight size={15} className="flip" /></Button>}
+      {offered && (
+        <Button kind="solid" className="now-last" icon={<Play size={15} />} aria-disabled={busy} title={offered.title} onClick={() => { if (!busy) onChoose(offered.id); }}>
+          <span><span className="now-last-name">{t("Continue on ", "متابعة العمل على ")}<bdi>{offered.title}</bdi></span>
+            {offered.house && <small dir="auto">{l(offered.house)}</small>}</span>
+        </Button>
+      )}
+      <p id="ah-now-note" role="status">
+        <Badge tone={focus.tracker_running ? "good" : "warn"} icon={<Monitor size={13} />}>{focus.tracker_running ? t("Tracker running", "المتتبّع يعمل") : t("Tracker not running", "المتتبّع لا يعمل")}</Badge>
+        <span>{note}</span>
+      </p>
+    </div>
+  );
+}
+
+/** Everything dragging does, by touch or keyboard, and the link to the tracker. */
+function Steps({ task, focus, busy, onMove, onTrack }: {
+  task: TaskDetail; focus: Focus; busy: boolean; onMove: (column: Column) => void; onTrack: () => void;
+}) {
+  const { t, l } = useText();
+  const here = columnOf(task, task.columns);
+  const mine = task.columns.filter((column) => isOwnMove(column.meaning) && column.id !== here?.id);
+  const start = task.meaning === "held" ? mine.find((column) => column.meaning === "working") : undefined;
+  const unfinished = task.dependencies.some((one) => !one.done);
+  const asked = focus.pending ? focus.pending.task_id === task.id : focus.current_task_id === task.id;
+  return (
+    <>
+      {task.can.move && start && <Button kind="solid" icon={<Hammer size={17} />} onClick={() => onMove(start)}>{t("Start work", "ابدأ العمل")}</Button>}
+      {asked
+        ? <Badge tone="good" icon={<Monitor size={14} />}>{!focus.tracker_running ? t("Chosen for your tracker", "مختارة للمتتبّع") : focus.pending ? t("Your tracker will switch to this shortly", "سيتحول المتتبّع إليها خلال لحظات") : t("You are working on this now", "تعمل على هذه المهمة الآن")}</Badge>
+        : task.can.track && <Button icon={<Monitor size={17} />} aria-disabled={busy} onClick={onTrack}>{t("Working on this now", "أعمل على هذا الآن")}</Button>}
+      {task.can.move && mine.filter((column) => column !== start).map((column) => (
+        <Button key={column.id} kind="quiet" onClick={() => onMove(column)}>{t(`Move to ${l(column.name)}`, `انقل إلى ${l(column.name)}`)}</Button>
+      ))}
+      {task.meaning === "held" && !task.blocked && unfinished && <p className="hint">{t("You can start when the tasks it waits for are finished.", "يمكنك البدء عند اكتمال المهام التي تنتظرها.")}</p>}
+    </>
+  );
+}
+
+/* ---------- loading, in the real layout ---------- */
+function Loading({ board, strip }: { board: boolean; strip: boolean }) {
+  const { t } = useText();
+  const card = (key: number) => (
+    <div key={key} className="card card-loading"><Skeleton style={{ height: 34, width: "calc(100% + 20px)", borderRadius: 0 }} /><Skeleton style={{ width: "80%" }} /><Skeleton style={{ width: 64, height: 36 }} /><Skeleton style={{ width: "100%", height: 8 }} /><Skeleton style={{ width: "50%" }} /></div>
+  );
+  return (
+    <div className="work-loading" aria-busy="true" role="status">
+      <span className="sr">{t("Loading your work", "جارٍ تحميل أعمالك")}</span>
+      {strip && <Skeleton style={{ height: 52, borderRadius: 14 }} />}
+      {board
+        ? <div className="board">{[0, 1, 2].map((key) => <div key={key} className="column" data-meaning={(["held", "working", "submitted"] as const)[key]}><Skeleton style={{ height: 48, marginInline: -8, borderRadius: "16px 16px 0 0" }} />{card(0)}</div>)}</div>
+        : <><Skeleton style={{ width: 210, height: 24 }} /><div className="work-cards">{[0, 1, 2, 3].map(card)}</div></>}
+    </div>
+  );
+}
+function PanelLoading() {
+  const { t } = useText();
+  return (
+    <div className="task-body" aria-busy="true" role="status">
+      <span className="sr">{t("Loading the task", "جارٍ تحميل المهمة")}</span>
+      <div className="facts">{[92, 70, 110, 84].map((width) => <span key={width} className="task-fact-loading"><Skeleton style={{ width: 60, height: 11 }} /><Skeleton style={{ width, height: 18 }} /></span>)}</div>
+      <Skeleton style={{ width: 150, height: 42, borderRadius: 9 }} />
+      <Skeleton style={{ width: "95%" }} /><Skeleton style={{ width: "70%" }} />
+      <Skeleton style={{ height: 40 }} /><Skeleton style={{ height: 40 }} />
+    </div>
+  );
+}

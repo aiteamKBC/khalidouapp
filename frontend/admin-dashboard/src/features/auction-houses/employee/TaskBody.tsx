@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { daysUntil, useText } from "../kit/i18n";
 import {
-  ArrowDown, ArrowUp, Check, ChevronDown, Clock, FileText, Gauge, Hourglass, ListChecks, Lock,
+  ArrowDown, ArrowUp, Check, ChevronDown, Clock, Gauge, Hourglass, ListChecks, Lock,
   MessageSquare, Paperclip, Pencil, Plus, Send, Trash2, type Icon,
 } from "../kit/icons";
 import { Badge, Button, Face, Field, MetricBars, Who, type Notice } from "../kit/kit";
 import { activitySentence } from "../model/activity";
 import { explain } from "../model/errors";
 import type { SharedTaskCalls, TaskDetail } from "../model/types";
-import { MEANING_NAMES, PRIORITY_NAMES, columnOf, due, duration, fileSize } from "../model/work";
+import { MEANING_NAMES, PRIORITY_NAMES, columnOf, due, duration } from "../model/work";
+import { FileList } from "./FileList";
 import { MEANING_LOOK } from "./HouseBoard";
 
 type Notify = (notice: Omit<Notice, "id">) => void;
@@ -159,6 +160,8 @@ function Blocking({ task, calls, run, notify }: Part & { notify: Notify }) {
   );
 }
 
+/** Ticking, adding and changing are three separate rights: a manager's steps can be ticked by the person
+ *  doing the work, but only their own steps can be reworded, moved or removed. */
 function Checklist({ task, calls, run, say }: Part) {
   const { t } = useText();
   const base = useId();
@@ -176,7 +179,9 @@ function Checklist({ task, calls, run, say }: Part) {
   const items = [...task.checklist_items].sort((a, b) => a.position - b.position);
   const isDone = (item: Item) => ticks[item.id] ?? item.completed;
   const done = items.filter(isDone).length;
-  const edit = editing && task.can.edit_checklist;
+  const mayAdd = task.can.edit_checklist;
+  const changeable = items.some((item) => item.can_change);
+  const edit = editing && changeable;
   const name = (item: Item, part: string) => `${base}-${item.id}-${part}`;
 
   const tick = async (item: Item, completed: boolean) => {
@@ -203,23 +208,23 @@ function Checklist({ task, calls, run, say }: Part) {
   const remove = async (index: number) => {
     const item = items[index];
     if (!item) return;
-    const next = items[index + 1] ?? items[index - 1];
+    const near = [...items.slice(index + 1), ...items.slice(0, index).reverse()].find((one) => one.can_change);
     setRemoving(null);
     if (!(await run(() => calls.removeItem(task.id, item.id), t("The step was not removed", "لم تُحذف الخطوة")))) return;
     say(t(`Removed: ${item.title}`, `حُذفت: ${item.title}`));
-    setWanted(next ? name(next, "remove") : `${base}-new`);
+    setWanted(near ? name(near, "remove") : `${base}-new`);
   };
 
   return (
     <Group icon={ListChecks} title={t("Checklist", "قائمة الخطوات")}
       note={items.length > 0 && <><bdi className="num" aria-hidden="true">{done}/{items.length}</bdi><span className="sr">{t(`${done} of ${items.length} done`, `اكتمل ${done} من ${items.length}`)}</span></>}
-      end={task.can.edit_checklist && items.length > 0 && (
+      end={changeable && (
         <Button kind="quiet" icon={edit ? <Check size={16} /> : <Pencil size={16} />} onClick={() => { setEditing(!edit); setRemoving(null); }}>{edit ? t("Finish editing", "أنهِ التعديل") : t("Edit steps", "عدّل الخطوات")}</Button>
       )}>
       {items.length > 0 && <span className="bar" aria-hidden="true"><i style={{ width: `${(done / items.length) * 100}%` }} /></span>}
-      {items.length === 0 && <p className="hint">{t("Split the work into steps and tick them as you go.", "قسّم العمل إلى خطوات وعلّم كل خطوة عند إتمامها.")}</p>}
+      {items.length === 0 && <p className="hint">{t("Split the work into steps and tick them as you go.", "تقسيم العمل إلى خطوات يساعد على متابعته، وتُعلَّم كل خطوة عند إتمامها.")}</p>}
       <ul className="task-steps">
-        {items.map((item, index) => edit ? (
+        {items.map((item, index) => edit && item.can_change ? (
           <li key={item.id} className="is-editing">
             <StepName item={item} save={(next) => run(() => calls.changeItem(task.id, item.id, { title: next }), t("The step was not renamed", "لم يُغيَّر اسم الخطوة"))} />
             <span className="task-step-tools">
@@ -237,10 +242,16 @@ function Checklist({ task, calls, run, say }: Part) {
           <li key={item.id}>
             <label className="check"><input type="checkbox" checked={isDone(item)} disabled={!task.can.tick_checklist} onChange={(event) => void tick(item, event.target.checked)} />
               <span dir="auto" className={isDone(item) ? "is-done" : ""}>{item.title}</span></label>
+            {edit && <small className="task-step-lock"><Lock size={13} />{t("Added by a manager", "أضافتها إدارة الدار")}</small>}
           </li>
         ))}
       </ul>
-      {task.can.edit_checklist && (
+      {task.can.tick_checklist && items.length > 0 && !changeable && (
+        <p className="hint task-step-lock"><Lock size={13} />{mayAdd
+          ? t("A manager added these steps. You can tick them and add your own.", "أضافت إدارة الدار هذه الخطوات. يمكنك تعليمها وإضافة خطواتك.")
+          : t("A manager added these steps. You can tick them.", "أضافت إدارة الدار هذه الخطوات. يمكنك تعليمها.")}</p>
+      )}
+      {mayAdd && (
         <form className="task-add" onSubmit={(event) => void add(event)}>
           <div className="field"><label htmlFor={`${base}-new`}>{t("New step", "خطوة جديدة")}</label><input id={`${base}-new`} className="input" dir="auto" maxLength={500} value={title} onChange={(event) => setTitle(event.target.value)} /></div>
           <Button type="submit" icon={<Plus size={16} />}>{t("Add step", "أضف خطوة")}</Button>
@@ -277,7 +288,6 @@ function StepName({ item, save }: { item: Item; save: (title: string) => Promise
 function Files({ task, calls, run, notify }: Part & { notify: Notify }) {
   const { t, l, count, dateTime } = useText();
   const [sending, setSending] = useState<{ at: number; of: number; name: string } | null>(null);
-  const [opening, setOpening] = useState<string | null>(null);
   const add = async (files: File[]) => {
     let added = 0;
     for (const [index, file] of files.entries()) {
@@ -289,23 +299,11 @@ function Files({ task, calls, run, notify }: Part & { notify: Notify }) {
     setSending(null);
     if (added) notify({ title: count(added, ["file added", "files added"], ["أُضيف ملف واحد", "أُضيف ملفان", "ملفات أُضيفت", "ملفًا أُضيفت"]), body: task.title, house: task.house });
   };
-  const open = async (file: TaskDetail["attachments"][number]) => {
-    if (opening) return;
-    setOpening(file.id);
-    try { await calls.openFile(task.id, file.id, file.file_name); }
-    catch (error) { notify({ title: t(`${file.file_name} was not opened`, `تعذّر فتح ${file.file_name}`), body: l(explain(error)), house: task.house, bad: true }); }
-    setOpening(null);
-  };
   return (
     <Group icon={Paperclip} title={t("Files", "الملفات")} note={task.attachments.length > 0 && <span className="num">{task.attachments.length}</span>}>
       {task.attachments.length > 0 && (
-        <ul className="task-files">
-          {task.attachments.map((file) => (
-            <li key={file.id}><button type="button" onClick={() => void open(file)} aria-busy={opening === file.id}>
-              <FileText size={18} /><span><strong dir="auto">{file.file_name}</strong><small>{opening === file.id ? t("Opening…", "جارٍ الفتح…") : <><bdi>{fileSize(file.size_bytes)}</bdi>{t(", ", "، ")}{dateTime(file.created_at)}</>}</small></span>
-            </button></li>
-          ))}
-        </ul>
+        <FileList files={task.attachments} house={task.house} notify={notify} open={(file) => calls.openFile(task.id, file.id, file.file_name)}
+          note={(file) => <>{t(", ", "، ")}{dateTime(file.created_at)}</>} />
       )}
       {task.can.attach && (
         <div className="row">

@@ -505,6 +505,7 @@ declare global {
       }>;
       auctionCall: AuctionHost["auctionCall"];
       auctionUpload: AuctionHost["auctionUpload"];
+      auctionSendBid: AuctionHost["auctionSendBid"];
       auctionSaveFile: AuctionHost["auctionSaveFile"];
       onOpenWork: (callback: () => void) => () => void;
       setCurrentTask: (taskId: string | null) => Promise<{
