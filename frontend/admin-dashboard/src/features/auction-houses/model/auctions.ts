@@ -1,10 +1,12 @@
 /** Rules the bid screens follow. The server decides; these only say it early and in words. Nothing here
  *  knows anything about another person's bid except how many there are. */
 import { toHouseError, explain } from "./errors.ts";
-import type { AuctionDetail, AuctionLot, Auctions, BidDraft, HouseBadge, Name } from "./types.ts";
+import { MAX_TOTAL, addPoints, worth } from "./lots.ts";
+import { latinNumber } from "./points.ts";
+import type { AuctionDetail, AuctionLot, Auctions, BidDraft, HouseBadge, Kind, Name } from "./types.ts";
 
 const say = (en: string, ar: string): Name => ({ en, ar });
-const DAY = 86_400_000, MAX_POINTS = 1_000_000;
+const DAY = 86_400_000;
 
 /* ---------- time ---------- */
 
@@ -75,11 +77,25 @@ export function housesOf(auctions: Auctions): HouseBadge[] {
 
 /* ---------- the bid while it is being written ---------- */
 
-export type BidField = "points" | "deadline" | "reason" | "proposal" | "link" | "files";
-export const BID_FIELDS: readonly BidField[] = ["points", "deadline", "reason", "proposal", "link", "files"];
+/** `part:` and `date:` carry the id of the part they belong to. */
+export type BidField =
+  | "points" | "units" | "unit_points" | "parts" | `part:${string}` | `date:${string}`
+  | "deadline" | "reason" | "proposal" | "link" | "files";
 type Attached = { name: string; size: number };
+/** One chosen part. An empty `deadline` is the date already asked for. */
+export type PartPrice = { points: number | null; deadline: string };
 export type Draft<F extends Attached = File> = {
+  /** What it was written for, so that it is never used for another kind of auction. */
+  kind: Kind;
+  /** One price for everything: a single task, or the whole of a split one. */
   points: string;
+  units: number | null;
+  unit_points: number | null;
+  take_fewer: boolean;
+  /** Split only: one price for the whole task instead of the chosen parts. */
+  whole: boolean;
+  /** The chosen parts, by id. */
+  parts: Record<string, PartPrice>;
   deadline: string;
   reason: string;
   proposal: string;
@@ -87,33 +103,71 @@ export type Draft<F extends Attached = File> = {
   files: F[];
 };
 /** What the form needs to know about an auction. */
-export type Terms = Pick<AuctionDetail, "min_points" | "max_points" | "deadline" | "negotiable" | "form">;
+export type Terms = Pick<AuctionDetail,
+  "kind" | "units" | "least_units" | "most_units" | "min_points" | "max_points" | "deadline" | "negotiable" | "parts" | "form">;
+type Bounds = Pick<AuctionDetail, "min_points" | "max_points">;
+type Priced = Pick<Draft<Attached>, "whole" | "parts">;
 
+/** Which price this bid carries. */
+export const pricedBy = (draft: Pick<Priced, "whole">, terms: Pick<Terms, "kind" | "form">): "points" | "units" | "parts" =>
+  terms.kind === "bulk" ? "units" : terms.kind === "split" && !(draft.whole && terms.form.whole_bids) ? "parts" : "points";
+/** The chosen parts that are still in this auction, in its own order. */
+export const chosenParts = (draft: Priced, terms: Pick<Terms, "parts">) => terms.parts.filter((part) => Object.hasOwn(draft.parts, part.id));
+
+const cents = (points: number) => Math.round(points * 100);
 /** The lowest and highest values that are inside the range and on the house's step. */
-export function pointsRange({ min_points: min, max_points: max, form }: Terms) {
-  const step = form.points_step;
+export function rangeOf({ min_points: min, max_points: max }: Bounds, step: number) {
+  const by = cents(step);
   return {
     step,
-    low: min === null ? step : Math.max(step, Math.ceil(min / step) * step),
-    high: max === null ? null : Math.floor(max / step) * step,
+    low: min === null ? step : (Math.max(1, Math.ceil(cents(min) / by)) * by) / 100,
+    high: max === null ? null : (Math.floor(cents(max) / by) * by) / 100,
   };
 }
-export const asksDeadline = (terms: Terms) => terms.negotiable && terms.deadline !== null && terms.form.deadline !== "off";
-const movesDeadline = (draft: Draft<Attached>, terms: Terms) => asksDeadline(terms) && draft.deadline !== "" && draft.deadline !== terms.deadline;
-export const asksReason = movesDeadline;
+export const pointsRange = (terms: Bounds & Pick<Terms, "form">) => rangeOf(terms, terms.form.points_step);
+/** The least and most one person may take of a quantity. */
+export function unitsRange(terms: Pick<Terms, "units" | "least_units" | "most_units">) {
+  const all = terms.units ?? 1;
+  return { low: terms.least_units ?? 1, high: Math.min(terms.most_units ?? all, all) };
+}
+/** The middle of the range, on the step. Null without a minimum: then the bidder says the first number. */
+export function middlePoints(bounds: Bounds, step: number): number | null {
+  const { low, high } = rangeOf(bounds, step), by = cents(step);
+  return bounds.min_points === null ? null : high === null ? low : (Math.round((cents(low) + cents(high)) / 2 / by) * by) / 100;
+}
+
+/** Whether a bid may name another date than `asked`. In a split task one part may have a date and another none. */
+export const asksDate = (terms: Pick<Terms, "kind" | "negotiable" | "form">, asked: string | null) =>
+  terms.negotiable && terms.form.deadline !== "off" && (asked !== null || terms.kind === "split");
+export const asksDeadline = (terms: Terms) => asksDate(terms, terms.deadline);
+const moves = (date: string, asked: string | null) => date !== "" && date !== asked;
+/** Another date anywhere in the bid needs one reason. */
+export const asksReason = (draft: Draft<Attached>, terms: Terms) =>
+  pricedBy(draft, terms) === "parts"
+    ? chosenParts(draft, terms).some((part) => asksDate(terms, part.deadline) && moves(draft.parts[part.id]!.deadline, part.deadline))
+    : asksDeadline(terms) && moves(draft.deadline, terms.deadline);
 
 export function newDraft(terms: Terms): Draft<never> {
-  const { low, high, step } = pointsRange(terms);
-  const start = terms.min_points === null ? null : high === null ? low : Math.round((low + high) / 2 / step) * step;
-  return { points: start === null ? "" : String(start), deadline: terms.deadline ?? "", reason: "", proposal: "", link: "", files: [] };
+  const { low, high } = unitsRange(terms), start = middlePoints(terms, terms.form.points_step);
+  return {
+    kind: terms.kind, points: start === null ? "" : String(start),
+    units: terms.kind === "bulk" ? Math.round((low + high) / 2) : null, unit_points: terms.kind === "bulk" ? start : null, take_fewer: true,
+    whole: false, parts: {}, deadline: terms.deadline ?? "", reason: "", proposal: "", link: "", files: [],
+  };
+}
+/** A kept draft made to fit the auction as it is now. Null when it was written for another kind, or before kinds
+ *  existed; parts that are gone are dropped. */
+export function fitDraft<F extends Attached>(draft: Draft<F>, terms: Terms): Draft<F> | null {
+  if (draft.kind !== terms.kind || !draft.parts) return null;
+  return {
+    ...draft, whole: draft.whole && terms.form.whole_bids,
+    parts: Object.fromEntries(chosenParts(draft, terms).map((part) => [part.id, draft.parts[part.id]!])),
+  };
 }
 
 /** Reads what a person types, Arabic digits and either decimal mark included. */
 export function readPoints(text: string): number | null {
-  const plain = text.trim()
-    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
-    .replace(/[\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))
-    .replace(/[,\u066b]/g, ".");
+  const plain = latinNumber(text.trim());
   return /^\d+(\.\d+)?$/.test(plain) ? Number(plain) : null;
 }
 /** One step up or down, landing on the step and inside the range. */
@@ -121,8 +175,16 @@ export function stepPoints(text: string, by: 1 | -1, terms: Terms): string {
   const { low, high, step } = pointsRange(terms);
   const now = readPoints(text);
   if (now === null) return String(low);
-  const next = (by === 1 ? Math.floor(now / step) + 1 : Math.ceil(now / step) - 1) * step;
+  const steps = cents(now) / cents(step);
+  const next = ((by === 1 ? Math.floor(steps) + 1 : Math.ceil(steps) - 1) * cents(step)) / 100;
   return String(Math.max(low, high === null ? next : Math.min(high, next)));
+}
+/** What the whole bid adds up to, exact to the cent. Whatever is still empty counts as nothing. */
+export function bidTotal(draft: Draft<Attached>, terms: Terms): number {
+  const by = pricedBy(draft, terms);
+  return by === "units" ? worth(draft.units ?? 0, draft.unit_points ?? 0)
+    : by === "parts" ? addPoints(chosenParts(draft, terms).map((part) => draft.parts[part.id]!.points ?? 0))
+    : readPoints(draft.points) ?? 0;
 }
 
 /** A bare address is completed, so nobody has to know what https is. */
@@ -131,37 +193,54 @@ export function tidyLink(text: string): string {
   return /^[^\s:/]+\.[^\s:/]+(\/\S*)?$/.test(link) ? `https://${link}` : link;
 }
 
-function pointsProblem(text: string, terms: Terms): Name | undefined {
-  const { min_points: min, max_points: max, form } = terms;
-  const points = readPoints(text);
-  const outside = points === null || points <= 0 || points > MAX_POINTS || (min !== null && points < min) || (max !== null && points > max);
+function pointsProblem(points: number | null, { min_points: min, max_points: max }: Bounds, step: number): Name | undefined {
+  const outside = points === null || points <= 0 || points > MAX_TOTAL || (min !== null && points < min) || (max !== null && points > max);
   if (outside) {
-    if (min !== null && max !== null) return say(`Enter points from ${min} to ${max}.`, `المسموح من ${min} إلى ${max} نقطة.`);
-    if (min !== null) return say(`Enter ${min} points or more.`, `أقل عدد مسموح ${min} نقطة.`);
-    if (max !== null) return say(`Enter points up to ${max}.`, `أكبر عدد مسموح ${max} نقطة.`);
+    const show = (n: number) => (step === 0.01 ? n.toFixed(2) : String(n));
+    if (min !== null && max !== null) return say(`Enter points from ${show(min)} to ${show(max)}.`, `المسموح من ${show(min)} إلى ${show(max)} نقطة.`);
+    if (min !== null) return say(`Enter ${show(min)} points or more.`, `أقل عدد مسموح ${show(min)} نقطة.`);
+    if (max !== null) return say(`Enter points up to ${show(max)}.`, `أكبر عدد مسموح ${show(max)} نقطة.`);
     return say("Enter the points you ask for.", "المطلوب كتابة عدد النقاط.");
   }
-  if (!Number.isInteger(points / form.points_step))
-    return form.points_step === 1
-      ? say("Use a whole number of points.", "تُكتب النقاط هنا بأرقام صحيحة فقط.")
-      : say("Use whole or half points, such as 12 or 12.5.", "تُكتب النقاط بأرقام صحيحة أو أنصاف، مثل 12 أو 12.5.");
+  const steps = (points * 100) / cents(step);
+  if (Math.abs(steps - Math.round(steps)) > 1e-6)
+    return step === 1 ? say("Use a whole number of points.", "تُكتب النقاط هنا بأرقام صحيحة فقط.")
+      : step === 0.5 ? say("Use whole or half points, such as 12 or 12.5.", "تُكتب النقاط بأرقام صحيحة أو أنصاف، مثل 12 أو 12.5.")
+      : say("Use up to two decimals, such as 0.15.", "الحد الأقصى خانتان عشريتان، مثل 0.15.");
   return undefined;
+}
+/** Leaving the asked date alone proposes nothing, even when that date has already passed. */
+function dateProblem(date: string, asked: string | null, required: boolean, today: string): Name | undefined {
+  if (!date) return required ? say("Choose the date you will deliver on.", "المطلوب اختيار موعد التسليم.") : undefined;
+  return date < today && (required || moves(date, asked)) ? say("This date has passed. Choose today or later.", "انقضى هذا التاريخ. المتاح من اليوم فصاعدًا.") : undefined;
 }
 
 const NEEDED = say("This house asks for this in every bid.", "هذا الحقل مطلوب في كل عرض لهذه الدار.");
-/** Every problem in the draft, by field. `today` is yyyy-mm-dd. */
+const TOO_LARGE = say("The whole bid can be up to 1,000,000 points. Lower it.", "الحد الأقصى للعرض كله 1,000,000 نقطة. يلزم خفضه.");
+/** Every problem in the draft, by field, in the order the form shows them. `today` is yyyy-mm-dd. */
 export function bidProblems(draft: Draft<Attached>, terms: Terms, today: string): Partial<Record<BidField, Name>> {
-  const { form } = terms;
+  const { form } = terms, by = pricedBy(draft, terms), step = form.points_step;
   const problems: Partial<Record<BidField, Name>> = {};
-  const points = pointsProblem(draft.points, terms);
-  if (points) problems.points = points;
-  if (asksDeadline(terms)) {
-    const moved = movesDeadline(draft, terms);
-    if (!draft.deadline && form.deadline === "required") problems.deadline = say("Choose the date you will deliver on.", "المطلوب اختيار موعد التسليم.");
-    else if (draft.deadline < today && (moved || form.deadline === "required") && draft.deadline)
-      problems.deadline = say("This date has passed. Choose today or later.", "انقضى هذا التاريخ. المتاح من اليوم فصاعدًا.");
-    if (moved && !draft.reason.trim()) problems.reason = say("Explain why another date is better.", "المطلوب توضيح سبب اقتراح موعد آخر.");
+  const put = (field: BidField, problem: Name | undefined) => { if (problem) problems[field] = problem; };
+  if (by === "parts") {
+    const chosen = chosenParts(draft, terms);
+    if (!chosen.length) put("parts", say("Choose at least one part.", "المطلوب اختيار جزء واحد على الأقل."));
+    for (const part of chosen) {
+      const { points, deadline } = draft.parts[part.id]!;
+      put(`part:${part.id}`, pointsProblem(points, part, step));
+      if (asksDate(terms, part.deadline)) put(`date:${part.id}`, dateProblem(deadline || (part.deadline ?? ""), part.deadline, form.deadline === "required", today));
+    }
+    if (bidTotal(draft, terms) > MAX_TOTAL) put("parts", TOO_LARGE);
+  } else {
+    if (by === "units") {
+      const { low, high } = unitsRange(terms), { units } = draft;
+      if (units === null || !Number.isInteger(units) || units < low || units > high)
+        put("units", low === high ? say(`Everyone takes ${low} here.`, `العدد هنا ${low} لكل شخص.`) : say(`Enter a number from ${low} to ${high}.`, `المسموح من ${low} إلى ${high}.`));
+      put("unit_points", pointsProblem(draft.unit_points, terms, step) ?? (bidTotal(draft, terms) > MAX_TOTAL ? TOO_LARGE : undefined));
+    } else put("points", pointsProblem(readPoints(draft.points), terms, step));
+    if (asksDeadline(terms)) put("deadline", dateProblem(draft.deadline, terms.deadline, form.deadline === "required", today));
   }
+  if (asksReason(draft, terms) && !draft.reason.trim()) put("reason", say("Explain why another date is better.", "المطلوب توضيح سبب اقتراح موعد آخر."));
   if (form.text === "required" && !draft.proposal.trim()) problems.proposal = NEEDED;
   if (form.link !== "off") {
     const link = tidyLink(draft.link);
@@ -176,16 +255,26 @@ export function bidProblems(draft: Draft<Attached>, terms: Terms, today: string)
   return problems;
 }
 
-/** What is sent. The manager's own date is not a proposal, unless the house wants a date in every bid. */
+/** What is sent, with exactly one kind of price. The manager's own date is not a proposal, unless the house wants a
+ *  date in every bid. */
 export function bidFrom(draft: Draft<Attached>, terms: Terms): BidDraft {
-  const moved = movesDeadline(draft, terms);
+  const by = pricedBy(draft, terms), { form } = terms;
   const written = (text: string, asked: boolean) => (asked && text.trim() ? text.trim() : null);
+  const proposed = (date: string, asked: string | null) =>
+    !asksDate(terms, asked) ? null : moves(date, asked) ? date : form.deadline === "required" ? date || asked : null;
   return {
-    points: readPoints(draft.points) ?? 0,
-    proposed_deadline: asksDeadline(terms) && draft.deadline && (moved || terms.form.deadline === "required") ? draft.deadline : null,
-    deadline_reason: written(draft.reason, moved),
-    proposal: written(draft.proposal, terms.form.text !== "off"),
-    link: written(tidyLink(draft.link), terms.form.link !== "off"),
+    points: by === "points" ? readPoints(draft.points) ?? 0 : null,
+    units: by === "units" ? draft.units : null,
+    unit_points: by === "units" ? draft.unit_points : null,
+    take_fewer: by === "units" && form.ask_fewer ? draft.take_fewer : null,
+    parts: by === "parts" ? chosenParts(draft, terms).map((part) => {
+      const price = draft.parts[part.id]!;
+      return { part_id: part.id, points: price.points ?? 0, proposed_deadline: proposed(price.deadline, part.deadline) };
+    }) : null,
+    proposed_deadline: by === "parts" ? null : proposed(draft.deadline, terms.deadline),
+    deadline_reason: written(draft.reason, asksReason(draft, terms)),
+    proposal: written(draft.proposal, form.text !== "off"),
+    link: written(tidyLink(draft.link), form.link !== "off"),
   };
 }
 
@@ -207,28 +296,40 @@ export function addFiles<F extends Attached>(have: F[], chosen: F[], form: Pick<
 /* ---------- refusals ---------- */
 
 const FIELD_OF = new Map<string, BidField>(Object.entries({
-  BID_TOO_LOW: "points", BID_TOO_HIGH: "points", POINTS_PRECISION: "points",
+  BID_TOO_LOW: "points", BID_TOO_HIGH: "points", POINTS_PRECISION: "points", POINTS_TOO_LARGE: "points",
+  UNITS_TOO_FEW: "units", UNITS_TOO_MANY: "units", UNKNOWN_PART: "parts",
   DEADLINE_NOT_NEGOTIABLE: "deadline", DEADLINE_PAST: "deadline", DEADLINE_REASON_REQUIRED: "reason",
   TOO_MANY_FILES: "files", ATTACHMENT_TOO_LARGE: "files", EMPTY_ATTACHMENT: "files", FILE_UNREADABLE: "files",
-}));
+} as const));
 const NAMED = new Map<string, BidField>(Object.entries({
-  points: "points", deadline: "deadline", proposed_deadline: "deadline", deadline_reason: "reason",
+  points: "points", units: "units", unit_points: "unit_points", parts: "parts", deadline: "deadline", proposed_deadline: "deadline", deadline_reason: "reason",
   proposal: "proposal", text: "proposal", link: "link", files: "files",
-}));
+} as const));
 const LOST = new Set(["NETWORK", "NETWORK_ERROR", "NETWORK_TIMEOUT"]);
 export type Refusal = { field: BidField | null; text: Name };
+/** The box a refusal belongs beside. The price has another box in each kind of bid, and every part its own. */
+function refusedField(code: string, details: Record<string, unknown>, terms: Terms): BidField | null {
+  const field = FIELD_OF.get(code) ?? NAMED.get(String(details.field)) ?? null;
+  const part = code !== "UNKNOWN_PART" && terms.parts.find((one) => one.id === details.part_id);
+  if (part && field === "deadline") return `date:${part.id}`;
+  if (part && (field === "points" || field === "parts")) return `part:${part.id}`;
+  if (field === "points" && terms.kind === "bulk") return "unit_points";
+  return field === "points" && details.field === "parts" ? "parts" : field;
+}
 /** Why a bid was not taken, and the field to go back to when one can fix it. */
 export function refusal(error: unknown, terms: Terms): Refusal {
   const { code, details } = toHouseError(error);
-  const field = FIELD_OF.get(code) ?? NAMED.get(String(details.field)) ?? null;
+  const field = refusedField(code, details, terms);
   if (LOST.has(code))
     return { field: null, text: say("We could not confirm that your bid arrived. Everything you wrote is still here. Check your connection and send it again.", "تعذّر التأكد من وصول عرضك. كل ما كتبته ما زال هنا. يلزم التحقق من الاتصال ثم إعادة الإرسال.") };
-  if (code === "FIELD_REQUIRED") return { field, text: NEEDED };
+  // The question about taking fewer has no box of its own: it appears with the fresh copy of the form.
+  if (code === "FIELD_REQUIRED" && details.field !== "take_fewer") return { field, text: NEEDED };
+  if (code === "POINTS_TOO_LARGE") return { field, text: TOO_LARGE };
   if (code === "ATTACHMENT_TOO_LARGE")
     return { field, text: say(`Each file can be up to ${terms.form.max_file_mb} MB. Remove the larger ones.`, `الحد الأقصى لكل ملف ${terms.form.max_file_mb} ميغابايت. يلزم حذف الأكبر منها.`) };
   if (code === "TOO_MANY_FILES")
     return { field, text: say(`A bid here holds ${terms.form.max_files} files at most.`, `الحد الأقصى للملفات في العرض هنا ${terms.form.max_files}.`) };
-  if (code === "FIELD_HIDDEN")
+  if (code === "FIELD_HIDDEN" || code === "FIELD_REQUIRED" || code === "BID_KIND")
     return { field: null, text: say("The house changed what a bid contains while you were writing. Check your bid and send it again.", "غيّرت الدار محتوى العرض أثناء الكتابة. يلزم مراجعة العرض ثم إعادة إرساله.") };
   return { field, text: explain(error) };
 }

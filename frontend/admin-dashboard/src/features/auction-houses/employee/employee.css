@@ -60,3 +60,28 @@
 /* The name of the screen stays whole; the name of the task beside it gives way. */
 .ah :is(.share-page, .offers-page, .review-page) .ah-bar h1 { flex: none; } .ah :is(.share-page, .offers-page, .review-page) .ah-bar-fact { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ah .task-actions:empty { display: none; }
+
+/* ---------- bidding on a quantity or on parts (approved in design/prototype/src/kinds.css) ---------- */
+/* The reader's own cloth has the screen's colour: which team they belong to is not known here. */
+.ah .kind-slip { --house-navy: var(--ah-solid); } .ah .kind-slip :is(.face, .panel-who:not(:has(b))) { display: none; }
+.ah .kind-layout { padding-top: 6px; } .ah .kind-slip > * { min-width: 0; } .ah .kind-slip .switch { justify-self: start; }
+.ah .date-field { display: grid; justify-items: center; gap: 4px; min-width: 0; } .ah .date-step { position: relative; overflow: hidden; }
+.ah .date-step button { display: grid; place-content: center; text-align: center; transition: background-color 120ms; } .ah .date-step .date-step-day { font-size: 16px; line-height: 1.2; padding: 3px 0; } .ah .date-step button:focus-visible { outline-offset: -2px !important; border-radius: 11px; }
+.ah .date-step input[type="date"] { position: absolute; inset: auto 40px 0; width: auto; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+@media (hover: hover) { .ah .date-step button:hover:not(:disabled) { background: var(--ah-hover); } }
+.ah .part-about summary { min-height: 32px; padding: 5px 0; font-size: 14px; font-weight: 600; color: var(--ah-ink-2); cursor: pointer; text-align: center; border-radius: 8px; } .ah .part-about summary:focus-visible { outline: 2px solid var(--ah-accent); outline-offset: -2px; } .ah .part-about p { padding: 2px 4px 8px; font-size: 14px; }
+.ah .is-wide .slip-review { width: min(640px, 100%); justify-self: center; } .ah .is-wide .kind-brief > .brief-part { grid-column: 1 / -1; } .ah .kind-brief .facts dd { justify-items: end; text-align: end; } .ah .kind-brief .hint { color: var(--ah-ink-2); }
+.ah .kind-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2) var(--s5); } .ah .is-many .kind-slip > .kind-top { order: -2; }
+.ah .whole-price { display: grid; gap: var(--s4); }
+@container stage (min-width: 620.02px) { @media (max-height: 760px) { .ah .whole-price:has(.date-field) { grid-template-columns: minmax(0, 1fr) 300px; align-items: center; gap: var(--s5); } .ah .is-sewn .panel-cloth { min-height: 0; }
+  /* The reason takes one row, so the total stays on the screen. */
+  .ah .kind-slip .field:has(> [data-field="reason"]) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px var(--s4); } .ah .kind-slip .field:has(> [data-field="reason"]) > :is(.field-hint, .field-error) { grid-column: 2; } .ah .kind-slip .field:has(> [data-field="reason"]) > .field-hint { display: none; }
+ } }
+@container stage (min-width: 720.02px) { .ah .auction-page .ah-bar-actions { flex: none; } }
+.ah .bid-parts { display: grid; } .ah .bid-parts li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; min-height: 52px; padding: 8px 0; text-align: start; } .ah .bid-parts li + li { border-top: 1px solid var(--ah-line-2); } .ah .bid-parts li > .num { color: var(--ah-ink-2); }
+.ah .bid-part-name { display: grid; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; } .ah .bid-part-points { grid-column: 4; display: inline-flex; align-items: baseline; gap: 4px; } .ah .bid-part-points b { font-size: 24px; line-height: 1; font-weight: 800; } .ah .bid-part-points small { font-size: 14px; color: var(--ah-ink-2); }
+.ah .parts-list { display: grid; } .ah .parts-list li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 10px; padding: 10px 0; text-align: start; } .ah .parts-list li + li { border-top: 1px solid var(--ah-line-2); } .ah .parts-list li > div { display: grid; gap: 2px; overflow-wrap: anywhere; } .ah .parts-list :is(small, .num, p) { color: var(--ah-ink-2); } .ah .parts-list small { font-size: 14px; }
+.ah .lot-kind { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 10px; } .ah .lot-kind small { font-size: 14px; color: var(--ah-ink-2); }
+.ah .card .kind-line { line-height: 1.3; overflow-wrap: anywhere; } .ah .facts .kind-line { justify-content: flex-start; justify-items: start; }
+@container stage (max-width: 620px) { .ah .bid-parts li { grid-template-columns: 22px minmax(0, 1fr) auto; } .ah .bid-parts .badge { grid-area: 2 / 2; justify-self: start; } .ah .bid-part-points { grid-column: 3; } }
+@container stage (max-width: 720px) { .ah .auction-page .ah-bar-fact:has(.countdown) { position: static; width: auto; height: auto; clip-path: none; } }

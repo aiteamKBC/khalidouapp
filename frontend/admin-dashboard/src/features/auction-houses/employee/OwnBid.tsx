@@ -1,42 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Envelope } from "../kit/auction";
 import { Art, type ArtName } from "../kit/art";
 import { useText } from "../kit/i18n";
-import { ArrowRight, CalendarDays, Link2 } from "../kit/icons";
+import { ArrowRight } from "../kit/icons";
 import { Button, type Notice } from "../kit/kit";
-import { daysBetween, type Standing } from "../model/auctions";
+import { figure, useUnits } from "../kit/lots";
+import type { Standing } from "../model/auctions";
 import type { AuctionDetail, EmployeeClient, Name } from "../model/types";
+import { BidContents } from "./BidContents";
 import { FileList } from "./FileList";
-
-/** What a bid says, for the review before sending and for the bid once it is sealed. */
-export function BidContents({ points, deadline, reason, proposal, link, managersDate, files, children }: {
-  /** Null where the points already stand above. */
-  points: number | null;
-  /** The date they deliver on: proposed, or the manager's. */
-  deadline: string | null;
-  reason: string | null;
-  proposal: string | null;
-  link: string | null;
-  managersDate: string | null;
-  files: ReactNode;
-  children?: ReactNode;
-}) {
-  const { t, date, points: worth } = useText();
-  const shift = deadline && managersDate ? daysBetween(managersDate, deadline) : 0;
-  return (
-    <div className="bid-contents">
-      <dl className="facts">
-        {points !== null && <div><dt>{t("You asked for", "النقاط المطلوبة")}</dt><dd>{worth(points)}</dd></div>}
-        {deadline && <div><dt>{t("You deliver by", "موعد تسليمك")}</dt><dd>{date(deadline)}{shift !== 0 && <small>{t("Your own date", "موعد من اقتراحك")}</small>}</dd></div>}
-        {children}
-      </dl>
-      {reason && <div className="bid-said"><strong><CalendarDays size={15} />{t("Why this date", "سبب هذا الموعد")}</strong><blockquote className="task-text" dir="auto">{reason}</blockquote></div>}
-      {proposal && <div className="bid-said"><strong>{t("Your proposal", "نص عرضك")}</strong><blockquote className="task-text" dir="auto">{proposal}</blockquote></div>}
-      {link && <p className="bid-link"><Link2 size={15} /><bdi dir="ltr">{link}</bdi></p>}
-      {files}
-    </div>
-  );
-}
 
 type Shown = Exclude<Standing, "bid">;
 const SAY: Record<Shown, { art: ArtName; title: Name; body: Name }> = {
@@ -68,9 +40,11 @@ export function OwnBid({ lot, at, fresh, client, notify, onWithdraw, onBack, onW
   notify: (notice: Omit<Notice, "id">) => void;
   onWithdraw: () => Promise<boolean>;
   onBack: () => void;
-  onWork: () => void;
+  /** Null: what they won are tasks of their own, cut from this one. */
+  onWork: (taskId: string | null) => void;
 }) {
-  const { t, l, dateTime } = useText();
+  const { t, l, dateTime, count, points } = useText();
+  const units = useUnits();
   const [asking, setAsking] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -81,6 +55,12 @@ export function OwnBid({ lot, at, fresh, client, notify, onWithdraw, onBack, onW
   useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
   const { bid } = lot;
   const { art, title: heading, body } = SAY[at];
+  // Part of a task: what they got, in their own numbers, and nothing about the rest.
+  const wonParts = bid?.parts?.filter((part) => part.won).length ?? 0;
+  const pieces = at !== "won" || !bid ? null
+    : bid.won_units !== null ? t(`You won ${units(bid.won_units, lot.unit)}`, `فزت بـ ${units(bid.won_units, lot.unit)}`)
+    : bid.parts ? t(`You won ${count(wonParts, ["part", "parts"], ["", "", "", ""])}`, `فزت بـ ${count(wonParts, ["", ""], ["جزء واحد", "جزأين", "أجزاء", "جزءًا"])}`) : null;
+  const paper = bid ? figure(bid.points) : "";
   const withdraw = async () => {
     if (leaving) return;
     setLeaving(true);
@@ -93,15 +73,15 @@ export function OwnBid({ lot, at, fresh, client, notify, onWithdraw, onBack, onW
     <div className={`slip slip-sealed is-${at}`}>
       {at === "sealed" && bid ? (
         <div className={`seal-scene${fresh ? "" : " is-still"}`} aria-hidden="true">
-          <span className="seal-paper"><span className="num">{bid.points}</span></span>
+          <span className="seal-paper"><span className="num" style={paper.length > 4 ? { fontSize: 200 / paper.length } : undefined}>{paper}</span></span>
           <Envelope mine className="seal-envelope" />
         </div>
       ) : <span className="slip-art"><Art name={art} size={at === "won" ? 168 : 132} /></span>}
-      <h2 ref={title} tabIndex={-1}>{l(heading)}</h2>
-      <p>{l(body)}</p>
-      {at === "won" && <Button kind="solid" className="btn-wide" onClick={onWork}>{t("Open the work", "فتح المهمة في أعمالي")}<ArrowRight size={16} className="flip" /></Button>}
+      <h2 ref={title} tabIndex={-1}>{pieces ?? l(heading)}</h2>
+      <p>{pieces && bid?.won_points != null ? t(`This is in your work now, for ${points(bid.won_points)}.`, `أصبح ذلك ضمن أعمالك مقابل ${points(bid.won_points)}.`) : l(body)}</p>
+      {at === "won" && <Button kind="solid" className="btn-wide" onClick={() => onWork(pieces ? null : lot.task_id)}>{t("Open the work", "فتح المهمة في أعمالي")}<ArrowRight size={16} className="flip" /></Button>}
       {bid && (
-        <BidContents points={bid.points} deadline={bid.proposed_deadline ?? lot.deadline} managersDate={bid.proposed_deadline ? lot.deadline : null} reason={bid.deadline_reason} proposal={bid.proposal} link={bid.link}
+        <BidContents lot={lot} bid={bid} total={bid.points} decided={at === "won"}
           files={bid.files.length > 0 && <FileList files={bid.files} house={lot.house} notify={notify} open={(file) => client.openBidFile(lot.task_id, file.id, file.file_name)} />}>
           <div><dt>{t("Sent", "أُرسل")}</dt><dd>{dateTime(bid.sent_at)}</dd></div>
           {bid.withdrawn_at && <div><dt>{t("Withdrawn", "سُحب")}</dt><dd>{dateTime(bid.withdrawn_at)}</dd></div>}

@@ -11,15 +11,17 @@ const house: HouseBadge = { id: "h1", name: { en: "Design", ar: "" }, everyone: 
 const lot = (change: Partial<AuctionLot> = {}): AuctionLot => ({
   task_id: "t1", house, title: "Poster", priority: null, labels: [], state: "open",
   opens_at: "2027-01-10T00:00:00Z", closes_at: "2027-01-10T18:00:00Z", closing_soon_hours: 6,
-  min_points: 20, max_points: 60, deadline: "2027-01-20", negotiable: true, bidder_count: 2, my_bid: null, can_bid: true, ...change,
+  min_points: 20, max_points: 60, deadline: "2027-01-20", negotiable: true, bidder_count: 2, my_bid: null, can_bid: true,
+  kind: "single", units: null, unit: null, least_units: null, most_units: null, part_count: null, ...change,
 });
-const FORM: AuctionDetail["form"] = { points_step: 1, deadline: "shown", text: "shown", link: "shown", files: "shown", max_files: 2, max_file_mb: 1 };
+const FORM: AuctionDetail["form"] = { points_step: 1, ask_fewer: false, whole_bids: false, deadline: "shown", text: "shown", link: "shown", files: "shown", max_files: 2, max_file_mb: 1 };
 const terms = (change: Partial<Terms> = {}, form: Partial<AuctionDetail["form"]> = {}): Terms => ({
-  min_points: 20, max_points: 60, deadline: "2027-01-20", negotiable: true, form: { ...FORM, ...form }, ...change,
+  min_points: 20, max_points: 60, deadline: "2027-01-20", negotiable: true,
+  kind: "single", units: null, least_units: null, most_units: null, parts: [], form: { ...FORM, ...form }, ...change,
 });
 type File = { name: string; size: number };
 const draft = (change: Partial<Draft<File>> = {}): Draft<File> => ({
-  points: "40", deadline: "2027-01-20", reason: "", proposal: "", link: "", files: [], ...change,
+  kind: "single", units: null, unit_points: null, take_fewer: true, whole: false, parts: {}, points: "40", deadline: "2027-01-20", reason: "", proposal: "", link: "", files: [], ...change,
 });
 const MB = 1024 * 1024;
 
@@ -35,7 +37,7 @@ test("the closing time decides, not the state", () => {
 });
 
 test("where the reader stands, in every state", () => {
-  const bid = (state: "sent" | "withdrawn" | "won" | "lost") => ({ state, points: 40, sent_at: "2027-01-10T01:00:00Z" });
+  const bid = (state: "sent" | "withdrawn" | "won" | "lost") => ({ state, points: 40, won_points: null, sent_at: "2027-01-10T01:00:00Z" });
   const past = { closes_at: "2027-01-10T11:00:00Z" };
   assert.equal(standing(lot(), NOW), "bid");
   assert.equal(standing(lot({ my_bid: bid("sent"), can_bid: false }), NOW), "sealed");
@@ -55,7 +57,7 @@ test("the count is what can still be bid on, and the list is soonest first", () 
   const open = [
     lot({ task_id: "late", closes_at: "2027-01-12T00:00:00Z" }),
     lot({ task_id: "soon" }),
-    lot({ task_id: "mine", can_bid: false, my_bid: { state: "sent", points: 30, sent_at: "2027-01-10T01:00:00Z" } }),
+    lot({ task_id: "mine", can_bid: false, my_bid: { state: "sent", points: 30, won_points: null, sent_at: "2027-01-10T01:00:00Z" } }),
     lot({ task_id: "shut", closes_at: "2027-01-10T11:59:00Z" }),
   ];
   assert.equal(openToBid({ houses: [house], open, past: [], server_time: "" }, NOW), 2);
@@ -63,7 +65,7 @@ test("the count is what can still be bid on, and the list is soonest first", () 
 });
 
 test("a fresh answer changes its own lot only", () => {
-  const my_bid = { state: "sent" as const, points: 30, sent_at: "2027-01-10T01:00:00Z" };
+  const my_bid = { state: "sent" as const, points: 30, won_points: null, sent_at: "2027-01-10T01:00:00Z" };
   const fresh = { ...lot({ my_bid, can_bid: false, bidder_count: 3 }), description: "long" } as unknown as AuctionDetail;
   const after = withLot({ houses: [house], open: [lot(), lot({ task_id: "t2" })], past: [], server_time: "" }, fresh);
   assert.deepEqual(after.open.map((one) => [one.task_id, one.bidder_count, one.can_bid]), [["t1", 3, false], ["t2", 2, true]]);
@@ -125,7 +127,7 @@ test("a fixed or hidden deadline is never asked for or sent", () => {
 
 test("what is sent: only what the form asks for", () => {
   assert.deepEqual(bidFrom(draft({ proposal: "  ", link: " behance.net/me " }), terms()), {
-    points: 40, proposed_deadline: null, deadline_reason: null, proposal: null, link: "https://behance.net/me",
+    points: 40, units: null, unit_points: null, take_fewer: null, parts: null, proposed_deadline: null, deadline_reason: null, proposal: null, link: "https://behance.net/me",
   });
   assert.equal(bidFrom(draft(), terms({}, { deadline: "required" })).proposed_deadline, "2027-01-20");
   assert.deepEqual(bidFrom(draft({ deadline: "2027-01-22", reason: " Exams " }), terms()).deadline_reason, "Exams");

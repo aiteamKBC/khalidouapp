@@ -201,7 +201,7 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
         </div>
       )}
       <div data-view="auctions" hidden={view !== "auctions"}>
-        <AuctionsView client={client} active={view === "auctions"} auctionId={auctionId} onAuction={setAuctionId} onWork={(taskId) => void go(taskId)}
+        <AuctionsView client={client} active={view === "auctions"} auctionId={auctionId} onAuction={setAuctionId} onWork={(taskId) => { if (taskId) return void go(taskId); setChanged((n) => n + 1); choose("work"); }}
           tabs={tabs} toasts={view === "auctions" && toasts} notify={notify} onCount={setBids} />
       </div>
       {panel && <NoticePanel notices={notices} onClose={() => setPanel(false)} onOpen={(notice) => { void notices.read({ notice_id: notice.id }); void go(notice.task_id, notice.type); }} />}

@@ -8,9 +8,13 @@ export type AuctionUpload = { taskId: string; name: string; type: string; bytes:
  *  work they check (the task's own file, or a delivered one when `submissionId` is set). */
 export type AuctionFileSource = "task" | "auction" | "bid" | "delivery" | "review";
 export type AuctionFile = { source: AuctionFileSource; taskId: string; submissionId?: string; attachmentId: string; name: string };
-/** The body the server calls `SendBid`. */
+/** The body the server calls `SendBid`: one price for everything, a quantity, or parts. The rest is null. */
 export type AuctionBidFields = {
-  points: number;
+  points: number | null;
+  units: number | null;
+  unit_points: number | null;
+  take_fewer: boolean | null;
+  parts: { part_id: string; points: number; proposed_deadline: string | null }[] | null;
   proposed_deadline: string | null;
   deadline_reason: string | null;
   proposal: string | null;
@@ -193,19 +197,41 @@ export function pictureType(bytes: Uint8Array): "image/jpeg" | "image/png" | "im
   return starts(0, 0x52, 0x49, 0x46, 0x46) && starts(8, 0x57, 0x45, 0x42, 0x50) ? "image/webp" : null;
 }
 
-/** A bid is final, so it is rebuilt field by field: nothing but these five values and the files leaves here. */
+const isPrice = (value: unknown): value is number => within(value, 0.01, 1_000_000);
+/** yyyy-mm-dd, or null for no other date. */
+const isDate = (value: unknown): value is string | null => value === null || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value));
+
+/** Exactly one of the three prices, or null. */
+function checkPrice({ points, units, unit_points, take_fewer, parts }: Record<string, unknown>) {
+  const none = { points: null, units: null, unit_points: null, take_fewer: null, parts: null };
+  if ([points, units, parts].filter((one) => one !== null).length !== 1) return null;
+  if (units !== null) {
+    if (!within(units, 1, 100_000) || !Number.isInteger(units) || !isPrice(unit_points)) return null;
+    return take_fewer === null || typeof take_fewer === "boolean" ? { ...none, units, unit_points, take_fewer } : null;
+  }
+  if (unit_points !== null || take_fewer !== null) return null;
+  if (points !== null) return isPrice(points) ? { ...none, points } : null;
+  if (!Array.isArray(parts) || !parts.length || parts.length > 50) return null;
+  const made: NonNullable<AuctionBidFields["parts"]> = [];
+  for (const one of parts as unknown[]) {
+    if (!isRecord(one) || !isId(one.part_id) || !isPrice(one.points) || !isDate(one.proposed_deadline)) return null;
+    made.push({ part_id: one.part_id, points: one.points, proposed_deadline: one.proposed_deadline });
+  }
+  return { ...none, parts: made };
+}
+
+/** A bid is final, so it is rebuilt field by field: nothing but the contract's values and the files leaves here. */
 export function checkAuctionBid(input: unknown): AuctionBid | null {
   if (!isRecord(input) || !isId(input.taskId) || !isRecord(input.bid)) return null;
-  const { points } = input.bid;
-  if (typeof points !== "number" || !Number.isFinite(points) || points <= 0 || points > 1_000_000) return null;
+  const price = checkPrice(input.bid);
   const day = input.bid.proposed_deadline;
-  if (day !== null && (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day))) return null;
+  if (!price || !isDate(day)) return null;
   const reason = words(input.bid.deadline_reason, 1000);
   const proposal = words(input.bid.proposal, 4000);
   const link = words(input.bid.link, 1000);
   if (reason === undefined || proposal === undefined || link === undefined) return null;
   const files = checkFiles(input.files);
-  return files && { taskId: input.taskId, bid: { points, proposed_deadline: day, deadline_reason: reason, proposal, link }, files };
+  return files && { taskId: input.taskId, bid: { ...price, proposed_deadline: day, deadline_reason: reason, proposal, link }, files };
 }
 
 const FILE_PATHS: Record<AuctionFileSource, (file: AuctionFile) => string> = {

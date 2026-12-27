@@ -187,7 +187,7 @@ test("a screenshot has one route for each size, and only pictures are shown", ()
 });
 
 test("a bid is rebuilt from its own fields and its files are bounded", () => {
-  const bid = { points: 12.5, proposed_deadline: "2027-01-05", deadline_reason: "Exams", proposal: "I did two of these", link: null };
+  const bid = { points: 12.5, units: null, unit_points: null, take_fewer: null, parts: null, proposed_deadline: "2027-01-05", deadline_reason: "Exams", proposal: "I did two of these", link: null };
   const file = { name: "..\\..\\work.pdf", type: "application/pdf", bytes: new Uint8Array([1]) };
   const input = { taskId: task, bid, files: [file] };
   assert.deepEqual(checkAuctionBid({ ...input, bid: { ...bid, employee_id: item } }), { taskId: task, bid, files: [{ ...file, name: "work.pdf" }] });
@@ -304,7 +304,7 @@ test("the client names routes the bridge allows and rethrows HouseError", async 
   await client.openReviewFile(task, null, item, "a.pdf");
   await client.openReviewFile(task, item, item, "a.pdf");
   assert.deepEqual(saved, ["task", "auction", "bid", "delivery", "review", "review"]);
-  const bid = { points: 5, proposed_deadline: null, deadline_reason: null, proposal: null, link: null };
+  const bid = { points: 5, units: null, unit_points: null, take_fewer: null, parts: null, proposed_deadline: null, deadline_reason: null, proposal: null, link: null };
   assert.deepEqual(await client.sendBid(task, bid, [new File(["x"], "a.pdf")]), { task_id: task, count: 1 });
   await assert.rejects(client.sendBid(task, bid, [new File([], "a.pdf")]), (error) => error instanceof HouseError && error.code === "EMPTY_ATTACHMENT");
   await assert.rejects(

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Draft } from "../model/auctions";
+import { fitDraft, type Draft } from "../model/auctions";
 import { bidKeeper, indexedBidStore } from "../model/bid-drafts";
 import type { AuctionDetail } from "../model/types";
 
@@ -42,7 +42,8 @@ export function useBidDrafts() {
     if (!lot.can_bid) return forget(id);
     if (asked.current.has(id)) return;
     asked.current.add(id);
-    void keeper.load(lot).then((draft) => {
+    void keeper.load(lot).then((kept) => {
+      const draft = kept && fitDraft(kept, lot);
       // Whatever was typed meanwhile is newer.
       if (!draft || touched.current.has(id)) return;
       setDrafts((all) => ({ ...all, [id]: draft }));
