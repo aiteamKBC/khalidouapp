@@ -241,3 +241,13 @@
 :where(.ah) .face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 :where(.ah) .toast.is-bad-news { box-shadow: inset 0 0 0 2px var(--ah-bad), var(--lift-2); }
 :where(.ah).ah-ground { min-height: 100%; }
+
+/* ---------- settings: levels are crests in one row under the bar ---------- */
+:where(.ah) .page > .crest-wall { justify-content: safe center; flex-wrap: nowrap; overflow-x: auto; margin: 0; padding: 6px 4px 10px; justify-self: center; scrollbar-width: thin; }
+.ah .page > .crest-wall button { grid-template-columns: auto auto; justify-items: start; align-content: center; flex: none; column-gap: 10px; row-gap: 0; width: auto; max-width: 260px; min-height: 60px; padding: 8px 14px 8px 10px; text-align: start; color: var(--ah-ink); background: var(--card); box-shadow: var(--lift-1), var(--edge); }
+.ah[dir="rtl"] .page > .crest-wall button { padding: 8px 10px 8px 14px; }
+.ah .page > .crest-wall button > :is(.crest, .new-crest) { grid-row: 1 / span 2; width: 32px; height: 38px; align-self: center; }
+.ah .page > .crest-wall strong { margin: 0; align-self: end; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ah .page > .crest-wall button > strong:last-child { grid-row: 1 / span 2; align-self: center; }
+.ah .page > .crest-wall small { color: var(--ah-muted); }
+.ah .page > .crest-wall [aria-pressed="true"] { background: var(--ah-accent-soft); box-shadow: inset 0 0 0 2px var(--ah-accent), var(--lift-1); }
+:where(.ah) .page > .crest-wall .new-crest { border-color: var(--ah-muted); color: var(--ah-ink-2); }
