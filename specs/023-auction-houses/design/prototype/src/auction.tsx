@@ -6,6 +6,7 @@ import { Badge, Button, Choice, Countdown, Crest, Empty, Envelope, Envelopes, Fa
 import { Count, Bar } from "./hero";
 import { BulkBid, KindLine, PartsBid, useUnits } from "./kinds";
 import { MyVersions, VersionMark } from "./routines";
+import { BannedBadge, Standing, useBanned } from "./strikes";
 import { useStore } from "./store";
 
 /* ---------- auction card: a small banner with its own clock ---------- */
@@ -45,6 +46,7 @@ export function Auctions() {
         <Choice label={t("House", "الدار")} value={filter} onChange={setFilter}
           options={[{ value: "all" as const, label: t("All my houses", "كل دوري") }, ...mine.map((h) => ({ value: h.id, label: <><Crest teams={h.teams} size={16} rim="transparent" />{l(h.name)}</> }))]} />
       </Bar>
+      <Standing compact />
       {lots.length ? <div className="lots">{lots.map((task) => <LotCard key={task.id} task={task} />)}</div>
         : <Empty art="gavel" title={t("No open auctions here", "لا توجد مزادات مفتوحة هنا")} action={<Button onClick={() => setFilter("all")}>{t("Show all my houses", "اعرض كل دوري")}</Button>}>{t("You will get a notification when this house publishes a task.", "سيصلك إشعار عندما تنشر هذه الدار مهمة.")}</Empty>}
     </div>
@@ -63,6 +65,8 @@ function OneBid() {
   const task = tasks.find((one) => one.id === taskId && one.closes !== undefined) ?? tasks.find((one) => one.id === "t1")!;
   const home = house(task.house);
   const bid = bids[task.id];
+  const { viewer } = useStore();
+  const banned = useBanned()(viewer);
   return (
     <div className="page">
       <Bar crest={home.teams} title={l(task.title)} fact={<Countdown to={START + (task.closes ?? 0)} />}
@@ -80,7 +84,7 @@ function OneBid() {
           <MyVersions task={task} />
           <p className="hint">{t("You see how many people are bidding, never who they are or what they offered. They see the same about you.", "ترى عدد المتقدمين فقط، ولا ترى أسماءهم أو عروضهم. وهم لا يرون عنك أكثر من ذلك.")}</p>
         </div>
-        {bid ? <Sealed task={task} /> : withdrawn.includes(task.id) ? (
+        {bid ? <Sealed task={task} /> : banned ? <Standing /> : withdrawn.includes(task.id) ? (
           <div className="slip"><h2>{t("You withdrew from this auction", "انسحبت من هذا المزاد")}</h2><p>{t("A withdrawn bid cannot be replaced. You can still bid on other tasks.", "لا يمكن استبدال عرض بعد سحبه. ما زال بإمكانك التقديم على مهام أخرى.")}</p><Button kind="solid" onClick={() => go("auctions")}>{t("See other auctions", "مزادات أخرى")}</Button></div>
         ) : <Slip key={task.id} task={task} />}
       </div>
@@ -193,6 +197,7 @@ export function Compare() {
   const limit = (saved.studio?.["work.max_open_tasks"] ?? saved.company?.["work.max_open_tasks"] ?? null) as number | null;
   const blocks = (saved.studio?.["work.limit_action"] ?? saved.company?.["work.limit_action"] ?? "warn") === "block";
   const full = (open: number) => limit !== null && open >= limit;
+  const banned = useBanned();
   const [chosen, setChosen] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
@@ -239,7 +244,8 @@ export function Compare() {
               </ul>
               <dl className="bid-record"><div><dt>{t("Open tasks", "مهام مفتوحة")}</dt><dd className={full(bid.open) ? "ink-warn" : ""}><span className="num">{bid.open}</span>{full(bid.open) && t(`House limit is ${limit}`, `حد الدار ${limit}`)}</dd></div><div><dt>{t("On time", "في الموعد")}</dt><dd><span className="num">{bid.onTime}%</span></dd></div></dl>
               {!award && full(bid.open) && <p className="limit-note"><TriangleAlert size={16} />{blocks ? t("Cannot be chosen until one of these tasks is finished.", "لا يمكن اختياره حتى تكتمل إحدى هذه المهام.") : t("Already at the house limit. You can still choose this bid with a written reason.", "بلغ حد الدار بالفعل. ما زال بإمكانك اختيار هذا العرض مع كتابة السبب.")}</p>}
-              {!award && !(blocks && full(bid.open)) && <Button kind={chosen === bid.who ? "solid" : "plain"} aria-pressed={chosen === bid.who} onClick={() => { setChosen(bid.who); setTried(false); }}>{chosen === bid.who ? t("Chosen", "تم الاختيار") : t("Choose this bid", "اختر هذا العرض")}</Button>}
+              {banned(bid.who) && <p className="limit-note is-banned"><BannedBadge who={bid.who} />{t("This bid is set aside. It counts again if an admin lifts the ban before you choose.", "وُضع هذا العرض جانبًا، ويعود إن رفع مسؤول الحظر قبل اختيارك.")}</p>}
+              {!award && !banned(bid.who) && !(blocks && full(bid.open)) && <Button kind={chosen === bid.who ? "solid" : "plain"} aria-pressed={chosen === bid.who} onClick={() => { setChosen(bid.who); setTried(false); }}>{chosen === bid.who ? t("Chosen", "تم الاختيار") : t("Choose this bid", "اختر هذا العرض")}</Button>}
               {won && <Badge tone="good">{t("Won", "فائز")}</Badge>}
             </article>
           );

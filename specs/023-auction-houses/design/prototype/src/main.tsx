@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BarChart3, CalendarCheck2, ClipboardCheck, Clock, Coins, Gavel, Landmark, LayoutDashboard, Moon, SlidersHorizontal, Sun, Trophy, UserRound, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarCheck2, ClipboardCheck, Clock, Coins, Gavel, Landmark, LayoutDashboard, Moon, ShieldAlert, SlidersHorizontal, Sun, Trophy, UserRound, Users, type LucideIcon } from "lucide-react";
 import { appearanceVariables } from "../../../../../frontend/shared/appearance-palettes";
 import { Auctions, BidScreen, Compare } from "./auction";
 import { Components } from "./components";
@@ -13,6 +13,7 @@ import { Face, Toasts } from "./kit";
 import { Balance, Leaderboard, Statistics } from "./points";
 import { RoutinePage, Routines } from "./routines";
 import { HouseEditor, Settings, TeamArms } from "./settings";
+import { Strikes } from "./strikes";
 import { CREW_STATES, StoreProvider, useStore, type Screen, type Surface } from "./store";
 
 const T = (en: string, ar: string): Text => ({ en, ar });
@@ -25,6 +26,7 @@ const SCREENS: Record<Screen, { name: Text; on: Surface[]; view: () => React.Rea
   partsaward: { name: T("Award parts", "ترسية الأجزاء"), on: ["dashboard"], view: () => <PartsAward /> },
   routines: { name: T("Routine tasks", "المهام المتكررة"), on: ["dashboard"], view: () => <Routines /> },
   routine: { name: T("One routine task", "مهمة متكررة واحدة"), on: ["dashboard"], view: () => <RoutinePage /> },
+  strikes: { name: T("Strikes and bans", "الإنذارات والحظر"), on: ["dashboard"], view: () => <Strikes /> },
   auctions: { name: T("Open auctions", "المزادات المفتوحة"), on: ["portal", "desktop"], view: () => <Auctions /> },
   bid: { name: T("Bid form", "نموذج العرض"), on: ["portal", "desktop"], view: () => <BidScreen /> },
   review: { name: T("Review queue", "قائمة المراجعة"), on: ["dashboard", "portal", "desktop"], view: () => <Review /> },
@@ -59,6 +61,7 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
     const page = query.get("screen") as Screen | null;
     if (first && SURFACES.some((one) => one.id === first)) setSurface(first);
     if (page && page in SCREENS) go(page, { ...(query.get("task") ? { task: query.get("task")! } : {}), ...(query.get("routine") ? { routine: query.get("routine")! } : {}), ...(query.get("again") ? { again: query.get("again")! } : {}) });
+    if (query.get("strikes")) store.myStrikes(Number(query.get("strikes")));
     if (query.get("state")) show(query.get("state")!);
     setReady(true);
     // Read the deep link once.
@@ -81,6 +84,7 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
         {surface === "dashboard" && <label>{t("Signed in as", "الدخول بصفة")}<select value={admin ? "admin" : "manager"} onChange={(e) => { const next = e.target.value === "admin"; setAdmin(next); setScope(next ? "company" : "studio"); if (!next && (screen === "teams" || screen === "house")) go("settings"); }}><option value="admin">{t("Admin", "مسؤول")}</option><option value="manager">{t("House manager", "مدير دار")}</option></select></label>}
         {surface !== "dashboard" && <label>{t("Palette", "الألوان")}<select value={skin} onChange={(e) => setSkin(e.target.value as Skin)}><option value="orbit">Orbit</option><option value="ember">Ember</option><option value="forest">Forest</option></select></label>}
         {screen === "bid" && <label>{t("Task", "المهمة")}<select value={store.taskId} onChange={(e) => go("bid", { task: e.target.value })}><option value="t1">{t("One task", "مهمة واحدة")}</option><option value="t15">{t("A quantity", "كمية")}</option><option value="t16">{t("In parts", "على أجزاء")}</option><option value="t19">{t("A routine", "متكررة")}</option></select></label>}
+        {surface !== "dashboard" && <label>{t("Strikes", "الإنذارات")}<select value={store.strikes.filter((one) => one.who === "nour").length} onChange={(e) => store.myStrikes(Number(e.target.value))}>{[0, 1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select></label>}
         {screen === "helpers" && <label>{t("Show", "الحالة")}<select value={stateId} onChange={(e) => show(e.target.value)}>{Object.keys(CREW_STATES).map((id) => <option key={id} value={id}>{step(id)}</option>)}</select></label>}
         <button type="button" onClick={() => setDark(!dark)}>{dark ? <Sun size={15} /> : <Moon size={15} />}{dark ? t("Light", "فاتح") : t("Dark", "داكن")}</button>
         <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} lang={lang === "en" ? "ar" : "en"}>{lang === "en" ? "العربية" : "English"}</button>
@@ -112,7 +116,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <p>{t("Existing pages", "الصفحات الحالية")}</p>
         {([[LayoutDashboard, T("Overview", "نظرة عامة")], [CalendarCheck2, T("Attendance", "الحضور")], [Users, T("Teams", "الفرق")]] as [LucideIcon, Text][]).map(([Icon, name]) => <span key={name.en} className="nav-idle"><Icon size={18} />{l(name)}</span>)}
         <p>{t("Auctions", "المزادات")}</p>
-        {link("houses", T("Houses", "الدور"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}{link("statistics", T("Statistics", "الإحصائيات"), BarChart3)}{link("settings", T("Settings", "الإعدادات"), SlidersHorizontal)}
+        {link("houses", T("Houses", "الدور"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("strikes", T("Strikes", "الإنذارات"), ShieldAlert)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}{link("statistics", T("Statistics", "الإحصائيات"), BarChart3)}{link("settings", T("Settings", "الإعدادات"), SlidersHorizontal)}
         <div className="dash-user"><Face id={viewer} /><span>{t("Dalia Nassar", "داليا نصار")}<small>{admin ? t("Admin", "مسؤول") : t("House manager", "مدير دار")}</small></span></div>
       </nav>
       <div className="dash-main">{children}</div>
