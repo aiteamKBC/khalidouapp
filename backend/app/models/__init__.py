@@ -61,6 +61,7 @@ from app.models.task_attachment import TaskAttachment
 from app.models.task_activity import TaskActivity
 from app.models.task_comment import TaskComment
 from app.models.task_dependency import TaskDependency
+from app.models.house_auction import AuctionInvite, HouseBid, HouseBidFile, TaskAuction
 from app.models.task_notification import TaskNotification
 from app.models.task_workflow_request import TaskWorkflowRequest
 from app.models.team import Team
@@ -76,6 +77,10 @@ __all__ = [
     "AuctionHouseTeam",
     "AuctionSettingChange",
     "AuctionSettingValue",
+    "TaskAuction",
+    "AuctionInvite",
+    "HouseBid",
+    "HouseBidFile",
     "TaskAward",
     "TaskMetricScore",
     "TeamArms",

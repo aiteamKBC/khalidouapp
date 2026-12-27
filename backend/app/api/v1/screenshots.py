@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from shutil import disk_usage
 from typing import Annotated, Literal
@@ -30,6 +31,7 @@ from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import AdminUser, Device, Employee, Screenshot, ScreenshotCaptureEvent, WorkSession
+from app.services.auction_labels import house_links, link_label
 from app.services.audit import record_audit_log
 from app.services.permissions import require_capability
 from app.services.projects import get_project_or_404, get_task_or_404
@@ -148,6 +150,12 @@ def serialize_with_url(screenshot: Screenshot) -> dict:
     return data
 
 
+def serialize_page(db: Session, company_id: UUID, screenshots: Sequence[Screenshot]) -> list[dict]:
+    """A house task, or no task, says so by name; old project tasks are named by the page."""
+    names = house_links(db, company_id, ((one.task_id, one.project_id) for one in screenshots))
+    return [serialize_with_url(one) | link_label(one.task_id, names) for one in screenshots]
+
+
 @router.get("")
 def list_screenshots(
     current_admin: Annotated[AdminUser, Depends(get_current_admin)],
@@ -226,7 +234,7 @@ def list_screenshots(
     total = count_for(db, statement)
     screenshots = db.scalars(apply_pagination(statement, page, page_size)).all()
     return success_response(
-        data=[serialize_with_url(item) for item in screenshots],
+        data=serialize_page(db, current_admin.company_id, screenshots),
         meta=pagination_meta(total, page, page_size),
     )
 
@@ -311,7 +319,7 @@ def list_screenshot_previews(
             continue
         selected.append(screenshot)
         selected_counts[screenshot.employee_id] = count + 1
-    return success_response(data=[serialize_with_url(item) for item in selected])
+    return success_response(data=serialize_page(db, current_admin.company_id, selected))
 
 
 @router.get("/folders")

@@ -5,7 +5,17 @@ from uuid import UUID
 from sqlalchemy import and_, exists, func, not_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import AdminUser, Project, Task, TaskChecklistItem, TaskCollaborator, Team
+from app.core.config import settings
+from app.models import (
+    AdminUser,
+    AuctionHouse,
+    Project,
+    Task,
+    TaskChecklistItem,
+    TaskCollaborator,
+    Team,
+)
+from app.services.auction_labels import house_name
 from app.services.team_scope import accessible_team_ids_statement
 
 
@@ -62,10 +72,38 @@ def employee_task_preview(
             ).limit(5)
         ).mappings()
     )
-    return {
-        "items": [
-            {**{key: value for key, value in row.items() if key != "total"}, "id": str(row["id"])}
-            for row in rows
-        ],
-        "total": rows[0]["total"] if rows else 0,
-    }
+    items = [
+        {**{key: value for key, value in row.items() if key != "total"}, "id": str(row["id"])}
+        for row in rows
+    ]
+    total = rows[0]["total"] if rows else 0
+    if settings.auction_houses_enabled and not team_ids:
+        house_items, house_total = _house_preview(db, admin, employee_id)
+        items, total = (house_items + items)[:5], total + house_total
+    return {"items": items, "total": total}
+
+
+def _house_preview(db: Session, admin: AdminUser, employee_id: UUID) -> tuple[list[dict], int]:
+    """House work this person holds. A house is not a team, so a team filter leaves it out."""
+    rows = db.execute(
+        select(Task, AuctionHouse, func.count().over().label("total"))
+        .join(AuctionHouse, AuctionHouse.id == Task.house_id)
+        .where(
+            Task.company_id == admin.company_id,
+            Task.status == "active",
+            Task.assignee_employee_id == employee_id,
+        )
+        .order_by(Task.deadline.asc().nulls_last(), Task.name, Task.id)
+        .limit(5)
+    ).unique().all()
+    return [
+        {
+            "id": str(task.id),
+            "name": task.name,
+            "stage": task.stage,
+            "priority": task.priority,
+            "project_name": house_name(house),
+            "team_name": "Auction house",
+        }
+        for task, house, _total in rows
+    ], (rows[0].total if rows else 0)

@@ -1,5 +1,5 @@
-/** Response shapes for auction houses, M1. The same file serves the dashboard, the portal and the
- *  desktop app, and mirrors specs/023-auction-houses/contract-m1.md. */
+/** Response shapes for auction houses, M1 and M2. The same file serves the dashboard, the portal and the
+ *  desktop app, and mirrors specs/023-auction-houses/contract-m1.md and contract-m2.md. */
 export type Lang = "en" | "ar";
 export type Name = { en: string; ar: string };
 export type Meaning = "auction" | "held" | "working" | "submitted" | "review" | "done";
@@ -27,6 +27,9 @@ export type HouseBadge = { id: string; name: Name; everyone: boolean; teams: Tea
 export type Column = { id: string; name: Name; meaning: Meaning };
 export type Priority = "low" | "medium" | "high" | "urgent";
 
+/** A board card's auction, for managers. Null when no round is open or waiting for a decision. */
+export type CardAuction = { state: "open" | "closed"; opens_at: string; closes_at: string; bid_count: number };
+
 export type Card = {
   id: string;
   house_id: string;
@@ -43,6 +46,8 @@ export type Card = {
   holder: Person | null;
   /** This viewer may drag it between "held" and "working" columns. */
   can_move: boolean;
+  /** Always null in an employee's own work. */
+  auction: CardAuction | null;
 };
 
 export type Can = {
@@ -57,6 +62,10 @@ export type Can = {
   edit: boolean;
   assign: boolean;
   archive: boolean;
+  /** Publish it for bids: nobody holds it and no round is live. */
+  publish: boolean;
+  /** A round is live: read the bids, close, add time, cancel, choose the winner. */
+  run_auction: boolean;
 };
 export type TaskDetail = Card & {
   house: HouseBadge;
@@ -67,7 +76,7 @@ export type TaskDetail = Card & {
   blocked_reason: string | null;
   tracked_seconds: number;
   metrics: { id: string; name: Name; score: number }[];
-  checklist_items: { id: string; title: string; completed: boolean; position: number }[];
+  checklist_items: { id: string; title: string; completed: boolean; position: number; can_change: boolean }[];
   comments: { id: string; body: string; author: Person | null; created_at: string }[];
   attachments: { id: string; file_name: string; content_type: string | null; size_bytes: number; created_at: string }[];
   /** Employees see only the title and whether it is finished, never who holds it. */
@@ -99,7 +108,25 @@ export type SharedTaskCalls = {
   block(id: string, reason: string): Promise<TaskDetail>;
   unblock(id: string, note?: string): Promise<TaskDetail>;
 };
+export type BidDraft = {
+  points: number;
+  proposed_deadline: string | null;
+  deadline_reason: string | null;
+  proposal: string | null;
+  link: string | null;
+};
 export type EmployeeClient = SharedTaskCalls & {
+  auctions(): Promise<Auctions>;
+  auction(taskId: string): Promise<AuctionDetail>;
+  /** Final once sent. The files travel with the bid, so a bid is never half sent. */
+  sendBid(taskId: string, bid: BidDraft, files: File[]): Promise<AuctionDetail>;
+  withdrawBid(taskId: string): Promise<AuctionDetail>;
+  /** A file on the task, for someone who may bid on it. */
+  openAuctionFile(taskId: string, attachmentId: string, fileName: string): Promise<void>;
+  /** A file of the reader's own bid. */
+  openBidFile(taskId: string, fileId: string, fileName: string): Promise<void>;
+  /** Which screen shows this task to this person now. A notification may be older than the answer. */
+  place(taskId: string): Promise<Place>;
   work(houseId?: string): Promise<MyWork>;
   move(id: string, columnId: string): Promise<TaskDetail>;
   /** Portal: leaves a request for the tracker. Desktop: switches the running session. */
@@ -107,13 +134,90 @@ export type EmployeeClient = SharedTaskCalls & {
 };
 
 /* ---------- employee surfaces ---------- */
-export type EmployeeStatus = { enabled: boolean; house_count: number; work_count: number };
+export type EmployeeStatus = {
+  enabled: boolean;
+  house_count: number;
+  work_count: number;
+  /** Open for this person and not yet bid on. */
+  auction_count: number;
+};
+export type Place = { view: "work" | "auction" | null };
+export type BidState = "sent" | "withdrawn" | "won" | "lost";
+/** One auction as the people who may bid see it. Nothing here comes from another person's bid
+ *  except the number of bidders. */
+export type AuctionLot = {
+  task_id: string;
+  house: HouseBadge;
+  title: string;
+  priority: Priority | null;
+  labels: string[];
+  state: "open" | "closed" | "awarded" | "cancelled";
+  opens_at: string;
+  closes_at: string;
+  /** Hours before closing at which the clock lights up. */
+  closing_soon_hours: number;
+  min_points: number | null;
+  max_points: number | null;
+  deadline: string | null;
+  negotiable: boolean;
+  /** Null when the house hides it. */
+  bidder_count: number | null;
+  my_bid: { state: BidState; points: number; sent_at: string } | null;
+  /** False after bidding, withdrawing or closing. */
+  can_bid: boolean;
+};
+export type Auctions = {
+  houses: HouseBadge[];
+  /** Open for this person, soonest to close first, with those already bid on. */
+  open: AuctionLot[];
+  /** Closed rounds this person bid on, newest first, at most 50. */
+  past: AuctionLot[];
+  server_time: string;
+};
+export type FieldRule = "off" | "shown" | "required";
+export type AuctionDetail = AuctionLot & {
+  description: string | null;
+  start_date: string | null;
+  estimated_minutes: number | null;
+  metrics: { id: string; name: Name; score: number }[];
+  checklist: string[];
+  attachments: { id: string; file_name: string; content_type: string | null; size_bytes: number }[];
+  form: {
+    points_step: 1 | 0.5;
+    deadline: FieldRule;
+    text: FieldRule;
+    link: FieldRule;
+    files: FieldRule;
+    max_files: number;
+    max_file_mb: number;
+  };
+  /** The reader's own bid in full. */
+  bid: OwnBid | null;
+  can_withdraw: boolean;
+  /** They withdrew from an earlier round of this task, so they cannot bid on it again. */
+  withdrew_before: boolean;
+  server_time: string;
+};
+export type BidFile = { id: string; file_name: string; content_type: string | null; size_bytes: number };
+export type OwnBid = {
+  state: BidState;
+  points: number;
+  proposed_deadline: string | null;
+  deadline_reason: string | null;
+  proposal: string | null;
+  link: string | null;
+  files: BidFile[];
+  sent_at: string;
+  withdrawn_at: string | null;
+};
 export type Focus = {
   /** The house task the running tracker session is linked to, if any. */
   current_task_id: string | null;
   /** The running session is linked to a task from the old projects. */
   other_work: boolean;
   tracker_running: boolean;
+  /** Offered with one click while the tracker has no task. Never selected without being asked. */
+  last_task: { id: string; title: string; house: Name | null } | null;
   /** Chosen in the portal and not yet picked up by the tracker. */
   pending: { task_id: string | null; requested_at: string } | null;
 };
@@ -132,12 +236,56 @@ export type HouseCard = HouseBadge & {
   managers: Person[];
   can_manage: boolean;
   counts: Record<Meaning, number>;
-  open_auctions: number; // M2
-  next_close: string | null; // M2
+  open_auctions: number;
+  /** Closed and still without a winner. */
+  waiting_decisions: number;
+  next_close: string | null;
+  closing_soon_hours: number;
 };
 export type HouseList = {
   summary: { open_auctions: number; closing_soon: number; points_this_month: number };
   houses: HouseCard[];
+};
+/** Every bid on the live or latest round. Managers and admins only. */
+export type Comparison = {
+  task: { id: string; title: string; deadline: string | null };
+  house: HouseBadge;
+  auction: {
+    id: string;
+    state: "open" | "closed" | "awarded" | "cancelled";
+    opens_at: string;
+    closes_at: string;
+    closing_soon_hours: number;
+    min_points: number | null;
+    max_points: number | null;
+    negotiable: boolean;
+    audience: "house" | "teams" | "people";
+    teams: Team[];
+    people: Person[];
+    /** How many people may bid. */
+    invited_count: number;
+    cancel_reason: string | null;
+  };
+  rules: { reason_for_non_lowest: boolean; limit_action: "warn" | "block"; max_open_tasks: number | null };
+  /** Lowest points first; withdrawn bids last. */
+  bids: ManagedBid[];
+  can: { close: boolean; extend: boolean; cancel: boolean; award: boolean };
+  server_time: string;
+};
+export type ManagedBid = Omit<OwnBid, "state"> & {
+  id: string;
+  state: BidState;
+  person: Person;
+  /** Among the bids that still stand. Ties are all lowest. */
+  lowest: boolean;
+  /** Null when the house does not show it. */
+  open_tasks: number | null;
+  at_limit: boolean;
+  /** False when they left the house or the company. */
+  still_member: boolean;
+  /** Written by the manager with the award. */
+  choice_reason: string | null;
+  over_limit_reason: string | null;
 };
 export type Board = { house: HouseCard; columns: Column[]; cards: Card[] };
 export type Member = Person & { open_tasks: number; at_limit: boolean };

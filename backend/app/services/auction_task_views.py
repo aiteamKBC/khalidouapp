@@ -256,6 +256,8 @@ def _shared_parts(
     *,
     holder: Mapping[str, Any] | None,
     movable: bool,
+    can: Mapping[str, bool],
+    viewer: Employee | None = None,
 ) -> dict[str, Any]:
     """The facts of the task itself, the same for everyone who may open it."""
     items = db.scalars(
@@ -308,6 +310,8 @@ def _shared_parts(
                 "title": item.title,
                 "completed": item.completed,
                 "position": item.position,
+                "can_change": can["edit_checklist"]
+                and (viewer is None or item.created_by_employee_id == viewer.id),
             }
             for item in items
         ],
@@ -357,6 +361,7 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
     task, house = get_held_task(db, employee, task_id)
     values = task_values(db, task)
     waiting = is_waiting(db, task, values)
+    can = permissions(employee, task, values, waiting=waiting)
     me = own_person(db, employee)
     # The history starts with this person's own time on the work, not with a holder before them.
     since = db.scalar(
@@ -396,7 +401,8 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
 
     return {
         **_shared_parts(
-            db, task, house, values, holder=me, movable=can_move(task, waiting=waiting)
+            db, task, house, values,
+            holder=me, movable=can_move(task, waiting=waiting), can=can, viewer=employee,
         ),
         "tracked_seconds": _tracked_seconds(db, task, employee.id),
         "comments": [_comment(row, signed(row)) for row in comments],
@@ -414,13 +420,14 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
             }
             for row in history
         ],
-        "can": permissions(employee, task, values, waiting=waiting),
+        "can": can,
     }
 
 
 def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
     task, house = get_managed_task(db, admin, task_id)
     values = task_values(db, task)
+    can = permissions(admin, task, values, waiting=False)
     comments = _comments(db, task)
     history = db.scalars(
         select(TaskActivity)
@@ -466,6 +473,7 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
             if task.assignee_employee_id
             else None,
             movable=False,
+            can=can,
         ),
         "tracked_seconds": _tracked_seconds(db, task),
         "comments": [_comment(row, author(row)) for row in comments],
@@ -479,7 +487,7 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
             }
             for row in history
         ],
-        "can": permissions(admin, task, values, waiting=False),
+        "can": can,
     }
 
 

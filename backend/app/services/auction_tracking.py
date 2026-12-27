@@ -22,9 +22,11 @@ from app.models import (
     WorkFocusRequest,
     WorkSession,
 )
+from app.services.auction_labels import house_name
 from app.services.auction_scope import get_held_task, holds_task
 from app.services.projects import get_employee_task_context, serialize_task
 from app.services.session_tracking import ACTIVE_SESSION_STATUSES, utc
+from app.services.task_workflow import notification_arabic
 from app.services.task_time import employee_task_time_totals
 
 # The tracker knows only the old stage names.
@@ -41,10 +43,6 @@ def _selectable(employee: Employee):
             Task.stage.in_(list(board.SELECTABLE)),
         )
     )
-
-
-def _house_name(house: AuctionHouse) -> str:
-    return house.name_en or house.name_ar or ""
 
 
 def selectable_task(
@@ -68,7 +66,7 @@ def tracker_tasks(db: Session, employee: Employee) -> list[dict[str, Any]]:
             **serialize_task(task),
             "stage": TRACKER_STAGE[task.stage],
             "project_id": None,
-            "project_name": _house_name(house),
+            "project_name": house_name(house),
             "team_name": None,
             "house_id": str(house.id),
             # Its stage and checklist change on the house screens, under the house's rules.
@@ -90,7 +88,7 @@ def session_context(db: Session, device: Device, task_id: UUID) -> dict[str, Any
         "task_id": str(task.id),
         "task_name": task.name,
         "project_id": None,
-        "project_name": _house_name(house),
+        "project_name": house_name(house),
         "team_id": None,
         "team_name": None,
         "house_id": str(house.id),
@@ -143,6 +141,40 @@ def task_selected(db: Session, employee: Employee, task_id: UUID | None) -> None
     start_if_held(db, employee, task)
 
 
+def last_task(db: Session, employee: Employee) -> dict[str, Any] | None:
+    """The task to offer with one click after a restart or on a new day, while it is still theirs.
+
+    It is only ever offered: nothing selects it without the person asking.
+    """
+    task_id = db.scalar(
+        select(WorkSession.task_id)
+        .where(
+            WorkSession.company_id == employee.company_id,
+            WorkSession.employee_id == employee.id,
+            WorkSession.task_id.is_not(None),
+        )
+        .order_by(WorkSession.started_at.desc())
+        .limit(1)
+    )
+    if task_id is None:
+        return None
+    found = selectable_task(db, employee, task_id)
+    if found is not None:
+        task, house = found
+        return {
+            "id": str(task.id),
+            "title": task.name,
+            "house": {"en": house.name_en or house.name_ar, "ar": house.name_ar or house.name_en},
+        }
+    try:  # A task from the old projects, checked exactly as the tracker's own choice is.
+        old, _project, _team = get_employee_task_context(
+            db, Device(company_id=employee.company_id, employee_id=employee.id), task_id
+        )
+    except ApiError:
+        return None
+    return {"id": str(old.id), "title": old.name, "house": None}
+
+
 def focus(db: Session, employee: Employee) -> dict[str, Any]:
     session = db.scalar(
         select(WorkSession)
@@ -169,6 +201,9 @@ def focus(db: Session, employee: Employee) -> dict[str, Any]:
         # A task from the old projects: the screens say so instead of "No task".
         "other_work": bool(session and session.task_id and not current),
         "tracker_running": session is not None,
+        "last_task": last_task(db, employee)
+        if pending is None and (session is None or session.task_id is None)
+        else None,
         "pending": {
             "task_id": str(pending.task_id) if pending.task_id else None,
             "requested_at": utc(pending.requested_at).isoformat(),
@@ -232,6 +267,7 @@ def notices(db: Session, employee: Employee) -> dict[str, Any]:
                 "type": row.notification_type,
                 "title": row.title,
                 "message": row.message,
+                **notification_arabic(row),
                 "created_at": utc(row.created_at).isoformat(),
             }
             for row in rows

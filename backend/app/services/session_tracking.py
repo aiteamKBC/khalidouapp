@@ -16,6 +16,7 @@ from app.models import (
     OvertimeRecord,
     PauseBalance,
     PauseSession,
+    Task,
     TrackingSettings,
     WorkScheduleOverride,
     WorkSession,
@@ -749,10 +750,20 @@ def apply_session_task(
     }
 
 
-def restart_task_id(db: Session, device: Device, task_id: UUID | None) -> UUID | None:
+def restart_task_id(
+    db: Session, device: Device, session: WorkSession, at: datetime
+) -> UUID | None:
     """The task an automatic restart names. An employee's own choice stays strict."""
+    task_id = session.task_id
     if not settings.auction_houses_enabled:
-        return task_id
+        # Every task had a project before auction houses, so this asks nothing there. After the
+        # feature is switched off, a house task must not refuse the restart and lose the time.
+        if task_id is None or session.project_id is not None:
+            return task_id
+        house_id = db.scalar(select(Task.house_id).where(Task.id == task_id))
+        return None if house_id is not None else task_id
+    if not same_local_day(session.started_at, at, session_zone(db, session)):
+        return None  # A new day starts with no task; the screens offer the last one.
     from app.services import auction_tracking
 
     return auction_tracking.carried_task(db, device, task_id)
@@ -1241,7 +1252,7 @@ def record_heartbeat(
             db,
             device,
             SessionStartRequest(
-                started_at=heartbeat_at, task_id=restart_task_id(db, device, session.task_id)
+                started_at=heartbeat_at, task_id=restart_task_id(db, device, session, heartbeat_at)
             ),
         )
         db.commit()
@@ -1307,7 +1318,7 @@ def record_heartbeat(
             db,
             device,
             SessionStartRequest(
-                started_at=heartbeat_at, task_id=restart_task_id(db, device, session.task_id)
+                started_at=heartbeat_at, task_id=restart_task_id(db, device, session, heartbeat_at)
             ),
         )
         db.commit()
@@ -1475,7 +1486,6 @@ def restart_session_after_long_idle(
     idle_started_at = utc(idle_started_at)
     returned_at = bounded_client_timestamp(payload.event_timestamp)
     gap_seconds = max(0, int((returned_at - idle_started_at).total_seconds()))
-    previous_task_id = session.task_id
     previous_session_ended_at = max(utc(session.started_at), returned_at)
     previous_idle_seconds = (
         idle_baseline if isinstance(idle_baseline, int) and idle_baseline >= 0 else 0
@@ -1504,7 +1514,7 @@ def restart_session_after_long_idle(
         db,
         device,
         SessionStartRequest(
-            started_at=returned_at, task_id=restart_task_id(db, device, previous_task_id)
+            started_at=returned_at, task_id=restart_task_id(db, device, session, returned_at)
         ),
         start_source="long_idle_return",
     )

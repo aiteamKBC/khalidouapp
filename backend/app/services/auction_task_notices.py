@@ -1,4 +1,7 @@
-"""Who hears about a change to house work. The roles come from the notification rules."""
+"""Who hears about a change to house work. The roles come from the notification rules.
+
+Every notice is written in English and Arabic. The screen that shows it picks the reader's language.
+"""
 
 from collections.abc import Collection
 from uuid import UUID
@@ -12,8 +15,11 @@ from app.services.auction_task_common import Actor
 from app.services.task_workflow import create_notification
 
 
-def house_name(house: AuctionHouse) -> str:
-    return house.name_en or house.name_ar or ""
+Say = tuple[str, str]  # English, Arabic
+
+
+def named(house: AuctionHouse) -> Say:
+    return (house.name_en or house.name_ar or "", house.name_ar or house.name_en or "")
 
 
 def _admins(db: Session, house: AuctionHouse, actor: Actor, roles: Collection[str]) -> set[UUID]:
@@ -48,8 +54,8 @@ def tell_employee(
     *,
     kind: str,
     key: str,
-    title: str,
-    message: str,
+    title: Say,
+    message: Say,
 ) -> None:
     own = actor.id if isinstance(actor, Employee) else actor.employee_id
     if employee_id is None or employee_id == own:
@@ -58,8 +64,10 @@ def tell_employee(
         db,
         company_id=task.company_id,
         notification_type=kind,
-        title=title,
-        message=message,
+        title=title[0],
+        message=message[0],
+        title_ar=title[1],
+        message_ar=message[1],
         dedupe_key=f"{kind}:{key}:employee:{employee_id}",
         task_id=task.id,
         employee_id=employee_id,
@@ -75,9 +83,9 @@ def tell(
     *,
     kind: str,
     key: str,
-    title: str,
-    to_holder: str,
-    to_admins: str,
+    title: Say,
+    to_holder: Say,
+    to_admins: Say,
 ) -> None:
     """``to_holder`` names nobody; ``to_admins`` may say who acted."""
     if "holder" in roles:
@@ -90,8 +98,10 @@ def tell(
             db,
             company_id=task.company_id,
             notification_type=kind,
-            title=title,
-            message=to_admins,
+            title=title[0],
+            message=to_admins[0],
+            title_ar=title[1],
+            message_ar=to_admins[1],
             dedupe_key=f"{kind}:{key}:admin:{admin_id}",
             task_id=task.id,
             admin_user_id=admin_id,

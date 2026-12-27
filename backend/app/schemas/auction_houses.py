@@ -1,11 +1,12 @@
-"""Requests for auction houses (spec 023, M1). Unknown fields are refused."""
+"""Requests for auction houses (spec 023, M1 and M2). Unknown fields are refused."""
 
+import re
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Strict(BaseModel):
@@ -100,13 +101,78 @@ class Assignment(Strict):
     over_limit_reason: str | None = Field(default=None, max_length=1000)
 
 
-class HouseTaskCreate(TaskFields, Assignment):
+Points = Annotated[Decimal, Field(gt=0, le=1_000_000, max_digits=9, decimal_places=2)]
+
+
+class AuctionTerms(Strict):
+    """What a manager agrees to when publishing. ``None`` for the last four follows the rules."""
+
+    min_points: Points | None = None
+    max_points: Points | None = None
+    length_hours: int | None = Field(default=None, ge=1, le=720)
+    negotiable: bool | None = None
+    audience: Literal["house", "teams", "people"] | None = None
+    team_ids: list[UUID] = Field(default_factory=list, max_length=200)
+    employee_ids: list[UUID] = Field(default_factory=list, max_length=500)
+
+    @model_validator(mode="after")
+    def one_audience(self):
+        if self.min_points and self.max_points and self.max_points < self.min_points:
+            raise ValueError("The maximum is lower than the minimum.")
+        self.team_ids = list(dict.fromkeys(self.team_ids))
+        self.employee_ids = list(dict.fromkeys(self.employee_ids))
+        return self
+
+
+class ExtendAuction(Strict):
+    """A later closing time. On a closed auction this opens it again."""
+
+    closes_at: AwareDatetime
+
+
+class CancelAuction(Strict):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class SendBid(Strict):
+    points: Points
+    proposed_deadline: date | None = None
+    deadline_reason: str | None = Field(default=None, max_length=1000)
+    proposal: str | None = Field(default=None, max_length=4000)
+    link: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("link")
+    @classmethod
+    def web_link(cls, value: str | None) -> str | None:
+        if value and not re.match(r"https?://[^\s/]+", value, re.IGNORECASE):
+            raise ValueError("A link starts with http:// or https://.")
+        return value or None
+
+
+class AwardBid(Strict):
+    bid_id: UUID
+    # Asked for when a lower bid was passed over, and when the bidder is at the open-task limit.
+    choice_reason: str | None = Field(default=None, max_length=1000)
+    over_limit_reason: str | None = Field(default=None, max_length=1000)
+
+
+class HouseTaskCreate(TaskFields):
+    """Exactly one of ``assignment`` and ``auction``: given to a person, or published."""
+
     title: str = Field(min_length=1, max_length=255)
+    assignment: Assignment | None = None
+    auction: AuctionTerms | None = None
     checklist: list[str] = Field(default_factory=list, max_length=100)
     depends_on: list[UUID] = Field(default_factory=list, max_length=50)
     # Rules changed while filling the form: for this task, or as the new house default.
     task_settings: dict[str, Any] = Field(default_factory=dict, max_length=100)
     house_settings: dict[str, Any] = Field(default_factory=dict, max_length=100)
+
+    @model_validator(mode="after")
+    def one_way_out(self):
+        if (self.assignment is None) == (self.auction is None):
+            raise ValueError("Give the task to a person or publish it, not both.")
+        return self
 
     @field_validator("checklist")
     @classmethod

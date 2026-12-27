@@ -28,6 +28,9 @@ class TaskNotification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     notification_type: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     message: Mapped[str] = mapped_column(String(1000), nullable=False)
+    # The same words in Arabic, for screens that follow the reader's language. Empty on old kinds.
+    title_ar: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    message_ar: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     dedupe_key: Mapped[str] = mapped_column(String(255), nullable=False)
     read_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True

@@ -128,7 +128,7 @@ class TaskMetricScore(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class TaskAward(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Who holds a house task and for how many points. M1 writes ``source='direct'`` only."""
+    """Who holds a house task and for how many points. ``bid_id`` and ``choice_reason`` belong to an award made from a bid."""
 
     __tablename__ = "task_awards"
     __table_args__ = (
@@ -154,6 +154,11 @@ class TaskAward(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     state: Mapped[str] = mapped_column(String(10), default="active", index=True)
     # Written when the person was already at the house's open-task limit. Managers only.
     over_limit_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    bid_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("house_bids.id", ondelete="SET NULL"), nullable=True
+    )
+    # Why this bid won when it was not the lowest. Managers only.
+    choice_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     awarded_by_admin_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_by_admin_id: Mapped[UUID | None] = mapped_column(

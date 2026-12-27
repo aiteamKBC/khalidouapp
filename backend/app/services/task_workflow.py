@@ -71,6 +71,8 @@ def create_notification(
     employee_id: UUID | None = None,
     admin_user_id: UUID | None = None,
     workflow_request_id: UUID | None = None,
+    title_ar: str | None = None,
+    message_ar: str | None = None,
 ) -> None:
     if db.scalar(select(TaskNotification.id).where(TaskNotification.dedupe_key == dedupe_key)):
         return
@@ -84,6 +86,8 @@ def create_notification(
             notification_type=notification_type,
             title=title,
             message=message,
+            title_ar=title_ar,
+            message_ar=message_ar,
             dedupe_key=dedupe_key,
         )
     )
@@ -695,6 +699,13 @@ def sync_due_notifications_for_employee(db: Session, employee: Employee) -> None
     db.commit()
 
 
+def notification_arabic(row: TaskNotification) -> dict[str, str]:
+    """The Arabic words, only on a notification that has them."""
+    if not row.title_ar or not row.message_ar:
+        return {}
+    return {"title_ar": row.title_ar, "message_ar": row.message_ar}
+
+
 def serialize_notification(row: TaskNotification) -> dict[str, Any]:
     workflow_request = row.workflow_request
     return {
@@ -707,6 +718,7 @@ def serialize_notification(row: TaskNotification) -> dict[str, Any]:
         ),
         "title": row.title,
         "message": row.message,
+        **notification_arabic(row),
         "read_at": row.read_at.isoformat() if row.read_at else None,
         "created_at": row.created_at.isoformat(),
     }

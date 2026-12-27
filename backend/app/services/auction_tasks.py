@@ -59,7 +59,8 @@ from app.services.auction_task_common import (
     task_values,
     waiting_among,
 )
-from app.services.auction_task_notices import house_name, tell, tell_employee
+from app.services.auction_labels import house_name
+from app.services.auction_task_notices import named, tell, tell_employee
 from app.services.auction_task_parts import (
     field_hidden,
     house_edges,
@@ -437,13 +438,20 @@ def _tell_assigned(
     values: Mapping[str, Any],
 ) -> None:
     points = number(award.agreed_points)
+    house_en, house_ar = named(house)
     tell(
         db, task, house, admin, values["notifications.assigned"],
         kind="house_assigned",
         key=str(award.id),
-        title="New work assigned",
-        to_holder=f"“{task.name}” in {house_name(house)} is now yours, for {points} points.",
-        to_admins=f"{admin.name} gave “{task.name}” to {employee.name}, for {points} points.",
+        title=("New work assigned", "عمل جديد لك"),
+        to_holder=(
+            f"“{task.name}” in {house_en} is now yours, for {points} points.",
+            f"أُسندت إليك «{task.name}» في {house_ar}، النقاط: {points}.",
+        ),
+        to_admins=(
+            f"{admin.name} gave “{task.name}” to {employee.name}, for {points} points.",
+            f"أُسندت «{task.name}» إلى {employee.name} بواسطة {admin.name}، النقاط: {points}.",
+        ),
     )
 
 
@@ -536,8 +544,11 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
                 db, task, admin, award.employee_id,
                 kind="house_assigned",
                 key=str(award.id),
-                title="Agreed points changed",
-                message=f"“{task.name}” is now worth {number(body.points)} points.",
+                title=("Agreed points changed", "تغيّرت النقاط المتفق عليها"),
+                message=(
+                    f"“{task.name}” is now worth {number(body.points)} points.",
+                    f"نقاط «{task.name}» أصبحت {number(body.points)}.",
+                ),
             )
         db.flush()
         return
@@ -553,8 +564,11 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             db, task, admin, current.employee_id,
             kind="house_assigned",
             key=f"{award.id}:moved",
-            title="Work moved to someone else",
-            message=f"“{task.name}” is no longer with you. Your history on it is kept.",
+            title=("Work moved to someone else", "انتقل العمل إلى شخص آخر"),
+            message=(
+                f"“{task.name}” is no longer with you. Your history on it is kept.",
+                f"لم تعد «{task.name}» لديك. سجل عملك عليها محفوظ.",
+            ),
         )
     db.flush()
 

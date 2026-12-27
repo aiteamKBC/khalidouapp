@@ -48,6 +48,7 @@ from app.schemas.admin import (
     EmployeePasswordUpdate,
     EmployeeUpdate,
 )
+from app.services.auction_labels import house_links, link_label
 from app.services.audit import record_audit_log
 from app.services.activity_timeline import local_today, open_session_liveness
 from app.services.attendance import (
@@ -529,6 +530,7 @@ def list_employee_overviews(
             ):
                 team_role_by_employee[membership_employee_id] = role
 
+    house_names = house_links(db, current_admin.company_id, ((row[8], row[7]) for row in rows))
     data = []
     for row in rows:
         (
@@ -611,6 +613,7 @@ def list_employee_overviews(
                         "team_id": str(session_team_id) if session_team_id else None,
                         "project_id": str(session_project_id) if session_project_id else None,
                         "task_id": str(session_task_id) if session_task_id else None,
+                        **link_label(session_task_id, house_names),
                     }
                     if has_live_session
                     else None

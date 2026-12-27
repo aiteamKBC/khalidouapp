@@ -17,6 +17,7 @@ from app.services.agent_versions import (
     DEFAULT_REQUIRED_AGENT_VERSION,
     agent_version_counters_trusted,
 )
+from app.services.auction_labels import label_sessions
 from app.services.heartbeat_evidence import heartbeat_evidence_payload
 
 
@@ -988,6 +989,7 @@ def build_workday_timeline(
         }
         for session, project_name, task_name in rows
     }
+    label_sessions(db, company_id, session_context.values())
 
     events_by_session: dict[UUID, list[ActivityEvent]] = defaultdict(list)
     heartbeats_by_session: dict[UUID, list[tuple[datetime, dict | None]]] = defaultdict(list)
@@ -1552,6 +1554,7 @@ def build_workday_timelines(
             "project_name": project_name,
             "task_name": task_name,
         }
+    label_sessions(db, company_id, session_context.values())
 
     events_by_session: dict[UUID, list[ActivityEvent]] = defaultdict(list)
     heartbeats_by_session: dict[UUID, list[tuple[datetime, dict | None]]] = defaultdict(list)

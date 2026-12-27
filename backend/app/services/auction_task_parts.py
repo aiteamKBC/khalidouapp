@@ -89,6 +89,16 @@ def _may_edit_checklist(can: dict[str, bool]) -> None:
     )
 
 
+def _may_change_item(actor: Actor, can: dict[str, bool], item: TaskChecklistItem) -> None:
+    """The holder adds steps and changes those; a manager's steps are the manager's."""
+    _may_edit_checklist(can)
+    require(
+        isinstance(actor, AdminUser) or item.created_by_employee_id == actor.id,
+        "CHECKLIST_ITEM_LOCKED",
+        "You can tick this step, but only a house manager can change or delete it.",
+    )
+
+
 def add_item(db: Session, actor: Actor, task_id: UUID, title: str) -> None:
     task, _house, values, can = _open(db, actor, task_id)
     _may_edit_checklist(can)
@@ -96,7 +106,15 @@ def add_item(db: Session, actor: Actor, task_id: UUID, title: str) -> None:
         raise field_hidden("checklist", "task_form.checklist")
     items = _items(db, task)
     position = max((item.position for item in items), default=-1) + 1
-    db.add(TaskChecklistItem(task_id=task.id, title=title, completed=False, position=position))
+    db.add(
+        TaskChecklistItem(
+            task_id=task.id,
+            title=title,
+            completed=False,
+            position=position,
+            created_by_employee_id=None if isinstance(actor, AdminUser) else actor.id,
+        )
+    )
     log(db, actor, task, "checklist_added", {"title": title})
     db.flush()
 
@@ -108,7 +126,7 @@ def change_item(
     items = _items(db, task)
     item = _item(items, item_id)
     if change.title is not None or change.position is not None:
-        _may_edit_checklist(can)
+        _may_change_item(actor, can, item)
     changes = []
     if change.completed is not None and change.completed != item.completed:
         item.completed = change.completed
@@ -129,9 +147,9 @@ def change_item(
 
 def remove_item(db: Session, actor: Actor, task_id: UUID, item_id: UUID) -> None:
     task, _house, _values, can = _open(db, actor, task_id)
-    _may_edit_checklist(can)
     items = _items(db, task)
     item = _item(items, item_id)
+    _may_change_item(actor, can, item)
     items.remove(item)
     for position, row in enumerate(items):  # no gaps, so a position is always a place in the list
         row.position = position
@@ -159,9 +177,12 @@ def add_comment(db: Session, actor: Actor, task_id: UUID, body: str) -> None:
         db, task, house, actor, values["notifications.comment"],
         kind="house_comment",
         key=str(comment.id),
-        title="New comment",
-        to_holder=f"There is a new comment on “{task.name}”.",
-        to_admins=f"{actor.name} commented on “{task.name}”.",
+        title=("New comment", "تعليق جديد"),
+        to_holder=(f"There is a new comment on “{task.name}”.", f"تعليق جديد على «{task.name}»."),
+        to_admins=(
+            f"{actor.name} commented on “{task.name}”.",
+            f"تعليق جديد من {actor.name} على «{task.name}».",
+        ),
     )
     db.flush()
 
@@ -228,9 +249,15 @@ def block(db: Session, actor: Actor, task_id: UUID, reason: str) -> None:
         db, task, house, actor, values["notifications.blocked"],
         kind="house_blocked",
         key=str(uuid4()),
-        title="Work blocked",
-        to_holder=f"“{task.name}” was marked as blocked. Open it to read why.",
-        to_admins=f"{actor.name} marked “{task.name}” as blocked. Open it to read why.",
+        title=("Work blocked", "توقف العمل"),
+        to_holder=(
+            f"“{task.name}” was marked as blocked. Open it to read why.",
+            f"وُضعت على «{task.name}» علامة متوقفة. افتحها لقراءة السبب.",
+        ),
+        to_admins=(
+            f"{actor.name} marked “{task.name}” as blocked. Open it to read why.",
+            f"بلاغ توقف من {actor.name} على «{task.name}». افتحها لقراءة السبب.",
+        ),
     )
     db.flush()
 
@@ -247,9 +274,14 @@ def unblock(db: Session, actor: Actor, task_id: UUID, note: str | None) -> None:
         db, task, house, actor, values["notifications.blocked"],
         kind="house_blocked",
         key=str(uuid4()),
-        title="Work can continue",
-        to_holder=f"“{task.name}” is no longer blocked.",
-        to_admins=f"{actor.name} unblocked “{task.name}”.",
+        title=("Work can continue", "يمكن استئناف العمل"),
+        to_holder=(
+            f"“{task.name}” is no longer blocked.", f"زال التوقف عن «{task.name}»."
+        ),
+        to_admins=(
+            f"{actor.name} unblocked “{task.name}”.",
+            f"رفع {actor.name} التوقف عن «{task.name}».",
+        ),
     )
     db.flush()
 
