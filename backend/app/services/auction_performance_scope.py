@@ -155,8 +155,9 @@ def status_of(
     values = auction_settings.values_for_houses(
         db, employee.company_id, [row.id for row in rows if row.compared]
     ).values()
+    everyone = any(shows(own, EVERYONE) for own in values)
     return sum(bool(row.counted) for row in rows), {
         "leaderboard": any(shows(own, LEADERBOARD) for own in values),
-        "statistics": any(shows(own, OWN) for own in values),
-        "statistics_all": any(shows(own, EVERYONE) for own in values),
+        "statistics": everyone or any(shows(own, OWN) for own in values),
+        "statistics_all": everyone,
     }

@@ -25,9 +25,9 @@ count, by the moment they were posted. Balances start at zero; the old feature's
 - Leaderboard: `leaderboard.visible_to` of each house. Managers see their houses and admins every house, whatever it says. An employee sees the houses they take part in, or have points in, that show it to everyone; the
   company-wide board needs the company's value to be `everyone`, else only houses can be chosen. A manager's company-wide board covers every house shown to everyone
   and their own. Houses kept from the reader are left out of the totals and counted in `left_out`. A house not in `houses`: 404.
-- Statistics about everyone: `statistics.visible_to` in the same way. Own statistics: `statistics.own`; with it off for every house the page is gone (`EmployeeStatus.statistics` false), with it off for one house that house is left out.
+- Statistics about everyone: `statistics.visible_to` in the same way. Own statistics: `statistics.own`; with it off for every house, and no house showing everyone's, the page is gone (`EmployeeStatus.statistics` false; `statistics_all` alone is enough to open it, with `everyone=true`), with it off for one house that house is left out.
 - Colleagues (an employee reading someone else) never get `strikes` or `tracked_seconds`: null. An employee reading someone else where statistics are for managers only: 404.
-- An employee's own page shows an average only when at least 3 people count in it, or when they may see the leaderboard of that house anyway.
+- An employee's own page shows an average only when at least 3 people have points in it (people without points never count here, whatever `statistics.average_over` says), or when they may see the leaderboard of that house anyway.
   Otherwise `average`, `ratio` and `band` are null: with two people the average gives away the other one.
 
 ## The numbers
@@ -41,7 +41,8 @@ count, by the moment they were posted. Balances start at zero; the old feature's
   plain mean of the averages of the houses they take part in. `company`: the average over all chosen houses together.
 - Bands from the ratio in percent, unrounded: from `far_above`; from `above`; under `below`; else on average. One house: that house's values; else the company's. If the saved values cross (`above` over `far_above`), the higher band wins.
 - Measures of a period: bids sent and not withdrawn; awards won from a bid; work accepted as its holder; on time and with a deadline, as `performance.py` counts them; hand-ins sent back; tickets opened on their
-  work; strikes given and not cancelled; time in sessions that started in the period on house tasks, through the function that already counts a task's time. Over the chosen houses, except strikes in the company-wide view, which count everywhere.
+  work; strikes given and not cancelled; active time on tasks (below). Over the chosen houses, except strikes in the company-wide view, which count everywhere.
+- `tracked_seconds` is shown as "Active time on tasks": active minus deducted time of the sessions that started in the period. It can be lower than on the task page, which adds the idle time inside the shift, because that is rebuilt day by day for one person and cannot be read for a month or a whole company.
 - The points of the ledger are exact. Averages have two decimals. Screens never round points.
 - Fixed number of queries for each page, whatever the number of people, months or houses.
 - The veil of M5 is about the price of one piece of work. Totals of months are not veiled; `PersonStatistics` and the leaderboard name no task.

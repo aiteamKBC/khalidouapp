@@ -244,20 +244,24 @@ def own_average(
 
 
 def closed_houses(crowds: Mapping[UUID, Crowd], open_to_reader: Collection[UUID]) -> set[UUID]:
-    """Houses whose average would tell an employee about one colleague: fewer than three people
-    count, and the reader may not see the points of that house anyway."""
+    """Houses whose average would tell an employee about one colleague: fewer than three people have
+    points, and the reader may not see the points of that house anyway. People without points never
+    make a group larger, also where the average counts them."""
     return {
         where
         for where, one in crowds.items()
-        if where not in open_to_reader and len(one.counting) < SMALLEST_GROUP
+        if where not in open_to_reader and len(one.points) < SMALLEST_GROUP
     }
 
 
 def together_is_safe(crowds: Mapping[UUID, Crowd], closed: Collection[UUID]) -> bool:
     """Whether the average of all of them together may be shown. The averages of the open houses are
     known, so whatever is left when they are taken away has to be a group of three as well."""
-    left = frozenset().union(*(crowds[where].counting for where in closed))
-    return not left or len(left) >= SMALLEST_GROUP
+    if not closed:
+        return True
+    everyone = {who for one in crowds.values() for who in one.points}
+    left = {who for where in closed for who in crowds[where].points}
+    return len(everyone) >= SMALLEST_GROUP and (not left or len(left) >= SMALLEST_GROUP)
 
 
 @dataclass(frozen=True)
