@@ -31,6 +31,7 @@ from app.models import (
 from app.schemas.auction_houses import SendBid
 from app.services import auction_houses, auction_reviews, auction_settings, auction_shares
 from app.services.activity_timeline import local_today
+from app.services.auction_families import routines_of
 from app.services.auction_files import (
     BID_FILES,
     MAX_FILE_MB,
@@ -57,6 +58,7 @@ from app.services.auction_lot_bids import (
     total,
 )
 from app.services.auction_round_common import OPEN, invited, is_open, shown_state
+from app.services.auction_routine_views import my_versions
 from app.services.auction_scope import member_house, works_on
 from app.services.auction_task_common import badge, task_values
 from app.services.auction_task_views import metric_scores
@@ -238,6 +240,7 @@ def auctions(db: Session, employee: Employee) -> dict[str, Any]:
         own.setdefault(bid.task_id, []).append(bid)
     lines = own_lines(db, employee, [bid for bids in own.values() for bid in bids])
     offers = offered(db, rounds)
+    routines = routines_of(db, employee.company_id, {round_.task_id for round_ in rounds})
 
     def lots(rows: Sequence[Any]) -> list[dict[str, Any]]:
         return [
@@ -251,6 +254,7 @@ def auctions(db: Session, employee: Employee) -> dict[str, Any]:
                 lines=lines,
                 bidders=bidders.get(row.TaskAuction.id, 0),
                 now=now,
+                routine=routines.get(row.TaskAuction.task_id),
             )
             for row in rows
         ]
@@ -321,6 +325,7 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
         lines=lines,
         bidders=_bidder_counts(db, [round_.id]).get(round_.id, 0),
         now=now,
+        routine=routines_of(db, employee.company_id, [task.id]).get(task.id),
     )
     files = db.scalars(
         select(TaskAttachment)
@@ -360,6 +365,7 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
             "max_file_mb": min(values["bid_form.max_file_mb"], MAX_FILE_MB),
         },
         "bid": own_bid(db, employee, mine, lines),
+        "my_versions": my_versions(db, employee, task.id),
         "can_withdraw": lot["state"] == OPEN
         and mine is not None
         and mine.state == SENT

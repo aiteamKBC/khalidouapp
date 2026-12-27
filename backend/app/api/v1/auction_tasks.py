@@ -149,7 +149,9 @@ def assign(task_id: UUID, body: Assignment, db: Database, admin: Admin):
 
 @router.post("/tasks/{task_id}/archive")
 def archive(task_id: UUID, body: ArchiveTask, db: Database, admin: Admin):
-    auction_tasks.archive(db, admin, task_id, body.reason)
+    auction_tasks.archive(
+        db, admin, task_id, body.reason, confirm_closes=body.confirm_closes
+    )
     db.commit()
     return success_response({"archived": True})
 

@@ -39,6 +39,7 @@ from app.services.auction_share_notices import (
 )
 from app.services.auction_task_awards import active_award
 from app.services.auction_task_common import lock_task, log, permissions, task_values
+from app.services.auction_viewers import refuse_veiled
 
 WAITING, APPROVAL, ACCEPTED, DECLINED, ENDED = (
     "waiting", "approval", "accepted", "declined", "ended",
@@ -468,6 +469,7 @@ def _managed(
         raise ApiError("NO_HOLDER", "Nobody has this work yet, so there is nothing to share.", 409)
     if own_work(db, admin, award):
         raise _own_work()
+    refuse_veiled(db, admin, task)
     if award.posted_at is not None or task.stage == DONE:
         raise ApiError(
             "POINTS_POSTED", "The points were already posted, so the shares can no longer change.", 409

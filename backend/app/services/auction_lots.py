@@ -9,6 +9,7 @@ Writers call ``lock_family`` before they lock the task, and read what is left af
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import CTE, ColumnElement, Integer, and_, exists, func, literal_column, select
@@ -114,6 +115,34 @@ def cutting(db: Session, task: Task) -> Cutting | None:
         left=left_of(db, task, lot),
         settled=lot.settled_at is not None,
     )
+
+
+def archive_closes(db: Session, task: Task) -> dict[str, Any] | None:
+    """What nobody took and who waits for it, which archiving also ends. None unless some of the
+    task was given out and something is left."""
+    lot = lot_of(db, task.id)
+    if lot is None or lot.kind == SINGLE or lot.settled_at is not None or not was_cut(db, task.id):
+        return None
+    left = left_of(db, task, lot)
+    if not left:
+        return None
+    waiting = db.execute(
+        select(Task.id, Task.name)
+        .join(TaskDependency, TaskDependency.task_id == Task.id)
+        .where(
+            TaskDependency.depends_on_task_id == task.id,
+            Task.company_id == task.company_id,
+            Task.house_id == task.house_id,
+            Task.status == "active",
+            Task.stage != DONE,
+        )
+        .order_by(Task.name, Task.id)
+    ).all()
+    return {
+        "units": left if lot.kind == BULK else None,
+        "parts": 0 if lot.kind == BULK else left,
+        "waiting": [{"id": str(waiting_id), "title": title} for waiting_id, title in waiting],
+    }
 
 
 def refuse_settled(db: Session, task: Task) -> None:

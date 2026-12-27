@@ -532,6 +532,7 @@ def _posted(
     people: Mapping[Who, Mapping[str, Any]],
     values: Mapping[str, Any],
     viewer: Actor,
+    veiled: bool,
 ) -> dict[str, Any] | None:
     if award.posted_at is None:
         return None
@@ -546,7 +547,7 @@ def _posted(
         and not values["helpers.see_all_shares"]
     )
     return {
-        "total": number(exact.with_bonus(award.agreed_points, bonus)),
+        "total": None if veiled else number(exact.with_bonus(award.agreed_points, bonus)),
         "bonus_percent": bonus,
         "bonus_reason": award.bonus_reason,
         "creative": bool(award.creative),
@@ -554,7 +555,7 @@ def _posted(
             {
                 "person": people.get(("employee", person_id)),
                 "percent": percents[person_id],
-                "points": number(points),
+                "points": None if veiled else number(points),
             }
             for person_id, points in payouts.items()
             if not alone or person_id == viewer.id
@@ -570,8 +571,10 @@ def delivery(
     values: Mapping[str, Any],
     *,
     viewer: Actor,
+    veiled: bool = False,
 ) -> dict[str, Any]:
-    """``Delivery`` for the holder, a helper or a manager of the house. The caller checked which."""
+    """``Delivery`` for the holder, a helper or a manager of the house. The caller checked which.
+    ``veiled``: a manager who may still bid on this work, so no amount is shown."""
     form = {
         "documentation": values["acceptance.documentation"],
         "creativity": values["creativity.mode"],
@@ -597,5 +600,5 @@ def delivery(
         "submissions": past.submissions,
         "chain": past.chain or _coming_chain(db, task, values, team),
         "tickets": past.tickets,
-        "posted": _posted(db, award, past.people, values, viewer),
+        "posted": _posted(db, award, past.people, values, viewer, veiled),
     }

@@ -205,6 +205,7 @@ def lot(
     lines: Mapping[UUID, Sequence[HouseBidPart]],
     bidders: int,
     now: datetime,
+    routine: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     """``task`` is a Task or a row with the same columns; ``own`` is the reader's bids on the task
     and ``lines`` the parts they priced in them."""
@@ -222,6 +223,7 @@ def lot(
         "task_id": str(round_.task_id),
         "house": badge(house),
         "title": task.name,
+        "routine": routine,
         "priority": task.priority or None,
         "labels": task.labels or [],
         "state": state,

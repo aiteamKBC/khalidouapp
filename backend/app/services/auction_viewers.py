@@ -9,18 +9,22 @@ role follows the person, not the account:
 
 Reading is final. Whoever was shown someone's bid is written in ``task_bid_readers`` and is in no
 audience of the task from then on, whatever team or house they join later.
+
+What earlier winners got is sealed too, while the same person may still bid on the same work: see
+``veiled`` (contract-m5.md, "Earlier winners' points").
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.exceptions import ApiError
 from app.domain.auction_houses.lots import SPLIT, worth
@@ -37,8 +41,10 @@ from app.models import (
     TaskAuction,
     TaskAward,
     TaskBidReader,
+    TaskLot,
 )
 from app.services import auction_houses, auction_lot_views, auction_settings
+from app.services.auction_families import families
 from app.services.auction_files import BID_FILES, private_file
 from app.services.auction_lots import cut_from
 from app.services.auction_round_common import (
@@ -49,11 +55,12 @@ from app.services.auction_round_common import (
     in_utc,
     invited,
     latest_round,
+    reads_bids,
     shown_state,
 )
 from app.services.auction_scope import get_managed_task, house_members, managed_house
 from app.services.auction_task_awards import open_counts
-from app.services.auction_task_common import log, number, task_values
+from app.services.auction_task_common import Actor, log, number, task_values
 
 READER, MAY_BID, BIDDER = "reader", "may_bid", "bidder"
 SENT, WITHDRAWN, WON = "sent", "withdrawn", "won"
@@ -70,27 +77,36 @@ def latest(db: Session, task: Task) -> TaskAuction:
     return round_
 
 
-def _bid_on(db: Session, admin: AdminUser, task_ids: Collection[UUID]) -> set[UUID]:
+def _person_id(actor: Actor) -> UUID | None:
+    return actor.id if isinstance(actor, Employee) else actor.employee_id
+
+
+def _bid_on(db: Session, actor: Actor, task_ids: Collection[UUID]) -> set[UUID]:
     """The tasks among these that this account's person bid on, in any round, withdrawn or not."""
-    if admin.employee_id is None or not task_ids:
+    person_id = _person_id(actor)
+    if person_id is None or not task_ids:
         return set()
     return set(
         db.scalars(
             select(HouseBid.task_id).where(
-                HouseBid.employee_id == admin.employee_id, HouseBid.task_id.in_(task_ids)
+                HouseBid.employee_id == person_id, HouseBid.task_id.in_(task_ids)
             )
         )
     )
 
 
-def roles(db: Session, admin: AdminUser, rounds: Iterable[TaskAuction]) -> dict[UUID, str]:
-    """The role of this account in each round, by round id. No query for an account of nobody."""
+def roles(db: Session, actor: Actor, rounds: Iterable[Any]) -> dict[UUID, str]:
+    """The role of this account in each round, by round id. No query for an account of nobody.
+
+    A round is a TaskAuction or a row with its ``id`` and ``task_id``.
+    """
     rounds = list(rounds)
     found = {round_.id: READER for round_ in rounds}
-    person = db.get(Employee, admin.employee_id) if admin.employee_id and rounds else None
+    person_id = _person_id(actor)
+    person = db.get(Employee, person_id) if person_id and rounds else None
     if person is None:
         return found
-    bid_on = _bid_on(db, admin, {round_.task_id for round_ in rounds})
+    bid_on = _bid_on(db, actor, {round_.task_id for round_ in rounds})
     # In every state: a closed round can be reopened and a cancelled one published again.
     may_bid = (
         set(
@@ -111,10 +127,158 @@ def roles(db: Session, admin: AdminUser, rounds: Iterable[TaskAuction]) -> dict[
     return found
 
 
-def role_on(db: Session, admin: AdminUser, task: Task) -> str:
-    """The same for one task, by its latest round. A task never published has no bids to hide."""
-    round_ = latest_round(db, task.id) if admin.employee_id else None
-    return roles(db, admin, [round_])[round_.id] if round_ is not None else READER
+# ---- the veil over earlier winners' points -------------------------------------------
+
+
+def _undecided_rounds(db: Session, actor: Actor, task_ids: Collection[UUID]) -> Sequence[Any]:
+    """Rounds that managers may bid on, live or with something left to give out, in the houses of
+    these tasks. Whether this person may bid on them is asked next."""
+    piece, later, seen = aliased(TaskLot), aliased(TaskAuction), aliased(Task)
+    something_left = and_(
+        TaskLot.settled_at.is_(None),
+        exists().where(piece.from_task_id == TaskAuction.task_id).correlate(TaskAuction),
+        ~exists()
+        .where(later.task_id == TaskAuction.task_id, later.opens_at > TaskAuction.opens_at)
+        .correlate(TaskAuction),
+    )
+    query = (
+        select(TaskAuction.id, TaskAuction.task_id)
+        .join(AuctionHouse, AuctionHouse.id == TaskAuction.house_id)
+        .join(Task, Task.id == TaskAuction.task_id)
+        .outerjoin(TaskLot, TaskLot.task_id == TaskAuction.task_id)
+        .where(
+            TaskAuction.company_id == actor.company_id,
+            TaskAuction.house_id.in_(
+                select(seen.house_id).where(
+                    seen.id.in_(task_ids), seen.company_id == actor.company_id
+                )
+            ),
+            TaskAuction.managers_may_bid.is_(True),
+            Task.status == "active",
+            or_(TaskAuction.state.in_(LIVE_STATES), something_left),
+        )
+    )
+    if isinstance(actor, Employee):  # The same person in the portal. Only managers are veiled.
+        query = query.where(reads_bids(db, actor))
+    return db.execute(query).all()
+
+
+def _may_still_bid(
+    db: Session, actor: Actor, task_ids: Collection[UUID]
+) -> dict[UUID, set[UUID]]:
+    """For each of these tasks, what this person may still bid on in its family: everything cut
+    from the same task at the top, and every version of the same routine. Without the tasks whose
+    family holds nothing for them."""
+    task_ids = set(task_ids)
+    if _person_id(actor) is None or not task_ids:
+        return {}
+    rounds = _undecided_rounds(db, actor, task_ids)
+    role = roles(db, actor, rounds)
+    open_ids = {round_.task_id for round_ in rounds if role[round_.id] == MAY_BID}
+    if not open_ids:
+        return {}
+    family = families(db, actor.company_id, task_ids | open_ids)
+    by_family: dict[UUID, set[UUID]] = {}
+    for open_id in open_ids:
+        by_family.setdefault(family[open_id], set()).add(open_id)
+    return {
+        task_id: by_family[family[task_id]] for task_id in task_ids if family[task_id] in by_family
+    }
+
+
+def veiled(db: Session, actor: Actor, task_ids: Collection[UUID]) -> set[UUID]:
+    """The tasks among these whose price is hidden from this account, on every screen.
+
+    No query for an account of nobody. One for a house where no such round is undecided.
+    """
+    return set(_may_still_bid(db, actor, task_ids))
+
+
+def veiled_accounts(db: Session, task: Task, admin_ids: Collection[UUID]) -> set[UUID]:
+    """The accounts among these whose notice about this task leaves the points out."""
+    if not admin_ids:
+        return set()
+    accounts = db.scalars(
+        select(AdminUser).where(
+            AdminUser.company_id == task.company_id,
+            AdminUser.id.in_(admin_ids),
+            AdminUser.employee_id.is_not(None),
+        )
+    ).all()
+    return {account.id for account in accounts if veiled(db, account, [task.id])}
+
+
+def refuse_veiled(db: Session, actor: Actor, task: Task) -> None:
+    """Whoever may still bid on this work decides nothing about its price. The caller holds the
+    task lock."""
+    if veiled(db, actor, [task.id]):
+        raise ApiError(
+            "POINTS_SEALED",
+            "You may still bid on this work, so its points are sealed for you. "
+            "Another manager has to do this.",
+            409,
+        )
+
+
+@dataclass(frozen=True)
+class Standing:
+    """What one account may see of a task: its bids by ``role``, its price unless ``veiled``."""
+
+    role: str
+    veiled: bool
+
+
+def _has_read(db: Session, admin: AdminUser, task_id: UUID) -> bool:
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    TaskBidReader.task_id == task_id,
+                    TaskBidReader.employee_id == admin.employee_id,
+                )
+            )
+        )
+    )
+
+
+def standing(
+    db: Session, admin: AdminUser, task_id: UUID, round_: TaskAuction | None
+) -> Standing:
+    """``round_`` is the latest one, or None for a task never published: it has no bids to hide.
+
+    Bids are prices too, so they are sealed under the veil. Only a live round whose bids this
+    person chose to read stays open to them.
+    """
+    hidden = bool(veiled(db, admin, [task_id]))
+    role = roles(db, admin, [round_])[round_.id] if round_ is not None else READER
+    if (
+        hidden
+        and role == READER
+        and not (
+            round_ is not None
+            and round_.state in LIVE_STATES
+            and _has_read(db, admin, task_id)
+        )
+    ):
+        role = MAY_BID
+    return Standing(role, hidden)
+
+
+def standing_on(db: Session, admin: AdminUser, task: Task) -> Standing:
+    return standing(db, admin, task.id, latest_round(db, task.id) if admin.employee_id else None)
+
+
+def visible_details(details: Mapping[str, Any] | None, action: str) -> dict[str, Any]:
+    """The details of a history entry for a veiled reader: amounts are null. The reason for other
+    points is left out, because it may name them."""
+    return {
+        key: None if key in ("points", "total") else value
+        for key, value in (details or {}).items()
+        if not (key == "reason" and action == "points_changed")
+    }
+
+
+# ---- refusals ------------------------------------------------------------------------
 
 
 def refuse_bidder(db: Session, admin: AdminUser, task: Task) -> None:
@@ -129,7 +293,7 @@ def refuse_bidder(db: Session, admin: AdminUser, task: Task) -> None:
 
 def refuse_sealed(db: Session, admin: AdminUser, round_: TaskAuction) -> None:
     """Nobody chooses a winner among bids they have not opened."""
-    if roles(db, admin, [round_])[round_.id] == MAY_BID:
+    if standing(db, admin, round_.task_id, round_).role == MAY_BID:
         raise ApiError(
             "BIDS_SEALED",
             "Read the bids before choosing a winner. After that you can no longer bid on this task.",
@@ -163,13 +327,27 @@ def _remember_reader(db: Session, task: Task, employee_id: UUID) -> None:
 
 
 def read_bids(db: Session, admin: AdminUser, task_id: UUID) -> None:
-    """Open the bids and give up bidding. Locked, so it can never cross this person's own bid."""
+    """Open the bids and give up bidding. Locked, so it can never cross this person's own bid.
+
+    Under the veil only a live round this person may bid on can be opened, and that round alone.
+    What an earlier version or piece cost stays sealed while they may still bid on another one.
+    """
     task, _house = get_managed_task(db, admin, task_id, lock=True)
-    latest(db, task)
-    role = role_on(db, admin, task)
+    round_ = latest(db, task)
+    role = roles(db, admin, [round_])[round_.id]
     if role == BIDDER:
         raise ApiError(
             "OWN_BID", "You bid on this task yourself, so you can read only your own bid.", 409
+        )
+    others = _may_still_bid(db, admin, [task.id]).get(task.id, set()) - {
+        task.id, *cut_from(db, task.id)
+    }
+    live = round_.state in LIVE_STATES
+    if others and not (live and (role == MAY_BID or _has_read(db, admin, task.id))):
+        raise ApiError(
+            "BIDS_SEALED",
+            "You may still bid on the same work in another auction, so these bids stay sealed.",
+            409,
         )
     if role == MAY_BID and admin.employee_id is not None:
         _remember_reader(db, task, admin.employee_id)
@@ -372,7 +550,8 @@ def comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
     """The bids this account may see. The caller commits: having been shown them is remembered."""
     task, house = get_managed_task(db, admin, task_id)
     round_ = latest(db, task)
-    role = roles(db, admin, [round_])[round_.id]
+    view = standing(db, admin, task.id, round_)
+    role = view.role
     values = task_values(db, task)
     now = datetime.now(UTC)
     state = shown_state(round_, now)
@@ -387,7 +566,9 @@ def comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
     if role == READER and bids and admin.employee_id is not None:
         _remember_reader(db, task, admin.employee_id)
     runs = role != BIDDER
-    lot = auction_lot_views.managed_lot(db, task, round_, values, with_points=role == READER)
+    lot = auction_lot_views.managed_lot(
+        db, task, round_, values, with_points=role == READER and not view.veiled
+    )
     invites = db.scalars(select(AuctionInvite).where(AuctionInvite.auction_id == round_.id)).all()
     team_ids = {invite.team_id for invite in invites if invite.team_id}
     chosen = auction_houses.people(
@@ -458,7 +639,7 @@ def bid_file(
     db: Session, admin: AdminUser, task_id: UUID, bid_id: UUID, file_id: UUID
 ) -> tuple[Path, HouseBidFile]:
     task, _house = get_managed_task(db, admin, task_id)
-    role = role_on(db, admin, task)
+    role = standing_on(db, admin, task).role
     wanted = (
         select(HouseBidFile)
         .join(HouseBid, HouseBid.id == HouseBidFile.bid_id)
