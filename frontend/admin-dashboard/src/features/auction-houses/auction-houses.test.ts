@@ -7,7 +7,7 @@ import { entryTo, parseBoardSearch, parseSettingsSearch, reviewsOnly, showsAucti
 import { houseFigures, managedBy, scopeHelps, summaryFigures } from "./model/house-list.ts";
 import { explain } from "./model/messages.ts";
 import {
-  addItems, changeRule, checkAssignment, checkFields, checkNewTask, createBody, draftFrom, emptyDraft,
+  addItems, assignmentBody, changeRule, checkAssignment, checkFields, checkNewTask, createBody, draftFrom, emptyDraft,
   fieldMode, limitState, metricsIn, refusedField, toNumber, updateBody,
   type Draft, type FormSettings,
 } from "./model/task-form.ts";
@@ -233,4 +233,16 @@ test("a refusal lands beside its field and is said in both languages", () => {
   assert.equal(explain({ code: "NEW_CODE", message: "Server words" }).en, "Server words");
   assert.match(explain({ code: "NEW_CODE", message: "Server words" }).ar, /[\u0600-\u06ff]/);
   assert.ok(explain(undefined).en);
+});
+
+test("changing what the holder agreed to needs a written reason", () => {
+  const held = { settings: SETTINGS, members, holderId: filled().personId!, agreed: 40 };
+  const change = filled({ points: "45" });
+  assert.deepEqual(checkAssignment(filled({ points: "40" }), held), {});
+  assert.deepEqual(keys(checkAssignment(change, held)), ["why"]);
+  assert.deepEqual(checkAssignment({ ...change, why: "More rooms" }, held), {});
+  assert.equal(assignmentBody({ ...change, why: " More rooms " }, true).reason, "More rooms");
+  assert.equal("reason" in assignmentBody({ ...change, why: "left over" }), false);
+  // Another person starts fresh, so nothing they agreed to changes.
+  assert.deepEqual(checkAssignment(change, { ...held, holderId: "someone-else" }), {});
 });

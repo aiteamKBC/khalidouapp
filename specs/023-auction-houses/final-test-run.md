@@ -24,18 +24,18 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_clock.py` | M2 | new |
 | `backend/tests/test_agent_ingestion.py` | M1 | existing, changed |
 | `backend/tests/test_session_tracking.py` | M1 | existing, changed |
-| `frontend/admin-dashboard/src/features/auction-houses/auction-houses.test.ts` | M1, M2, M3 | new |
+| `frontend/admin-dashboard/src/features/auction-houses/auction-houses.test.ts` | M1, M2, M3, M4 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/settings.test.ts` | M1 | new |
-| `frontend/admin-dashboard/src/features/auction-houses/work.test.ts` | M1, M2, M3 | new |
+| `frontend/admin-dashboard/src/features/auction-houses/work.test.ts` | M1, M2, M3, M4 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/activity.test.ts` | M1, M3 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/errors.test.ts` | M1, M3 | new |
-| `frontend/admin-dashboard/src/features/auction-houses/auctions.test.ts` | M2 | new |
-| `frontend/admin-dashboard/src/features/auction-houses/auction-terms.test.ts` | M2 | new |
+| `frontend/admin-dashboard/src/features/auction-houses/auctions.test.ts` | M2, M4 | new |
+| `frontend/admin-dashboard/src/features/auction-houses/auction-terms.test.ts` | M2, M4 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/compare.test.ts` | M2, M3 | new |
 | `frontend/admin-dashboard/src/lib/task-label.test.ts` | M2 | new |
 | `frontend/admin-dashboard/src/lib/admin-navigation.test.ts` | M1 | existing, changed |
 | `frontend/admin-dashboard/src/components/employee-workspace/adapters.test.ts` | M2 | existing, changed |
-| `frontend/desktop-agent/tests/auctionBridge.test.ts` | M1, M2, M3 | new |
+| `frontend/desktop-agent/tests/auctionBridge.test.ts` | M1, M2, M3, M4 | new |
 | `frontend/desktop-agent/tests/taskMemory.test.ts` | M2 | new |
 | `frontend/desktop-agent/tests/houseNotices.test.ts` | M2, M3 | new |
 | `frontend/desktop-agent/tests/continueTask.test.ts` | M2 | new |
@@ -48,7 +48,7 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_reviews.py` | M3 | new |
 | `backend/tests/test_auction_shares.py` | M3, M4 | new |
 | `backend/tests/test_auction_tickets.py` | M3 | new |
-| `frontend/admin-dashboard/src/features/auction-houses/bid-drafts.test.ts` | M3 | new |
+| `frontend/admin-dashboard/src/features/auction-houses/bid-drafts.test.ts` | M3, M4 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/handing-in.test.ts` | M3 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/helper-shares.test.ts` | M3 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/house-notices.test.ts` | M3 | new |
@@ -65,6 +65,8 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_pieces.py` | M4 | new |
 | `backend/tests/test_auction_rest.py` | M4 | new |
 | `frontend/admin-dashboard/src/features/auction-houses/lots.test.ts` | M4 | new |
+| `frontend/admin-dashboard/src/features/auction-houses/award.test.ts` | M4 | new |
+| `frontend/admin-dashboard/src/features/auction-houses/lot-bids.test.ts` | M4 | new |
 
 No end-to-end test covers this feature yet. The existing end-to-end suite still
 has to pass, with the feature off.
@@ -141,3 +143,6 @@ Quality gate, last:
   of the same quantity, two awards of the same part, "back in auction" with "give to a person" for the same
   units, and the acceptance of the last two pieces of one task. Units and parts must be given out once, no request
   may hang, and the task above must end as done.
+- **Bulk and split, M4, against a real server:** publish, bid, award, put the rest back in auction and accept a
+  piece, on the dashboard, in the portal and in an installed tracker. The screens were seen only in a preview with
+  made-up data.

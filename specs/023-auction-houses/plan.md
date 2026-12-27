@@ -321,3 +321,18 @@ Original questions:
 4. Leftover units or parts put back in auction are a new auction. Earlier bidders may bid again, also after
    withdrawing. A banned employee still cannot bid.
 5. The three new settings are accepted.
+
+### M4 as built
+
+- `contract-m4.md` is the contract. Every won quantity, won part, assigned rest and relisted lot is an ordinary task,
+  so delivery, acceptance, helpers, points and tracking did not change. A split task won whole stays one task.
+- Migration `20261230_000097` (not run): `auction_parts`, `task_lots`, `house_bid_parts`, and columns on
+  `task_auctions` and `house_bids`. The shared `tasks` table is unchanged.
+- Four settings, now 90: `bulk.award_fewer`, `bulk.relist_lot`, `split.whole_bids`, `acceptance.employee_screenshots`.
+- Metrics and acceptance come from the task; the plan's "unless changed on the part" is done on the part's own card
+  after the award, not while publishing.
+- One request puts at most 50 lots back in auction. This is a safety limit, not a setting.
+- A whole-task award also needs a reason when the cheapest parts together cost less.
+- Archiving a partly given-out task closes what is left of it. Its pieces continue, but tasks that wait for it no longer do.
+- Open for the owner: whether a manager who may bid should see earlier winners' points of the same task on the
+  board before bidding on what is left; whether a manager may give unheld work to themselves at their own points.
