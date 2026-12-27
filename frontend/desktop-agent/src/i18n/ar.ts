@@ -8,6 +8,7 @@ export const ar: Record<MessageKey, string> = {
 
   "nav.assessments": "التقييمات",
   "nav.profile": "الملف الشخصي",
+  "nav.work": "العمل",
   "badge.assessments": "{count} من التقييمات جاهزة أو مستحقة",
   "badge.profile": "وصف وظيفي بانتظارك",
 

@@ -16,6 +16,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.models import Device, Employee, MeetingRecord, Project, Task, TeamMember, WorkSession
 from app.services.activity_timeline import local_today
@@ -136,7 +137,12 @@ def start_meeting(
         )
         if project is None:
             raise ApiError("MEETING_PROJECT_FORBIDDEN", "Project was not found.", 403)
-    if task_id is not None:
+    house_task = False
+    if task_id is not None and project_id is None and settings.auction_houses_enabled:
+        from app.services import auction_tracking
+
+        house_task = auction_tracking.holds(db, employee, task_id)
+    if task_id is not None and not house_task:
         task = db.scalar(
             select(Task)
             .join(Project, Project.id == Task.project_id)

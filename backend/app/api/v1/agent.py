@@ -749,6 +749,10 @@ def create_own_task(
             from app.core.exceptions import ApiError
 
             raise ApiError("INVALID_PROJECT", "Project is not available to your teams.", 400)
+    elif settings.auction_houses_enabled:
+        from app.core.exceptions import ApiError
+
+        raise ApiError("PROJECT_REQUIRED", "Choose a project for this task.", 400)
     else:
         team_id = sorted(team_ids, key=str)[0]
         project = ensure_general_work_project(
@@ -1272,9 +1276,15 @@ def session_task(
     context: Annotated[DeviceAuthContext, Depends(get_current_device)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    return success_response(
-        data=update_session_task(db, device=context.device, session_id=session_id, payload=payload)
-    )
+    data = update_session_task(db, device=context.device, session_id=session_id, payload=payload)
+    if settings.auction_houses_enabled:
+        from app.services import auction_tracking
+
+        employee = db.get(Employee, context.device.employee_id)
+        if employee is not None:
+            auction_tracking.task_selected(db, employee, payload.task_id)
+            db.commit()
+    return success_response(data=data)
 
 
 @router.post("/sessions/{session_id}/end")

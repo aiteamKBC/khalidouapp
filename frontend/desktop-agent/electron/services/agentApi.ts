@@ -19,6 +19,7 @@ import { busyReadRetryDelayMs } from "./busyReadRetryPolicy.js";
 import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
 import type { TaskBoardPage, TaskNoticeFeed } from "./taskDeliveryTypes.js";
+import type { AuctionCall, AuctionFile, AuctionUpload } from "./auctionBridge.js";
 import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
 import { activeSyncOwner, syncContextIsCurrent, syncOwnerKey, type SyncContext, type SyncOwner } from "./syncIdentity.js";
 
@@ -248,10 +249,11 @@ export type AgentTask = {
     | "rejected"
     | "cancelled";
   can_update_stage: boolean;
-  project_id: string;
+  /** Null for auction-house work (spec 023), which belongs to a house instead. */
+  project_id: string | null;
   project_name: string;
-  team_id: string;
-  team_name: string;
+  team_id: string | null;
+  team_name: string | null;
   review_note?: string | null;
   completion_note?: string | null;
   checklist: Array<{
@@ -1588,4 +1590,71 @@ export async function downloadMyJobDescriptionPdf(versionId: string): Promise<Bu
     { headers: getAuthHeaders(), responseType: "arraybuffer", timeout: 60_000, maxContentLength: 25 * 1024 * 1024 },
   );
   return Buffer.from(response.data);
+}
+
+// ---- Spec 023: auction houses. `path` and ids come from auctionBridge's allow-list. ----
+const AUCTIONS_PATH = "/agent/auction-houses";
+
+export async function callAuctions(context: SyncContext, call: AuctionCall): Promise<unknown> {
+  const response = await axios.request<ApiSuccess<unknown>>({
+    method: call.method,
+    url: `${getApiBaseUrl()}${AUCTIONS_PATH}${call.path}`,
+    data: call.body,
+    headers: getAuthHeaders(context),
+    timeout: SPEC022_TIMEOUT_MS,
+  });
+  return response.data.data;
+}
+
+export async function uploadAuctionFile(context: SyncContext, file: AuctionUpload): Promise<unknown> {
+  const form = new FormData();
+  form.append("file", Buffer.from(file.bytes), {
+    filename: file.name,
+    contentType: file.type,
+    knownLength: file.bytes.byteLength,
+  });
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/tasks/${file.taskId}/attachments`,
+    form,
+    { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 60_000 },
+  );
+  return response.data.data;
+}
+
+export async function downloadAuctionFile(context: SyncContext, file: AuctionFile): Promise<Buffer> {
+  const response = await axios.get<ArrayBuffer>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/tasks/${file.taskId}/attachments/${file.attachmentId}/file`,
+    { headers: getAuthHeaders(context), responseType: "arraybuffer", timeout: 60_000, maxContentLength: 25 * 1024 * 1024 },
+  );
+  return Buffer.from(response.data);
+}
+
+/** False when the server says so in any way; null when it could not be asked. */
+export async function getAuctionsEnabled(): Promise<boolean | null> {
+  try {
+    const response = await axios.get<ApiSuccess<{ enabled?: boolean }>>(
+      `${getApiBaseUrl()}${AUCTIONS_PATH}/status`,
+      { headers: getAuthHeaders() },
+    );
+    return response.data.data?.enabled === true;
+  } catch (error) {
+    return axiosLibrary.isAxiosError(error) && error.response ? false : null;
+  }
+}
+
+/** The portal's "working on this now" choice still waiting for the tracker. */
+export async function getPendingFocus(context: SyncContext): Promise<{ task_id: string | null } | null> {
+  const response = await axios.get<ApiSuccess<{ pending: { task_id: string | null } | null }>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/focus`,
+    { headers: getAuthHeaders(context) },
+  );
+  return response.data.data.pending;
+}
+
+export async function getHouseNotices(context: SyncContext): Promise<TaskNoticeFeed> {
+  const response = await axios.get<ApiSuccess<TaskNoticeFeed>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/notices`,
+    { headers: getAuthHeaders(context) },
+  );
+  return response.data.data;
 }

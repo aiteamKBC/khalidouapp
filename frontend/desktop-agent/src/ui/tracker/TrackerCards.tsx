@@ -55,6 +55,7 @@ export function QuickBar({
   tasks,
   taskId,
   taskDisabled,
+  noTaskLabel = "Choose a task",
   onTaskChange,
   note,
   onNoteChange,
@@ -65,6 +66,7 @@ export function QuickBar({
   tasks: Array<{ id: string; name: string }>;
   taskId: string;
   taskDisabled: boolean;
+  noTaskLabel?: string;
   onTaskChange: (taskId: string) => void;
   note: string;
   onNoteChange: (note: string) => void;
@@ -98,7 +100,7 @@ export function QuickBar({
           disabled={taskDisabled}
           onChange={(event) => onTaskChange(event.target.value)}
         >
-          <option value="none">Choose a task</option>
+          <option value="none">{noTaskLabel}</option>
           {tasks.map((task) => (
             <option key={task.id} value={task.id}>
               {task.name}

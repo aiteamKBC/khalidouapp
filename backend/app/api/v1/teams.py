@@ -25,6 +25,7 @@ from app.api.v1.team_auth import (
     require_general_admin,
     serialize_team,
 )
+from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.database.session import get_db
@@ -139,7 +140,8 @@ def create_team(
     )
     db.add(team)
     db.flush()
-    ensure_general_work_project(db, company_id=current_admin.company_id, team_id=team.id)
+    if not settings.auction_houses_enabled:
+        ensure_general_work_project(db, company_id=current_admin.company_id, team_id=team.id)
     db.commit()
     db.refresh(team)
     record_audit_log(

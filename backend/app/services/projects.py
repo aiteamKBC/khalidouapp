@@ -354,4 +354,11 @@ def list_employee_tasks(db: Session, device: Device) -> list[dict[str, Any]]:
             )
         )
         data.append(item)
+    from app.core.config import settings
+
+    if settings.auction_houses_enabled:
+        from app.services import auction_tracking
+
+        employee = db.get(Employee, device.employee_id)
+        data += auction_tracking.tracker_tasks(db, employee) if employee else []
     return data

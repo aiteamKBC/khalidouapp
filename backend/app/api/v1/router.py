@@ -21,6 +21,7 @@ from app.api.v1 import (
     auction_houses,
     exam_station,
     attendance,
+    auction_focus,
     auction_tasks,
     audit,
     auth,
@@ -127,6 +128,7 @@ api_router.include_router(screenshots.router)
 api_router.include_router(devices.router)
 api_router.include_router(projects.router)
 api_router.include_router(task_delivery.router)
+api_router.include_router(auction_focus.router)
 api_router.include_router(time_adjustments.router)
 api_router.include_router(meetings.router)
 api_router.include_router(leave_requests.router)

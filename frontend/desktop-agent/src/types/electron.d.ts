@@ -1,5 +1,6 @@
 import type { TrackingHealth } from "../../electron/services/trackingHealth";
 import type { EmployeePortalSection, TaskBoardPage, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
+import type { AuctionHost } from "../ui/auctions/auctionClient";
 import type { AssessmentsSummary, Catalogue, IpcResult, JobDescriptionView, Profile } from "./spec022";
 
 export type AgentStatus = {
@@ -7,6 +8,8 @@ export type AgentStatus = {
   /** Spec 022: idle prompts wait while an exam is in progress. */
   examHoldActive?: boolean;
   serverTime?: string;
+  /** Spec 023: show Work and offer "No task". */
+  auctionHouses?: boolean;
   enrolled: boolean;
   employeeName: string;
   employeeEmail: string | null;
@@ -269,10 +272,11 @@ export type AgentTask = {
     | "rejected"
     | "cancelled";
   canUpdateStage: boolean;
-  projectId: string;
+  /** Null for auction-house work; `projectName` is then the house. */
+  projectId: string | null;
   projectName: string;
-  teamId: string;
-  teamName: string;
+  teamId: string | null;
+  teamName: string | null;
   reviewNote: string | null;
   completionNote: string | null;
   checklist: Array<{
@@ -499,6 +503,10 @@ declare global {
         message?: string;
         screenshots: RecentScreenshot[];
       }>;
+      auctionCall: AuctionHost["auctionCall"];
+      auctionUpload: AuctionHost["auctionUpload"];
+      auctionSaveFile: AuctionHost["auctionSaveFile"];
+      onOpenWork: (callback: () => void) => () => void;
       setCurrentTask: (taskId: string | null) => Promise<{
         success: boolean;
         message?: string;
