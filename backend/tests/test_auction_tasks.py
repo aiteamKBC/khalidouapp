@@ -39,12 +39,12 @@ AGENT = "/api/v1/agent/auction-houses"
 CARD_KEYS = {
     "id", "house_id", "title", "meaning", "column_id", "position", "priority", "labels", "blocked",
     "deadline", "points", "mine", "helpers", "open_tickets", "checklist", "holder", "can_move",
-    "auction",
+    "auction", "lot",
 }  # fmt: skip
 DETAIL_KEYS = CARD_KEYS | {
     "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
     "tracked_seconds", "metrics", "checklist_items", "comments", "attachments", "dependencies",
-    "activity", "shares", "delivery", "can",
+    "activity", "shares", "delivery", "parts", "can",
 }  # fmt: skip
 PERSON_KEYS = {"id", "kind", "name", "avatar_url", "team_id", "arms"}
 
@@ -290,7 +290,7 @@ def test_open_task_limit_blocks_or_asks_for_a_reason(h):
     award = rows(h, TaskAward, TaskAward.task_id == UUID(second["id"]))[0]
     assert award.over_limit_reason == "Invented reason"
     # Other points for the same person is not more work.
-    body = {"employee_id": str(h.employees["visible"].id), "points": 60}
+    body = {"employee_id": str(h.employees["visible"].id), "points": 60, "reason": "Invented"}
     assert data(dash(h, "POST", f"/tasks/{first['id']}/assign", json=body))["points"] == 60
 
     rule(h, "work.limit_action", "block")
@@ -439,7 +439,7 @@ def test_other_points_for_the_same_person_leave_the_card_where_it_is(h):
     task = new(h)
     path = f"/tasks/{task['id']}"
     data(portal(h, "POST", f"{path}/move", json={"column_id": "c3"}))
-    body = {"employee_id": str(h.employees["visible"].id), "points": 70}
+    body = {"employee_id": str(h.employees["visible"].id), "points": 70, "reason": "Invented"}
     changed = data(dash(h, "POST", f"{path}/assign", json=body))
     assert (changed["meaning"], changed["points"]) == ("working", 70)
     assert sorted(row.state for row in rows(h, TaskAward)) == ["active", "ended"]
@@ -788,7 +788,9 @@ def test_employee_task_answer_is_exactly_this(h):
         "archive": False,
         "publish": False,
         "run_auction": False,
+        "rest": False,
     }
+    assert (mine["lot"], mine["parts"]) == (None, [])
     everything = json.dumps(mine)
     assert "SECRET-REASON" not in everything and "over_limit" not in everything
     assert h.employees["hidden"].name not in everything
@@ -873,7 +875,8 @@ def test_every_notice_about_given_work_is_in_arabic_and_english(h):
         db.commit()
     path = f"/tasks/{new(h)['id']}"
     person = str(h.employees["visible"].id)
-    data(dash(h, "POST", f"{path}/assign", json={"employee_id": person, "points": 60}))
+    more = {"employee_id": person, "points": 60, "reason": "Invented"}
+    data(dash(h, "POST", f"{path}/assign", json=more))
     for side in (portal, dash):
         data(side(h, "POST", f"{path}/comments", json={"body": "Invented"}))
         data(side(h, "POST", f"{path}/block", json={"reason": "Invented"}))

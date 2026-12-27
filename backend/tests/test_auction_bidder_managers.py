@@ -36,7 +36,7 @@ from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.models import TaskAward, TaskBidReader
 
-NOTHING = {"close": False, "extend": False, "cancel": False, "award": False}
+NOTHING = {"close": False, "extend": False, "cancel": False, "award": False, "rest": False}
 SECRETS = ("Zephyrina Quillfeather", "ANA-PROPOSAL", "ana-link.invalid", "ana-plan.txt", "43217")
 
 
@@ -86,7 +86,9 @@ def assert_sealed(h, answer):
 def test_who_may_bid_sees_that_there_are_bids_and_nothing_of_them(h, lot):
     shown = compare(h, lot)
     assert (shown["viewer"], shown["bid_count"], shown["bids"]) == ("may_bid", 1, [])
-    assert shown["can"] == {"close": True, "extend": True, "cancel": True, "award": False}
+    assert shown["can"] == {
+        "close": True, "extend": True, "cancel": True, "award": False, "rest": False,
+    }  # fmt: skip
     assert_sealed(h, shown)
 
 

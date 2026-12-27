@@ -305,7 +305,7 @@ def addresses(world, path):
         )  # fmt: skip
 
 
-def walk(world, side, viewer):
+def walk(world, side, viewer, check=assert_sealed):
     """Every answer this person can get on one side, checked. How each request ended, by address."""
     ended = {}
 
@@ -313,7 +313,7 @@ def walk(world, side, viewer):
         response = world.h.client.request(
             method, url, headers=headers_for(world, side, viewer), **request
         )
-        assert_sealed(world, response, viewer, (method, url))
+        check(world, response, viewer, (method, url))
         ended[method, url.removeprefix(SIDES[side])] = response.status_code
 
     for method, path, request, only in WALK:
@@ -509,6 +509,17 @@ MANAGED = [
     ("POST", "/tasks/{task_id}/auction/cancel", {"json": {"reason": "Taken"}}),
     ("POST", "/tasks/{task_id}/award", {"json": {"bid_id": "{bid_id}"}}),
     ("POST", "/tasks/{task_id}/bids/read", None),
+    ("POST", "/tasks/{task_id}/award-units", {"json": {"picks": [{"bid_id": nobody(), "units": 1}]}}),
+    (
+        "POST", "/tasks/{task_id}/award-parts",
+        {"json": {"picks": [{"part_id": nobody(), "bid_id": nobody()}]}},
+    ),
+    ("POST", "/tasks/{task_id}/rest/relist", {"json": {"left": 1, "min_points": 1, "max_points": 2}}),
+    (
+        "POST", "/tasks/{task_id}/rest/assign",
+        {"json": {"left": 1, "employee_id": nobody(), "units": 1, "unit_points": 1}},
+    ),
+    ("POST", "/tasks/{task_id}/rest/drop", {"json": {"left": 1}}),
     ("PUT", "/tasks/{task_id}/shares", {"json": {"shares": [], "reason": "Taken"}}),
     ("POST", "/tasks/{task_id}/shares/{share_id}/decide", {"json": {"approve": True}}),
     ("POST", "/tasks/{task_id}/skip-step", {"json": {"step_id": nobody(), "reason": "Taken"}}),

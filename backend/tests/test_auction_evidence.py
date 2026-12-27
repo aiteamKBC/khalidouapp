@@ -1,6 +1,8 @@
 """Spec 023 M3: the time and the screenshots an acceptor sees with the work (contract-m3.md, "Acceptance").
 
-Both show this task and the people on it only. Invented people only.
+Both show this task and the people on it only. Every acceptor sees the time. Screenshots are on for a
+dashboard account and off for an employee, who sees them where a house turns them on (the owner's
+answer after M3, contract-m4.md). Invented people only.
 """
 
 # ruff: noqa: F811 - ``h`` and ``tested`` are imported and used as fixtures
@@ -9,9 +11,20 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
+import pytest
 from PIL import Image
 
-from auction_world import accept, ask, award_row, give, person_id, refused, review
+from auction_world import (
+    accept,
+    acceptors,
+    ask,
+    award_row,
+    give,
+    hand_in,
+    person_id,
+    refused,
+    review,
+)
 from test_auction_reviews import tested  # noqa: F401 - a fixture
 from test_auction_tasks import dash, h, rule  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
@@ -80,6 +93,30 @@ def shots(h, task_id, who="tester", before=None):
 HOUR, DAY = timedelta(hours=1), timedelta(days=1)
 
 
+@pytest.fixture()
+def employees_see(h):
+    """This house lets an employee who accepts see the screenshots."""
+    rule(h, "acceptance.employee_screenshots", True)
+
+
+def closed_to(h, who, task_id, picture):
+    """No count, no list and no picture; the time is there."""
+    shown = review(h, task_id, who)
+    assert shown["screenshots"] is None and shown["time"] is not None
+    for path in ("", f"/{picture}/thumbnail", f"/{picture}/file"):
+        response = ask(h, who, "GET", f"/reviews/{task_id}/screenshots{path}")
+        assert response.status_code == 404, (who, path)
+
+
+def open_to(h, who, task_id, picture):
+    shown = review(h, task_id, who)
+    assert shown["screenshots"] == 1 and shown["time"] is not None
+    assert [item["id"] for item in shots(h, task_id, who)["items"]] == [picture]
+    for size in ("thumbnail", "file"):
+        response = ask(h, who, "GET", f"/reviews/{task_id}/screenshots/{picture}/{size}")
+        assert response.status_code == 200, (who, size)
+
+
 def test_time_is_all_of_this_task_and_only_of_these_people(h, tested):
     award_began(h, tested, 2 * DAY)
     other = give(h, title="Other")
@@ -96,7 +133,7 @@ def test_time_is_all_of_this_task_and_only_of_these_people(h, tested):
     }  # fmt: skip
 
 
-def test_screenshots_are_of_this_task_these_people_and_this_award(h, tested):
+def test_screenshots_are_of_this_task_these_people_and_this_award(h, tested, employees_see):
     award_began(h, tested, 2 * DAY)
     other = give(h, title="Other")
     mine, helpers = shot(h, "visible", tested, 2 * HOUR), shot(h, "ana", tested, HOUR)
@@ -123,7 +160,7 @@ def test_screenshots_are_of_this_task_these_people_and_this_award(h, tested):
             assert ask(h, "tester", "GET", path).status_code == 404
 
 
-def test_screenshots_come_twenty_four_at_a_time(h, tested):
+def test_screenshots_come_twenty_four_at_a_time(h, tested, employees_see):
     award_began(h, tested, 2 * DAY)
     ids = [shot(h, "visible", tested, timedelta(minutes=minute)) for minute in range(1, 31)]
     first = shots(h, tested)
@@ -135,20 +172,50 @@ def test_screenshots_come_twenty_four_at_a_time(h, tested):
     assert review(h, tested, "tester")["screenshots"] == 30
 
 
-def test_a_house_may_hide_time_and_screenshots(h, tested):
+def test_a_house_may_hide_the_time_and_still_show_the_screenshots(h, tested, employees_see):
+    award_began(h, tested, 2 * DAY)
+    shot(h, "visible", tested, HOUR)
+    rule(h, "acceptance.show_time", False)
+    for who in ("tester", "admin lead"):
+        shown = review(h, tested, who)
+        assert (shown["time"], shown["screenshots"]) == (None, 1), who
+        data(accept(h, tested, who))
+
+
+def test_by_default_only_a_dashboard_account_sees_the_screenshots(h, tested):
     award_began(h, tested, 2 * DAY)
     picture = shot(h, "visible", tested, HOUR)
-    rule(h, "acceptance.show_time", False)
-    shown = review(h, tested, "tester")
-    assert (shown["time"], shown["screenshots"]) == (None, 1)
+    closed_to(h, "tester", tested, picture)
+    data(accept(h, tested, "tester"))
+    open_to(h, "admin lead", tested, picture)
+
+
+def test_a_named_dashboard_account_sees_them_too(h):
+    """The account decides, not the place in the chain. This one manages no house."""
+    acceptors(h, "admin empty")
+    task_id = give(h)
+    picture = shot(h, "visible", task_id, timedelta(0))
+    data(hand_in(h, task_id))
+    open_to(h, "admin empty", task_id, picture)
+
+
+def test_each_kind_of_acceptor_follows_their_own_rule(h, tested, employees_see):
+    award_began(h, tested, 2 * DAY)
+    picture = shot(h, "visible", tested, HOUR)
     rule(h, "acceptance.show_screenshots", False)
-    assert review(h, tested, "tester")["screenshots"] is None
-    for path in ("", f"/{picture}/thumbnail", f"/{picture}/file"):
-        response = ask(h, "tester", "GET", f"/reviews/{tested}/screenshots{path}")
-        assert response.status_code == 404, path
+    open_to(h, "tester", tested, picture)
+    data(accept(h, tested, "tester"))
+    closed_to(h, "admin lead", tested, picture)
 
 
-def test_the_pictures_close_with_the_turn(h, tested):
+def test_one_task_may_show_them_to_an_employee(h, tested):
+    award_began(h, tested, 2 * DAY)
+    picture = shot(h, "visible", tested, HOUR)
+    rule(h, "acceptance.employee_screenshots", True, level="task", owner_id=UUID(tested))
+    open_to(h, "tester", tested, picture)
+
+
+def test_the_pictures_close_with_the_turn(h, tested, employees_see):
     picture = shot(h, "visible", tested, timedelta(0))
     base = f"/reviews/{tested}/screenshots"
     paths = [base, f"{base}/{picture}/thumbnail", f"{base}/{picture}/file"]
@@ -165,11 +232,11 @@ def test_the_pictures_close_with_the_turn(h, tested):
     assert opened("admin lead") == [404] * 3
 
 
-def test_other_agreed_points_keep_the_pictures(h, tested):
+def test_other_agreed_points_keep_the_pictures(h, tested, employees_see):
     """The same person goes on with the same work, though the points make a new award row."""
     award_began(h, tested, 2 * DAY)
     picture = shot(h, "visible", tested, HOUR)
-    body = {"employee_id": person_id(h, "visible"), "points": 100}
+    body = {"employee_id": person_id(h, "visible"), "points": 100, "reason": "Invented"}
     data(dash(h, "POST", f"/tasks/{tested}/assign", json=body))
     assert [item["id"] for item in shots(h, tested)["items"]] == [picture]
     assert review(h, tested, "tester")["screenshots"] == 1
