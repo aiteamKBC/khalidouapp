@@ -1,22 +1,25 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { TaskBody } from "../employee/TaskBody";
 import { useText } from "../kit/i18n";
-import { Archive, Link2, Pencil, RefreshCw, Settings2, UserRound, X } from "../kit/icons";
-import { Badge, Button, Field, Sheet, Skeleton } from "../kit/kit";
+import { Archive, Gavel, Link2, Mail, Pencil, Settings2, UserRound } from "../kit/icons";
+import { Badge, Button, Field, Sheet } from "../kit/kit";
 import { explain } from "../model/messages";
 import {
-  assignmentBody, checkAssignment, checkFields, draftFrom, emptyDraft, refusedField, sameDraft, updateBody,
-  type Draft, type FormErrors,
+  assignmentBody, checkAssignment, checkFields, draftFrom, emptyDraft, sameDraft, updateBody,
+  type Draft, type Rules,
 } from "../model/task-form";
 import { HouseError, type Card, type HouseCard, type TaskDetail } from "../model/types";
-import { useRememberTask, useSendFiles, useSharedCalls, useTask, useTaskActions, useTaskForm } from "../queries/tasks";
+import { useRememberTask, useSharedCalls, useTask, useTaskActions, useTaskForm } from "../queries/tasks";
 import { Ask } from "./Ask";
 import { FailedWith, PanelNotices, useAuction } from "./AuctionLayout";
-import { Group, PickList, focusFirstError } from "./form-parts";
+import { AuctionSection } from "./AuctionSection";
+import { Group, PickList } from "./form-parts";
+import { PanelForm, PanelWaiting, useRefusals } from "./panel-form";
+import { PublishForm } from "./PublishForm";
 import { AssignFields, DatesFields, DescriptionField, EstimateField, LabelsField, MetricsField, PriorityField, TitleField } from "./task-fields";
 
-type Mode = "view" | "edit" | "assign" | "depends" | "archive";
+type Mode = "view" | "publish" | "edit" | "assign" | "depends" | "archive";
 
 /** One task, opened over the board. What was typed lives here rather than inside the sheet, so closing by
  *  accident can be undone. */
@@ -31,13 +34,14 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
   const [mode, setMode] = useState<Mode>("view");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [before, setBefore] = useState<Draft>(emptyDraft);
+  const [rules, setRules] = useState<Rules>({});
   const [reason, setReason] = useState("");
   const [opened, setOpened] = useState(0);
   const gone = useRef(false);
   const manage = useRef<HTMLDivElement>(null);
   const came = useRef<Mode>("view");
 
-  const dirty = mode === "archive" ? Boolean(reason.trim()) : (mode === "edit" || mode === "assign") && !sameDraft(draft, before);
+  const dirty = mode === "archive" ? Boolean(reason.trim()) : (mode === "edit" || mode === "assign" || mode === "publish") && (!sameDraft(draft, before) || Object.keys(rules).length > 0);
   const leaving = useBlocker({ shouldBlockFn: () => dirty && !gone.current, enableBeforeUnload: () => dirty && !gone.current, withResolver: true });
   // Coming back from a form returns to the button that opened it.
   useEffect(() => {
@@ -48,11 +52,13 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
   const start = (next: Mode) => {
     if (!task) return;
     const now = draftFrom(task);
-    setDraft(now); setBefore(now); setReason(""); setMode(next);
+    setDraft(now); setBefore(now); setRules({}); setReason(""); setMode(next);
   };
   const back = () => setMode("view");
+  // Managers get every entry, so this says whether there were ever bids to read.
+  const hadAuction = task?.activity.some((one) => one.action === "published" || one.action === "awarded");
   const form = { house, draft, set: (change: Partial<Draft>) => setDraft((now) => ({ ...now, ...change })), before, back };
-  const button = (to: Mode, icon: ReactNode, name: string, kind: "plain" | "danger" = "plain") => (
+  const button = (to: Mode, icon: ReactNode, name: string, kind: "solid" | "plain" | "danger" = "plain") => (
     <Button key={to} kind={kind} icon={icon} data-mode={to} onClick={() => start(to)}>{name}</Button>
   );
   return (
@@ -60,11 +66,13 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
       <Sheet key={opened} title={task?.title ?? card?.title ?? t("Task", "المهمة")} house={house} onClose={onClose}>
         {task ? (
           <>
-            <WaitingFiles task={task} />
             <div hidden={mode !== "view"} className="panel-view">
+              {(task.can.run_auction || task.auction) && <AuctionSection task={task} house={house} />}
               <TaskBody task={task} calls={calls} onChange={remember} notify={(notice) => notify({ house, ...notice })}
-                actions={(task.can.edit || task.can.assign || task.can.archive) && (
+                actions={(task.can.edit || task.can.assign || task.can.archive || task.can.publish || hadAuction) && (
                   <div className="row panel-actions" ref={manage} role="group" aria-label={t("Manage this task", "إدارة المهمة")}>
+                    {task.can.publish && button("publish", <Gavel size={16} />, t("Publish for bids", "انشرها للعروض"), "solid")}
+                    {hadAuction && !task.auction && <Link to="/auction-houses/task/$taskId/bids" params={{ taskId }} className="btn btn-plain"><Mail size={16} />{t("See the bids", "اعرض العروض")}</Link>}
                     {task.can.edit && button("edit", <Pencil size={16} />, t("Edit", "تعديل"))}
                     {task.can.assign && button("assign", <UserRound size={16} />, task.holder ? t("Reassign", "إعادة إسناد") : t("Assign", "إسناد"))}
                     {task.can.edit && button("depends", <Link2 size={16} />, t("Depends on", "تعتمد على"))}
@@ -73,6 +81,7 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
                   </div>
                 )} />
             </div>
+            {mode === "publish" && <PublishForm {...form} task={task} rules={rules} setRules={setRules} />}
             {mode === "edit" && <EditForm {...form} task={task} save={(body) => actions.update.mutateAsync({ taskId, body })} />}
             {mode === "assign" && <AssignForm {...form} task={task} save={() => actions.assign.mutateAsync({ taskId, body: assignmentBody(draft) })} />}
             {mode === "depends" && <DependsForm house={house} task={task} back={back} />}
@@ -98,60 +107,7 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
 
 /* ---------- the forms that take the panel's place ---------- */
 
-function PanelForm({ title, submit, busyText, danger, error, attempt, onSubmit, back, children }: {
-  title: string; submit?: string; busyText?: string; danger?: boolean; error?: string; attempt: number; onSubmit?: () => Promise<void>; back: () => void; children: ReactNode;
-}) {
-  const { t } = useText();
-  const root = useRef<HTMLFormElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const [busy, setBusy] = useState(false);
-  const guard = useRef(false);
-  useEffect(() => heading.current?.focus(), []);
-  useEffect(() => { if (attempt) focusFirstError(root.current); }, [attempt]);
-  const run = async (event: FormEvent) => {
-    event.preventDefault();
-    if (guard.current || !onSubmit) return;
-    guard.current = true;
-    setBusy(true);
-    try { await onSubmit(); } finally { guard.current = false; setBusy(false); }
-  };
-  return (
-    <form ref={root} className="panel-form" noValidate onSubmit={(event) => void run(event)} aria-busy={busy}>
-      <h3 ref={heading} tabIndex={-1}>{title}</h3>
-      {children}
-      {error && <p className="form-refused" role="alert">{error}</p>}
-      <div className="row">
-        {submit && <Button kind={danger ? "danger" : "solid"} type="submit" aria-disabled={busy}>{busy ? busyText : submit}</Button>}
-        <Button kind="quiet" onClick={back}>{submit ? t("Cancel", "إلغاء") : t("Back to the task", "العودة إلى المهمة")}</Button>
-      </div>
-    </form>
-  );
-}
-const PanelWaiting = () => {
-  const { t } = useText();
-  return <div className="panel-wait"><p className="sr" role="status">{t("Loading the task", "جارٍ تحميل المهمة")}</p>{["92%", "70%"].map((width) => <Skeleton key={width} style={{ width }} />)}<Skeleton style={{ height: 62 }} /><Skeleton style={{ height: 42 }} /><Skeleton style={{ height: 120 }} /></div>;
-};
-
 type FormProps = { house: HouseCard; task: TaskDetail; draft: Draft; set: (change: Partial<Draft>) => void; before: Draft; back: () => void };
-
-/** Problems found here and refusals from the server, shown beside the field they are about. */
-function useRefusals() {
-  const { l } = useText();
-  const [attempt, setAttempt] = useState(0);
-  const [refused, setRefused] = useState<{ errors: FormErrors; general?: string; code?: string }>({ errors: {} });
-  return {
-    attempt, refused,
-    show: () => setAttempt((n) => n + 1),
-    clear: () => setRefused({ errors: {} }),
-    refuse: (error: unknown) => {
-      const said = explain(error);
-      const code = error instanceof HouseError ? error.code : undefined;
-      const field = error instanceof HouseError ? refusedField(error.code, error.details) : null;
-      setRefused(field ? { errors: { [field]: said }, code } : { errors: {}, general: l(said), code });
-      setAttempt((n) => n + 1);
-    },
-  };
-}
 
 function EditForm({ house, task, draft, set, before, back, save }: FormProps & { save: (body: ReturnType<typeof updateBody>) => Promise<TaskDetail> }) {
   const { t } = useText();
@@ -182,11 +138,12 @@ function EditForm({ house, task, draft, set, before, back, save }: FormProps & {
   );
 }
 
+const ASSIGN_ASKS = ["person", "points", "reason"] as const;
 function AssignForm({ house, task, draft, set, back, save }: FormProps & { save: () => Promise<TaskDetail> }) {
   const { t, points } = useText();
   const { notify } = useAuction();
   const form = useTaskForm(house.id, task.id);
-  const { attempt, refused, show, clear, refuse } = useRefusals();
+  const { attempt, refused, show, clear, refuse } = useRefusals(ASSIGN_ASKS);
   const [reasonFor, setReasonFor] = useState<string | null>(null);
   if (!form.data) return form.isPending ? <PanelWaiting /> : <FailedWith error={form.error} onRetry={() => void form.refetch()} />;
   const { settings, members } = form.data;
@@ -271,30 +228,5 @@ function DependsForm({ house, task, back }: { house: HouseCard; task: TaskDetail
         )
       ) : <FailedWith error={form.error} onRetry={() => void form.refetch()} />}
     </PanelForm>
-  );
-}
-
-/** Files chosen while creating the task that did not arrive. They wait here until sent or given up. */
-function WaitingFiles({ task }: { task: TaskDetail }) {
-  const { t, l } = useText();
-  const { waitingFiles, setWaitingFiles, notify } = useAuction();
-  const send = useSendFiles();
-  const files = waitingFiles[task.id] ?? [];
-  if (!files.length) return null;
-  const retry = async () => {
-    if (send.isPending) return;
-    const { failed } = await send.mutateAsync({ task, files: files.map(({ file }) => file) });
-    setWaitingFiles(task.id, failed);
-    if (!failed.length) notify({ title: t("Files uploaded", "رُفعت الملفات"), body: task.title });
-  };
-  return (
-    <section className="waiting-files" aria-label={t("Files not uploaded", "ملفات لم تُرفع")}>
-      <h3>{t("These files were not uploaded", "لم تُرفع هذه الملفات")}</h3>
-      <ul>{files.map(({ file, reason }, i) => <li key={`${file.name}-${i}`}><bdi>{file.name}</bdi><small>{l(reason)}</small></li>)}</ul>
-      <div className="row">
-        <Button kind="solid" icon={<RefreshCw size={16} />} aria-disabled={send.isPending} onClick={() => void retry()}>{send.isPending ? t("Uploading", "جارٍ الرفع") : t("Upload again", "أعد الرفع")}</Button>
-        <Button kind="quiet" icon={<X size={16} />} onClick={() => setWaitingFiles(task.id, [])}>{t("Leave them out", "تخطَّ هذه الملفات")}</Button>
-      </div>
-    </section>
   );
 }

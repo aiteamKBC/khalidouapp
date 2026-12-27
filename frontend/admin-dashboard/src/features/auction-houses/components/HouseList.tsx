@@ -4,17 +4,19 @@ import { useAuth } from "@/lib/auth";
 import { houseFill } from "../kit/arms";
 import { Count, Hero, HeroStats } from "../kit/hero";
 import { useText } from "../kit/i18n";
-import { Plus, Settings2 } from "../kit/icons";
-import { Choice, Countdown, Crest, Empty, Face, Skeleton } from "../kit/kit";
+import { Mail, Plus, Settings2 } from "../kit/icons";
+import { Choice, Crest, Empty, Face, Skeleton } from "../kit/kit";
 import { MEANINGS, houseFigures, managedBy, scopeHelps, summaryFigures, type FigureId, type SummaryId } from "../model/house-list";
 import type { HouseCard as House, Meaning, Name } from "../model/types";
 import { useHouses } from "../queries/houses";
+import { Clock } from "./auction-parts";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { useTeamsLine } from "./teams-line";
 
 const SUMMARY: Record<SummaryId, Name> = {
   auctions: { en: "Open auctions", ar: "مزادات مفتوحة" },
-  closing: { en: "Closing within 6 hours", ar: "تُغلق خلال 6 ساعات" },
+  closing: { en: "Closing soon", ar: "تُغلق قريبًا" },
+  decisions: { en: "Waiting for a choice", ar: "بانتظار الاختيار" },
   underway: { en: "Tasks underway", ar: "مهام جارية" },
   review: { en: "Waiting for review", ar: "بانتظار المراجعة" },
   points: { en: "Points this month", ar: "نقاط هذا الشهر" },
@@ -63,7 +65,7 @@ export function HouseList() {
       </Hero>
       {houses.data ? (
         list.length ? (
-          <ul className="hall">{list.map((house, i) => <HouseCard key={house.id} house={house} i={i} />)}</ul>
+          <ul className="hall">{list.map((house, i) => <HouseCard key={house.id} house={house} i={i} onEnded={() => void houses.refetch()} />)}</ul>
         ) : (
           <Empty art="banners" title={t("No house has been opened yet", "لم تُفتح أي دار بعد")} action={status.is_admin ? newHouse : undefined}>
             {status.is_admin
@@ -79,7 +81,7 @@ export function HouseList() {
   );
 }
 
-function HouseCard({ house, i }: { house: House; i: number }) {
+function HouseCard({ house, i, onEnded }: { house: House; i: number; onEnded: () => void }) {
   const { t, l, count } = useText();
   const teams = useTeamsLine(house);
   const shown = MEANINGS.filter((meaning) => house.counts[meaning] > 0);
@@ -93,7 +95,8 @@ function HouseCard({ house, i }: { house: House; i: number }) {
           <strong className="banner-name" dir="auto">{l(house.name)}</strong>
           <span className="banner-teams">{teams}</span>
         </span>
-        {house.next_close && <span className="house-clock"><Countdown to={Date.parse(house.next_close)} plate /></span>}
+        {house.next_close && <span className="house-clock"><Clock to={Date.parse(house.next_close)} soonHours={house.closing_soon_hours} onEnd={onEnded} /></span>}
+        {house.waiting_decisions > 0 && <span className="house-decide"><Mail size={16} />{count(house.waiting_decisions, ["auction waits for your choice", "auctions wait for your choice"], ["مزاد واحد ينتظر اختيارك", "مزادان ينتظران اختيارك", "مزادات تنتظر اختيارك", "مزادًا ينتظر اختيارك"])}</span>}
         <span className="house-figures">
           {houseFigures(house).map(({ id, value }) => <span key={id}><b><Count value={value} /></b>{l(FIGURE[id])}</span>)}
         </span>

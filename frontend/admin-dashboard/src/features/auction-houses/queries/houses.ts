@@ -3,6 +3,9 @@ import * as api from "../api/houses";
 import type { ArmsBody, HouseCreateBody, HouseUpdateBody } from "../model/requests";
 import { useHouseKeys } from "./keys";
 
+/** How often a screen with an open auction asks again. A hidden tab does not. */
+export const LIVE_EVERY = 60_000;
+
 /** Asks whether the feature exists for this account. A failure hides it, as if it were off. */
 export function useAuctionStatus(enabled = true) {
   const keys = useHouseKeys();
@@ -17,7 +20,9 @@ export function useAuctionStatus(enabled = true) {
 }
 export function useHouses(status: "active" | "archived" = "active", enabled = true) {
   const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.list(status), queryFn: ({ signal }) => api.listHouses(status, signal), enabled, staleTime: 30_000 });
+  return useQuery({ queryKey: keys.list(status), queryFn: ({ signal }) => api.listHouses(status, signal), enabled, staleTime: 30_000,
+    // Envelopes and clocks move without anyone here touching them, but only while an auction is open.
+    refetchInterval: (query) => (query.state.data?.summary.open_auctions ? LIVE_EVERY : false) });
 }
 export function useBoard(houseId: string) {
   const keys = useHouseKeys();
@@ -26,6 +31,7 @@ export function useBoard(houseId: string) {
     queryFn: ({ signal }) => api.readBoard(houseId, signal),
     staleTime: 15_000,
     refetchOnWindowFocus: true,
+    refetchInterval: (query) => (query.state.data?.cards.some((card) => card.auction?.state === "open") ? LIVE_EVERY : false),
   });
 }
 export function useDirectory(enabled = true) {

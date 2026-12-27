@@ -3,19 +3,24 @@ import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { TaskCard } from "../employee/HouseBoard";
 import { Bar } from "../kit/hero";
 import { useText } from "../kit/i18n";
-import { CalendarDays, ChevronLeft, FileText, Gauge, Link2, ListChecks, Paperclip, UserRound, X } from "../kit/icons";
+import { CalendarDays, ChevronLeft, Coins, FileText, Gauge, Gavel, Link2, ListChecks, Paperclip, UserRound, Users, X } from "../kit/icons";
 import { Button, Empty, Field, Skeleton, Switch } from "../kit/kit";
+import { auctionBody, checkNewAuction, deadlineSet, negotiableOf } from "../model/auction-terms";
 import { explain } from "../model/messages";
 import {
-  MAX_FILE_BYTES, changeRule, checkNewTask, createBody, directAllowed, emptyDraft, fieldMode, metricsIn, refusedField, ruleValue, sameDraft, toNumber,
-  type Draft, type FormErrors, type RuleKey, type Rules,
+  changeRule, checkNewTask, createBody, directAllowed, emptyDraft, fieldMode, metricsIn, pickFiles, refusedField, ruleValue, sameDraft, toNumber,
+  type Draft, type ErrorField, type FormErrors, type RuleKey, type Rules,
 } from "../model/task-form";
 import { HouseError, type Card, type SettingValue, type TaskForm } from "../model/types";
 import { useCreateTask, useTaskForm } from "../queries/tasks";
 import { Ask } from "./Ask";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
-import { Group, Layer, ListInput, PickList, focusFirstError } from "./form-parts";
+import { Group, ListInput, PickList, focusFirstError } from "./form-parts";
+import { LotPreview } from "./LotPreview";
 import { AssignFields, DatesFields, DescriptionField, EstimateField, LabelsField, MetricsField, PriorityField, TitleField, shows } from "./task-fields";
+import { AudienceField, LengthField, NegotiableField, PointsFields, RuleLayer, type RuleEditing } from "./terms-fields";
+
+type Way = "publish" | "give";
 
 export function TaskFormPage({ houseId }: { houseId: string }) {
   const { t, l } = useText();
@@ -39,28 +44,34 @@ const Section = ({ icon, title, children }: { icon: ReactNode; title: string; ch
   <section className="form-card"><h2 className="section-title"><span className="section-icon">{icon}</span>{title}</h2>{children}</section>
 );
 
+const GIVE_ONLY: ErrorField[] = ["person", "points", "reason"];
+const AUCTION_ONLY: ErrorField[] = ["min", "max", "length", "audience"];
+
 function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
-  const { t, l } = useText();
-  const { notify, setWaitingFiles } = useAuction();
+  const { t, l, dateTime } = useText();
+  const { notify } = useAuction();
   const navigate = useNavigate();
   const { house, settings, members } = form;
   const create = useCreateTask(house.id);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [rules, setRules] = useState<Rules>({});
   const [files, setFiles] = useState<File[]>([]);
-  const [tooBig, setTooBig] = useState<string[]>([]);
+  const [left, setLeft] = useState({ big: [] as string[], empty: [] as string[], extra: [] as string[] });
+  const [wanted, setWay] = useState<Way>("publish");
   const [attempt, setAttempt] = useState(0);
   /** What the server refused. Editing anything clears it, because the answer may no longer hold. */
   const [refused, setRefused] = useState<{ errors: FormErrors; general?: string }>({ errors: {} });
   const [reasonFor, setReasonFor] = useState<string | null>(null);
-  const [sending, setSending] = useState(0);
   const root = useRef<HTMLFormElement>(null);
   const done = useRef(false);
   const busy = useRef(false);
 
+  // A house that never gives tasks directly has only one way.
+  const way: Way = directAllowed(settings) ? wanted : "publish";
   const reasonNeeded = reasonFor !== null && reasonFor === draft.personId;
   const check = { settings, members, rules, fileCount: files.length, reasonNeeded };
-  const errors: FormErrors = { ...(attempt ? checkNewTask(draft, check) : {}), ...refused.errors };
+  const problems = () => (way === "publish" ? checkNewAuction : checkNewTask)(draft, check);
+  const errors: FormErrors = { ...(attempt ? problems() : {}), ...refused.errors };
   const dirty = files.length > 0 || Object.keys(rules).length > 0 || !sameDraft(draft, emptyDraft());
   const leaving = useBlocker({ shouldBlockFn: () => dirty && !done.current, enableBeforeUnload: () => dirty && !done.current, withResolver: true });
   useEffect(() => { if (attempt) focusFirstError(root.current); }, [attempt]);
@@ -68,38 +79,42 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
   const touched = () => setRefused({ errors: {} });
   const set = (change: Partial<Draft>) => { touched(); setDraft((now) => ({ ...now, ...change })); };
   const rule = (key: RuleKey, value: SettingValue) => { touched(); setRules((now) => changeRule(settings, now, key, value)); };
-  const layer = (key: RuleKey) => rules[key] && (
-    <Layer scope={rules[key].scope} onUndo={() => rule(key, settings[key] ?? null)}
-      onScope={(scope) => setRules((now) => (now[key] ? { ...now, [key]: { ...now[key], scope } } : now))} />
-  );
+  const editing: RuleEditing = {
+    rules, setRule: rule,
+    setScope: (key, scope) => setRules((now) => (now[key] ? { ...now, [key]: { ...now[key], scope } } : now)),
+  };
+  const layer = (key: RuleKey) => <RuleLayer of={key} settings={settings} {...editing} />;
   const addFiles = (picked: File[]) => {
     touched();
-    setTooBig(picked.filter((file) => file.size > MAX_FILE_BYTES).map((file) => file.name));
-    setFiles((now) => [...now, ...picked.filter((file) => file.size <= MAX_FILE_BYTES)]);
+    const { files: kept, ...dropped } = pickFiles(files, picked);
+    setLeft(dropped);
+    setFiles(kept);
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy.current) return;
-    const problems = checkNewTask(draft, check);
     setRefused({ errors: {} });
-    if (Object.keys(problems).length) return setAttempt((n) => n + 1);
+    if (Object.keys(problems()).length) return setAttempt((n) => n + 1);
     busy.current = true;
     try {
-      const { task, failed } = await create.mutateAsync({ body: createBody(draft, settings, rules), files: shows(settings, "attachments") ? files : [], onFile: setSending });
+      const body = way === "publish" ? auctionBody(draft, settings, rules) : createBody(draft, settings, rules);
+      const task = await create.mutateAsync({ body, files: shows(settings, "attachments") ? files : [] });
       done.current = true;
-      const holder = members.find((member) => member.id === draft.personId)?.name ?? "";
-      notify({ title: t("Task created", "أُنشئت المهمة"), body: t(`${holder} now holds “${task.title}”.`, `أُسندت «${task.title}» إلى ${holder}.`), house });
-      if (failed.length) {
-        setWaitingFiles(task.id, failed);
-        const names = failed.map(({ file }) => file.name).join(t(", ", "، "));
-        notify({ bad: true, house, title: t("Some files were not uploaded", "لم تُرفع بعض الملفات"), body: t(`${names}. Send them again from the task.`, `${names}. أعد إرسالها من داخل المهمة.`) });
+      if (way === "publish") {
+        const until = task.auction && dateTime(task.auction.closes_at);
+        notify({ title: t("Published", "نُشرت المهمة"), body: until ? t(`“${task.title}” is open for bids until ${until}.`, `«${task.title}» مفتوحة للعروض حتى ${until}.`) : task.title, house });
+      } else {
+        const holder = members.find((member) => member.id === draft.personId)?.name ?? "";
+        notify({ title: t("Task given", "أُسندت المهمة"), body: t(`${holder} now holds “${task.title}”.`, `أُسندت «${task.title}» إلى ${holder}.`), house });
       }
-      await navigate({ to: "/auction-houses/$houseId", params: { houseId: house.id }, search: failed.length ? { task: task.id } : {} });
+      await navigate({ to: "/auction-houses/$houseId", params: { houseId: house.id }, search: {} });
     } catch (error) {
       const said = explain(error);
       const code = error instanceof HouseError ? error.code : "";
-      const field = error instanceof HouseError ? refusedField(code, error.details) : null;
+      const about = error instanceof HouseError ? refusedField(code, error.details) : null;
+      // A refusal about something this way does not ask is said above the button instead of nowhere.
+      const field = about && (way === "give" ? AUCTION_ONLY : GIVE_ONLY).includes(about) ? null : about;
       if (code === "LIMIT_REASON_REQUIRED") setReasonFor(draft.personId);
       const unsure = code === "NETWORK_TIMEOUT" || code === "NETWORK_ERROR";
       setRefused({
@@ -113,21 +128,11 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
       setAttempt((n) => n + 1);
     } finally {
       busy.current = false;
-      setSending(0);
     }
   };
 
-  const settingsLink = (group: string) => (
-    <Link to="/auction-houses/settings" search={{ house: house.id, group }} className="btn btn-solid">{t("Open the house settings", "افتح إعدادات الدار")}</Link>
-  );
   if (house.status === "archived" && !dirty)
     return <Empty art="keys" title={t("This house is archived", "هذه الدار مؤرشفة")}>{t("It takes no new tasks. An admin can open it again in settings.", "لا تستقبل مهام جديدة. يمكن لأحد المسؤولين إعادة فتحها من الإعدادات.")}</Empty>;
-  if (!directAllowed(settings) && !dirty)
-    return (
-      <Empty art="keys" title={t("This house does not give tasks directly", "هذه الدار لا تُسند المهام مباشرة")} action={house.can_manage ? settingsLink("award") : undefined}>
-        {t("The rule “Managers may assign without an auction” is off. Turn it on to give a task to someone for points.", "قاعدة «يمكن للمدير الإسناد دون مزاد» متوقفة. فعّلها لإسناد مهمة لأحد الأعضاء مقابل نقاط.")}
-      </Empty>
-    );
 
   const shared = { draft, set, errors, settings, rules };
   const say = (field: keyof FormErrors) => (errors[field] ? l(errors[field]) : undefined);
@@ -135,15 +140,19 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
   const metrics = metricsIn(settings, rules);
   const waits = ruleValue(settings, rules, "work.dependencies_block_start") === true;
   const working = create.isPending;
+  const doing = files.length ? t("Sending the task and its files", "جارٍ إرسال المهمة وملفاتها") : way === "publish" ? t("Publishing", "جارٍ النشر") : t("Giving the task", "جارٍ إسناد المهمة");
   return (
     <div className="publish">
       <form ref={root} className="publish-form" noValidate onSubmit={(event) => void submit(event)} aria-busy={working}>
+        {directAllowed(settings) && (
+          <Ways value={way} onChange={(next) => { touched(); setWay(next); }} />
+        )}
         <Section icon={<FileText size={19} />} title={t("The task", "المهمة")}>
           <TitleField {...shared} />
           <DescriptionField {...shared} />
           {shows(settings, "attachments") && (
             <Group label={need("attachments", t("Photos and files", "الصور والملفات"))} error={say("attachments")}
-              hint={t("Up to 20 MB each. They are uploaded when you create the task.", "حتى 20 ميجابايت لكل ملف، وتُرفع عند إنشاء المهمة.")}>
+              hint={t("Up to 20 files, 20 MB each.", "حتى 20 ملفًا، 20 ميجابايت لكل ملف.")}>
               <div className="files">
                 <label className="btn btn-plain file"><Paperclip size={16} />{t("Add photos or files", "أضف صورًا أو ملفات")}
                   <input type="file" multiple onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>
@@ -152,16 +161,28 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
                     <button type="button" className="icon" aria-label={t(`Remove ${file.name}`, `إزالة ${file.name}`)} onClick={() => setFiles((now) => now.filter((_, k) => k !== i))}><X size={16} /></button></li>
                 ))}</ul>}
               </div>
-              {tooBig.length > 0 && <p className="field-error" role="alert">{t(`Not added, larger than 20 MB: ${tooBig.join(", ")}`, `لم تُضف لأنها أكبر من 20 ميجابايت: ${tooBig.join("، ")}`)}</p>}
+              {left.big.length > 0 && <p className="field-error" role="alert">{t(`Not added, larger than 20 MB: ${left.big.join(", ")}`, `لم تُضف لأنها أكبر من 20 ميجابايت: ${left.big.join("، ")}`)}</p>}
+              {left.empty.length > 0 && <p className="field-error" role="alert">{t(`Not added, empty files: ${left.empty.join(", ")}`, `لم تُضف لأنها ملفات فارغة: ${left.empty.join("، ")}`)}</p>}
+              {left.extra.length > 0 && <p className="field-error" role="alert">{t(`Not added, a task takes 20 files: ${left.extra.join(", ")}`, `لم تُضف لأن الحد 20 ملفًا للمهمة: ${left.extra.join("، ")}`)}</p>}
             </Group>
           )}
           <LabelsField {...shared} />
           <PriorityField {...shared} />
         </Section>
 
-        <Section icon={<UserRound size={19} />} title={t("Who does it, and for how many points", "من ينفّذها ومقابل كم نقطة")}>
-          <AssignFields {...shared} members={members} reasonNeeded={reasonNeeded} />
-        </Section>
+        {way === "give" ? (
+          <Section icon={<UserRound size={19} />} title={t("Who does it, and for how many points", "من ينفّذها ومقابل كم نقطة")}>
+            <AssignFields {...shared} members={members} reasonNeeded={reasonNeeded} />
+          </Section>
+        ) : (
+          <>
+            <Section icon={<Coins size={19} />} title={t("Points", "النقاط")}><PointsFields {...shared} /></Section>
+            <Section icon={<Gavel size={19} />} title={t("Auction", "المزاد")}>
+              <LengthField {...shared} {...editing} deadline={deadlineSet(draft, settings) ? draft.deadline : null} />
+              <AudienceField {...shared} {...editing} house={house} members={members} />
+            </Section>
+          </>
+        )}
 
         {shows(settings, "metrics") && (
           <Section icon={<Gauge size={19} />} title={t("Metrics", "المقاييس")}>
@@ -182,6 +203,9 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
         {(shows(settings, "deadline") || shows(settings, "estimate")) && (
           <Section icon={<CalendarDays size={19} />} title={t("Dates and time", "المواعيد والوقت")}>
             <DatesFields {...shared} />
+            {way === "publish" && shows(settings, "deadline") && (draft.deadline
+              ? <div className="field"><NegotiableField settings={settings} {...editing} /></div>
+              : <p className="hint">{t("Set a deadline to let bidders propose another date.", "حدد موعد التسليم ليتمكن المتقدمون من اقتراح موعد آخر.")}</p>)}
             <EstimateField {...shared} />
           </Section>
         )}
@@ -212,21 +236,40 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
         {refused.general && <p className="form-refused" role="alert">{refused.general}</p>}
         <div className="row form-end">
           <Button kind="solid" type="submit" aria-disabled={working}>
-            {!working ? t("Create task", "أنشئ المهمة") : sending ? t(`Uploading file ${sending} of ${files.length}`, `جارٍ رفع الملف ${sending} من ${files.length}`) : t("Creating the task", "جارٍ إنشاء المهمة")}
+            {!working ? (way === "publish" ? t("Publish", "انشر المزاد") : t("Give the task", "أسند المهمة")) : doing}
           </Button>
           <Link to="/auction-houses/$houseId" params={{ houseId: house.id }} className="btn btn-quiet">{t("Back to the board", "العودة إلى اللوحة")}</Link>
         </div>
-        <p className="sr" role="status">{working ? t("Creating the task", "جارٍ إنشاء المهمة") : ""}</p>
+        <p className="sr" role="status">{working ? doing : ""}</p>
       </form>
       <aside className="publish-preview" aria-label={t("Preview", "معاينة")}>
-        <h2>{t("On the board", "على اللوحة")}</h2>
-        <div className="preview-card" inert><TaskCard card={previewCard(draft, form, t("Your task title", "عنوان المهمة"))} onOpen={() => undefined} /></div>
+        <h2>{way === "publish" ? t("What bidders will see", "ما سيراه المتقدمون") : t("On the board", "على اللوحة")}</h2>
+        {way === "publish"
+          ? <LotPreview house={house} draft={draft} settings={settings} rules={rules} deadline={deadlineSet(draft, settings) ? draft.deadline : null} negotiable={negotiableOf(settings, rules)} />
+          : <div className="preview-card" inert><TaskCard card={previewCard(draft, form, t("Your task title", "عنوان المهمة"))} onOpen={() => undefined} /></div>}
       </aside>
       {leaving.status === "blocked" && (
         <Ask title={t("Leave without creating the task?", "هل تغادر دون إنشاء المهمة؟")} body={t("What you typed is not saved anywhere.", "ما كتبته غير محفوظ في أي مكان.")}
           confirm={t("Leave and discard", "غادر وتجاهل ما كتبته")} cancel={t("Keep writing", "تابع الكتابة")} onConfirm={leaving.proceed} onCancel={leaving.reset} />
       )}
     </div>
+  );
+}
+
+/** The first question of the form, because the rest of it depends on the answer. */
+function Ways({ value, onChange }: { value: Way; onChange: (way: Way) => void }) {
+  const { t } = useText();
+  const ways: { id: Way; icon: ReactNode; name: string; about: string }[] = [
+    { id: "publish", icon: <Users size={22} />, name: t("Publish for bids", "انشرها للعروض"), about: t("People send sealed bids and you choose the winner.", "تصلك عروض مغلقة وتختار الفائز.") },
+    { id: "give", icon: <UserRound size={22} />, name: t("Give to a person", "أسندها لشخص"), about: t("One person gets it now, for points you set.", "تُسند فورًا إلى شخص واحد مقابل نقاط تحددها.") },
+  ];
+  return (
+    <fieldset className="ways"><legend className="sr">{t("How is this task handed out?", "كيف تُسند هذه المهمة؟")}</legend>
+      {ways.map((way) => (
+        <label key={way.id} className="way"><input type="radio" name="way" checked={value === way.id} onChange={() => onChange(way.id)} />
+          <span className="section-icon">{way.icon}</span><span><strong>{way.name}</strong><small>{way.about}</small></span></label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -240,7 +283,7 @@ function previewCard(draft: Draft, form: TaskForm, placeholder: string): Card {
     id: "preview", house_id: form.house.id, title: draft.title.trim() || placeholder, meaning: "held", column_id: "", position: 0,
     priority: shows(form.settings, "priority") ? draft.priority : null, labels: draft.labels, blocked: false,
     deadline: shows(form.settings, "deadline") ? draft.deadline || null : null, points: toNumber(draft.points),
-    checklist: { done: 0, total: draft.checklist.length }, holder: form.members.find((member) => member.id === draft.personId) ?? null, can_move: false,
+    checklist: { done: 0, total: draft.checklist.length }, holder: form.members.find((member) => member.id === draft.personId) ?? null, can_move: false, auction: null,
   };
 }
 

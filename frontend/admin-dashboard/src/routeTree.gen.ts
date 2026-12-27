@@ -87,6 +87,8 @@ import { Route as AppAssessmentsCandidatesIndexRouteImport } from './routes/_app
 import { Route as AppAssessmentsCandidatesCandidateIdRouteImport } from './routes/_app.assessments.candidates.$candidateId'
 import { Route as AppAssessmentsResultsGridRouteImport } from './routes/_app.assessments.results_.grid'
 import { Route as AppAuctionHousesHouseIdNewRouteImport } from './routes/_app.auction-houses.$houseId_.new'
+import { Route as AppAuctionHousesTaskTaskIdRouteImport } from './routes/_app.auction-houses.task.$taskId'
+import { Route as AppAuctionHousesTaskTaskIdBidsRouteImport } from './routes/_app.auction-houses.task.$taskId_.bids'
 import { Route as AppPeopleJobDescriptionsIndexRouteImport } from './routes/_app.people_.job-descriptions.index'
 import { Route as AppPeopleJobDescriptionsIdRouteImport } from './routes/_app.people_.job-descriptions.$id'
 import { Route as AppPeopleJobDescriptionsImportRouteImport } from './routes/_app.people_.job-descriptions.import'
@@ -495,6 +497,18 @@ const AppAuctionHousesHouseIdNewRoute =
     path: '/$houseId/new',
     getParentRoute: () => AppAuctionHousesRoute,
   } as any)
+const AppAuctionHousesTaskTaskIdRoute =
+  AppAuctionHousesTaskTaskIdRouteImport.update({
+    id: '/task/$taskId',
+    path: '/task/$taskId',
+    getParentRoute: () => AppAuctionHousesRoute,
+  } as any)
+const AppAuctionHousesTaskTaskIdBidsRoute =
+  AppAuctionHousesTaskTaskIdBidsRouteImport.update({
+    id: '/task/$taskId_/bids',
+    path: '/task/$taskId/bids',
+    getParentRoute: () => AppAuctionHousesRoute,
+  } as any)
 const AppPeopleJobDescriptionsIndexRoute =
   AppPeopleJobDescriptionsIndexRouteImport.update({
     id: '/people_/job-descriptions/',
@@ -643,6 +657,8 @@ export interface FileRoutesByFullPath {
   '/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/assessments/results/grid': typeof AppAssessmentsResultsGridRoute
   '/auction-houses/$houseId/new': typeof AppAuctionHousesHouseIdNewRoute
+  '/auction-houses/task/$taskId': typeof AppAuctionHousesTaskTaskIdRoute
+  '/auction-houses/task/$taskId/bids': typeof AppAuctionHousesTaskTaskIdBidsRoute
   '/people/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/people/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
   '/people/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
@@ -728,6 +744,8 @@ export interface FileRoutesByTo {
   '/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/assessments/results/grid': typeof AppAssessmentsResultsGridRoute
   '/auction-houses/$houseId/new': typeof AppAuctionHousesHouseIdNewRoute
+  '/auction-houses/task/$taskId': typeof AppAuctionHousesTaskTaskIdRoute
+  '/auction-houses/task/$taskId/bids': typeof AppAuctionHousesTaskTaskIdBidsRoute
   '/people/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/people/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
   '/people/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
@@ -821,6 +839,8 @@ export interface FileRoutesById {
   '/_app/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/_app/assessments/results_/grid': typeof AppAssessmentsResultsGridRoute
   '/_app/auction-houses/$houseId_/new': typeof AppAuctionHousesHouseIdNewRoute
+  '/_app/auction-houses/task/$taskId': typeof AppAuctionHousesTaskTaskIdRoute
+  '/_app/auction-houses/task/$taskId_/bids': typeof AppAuctionHousesTaskTaskIdBidsRoute
   '/_app/people_/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/_app/people_/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
   '/_app/people_/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
@@ -913,6 +933,8 @@ export interface FileRouteTypes {
     | '/assessments/candidates/$candidateId'
     | '/assessments/results/grid'
     | '/auction-houses/$houseId/new'
+    | '/auction-houses/task/$taskId'
+    | '/auction-houses/task/$taskId/bids'
     | '/people/job-descriptions/$id'
     | '/people/job-descriptions/import'
     | '/people/job-descriptions/new'
@@ -998,6 +1020,8 @@ export interface FileRouteTypes {
     | '/assessments/candidates/$candidateId'
     | '/assessments/results/grid'
     | '/auction-houses/$houseId/new'
+    | '/auction-houses/task/$taskId'
+    | '/auction-houses/task/$taskId/bids'
     | '/people/job-descriptions/$id'
     | '/people/job-descriptions/import'
     | '/people/job-descriptions/new'
@@ -1090,6 +1114,8 @@ export interface FileRouteTypes {
     | '/_app/assessments/candidates/$candidateId'
     | '/_app/assessments/results_/grid'
     | '/_app/auction-houses/$houseId_/new'
+    | '/_app/auction-houses/task/$taskId'
+    | '/_app/auction-houses/task/$taskId_/bids'
     | '/_app/people_/job-descriptions/$id'
     | '/_app/people_/job-descriptions/import'
     | '/_app/people_/job-descriptions/new'
@@ -1667,6 +1693,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAuctionHousesHouseIdNewRouteImport
       parentRoute: typeof AppAuctionHousesRoute
     }
+    '/_app/auction-houses/task/$taskId': {
+      id: '/_app/auction-houses/task/$taskId'
+      path: '/task/$taskId'
+      fullPath: '/auction-houses/task/$taskId'
+      preLoaderRoute: typeof AppAuctionHousesTaskTaskIdRouteImport
+      parentRoute: typeof AppAuctionHousesRoute
+    }
+    '/_app/auction-houses/task/$taskId_/bids': {
+      id: '/_app/auction-houses/task/$taskId_/bids'
+      path: '/task/$taskId/bids'
+      fullPath: '/auction-houses/task/$taskId/bids'
+      preLoaderRoute: typeof AppAuctionHousesTaskTaskIdBidsRouteImport
+      parentRoute: typeof AppAuctionHousesRoute
+    }
     '/_app/people_/job-descriptions/': {
       id: '/_app/people_/job-descriptions/'
       path: '/people/job-descriptions'
@@ -1816,6 +1856,8 @@ interface AppAuctionHousesRouteChildren {
   AppAuctionHousesSettingsRoute: typeof AppAuctionHousesSettingsRoute
   AppAuctionHousesIndexRoute: typeof AppAuctionHousesIndexRoute
   AppAuctionHousesHouseIdNewRoute: typeof AppAuctionHousesHouseIdNewRoute
+  AppAuctionHousesTaskTaskIdRoute: typeof AppAuctionHousesTaskTaskIdRoute
+  AppAuctionHousesTaskTaskIdBidsRoute: typeof AppAuctionHousesTaskTaskIdBidsRoute
 }
 
 const AppAuctionHousesRouteChildren: AppAuctionHousesRouteChildren = {
@@ -1823,6 +1865,8 @@ const AppAuctionHousesRouteChildren: AppAuctionHousesRouteChildren = {
   AppAuctionHousesSettingsRoute: AppAuctionHousesSettingsRoute,
   AppAuctionHousesIndexRoute: AppAuctionHousesIndexRoute,
   AppAuctionHousesHouseIdNewRoute: AppAuctionHousesHouseIdNewRoute,
+  AppAuctionHousesTaskTaskIdRoute: AppAuctionHousesTaskTaskIdRoute,
+  AppAuctionHousesTaskTaskIdBidsRoute: AppAuctionHousesTaskTaskIdBidsRoute,
 }
 
 const AppAuctionHousesRouteWithChildren =

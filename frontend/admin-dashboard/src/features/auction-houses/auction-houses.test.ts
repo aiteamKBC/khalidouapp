@@ -35,7 +35,7 @@ const keys = (errors: object) => Object.keys(errors).sort();
 const admin = (id: string): Person => ({ id, kind: "admin", name: id, avatar_url: null, team_id: null, arms: null });
 const house = (id: string, managers: Person[], change: Partial<HouseCard> = {}): HouseCard => ({
   id, name: { en: id, ar: "" }, everyone: false, teams: [], status: "active", managers, can_manage: true,
-  counts: { auction: 0, held: 2, working: 3, submitted: 1, review: 1, done: 9 }, open_auctions: 0, next_close: null, ...change,
+  counts: { auction: 0, held: 2, working: 3, submitted: 1, review: 1, done: 9 }, open_auctions: 0, waiting_decisions: 0, next_close: null, closing_soon_hours: 6, ...change,
 });
 
 test("the section exists only while the flag is on and the account runs a house", () => {
@@ -71,6 +71,9 @@ test("figures speak about work until an auction is open", () => {
   const summary = { open_auctions: 0, closing_soon: 0, points_this_month: 70 };
   assert.deepEqual(summaryFigures({ summary, houses: [quiet, quiet] }).map(({ id, value }) => [id, value]), [["underway", 10], ["review", 4], ["points", 70]]);
   assert.deepEqual(summaryFigures({ summary: { ...summary, open_auctions: 1 }, houses: [quiet] }).map(({ id }) => id), ["auctions", "closing", "points"]);
+  // An auction that closed still needs someone, even when no other one is open.
+  assert.deepEqual(summaryFigures({ summary, houses: [house("two", [], { waiting_decisions: 2 })] }).map(({ id, value }) => [id, value]),
+    [["auctions", 0], ["closing", 0], ["decisions", 2], ["points", 70]]);
 });
 
 test("numbers are read in English and Arabic digits, and nothing else passes", () => {
@@ -134,7 +137,7 @@ test("a new task sends what was typed, including the item still in the box", () 
     scores: { m1: 7, m2: 3 }, dependsOn: ["t2"],
   });
   assert.deepEqual(createBody(draft, SETTINGS, {}), {
-    title: "Shelf label", employee_id: "a", points: 40, labels: ["print", "food"], checklist: ["Draft", "Export"],
+    title: "Shelf label", assignment: { employee_id: "a", points: 40 }, labels: ["print", "food"], checklist: ["Draft", "Export"],
     estimated_minutes: 90, metrics: [{ metric_id: "m1", score: 7 }], depends_on: ["t2"],
   });
 });
@@ -142,7 +145,7 @@ test("a new task sends what was typed, including the item still in the box", () 
 test("a hidden field is never sent", () => {
   const settings = { ...SETTINGS, "task_form.description": "off", "task_form.deadline": "off", "task_form.metrics": "off" };
   const body = createBody(filled({ description: "x", start: "2027-01-01", deadline: "2027-01-02", scores: { m1: 1 } }), settings, {});
-  assert.deepEqual(keys(body), ["employee_id", "points", "title"]);
+  assert.deepEqual(keys(body), ["assignment", "title"]);
 });
 
 test("a changed rule goes to this task or to the house, and undoing it sends nothing", () => {
@@ -161,11 +164,11 @@ test("a changed rule goes to this task or to the house, and undoing it sends not
 
 const task: TaskDetail = {
   id: "t1", house_id: "h1", title: "Shelf label", meaning: "held", column_id: "c2", position: 0, priority: "high", labels: ["print"], blocked: false,
-  deadline: "2027-01-10", points: 40, checklist: { done: 0, total: 0 }, holder: members[0]!, can_move: false,
+  deadline: "2027-01-10", points: 40, checklist: { done: 0, total: 0 }, holder: members[0]!, can_move: false, auction: null,
   house: { id: "h1", name: { en: "Design", ar: "" }, everyone: false, teams: [] }, columns: [], description: "Text", start_date: null, estimated_minutes: 100,
   blocked_reason: null, tracked_seconds: 0, metrics: [{ id: "m1", name: METRICS[0]!.name, score: 5 }], checklist_items: [], comments: [], attachments: [],
   dependencies: [], activity: [],
-  can: { move: false, tick_checklist: true, edit_checklist: true, block: true, comment: true, attach: true, track: false, edit: true, assign: true, archive: true },
+  can: { move: false, tick_checklist: true, edit_checklist: true, block: true, comment: true, attach: true, track: false, edit: true, assign: true, archive: true, publish: false, run_auction: false },
 };
 
 test("editing sends only what changed", () => {

@@ -17,6 +17,7 @@ export function useHouseKeys() {
     form: (houseId: string, taskId?: string) => [...root, "form", houseId, taskId ?? "new"] as const,
     tasks: [...root, "task"] as const,
     task: (taskId: string) => [...root, "task", taskId] as const,
+    bids: (taskId: string) => [...root, "bids", taskId] as const,
     directory: [...root, "directory"] as const,
     catalogue: [...root, "catalogue"] as const,
     settings: [...root, "settings"] as const,

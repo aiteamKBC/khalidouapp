@@ -67,6 +67,18 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
   unblocked: (details) => about("Removed the block", "إزالة سبب التوقف", details.note),
   dependency_added: () => about("Made this task wait for another", "ربط المهمة بمهمة تسبقها"),
   dependency_removed: () => about("This task no longer waits for another", "إلغاء الربط بمهمة تسبقها"),
+  // The rounds of an auction. Only managers receive these entries, and none of them describes a losing bid.
+  published: () => about("Published the task for bids", "طرح المهمة في مزاد"),
+  auction_closed: () => about("The auction closed", "إغلاق المزاد"),
+  auction_extended: () => about("Gave the auction more time", "تمديد المزاد"),
+  auction_cancelled: (details) => about("Cancelled the auction", "إلغاء المزاد", details.reason),
+  awarded: (details) => {
+    const who = text(details.employee), points = forPoints(details);
+    return {
+      en: `Awarded the task${who ? ` to ${who}` : ""}${points.en}`,
+      ar: `ترسية المهمة${who ? ` على ${who}` : ""}${points.ar}`,
+    };
+  },
   archived: (details) => about("Archived the task", "أرشفة المهمة", details.reason),
 };
 

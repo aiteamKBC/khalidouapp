@@ -22,6 +22,16 @@ const KNOWN: Record<string, Name> = {
   FIELD_REQUIRED: say("This house requires this field. Fill it in.", "هذا الحقل إلزامي في هذه الدار. املأه للمتابعة."),
   FIELD_HIDDEN: say("The house settings changed while you were writing, and one of these fields is now hidden. Check the form and try again.", "تغيّرت إعدادات الدار أثناء الكتابة وأصبح أحد الحقول مخفيًا. راجع النموذج ثم حاول مرة أخرى."),
   UNKNOWN_METRIC: say("The metrics of this house changed while you were writing. Check the scores and try again.", "تغيّرت مقاييس الدار أثناء الكتابة. راجع التقييمات ثم حاول مرة أخرى."),
+  TASK_HAS_HOLDER: say("Someone already holds this task, so it cannot be published for bids.", "أُسندت هذه المهمة بالفعل، فلا يمكن طرحها في مزاد."),
+  AUCTION_LIVE: say("This task has a live auction. Choose a bid or cancel the auction first.", "لهذه المهمة مزاد قائم. اختر عرضًا أو ألغِ المزاد أولًا."),
+  AUCTION_NOT_FOUND: say("This task has not been published for bids.", "لم تُطرح هذه المهمة في مزاد."),
+  AUCTION_CLOSED: say("This auction has already ended. The page now shows its latest state.", "انتهى هذا المزاد بالفعل. تعرض الصفحة الآن آخر حالة له."),
+  AUCTION_STILL_OPEN: say("The auction is still open. Close it first, then award the task.", "ما زال المزاد مفتوحًا. أغلقه أولًا ثم أرسِ المهمة."),
+  BID_NOT_AVAILABLE: say("This bid was withdrawn or already decided. Choose another one.", "سُحب هذا العرض أو حُسم بالفعل. اختر عرضًا آخر."),
+  CHOICE_REASON_REQUIRED: say("A lower bid is available. Write why this one should win.", "يوجد عرض أقل. اكتب سبب اختيار هذا العرض."),
+  CLOSING_TIME: say("Choose a time after the present closing time and within 30 days.", "اختر وقتًا بعد موعد الإغلاق الحالي وخلال 30 يومًا."),
+  AUDIENCE_NOT_IN_HOUSE: say("Someone or a team you chose no longer takes part in this house. Choose again.", "أحد المختارين لم يعد مشاركًا في هذه الدار. اختر من جديد."),
+  TOO_MANY_FILES: say("A task takes up to 20 files. Remove some and try again.", "تقبل المهمة حتى 20 ملفًا. أزل بعضها ثم حاول مرة أخرى."),
   DEPENDENCY_CYCLE: say("That task already waits for this one, directly or through others, so this one cannot wait for it.", "تلك المهمة تنتظر هذه المهمة، مباشرة أو عبر مهام أخرى، فلا يمكن أن تنتظرها هذه."),
 };
 

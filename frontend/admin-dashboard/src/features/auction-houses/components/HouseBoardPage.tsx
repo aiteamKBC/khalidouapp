@@ -1,12 +1,13 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { HouseBoard } from "../employee/HouseBoard";
 import { Bar } from "../kit/hero";
 import { useText } from "../kit/i18n";
 import { ChevronLeft, Plus, Settings2 } from "../kit/icons";
 import { Badge, Crest, Empty, Skeleton } from "../kit/kit";
 import type { HouseCard } from "../model/types";
 import { useBoard, useHouses } from "../queries/houses";
+import { useRefreshAuction } from "../queries/tasks";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
+import { ManagerBoard } from "./ManagerBoard";
 import { useTeamsLine } from "./teams-line";
 import { TaskPanel } from "./TaskPanel";
 
@@ -16,6 +17,7 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
   const { notify } = useAuction();
   const navigate = useNavigate();
   const board = useBoard(houseId);
+  const refresh = useRefreshAuction();
   const house = board.data?.house;
   const cards = board.data?.cards ?? [];
   const show = (task?: string) =>
@@ -35,14 +37,12 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
       </Bar>
       {board.data && house ? (
         cards.length ? (
-          <HouseBoard columns={board.data.columns} cards={cards} onOpen={(card) => void show(card.id)}
-            // Nobody drags from the dashboard: only the person doing the work moves it, on their own screen.
-            onMove={() => notify({ title: t("The card stays where it is", "بقيت البطاقة في مكانها"), body: t("Only the person doing the work moves it.", "لا ينقل البطاقة إلا من ينفّذ المهمة."), house })}
-            onRefused={(body) => notify({ title: t("The card stays where it is", "بقيت البطاقة في مكانها"), body, house })} />
+          <ManagerBoard columns={board.data.columns} cards={cards} soonHours={house.closing_soon_hours} onOpen={(card) => void show(card.id)} onEnded={(card) => refresh(card.id)}
+            onStay={(body) => notify({ title: t("The card stays where it is", "بقيت البطاقة في مكانها"), body, house })} />
         ) : (
           <Empty art="scroll" title={t("Nothing on this board yet", "لا توجد مهام على هذه اللوحة بعد")} action={usable ? newTask : undefined}>
             {usable
-              ? t("Give someone a task for points. It appears here and moves across as they work.", "أسند مهمة لأحد الأعضاء مقابل نقاط، وستظهر هنا وتنتقل بين الأعمدة مع تقدّم العمل.")
+              ? t("Publish a task for bids, or give one to a person. It appears here and moves across as the work goes on.", "انشر مهمة للعروض أو أسندها لأحد الأعضاء، وستظهر هنا وتنتقل بين الأعمدة مع تقدّم العمل.")
               : t("This house is archived, so it takes no new tasks.", "هذه الدار مؤرشفة ولا تستقبل مهام جديدة.")}
           </Empty>
         )

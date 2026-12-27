@@ -24,4 +24,10 @@ export async function guarded<T>(run: () => Promise<T>): Promise<T> {
 export const get = <T>(path: string, signal?: AbortSignal) => guarded(() => apiFetch<T>(`${PREFIX}${path}`, { signal }));
 export const send = <T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown) =>
   guarded(() => apiFetch<T>(`${PREFIX}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }));
+/** Files over a slow line need longer than the usual 30 seconds: at least five minutes, and more for more. */
+export function upload<T>(path: string, body: FormData): Promise<T> {
+  let bytes = 0;
+  body.forEach((value) => { if (typeof value !== "string") bytes += value.size; });
+  return guarded(() => apiFetch<T>(`${PREFIX}${path}`, { method: "POST", body }, undefined, { timeoutMs: Math.max(5 * 60_000, bytes / 150) }));
+}
 export const part = encodeURIComponent;

@@ -2,8 +2,9 @@ import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/tasks";
 import { explain } from "../model/messages";
-import type { AssignBody, CreateTaskBody, UpdateTaskBody } from "../model/requests";
-import { HouseError, type Name, type SharedTaskCalls, type TaskDetail } from "../model/types";
+import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, UpdateTaskBody } from "../model/requests";
+import { HouseError, type Comparison, type Name, type SharedTaskCalls, type TaskDetail } from "../model/types";
+import { LIVE_EVERY } from "./houses";
 import { useHouseKeys } from "./keys";
 
 /** Members with their open tasks, and the resolved rules. Read again when the window returns, because both move. */
@@ -30,7 +31,7 @@ export function useRememberTask() {
     // An older read still on its way must not replace the newer answer.
     void client.cancelQueries({ queryKey: keys.task(task.id) });
     client.setQueryData(keys.task(task.id), task);
-    for (const queryKey of [keys.board(task.house_id), keys.lists, keys.forms]) void client.invalidateQueries({ queryKey });
+    for (const queryKey of [keys.board(task.house_id), keys.lists, keys.forms, keys.bids(task.id)]) void client.invalidateQueries({ queryKey });
   };
 }
 
@@ -52,44 +53,68 @@ export function useTaskActions(houseId: string) {
   };
 }
 
-export type FailedFile = { file: File; reason: Name };
-/** Creates the task, then sends its files one at a time. A file that fails never undoes the task. */
+/** The task and its files go in one request: either all of it exists afterwards, or none of it. */
 export function useCreateTask(houseId: string) {
   const client = useQueryClient();
   const keys = useHouseKeys();
   const remember = useRememberTask();
   return useMutation({
-    mutationFn: async (input: { body: CreateTaskBody; files: File[]; onFile: (number: number) => void }) => {
-      const task = await api.createTask(houseId, input.body);
-      const sent = await sendFiles(task, input.files, input.onFile);
-      return { task: sent.task, failed: sent.failed };
-    },
-    onSuccess: ({ task }, { body }) => {
+    mutationFn: (input: { body: CreateTaskBody; files: File[] }) => api.createTask(houseId, input.body, input.files),
+    onSuccess: (task, { body }) => {
       remember(task);
       if (body.house_settings) for (const queryKey of [keys.settings, keys.history]) void client.invalidateQueries({ queryKey });
     },
   });
 }
-async function sendFiles(task: TaskDetail, files: File[], onFile: (number: number) => void) {
-  const failed: FailedFile[] = [];
-  let latest = task;
-  for (const [index, file] of files.entries()) {
-    onFile(index + 1);
-    try {
-      latest = await api.sharedCalls.attach(task.id, file);
-    } catch (error) {
-      failed.push({ file, reason: explain(error) });
-    }
-  }
-  return { task: latest, failed };
-}
-export function useSendFiles() {
-  const remember = useRememberTask();
-  return useMutation({
-    mutationFn: (input: { task: TaskDetail; files: File[] }) => sendFiles(input.task, input.files, () => undefined),
-    onSuccess: ({ task }) => remember(task),
+
+/* ---------- auctions ---------- */
+
+/** Every bid on the live or latest round. `offset` corrects a computer clock that is wrong: add it to Date.now(). */
+export function useComparison(taskId: string, enabled = true) {
+  const keys = useHouseKeys();
+  const query = useQuery({
+    queryKey: keys.bids(taskId),
+    queryFn: ({ signal }) => api.readBids(taskId, signal),
+    enabled,
+    staleTime: 10_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: (one) => (one.state.data?.auction.state === "open" ? LIVE_EVERY : false),
   });
+  const offset = query.data ? Date.parse(query.data.server_time) - query.dataUpdatedAt : 0;
+  return { ...query, offset };
 }
+/** Everything a manager does to a round. The answer goes on screen at once and the lists that count it follow. */
+export function useAuctionActions(taskId: string) {
+  const client = useQueryClient();
+  const keys = useHouseKeys();
+  const remember = useRememberTask();
+  const onSuccess = (bids: Comparison) => {
+    void client.cancelQueries({ queryKey: keys.bids(taskId) });
+    client.setQueryData(keys.bids(taskId), bids);
+    for (const queryKey of [keys.task(taskId), keys.board(bids.house.id), keys.lists]) void client.invalidateQueries({ queryKey });
+  };
+  // Waits for the bids as well, so the buttons stay busy until the page shows the result.
+  const settle = async (task: TaskDetail) => {
+    remember(task);
+    await client.invalidateQueries({ queryKey: keys.bids(taskId) });
+  };
+  return {
+    publish: useMutation({ mutationFn: (body: AuctionTermsBody) => api.publishTask(taskId, body), onSuccess: remember }),
+    close: useMutation({ mutationFn: () => api.closeAuction(taskId), onSuccess }),
+    extend: useMutation({ mutationFn: (closesAt: string) => api.extendAuction(taskId, closesAt), onSuccess }),
+    cancel: useMutation({ mutationFn: (reason: string) => api.cancelAuction(taskId, reason), onSuccess: settle }),
+    award: useMutation({ mutationFn: (body: AwardBody) => api.awardBid(taskId, body), onSuccess: settle }),
+  };
+}
+/** Reads everything about a task again, for example when its clock reaches zero. */
+export function useRefreshAuction() {
+  const client = useQueryClient();
+  const keys = useHouseKeys();
+  return (taskId: string) => {
+    for (const queryKey of [keys.bids(taskId), keys.task(taskId), keys.boards, keys.lists]) void client.invalidateQueries({ queryKey });
+  };
+}
+export const saveBidFile = api.saveBidFile;
 
 /** The calls the shared task screen makes, with refusals said in the person's language. */
 export function useSharedCalls(say: (name: Name) => string): SharedTaskCalls {
