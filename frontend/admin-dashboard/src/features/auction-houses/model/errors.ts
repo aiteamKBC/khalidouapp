@@ -32,6 +32,40 @@ const SAY: Record<string, Name> = {
   DEADLINE_PAST: { en: "This date has passed. Choose today or later.", ar: "انقضى هذا التاريخ. المتاح من اليوم فصاعدًا." },
   WITHDRAWAL_OFF: { en: "This house does not allow a bid to be withdrawn. Your bid still stands.", ar: "لا تسمح هذه الدار بسحب العروض. عرضك ما زال قائمًا." },
   NOT_BID: { en: "You have no bid to withdraw here.", ar: "ليس لديك عرض هنا لسحبه." },
+  SHARE_PERCENT: { en: "This share is not possible. Enter a whole percent from 1 to 99.", ar: "هذه الحصة غير ممكنة. المطلوب نسبة صحيحة من 1 إلى 99." },
+  SHARE_SAME: { en: "This is the share they already have. Change the percent or the job.", ar: "هذه هي الحصة الحالية نفسها. يلزم تعديل النسبة أو وصف العمل." },
+  SHARE_NOT_FOUND: { en: "This share is not here any more. It was answered, changed or taken back.", ar: "لم تعد هذه الحصة موجودة. ربما رُدّ عليها أو عُدّلت أو سُحبت." },
+  NOT_IN_HOUSE: { en: "This person does not take part in the house any more. Choose someone else.", ar: "لم يعد هذا الشخص مشاركًا في الدار. يلزم اختيار شخص آخر." },
+  OFFER_CHANGED: { en: "This offer changed while you were reading it. Look at it again before you answer.", ar: "تغيّر هذا العرض أثناء قراءته. يلزم الاطلاع عليه من جديد قبل الرد." },
+  HELPERS_OFF: { en: "This house does not allow helpers on this task.", ar: "لا تسمح هذه الدار بمساعدين في هذه المهمة." },
+  SHARES_LOCKED: { en: "This work was handed in, so its shares are fixed. A manager can still change them.", ar: "سُلّم هذا العمل، لذلك ثبتت حصصه. يمكن لأحد المديرين تعديلها." },
+  NO_HOLDER: { en: "Nobody has this work yet, so there is nothing to share.", ar: "لم يُسند هذا العمل إلى أحد بعد، فلا توجد نقاط لتقسيمها." },
+  WORK_HANDED_IN: { en: "This work was handed in, so it cannot change while it is being checked.", ar: "سُلّم هذا العمل، فلا يمكن تعديله أثناء مراجعته." },
+  BIDS_SEALED: { en: "Read the bids before you choose a winner. After that you can no longer bid on this task.", ar: "يلزم الاطلاع على العروض قبل اختيار الفائز، وبعدها لا يمكنك التقديم على هذه المهمة." },
+  AUCTION_ENDED: { en: "This auction has already ended.", ar: "انتهى هذا المزاد بالفعل." },
+  BID_NOT_SAVED: { en: "Your bid was not sent. Try again.", ar: "لم يُرسل عرضك. يمكن إعادة المحاولة." },
+  SCREENSHOT_NOT_FOUND: { en: "This picture is no longer available.", ar: "لم تعد هذه الصورة متاحة." },
+  SHARES_NOT_SETTLED: { en: "An offered share still waits for an answer. Settle every share first.", ar: "ما زالت هناك حصة معروضة دون رد. يلزم حسم كل الحصص أولًا." },
+  OWN_WORK: { en: "You have a part in this work, so another manager or an admin has to do this.", ar: "لك نصيب في هذا العمل، لذلك يتولى هذا الإجراء مدير آخر أو أحد المسؤولين." },
+  POINTS_POSTED: { en: "The points of this task are already posted, so they can no longer change.", ar: "سُجّلت نقاط هذه المهمة بالفعل، فلا يمكن تعديلها." },
+  TICKETS_OPEN: { en: "A ticket is still open. Close every ticket before you accept the work.", ar: "ما زالت هناك تذكرة مفتوحة. يلزم إغلاق كل التذاكر قبل قبول العمل." },
+  REVIEW_NOT_FOUND: { en: "This work does not wait for you any more. It was accepted, sent back or passed to someone else.", ar: "لم يعد هذا العمل بانتظارك. ربما قُبل أو أُعيد أو انتقل إلى شخص آخر." },
+  DELIVERY_CHANGED: { en: "This work moved on while you were reading. Look at where it stands now, then decide.", ar: "تغيّرت حالة هذا العمل أثناء قراءته. يلزم الاطلاع على حالته الحالية قبل القرار." },
+  ALREADY_HANDED_IN: { en: "This work is already handed in. It waits for the person who accepts it.", ar: "سُلّم هذا العمل بالفعل، وهو بانتظار من يقبله." },
+  WORK_RETURNED: { en: "This work was sent back. It has to be handed in again before it can be accepted.", ar: "أُعيد هذا العمل، ويلزم تسليمه من جديد قبل قبوله." },
+  NOT_IN_REVIEW: { en: "This work does not wait for acceptance now.", ar: "هذا العمل ليس بانتظار القبول الآن." },
+  TICKET_NOT_FOUND: { en: "This ticket is not here any more.", ar: "لم تعد هذه التذكرة موجودة." },
+  NOT_SAVED: { en: "Something else changed at the same moment, so nothing was saved. Try again.", ar: "حدث تغيير آخر في اللحظة نفسها، فلم يُحفظ شيء. يمكن إعادة المحاولة." },
+  INVALID_PAGE: { en: "The next part of the list could not be found. Open the list again.", ar: "تعذّر العثور على بقية القائمة. يلزم فتح القائمة من جديد." },
+  NOT_LAST_STEP: { en: "Only the last person to accept can add a bonus.", ar: "لا يضيف المكافأة إلا آخر من يقبل العمل." },
+  BONUS_REASON_REQUIRED: { en: "Write the reason for the bonus. This house asks for one.", ar: "المطلوب كتابة سبب المكافأة، فهو إلزامي في هذه الدار." },
+  CREATIVITY_REQUIRED: { en: "This house accepts only work marked as creative. Mark it, or open a ticket and say what is missing.", ar: "لا تقبل هذه الدار إلا العمل المحدد كعمل إبداعي. يمكن تحديده كذلك، أو فتح تذكرة توضح ما ينقصه." },
+  LAST_STEP: { en: "The last step belongs to the house managers and cannot be skipped.", ar: "الخطوة الأخيرة لمديري الدار ولا يمكن تخطيها." },
+  TICKETS_OFF: { en: "This house does not use tickets. Leave a comment on the task instead.", ar: "لا تستخدم هذه الدار التذاكر. يمكن ترك تعليق على المهمة بدلًا منها." },
+  NOT_YOUR_TICKET: { en: "Only the person who opened this ticket can close it or open it again.", ar: "لا يغلق هذه التذكرة أو يعيد فتحها إلا من فتحها." },
+  TICKET_CLOSED: { en: "This ticket is closed, so nobody can write on it. Open a new one if something is still wrong.", ar: "أُغلقت هذه التذكرة ولا يمكن الكتابة فيها. يمكن فتح تذكرة جديدة إذا بقي شيء يحتاج إلى إصلاح." },
+  OWN_BID: { en: "You bid on this task, so another manager or an admin decides about it.", ar: "لديك عرض على هذه المهمة، لذلك يتولى القرار فيها مدير آخر أو أحد المسؤولين." },
+  BIDS_READ: { en: "You read the bids on this task, so you cannot bid on it.", ar: "سبق أن اطلعت على عروض هذه المهمة، فلا يمكنك التقديم عليها." },
   NOT_SIGNED_IN: { en: "Sign in again, then try once more.", ar: "يلزم تسجيل الدخول من جديد ثم إعادة المحاولة." },
   WRITE_FAILED: { en: "The file could not be saved there. Choose another folder.", ar: "تعذّر حفظ الملف في هذا المكان. يلزم اختيار مجلد آخر." },
   NETWORK: { en: "The server could not be reached. Check your connection and try again.", ar: "تعذّر الوصول إلى الخادم. يلزم التحقق من الاتصال ثم إعادة المحاولة." },
@@ -58,6 +92,26 @@ export function explain(error: unknown): Name {
     return Number.isFinite(limit) ? { en: `The lowest bid here is ${limit} points.`, ar: `أقل عرض مقبول هنا ${limit} نقطة.` } : { en: "This is below the lowest points for this task.", ar: "هذا أقل من الحد الأدنى لنقاط المهمة." };
   if (known.code === "BID_TOO_HIGH")
     return Number.isFinite(limit) ? { en: `The highest bid here is ${limit} points.`, ar: `أعلى عرض مقبول هنا ${limit} نقطة.` } : { en: "This is above the highest points for this task.", ar: "هذا أعلى من الحد الأقصى لنقاط المهمة." };
+  const most = Number(known.details.most ?? NaN);
+  if (known.code === "SHARES_TOO_LARGE")
+    return Number.isFinite(most)
+      ? { en: `Helpers can have ${most}% together at most. Lower a share.`, ar: `الحد الأقصى لمجموع حصص المساعدين ${most}%. يلزم خفض إحدى الحصص.` }
+      : { en: "The shares are too large together. Lower one of them.", ar: "مجموع الحصص أكبر من المسموح. يلزم خفض إحداها." };
+  if (known.code === "TOO_MANY_HELPERS")
+    return Number.isFinite(limit)
+      ? { en: `This house allows at most ${limit} ${limit === 1 ? "helper" : "helpers"} on one task.`, ar: `الحد الأقصى لعدد المساعدين في المهمة الواحدة هنا: ${limit}.` }
+      : { en: "This task has as many helpers as the house allows.", ar: "بلغت هذه المهمة الحد الأقصى لعدد المساعدين في الدار." };
+  if (known.code === "BONUS_TOO_LARGE")
+    return !Number.isFinite(most) ? { en: "This bonus is above what the house allows. Lower it.", ar: "هذه المكافأة أكبر مما تسمح به الدار. يلزم خفضها." }
+      : most > 0 ? { en: `The largest bonus here is ${most}%. Lower it.`, ar: `أكبر مكافأة هنا ${most}%. يلزم خفضها.` }
+      : { en: "This house does not give a bonus. Accept the work without one.", ar: "لا تمنح هذه الدار مكافآت. يمكن قبول العمل دون مكافأة." };
+  if (known.code === "TOO_MANY_FILES")
+    return Number.isFinite(limit) ? { en: `You can add up to ${limit} files here. Remove some.`, ar: `الحد الأقصى هنا ${limit} من الملفات. يلزم إزالة بعضها.` } : { en: "There are too many files. Remove some.", ar: "عدد الملفات أكبر من المسموح. يلزم إزالة بعضها." };
+  if (known.code === "FIELD_REQUIRED") {
+    const field = String(known.details.field ?? "");
+    if (/documentation|note$/.test(field)) return { en: "This house asks for documentation. Describe what was done, or attach it.", ar: "التوثيق إلزامي في هذه الدار. المطلوب وصف ما أُنجز أو إرفاقه." };
+    if (/creativity/.test(field)) return { en: "This house asks what makes the work creative. Write it before you hand in.", ar: "تطلب هذه الدار توضيح الجانب الإبداعي في العمل. المطلوب كتابته قبل التسليم." };
+  }
   const said = SAY[known.code];
   if (said) return said;
   // "API 502: Bad Gateway" is a proxy talking, not a sentence for a person.

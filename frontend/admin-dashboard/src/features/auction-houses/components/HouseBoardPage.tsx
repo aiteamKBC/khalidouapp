@@ -8,6 +8,7 @@ import { useBoard, useHouses } from "../queries/houses";
 import { useRefreshAuction } from "../queries/tasks";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { ManagerBoard } from "./ManagerBoard";
+import { ReviewsLink } from "./ReviewsPage";
 import { useTeamsLine } from "./teams-line";
 import { TaskPanel } from "./TaskPanel";
 
@@ -32,6 +33,7 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
         fact={house && <HouseFact house={house} />}>
         {house?.status === "archived" && <Badge>{t("Archived", "مؤرشفة")}</Badge>}
         {usable && newTask}
+        <ReviewsLink />
         {house?.can_manage && <Link to="/auction-houses/settings" search={{ house: houseId }} className="btn btn-plain"><Settings2 size={16} />{t("Settings", "الإعدادات")}</Link>}
         <LanguageButton />
       </Bar>

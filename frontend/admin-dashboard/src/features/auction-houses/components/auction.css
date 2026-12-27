@@ -57,3 +57,45 @@
 :where(.ah) .outcome { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); border-radius: 20px; background: var(--card); box-shadow: var(--lift-2), var(--edge); } :where(.ah) .outcome > div { flex: 1 1 260px; display: grid; gap: 4px; overflow-wrap: anywhere; } .ah .outcome h2 { font-size: 21px; } .ah .outcome h2:focus-visible { outline: none; }
 .ah .outcome.is-awarded { border: 2px solid var(--ah-good); } .ah .outcome.is-cancelled { border: 2px solid var(--ah-line); }
 :where(.ah) .withdrawn { padding: var(--s4) var(--s5); border-radius: 20px; background: color-mix(in srgb, var(--ah-surface) 60%, transparent); } .ah .withdrawn h2 { font-size: 18px; } :where(.ah) .withdrawn ul { display: grid; gap: var(--s2); } :where(.ah) .withdrawn li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s3); min-height: 40px; color: var(--ah-ink-2); }
+
+/* ---------- M3: shares, delivery and acceptance ---------- */
+/* Every button and small tool in the dashboard's houses is at least 44px to press. */
+.ah.ah-dashboard .btn { min-height: 44px; }
+.ah.ah-dashboard :is(.icon, .arrows button) { width: 44px; height: 44px; }
+:where(.ah) .step-place { flex: none; width: 14px; text-align: center; color: var(--ah-ink-2); }
+.ah[dir="rtl"] .flips { scale: -1 1; }
+
+/* the manager's card */
+:where(.ah) .card-helpers { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--ah-ink-2); }
+
+/* who shares the points */
+:where(.ah) .crew { display: grid; gap: var(--s3); min-width: 0; } .ah :is(.crew, .delivery) > h3 { font-size: 18px; }
+:where(.ah) .crew > ul { display: grid; } :where(.ah) .crew > ul > li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s3); padding: 10px 0; } :where(.ah) .crew > ul > li + li { border-top: 1px solid var(--ah-line-2); }
+:where(.ah) .crew-who { display: grid; gap: 1px; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; } :where(.ah) .crew-who strong { justify-self: start; } :where(.ah) .crew-who > span { font-variant-numeric: tabular-nums; color: var(--ah-ink-2); }
+:where(.ah) .crew-who q { quotes: none; font-size: 14px; color: var(--ah-ink-2); }
+:where(.ah) .crew li > :is(.confirm, .crew-decide) { grid-column: 1 / -1; } :where(.ah) .crew-decide { display: flex; flex-wrap: wrap; gap: var(--s2); padding-inline-start: 46px; } :where(.ah) .crew-decide .field-error { flex-basis: 100%; }
+
+/* changing them */
+:where(.ah) .share-result { display: grid; gap: var(--s2); text-align: center; } :where(.ah) .share-result p { font-variant-numeric: tabular-nums; }
+:where(.ah) .share-rows { display: grid; } :where(.ah) .share-rows > li { display: grid; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--ah-line-2); }
+:where(.ah) .share-who { display: flex; align-items: center; gap: var(--s3); min-width: 0; } :where(.ah) .share-who strong { min-width: 0; overflow-wrap: anywhere; } :where(.ah) .share-who output { margin-inline-start: auto; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(.ah) .share-fields { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s3); }
+:where(.ah) .share-people { display: grid; gap: var(--s3); justify-items: start; } :where(.ah) .share-people > div:not([hidden]) { display: grid; gap: var(--s2); width: 100%; }
+
+/* handing in and accepting */
+:where(.ah) .delivery { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s4); border-radius: var(--r-panel); background: var(--card); box-shadow: var(--lift-2), var(--edge); } .ah .delivery[data-state="none"] { box-shadow: inset 0 0 0 1px var(--ah-line); background: none; }
+:where(.ah) .delivery-waits { display: grid; gap: 4px; padding: var(--s3); border-radius: 11px; background: var(--ah-warn-soft); } :where(.ah) .delivery-waits strong { display: flex; align-items: center; gap: var(--s2); color: var(--ah-warn); } :where(.ah) .delivery-waits li { padding-inline-start: 24px; }
+:where(.ah) .delivery-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--ah-line-2); overflow-wrap: anywhere; } .ah .delivery-part h4 { font-size: 15px; font-weight: 700; }
+:where(.ah) .posted-total { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s3); } :where(.ah) .posted-total b { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+/* sealed bids: closed envelopes on the counter */
+:where(.ah) .sealed { display: grid; justify-items: center; gap: var(--s3); padding: var(--s6) var(--s5); text-align: center; } :where(.ah) .sealed > p { max-width: 58ch; color: var(--ah-ink-2); text-wrap: pretty; }
+:where(.ah) .sealed-pile { display: flex; justify-content: center; padding-inline-start: 40px; margin-bottom: var(--s2); } .ah .sealed-pile .envelope { position: relative; width: 104px; height: 74px; margin-inline-start: -40px; border-radius: 9px; background: var(--ah-surface); box-shadow: inset 0 0 0 1px var(--ah-line), var(--lift-1); } .ah .sealed-pile .envelope circle { fill: #c21c5f; } .ah .sealed-pile .envelope path { stroke-width: 0.6; } .ah .sealed-pile .envelope:nth-child(even) { top: 8px; }
+.ah .sealed-read.btn { min-height: 58px; padding: 8px 22px !important; max-width: 100%; white-space: normal; } :where(.ah) .sealed-read > span { display: grid; text-align: start; line-height: 1.35; } .ah .sealed-read strong { font-size: 17px; } .ah .sealed-read small { font-size: 14px; color: inherit; }
+:where(.ah) .bidder-note { display: flex; align-items: center; justify-content: center; gap: var(--s2); padding: var(--s3) var(--s4); border-radius: 12px; background: var(--ah-bg-2); font-weight: 500; } :where(.ah) .bidder-note svg { flex: none; } .ah .page-compare .bids:focus { outline: none; }
+@container stage (max-width: 620px) { .ah .sealed-pile .envelope { width: 82px; height: 58px; } :where(.ah) .sealed { padding: var(--s5) 0; } }
+/* On a phone a list is ordered with the arrows, and a state sits under the name it belongs to. */
+@container stage (max-width: 620px) {
+  .ah.ah-dashboard .editor:not(.editor-columns) li .grip { display: none; } .ah.ah-dashboard .editor:not(.editor-columns) li { gap: 6px; }
+  .ah .crew > ul > li { grid-template-columns: 34px minmax(0, 1fr); } .ah .crew > ul > li > .badge { grid-column: 2; justify-self: start; }
+}

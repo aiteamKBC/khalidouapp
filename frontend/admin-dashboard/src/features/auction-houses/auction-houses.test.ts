@@ -3,7 +3,7 @@
 // node --experimental-strip-types --test src/features/auction-houses/auction-houses.test.ts
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseBoardSearch, parseSettingsSearch, showsAuctionHouses } from "./model/access.ts";
+import { entryTo, parseBoardSearch, parseSettingsSearch, reviewsOnly, showsAuctionHouses, showsReviews } from "./model/access.ts";
 import { houseFigures, managedBy, scopeHelps, summaryFigures } from "./model/house-list.ts";
 import { explain } from "./model/messages.ts";
 import {
@@ -11,7 +11,7 @@ import {
   fieldMode, limitState, metricsIn, refusedField, toNumber, updateBody,
   type Draft, type FormSettings,
 } from "./model/task-form.ts";
-import type { HouseCard, Member, Person, TaskDetail } from "./model/types.ts";
+import type { AdminStatus, HouseCard, Member, Person, TaskDetail } from "./model/types.ts";
 
 const METRICS = [
   { id: "m1", name: { en: "Difficulty", ar: "الصعوبة" }, active: true },
@@ -38,12 +38,33 @@ const house = (id: string, managers: Person[], change: Partial<HouseCard> = {}):
   counts: { auction: 0, held: 2, working: 3, submitted: 1, review: 1, done: 9 }, open_auctions: 0, waiting_decisions: 0, next_close: null, closing_soon_hours: 6, ...change,
 });
 
+const account = (change: Partial<AdminStatus> = {}): AdminStatus => ({ enabled: true, is_admin: false, house_count: 0, review_count: 0, reviews: false, ...change });
 test("the section exists only while the flag is on and the account runs a house", () => {
   assert.equal(showsAuctionHouses(undefined), false);
-  assert.equal(showsAuctionHouses({ enabled: false, is_admin: true, house_count: 3 }), false);
-  assert.equal(showsAuctionHouses({ enabled: true, is_admin: false, house_count: 0 }), false);
-  assert.equal(showsAuctionHouses({ enabled: true, is_admin: true, house_count: 0 }), true);
-  assert.equal(showsAuctionHouses({ enabled: true, is_admin: false, house_count: 1 }), true);
+  assert.equal(showsAuctionHouses(account({ enabled: false, is_admin: true, house_count: 3 })), false);
+  assert.equal(showsAuctionHouses(account()), false);
+  assert.equal(showsAuctionHouses(account({ is_admin: true })), true);
+  assert.equal(showsAuctionHouses(account({ house_count: 1 })), true);
+});
+
+test("an account that only accepts work reaches the review page and nothing else", () => {
+  const acceptor = account({ reviews: true, review_count: 2 });
+  assert.equal(showsAuctionHouses(acceptor), false);
+  assert.equal(reviewsOnly(acceptor), true);
+  assert.deepEqual(entryTo(acceptor, "/auction-houses/reviews"), { kind: "open" });
+  assert.deepEqual(entryTo(acceptor, "/auction-houses/"), { kind: "reviews" });
+  assert.deepEqual(entryTo(acceptor, "/auction-houses/task/t1"), { kind: "reviews", task: "t1" });
+  for (const path of ["/auction-houses/settings", "/auction-houses/h1", "/auction-houses/h1/new", "/auction-houses/task/t1/bids"])
+    assert.deepEqual(entryTo(acceptor, path), { kind: "missing" });
+});
+
+test("a manager keeps every page, and everyone else has none", () => {
+  const manager = account({ house_count: 1, reviews: true });
+  assert.equal(reviewsOnly(manager), false);
+  assert.equal(showsReviews(manager), true);
+  assert.deepEqual(entryTo(manager, "/auction-houses/settings"), { kind: "open" });
+  assert.deepEqual(entryTo(account(), "/auction-houses/reviews"), { kind: "missing" });
+  assert.equal(showsReviews(account({ enabled: false, reviews: true })), false);
 });
 
 test("addresses keep what they know and drop the rest", () => {
@@ -164,12 +185,21 @@ test("a changed rule goes to this task or to the house, and undoing it sends not
 
 const task: TaskDetail = {
   id: "t1", house_id: "h1", title: "Shelf label", meaning: "held", column_id: "c2", position: 0, priority: "high", labels: ["print"], blocked: false,
-  deadline: "2027-01-10", points: 40, checklist: { done: 0, total: 0 }, holder: members[0]!, can_move: false, auction: null,
+  deadline: "2027-01-10", points: 40, checklist: { done: 0, total: 0 }, holder: members[0]!, can_move: false, auction: null, mine: null, helpers: 0, open_tickets: 0,
+  shares: { total: 40, owner: null, helpers: [], hidden: false },
+  delivery: { state: "none", form: { documentation: "off", creativity: "off", max_files: 1, max_file_mb: 1 }, waiting_for: [], submissions: [], chain: [], tickets: [], posted: null },
   house: { id: "h1", name: { en: "Design", ar: "" }, everyone: false, teams: [] }, columns: [], description: "Text", start_date: null, estimated_minutes: 100,
   blocked_reason: null, tracked_seconds: 0, metrics: [{ id: "m1", name: METRICS[0]!.name, score: 5 }], checklist_items: [], comments: [], attachments: [],
   dependencies: [], activity: [],
-  can: { move: false, tick_checklist: true, edit_checklist: true, block: true, comment: true, attach: true, track: false, edit: true, assign: true, archive: true, publish: false, run_auction: false },
+  can: { move: false, tick_checklist: true, edit_checklist: true, block: true, comment: true, attach: true, track: false, hand_in: false, share: false, edit_shares: true, skip_step: false, edit: true, assign: true, archive: true, publish: false, run_auction: false },
 };
+
+test("who accepts can differ for one task or become the house's own", () => {
+  const settings = { ...SETTINGS, "acceptance.steps": [] };
+  const rules = changeRule(settings, {}, "acceptance.steps", ["employee:a"]);
+  assert.deepEqual(createBody(filled(), settings, rules).task_settings, { "acceptance.steps": ["employee:a"] });
+  assert.deepEqual(changeRule(settings, rules, "acceptance.steps", []), {});
+});
 
 test("editing sends only what changed", () => {
   const before = draftFrom(task);

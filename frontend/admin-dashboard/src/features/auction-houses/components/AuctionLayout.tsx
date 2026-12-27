@@ -1,9 +1,9 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { notFound } from "@tanstack/react-router";
+import { Navigate, notFound, useLocation } from "@tanstack/react-router";
 import { useAdminLanguage } from "../../assessments/i18n/admin";
 import { useText } from "../kit/i18n";
 import { AuctionRoot, Button, Failed, Skeleton, Toasts, useNotices, type Notice } from "../kit/kit";
-import { showsAuctionHouses } from "../model/access";
+import { entryTo } from "../model/access";
 import { explain } from "../model/messages";
 import type { AdminStatus } from "../model/types";
 import { useAuctionStatus } from "../queries/houses";
@@ -25,13 +25,17 @@ export function useAuction(): Shared {
 }
 
 /** The frame of the section: colours, language, access and notices. While the feature is off for this
- *  account the address does not exist, exactly like any unknown one. */
+ *  account the address does not exist, exactly like any unknown one. Someone who only accepts work has the
+ *  review page and no other. */
 export function AuctionLayout({ children }: { children: ReactNode }) {
   const { language } = useAdminLanguage();
   const dark = useDark();
-  const status = useAuctionStatus();
+  const status = useAuctionStatus(true, true);
+  const pathname = useLocation({ select: (place) => place.pathname });
   const { items, notify, dismiss } = useNotices();
-  if (status.data && !showsAuctionHouses(status.data)) throw notFound();
+  const entry = status.data && entryTo(status.data, pathname);
+  if (entry?.kind === "missing") throw notFound();
+  if (entry?.kind === "reviews") return <Navigate to="/auction-houses/reviews" search={entry.task ? { task: entry.task } : {}} replace />;
   return (
     <AuctionRoot lang={language} dark={dark} dashboard>
       {status.data ? (

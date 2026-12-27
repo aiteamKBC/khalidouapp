@@ -1,12 +1,14 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { asDay, useText } from "../kit/i18n";
-import { Crest, Choice, Face, Field, Switch, useNow } from "../kit/kit";
+import { Plus } from "../kit/icons";
+import { Button, Crest, Choice, Face, Field, Switch, useNow } from "../kit/kit";
 import { MAX_HOURS, audienceOf, lengthChoices, lengthOf, negotiableOf, usesPoints } from "../model/auction-terms";
 import { HOUR } from "../model/compare";
 import { ruleValue, toNumber, type FormSettings, type RuleKey, type Rules, type Scope } from "../model/task-form";
 import type { HouseCard, Member, SettingValue } from "../model/types";
 import { useDirectory } from "../queries/houses";
 import { Group, Layer, PickList } from "./form-parts";
+import { Steps } from "./settings/controls";
 import type { FieldsProps } from "./task-fields";
 
 /** Changing a house rule while filling a form: for this task, or as the new house default. */
@@ -109,6 +111,25 @@ export function AudienceField({ draft, set, errors, settings, house, members, ..
         )}
       </Group>
       <RuleLayer of="auction.audience" settings={settings} {...editing} />
+    </>
+  );
+}
+
+/** The people who accept this task before the manager, who is always last. Everyone who can be named is read
+ *  only when somebody changes the list or a name in it has to be shown. */
+export function AcceptanceField({ settings, ...editing }: RuleEditing & { settings: FormSettings }): ReactNode {
+  const { t } = useText();
+  const [editingList, setEditingList] = useState(false);
+  const found = ruleValue(settings, editing.rules, "acceptance.steps");
+  const steps = Array.isArray(found) ? (found as string[]) : [];
+  const directory = useDirectory(editingList || steps.length > 0);
+  return (
+    <>
+      <p className="hint">{steps.length ? t("Each person accepts in turn. The points are posted after the last one.", "يقبل كل شخص في دوره، وتُسجَّل النقاط بعد القبول الأخير.") : t("A house manager accepts the work and the points are posted.", "يقبل أحد مديري الدار العمل ثم تُسجَّل النقاط.")}</p>
+      {directory.isError ? <p className="field-error" role="alert">{t("The list of people could not be loaded.", "تعذّر تحميل قائمة الأشخاص.")} <Button kind="quiet" onClick={() => void directory.refetch()}>{t("Try again", "حاول مرة أخرى")}</Button></p>
+        : editingList || steps.length > 0 ? <Steps value={steps} directory={directory.data} onChange={(next) => editing.setRule("acceptance.steps", next)} />
+        : <Button icon={<Plus size={16} />} onClick={() => setEditingList(true)}>{t("Add someone before the manager", "أضف شخصًا قبل المدير")}</Button>}
+      <RuleLayer of="acceptance.steps" settings={settings} {...editing} />
     </>
   );
 }

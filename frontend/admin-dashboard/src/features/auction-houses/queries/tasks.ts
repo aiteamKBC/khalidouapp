@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/tasks";
 import { explain } from "../model/messages";
-import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, UpdateTaskBody } from "../model/requests";
-import { HouseError, type Comparison, type Name, type SharedTaskCalls, type TaskDetail } from "../model/types";
+import type { AssignBody, AuctionTermsBody, AwardBody, CreateTaskBody, DecideShareBody, SetSharesBody, SkipStepBody, UpdateTaskBody } from "../model/requests";
+import { HouseError, type Comparison, type SharedTaskCalls, type TaskDetail } from "../model/types";
 import { LIVE_EVERY } from "./houses";
 import { useHouseKeys } from "./keys";
 
@@ -44,6 +44,16 @@ export function useTaskActions(houseId: string) {
     assign: useMutation({ mutationFn: (input: { taskId: string; body: AssignBody }) => api.assignTask(input.taskId, input.body), onSuccess }),
     addDependency: useMutation({ mutationFn: (input: { taskId: string; dependsOn: string }) => api.addDependency(input.taskId, input.dependsOn), onSuccess }),
     removeDependency: useMutation({ mutationFn: (input: { taskId: string; dependencyId: string }) => api.removeDependency(input.taskId, input.dependencyId), onSuccess }),
+    setShares: useMutation({ mutationFn: (input: { taskId: string; body: SetSharesBody }) => api.setShares(input.taskId, input.body), onSuccess }),
+    decideShare: useMutation({ mutationFn: (input: { taskId: string; shareId: string; body: DecideShareBody }) => api.decideShare(input.taskId, input.shareId, input.body), onSuccess }),
+    skipStep: useMutation({
+      mutationFn: (input: { taskId: string; body: SkipStepBody }) => api.skipStep(input.taskId, input.body),
+      onSuccess: (task: TaskDetail) => {
+        onSuccess(task);
+        // The turn may now be this reader's own.
+        void client.invalidateQueries({ queryKey: keys.status });
+      },
+    }),
     archive: useMutation({
       mutationFn: (input: { taskId: string; reason: string }) => api.archiveTask(input.taskId, input.reason),
       onSuccess: () => {
@@ -100,6 +110,7 @@ export function useAuctionActions(taskId: string) {
   };
   return {
     publish: useMutation({ mutationFn: (body: AuctionTermsBody) => api.publishTask(taskId, body), onSuccess: remember }),
+    open: useMutation({ mutationFn: () => api.openBids(taskId), onSuccess }),
     close: useMutation({ mutationFn: () => api.closeAuction(taskId), onSuccess }),
     extend: useMutation({ mutationFn: (closesAt: string) => api.extendAuction(taskId, closesAt), onSuccess }),
     cancel: useMutation({ mutationFn: (reason: string) => api.cancelAuction(taskId, reason), onSuccess: settle }),
@@ -115,19 +126,23 @@ export function useRefreshAuction() {
   };
 }
 export const saveBidFile = api.saveBidFile;
+export const saveDeliveryFile = api.saveDeliveryFile;
 
-/** The calls the shared task screen makes, with refusals said in the person's language. */
-export function useSharedCalls(say: (name: Name) => string): SharedTaskCalls {
-  const lang = say({ en: "en", ar: "ar" });
+/** Makes a call whose refusals are said in the person's language, for the screens every host shares. */
+export function spokenIn(lang: "en" | "ar") {
+  return <A extends unknown[], R>(run: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+    try {
+      return await run(...args);
+    } catch (error) {
+      if (!(error instanceof HouseError)) throw error;
+      throw new HouseError(error.code, explain(error)[lang], error.details);
+    }
+  };
+}
+/** The calls the shared task screen makes. */
+export function useSharedCalls(lang: "en" | "ar"): SharedTaskCalls {
   return useMemo(() => {
-    const spoken = <A extends unknown[], R>(run: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
-      try {
-        return await run(...args);
-      } catch (error) {
-        if (!(error instanceof HouseError)) throw error;
-        throw new HouseError(error.code, lang === "ar" ? explain(error).ar : explain(error).en, error.details);
-      }
-    };
+    const spoken = spokenIn(lang);
     const calls = api.sharedCalls;
     return {
       task: spoken(calls.task), addItem: spoken(calls.addItem), changeItem: spoken(calls.changeItem), removeItem: spoken(calls.removeItem),

@@ -3,7 +3,7 @@ import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { TaskCard } from "../employee/HouseBoard";
 import { Bar } from "../kit/hero";
 import { useText } from "../kit/i18n";
-import { CalendarDays, ChevronLeft, Coins, FileText, Gauge, Gavel, Link2, ListChecks, Paperclip, UserRound, Users, X } from "../kit/icons";
+import { BadgeCheck, CalendarDays, ChevronLeft, Coins, FileText, Gauge, Gavel, Link2, ListChecks, Paperclip, UserRound, Users, X } from "../kit/icons";
 import { Button, Empty, Field, Skeleton, Switch } from "../kit/kit";
 import { auctionBody, checkNewAuction, deadlineSet, negotiableOf } from "../model/auction-terms";
 import { explain } from "../model/messages";
@@ -18,7 +18,7 @@ import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { Group, ListInput, PickList, focusFirstError } from "./form-parts";
 import { LotPreview } from "./LotPreview";
 import { AssignFields, DatesFields, DescriptionField, EstimateField, LabelsField, MetricsField, PriorityField, TitleField, shows } from "./task-fields";
-import { AudienceField, LengthField, NegotiableField, PointsFields, RuleLayer, type RuleEditing } from "./terms-fields";
+import { AcceptanceField, AudienceField, LengthField, NegotiableField, PointsFields, RuleLayer, type RuleEditing } from "./terms-fields";
 
 type Way = "publish" | "give";
 
@@ -233,6 +233,10 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
           </Section>
         )}
 
+        <Section icon={<BadgeCheck size={19} />} title={t("Who accepts the work", "من يقبل العمل")}>
+          <AcceptanceField settings={settings} {...editing} />
+        </Section>
+
         {refused.general && <p className="form-refused" role="alert">{refused.general}</p>}
         <div className="row form-end">
           <Button kind="solid" type="submit" aria-disabled={working}>
@@ -283,7 +287,7 @@ function previewCard(draft: Draft, form: TaskForm, placeholder: string): Card {
     id: "preview", house_id: form.house.id, title: draft.title.trim() || placeholder, meaning: "held", column_id: "", position: 0,
     priority: shows(form.settings, "priority") ? draft.priority : null, labels: draft.labels, blocked: false,
     deadline: shows(form.settings, "deadline") ? draft.deadline || null : null, points: toNumber(draft.points),
-    checklist: { done: 0, total: draft.checklist.length }, holder: form.members.find((member) => member.id === draft.personId) ?? null, can_move: false, auction: null,
+    checklist: { done: 0, total: draft.checklist.length }, mine: null, helpers: 0, open_tickets: 0, holder: form.members.find((member) => member.id === draft.personId) ?? null, can_move: false, auction: null,
   };
 }
 

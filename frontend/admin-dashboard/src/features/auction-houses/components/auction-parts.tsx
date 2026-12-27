@@ -41,9 +41,11 @@ function Ticking({ text, whole }: { text: string; whole: boolean }) {
   );
 }
 
-/** One closed envelope for each bid, up to six drawn. The number is always written. */
-export function Envelopes({ count }: { count: number }) {
+/** One closed envelope for each bid, up to six drawn, with the number written. Null: this house keeps the
+ *  number from the reader. */
+export function Envelopes({ count }: { count: number | null }) {
   const text = useText();
+  if (count === null) return <span className="envelopes"><span>{text.t("Number of bids is hidden", "عدد العروض مخفي")}</span></span>;
   return (
     <span className="envelopes">
       <span className="envelope-row" aria-hidden="true">

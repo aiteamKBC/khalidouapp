@@ -14,6 +14,19 @@ const forPoints = (details: Details): Name =>
     ? { en: ` for ${details.points} points`, ar: ` مقابل ${details.points} نقطة` }
     : { en: "", ar: "" };
 
+const ticket = (en: string, ar: string, details: Details): Name => {
+  const number = typeof details.number === "number" ? ` ${details.number}` : "";
+  return about(`${en} ticket${number}`, `${ar} التذكرة${number}`, details.title);
+};
+const share = (en: string, ar: string, to: string, arTo: string, details: Details): Name => {
+  const who = text(details.employee) ?? text(details.person) ?? text(details.helper);
+  const size = typeof details.percent === "number" && details.percent > 0 ? `${details.percent}%` : null;
+  const arWho = who ? (arTo === "لـ" ? ` لـ ${who}` : arTo ? ` ${arTo} ${who}` : ` ${who}`) : "";
+  const why = text(details.reason);
+  const end = `${size ? `: ${size}` : ""}${why ? `${size ? ". " : ": "}${why}` : ""}`;
+  return { en: `${en}${who ? ` ${to} ${who}` : ""}${end}`, ar: `${ar}${arWho}${end}` };
+};
+
 const FIELDS: Record<string, Name> = {
   title: { en: "title", ar: "العنوان" },
   description: { en: "description", ar: "الوصف" },
@@ -79,6 +92,46 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
       ar: `ترسية المهمة${who ? ` على ${who}` : ""}${points.ar}`,
     };
   },
+  // From here on: handing in, accepting, tickets and shares. A ticket's text is never recorded, only its title.
+  handed_in: ({ revision }) =>
+    typeof revision === "number" && revision > 1
+      ? { en: `Handed in the work again, version ${revision}`, ar: `تسليم العمل من جديد، النسخة ${revision}` }
+      : about("Handed in the work", "تسليم العمل"),
+  step_accepted: () => about("Accepted the work and passed it on", "قبول العمل وتمريره إلى الخطوة التالية"),
+  step_skipped: (details) => {
+    const who = text(details.person) ?? text(details.employee) ?? text(details.name);
+    return about(who ? `Skipped the turn of ${who}` : "Skipped a step of the acceptance", who ? `تخطي دور ${who}` : "تخطي إحدى خطوات القبول", details.reason);
+  },
+  ticket_opened: (details) => ticket("Opened", "فتح", details),
+  ticket_fixed: (details) => ticket("Fixed", "إصلاح", details),
+  ticket_reopened: (details) => ticket("Reopened", "إعادة فتح", details),
+  ticket_closed: (details) => ticket("Closed", "إغلاق", details),
+  accepted: ({ total, bonus_percent }) => {
+    const points = typeof total === "number" ? total.toLocaleString("en-GB") : null;
+    if (points === null) return about("Accepted the work and posted the points", "قبول العمل وتسجيل النقاط");
+    const bonus = typeof bonus_percent === "number" && bonus_percent > 0 ? bonus_percent : null;
+    return {
+      en: `Accepted the work and posted ${points} points${bonus ? `, with a ${bonus}% bonus` : ""}`,
+      ar: `قبول العمل وتسجيل ${points} نقطة${bonus ? `، شاملة مكافأة ${bonus}%` : ""}`,
+    };
+  },
+  shares_changed: (details) => {
+    const parts = (Array.isArray(details.shares) ? details.shares : []).flatMap((one: Details | null) => {
+      const who = text(one?.employee);
+      return who && typeof one?.percent === "number" ? [`${who} ${one.percent}%`] : [];
+    });
+    const list = Array.isArray(details.shares) && details.shares.length === 0;
+    const en = list ? "Ended every helper's share" : `Changed the shares${parts.length ? ` to ${parts.join(", ")}` : ""}`;
+    const ar = list ? "إنهاء حصص كل المساعدين" : `تعديل الحصص${parts.length ? ` إلى ${parts.join("، ")}` : ""}`;
+    return about(en, ar, details.reason);
+  },
+  share_offered: (details) => share("Offered a share", "عرض حصة", "to", "على", details),
+  share_accepted: (details) => share("Accepted a share", "قبول حصة", "for", "لـ", details),
+  share_declined: (details) => share("Declined a share", "رفض حصة", "for", "لـ", details),
+  share_taken_back: (details) => share("Took back the offer", "سحب عرض الحصة", "to", "من", details),
+  share_approved: (details) => share("Approved the share", "الموافقة على حصة", "of", "", details),
+  share_refused: (details) => share("Refused the share", "عدم الموافقة على حصة", "of", "", details),
+  bids_read: () => about("Read the bids, and can no longer bid on this task", "الاطلاع على العروض مع فقدان حق التقديم على هذه المهمة"),
   archived: (details) => about("Archived the task", "أرشفة المهمة", details.reason),
 };
 

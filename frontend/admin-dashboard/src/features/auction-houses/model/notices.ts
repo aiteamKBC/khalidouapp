@@ -8,5 +8,7 @@ export function noticeWords(item: Item, lang: "en" | "ar"): { title: string; mes
     return { title: item.titleAr, message: item.messageAr || item.message, lang: "ar" };
   return { title: item.title, message: item.message, lang: "en" };
 }
-/** A closed auction is waiting for a choice, so it opens the bids; the rest open the task. */
-export const noticeOpens = (type: string): "bids" | "task" => (type === "house_auction_closed" ? "bids" : "task");
+/** A closed auction waits for a choice, so it opens the bids. Work handed in opens the review. The rest, shares,
+ *  tickets and accepted work among them, open the task. */
+export const noticeOpens = (type: string): "bids" | "review" | "task" =>
+  type === "house_auction_closed" ? "bids" : type === "house_review_waiting" ? "review" : "task";
