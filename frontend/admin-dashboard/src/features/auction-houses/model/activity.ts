@@ -22,7 +22,9 @@ const share = (en: string, ar: string, to: string, arTo: string, details: Detail
   const who = text(details.employee) ?? text(details.person) ?? text(details.helper);
   const size = typeof details.percent === "number" && details.percent > 0 ? `${details.percent}%` : null;
   const arWho = who ? (arTo === "لـ" ? ` لـ ${who}` : arTo ? ` ${arTo} ${who}` : ` ${who}`) : "";
-  return { en: `${en}${who ? ` ${to} ${who}` : ""}${size ? `: ${size}` : ""}`, ar: `${ar}${arWho}${size ? `: ${size}` : ""}` };
+  const why = text(details.reason);
+  const end = `${size ? `: ${size}` : ""}${why ? `${size ? ". " : ": "}${why}` : ""}`;
+  return { en: `${en}${who ? ` ${to} ${who}` : ""}${end}`, ar: `${ar}${arWho}${end}` };
 };
 
 const FIELDS: Record<string, Name> = {
@@ -113,7 +115,16 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
       ar: `قبول العمل وتسجيل ${points} نقطة${bonus ? `، شاملة مكافأة ${bonus}%` : ""}`,
     };
   },
-  shares_changed: (details) => about("Changed how the points are shared", "تعديل تقسيم النقاط", details.reason),
+  shares_changed: (details) => {
+    const parts = (Array.isArray(details.shares) ? details.shares : []).flatMap((one: Details | null) => {
+      const who = text(one?.employee);
+      return who && typeof one?.percent === "number" ? [`${who} ${one.percent}%`] : [];
+    });
+    const list = Array.isArray(details.shares) && details.shares.length === 0;
+    const en = list ? "Ended every helper's share" : `Changed the shares${parts.length ? ` to ${parts.join(", ")}` : ""}`;
+    const ar = list ? "إنهاء حصص كل المساعدين" : `تعديل الحصص${parts.length ? ` إلى ${parts.join("، ")}` : ""}`;
+    return about(en, ar, details.reason);
+  },
   share_offered: (details) => share("Offered a share", "عرض حصة", "to", "على", details),
   share_accepted: (details) => share("Accepted a share", "قبول حصة", "for", "لـ", details),
   share_declined: (details) => share("Declined a share", "رفض حصة", "for", "لـ", details),

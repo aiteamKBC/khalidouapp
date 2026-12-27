@@ -1,7 +1,7 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState, type RefObject } from "react";
 import { useText } from "../kit/i18n";
 import { Trash2, Users } from "../kit/icons";
-import { Badge, Button, Face, Field } from "../kit/kit";
+import { Badge, Face, Field } from "../kit/kit";
 import { Pennons } from "../kit/shares";
 import {
   checkShares, hasErrors, percentOf, roomFor, shareRules, sharesBody, sharesNow, unsettled,
@@ -27,6 +27,8 @@ export function SharesForm({ house, task, draft, set, before, back }: {
   const { setShares } = useTaskActions(house.id);
   const { attempt, refused, show, clear, refuse } = useRefusals(NO_FIELDS);
   const [left, setLeft] = useState<string[]>([]);
+  // Removing a row takes its button away, so the focus moves to where people are added.
+  const people = useRef<HTMLButtonElement>(null);
   if (!form.data) return form.isPending ? <PanelWaiting /> : <FailedWith error={form.error} onRetry={() => void form.refetch()} />;
   const rules = shareRules(form.data.settings);
   const { rows, reason } = draft;
@@ -65,12 +67,12 @@ export function SharesForm({ house, task, draft, set, before, back }: {
             <Row key={row.person.id} row={row} room={roomFor(rows, i, rules)} points={points(live.helpers[i]!.now!.points)} error={errors.rows[row.person.id] && l(errors.rows[row.person.id]!)}
               gone={!form.data.members.some((one) => one.id === row.person.id)}
               onLeave={() => { if (row.percent.trim()) setLeft((all) => [...new Set([...all, row.person.id])]); }}
-              onChange={(next) => edit(row.person.id, next)} onRemove={() => change({ rows: rows.filter((one) => one !== row) })} />
+              onChange={(next) => edit(row.person.id, next)} onRemove={() => { change({ rows: rows.filter((one) => one !== row) }); people.current?.focus(); }} />
           ))}
         </ul>
       )}
       {(errors.total || errors.people) && <p className="field-error" role="alert" tabIndex={-1} data-invalid>{l((errors.people ?? errors.total)!)}</p>}
-      <People rows={rows} rules={rules} members={form.data.members} owner={task.holder?.id} start={!rows.length} onChange={(next) => change({ rows: next })} />
+      <People opener={people} rows={rows} rules={rules} members={form.data.members} owner={task.holder?.id} start={!rows.length} onChange={(next) => change({ rows: next })} />
       <p className="hint">{t(`${live.owner?.person.name ?? ""} keeps at least ${rules.keep}%.`, `يحتفظ ${live.owner?.person.name ?? ""} بنسبة ${rules.keep}% على الأقل.`)}
         {rules.most !== null && ` ${t(`This task can have up to ${count(rules.most, ["helper", "helpers"], ["", "", "", ""])}.`, `الحد الأقصى ${count(rules.most, ["", ""], ["مساعد واحد", "مساعدان", "مساعدين", "مساعدًا"])} لهذه المهمة.`)}`}</p>
       <Field label={t("Reason (required)", "السبب (إلزامي)")} error={errors.reason && l(errors.reason)} hint={t("Kept in the task's history.", "يُحفظ في سجل المهمة.")}>
@@ -117,8 +119,8 @@ function Row({ row, room, points, error, gone, onChange, onLeave, onRemove }: {
 }
 
 /** Ticking a name adds an empty row, unticking takes it out. The holder is never a helper. */
-function People({ rows, rules, members, owner, start, onChange }: {
-  rows: ShareRow[]; rules: ShareRules; members: Member[]; owner: string | undefined; start: boolean; onChange: (rows: ShareRow[]) => void;
+function People({ opener, rows, rules, members, owner, start, onChange }: {
+  opener: RefObject<HTMLButtonElement | null>; rows: ShareRow[]; rules: ShareRules; members: Member[]; owner: string | undefined; start: boolean; onChange: (rows: ShareRow[]) => void;
 }) {
   const { t, count } = useText();
   const [open, setOpen] = useState(start);
@@ -128,7 +130,7 @@ function People({ rows, rules, members, owner, start, onChange }: {
   const chosen = rows.map((row) => row.person.id);
   return (
     <div className="share-people">
-      <Button icon={<Users size={16} />} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? t("Hide the list", "أخفِ القائمة") : t("Add or remove people", "أضف أشخاصًا أو أزلهم")}</Button>
+      <button ref={opener} type="button" className="btn btn-plain" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}><Users size={16} />{open ? t("Hide the list", "أخفِ القائمة") : t("Add or remove people", "أضف أشخاصًا أو أزلهم")}</button>
       <div id={id} hidden={!open}>
         <PickList many label={label} value={chosen} search={t("Search people", "ابحث عن شخص")}
           none={t("Nobody else takes part in this house.", "لا يوجد مشاركون آخرون في هذه الدار.")}

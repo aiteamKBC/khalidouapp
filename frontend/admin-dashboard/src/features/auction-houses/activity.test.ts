@@ -39,6 +39,10 @@ test("delivery and tickets read as sentences with exact figures", () => {
   assert.equal(say("accepted", { total: 52.25, bonus_percent: 10 }).en, "Accepted the work and posted 52.25 points, with a 10% bonus");
   assert.equal(say("accepted", { total: 40, bonus_percent: 0 }).en, "Accepted the work and posted 40 points");
   assert.equal(say("share_offered", { employee: "Example Person", percent: 25 }).en, "Offered a share to Example Person: 25%");
+  assert.equal(say("share_offered", { employee_id: "e1", percent: 25 }).en, "Offered a share: 25%");
+  assert.equal(say("share_refused", { employee_id: "e1", percent: 25, reason: "Too much" }).en, "Refused the share: 25%. Too much");
+  assert.equal(say("shares_changed", { reason: "Agreed", shares: [{ employee: "Example Person", percent: 25 }] }).en, "Changed the shares to Example Person 25%: Agreed");
+  assert.equal(say("shares_changed", { reason: "Agreed", shares: [] }).en, "Ended every helper's share: Agreed");
   assert.equal(say("share_offered", { employee: "Example Person", percent: 25 }).ar, "عرض حصة على Example Person: 25%");
 });
 

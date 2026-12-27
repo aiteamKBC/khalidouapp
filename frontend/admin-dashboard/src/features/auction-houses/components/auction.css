@@ -90,7 +90,12 @@
 
 /* sealed bids: closed envelopes on the counter */
 :where(.ah) .sealed { display: grid; justify-items: center; gap: var(--s3); padding: var(--s6) var(--s5); text-align: center; } :where(.ah) .sealed > p { max-width: 58ch; color: var(--ah-ink-2); text-wrap: pretty; }
-:where(.ah) .sealed-pile { display: flex; justify-content: center; padding-inline-start: 40px; margin-bottom: var(--s2); } .ah .sealed-pile .envelope { width: 104px; height: 74px; margin-inline-start: -40px; border-radius: 9px; background: var(--ah-surface); box-shadow: inset 0 0 0 1px var(--ah-line), var(--lift-1); } .ah .sealed-pile .envelope circle { fill: #c21c5f; } .ah .sealed-pile .envelope path { stroke-width: 0.6; } .ah .sealed-pile .envelope:nth-child(even) { translate: 0 8px; }
+:where(.ah) .sealed-pile { display: flex; justify-content: center; padding-inline-start: 40px; margin-bottom: var(--s2); } .ah .sealed-pile .envelope { position: relative; width: 104px; height: 74px; margin-inline-start: -40px; border-radius: 9px; background: var(--ah-surface); box-shadow: inset 0 0 0 1px var(--ah-line), var(--lift-1); } .ah .sealed-pile .envelope circle { fill: #c21c5f; } .ah .sealed-pile .envelope path { stroke-width: 0.6; } .ah .sealed-pile .envelope:nth-child(even) { top: 8px; }
 .ah .sealed-read.btn { min-height: 58px; padding: 8px 22px !important; max-width: 100%; white-space: normal; } :where(.ah) .sealed-read > span { display: grid; text-align: start; line-height: 1.35; } .ah .sealed-read strong { font-size: 17px; } .ah .sealed-read small { font-size: 14px; color: inherit; }
 :where(.ah) .bidder-note { display: flex; align-items: center; justify-content: center; gap: var(--s2); padding: var(--s3) var(--s4); border-radius: 12px; background: var(--ah-bg-2); font-weight: 500; } :where(.ah) .bidder-note svg { flex: none; } .ah .page-compare .bids:focus { outline: none; }
 @container stage (max-width: 620px) { .ah .sealed-pile .envelope { width: 82px; height: 58px; } :where(.ah) .sealed { padding: var(--s5) 0; } }
+/* On a phone a list is ordered with the arrows, and a state sits under the name it belongs to. */
+@container stage (max-width: 620px) {
+  .ah.ah-dashboard .editor:not(.editor-columns) li .grip { display: none; } .ah.ah-dashboard .editor:not(.editor-columns) li { gap: 6px; }
+  .ah .crew > ul > li { grid-template-columns: 34px minmax(0, 1fr); } .ah .crew > ul > li > .badge { grid-column: 2; justify-self: start; }
+}
