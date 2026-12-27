@@ -141,3 +141,39 @@ can never differ.
 `house_blocked`, sent to the roles chosen in `notifications.assigned`,
 `notifications.comment` and `notifications.blocked`. Never to the person who acted.
 "Admins" means full admins of the company.
+
+## Seams between the parallel work
+
+Signatures are fixed; the owner of a file may add to it.
+
+**`services/auction_settings.py`** (houses and settings)
+- `values_for(db, company_id, *, house_id=None, task_id=None) -> dict[str, Any]`: every resolved rule.
+- `values_for_houses(db, company_id, house_ids) -> dict[UUID, dict[str, Any]]`: one query for a list.
+- `save(db, admin, *, level, owner_id, set_values, clear) -> None`: validates, checks scope and
+  company-only rules, writes values and history. Flushes, never commits.
+- `drop_task_layer(db, task_id)`: not needed in M1.
+
+**`services/auction_houses.py`** (houses and settings)
+- `arms_by_team(db, company_id) -> dict[UUID, tuple[str, str]]`
+- `badges(db, houses) -> dict[UUID, dict]`: `HouseBadge` by house id.
+- `people(db, company_id, *, employee_ids=(), admin_ids=()) -> dict[tuple[str, UUID], dict]`:
+  `Person` by `("employee" | "admin", id)`.
+- `house_card(db, admin, house) -> dict`: `HouseCard`.
+
+**`services/auction_tasks.py`** (tasks)
+- `start_if_held(db, employee, task) -> bool`: moves a held card to the first working column when
+  `board.refusal` allows it. Flushes, never commits, never raises for a refusal.
+
+**`services/auction_tracking.py`** (tracking and desktop)
+- `selectable_task(db, employee, task_id) -> tuple[Task, AuctionHouse] | None`
+- `tracker_tasks(db, employee) -> list[dict]`: held house work in the old tracker shape.
+- `task_selected(db, employee, task_id | None)`, `focus(db, employee) -> dict`,
+  `request_focus(db, employee, task_id) -> dict`.
+
+Routes: `api/v1/auction_houses.py` (houses, settings, crests), `api/v1/auction_tasks.py` (board, form,
+tasks, and `employee_routes(dependency)`), `api/v1/auction_focus.py` (GET `/focus` on both employee
+prefixes, PUT `/focus` on the portal). Services flush; the route commits once.
+
+**Frontend.** `employee/` (shared by portal and desktop: no `@/` imports, no React Query, no host
+APIs; data only through `EmployeeClient`), `components/` (dashboard), `queries/`, `api/`.
+`employee/TaskBody.tsx` and `employee/HouseBoard.tsx` serve both sides; their props are fixed.

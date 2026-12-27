@@ -12,7 +12,15 @@ export type ShapeId =
 export type Arms = { color: ColorId; shape: ShapeId };
 export type Team = { id: string; name: string; arms: Arms; member_count: number };
 /** `kind` is "admin" for a dashboard account and "employee" for a tracked person. */
-export type Person = { id: string; kind: "employee" | "admin"; name: string; avatar_url: string | null; team_id: string | null };
+export type Person = {
+  id: string;
+  kind: "employee" | "admin";
+  name: string;
+  avatar_url: string | null;
+  /** First active team by name, for the colour behind the initials. */
+  team_id: string | null;
+  arms: Arms | null;
+};
 
 /** Enough to draw a crest and a name anywhere. `teams` is empty when `everyone` is true. */
 export type HouseBadge = { id: string; name: Name; everyone: boolean; teams: Team[] };
@@ -67,6 +75,35 @@ export type TaskDetail = Card & {
   /** `text` is ready to read; managers get every entry, employees only their own task's plain events. */
   activity: { id: string; action: string; actor: string | null; created_at: string; details: Record<string, unknown> }[];
   can: Can;
+};
+/** Everything an employee screen needs from its host. The portal and the desktop app each supply one;
+ *  the screens never know which. A rejected promise carries the server's `code` and a message to show. */
+export class HouseError extends Error {
+  readonly code: string;
+  readonly details: Record<string, unknown>;
+  constructor(code: string, message: string, details: Record<string, unknown> = {}) {
+    super(message);
+    this.code = code;
+    this.details = details;
+  }
+}
+export type SharedTaskCalls = {
+  task(id: string): Promise<TaskDetail>;
+  addItem(id: string, title: string): Promise<TaskDetail>;
+  changeItem(id: string, itemId: string, change: { title?: string; completed?: boolean; position?: number }): Promise<TaskDetail>;
+  removeItem(id: string, itemId: string): Promise<TaskDetail>;
+  comment(id: string, body: string): Promise<TaskDetail>;
+  attach(id: string, file: File): Promise<TaskDetail>;
+  /** Saves or opens the file, whichever the host does. */
+  openFile(id: string, attachmentId: string, fileName: string): Promise<void>;
+  block(id: string, reason: string): Promise<TaskDetail>;
+  unblock(id: string, note?: string): Promise<TaskDetail>;
+};
+export type EmployeeClient = SharedTaskCalls & {
+  work(houseId?: string): Promise<MyWork>;
+  move(id: string, columnId: string): Promise<TaskDetail>;
+  /** Portal: leaves a request for the tracker. Desktop: switches the running session. */
+  setFocus(taskId: string | null): Promise<void>;
 };
 
 /* ---------- employee surfaces ---------- */
