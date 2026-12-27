@@ -1,0 +1,81 @@
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { notFound } from "@tanstack/react-router";
+import { useAdminLanguage } from "../../assessments/i18n/admin";
+import { useText } from "../kit/i18n";
+import { AuctionRoot, Button, Failed, Skeleton, Toasts, useNotices, type Notice } from "../kit/kit";
+import { showsAuctionHouses } from "../model/access";
+import { explain } from "../model/messages";
+import type { AdminStatus } from "../model/types";
+import { useAuctionStatus } from "../queries/houses";
+import type { FailedFile } from "../queries/tasks";
+import { useDark } from "./use-dark";
+
+type Shared = {
+  status: AdminStatus;
+  notices: Notice[];
+  notify: (notice: Omit<Notice, "id">) => void;
+  dismiss: (id: number) => void;
+  /** Files that did not reach a task just created, kept until they are sent or given up. */
+  waitingFiles: Record<string, FailedFile[]>;
+  setWaitingFiles: (taskId: string, files: FailedFile[]) => void;
+};
+const Context = createContext<Shared | null>(null);
+
+/** What every auction-house screen in the dashboard shares. Results of an action survive a change of screen. */
+export function useAuction(): Shared {
+  const value = useContext(Context);
+  if (!value) throw new Error("Auction house screens live inside AuctionLayout.");
+  return value;
+}
+
+/** The frame of the section: colours, language, access and notices. While the feature is off for this
+ *  account the address does not exist, exactly like any unknown one. */
+export function AuctionLayout({ children }: { children: ReactNode }) {
+  const { language } = useAdminLanguage();
+  const dark = useDark();
+  const status = useAuctionStatus();
+  const { items, notify, dismiss } = useNotices();
+  const [waitingFiles, setAll] = useState<Record<string, FailedFile[]>>({});
+  if (status.data && !showsAuctionHouses(status.data)) throw notFound();
+  return (
+    <AuctionRoot lang={language} dark={dark} dashboard>
+      {status.data ? (
+        <Context.Provider value={{
+          status: status.data, notices: items, notify, dismiss, waitingFiles,
+          setWaitingFiles: (taskId, files) => setAll((all) => ({ ...all, [taskId]: files })),
+        }}>
+          {children}
+        </Context.Provider>
+      ) : (
+        <div className="page" aria-busy={status.isPending}>
+          {status.isPending ? <PageLoading /> : <div className="page-alone"><FailedWith error={status.error} onRetry={() => void status.refetch()} /></div>}
+        </div>
+      )}
+      <Toasts items={items} onDismiss={dismiss} />
+    </AuctionRoot>
+  );
+}
+
+const PageLoading = () => {
+  const { t } = useText();
+  return <p className="page-alone hint mid" role="status"><Skeleton style={{ width: 220, marginBottom: 12 }} />{t("Opening auction houses", "جارٍ فتح دور المزادات")}</p>;
+};
+
+/** The failure state, in words this person can act on. */
+export function FailedWith({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { l } = useText();
+  return <Failed message={l(explain(error))} onRetry={onRetry} />;
+}
+
+/** One button that switches the language and says so in the other language. */
+export function LanguageButton() {
+  const { language, setLanguage } = useAdminLanguage();
+  const next = language === "ar" ? "en" : "ar";
+  return <Button kind="quiet" lang={next} onClick={() => setLanguage(next)}>{next === "ar" ? "العربية" : "English"}</Button>;
+}
+
+/** Notices inside an open panel. The panel covers the page, so the page's own notices sit behind it. */
+export function PanelNotices() {
+  const { notices, dismiss } = useAuction();
+  return <Toasts items={notices} onDismiss={dismiss} />;
+}

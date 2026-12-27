@@ -12,15 +12,17 @@ export type Scope = { level: "company" } | { level: "house" | "task"; id: string
 const scopeKey = (scope: Scope) => (scope.level === "company" ? "company" : `${scope.level}:${scope.id}`);
 const COMPANY = { everyone: true, teams: [] };
 
-export function RulesView({ isAdmin, catalogue, houses, directory, at, scope, onScope, onSave, onDirty, saving, failure, history }: {
+export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, scope, onScope, group, onGroup, onSave, onDirty, saving, failure, history }: {
   isAdmin: boolean; catalogue: Catalogue; houses: HouseCard[]; directory: Directory | undefined;
   at: SettingsAt; scope: Scope; onScope: (scope: Scope) => void;
+  /** `at` is still the previous place while the chosen one is on its way. It cannot be edited then. */
+  loading: boolean;
+  group: string; onGroup: (group: string) => void;
   onSave: (change: ReturnType<typeof toRequest>) => Promise<boolean>;
   onDirty: (dirty: boolean) => void;
   saving: boolean; failure: { key: string | null; text: string } | null; history: SettingChange[];
 }) {
   const { t, l, lang, count } = useText();
-  const [group, setGroup] = useState("form");
   const [find, setFind] = useState("");
   const [draft, setDraft] = useState<Draft>({});
   const [leaving, setLeaving] = useState<Scope | null>(null);
@@ -42,7 +44,7 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, scope, on
   const problem = local ?? (refused && failure ? { key: refused.key, group: refused.group, text: failure.text } : null);
   const reveal = (key: string, inGroup: string) => {
     setFind("");
-    setGroup(inGroup);
+    onGroup(inGroup);
     requestAnimationFrame(() => {
       const row = document.getElementById(`setting-${key}`);
       row?.scrollIntoView({ block: "center" });
@@ -111,14 +113,14 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, scope, on
           </div>
         </div>
       )}
-      <div className="settings">
+      <div className="settings" inert={loading} aria-busy={loading}>
         <nav className="settings-nav" aria-label={t("Sections", "الأقسام")}>
           <label className="search"><Search size={16} /><input type="search" aria-label={t("Find a setting", "ابحث عن إعداد")} placeholder={t("Find a setting", "ابحث عن إعداد")} value={find} onChange={(event) => setFind(event.target.value)} /></label>
           {groups.map((one) => {
             const Icon = GROUP_ICONS[one.icon] ?? SlidersHorizontal;
             const own = level === "company" ? 0 : items.filter((item) => item.group === one.id && isOwn(item, at, draft)).length;
             return (
-              <button key={one.id} type="button" aria-current={!searching && one.id === active.id ? "true" : undefined} onClick={() => { setGroup(one.id); setFind(""); }}>
+              <button key={one.id} type="button" aria-current={!searching && one.id === active.id ? "true" : undefined} onClick={() => { onGroup(one.id); setFind(""); }}>
                 <Icon size={18} /><span>{l(one.name)}</span>{own > 0 && <span className="num" title={t("Different here", "مختلف هنا")}>{own}</span>}
               </button>
             );

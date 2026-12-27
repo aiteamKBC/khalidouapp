@@ -8,6 +8,7 @@ const adminRoots = new Set([
   "employees",
   "archived-employees",
   "projects",
+  "auction-houses",
   "screenshots",
   "timesheets",
   "time-adjustments",

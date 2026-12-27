@@ -29,7 +29,7 @@
 :where(.ah) .choice { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 12px; background: var(--ah-bg-2); width: fit-content; max-width: 100%; }
 :where(.ah) .choice button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 13px; border-radius: 9px; color: var(--ah-ink-2); font-weight: 500; transition: background-color 140ms, transform 140ms var(--out); } :where(.ah) .choice button:active { transform: scale(0.96); }
 :where(.ah) .choice button[aria-pressed="true"] { background: var(--ah-surface); color: var(--ah-ink); box-shadow: 0 1px 3px rgb(20 12 50 / 0.18); }
-:where(.ah) .is-dark .choice button[aria-pressed="true"] { background: color-mix(in srgb, var(--ah-ink) 17%, var(--ah-surface)); }
+.ah.is-dark .choice button[aria-pressed="true"] { background: color-mix(in srgb, var(--ah-ink) 17%, var(--ah-surface)); }
 :where(.ah) .choice-small button { min-height: 32px; font-size: 14px; padding: 0 10px; }
 :where(.ah) .switch, :where(.ah) .check { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; min-height: 40px; }
 :where(.ah) .switch input { position: absolute; opacity: 0; }
@@ -49,7 +49,7 @@
 :where(.ah) .input-title { font-size: 20px !important; font-weight: 600 !important; min-height: 52px; }
 :where(.ah) .input[aria-invalid="true"] { border-color: var(--ah-bad); }
 .ah input[type="range"] { width: 100%; accent-color: var(--ah-solid); height: 28px; }
-.is-dark.ah input[type="range"], :where(.ah) .is-dark .check input { accent-color: var(--ah-accent); }
+.ah.is-dark input[type="range"], .ah.is-dark .check input { accent-color: var(--ah-accent); }
 
 :where(.ah) .countdown { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; font-size: 14px; color: var(--ah-muted); }
 :where(.ah) .countdown .num { font-size: 17px; color: var(--ah-ink); }
@@ -89,7 +89,7 @@
 :where(.ah) .metrics > div { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: var(--s3); }
 :where(.ah) .metrics dd { display: flex; align-items: center; gap: 10px; } :where(.ah) .metrics .num { min-width: 20px; }
 :where(.ah) .pips { display: flex; gap: 3px; flex: 1; } :where(.ah) .pips i { flex: 1; height: 9px; border-radius: 2px; background: var(--ah-line-2); } :where(.ah) .pips i[data-on] { background: var(--ah-solid); }
-:where(.ah) .is-dark .pips i[data-on] { background: var(--ah-accent); }
+.ah.is-dark .pips i[data-on] { background: var(--ah-accent); }
 :where(.ah) .facts { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
 :where(.ah) .facts dt { font-size: 14px; color: var(--ah-muted); } :where(.ah) .facts dd { font-weight: 600; font-size: 16px; display: grid; }
 :where(.ah) .empty { display: grid; justify-items: center; gap: var(--s3); padding: var(--s6) var(--s5) var(--s7); border-radius: 20px; text-align: center; background: radial-gradient(60% 70% at 50% 24%, var(--ah-accent-soft), transparent), var(--card); box-shadow: var(--lift-1), var(--edge); }
@@ -99,7 +99,7 @@
 @keyframes pulse { to { opacity: 0.45; } }
 :where(.ah) .toasts { position: fixed; z-index: 40; inset-block-end: 20px; inset-inline-end: 20px; display: grid; gap: var(--s3); width: min(400px, calc(100vw - 40px)); }
 :where(.ah) .toast { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s3); padding: var(--s4); border-radius: 14px; background: var(--ah-surface); box-shadow: 0 1px 2px rgb(10 5 30 / 0.2), 0 16px 40px -12px rgb(10 5 30 / 0.45); animation: toast 320ms var(--out); }
-:where(.ah) .is-dark .toast { background: var(--ah-bg-2); box-shadow: inset 0 0 0 1px var(--ah-line), 0 16px 40px rgb(0 0 0 / 0.5); }
+.ah.is-dark .toast { background: var(--ah-bg-2); box-shadow: inset 0 0 0 1px var(--ah-line), 0 16px 40px rgb(0 0 0 / 0.5); }
 :where(.ah) .toast p { font-size: 14px; color: var(--ah-ink-2); } :where(.ah) .toast-actions { grid-column: 2; display: flex; gap: var(--s2); margin-inline-start: -10px; }
 @keyframes toast { from { opacity: 0; transform: translateY(14px); } }
 :where(.ah) .sheet { border: 0; padding: 0; margin: 0; margin-inline-start: auto; width: min(500px, 100vw); height: 100dvh; max-height: none; max-width: none; background: var(--ah-surface); color: var(--ah-ink); }
