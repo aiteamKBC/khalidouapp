@@ -73,7 +73,7 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_routine_next.py` | M5 | new |
 | `backend/tests/test_auction_routine_stats.py` | M5 | new |
 | `backend/tests/test_auction_routines.py` | M5 | new |
-| `backend/tests/test_auction_veil.py` | M5 | new |
+| `backend/tests/test_auction_veil.py` | M5, M6 | new |
 | `backend/tests/auction_strike_world.py` | M6 | new, shared helpers for failure, strikes and bans, holds no tests |
 | `backend/tests/test_auction_bans.py` | M6 | new |
 | `backend/tests/test_auction_failure.py` | M6 | new |

@@ -388,6 +388,33 @@ def test_a_manager_who_is_banned_bids_no_more_than_anyone(h, boss):
     }  # fmt: skip
 
 
+def test_a_ban_opens_no_bids_to_them(h, boss):
+    """It may be lifted, so they still are someone who may bid, until they choose to read."""
+    task_id = publish_new(h)["id"]
+    data(send_bid(h, task_id, "ana", 20))
+    ban(h, "boss")
+
+    def compared():
+        shown = comparison(h, task_id)
+        return shown["viewer"], [row["points"] for row in shown["bids"]]
+
+    assert compared() == ("may_bid", [])
+    data(dash(h, "POST", f"/tasks/{task_id}/bids/read"))
+    assert compared() == ("reader", [20])
+    data(lift(h, "boss"))
+    refused(send_bid(h, task_id, "boss", 15), "BIDS_READ", 409)
+
+
+def test_a_bid_of_their_own_that_is_set_aside_still_makes_them_a_bidder(h, boss):
+    task_id = publish_new(h)["id"]
+    data(send_bid(h, task_id, "boss", 20))
+    data(send_bid(h, task_id, "ana", 30))
+    ban(h, "boss")
+    shown = comparison(h, task_id)
+    assert (shown["viewer"], [row["points"] for row in shown["bids"]]) == ("bidder", [20])
+    refused(dash(h, "POST", f"/tasks/{task_id}/auction/close"), "OWN_BID", 409)
+
+
 def test_but_still_runs_the_house(h, boss):
     ban(h, "boss")
     task_id = give(h, employee="ana")

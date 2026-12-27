@@ -300,9 +300,9 @@ def test_another_company_sees_and_changes_nothing(h):
     shown = board(h, "foreign")
     assert (shown["give_in"], shown["banned"], shown["marked"]) == ([], [], [])
     assert 400 <= strike(h, "visible", "foreign", seen=1).status_code < 500
-    assert cancel_strike(h, one.id, "foreign").status_code == 404
+    refused(cancel_strike(h, one.id, "foreign"), "STRIKE_NOT_FOUND", 404)
     ban(h, "ana")
-    assert lift(h, "ana", "foreign").status_code == 404
+    refused(lift(h, "ana", "foreign"), "NOT_BANNED", 409)
     assert [row.lifted_at for row in bans(h)] == [None]
     assert strike_rows(h, "visible", "active")[0].id == one.id
 
@@ -344,8 +344,8 @@ def test_an_admin_cancels_a_strike(h):
     first = strike_rows(h, state="cancelled")[0]
     assert (first.end_reason, first.ended_by_admin_id) == ("Invented mistake", h.admins["hr"].id)
     assert first.ended_at is not None and first.reason == WHY
-    assert 400 <= cancel_strike(h, first.id).status_code < 500  # once
-    assert cancel_strike(h, nobody()).status_code == 404
+    refused(cancel_strike(h, first.id), "STRIKE_ENDED", 409)
+    refused(cancel_strike(h, nobody()), "STRIKE_NOT_FOUND", 404)
     # It no longer counts: two more are needed.
     data(strike(h, "visible"))
     assert bans(h) == []
@@ -404,7 +404,7 @@ def test_an_admin_lifts_the_ban_and_the_count_starts_again(h):
 
 def test_there_is_no_ban_to_lift(h):
     data(strike(h, "visible"))
-    assert 400 <= lift(h, "visible").status_code < 500
+    refused(lift(h, "visible"), "NOT_BANNED", 409)
     assert count(h) == 1
 
 
@@ -422,19 +422,20 @@ def two_houses(h):
 
 
 def lines(h, actor):
-    """(reason, hidden, by, has a task), in the order they were given."""
+    """(reason, hidden, by, has a task, names its house), in the order they were given."""
     row = on_strikes(h, "visible", actor)[1]
     assert row["count"] == 2
     return [
-        (one["reason"], one["reason_hidden"], one["by"], one["task"] is not None)
+        (one["reason"], one["reason_hidden"], one["by"], one["task"] is not None,
+         one["house"] is not None)
         for one in sorted(row["strikes"], key=lambda one: one["at"])
     ]
 
 
 def test_a_reason_is_the_business_of_the_house_that_gave_it(h, two_houses):
-    hidden = (None, True, None, False)
-    first = (WHY, False, "Fixture lead", True)
-    second = ("Said by the other", False, "Fixture empty", False)
+    hidden = (None, True, None, False, False)
+    first = (WHY, False, "Fixture lead", True, True)
+    second = ("Said by the other", False, "Fixture empty", False, True)
     assert lines(h, "lead") == [first, hidden]
     assert lines(h, "empty") == [hidden, second]
     for secret in (WHY, "Secret title"):
@@ -461,6 +462,19 @@ def test_the_person_reads_all_of_them(h, two_houses):
     assert standing(h, "ana") is None
     data(strike(h, "visible"))
     assert standing(h)["banned_since"]
+
+
+def test_a_task_they_never_worked_on_is_not_named_to_them(h):
+    """The manager named it; to the person it is somebody else's work."""
+    add_person(h, "ana")
+    mine, theirs = give(h, title="Mine"), give(h, title="Quillfeather", employee="ana")
+    for task_id in (mine, theirs):
+        data(strike(h, "visible", task=task_id))
+    shown = standing(h)
+    named = [one["task"] and one["task"]["title"] for one in shown["strikes"]]
+    assert sorted(named, key=str) == ["Mine", None]
+    assert "Quillfeather" not in everything(shown)
+    assert "Quillfeather" in everything(board(h))
 
 
 def test_employees_have_no_strike_page(h):

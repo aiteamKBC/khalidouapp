@@ -322,9 +322,8 @@ def test_only_held_and_unfinished_work_comes_back(h, work):
     never_held = publish_new(h)["id"]
     cancel(h, never_held)
     data(fail(h, work))
-    # Ambiguous: the contract gives no code for work nobody holds.
     for task_id in (never_held, work):
-        assert 400 <= fail(h, task_id, reason="Again").status_code < 500
+        refused(fail(h, task_id, reason="Again"), "NO_HOLDER", 409)
     assert task_of(h, never_held)["came_back"] is False
     assert returned(h, work)["reason"] == WHY and len(heard(h, KIND)["visible"]) == 1
 
@@ -479,15 +478,15 @@ def test_an_earlier_bidder_with_what_a_manager_has_to_know(h):
 
 
 def test_for_a_piece_of_a_quantity_the_price_of_one_unit(h):
-    """Ben asked for the most in all and is still the cheaper one."""
+    """And what this piece of 100 comes to: ben's 200 units do not matter here."""
     top = publish_new(h, auction=bulk(300, 1))["id"]
     share_out(h, top, ana=(100, 0.4), ben=(200, 0.3))
     piece = piece_of(h, top, "ana")
     data(fail(h, piece))
     shown = returned(h, piece)["earlier"]
-    assert [(row["person"]["id"], row["unit_points"], row["had_it"]) for row in shown] == [
-        (person_id(h, "ben"), 0.3, False), (person_id(h, "ana"), 0.4, True),
-    ]  # fmt: skip
+    assert [
+        (row["person"]["id"], row["points"], row["unit_points"], row["had_it"]) for row in shown
+    ] == [(person_id(h, "ben"), 30, 0.3, False), (person_id(h, "ana"), 40, 0.4, True)]
 
 
 def test_for_a_part_of_a_split_task_the_bids_on_that_part(h):
@@ -502,6 +501,20 @@ def test_for_a_part_of_a_split_task_the_bids_on_that_part(h):
     piece = piece_of(h, site, "ana")
     data(fail(h, piece))
     assert earlier(h, piece) == [("ana", 35), ("ben", 40)]
+
+
+def test_for_a_split_task_won_whole_only_bids_on_the_whole(h):
+    """A price for one of its parts is no price for the task."""
+    site = publish_new(h, auction=split(part("Header"), part("Footer")))["id"]
+    for key in ("ana", "ben", "cara"):
+        add_person(h, key)
+    data(send_bid(h, site, "ana", 60))
+    data(send_bid(h, site, "ben", 70))
+    data(bid_parts_of(h, site, "cara", {"Header": 11}))
+    close(h, site)
+    data(award(h, site, "ana", choice_reason="Invented"))
+    data(fail(h, site))
+    assert earlier(h, site) == [("ana", 60), ("ben", 70)]
 
 
 def test_bids_stay_sealed_for_a_manager_who_has_not_read_them(h, managers_bid):
@@ -547,6 +560,9 @@ def test_no_employee_reads_about_someone_elses_failure(h, work):
                     assert secret not in text, (path, secret)
 
     data(publish(h, work))
+    # Back in auction it still came back: nobody has it yet.
+    task = task_of(h, work)
+    assert (task["came_back"], task["returned"]["reason"]) == (True, WHY)
     silent("ben", "/auctions", f"/auctions/{work}")
     data(send_bid(h, work, "ben", 20))
     close(h, work)
@@ -566,8 +582,9 @@ def test_the_person_reads_why_and_the_helpers_only_that_it_ended(h, work):
     assert sorted(told) == ["ana", "visible"]
     ((own,), (helper,)) = told["visible"], told["ana"]
     assert WHY in own and WHY not in helper
-    # Their notice opens "My points".
-    assert data(portal(h, "GET", f"/place/{work}")) == {"view": "points"}
+    # The notice of either opens "My points".
+    for key in ("visible", "ana"):
+        assert data(portal(h, "GET", f"/place/{work}", key=key)) == {"view": "points"}, key
     assert data(portal(h, "GET", f"/place/{work}", key="ben")) == {"view": None}
 
 

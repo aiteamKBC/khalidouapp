@@ -25,6 +25,7 @@ from auction_routine_world import (
     version,
     wide,
 )
+from auction_strike_world import ban
 from auction_world import (
     accept,
     add_manager,
@@ -409,6 +410,15 @@ def test_an_ordinary_reader_loses_nothing(h, who):
 def test_whoever_was_not_invited_loses_nothing(h, managers_bid):
     chosen = {"audience": "people", "employee_ids": [person_id(h, "ana")]}
     photos = partly_given(h, **chosen)
+    assert not is_hidden(h, photos.piece)
+
+
+def test_a_banned_manager_is_no_exception(h, photos):
+    """The ban may be lifted while the work is still open."""
+    ban(h, "boss")
+    assert is_hidden(h, photos.piece)
+    refused(accept(h, photos.piece), "POINTS_SEALED", 409)
+    data(run(h, photos.top, "bids/read"))
     assert not is_hidden(h, photos.piece)
 
 
