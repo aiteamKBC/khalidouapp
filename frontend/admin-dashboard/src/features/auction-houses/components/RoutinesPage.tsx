@@ -18,7 +18,7 @@ export function RoutinesPage({ houseId }: { houseId: string }) {
   // A page read again can repeat a routine that moved to the front meanwhile.
   const items = [...new Map((list.data?.pages ?? []).flatMap((page) => page.items).map((one) => [one.id, one])).values()];
   return (
-    <div className="page" aria-busy={list.isPending}>
+    <div className="page page-routine" aria-busy={list.isPending}>
       <Bar house={house} title={t("Routine tasks", "المهام المتكررة")} fact={house && <bdi>{l(house.name)}</bdi>}
         back={<Link to="/auction-houses/$houseId" params={{ houseId }} className="btn btn-quiet back"><ChevronLeft size={18} /><span>{t("Board", "اللوحة")}</span></Link>}>
         <LanguageButton />

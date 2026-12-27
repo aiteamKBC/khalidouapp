@@ -22,7 +22,7 @@ export function RoutinePage({ routineId }: { routineId: string }) {
   const routine = query.data;
   const total = routine?.versions.length ?? 0;
   return (
-    <div className="page" aria-busy={query.isPending}>
+    <div className="page page-routine" aria-busy={query.isPending}>
       <Bar house={routine?.house} title={routine ? l(routine.name) : t("Routine task", "مهمة متكررة")}
         fact={routine && <><bdi>{l(routine.house.name)}</bdi>{t(", ", "، ")}{count(total, ["version", "versions"], ["نسخة واحدة", "نسختان", "نسخ", "نسخة"])}</>}
         back={routine

@@ -79,7 +79,8 @@ export function Copied({ next, edited, onUndo }: { next: RoutineNext; edited: Ed
             ? t(`Version ${unfinished.number} is not finished. This house publishes the next one after the last is accepted.`, `لم تكتمل النسخة ${unfinished.number}. لا تنشر هذه الدار نسخة جديدة قبل قبول السابقة.`)
             : t(`Version ${unfinished.number} is not finished yet. You can still publish the next one.`, `لم تكتمل النسخة ${unfinished.number} بعد. يمكنك نشر التالية رغم ذلك.`)}</p>
         )}
-        <p role="status">{edited.length ? t("Different this time:", "المختلف هذه المرة:") : t("Publish it as it is, or change anything below. Earlier versions keep their own settings.", "انشرها كما هي أو عدّل ما تشاء أدناه. تحتفظ النسخ السابقة بإعداداتها.")}</p>
+        <p role="status">{edited.length ? t("Different this time:", "المختلف هذه المرة:") : waitsFor(next)
+          ? t("Accept or close it first. Then this page publishes the new version.", "اقبلها أو أغلقها أولًا، ثم انشر النسخة الجديدة من هذه الصفحة.") : t("Publish it as it is, or change anything below. Earlier versions keep their own settings.", "انشرها كما هي أو عدّل ما تشاء أدناه. تحتفظ النسخ السابقة بإعداداتها.")}</p>
         {edited.length > 0 && (
           <ul>{edited.map((one) => (
             <li key={one.key}><span>{l(one.name)}</span>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { VERSION_STATES, MEASURES, averageOf, isFinished, isHidden, scaleOf, valueOf, type Measure, type Shown } from "../model/routines";
 import type { Routine, RoutineRef, RoutineVersion } from "../model/types";
 import { useText } from "./i18n";
@@ -72,12 +72,22 @@ export function Standard({ routine, measure, picked, onPick, low, next }: {
   const version = useVersion();
   const published = usePublished();
   const box = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
   const scale = scaleOf(routine, measure), average = averageOf(routine.totals, measure);
   const versions = low ? routine.versions.slice(-LATEST) : routine.versions;
   const name = l(MEASURES[measure]);
   const newest = versions.at(-1)?.number;
   // The newest is at the end of the line, so a long history opens there.
   useEffect(() => { const el = box.current; if (el && !low) el.scrollLeft = (lang === "ar" ? -1 : 1) * el.scrollWidth; }, [newest, lang, low]);
+  // The line's own label is at the first version. Once that can scroll away, it is said above as well.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || low) return;
+    const watch = new ResizeObserver(() => setWide(el.scrollWidth > el.clientWidth + 1));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [newest, low]);
+  const mean = !low && average !== null && routine.totals.finished > 1 ? <>{t("Average", "المتوسط")}<b className="num">{figure(average)}</b></> : null;
   const walk = (event: KeyboardEvent) => {
     const ahead = lang === "ar" ? "ArrowLeft" : "ArrowRight", back = lang === "ar" ? "ArrowRight" : "ArrowLeft";
     const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>("button[data-version]")];
@@ -88,11 +98,11 @@ export function Standard({ routine, measure, picked, onPick, low, next }: {
     buttons[to].focus();
     onPick?.(Number(buttons[to].dataset.version));
   };
-  return (
+  const line = (
     <div ref={box} className={`standard${low ? " is-low" : ""}`} role="group" aria-label={low ? t("Latest versions", "أحدث النسخ") : t("Versions in order", "النسخ بالترتيب")} onKeyDown={low ? undefined : walk}>
       <ol>
-        {!low && average !== null && routine.totals.finished > 1 && (
-          <li className={`standard-average${scale(average) < 0.24 ? " is-near-seam" : ""}`} style={{ "--v": scale(average) } as CSSProperties} aria-hidden="true"><span>{t("Average", "المتوسط")}<b className="num">{figure(average)}</b></span></li>
+        {mean && average !== null && (
+          <li className={`standard-average${scale(average) < 0.24 ? " is-near-seam" : ""}`} style={{ "--v": scale(average) } as CSSProperties} aria-hidden="true">{!wide && <span>{mean}</span>}</li>
         )}
         {versions.map((one, i) => {
           const over = isFinished(one), hidden = over && isHidden(one, measure), value = over ? valueOf(one, measure) : null;
@@ -119,4 +129,6 @@ export function Standard({ routine, measure, picked, onPick, low, next }: {
       </ol>
     </div>
   );
+  // One shape either way: a chart drawn anew would lose its place.
+  return <>{wide && mean && <p className="standard-key" aria-hidden="true"><i />{mean}</p>}{line}</>;
 }

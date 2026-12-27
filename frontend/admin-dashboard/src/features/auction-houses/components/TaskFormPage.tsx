@@ -58,7 +58,7 @@ export function NextVersionPage({ routineId }: { routineId: string }) {
   // What an earlier visit read may be a version behind, and the form starts from it only once.
   const ready = next.isFetchedAfterMount || next.isError;
   return (
-    <div className="page" aria-busy={failed.isPending}>
+    <div className="page page-routine" aria-busy={failed.isPending}>
       <Bar house={house} title={next.data ? t(`Publish version ${next.data.routine.number}`, `انشر النسخة ${next.data.routine.number}`) : t("Publish the next version", "انشر النسخة التالية")}
         fact={routine.data && <><bdi>{l(routine.data.name)}</bdi>{t(", ", "، ")}<bdi>{l(routine.data.house.name)}</bdi></>}
         back={<Link {...back} className="btn btn-quiet back"><ChevronLeft size={18} /><span>{t("All versions", "كل النسخ")}</span></Link>}>

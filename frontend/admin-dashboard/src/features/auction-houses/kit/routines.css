@@ -30,6 +30,8 @@
 .ah .standard-average { position: absolute; z-index: 0; inset-inline: 0; top: calc(70px + var(--v) * var(--drop)); border-top: 2px dashed var(--ah-ink-2); pointer-events: none; transition: top 260ms var(--out); }
 .ah .standard-average span { position: absolute; inset-inline-start: 0; bottom: 3px; display: grid; font-size: 14px; line-height: 1.2; }
 .ah .standard-average b { font-size: 20px; }
+.ah .standard-key { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 14px; } .ah .standard-key i { width: 32px; border-top: 2px dashed var(--ah-ink-2); } .ah .standard-key b { font-size: 18px; }
+.ah .routine-head .choice button { min-height: 44px; }
 .ah .standard-average.is-near-seam span { bottom: auto; top: 5px; }
 .ah .standard-stage { display: grid; gap: var(--s3); min-width: 0; padding-inline: var(--s4); }
 .ah .routine-head { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--s3); }
@@ -74,13 +76,14 @@
 .ah .veil { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: var(--s3); padding: 12px 16px; border-radius: 14px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ah-ink) 4%, transparent) 0 6px, transparent 6px 12px), var(--ah-bg-2); }
 .ah .veil > svg { justify-self: center; color: var(--ah-ink-2); } .ah .veil > div { display: grid; gap: 2px; } .ah .veil p { color: var(--ah-ink-2); font-size: 14px; } .ah .panel-view > .veil { margin-bottom: var(--s4); }
 .ah .card .hidden-value { justify-self: center; font-size: 14px; font-weight: 600; }
-.ah .copied { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); padding: var(--s4) var(--s5); border-radius: 16px; border-top: 5px solid var(--art-gold); background: var(--card); box-shadow: var(--lift-1), var(--edge); } .ah .copied > div { display: grid; gap: 6px; min-width: 0; } .ah .copied > svg { color: var(--ah-ink-2); } .ah .copied > div > strong { font-size: 18px; } .ah .copied p > svg { vertical-align: -3px; }
+.ah .copied { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); padding: var(--s4) var(--s5); border-radius: 16px; border-top: 5px solid var(--art-gold); background: var(--card); box-shadow: var(--lift-1), var(--edge); } .ah .copied > div { display: grid; gap: 6px; min-width: 0; } .ah .copied > svg { color: var(--ah-ink-2); } .ah .copied p > svg { display: inline-block; vertical-align: -2px; margin-inline-end: 4px; } .ah .copied > div > strong { font-size: 18px; } .ah .copied p > svg { vertical-align: -3px; }
 .ah .copied li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--s3); min-height: 44px; border-top: 1px solid var(--ah-line-2); } .ah .copied li > span { overflow-wrap: anywhere; }
 .ah .copied li button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px; border-radius: 9px; font-weight: 600; white-space: nowrap; } @media (hover: hover) { .ah .copied li button:hover { background: var(--ah-hover); } }
 .ah .last-times { display: grid; gap: var(--s2); justify-self: center; width: 100%; max-width: 420px; padding: var(--s3) var(--s4); border-radius: 12px; background: var(--ah-bg-2); } .ah .last-times h3 { display: block; margin: 0; padding: 0; border: 0; font-size: 15px; text-align: center; }
 .ah .last-times li { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: var(--s3); min-height: 34px; } .ah .last-times li > span:first-child { text-align: end; } .ah .last-times b { font-size: 21px; }
 .ah .closes { display: grid; gap: var(--s3); padding: var(--s4); border-radius: 12px; background: var(--ah-warn-soft); } .ah .closes ul { display: grid; gap: 6px; padding-inline-start: 20px; list-style: disc; } .ah .closes li { overflow-wrap: anywhere; }
 
+/* On a phone the name comes first and whole; where it belongs goes under it. */ @container stage (max-width: 720px) { .ah.ah-dashboard .page-routine .ah-bar h1 { flex: 0 1 auto; max-width: calc(100% - 140px); } .ah.ah-dashboard .page-routine .ah-bar-fact { flex: 1 0 100%; white-space: normal; text-align: center; } .ah.ah-dashboard .page-board .ah-bar-actions { flex-basis: calc(100% + 68px); margin-inline: -34px; } }
 @container stage (max-width: 860px) { .ah .routine-pair { grid-template-columns: minmax(0, 1fr); } }
 @container stage (max-width: 620px) {
   .ah .pennant { flex-basis: 72px; } .ah .standard:not(.is-low) > ol { justify-content: start; padding-inline-start: 74px; gap: 6px; }
