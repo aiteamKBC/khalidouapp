@@ -23,6 +23,7 @@ from app.api.v1 import (
     attendance,
     auction_focus,
     auction_rounds,
+    auction_shares,
     auction_tasks,
     audit,
     auth,
@@ -107,6 +108,9 @@ api_router.include_router(job_descriptions.agent_router)
 api_router.include_router(auction_rounds.router)
 api_router.include_router(auction_rounds.portal_router)
 api_router.include_router(auction_rounds.agent_router)
+api_router.include_router(auction_shares.router)
+api_router.include_router(auction_shares.portal_router)
+api_router.include_router(auction_shares.agent_router)
 api_router.include_router(auction_tasks.router)
 api_router.include_router(auction_tasks.portal_router)
 api_router.include_router(auction_tasks.agent_router)
