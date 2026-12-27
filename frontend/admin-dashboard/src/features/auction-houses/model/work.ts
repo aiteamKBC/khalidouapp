@@ -1,5 +1,5 @@
 /** Rules the board and "My work" follow. The server decides; these only say it early and in words. */
-import type { Card, Column, HouseBadge, Meaning, Name, Priority, TaskDetail } from "./types.ts";
+import type { Card, Column, HouseBadge, Meaning, Name, OwnVersion, Priority, TaskDetail } from "./types.ts";
 
 /** The person doing the work moves a card only between these (backend domain/auction_houses/board.py). */
 export const OWN_MOVES: readonly Meaning[] = ["held", "working"];
@@ -65,6 +65,17 @@ const arabicDays = (n: number) => {
 /** After "by" Arabic changes the word for two: يومان becomes يومين. */
 const lateBy = (n: number) => (n === 2 ? "يومين" : arabicDays(n));
 
+/* ---------- versions of a routine task ---------- */
+export const versionName = (n: number): Name => ({ en: `Version ${n}`, ar: `النسخة ${n}` });
+/** The latest price is the most useful one, whatever order the server sent. */
+export const newestVersions = (versions: OwnVersion[]) => [...versions].sort((a, b) => b.number - a.number);
+/** `days` has one decimal at most and is shown as it is. */
+export function tookDays(days: number): Name {
+  if (days < 1) return { en: "Took under a day", ar: "استغرقت أقل من يوم" };
+  const ar = days === 1 ? "يومًا واحدًا" : Number.isInteger(days) ? lateBy(days) : `${days} يوم`;
+  return { en: `Took ${days} ${days === 1 ? "day" : "days"}`, ar: `استغرقت ${ar}` };
+}
+
 export type Due = { tone: "late" | "soon" | "calm"; text: Name };
 /** Late and soon matter only while the person can still act; after that it is simply a date. */
 export function due(daysLeft: number, meaning: Meaning): Due | null {
@@ -118,5 +129,6 @@ export const cardFrom = (task: TaskDetail): Card => ({
   position: task.position, priority: task.priority, labels: task.labels, blocked: task.blocked,
   deadline: task.deadline, points: task.points, checklist: task.checklist, holder: task.holder, can_move: task.can_move,
   auction: task.auction, mine: task.mine, helpers: task.helpers, open_tickets: task.open_tickets, lot: task.lot,
+  routine: task.routine, points_hidden: task.points_hidden,
 });
 export const replaceCard = (cards: Card[], fresh: Card) => cards.map((card) => (card.id === fresh.id ? fresh : card));

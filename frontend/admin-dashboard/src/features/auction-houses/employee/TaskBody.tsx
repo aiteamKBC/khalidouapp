@@ -4,7 +4,7 @@ import {
   ArrowDown, ArrowUp, Check, ChevronDown, Clock, Gauge, Hourglass, Layers, ListChecks, Lock,
   MessageSquare, Paperclip, Pencil, Plus, Send, Trash2, type Icon,
 } from "../kit/icons";
-import { Badge, Button, Face, Field, MetricBars, Who, type Notice } from "../kit/kit";
+import { Badge, Button, Face, Field, MetricBars, Who, useDraft, type Notice } from "../kit/kit";
 import { KindLine } from "../kit/lots";
 import { activitySentence } from "../model/activity";
 import { explain } from "../model/errors";
@@ -14,6 +14,7 @@ import { exact } from "../model/helper-shares";
 import { FileList } from "./FileList";
 import { MEANING_LOOK } from "./HouseBoard";
 import { PartsList } from "./PartsList";
+import { VersionFact } from "./Versions";
 
 type Notify = (notice: Omit<Notice, "id">) => void;
 type Item = TaskDetail["checklist_items"][number];
@@ -97,7 +98,9 @@ function Facts({ task }: { task: TaskDetail }) {
     <dl className="facts">
       <div><dt>{t("Status", "الحالة")}</dt><dd><span className="card-stage" data-meaning={task.meaning}><Mark size={13} />{l(column?.name ?? MEANING_NAMES[task.meaning])}</span></dd></div>
       <div><dt>{t("House", "الدار")}</dt><dd><span dir="auto">{l(task.house.name)}</span></dd></div>
+      <VersionFact routine={task.routine} title={task.title} />
       {task.lot && <div><dt>{task.lot.units !== null ? t("Quantity", "الكمية") : task.lot.from ? t("Part", "الجزء") : t("Parts", "الأجزاء")}</dt><dd><KindLine lot={task.lot} /></dd></div>}
+      {task.points_hidden && <div><dt>{t("Points", "النقاط")}</dt><dd>{t("Hidden while you can still bid", "مخفية ما دام بإمكانك تقديم عرض")}</dd></div>}
       {task.points !== null && (
         <div><dt>{shared ? t("Your points", "نقاطك") : t("Points", "النقاط")}</dt>
           <dd>{shared ? <>{points(shared.points)}<small>{t(`${shared.percent}% of ${exact(task.points)}`, `${shared.percent}% من ${exact(task.points)}`)}</small></> : points(task.points)}</dd></div>
@@ -120,7 +123,7 @@ function Facts({ task }: { task: TaskDetail }) {
 function Blocking({ task, calls, run, notify }: Part & { notify: Notify }) {
   const { t } = useText();
   const [open, setOpen] = useState(false);
-  const [words, setWords] = useState("");
+  const [words, setWords] = useDraft(`block:${task.id}`);
   const [missing, setMissing] = useState(false);
   const [saving, setSaving] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
@@ -331,7 +334,7 @@ function Files({ task, calls, run, notify }: Part & { notify: Notify }) {
 
 function Comments({ task, calls, run, say }: Part) {
   const { t, dateTime } = useText();
-  const [body, setBody] = useState("");
+  const [body, setBody] = useDraft(`comment:${task.id}`);
   const [sending, setSending] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const comments = [...task.comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
