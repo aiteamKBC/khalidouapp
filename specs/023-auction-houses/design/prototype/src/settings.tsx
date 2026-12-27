@@ -1,6 +1,6 @@
 import { useMemo, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowUp, GripVertical, Lock, Plus, Search, Trash2 } from "lucide-react";
-import { CrestWall, Hero } from "./hero";
+import { ArrowDown, ArrowUp, GripVertical, Lock, Plus, Search, Trash2, Settings2, Shield, Landmark } from "lucide-react";
+import { CrestWall, Bar } from "./hero";
 import { COLORS, SHAPES, SHAPE_IDS, type Arms } from "./arms";
 import { CATALOGUE, FIELD_OPTIONS, GROUPS, MEANINGS, OWN_MOVES, type Column, type Level, type Meaning, type Metric, type Setting, type Value } from "./catalogue";
 import { HOUSES, PEOPLE, TEAMS, TEAM_IDS, house, person, type HouseId, type TeamId } from "./data";
@@ -99,13 +99,11 @@ export function Settings() {
   };
   return (
     <div className="page page-settings">
-      <Hero low art="keys" title={t("Auction settings", "إعدادات المزادات")} sub={admin ? t("The company sets the starting point. A house can differ, and one task can differ from its house.", "تحدد الشركة نقطة البداية. يمكن للدار أن تختلف عنها، ويمكن لمهمة واحدة أن تختلف عن دارها.") : t("You set the rules of the houses you manage. Anything you leave alone follows the company.", "تحدد قواعد الدور التي تديرها. وكل ما لا تغيّره يتبع إعدادات الشركة.")}>
-        <SettingsTabs />
+      <Bar icon={<Settings2 size={24} />} title={t("Auction settings", "إعدادات المزادات")}><SettingsTabs /></Bar>
         <CrestWall label={t("Settings for", "إعدادات")} value={scope} onChange={change} items={[
           ...(admin ? [{ value: "company" as Scope, teams: [], name: t("Company", "الشركة"), sub: t("Used by every house", "تستخدمها كل الدور") }] : []),
           ...homes.map((one) => { const n = Object.keys(saved[one.id] ?? {}).length; return { value: one.id as Scope, teams: one.teams, name: l(one.name), sub: n ? count(n, ["own setting", "own settings"], ["إعداد خاص واحد", "إعدادان خاصان", "إعدادات خاصة", "إعدادًا خاصًا"]) : t("Same as company", "مثل الشركة") }; }),
           { value: "task" as Scope, teams: house(TASK_HOUSE).teams, name: t("One task", "مهمة واحدة"), sub: t("Example: alt text", "مثال: نصوص بديلة") }]} />
-      </Hero>
       {leaving !== null && <div className="confirm" role="alert"><p>{t(`You have unsaved changes to ${name(scope)}.`, `لديك تغييرات غير محفوظة في ${name(scope)}.`)}</p><div className="row"><Button kind="solid" onClick={() => setLeaving(null)}>{t("Keep editing", "متابعة التعديل")}</Button><Button kind="danger" onClick={() => { setDraft({}); setScope(leaving); setLeaving(null); }}>{t("Discard changes", "تجاهل التغييرات")}</Button></div></div>}
       <div className="settings">
         <nav className="settings-nav" aria-label={t("Sections", "الأقسام")}>
@@ -276,8 +274,8 @@ export function TeamArms() {
   const preview = { ...arms, [team]: draft };
   const houses = HOUSES.filter((one) => one.teams.includes(team) && one.teams.length <= 4);
   return (
-    <div className="page"><Hero low art="banners" title={t("Team crests", "شارات الفرق")} sub={t("Every team already has a colour and a shape. Change them here; a new team gets the next free pair by itself.", "لكل فريق لون وشكل بالفعل. غيّرهما من هنا، ويحصل أي فريق جديد على أول زوج متاح تلقائيًا.")}><SettingsTabs />
-        <CrestWall label={t("Teams", "الفرق")} value={team} onChange={choose} arms={preview} items={TEAM_IDS.map((id) => ({ value: id, teams: [id], name: l(TEAMS[id].name), sub: count(TEAMS[id].members, ["member", "members"], ["عضو واحد", "عضوان", "أعضاء", "عضوًا"]) }))} /></Hero>
+    <div className="page"><Bar icon={<Shield size={24} />} title={t("Team crests", "شارات الفرق")}><SettingsTabs /></Bar>
+        <CrestWall label={t("Teams", "الفرق")} value={team} onChange={choose} arms={preview} items={TEAM_IDS.map((id) => ({ value: id, teams: [id], name: l(TEAMS[id].name), sub: count(TEAMS[id].members, ["member", "members"], ["عضو واحد", "عضوان", "أعضاء", "عضوًا"]) }))} />
       <div className="narrow">
         <article className="pane arms">
           <div className="arms-now"><Crest teams={[team]} arms={preview} size={132} rim="transparent" /><div><h2>{l(TEAMS[team].name)}</h2><p>{t("In these houses:", "في هذه الدور:")}</p><div className="arms-houses">{houses.map((one) => <span key={one.id}><Crest teams={one.teams} arms={preview} size={48} rim="transparent" /><small>{l(one.name)}</small></span>)}</div></div></div>
@@ -302,8 +300,8 @@ export function HouseEditor() {
   const [picked, setPicked] = useState<HouseId | "new">("new");
   const start = picked === "new" ? null : house(picked);
   return (
-    <div className="page"><Hero low art="flag" title={t("Houses", "الدور")} sub={t("Only admins create houses and choose their teams and managers.", "ينشئ المسؤولون فقط الدور ويختارون فرقها ومديريها.")}><SettingsTabs />
-        <CrestWall label={t("Houses", "الدور")} value={picked} onChange={setPicked} items={[...HOUSES.map((one) => ({ value: one.id as HouseId | "new", teams: one.teams, name: l(one.name) })), { value: "new" as const, teams: [], name: t("New house", "دار جديدة"), icon: <span className="new-crest"><Plus size={22} /></span> }]} /></Hero>
+    <div className="page"><Bar icon={<Landmark size={24} />} title={t("Houses", "الدور")}><SettingsTabs /></Bar>
+        <CrestWall label={t("Houses", "الدور")} value={picked} onChange={setPicked} items={[...HOUSES.map((one) => ({ value: one.id as HouseId | "new", teams: one.teams, name: l(one.name) })), { value: "new" as const, teams: [], name: t("New house", "دار جديدة"), icon: <span className="new-crest"><Plus size={22} /></span> }]} />
       <div className="narrow">
         <HouseForm key={picked} name={start?.name ?? { en: "", ar: "" }} teams={start?.teams ?? []} managers={start?.managers ?? []} isNew={!start}
           onSave={(teams) => notify(start ? t("Saved", "حُفظت الدار") : t("House created", "أُنشئت الدار"), t("It uses the company settings until you change them.", "تستخدم إعدادات الشركة حتى تغيّرها."), teams)}

@@ -4,8 +4,8 @@ import { useText } from "./i18n";
 import { Badge, Button, Countdown, Crest, Empty, Envelopes, Face, Field, MetricBars, PointsRange, Skeleton, TeamNames, useHouseFill } from "./kit";
 import { LotCard } from "./auction";
 import { Art, Medal, type ArtName } from "./art";
-import { Delta, Hero, Tile } from "./hero";
-import { Coins } from "lucide-react";
+import { Delta, Tile, Bar } from "./hero";
+import { Coins, Gavel } from "lucide-react";
 import { useStore } from "./store";
 
 const ARTS: ArtName[] = ["gavel", "scroll", "envelope", "lens", "laurel", "anvil", "flag", "coins", "banners", "keys", "ticket", "torn"];
@@ -19,7 +19,7 @@ export function Components() {
   const load = () => { setState("loading"); setTimeout(() => setState("error"), 2200); };
   return (
     <div className="page sheet-page">
-      <Hero art="scroll" title={t("Shared components", "المكونات المشتركة")} sub={t("One set for the dashboard, the portal and the desktop app.", "مجموعة واحدة للوحة التحكم والبوابة وتطبيق الكمبيوتر.")} />
+      <Bar icon={<Gavel size={24} />} title={t("Shared components", "المكونات المشتركة")} fact={t("One set for the dashboard, the portal and the desktop app.", "مجموعة واحدة للوحة التحكم والبوابة وتطبيق الكمبيوتر.")} />
       <section><h2>{t("Drawings", "الرسومات")}</h2><div className="samples art-samples">{ARTS.map((name) => <Art key={name} name={name} size={132} />)}</div></section>
       <section><h2>{t("Medals and tiles", "الميداليات والبطاقات")}</h2><div className="samples"><Medal place={1} /><Medal place={2} /><Medal place={3} /><Tile icon={<Coins size={20} />} label={t("Points posted", "نقاط مضافة")} value={318}><Delta by={24} than={t("from Nov", "عن نوفمبر")} /></Tile></div></section>
       <section className="crest-lab">

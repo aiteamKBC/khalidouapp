@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { CalendarDays, ChevronLeft, FileText, Link2, Paperclip, TriangleAlert, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, FileText, Link2, Paperclip, TriangleAlert, X, Gavel } from "lucide-react";
 import { CLOSED_LOT, HOUSES, START, at, house, person, type HouseId, type Task } from "./data";
 import { useText } from "./i18n";
 import { Badge, Button, Choice, Countdown, Crest, Empty, Envelope, Envelopes, Face, Field, MetricBars, PointsRange, TimeLine, useHouseFill } from "./kit";
-import { Count, Hero, HeroStats } from "./hero";
+import { Count, Bar } from "./hero";
 import { BulkBid, KindLine, PartsBid, useUnits } from "./kinds";
 import { MyVersions, VersionMark } from "./routines";
 import { useStore } from "./store";
@@ -41,14 +41,10 @@ export function Auctions() {
   const lots = open.filter((task) => filter === "all" || task.house === filter);
   return (
     <div className="page">
-      <Hero art="gavel" title={t("Open auctions", "المزادات المفتوحة")} sub={t("Closing soonest first.", "الأقرب إغلاقًا أولًا.")}>
-        <HeroStats items={[
-          { label: t("Open for you", "مفتوحة لك"), value: open.length },
-          { label: t("Closing within 6 hours", "تُغلق خلال 6 ساعات"), value: open.filter((task) => (task.closes ?? 0) < 6 * 3_600_000).length, live: true },
-          { label: t("Your sealed bids", "عروضك المغلقة"), value: Object.keys(bids).length }]} />
+      <Bar icon={<Gavel size={24} />} title={t("Open auctions", "المزادات المفتوحة")} fact={t(`${open.length} open for you, ${open.filter((task) => (task.closes ?? 0) < 6 * 3_600_000).length} closing within 6 hours, ${Object.keys(bids).length} sealed`, `${open.length} مفتوحة لك، ${open.filter((task) => (task.closes ?? 0) < 6 * 3_600_000).length} تُغلق خلال 6 ساعات، ${Object.keys(bids).length} مغلقة`)}>
         <Choice label={t("House", "الدار")} value={filter} onChange={setFilter}
           options={[{ value: "all" as const, label: t("All my houses", "كل دوري") }, ...mine.map((h) => ({ value: h.id, label: <><Crest teams={h.teams} size={16} rim="transparent" />{l(h.name)}</> }))]} />
-      </Hero>
+      </Bar>
       {lots.length ? <div className="lots">{lots.map((task) => <LotCard key={task.id} task={task} />)}</div>
         : <Empty art="gavel" title={t("No open auctions here", "لا توجد مزادات مفتوحة هنا")} action={<Button onClick={() => setFilter("all")}>{t("Show all my houses", "اعرض كل دوري")}</Button>}>{t("You will get a notification when this house publishes a task.", "سيصلك إشعار عندما تنشر هذه الدار مهمة.")}</Empty>}
     </div>
@@ -69,12 +65,10 @@ function OneBid() {
   const bid = bids[task.id];
   return (
     <div className="page">
-      <Hero crest={home.teams} title={l(task.title)} sub={l(home.name)}
-        back={<Button kind="quiet" className="back" icon={<ChevronLeft size={17} />} onClick={() => go("auctions")}>{t("All open auctions", "كل المزادات المفتوحة")}</Button>}>
-        <Countdown to={START + (task.closes ?? 0)} big />
-        <span className="hero-line"><TimeLine from={START + (task.opened ?? 0)} to={START + (task.closes ?? 0)} fill="var(--art-gold)" /></span>
+      <Bar crest={home.teams} title={l(task.title)} fact={<Countdown to={START + (task.closes ?? 0)} />}
+        back={<Button kind="quiet" className="back" icon={<ChevronLeft size={17} />} onClick={() => go("auctions")}><span>{t("Open auctions", "المزادات المفتوحة")}</span></Button>}>
         <Envelopes count={task.bidders} mine={Boolean(bid)} onRostrum />
-      </Hero>
+      </Bar>
       <div className="bid-layout">
         <div className="bid-brief raised">
           <p className="lead" dir="auto">{l(task.detail)}</p>
@@ -195,7 +189,7 @@ export function Sealed({ task }: { task: Task }) {
 /* ---------- manager compares opened bids ---------- */
 export function Compare() {
   const { t, l, date, points } = useText();
-  const { award, setAward, notify, saved } = useStore();
+  const { award, setAward, notify, saved, go } = useStore();
   const limit = (saved.studio?.["work.max_open_tasks"] ?? saved.company?.["work.max_open_tasks"] ?? null) as number | null;
   const blocks = (saved.studio?.["work.limit_action"] ?? saved.company?.["work.limit_action"] ?? "warn") === "block";
   const full = (open: number) => limit !== null && open >= limit;
@@ -219,14 +213,13 @@ export function Compare() {
   };
   return (
     <div className="page">
-      <Hero crest={home.teams} title={l(lot.title)} sub={award ? t(`Awarded to ${person(award.who).name.en}`, `رست على ${person(award.who).name.ar}`) : t("The auction closed and three bids are open for you.", "أُغلق المزاد، والعروض الثلاثة مفتوحة أمامك.")}>
-        <div className="axis" role="img" aria-label={t(`Bids from ${low} to ${bids.at(-1)!.points}, inside the range ${lot.min} to ${lot.max}`, `العروض من ${low} إلى ${bids.at(-1)!.points} ضمن النطاق ${lot.min} إلى ${lot.max}`)}>
+      <Bar crest={home.teams} title={l(lot.title)} back={<Button kind="quiet" className="back" icon={<ChevronLeft size={17} />} onClick={() => go("board")}><span>{t("Board", "اللوحة")}</span></Button>} fact={award ? t(`Awarded to ${person(award.who).name.en}`, `رست على ${person(award.who).name.ar}`) : t("Closed, 3 bids", "أُغلق، 3 عروض")} />
+        <div className="axis is-strip" role="img" aria-label={t(`Bids from ${low} to ${bids.at(-1)!.points}, inside the range ${lot.min} to ${lot.max}`, `العروض من ${low} إلى ${bids.at(-1)!.points} ضمن النطاق ${lot.min} إلى ${lot.max}`)}>
           <span className="axis-end num">{lot.min}</span>
           <div className="axis-line">{bids.map((bid) => (
             <span key={bid.who} className={`axis-mark${chosen === bid.who || award?.who === bid.who ? " is-chosen" : ""}`} style={{ insetInlineStart: place(bid.points) }}><Face id={bid.who} size={40} /><b className="num">{bid.points}</b></span>))}</div>
           <span className="axis-end num">{lot.max}</span>
         </div>
-      </Hero>
 
       <div className="bids">
         {bids.map((bid) => {

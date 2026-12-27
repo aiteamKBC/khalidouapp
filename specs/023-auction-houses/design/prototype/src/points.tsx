@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { CalendarCheck2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheckBig, Coins, Download, Equal, Hourglass, Minus, TrendingDown, TrendingUp, Trophy, Users, type LucideIcon } from "lucide-react";
 import { Confetti, Crown, Medal, Wreath } from "./art";
-import { Count, Delta, Hero, Tile } from "./hero";
+import { Count, Delta, Hero, Tile, Bar } from "./hero";
 import { HOUSES, LEDGER, ROWS, TEAMS, at, house, monthBack, monthly, person, sum, type HouseId, type Row } from "./data";
 import { useText, type Text } from "./i18n";
 import { Badge, Button, Choice, Crest, Face, Who, useHouseFill, useWidth, type Tone } from "./kit";
@@ -23,9 +23,8 @@ export function Balance() {
   parts[parts.length - 1]!.value += total - sum(parts.map((part) => part.value));
   return (
     <div className="page">
-      <Hero art="coins" title={t("My points", "نقاطي")} sub={t("Recognition only. Points never change attendance, hours or pay.", "تقدير فقط. لا تؤثر النقاط في الحضور أو الساعات أو الراتب.")}>
-        <p className="hero-total"><Count value={total} /><span>{t("points in your balance", "نقطة في رصيدك")}</span></p>
-      </Hero>
+      <Bar icon={<Coins size={24} />} title={t("My points", "نقاطي")} fact={t("Recognition only. Points never change attendance, hours or pay.", "تقدير فقط. لا تؤثر النقاط في الحضور أو الساعات أو الراتب.")} />
+      <p className="balance"><Count value={total} /><span>{t("points in your balance", "نقطة في رصيدك")}</span></p>
       <div className="tiles">
         <Tile icon={<CalendarDays size={20} />} label={month(monthBack(0))} value={me.months[LAST]!}><Delta by={me.months[LAST]! - me.months[LAST - 1]!} than={t(`from ${month(monthBack(1), "short")}`, `عن ${month(monthBack(1), "short")}`)} /></Tile>
         <Tile icon={<Hourglass size={20} />} label={t("Pending acceptance", "بانتظار القبول")} value={62}><span className="delta"><small>{t("Course page header and hero", "رأس صفحة الدورة والواجهة الرئيسية")}</small></span></Tile>

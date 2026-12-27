@@ -368,8 +368,8 @@
 @container stage (max-width: 620px) { :where(.ah) .score { grid-template-columns: minmax(0, 1fr) 28px auto; } :where(.ah) .score > span { grid-column: 1 / -1; } }
 
 /* task panel and questions */
-:where(.ah) .panel-view:not([hidden]), :where(.ah) .panel-form, :where(.ah) .panel-wait { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-content: start; } :where(.ah) .sheet-body { grid-template-columns: minmax(0, 1fr); }
-.ah .panel-form > h3 { font-size: 20px; outline: 0; } :where(.ah) .sheet header h2 { overflow-wrap: anywhere; max-width: 100%; }
+:where(.ah) .panel-view:not([hidden]), :where(.ah) .panel-form, :where(.ah) .panel-wait { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-content: start; }
+.ah .panel-form > h3 { font-size: 20px; outline: 0; }
 :where(.ah) .waiting-files { display: grid; gap: var(--s3); padding: var(--s4); border-radius: 12px; background: var(--ah-bad-soft); } :where(.ah) .waiting-files li { display: grid; overflow-wrap: anywhere; } :where(.ah) .waiting-files small { color: var(--ah-ink-2); }
 :where(.ah) .ask { width: min(440px, calc(100vw - 32px)); margin: auto; padding: var(--s5); border: 0; border-radius: 20px; background: var(--ah-surface); color: var(--ah-ink); box-shadow: var(--lift-2); } :where(.ah) .ask[open] { display: grid; gap: var(--s4); } :where(.ah) .ask p { color: var(--ah-ink-2); } :where(.ah) .ask::backdrop { background: rgb(14 8 34 / 0.5); }
 :where(.ah) .settings-wait { display: grid; gap: var(--s5); }

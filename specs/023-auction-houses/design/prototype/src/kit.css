@@ -101,13 +101,19 @@ textarea.input { resize: vertical; }
 .is-dark .toast { background: var(--ah-bg-2); box-shadow: inset 0 0 0 1px var(--ah-line), 0 16px 40px rgb(0 0 0 / 0.5); }
 .toast p { font-size: 14px; color: var(--ah-ink-2); } .toast-actions { grid-column: 2; display: flex; gap: var(--s2); margin-inline-start: -10px; }
 @keyframes toast { from { opacity: 0; transform: translateY(14px); } }
-.sheet { border: 0; padding: 0; margin: 0; margin-inline-start: auto; width: min(500px, 100vw); height: 100dvh; max-height: none; max-width: none; background: var(--ah-surface); color: var(--ah-ink); }
-.sheet::backdrop { background: rgb(14 8 34 / 0.5); }
-.sheet[open] { animation: sheet 260ms var(--out); }
-@keyframes sheet { from { opacity: 0; transform: translateX(28px); } }
-[dir="rtl"] .sheet[open] { animation-name: sheet-rtl; } @keyframes sheet-rtl { from { opacity: 0; transform: translateX(-28px); } }
-.sheet-body { padding: var(--s5); display: grid; gap: var(--s5); align-content: start; }
-.sheet header { display: grid; justify-items: center; gap: var(--s3); margin: calc(var(--s5) * -1) calc(var(--s5) * -1) 0; padding: var(--s4) var(--s5) 46px; text-align: center; color: #fff; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 24px), 50% 100%, 0 calc(100% - 24px)); } .ah .sheet header .btn { justify-self: end; color: #fff; background: rgb(12 4 36 / 0.3); } .sheet header h2 { font-size: 24px; }
+/* A pop-up: centred, its own scrolling, never from a side. The head is a small banner with a gold hem. */
+.popup { border: 0; padding: 0; margin: auto; width: min(760px, calc(100vw - 48px)); max-width: none; height: fit-content; max-height: min(900px, calc(100dvh - 48px)); overflow: hidden; border-radius: 22px; background: var(--ah-surface); color: var(--ah-ink); box-shadow: 0 0 0 1px var(--ah-line), 0 40px 90px -20px rgb(8 2 28 / 0.75); }
+.popup.is-narrow { width: min(560px, calc(100vw - 48px)); }
+.popup::backdrop { background: rgb(14 8 34 / 0.62); animation: popup-dim 200ms ease-out; }
+.popup[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: popup 220ms var(--out); }
+@keyframes popup { from { opacity: 0; transform: translateY(12px) scale(0.98); } } @keyframes popup-dim { from { opacity: 0; } }
+.popup-head { position: relative; padding-bottom: 5px; background: linear-gradient(90deg, var(--art-gold-2), var(--art-gold) 30% 70%, var(--art-gold-2)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), 50% 100%, 0 calc(100% - 20px)); }
+.popup-head > .cloth { display: grid; justify-items: center; gap: var(--s2); padding: 18px 68px 32px; text-align: center; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), 50% 100%, 0 calc(100% - 20px)); }
+.ah .popup-head h2 { font-size: 24px; line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; outline: 0; } .popup-head .crest { filter: drop-shadow(0 6px 8px rgb(8 2 28 / 0.45)); }
+.ah .popup-x { position: absolute; z-index: 1; top: 12px; inset-inline-end: 12px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: #fff; background: rgb(12 4 36 / 0.42); transition: background-color 140ms, scale 140ms; } .ah .popup-x:active { scale: 0.95; } .ah .popup-x:focus-visible { outline: 3px solid #fff; outline-offset: -4px; } @media (hover: hover) { .ah .popup-x:hover { background: rgb(12 4 36 / 0.66); } }
+.popup-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: var(--s4) var(--s5) var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-content: start; }
+@media (max-height: 760px) { .popup-head > .cloth { grid-auto-flow: column; justify-content: center; align-items: center; gap: var(--s3); padding-block: 12px 28px; } .ah .popup-head h2 { font-size: 20px; } .popup-head .crest { width: 34px; height: 40px; } }
+@media (max-width: 620px) { .popup, .popup.is-narrow { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; } .popup-body { padding-inline: var(--s4); } }
 .table-wrap { overflow-x: auto; max-width: 100%; }
 .table { border-collapse: collapse; width: 100%; font-size: 15px; }
 .table :is(th, td) { text-align: start; padding: 11px 12px; border-bottom: 1px solid var(--ah-line-2); white-space: nowrap; }

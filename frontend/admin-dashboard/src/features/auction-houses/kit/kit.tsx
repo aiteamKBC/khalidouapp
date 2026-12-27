@@ -2,6 +2,7 @@ import {
   useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type CSSProperties, type ReactNode,
 } from "react";
+import { X } from "./icons";
 import { Art, type ArtName } from "./art";
 import { SHAPES, houseFill, isCompany, paint, type Badge as HouseLook } from "./arms";
 import { LangContext, useText } from "./i18n";
@@ -248,18 +249,26 @@ export function Toasts({ items, onDismiss }: { items: Notice[]; onDismiss: (id: 
   );
 }
 
-/** A panel from the reading end. A native dialog, so focus is kept inside and returned on close. */
-export function Sheet({ title, house, onClose, children }: { title: string; house: HouseLook; onClose: () => void; children: ReactNode }) {
+/** A centred pop-up with its own scrolling. A native dialog: focus stays inside, Escape closes it. */
+export function Popup({ title, house, icon, narrow, onClose, children }: {
+  title: string; house?: HouseLook; icon?: ReactNode; narrow?: boolean; onClose: () => void; children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressed = useRef(false);
   const { t } = useText();
-  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    if (!ref.current?.open) ref.current?.showModal();
+    // Closing by any route, a removed dialog included, gives focus back to what opened it.
+    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
+  }, []);
   return (
-    <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose}
-      onClick={(event) => { if (event.target === ref.current) ref.current?.close(); }}>
-      <div className="sheet-body">
-        <header className="cloth" style={{ background: houseFill(house) }}><Button kind="quiet" onClick={() => ref.current?.close()}>{t("Close", "إغلاق")}</Button><Crest house={house} size={64} rim="#fff" /><h2 dir="auto">{title}</h2></header>
-        {children}
-      </div>
+    <dialog ref={ref} className={narrow ? "popup is-narrow" : "popup"} aria-label={title} onClose={onClose}
+      onPointerDown={(event) => { pressed.current = event.target === ref.current; }}
+      onClick={(event) => { if (pressed.current && event.target === ref.current) ref.current?.close(); }}>
+      <header className="popup-head"><div className={house ? "cloth" : "cloth is-rostrum"} style={house && { background: houseFill(house) }}>{house ? <Crest house={house} size={54} rim="#fff" /> : icon}<h2 dir="auto">{title}</h2></div>
+        <button type="button" className="popup-x" aria-label={t("Close", "إغلاق")} onClick={() => ref.current?.close()}><X size={20} /></button></header>
+      <div className="popup-body" data-lenis-prevent="">{children}</div>
     </dialog>
   );
 }

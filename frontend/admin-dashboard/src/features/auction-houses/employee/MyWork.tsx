@@ -3,7 +3,7 @@ import { HouseSwitch } from "../kit/auction";
 import { useText } from "../kit/i18n";
 import { ArrowRight, Hammer, Landmark, Monitor, Play, RefreshCw, Send } from "../kit/icons";
 import { Bar } from "../kit/hero";
-import { Badge, Button, Crest, Empty, Failed, Sheet, Skeleton, type Notice } from "../kit/kit";
+import { Badge, Button, Crest, Empty, Failed, Popup, Skeleton, type Notice } from "../kit/kit";
 import { explain } from "../model/errors";
 import type { Card, Column, EmployeeClient, Focus, HouseBadge, MyWork as Work, Name, TaskDetail } from "../model/types";
 import { emptyHandIn, type HandIn } from "../model/handing-in";
@@ -269,7 +269,7 @@ export function MyWork({ client, active, wanted, changed, above, tabs, toasts, n
       {body}
       {open ? (
         // The panel is a modal dialog, and anything outside it is covered, so results are shown inside.
-        <Sheet title={(detail?.title ?? open.title) || t("Task", "المهمة")} house={detail?.house ?? open.house} onClose={close}>
+        <Popup title={(detail?.title ?? open.title) || t("Task", "المهمة")} house={detail?.house ?? open.house} onClose={close}>
           {detail && every ? (
             <TaskBody key={detail.id} task={detail} calls={client} onChange={accept} notify={notify}
               actions={<Steps task={detail} focus={every.focus} busy={switching} handing={handing} onHandIn={() => setHanding(true)}
@@ -290,7 +290,7 @@ export function MyWork({ client, active, wanted, changed, above, tabs, toasts, n
             </TaskBody>
           ) : detailFailure ? <Failed message={l(detailFailure)} onRetry={() => void loadTask(open.id)} /> : <PanelLoading />}
           {toasts}
-        </Sheet>
+        </Popup>
       ) : toasts}
     </div>
   );

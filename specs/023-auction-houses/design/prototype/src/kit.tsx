@@ -2,6 +2,7 @@ import {
   createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
   type ButtonHTMLAttributes, type CSSProperties, type ReactNode,
 } from "react";
+import { X } from "lucide-react";
 import { SHAPES, defaultArms, type Arms } from "./arms";
 import { TEAMS, TEAM_IDS, person, type TeamId } from "./data";
 import { useText, type Lang } from "./i18n";
@@ -286,18 +287,25 @@ export function Toasts({ items, onDismiss }: { items: Notice[]; onDismiss: (id: 
   );
 }
 
-export function Sheet({ title, teams, onClose, children }: { title: string; teams: TeamId[]; onClose: () => void; children: ReactNode }) {
-  const houseFill = useHouseFill();
+/** A centred pop-up with its own scrolling. A native dialog: focus stays inside, Escape closes it. */
+export function Popup({ title, teams, onClose, children }: { title: string; teams: TeamId[]; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressed = useRef(false);
   const { t } = useText();
-  useEffect(() => { ref.current?.showModal(); }, []);
+  const houseFill = useHouseFill();
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    ref.current?.showModal();
+    // Closing by any route, a removed dialog included, gives focus back to what opened it.
+    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
+  }, []);
   return (
-    <dialog ref={ref} className="sheet" aria-label={title} onClose={onClose}
-      onClick={(event) => { if (event.target === ref.current) ref.current?.close(); }}>
-      <div className="sheet-body">
-        <header className="cloth" style={{ background: houseFill(teams, "105deg") }}><Button kind="quiet" onClick={() => ref.current?.close()}>{t("Close", "إغلاق")}</Button><Crest teams={teams} size={64} rim="#fff" /><h2 dir="auto">{title}</h2></header>
-        {children}
-      </div>
+    <dialog ref={ref} className="popup" aria-label={title} onClose={onClose}
+      onPointerDown={(event) => { pressed.current = event.target === ref.current; }}
+      onClick={(event) => { if (pressed.current && event.target === ref.current) ref.current?.close(); }}>
+      <header className="popup-head"><div className="cloth" style={{ background: houseFill(teams, "105deg") }}><Crest teams={teams} size={54} rim="#fff" /><h2 dir="auto">{title}</h2></div>
+        <button type="button" className="popup-x" aria-label={t("Close", "إغلاق")} onClick={() => ref.current?.close()}><X size={20} /></button></header>
+      <div className="popup-body" data-lenis-prevent="">{children}</div>
     </dialog>
   );
 }

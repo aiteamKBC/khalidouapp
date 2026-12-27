@@ -3,7 +3,7 @@ import { Link, useBlocker } from "@tanstack/react-router";
 import { TaskBody } from "../employee/TaskBody";
 import { useText } from "../kit/i18n";
 import { Archive, ChevronRight, Coins, Gavel, Link2, Mail, Pencil, Ruler, Settings2, UserRound } from "../kit/icons";
-import { Badge, Button, Field, Sheet } from "../kit/kit";
+import { Badge, Button, Field, Popup } from "../kit/kit";
 import { presentStep } from "../model/delivery";
 import { explain } from "../model/messages";
 import { rowsFrom, sameRows, type ShareRow } from "../model/shares";
@@ -26,7 +26,7 @@ import { AssignFields, DatesFields, DescriptionField, EstimateField, LabelsField
 
 type Mode = "view" | "publish" | "edit" | "assign" | "depends" | "archive" | "shares" | "skip";
 
-/** One task, opened over the board. What was typed lives here rather than inside the sheet, so closing by
+/** One task, opened over the board. What was typed lives here rather than inside the pop-up, so closing by
  *  accident can be undone. */
 export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; taskId: string; card?: Card; onClose: () => void }) {
   const { t, lang } = useText();
@@ -81,7 +81,7 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
   const delivery = held && task && <DeliverySection task={task} skip={task.can.skip_step && step?.id && !step.last && button("skip", <ChevronRight size={16} className="flips" />, t("Skip this step", "تخطَّ هذه الخطوة"))} />;
   return (
     <>
-      <Sheet key={opened} title={task?.title ?? card?.title ?? t("Task", "المهمة")} house={house} onClose={onClose}>
+      <Popup key={opened} title={task?.title ?? card?.title ?? t("Task", "المهمة")} house={house} onClose={onClose}>
         {task ? (
           <>
             <div hidden={mode !== "view"} className="panel-view" ref={manage}>
@@ -126,7 +126,7 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
           </>
         ) : query.isPending ? <PanelWaiting /> : <FailedWith error={query.error} onRetry={() => void query.refetch()} />}
         <PanelNotices />
-      </Sheet>
+      </Popup>
       {leaving.status === "blocked" && (
         <Ask title={t("Close without saving?", "هل تغلق دون حفظ؟")} body={t("Your changes to this task are not saved yet.", "لم تُحفظ تغييراتك على هذه المهمة بعد.")}
           confirm={t("Discard changes", "تجاهل التغييرات")} cancel={t("Keep editing", "تابع التعديل")} onConfirm={leaving.proceed}

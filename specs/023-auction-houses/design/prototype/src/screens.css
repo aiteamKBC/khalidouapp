@@ -227,3 +227,21 @@
 @container stage (max-width: 620px) { .setting { grid-template-columns: minmax(0, 1fr); } .setting-control { justify-items: start; } .number { justify-content: flex-start; } .editor li { flex-wrap: wrap; } .names { grid-template-columns: 1fr; } .mini-board { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 @container stage (max-width: 1100px) { .ah .board h2 { font-size: 14px; padding-inline: 8px; gap: 5px; } .ah .board h2 .num { font-size: 20px; margin-inline-start: 2px; } }
+
+/* ---------- owner's rules (28 Dec 2026): columns keep a comfortable width, bare cards on one house's board, compact headers ---------- */
+.board { grid-auto-flow: column; grid-auto-columns: minmax(264px, 1fr); max-height: calc(100dvh - 190px); min-height: 420px; overflow: auto; overscroll-behavior-x: contain; scroll-padding: 60px 12px; grid-template-rows: minmax(max-content, 1fr); }
+.ah .column > h2 { position: sticky; top: 0; z-index: 2; } .ah .column, .ah .card { grid-auto-rows: max-content; }
+.ah .card { padding-top: 14px; } .card-flags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; } .ah .card-flags .card-flag { background: var(--ah-warn-soft); color: var(--ah-warn); } .ah .card-flags .card-flag.is-blocked { background: var(--ah-bad-soft); color: var(--ah-bad); }
+.ah .ah-bar .tabs, .ah .ah-bar .choice { justify-content: center; padding: 3px; border-radius: 12px; background: rgb(12 4 36 / 0.34); } .ah .ah-bar :is(.tabs, .choice) button { color: #fff; min-height: 38px; } .ah .ah-bar .tabs button[aria-current], .ah .ah-bar .choice button[aria-pressed="true"] { background: #fff; color: #2a1b62; }
+.ah .ah-bar .btn { min-height: 40px; } .ah .ah-bar .btn-plain { color: #fff; background: rgb(255 255 255 / 0.15); } .ah .ah-bar .btn-solid { background: #fff; color: #2a1b62; } .ah .ah-bar .back { color: #fff; }
+.ah-bar .house-switch button { width: 36px; height: 36px; } .ah-bar .row { flex-wrap: nowrap; } .ah-bar .settled li { width: 30px; height: 30px; font-size: 15px; } .ah-bar .settled li + li { margin-inline-start: 18px; } .ah-bar .settled li + li::before { width: 12px; }
+.balance { display: grid; justify-items: center; justify-self: center; font-size: 17px; color: var(--ah-ink-2); padding-top: var(--s4); } .balance .count { font-size: 104px; line-height: 0.92; font-weight: 800; letter-spacing: -0.03em; color: var(--ah-ink); }
+.axis.is-strip { justify-self: center; } .axis.is-strip .axis-mark b { color: var(--ah-ink); }
+.page > .crest-wall { justify-content: safe center; flex-wrap: nowrap; overflow-x: auto; margin: 0; padding: 6px 4px 10px; justify-self: center; } .page > .crest-wall button { flex: none; background: var(--card); box-shadow: var(--lift-1), var(--edge); color: var(--ah-ink); } .page > .crest-wall small { color: var(--ah-muted); } .page > .crest-wall [aria-pressed="true"] { background: var(--ah-accent-soft); box-shadow: inset 0 0 0 2px var(--ah-accent), var(--lift-1); } .page > .crest-wall .new-crest { border-color: var(--ah-muted); color: var(--ah-ink-2); }
+@container stage (max-width: 960px) { .ah-bar-in { flex-wrap: wrap; padding-block: 8px; } }
+@container stage (max-width: 620px) { .board { grid-auto-columns: 78%; } .balance .count { font-size: 84px; } }
+/* The auction cards as built in M2: a whole first row fits the tracker's smallest window. */
+.lots { gap: 16px; } .lots > .lot { flex: 0 1 calc((100% - 32px) / 3); min-width: min(100%, 250px); max-width: 340px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(48px, 1fr); gap: 7px; padding: 0 20px 18px; }
+.lots .lot-cloth { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% + 40px); min-height: 56px; padding: 6px 12px 20px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), 50% 100%, 0 calc(100% - 14px)); } .lots .lot-cloth .crest { width: 26px; height: 31px; }
+.ah .lots .lot > .countdown.is-plate { min-height: 60px; margin-top: -6px; padding: 5px 12px; font-size: 13px; } .ah .lots .lot > .countdown.is-plate .num { font-size: 31px; } .lots .lot h3 { font-size: 18px; line-height: 1.3; } .lots .lot .range .num { font-size: 40px; } .lots .lot .envelopes { flex-direction: row; }
+@container stage (max-width: 1100px) { .ah-bar:has(> .ah-bar-in > .back) { padding-inline: 14px; } .ah-bar .back { position: static; flex: none; } }

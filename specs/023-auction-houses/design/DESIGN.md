@@ -3,11 +3,9 @@
 Status: approved, including design round 2 (27 Dec 2026). The helper screens (sharing work, answering an offered
 share) were added at the start of M3 and approved the same day, with exact points and a bar that never covers
 a row. The bulk and split screens were added at the start of M4 (27 Dec 2026) and approved the same day with two additions (dates beside bids, the parts' total). The routine screens were added
-at the start of M5 (28 Dec 2026) and wait for the owner's approval. The owner added four
-rules for the build: compact headers on working screens, wide board columns, no
-repeated crest on one house's board, and confetti once. They are in the table
-below. The prototype still shows the look before these four; where it differs,
-this file wins.
+at the start of M5 and approved on 28 Dec 2026. The owner added four rules for the build (compact headers on
+working screens, wide board columns, no repeated crest on one house's board, confetti once) and, on 28 Dec 2026,
+one more: no side panels. The prototype and the product both follow all five.
 
 Open `prototype/index.html` in a browser. It is one file with no server, network
 or real data. The dark bar at the top switches surface, screen, palette, light
@@ -44,6 +42,8 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Hero | Only the house list, the leaderboard and statistics use the full `Hero`: a drawing or crest, the title, one sentence, then the key numbers or the main choice. |
 | Working header | Every working screen (house board, open auctions, bid form, review queue, ticket thread, my work, publish, settings) uses `Bar`: one line with the crest or icon, the title, one short fact and the actions, on the same cloth and gold trim. It is at most 64 px high on a wide window and wraps to two lines on a phone. Content starts directly under it. |
 | First view | In the desktop app at 980 px wide, at least the first full row of cards is visible without scrolling, at the window's minimum height of 640 px. |
+| Pop-ups | Nothing slides in from the side of the screen, on the dashboard, the portal or the tracker. Details open in `Popup`: centred, 760 px wide at most (560 px for lists such as notices), page dimmed behind it, a small house banner with a gold hem and the X in the corner, and its own scrolling under that banner. The X, Escape and a click outside close it. Keyboard focus stays inside and returns to what opened it. It mirrors in Arabic and fills the screen on a phone. A click that began inside, such as selecting text, does not close it. |
+| Full pages | Large flows are pages, never pop-ups: publish a task, compare bids, award a quantity, award parts, one routine task, settings. |
 | Board columns | A column is never narrower than 264 px. When they do not all fit, the board scrolls sideways inside its own box and the page does not. Column headings stay in view. An empty column has the same width. |
 | Crest on cards | On one house's board, cards carry no crest and no colour stripe, because every card has the same one. Where houses are mixed (My work, open auctions, review queue), each card shows both. |
 | Depth | Three layers: a lit page background, raised cards with a light top edge, and dark clock plates. No flat pale page. No blur or glass. |
@@ -59,7 +59,7 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Main action | In the tracker at 980 by 640 px the main action of a screen (send, accept, decline) is visible without scrolling: directly under what it answers, or in a footer that stays in view. |
 | Screen sizes | Screens respond to their own container, so one employee screen fits the portal, the tracker window (980 px minimum) and a phone. |
 | Right-to-left | Logical CSS properties only. Time in charts runs right to left in Arabic. |
-| Motion | Hover and press on every control; key numbers count up once; clocks tick; the envelope seals; the podium rises with one burst of confetti that plays once when the screen opens and then stops, and does not replay when the month or house changes; screens and panels ease in. Everything stops under reduced motion and every result is also written in words. |
+| Motion | Hover and press on every control; key numbers count up once; clocks tick; the envelope seals; the podium rises with one burst of confetti that plays once when the screen opens and then stops, and does not replay when the month or house changes; screens and pop-ups ease in. Everything stops under reduced motion and every result is also written in words. |
 | Drawings | Twelve drawings in `prototype/src/art.tsx`, one style: violet, gold and magenta, no people. An empty state is a drawing, what it means, and the next step. An empty column is a small drawing and a short line, never the word "Empty". |
 | Charts | Averages are marked and labelled. Podium height is proportional to points. Every chart has the numbers beside it. A change shows an arrow, a number and the month it is compared with. |
 | Names | Anything a house or admin names has an English and an Arabic version. One is enough; it then shows in both languages. |
@@ -100,7 +100,7 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 - **A share offered to me.** Who asks, what the helper would do, the pennons, then the points and the answer.
   Accepting unrolls the helper's own pennon and stamps the seal. Declining may carry a reason. My work shows a
   strip while an offer waits.
-- **Shares elsewhere.** The task panel shows the pennons to the manager, who approves or refuses only when the
+- **Shares elsewhere.** The task pop-up shows the pennons to the manager, who approves or refuses only when the
   house asks for it. The review queue lists who receives how many points, the bonus included.
 - **Routine tasks of a house.** One card per routine: its pennants, the average, how many were on time, and
   "Publish version N". Reached from the board.
@@ -109,7 +109,7 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 - **Publish it again.** The normal publish form, already filled in. A strip on top names the version it was copied
   from and lists only what is different this time, each with "Put back". Beside the points stands what the
   last three versions really cost. An unfinished last version gives a warning, or stops the publishing if the house says so.
-- **Make it a routine.** A switch at the end of the publish form, or a button in the panel of a task that exists.
+- **Make it a routine.** A switch at the end of the publish form, or a button in the pop-up of a task that exists.
   That task becomes version 1 and carries on unchanged.
 - **A routine for the employee.** Cards carry "Version N". The bid form shows the bidder's own earlier versions
   and nothing about anyone else's.

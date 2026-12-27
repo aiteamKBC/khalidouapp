@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useText } from "../kit/i18n";
 import { Bell, CheckCheck, RefreshCw, X } from "../kit/icons";
-import { Button, Skeleton } from "../kit/kit";
+import { Button, Skeleton, Popup } from "../kit/kit";
 import { explain } from "../model/errors";
 import { markRead, noticeSays, unreadLabel, withNewest, withOlder } from "../model/house-notices";
 import type { EmployeeClient, HouseNotice, HouseNotices, Name } from "../model/types";
@@ -70,23 +70,20 @@ export function NoticeBell({ unread, onOpen }: { unread: number; onOpen: () => v
 export function NoticePanel({ notices, onClose, onOpen }: { notices: Hook; onClose: () => void; onOpen: (notice: HouseNotice) => void }) {
   const { t, l, lang, dateTime } = useText();
   const { list, trouble, busy } = notices;
-  const ref = useRef<HTMLDialogElement>(null);
   const { load } = notices;
-  useEffect(() => { ref.current?.showModal(); void load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
   return (
-    <dialog ref={ref} className="sheet notices" aria-label={t("Notices", "الإشعارات")} onClose={onClose} onClick={(event) => { if (event.target === ref.current) ref.current?.close(); }}>
+    <Popup title={t("Notices", "الإشعارات")} icon={<Bell size={30} />} narrow onClose={onClose}>
       <div className="notices-in">
-        <div className="notices-head"><h2>{t("Notices", "الإشعارات")}</h2>
-          {(list?.unread_count ?? 0) > 0 && <Button kind="quiet" icon={<CheckCheck size={17} />} onClick={() => void notices.read({ all: true })}>{t("Mark all as read", "حدّد الكل كمقروء")}</Button>}
-          <button type="button" className="icon" aria-label={t("Close", "إغلاق")} onClick={() => ref.current?.close()}><X size={20} /></button></div>
+        {(list?.unread_count ?? 0) > 0 && <div className="notices-head"><Button kind="quiet" icon={<CheckCheck size={17} />} onClick={() => void notices.read({ all: true })}>{t("Mark all as read", "حدّد الكل كمقروء")}</Button></div>}
         {trouble && <p className="notices-trouble" role="alert">{l(trouble)}<Button kind="quiet" icon={<RefreshCw size={15} />} onClick={() => void load()}>{t("Try again", "حاول مرة أخرى")}</Button></p>}
         {!list ? !trouble && <div className="notices-list" role="status" aria-busy="true"><span className="sr">{t("Loading the notices", "جارٍ تحميل الإشعارات")}</span>{[0, 1, 2, 3].map((key) => <Skeleton key={key} style={{ height: 72, borderRadius: 12 }} />)}</div>
           : list.items.length === 0 ? <p className="notices-none">{t("Nothing yet. News about your tasks, bids and shares appears here.", "لا شيء بعد. تظهر هنا أخبار مهامك وعروضك وحصصك.")}</p> : (
-            <ul className="notices-list" data-lenis-prevent="">
+            <ul className="notices-list">
               {list.items.map((notice) => {
                 const says = noticeSays(notice, lang);
                 return (
-                  <li key={notice.id}><button type="button" data-unread={!notice.read || undefined} onClick={() => { ref.current?.close(); onOpen(notice); }}>
+                  <li key={notice.id}><button type="button" data-unread={!notice.read || undefined} onClick={() => { onClose(); onOpen(notice); }}>
                     <span lang={says.lang} dir={says.lang === "ar" ? "rtl" : "ltr"}><strong>{says.title}</strong><span>{says.message}</span></span>
                     <small>{!notice.read && <b>{t("New", "جديد")}</b>}{dateTime(notice.created_at)}</small></button></li>
                 );
@@ -95,6 +92,6 @@ export function NoticePanel({ notices, onClose, onOpen }: { notices: Hook; onClo
             </ul>
           )}
       </div>
-    </dialog>
+    </Popup>
   );
 }

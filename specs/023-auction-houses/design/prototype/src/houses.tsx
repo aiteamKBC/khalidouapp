@@ -5,7 +5,7 @@ import { HOUSES, METRICS, PEOPLE, ROWS, STAGES, START, TEAMS, at, house, person,
 import { Bar, Count, Hero, HeroStats } from "./hero";
 import { Art } from "./art";
 import { useText, type Text } from "./i18n";
-import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Sheet, Switch, TeamNames, Who, said, useHouseFill } from "./kit";
+import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Popup, Switch, TeamNames, Who, said, useHouseFill } from "./kit";
 import { CATALOGUE, OWN_MOVES, type Column, type Meaning } from "./catalogue";
 import { LotCard } from "./auction";
 import { CrewCard, OfferStrip, joined, useRule } from "./helpers";
@@ -74,15 +74,15 @@ export function HouseHead({ title, children }: { title?: string; children?: Reac
   const item = house(houseId);
   const mine = surface === "dashboard" ? HOUSES : HOUSES.filter((h) => h.teams.includes("design"));
   return (
-    <Hero low crest={item.teams} title={title ?? l(item.name)}
-      sub={title ? l(item.name) : <>{item.teams.length > 1 && <><TeamNames teams={item.teams} />{t(". ", ". ")}</>}{t("Managed by ", "يديرها ")}{item.managers.map((id) => l(person(id).name)).join(t(" and ", " و"))}</>}
-      back={<nav className="house-switch" aria-label={t("Switch house", "تبديل الدار")}>
+    <Bar crest={item.teams} title={title ?? l(item.name)}
+      fact={title ? l(item.name) : <>{item.teams.length > 1 && <><TeamNames teams={item.teams} />{t(". ", ". ")}</>}{t("Managed by ", "يديرها ")}{item.managers.map((id) => l(person(id).name)).join(t(" and ", " و"))}</>}
+      back={<nav className="house-switch is-start" aria-label={t("Switch house", "تبديل الدار")}>
         {mine.map((h) => (
           <button key={h.id} type="button" aria-pressed={h.id === houseId} title={l(h.name)} aria-label={l(h.name)} onClick={() => setHouse(h.id)}><Crest teams={h.teams} size={24} rim="#fff" /></button>
         ))}</nav>}>
       <div className="row">{children}
         {surface === "dashboard" && (admin || item.managers.includes(viewer)) && <Button icon={<Settings2 size={16} />} onClick={() => { setScope(houseId); go("settings"); }}>{t("Settings", "الإعدادات")}</Button>}</div>
-    </Hero>
+    </Bar>
   );
 }
 
@@ -146,7 +146,7 @@ export function Board() {
           {manager ? t("Published tasks appear here and move across as people take and deliver them.", "تظهر المهام المنشورة هنا وتنتقل بين الأعمدة مع إسنادها وتسليمها.") : t("Win an auction, or ask a manager for a task, and it will appear here.", "اربح مزادًا أو اطلب مهمة من المدير وستظهر هنا.")}
         </Empty>
       ) : (
-        <div className="board" style={{ gridTemplateColumns: columns.map((column) => (visible.some((task) => columnFor(task)?.id === column.id) ? "minmax(150px, 1.15fr)" : "minmax(122px, 0.85fr)")).join(" ") }} tabIndex={0} role="region" aria-label={t("Task board", "لوحة المهام")}>
+        <div className="board" tabIndex={0} role="region" aria-label={t("Task board", "لوحة المهام")}>
           {columns.map((column) => {
             const cards = visible.filter((task) => columnFor(task)?.id === column.id);
             const { icon: Icon, art, empty } = MEANING_LOOK[column.meaning];
@@ -163,7 +163,7 @@ export function Board() {
           })}
         </div>
       )}
-      {open && <TaskSheet task={open} onClose={() => setOpen(null)} />}
+      {open && <TaskPopup task={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -171,8 +171,6 @@ export function Board() {
 function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: boolean }) {
   const { t, l, date, count } = useText();
   const { crews } = useStore();
-  const houseFill = useHouseFill();
-  const teams = house(task.house).teams;
   const auction = task.stage === "available" && task.closes !== undefined;
   const days = Math.round(task.deadline / 86_400_000);
   const late = days < 3;
@@ -181,9 +179,9 @@ function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: bo
   return (
     <button type="button" className={`card${auction && live ? " is-live" : ""}`} onClick={onOpen} draggable={drag}
       onDragStart={(event) => event.dataTransfer.setData("text/plain", task.id)}>
-      <span className="card-cloth cloth" style={{ background: houseFill(teams, "105deg") }}><Crest teams={teams} size={20} rim="#fff" />
+      {(task.priority || task.blocked) && <span className="card-flags">
         {task.priority && <span className="card-flag"><FlagIcon size={12} fill="currentColor" />{t("High", "عالية")}</span>}
-        {task.blocked && <span className="card-flag"><Lock size={12} />{t("Blocked", "متوقفة")}</span>}</span>
+        {task.blocked && <span className="card-flag is-blocked"><Lock size={12} />{t("Blocked", "متوقفة")}</span>}</span>}
       <span className="card-title">{l(task.title)}</span><VersionMark task={task} />
       {auction ? (
         <><KindLine task={task} /><PointsRange min={task.min} max={task.max} each={Boolean(task.units)} /><Envelopes count={task.bidders} /><Countdown to={START + task.closes!} plate /></>
@@ -201,7 +199,7 @@ function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: bo
   );
 }
 
-function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
+function TaskPopup({ task, onClose }: { task: Task; onClose: () => void }) {
   const { t, l, date, points } = useText();
   const { go, surface, viewer, moveTask } = useStore();
   const manager = surface === "dashboard";
@@ -211,7 +209,7 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
   const mine = task.owner === viewer && (task.stage === "taken" || task.stage === "progress");
   const jump = (...args: Parameters<typeof go>) => { onClose(); go(...args); };
   return (
-    <Sheet teams={house(task.house).teams} title={l(task.title)} onClose={onClose}>
+    <Popup teams={house(task.house).teams} title={l(task.title)} onClose={onClose}>
       <p className="lead">{l(task.detail)}</p>
       <dl className="facts">
         <div><dt>{t("Stage", "المرحلة")}</dt><dd>{l(STAGES.find((s) => s.id === task.stage)!.name)}</dd></div>
@@ -236,7 +234,7 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
         {(task.stage === "submitted" || task.stage === "review") && manager && <Button kind="solid" onClick={() => jump("review")}>{t("Open the review queue", "افتح قائمة المراجعة")}</Button>}
         {Boolean(task.tickets) && <Button kind="solid" onClick={() => jump("ticket")}>{t("Open tickets", "افتح التذاكر")}</Button>}
       </div>
-    </Sheet>
+    </Popup>
   );
 }
 
