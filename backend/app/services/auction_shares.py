@@ -238,6 +238,11 @@ def _check_members(
     return people
 
 
+def _name(db: Session, employee_id: UUID) -> str | None:
+    """For the managers' history, which reads the same after the person leaves."""
+    return db.scalar(select(Employee.name).where(Employee.id == employee_id))
+
+
 def _end(row: TaskAwardShare, *, admin: AdminUser | None = None, reason: str | None = None) -> None:
     row.state, row.ended_at = ENDED, datetime.now(UTC)
     if admin is not None:
@@ -332,7 +337,11 @@ def offer(db: Session, employee: Employee, task_id: UUID, offers: Sequence[Share
         made.append((people[one.employee_id], row, line.now is not None))
         log(
             db, employee, task, "share_offered",
-            {"employee_id": str(one.employee_id), "percent": one.percent},
+            {
+                "employee_id": str(one.employee_id),
+                "employee": people[one.employee_id].name,
+                "percent": one.percent,
+            },
         )
     tell_offers(
         db, employee, task, house, values["notifications.share_offered"],
@@ -350,7 +359,11 @@ def take_back(db: Session, employee: Employee, task_id: UUID, helper_id: UUID) -
     _end(line.offer)
     log(
         db, employee, task, "share_taken_back",
-        {"employee_id": str(helper_id), "percent": line.offer.percent},
+        {
+            "employee_id": str(helper_id),
+            "employee": _name(db, helper_id),
+            "percent": line.offer.percent,
+        },
     )
     db.flush()
 
@@ -487,7 +500,11 @@ def decide(
         row.state, row.reason = DECLINED, body.reason or None
     log(
         db, admin, task, "share_approved" if body.approve else "share_refused",
-        {"employee_id": str(row.employee_id), "percent": row.percent}
+        {
+            "employee_id": str(row.employee_id),
+            "employee": _name(db, row.employee_id),
+            "percent": row.percent,
+        }
         | ({"reason": body.reason} if body.reason else {}),
     )
     tell_decision(
