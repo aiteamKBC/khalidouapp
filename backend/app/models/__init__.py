@@ -73,6 +73,7 @@ from app.models.house_delivery import (
 )
 from app.models.house_lot import AuctionPart, HouseBidPart, TaskLot
 from app.models.house_routine import RoutineTask, RoutineVersion
+from app.models.house_strike import BiddingBan, HouseStrike
 from app.models.task_notification import TaskNotification
 from app.models.task_workflow_request import TaskWorkflowRequest
 from app.models.team import Team
@@ -96,6 +97,8 @@ __all__ = [
     "HouseBidPart",
     "RoutineTask",
     "RoutineVersion",
+    "BiddingBan",
+    "HouseStrike",
     "TaskLot",
     "TaskAcceptanceStep",
     "TaskAwardShare",

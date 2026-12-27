@@ -64,7 +64,9 @@ export const STAGES: { id: Stage; name: Text }[] = [
   { id: "done", name: T("Done", "مكتملة") },
 ];
 
+export type Back = { who: string; reason: Text; bids: { who: string; points: number; deadline: number }[] };
 export type Task = {
+  /** The last person did not finish it and it came back to the manager. */ back?: Back;
   id: string; house: HouseId; title: Text; detail: Text; stage: Stage;
   min: number; max: number; agreed?: number; bidders: number;
   opened?: number; closes?: number; deadline: number; negotiable: boolean;
@@ -169,7 +171,7 @@ export const ROWS: Row[] = [
   R("mira", [40, 60, 75, 90, 85, 96], 10, 14, 9, 90, 1, 2, 0, 98, { general: 1 }),
   R("fares", [95, 80, 90, 85, 70, 74], 8, 12, 7, 82, 1, 3, 0, 90, { coaching: 1 }),
   R("adam", [30, 45, 50, 60, 72, 66], 7, 16, 6, 86, 0, 2, 0, 74, { general: 1 }),
-  R("yusuf", [85, 90, 70, 60, 55, 41], 6, 21, 4, 58, 5, 8, 2, 95, { design: 0.5, studio: 0.5 }),
+  R("yusuf", [85, 90, 70, 60, 55, 41], 6, 21, 4, 58, 5, 8, 3, 95, { design: 0.5, studio: 0.5 }),
   R("dalia", [20, 35, 30, 40, 38, 33], 4, 6, 4, 100, 0, 0, 0, 40, { ai: 1 }),
 ];
 export const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);

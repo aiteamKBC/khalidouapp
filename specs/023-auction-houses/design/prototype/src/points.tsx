@@ -5,6 +5,7 @@ import { Count, Delta, Hero, Tile, Bar } from "./hero";
 import { HOUSES, LEDGER, ROWS, TEAMS, at, house, monthBack, monthly, person, sum, type HouseId, type Row } from "./data";
 import { useText, type Text } from "./i18n";
 import { Badge, Button, Choice, Crest, Face, Who, useHouseFill, useWidth, type Tone } from "./kit";
+import { Standing } from "./strikes";
 import { useStore } from "./store";
 
 const LAST = 5;
@@ -25,6 +26,7 @@ export function Balance() {
     <div className="page">
       <Bar icon={<Coins size={24} />} title={t("My points", "نقاطي")} fact={t("Recognition only. Points never change attendance, hours or pay.", "تقدير فقط. لا تؤثر النقاط في الحضور أو الساعات أو الراتب.")} />
       <p className="balance"><Count value={total} /><span>{t("points in your balance", "نقطة في رصيدك")}</span></p>
+      <Standing />
       <div className="tiles">
         <Tile icon={<CalendarDays size={20} />} label={month(monthBack(0))} value={me.months[LAST]!}><Delta by={me.months[LAST]! - me.months[LAST - 1]!} than={t(`from ${month(monthBack(1), "short")}`, `عن ${month(monthBack(1), "short")}`)} /></Tile>
         <Tile icon={<Hourglass size={20} />} label={t("Pending acceptance", "بانتظار القبول")} value={62}><span className="delta"><small>{t("Course page header and hero", "رأس صفحة الدورة والواجهة الرئيسية")}</small></span></Tile>
@@ -233,7 +235,7 @@ function Diverge({ data, average, who, onPick }: { data: { row: Row; score: numb
       <p className="diverge-average"><span>{t(`Average ${Math.round(average)}`, `المتوسط ${Math.round(average)}`)}</span></p>
       <ol>{data.map(({ row, score }, i) => { const off = score - average; const group = bandOf(score, average).group; const pct = Math.round((off / Math.max(1, average)) * 100); return (
         <li key={row.who} style={{ "--i": i } as React.CSSProperties}><button type="button" data-group={group} aria-pressed={row.who === who} onClick={() => onPick(row.who)}>
-          <Who id={row.who} sub={l(GROUP_LOOK[group].name)} />
+          <Who id={row.who} sub={l(bandOf(score, average).name)} />
           <span className="diverge-track"><i className={off >= 0 ? "is-ahead" : "is-behind"} style={{ width: `${(Math.abs(off) / far) * 36}%` }} /><span className={`off num ${off >= 0 ? "is-ahead" : "is-behind"}`} style={{ insetInlineStart: off >= 0 ? `calc(${50 + (off / far) * 36}% + 8px)` : "auto", insetInlineEnd: off < 0 ? `calc(${50 + (-off / far) * 36}% + 8px)` : "auto" }}><bdi>{pct > 0 ? "+" : pct < 0 ? "\u2212" : ""}{Math.abs(pct)}%</bdi></span></span>
           <strong className="num">{score}</strong></button></li>); })}</ol>
     </div>

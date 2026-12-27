@@ -164,6 +164,9 @@ class TaskAward(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     ended_by_admin_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("admin_users.id"), nullable=True
     )
+    # Set when the work was taken back because it did not work out. Nobody gets points then.
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    fail_reason: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     # Written once, when the last person accepted the work and its points were posted.
     bonus_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     bonus_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
