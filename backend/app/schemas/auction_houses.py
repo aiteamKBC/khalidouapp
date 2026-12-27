@@ -1,4 +1,4 @@
-"""Requests for auction houses (spec 023, M1 to M3). Unknown fields are refused."""
+"""Requests for auction houses (spec 023, M1 to M4). Unknown fields are refused."""
 
 import re
 from datetime import date
@@ -99,16 +99,62 @@ class Assignment(Strict):
     points: Decimal = Field(gt=0, le=1_000_000, max_digits=9, decimal_places=2)
     # Needed only when the person is at the house's open-task limit and it allows an override.
     over_limit_reason: str | None = Field(default=None, max_length=1000)
+    # Needed to change the agreed points of the person who already holds the work.
+    reason: str | None = Field(default=None, max_length=1000)
 
 
 Points = Annotated[Decimal, Field(gt=0, le=1_000_000, max_digits=9, decimal_places=2)]
 
 
+Units = Annotated[int, Field(ge=1, le=100_000)]
+
+
+class BulkTerms(Strict):
+    """Many of the same. The round's minimum and maximum are then for one unit."""
+
+    units: int = Field(ge=2, le=100_000)
+    unit: Name  # as it follows a number: "photos"
+    least: Units
+    most: Units | None = None  # None: one person may take them all
+
+    @model_validator(mode="after")
+    def quantities_fit(self):
+        if len(self.unit.en) > 60 or len(self.unit.ar) > 60:
+            raise ValueError("The unit can be up to 60 letters.")
+        if self.least > self.units:
+            raise ValueError("The least one person may take is more than there is.")
+        if self.most is not None and self.most < self.least:
+            raise ValueError("The most one person may take is below the least.")
+        return self
+
+
+class PartTerms(Strict):
+    """One part of a split task. An empty description or deadline means the task's own."""
+
+    title: str = Field(min_length=1, max_length=255)
+    description: str | None = Field(default=None, max_length=1000)
+    deadline: date | None = None
+    min_points: Points | None = None
+    max_points: Points | None = None
+
+    @model_validator(mode="after")
+    def range_fits(self):
+        if self.min_points and self.max_points and self.max_points < self.min_points:
+            raise ValueError("The maximum is lower than the minimum.")
+        return self
+
+
 class AuctionTerms(Strict):
-    """What a manager agrees to when publishing. ``None`` for the last four follows the rules."""
+    """What a manager agrees to when publishing. ``None`` from the length on follows the rules.
+
+    ``bulk`` makes it a bulk task and ``parts`` a split one; with neither it is a single task.
+    """
 
     min_points: Points | None = None
     max_points: Points | None = None
+    bulk: BulkTerms | None = None
+    parts: list[PartTerms] | None = Field(default=None, min_length=2, max_length=50)
+    whole_bids: bool | None = None
     length_hours: int | None = Field(default=None, ge=1, le=720)
     negotiable: bool | None = None
     audience: Literal["house", "teams", "people"] | None = None
@@ -119,6 +165,12 @@ class AuctionTerms(Strict):
     def one_audience(self):
         if self.min_points and self.max_points and self.max_points < self.min_points:
             raise ValueError("The maximum is lower than the minimum.")
+        if self.bulk and self.parts:
+            raise ValueError("A task is either many of the same or in parts, not both.")
+        if self.parts and (self.min_points or self.max_points):
+            raise ValueError("Each part has its own minimum and maximum.")
+        if self.whole_bids is not None and not self.parts:
+            raise ValueError("Only a task in parts takes bids on the whole.")
         self.team_ids = list(dict.fromkeys(self.team_ids))
         self.employee_ids = list(dict.fromkeys(self.employee_ids))
         return self
@@ -134,12 +186,40 @@ class CancelAuction(Strict):
     reason: str = Field(min_length=1, max_length=1000)
 
 
-class SendBid(Strict):
+class BidPart(Strict):
+    part_id: UUID
     points: Points
+    proposed_deadline: date | None = None
+
+
+class SendBid(Strict):
+    """Exactly one price: ``points`` for a single or a whole task, ``units`` with ``unit_points``
+    for a quantity, or ``parts``, each with its own points and date. The server adds up the total."""
+
+    points: Points | None = None
+    units: Units | None = None
+    unit_points: Points | None = None
+    take_fewer: bool | None = None
+    parts: list[BidPart] | None = Field(default=None, min_length=1, max_length=50)
     proposed_deadline: date | None = None
     deadline_reason: str | None = Field(default=None, max_length=1000)
     proposal: str | None = Field(default=None, max_length=4000)
     link: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def one_price(self):
+        if (self.units is None) != (self.unit_points is None):
+            raise ValueError("Send how many and the points for each one together.")
+        if sum((self.points is not None, self.units is not None, self.parts is not None)) != 1:
+            raise ValueError("Send one price: points, a quantity or parts.")
+        if self.take_fewer is not None and self.units is None:
+            raise ValueError("Only a bid on a quantity can accept fewer.")
+        if self.parts is not None:
+            if self.proposed_deadline is not None:
+                raise ValueError("Propose a date for each part.")
+            if len({part.part_id for part in self.parts}) != len(self.parts):
+                raise ValueError("Price each part once.")
+        return self
 
     @field_validator("link")
     @classmethod
@@ -154,6 +234,103 @@ class AwardBid(Strict):
     # Asked for when a lower bid was passed over, and when the bidder is at the open-task limit.
     choice_reason: str | None = Field(default=None, max_length=1000)
     over_limit_reason: str | None = Field(default=None, max_length=1000)
+
+
+class PickUnits(Strict):
+    bid_id: UUID
+    # What the manager's screen showed. Another figure on the server refuses the whole award.
+    units: Units
+
+
+class AwardUnits(Strict):
+    """In the order they were accepted: the last bid may get only what remains."""
+
+    picks: list[PickUnits] = Field(min_length=1, max_length=500)
+    choice_reason: str | None = Field(default=None, max_length=1000)
+    over_limit_reason: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def once_each(self):
+        if len({pick.bid_id for pick in self.picks}) != len(self.picks):
+            raise ValueError("Accept each bid once.")
+        return self
+
+
+class PickPart(Strict):
+    part_id: UUID
+    bid_id: UUID
+
+
+class AwardParts(Strict):
+    picks: list[PickPart] = Field(min_length=1, max_length=50)
+    choice_reason: str | None = Field(default=None, max_length=1000)
+    over_limit_reason: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def one_winner_each(self):
+        if len({pick.part_id for pick in self.picks}) != len(self.picks):
+            raise ValueError("Choose one bid for each part.")
+        return self
+
+
+class RestOf(Strict):
+    """What nobody took: one part, or units. ``left`` is the number the manager's screen showed."""
+
+    part_id: UUID | None = None
+    left: Units | None = None
+
+    @model_validator(mode="after")
+    def part_or_units(self):
+        if (self.part_id is None) == (self.left is None):
+            raise ValueError("Say which part, or how many units are left.")
+        return self
+
+
+class RelistRest(RestOf):
+    """Back in auction. The audience and the negotiable deadline follow the round before."""
+
+    lot_size: Units | None = None  # units only; None: all as one lot
+    min_points: Points | None = None
+    max_points: Points | None = None
+    length_hours: int | None = Field(default=None, ge=1, le=720)
+
+    @model_validator(mode="after")
+    def lots_fit(self):
+        if self.min_points and self.max_points and self.max_points < self.min_points:
+            raise ValueError("The maximum is lower than the minimum.")
+        if self.lot_size is not None and (self.left is None or self.lot_size > self.left):
+            raise ValueError("A lot cannot hold more than is left.")
+        return self
+
+
+class AssignRest(RestOf):
+    """``points`` for a part; ``units`` with ``unit_points`` for a quantity."""
+
+    employee_id: UUID
+    points: Points | None = None
+    units: Units | None = None
+    unit_points: Points | None = None
+    over_limit_reason: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def one_price(self):
+        if self.part_id is not None:
+            fits = self.points is not None and self.units is None and self.unit_points is None
+        else:
+            fits = (
+                self.points is None
+                and self.unit_points is not None
+                and self.units is not None
+                and self.left is not None
+                and self.units <= self.left
+            )
+        if not fits:
+            raise ValueError("Send the points for a part, or how many units and the points for each.")
+        return self
+
+
+class DropRest(RestOf):
+    """No longer needed. Work already given out stays."""
 
 
 class HouseTaskCreate(TaskFields):

@@ -1,5 +1,6 @@
-/** Response shapes for auction houses, M1 to M3. The same file serves the dashboard, the portal and the
- *  desktop app, and mirrors specs/023-auction-houses/contract-m1.md, contract-m2.md and contract-m3.md. */
+/** Response shapes for auction houses, M1 to M4. The same file serves the dashboard, the portal and the
+ *  desktop app, and mirrors specs/023-auction-houses/contract-m1.md, contract-m2.md, contract-m3.md
+ *  and contract-m4.md. */
 export type Lang = "en" | "ar";
 export type Name = { en: string; ar: string };
 export type Meaning = "auction" | "held" | "working" | "submitted" | "review" | "done";
@@ -32,6 +33,27 @@ export type CardAuction = { state: "open" | "closed"; opens_at: string; closes_a
   /** Null for a manager who bid or may still bid, when the house hides the count. */
   bid_count: number | null };
 
+/** `bulk`: many of the same. `split`: parts. `single`: everything else, also one person's piece. */
+export type Kind = "single" | "bulk" | "split";
+/** On a card that is bulk, split, or a piece of either; an ordinary task has none. */
+export type CardLot = {
+  kind: Kind;
+  /** On offer in a bulk task, or this person's quantity. */
+  units: number | null;
+  unit: Name | null;
+  /** A bulk or split task: units or parts nobody has yet. Managers only. */
+  left: number | null;
+  /** How many parts a split task has. */
+  parts: number | null;
+  /** The task this was cut from. `n` of `of` for a part, `units` in total for a quantity.
+   *  `task_id` is null for employees, who cannot open that task. */
+  from: { task_id: string | null; title: string; n: number | null; of: number | null; units: number | null } | null;
+};
+/** A part as the people doing the work read it. */
+export type LotPart = { id: string; n: number; title: string; description: string | null; deadline: string | null };
+/** A part with its range, for bidders and managers. */
+export type OpenPart = LotPart & { min_points: number | null; max_points: number | null };
+
 export type Card = {
   id: string;
   house_id: string;
@@ -58,6 +80,7 @@ export type Card = {
   can_move: boolean;
   /** Always null in an employee's own work. */
   auction: CardAuction | null;
+  lot: CardLot | null;
 };
 
 export type Can = {
@@ -83,6 +106,8 @@ export type Can = {
   publish: boolean;
   /** A round is live: read the bids, close, add time, cancel, choose the winner. */
   run_auction: boolean;
+  /** Bulk or split, no round is live and something is left: decide about the rest. */
+  rest: boolean;
 };
 export type TaskDetail = Card & {
   house: HouseBadge;
@@ -102,6 +127,8 @@ export type TaskDetail = Card & {
   activity: { id: string; action: string; actor: string | null; created_at: string; details: Record<string, unknown> }[];
   shares: Shares;
   delivery: Delivery;
+  /** The parts of a split task, also for the person who won it whole. */
+  parts: LotPart[];
   can: Can;
 };
 
@@ -280,8 +307,14 @@ export type SharedTaskCalls = {
   block(id: string, reason: string): Promise<TaskDetail>;
   unblock(id: string, note?: string): Promise<TaskDetail>;
 };
+/** One price: `points` (single or whole task), `units` with `unit_points`, or `parts`. The rest null. */
 export type BidDraft = {
-  points: number;
+  points: number | null;
+  units: number | null;
+  unit_points: number | null;
+  /** Null when the house does not ask. */
+  take_fewer: boolean | null;
+  parts: { part_id: string; points: number; proposed_deadline: string | null }[] | null;
   proposed_deadline: string | null;
   deadline_reason: string | null;
   proposal: string | null;
@@ -348,13 +381,22 @@ export type AuctionLot = {
   closes_at: string;
   /** Hours before closing at which the clock lights up. */
   closing_soon_hours: number;
+  kind: Kind;
+  /** Bulk only: how many are on offer, and the least and most one person may take. */
+  units: number | null;
+  unit: Name | null;
+  least_units: number | null;
+  most_units: number | null;
+  /** Split only. */
+  part_count: number | null;
+  /** For one unit in a bulk task; the sum of the parts in a split one. */
   min_points: number | null;
   max_points: number | null;
   deadline: string | null;
   negotiable: boolean;
   /** Null when the house hides it. */
   bidder_count: number | null;
-  my_bid: { state: BidState; points: number; sent_at: string } | null;
+  my_bid: { state: BidState; points: number; won_points: number | null; sent_at: string } | null;
   /** False after bidding, withdrawing or closing. */
   can_bid: boolean;
 };
@@ -373,9 +415,16 @@ export type AuctionDetail = AuctionLot & {
   estimated_minutes: number | null;
   metrics: { id: string; name: Name; score: number }[];
   checklist: string[];
+  /** Split only. `deadline` is the part's own or the task's. */
+  parts: OpenPart[];
   attachments: { id: string; file_name: string; content_type: string | null; size_bytes: number }[];
   form: {
-    points_step: 1 | 0.5;
+    /** 0.01 for the points of one unit. */
+    points_step: 1 | 0.5 | 0.01;
+    /** Bulk only: ask whether they would take fewer at the same price. */
+    ask_fewer: boolean;
+    /** Split only: one total for every part is accepted. */
+    whole_bids: boolean;
     deadline: FieldRule;
     text: FieldRule;
     link: FieldRule;
@@ -395,7 +444,16 @@ export type AuctionDetail = AuctionLot & {
 export type BidFile = { id: string; file_name: string; content_type: string | null; size_bytes: number };
 export type OwnBid = {
   state: BidState;
+  /** The whole bid: units times their price, or all its parts. */
   points: number;
+  units: number | null;
+  unit_points: number | null;
+  take_fewer: boolean | null;
+  /** What they got: units, and points for the units or parts they won. Null unless `won`. */
+  won_units: number | null;
+  won_points: number | null;
+  /** Null unless they priced parts one by one. */
+  parts: { part_id: string; points: number; proposed_deadline: string | null; won: boolean }[] | null;
   proposed_deadline: string | null;
   deadline_reason: string | null;
   proposal: string | null;
@@ -454,6 +512,8 @@ export type Comparison = {
   bid_count: number | null;
   task: { id: string; title: string; deadline: string | null };
   house: HouseBadge;
+  /** Null for a single task. */
+  lot: ManagedLot | null;
   auction: {
     id: string;
     state: "open" | "closed" | "awarded" | "cancelled";
@@ -471,17 +531,48 @@ export type Comparison = {
     cancel_reason: string | null;
   };
   rules: { reason_for_non_lowest: boolean; limit_action: "warn" | "block"; max_open_tasks: number | null };
-  /** Lowest points first; withdrawn bids last. */
+  /** Lowest points first (for one unit in a bulk task); withdrawn bids last. */
   bids: ManagedBid[];
-  can: { close: boolean; extend: boolean; cancel: boolean; award: boolean };
+  can: { close: boolean; extend: boolean; cancel: boolean; award: boolean; rest: boolean };
   server_time: string;
+};
+export type LotPiece = {
+  task_id: string;
+  part_id: string | null;
+  units: number | null;
+  /** Null while its own auction runs. */
+  person: Person | null;
+  points: number | null;
+  state: "auction" | "held" | "done" | "archived";
+};
+export type ManagedLot = {
+  kind: "bulk" | "split";
+  units: number | null;
+  unit: Name | null;
+  least_units: number | null;
+  most_units: number | null;
+  /** Units, or parts, that nobody has and that were not closed. */
+  left: number;
+  dropped_units: number;
+  /** `decided`: given out, back in auction on its own, or closed. */
+  parts: (OpenPart & { decided: "given" | "auction" | "dropped" | null })[];
+  /** In the order they were cut. Empty when someone won the whole task. */
+  pieces: LotPiece[];
+  whole_bids: boolean;
+  /** For the form that puts the rest back in auction: the range of the round before. */
+  min_points: number | null;
+  max_points: number | null;
+  rules: { award_fewer: "asked" | "always" | "never"; relist_lot: number | null; points_step: 1 | 0.5; assign: boolean };
 };
 export type ManagedBid = Omit<OwnBid, "state"> & {
   id: string;
   state: BidState;
   person: Person;
-  /** Among the bids that still stand. Ties are all lowest. */
+  /** Among the bids that still stand. Ties are all lowest. By the price of one unit in a bulk task;
+   *  in a split one, among the bids on the whole task. */
   lowest: boolean;
+  /** More pieces this person may be given before the open-task limit. Null: no limit. */
+  room: number | null;
   /** Null when the house does not show it. */
   open_tasks: number | null;
   at_limit: boolean;
@@ -490,6 +581,14 @@ export type ManagedBid = Omit<OwnBid, "state"> & {
   /** Written by the manager with the award. */
   choice_reason: string | null;
   over_limit_reason: string | null;
+};
+export type AwardUnitsDraft = { picks: { bid_id: string; units: number }[]; choice_reason: string | null; over_limit_reason: string | null };
+export type AwardPartsDraft = { picks: { part_id: string; bid_id: string }[]; choice_reason: string | null; over_limit_reason: string | null };
+/** One part, or units with the number the screen showed as left. */
+export type RestOf = { part_id: string; left?: null } | { part_id?: null; left: number };
+export type RelistDraft = RestOf & { lot_size: number | null; min_points: number | null; max_points: number | null; length_hours: number | null };
+export type AssignRestDraft = RestOf & {
+  employee_id: string; points: number | null; units: number | null; unit_points: number | null; over_limit_reason: string | null;
 };
 export type Board = { house: HouseCard; columns: Column[]; cards: Card[] };
 export type Member = Person & { open_tasks: number; at_limit: boolean };

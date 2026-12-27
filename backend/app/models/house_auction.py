@@ -15,6 +15,7 @@ from sqlalchemy import (
     Numeric,
     String,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -36,6 +37,7 @@ class TaskAuction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("state IN ('open','closed','awarded','cancelled')", name="ck_task_auction_state"),
         CheckConstraint("audience IN ('house','teams','people')", name="ck_task_auction_audience"),
+        CheckConstraint("kind IN ('single','bulk','split')", name="ck_task_auction_kind"),
         CheckConstraint("min_points IS NULL OR min_points > 0", name="ck_task_auction_minimum"),
         CheckConstraint(
             "max_points IS NULL OR max_points >= COALESCE(min_points, 0.01)",
@@ -53,8 +55,16 @@ class TaskAuction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     house_id: Mapped[UUID] = mapped_column(ForeignKey("auction_houses.id"), index=True)
     task_id: Mapped[UUID] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
     state: Mapped[str] = mapped_column(String(12), default="open")
+    kind: Mapped[str] = mapped_column(String(10), default="single", server_default="single")
+    # For one unit in a bulk round. A split round has none here: each part has its own.
     min_points: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     max_points: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # Bulk only: how many are on offer and how many one person may take. No most means all of them.
+    units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    least_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    most_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Split only: one total for every part is accepted as a bid.
+    whole_bids: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     negotiable: Mapped[bool] = mapped_column(Boolean, default=False)
     # The deadline bidders were shown. An award may move the task's own deadline to the winner's
     # date, which nobody else may learn.
@@ -102,6 +112,11 @@ class HouseBid(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("auction_id", "employee_id", name="uq_house_bid_person"),
         CheckConstraint("points > 0", name="ck_house_bid_points"),
         CheckConstraint("state IN ('sent','withdrawn','won','lost')", name="ck_house_bid_state"),
+        CheckConstraint(
+            "(units IS NULL AND unit_points IS NULL AND won_units IS NULL)"
+            " OR (units > 0 AND unit_points > 0 AND COALESCE(won_units, 1) BETWEEN 1 AND units)",
+            name="ck_house_bid_units",
+        ),
         Index("ix_house_bids_task_person", "task_id", "employee_id"),
     )
 
@@ -111,7 +126,14 @@ class HouseBid(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     task_id: Mapped[UUID] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
+    # The total: units times their price, all chosen parts together, or the whole task.
     points: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    unit_points: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # They agreed to the same price for fewer units. None when the house did not ask.
+    take_fewer: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    won_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # For a single task, a quantity or the whole task. Chosen parts each have their own.
     proposed_deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     deadline_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     proposal: Mapped[str | None] = mapped_column(String(4000), nullable=True)

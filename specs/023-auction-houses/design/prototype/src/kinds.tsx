@@ -102,6 +102,28 @@ export function KindLine({ task }: { task: Task }) {
   return null;
 }
 
+/* ---------- a date the bidder proposes ---------- */
+
+const DAY = 86_400_000;
+/** Beside each bid: the date they would deliver, and how far it is from the one asked for. */
+export function Proposed({ asked, date: wish }: { asked: number; date: number | undefined }) {
+  const { t, date, count } = useText();
+  const shift = wish === undefined ? 0 : Math.round((wish - asked) / DAY);
+  const days = count(Math.abs(shift), ["day", "days"], ["يوم", "يومين", "أيام", "يومًا"]);
+  return <span className={`due-chip${shift > 0 ? " is-later" : shift < 0 ? " is-sooner" : ""}`}>{date(at(wish ?? asked))}{shift !== 0 && <b>{shift > 0 ? t(`${days} later`, `بعد الموعد بـ ${days}`) : t(`${days} sooner`, `قبل الموعد بـ ${days}`)}</b>}</span>;
+}
+/** The deadline can be moved a day at a time. Another date asks for a reason further down. */
+function DateStep({ asked, days, onChange, name }: { asked: number; days: number; onChange: (days: number) => void; name: string }) {
+  const { t, date } = useText();
+  const base = Math.round(asked / DAY);
+  return <div className="date-step" role="group" aria-label={t(`Deliver ${name} by`, `تسليم ${name} في`)}><button type="button" aria-label={t("One day sooner", "قبل يوم")} disabled={days <= 1} onClick={() => onChange(days - 1)}>−</button>
+    <output><small>{days === base ? t("Deliver by", "التسليم في") : t("You propose", "تقترح")}</small>{date(at(days * DAY))}</output><button type="button" aria-label={t("One day later", "بعد يوم")} onClick={() => onChange(days + 1)}>+</button></div>;
+}
+function WhyDate({ show, value, onChange }: { show: boolean; value: string; onChange: (v: string) => void }) {
+  const { t } = useText();
+  return show ? <Field label={t("Why another date", "لماذا موعد آخر")}>{(id, note) => <input id={id} aria-describedby={note} className="input" dir="auto" value={value} onChange={(e) => onChange(e.target.value)} />}</Field> : null;
+}
+
 /* ---------- bidding ---------- */
 
 function BidPage({ task, children, aside }: { task: Task; children: ReactNode; aside: ReactNode }) {
@@ -155,6 +177,8 @@ export function BulkBid({ task }: { task: Task }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<string[]>([]);
   const worth = times(units, price);
+  const [days, setDays] = useState(Math.round(task.deadline / DAY));
+  const [whyDate, setWhyDate] = useState("");
   const ready = units >= least && units <= most && price >= task.min && price <= task.max;
   return (
     <BidPage task={task} aside={<dl className="facts">
@@ -168,9 +192,11 @@ export function BulkBid({ task }: { task: Task }) {
           <Dial slide label={t(`How many ${l(unit)}`, `العدد (${l(unit)})`)} value={units} onChange={setUnits} min={least} max={most} step={10} />
           <Dial slide label={t("Points for each one", "النقاط لكل وحدة")} value={price} onChange={setPrice} min={task.min} max={task.max} step={0.01} />
         </div>
+        {task.negotiable && <DateStep asked={task.deadline} days={days} onChange={setDays} name={l(task.title)} />}
+        <WhyDate show={days !== Math.round(task.deadline / DAY)} value={whyDate} onChange={setWhyDate} />
         <Finish total={worth} ready={ready} note={t("Correct the quantity or the points first.", "صحّح العدد أو النقاط أولًا.")}
           what={t(`points for ${say(units, unit)}`, `نقطة مقابل ${say(units, unit)}`)}
-          onSeal={() => sealBid(task.id, { points: worth, days: null, text, link: "", files, units, price, fewer })} />
+          onSeal={() => sealBid(task.id, { points: worth, days: days === Math.round(task.deadline / DAY) ? null : days, text, link: "", files, units, price, fewer })} />
         {rule(task.house, "bulk.award_fewer") === "asked" && <Switch on={fewer} onChange={setFewer} label={t("If fewer are left, I'll take what remains at the same points each", "إن بقي عدد أقل، آخذ المتبقي بالنقاط نفسها لكل وحدة")} />}
         <Pitch text={text} setText={setText} files={files} setFiles={setFiles} />
       </form>
@@ -191,6 +217,10 @@ export function PartsBid({ task }: { task: Task }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<string[]>([]);
   const chosen = parts.filter((one) => one.id in picks);
+  const [dates, setDates] = useState<Record<string, number>>({});
+  const [whyDate, setWhyDate] = useState("");
+  const asked = (part: Part) => Math.round(part.deadline / DAY);
+  const moved = mode === "whole" ? dates.whole !== undefined && dates.whole !== Math.round(task.deadline / DAY) : chosen.some((one) => (dates[one.id] ?? asked(one)) !== asked(one));
   const total = mode === "whole" ? whole : sum(Object.values(picks));
   const ready = mode === "whole" ? whole >= low && whole <= high : chosen.length > 0 && chosen.every((one) => picks[one.id]! >= one.min && picks[one.id]! <= one.max);
   const toggle = (part: Part) => setPicks((all) => { if (!(part.id in all)) return { ...all, [part.id]: middle(part) }; const { [part.id]: _gone, ...rest } = all; return rest; });
@@ -202,8 +232,11 @@ export function PartsBid({ task }: { task: Task }) {
         <Panels sewn={mode === "whole"}>{parts.map((part, i) => (
           <Panel key={part.id} n={i + 1} part={part} who={mode === "whole" || part.id in picks ? viewer : undefined} {...(mode === "parts" ? { pick: { on: part.id in picks, toggle: () => toggle(part) } } : {})}>
             {mode === "parts" && part.id in picks && <Dial small label={t("Your points", "نقاطك")} name={l(part.title)} value={picks[part.id]!} onChange={(n) => setPicks((all) => ({ ...all, [part.id]: n }))} min={part.min} max={part.max} />}
+            {task.negotiable && mode === "parts" && part.id in picks && <DateStep asked={part.deadline} days={dates[part.id] ?? asked(part)} onChange={(n) => setDates((all) => ({ ...all, [part.id]: n }))} name={l(part.title)} />}
           </Panel>))}</Panels>
         {mode === "whole" && <Dial slide label={t("One total for everything", "إجمالي واحد لكل الأجزاء")} value={whole} onChange={setWhole} min={low} max={high} />}
+        {task.negotiable && mode === "whole" && <DateStep asked={task.deadline} days={dates.whole ?? Math.round(task.deadline / DAY)} onChange={(n) => setDates((all) => ({ ...all, whole: n }))} name={l(task.title)} />}
+        <WhyDate show={moved} value={whyDate} onChange={setWhyDate} />
         <Finish total={total} ready={ready} note={chosen.length ? t("Correct the points first.", "صحّح النقاط أولًا.") : t("Choose at least one part.", "اختر جزءًا واحدًا على الأقل.")}
           what={mode === "whole" ? t("points, only if you win every part", "نقطة، بشرط الفوز بكل الأجزاء") : t(`points if you win ${chosen.length === 1 ? "it" : `all ${chosen.length}`}`, "نقطة إن فزت بكل ما اخترته")}
           onSeal={() => sealBid(task.id, { points: total, days: null, text, link: "", files, ...(mode === "whole" ? {} : { picks }) })} />
@@ -280,7 +313,7 @@ export function BulkAward() {
         return (
           <li key={one.who} className={on ? "is-on" : ""}>
             <Face id={one.who} size={44} />
-            <div className="offers-who"><strong>{l(person(one.who).name)}</strong><History onTime={one.onTime} open={one.open} limit={limit.limit} /><p dir="auto">{l(one.proposal)}</p></div>
+            <div className="offers-who"><strong>{l(person(one.who).name)}</strong><History onTime={one.onTime} open={one.open} limit={limit.limit} /><Proposed asked={lot.deadline} date={one.deadline} /><p dir="auto">{l(one.proposal)}</p></div>
             <dl><div><dt>{l(unit)}</dt><dd className="num">{figure(one.units)}</dd></div><div><dt>{t("each", "للوحدة")}</dt><dd className="num">{one.price.toFixed(2)}</dd></div><div><dt>{t("total", "الإجمالي")}</dt><dd className="num">{figure(times(on ? gets : one.units, one.price))}</dd></div></dl>
             <div className="offers-do">
               {stuck ? <p className="limit-note"><TriangleAlert size={16} />{barred ? t("At the house limit of open tasks", "بلغ حد الدار من المهام المفتوحة") : left === 0 ? t("Nothing left", "لم يبقَ شيء") : t(`Wants all ${figure(one.units)}, only ${figure(left)} left`, `يطلب ${figure(one.units)} كاملة والمتبقي ${figure(left)}`)}</p>
@@ -317,25 +350,36 @@ export function PartsAward() {
   const dearer = taken.filter((id) => priceOf(picks[id]!, id) > forPart(id)[0]!.picks![id]!);
   const missing = lot.parts.filter((one) => !(one.id in picks));
   const over = atLimit(whole ? [whole] : Object.values(picks));
-  const whyPrice = whole ? (total > wholes[0]!.whole! ? t("Why not the lowest bid for the whole task?", "لماذا لم تختر أقل عرض للمهمة كاملة؟") : null)
+  const unbid = lot.parts.some((one) => !forPart(one.id).length);
+  const partSum = sum(lot.parts.map((one) => forPart(one.id)[0]?.picks![one.id] ?? 0));
+  const whyPrice = whole ? (!unbid && partSum < total ? t(`Why not part by part for ${figure(partSum)}?`, `لماذا لم تختر الأجزاء منفصلة مقابل ${figure(partSum)}؟`) : total > wholes[0]!.whole! ? t("Why not the lowest bid for the whole task?", "لماذا لم تختر أقل عرض للمهمة كاملة؟") : null)
     : dearer.length ? t(`Why not the lowest bid for ${dearer.map((id) => lot.parts.find((one) => one.id === id)!.title.en.toLowerCase()).join(" and ")}?`, `لماذا لم تختر أقل عرض في: ${dearer.map((id) => lot.parts.find((one) => one.id === id)!.title.ar).join("، ")}؟`)
     : !missing.length && total > wholes[0]!.whole! ? t(`Why not the whole task for ${wholes[0]!.whole}?`, `لماذا لم تختر المهمة كاملة مقابل ${wholes[0]!.whole}؟`) : null;
   const whyOver = over.length ? t(`Why ${over.map((id) => person(id).name.en).join(" and ")}, already at the limit of ${limit.limit} open tasks?`, `لماذا ${over.map((id) => person(id).name.ar).join(" و")} مع بلوغ حد ${limit.limit} مهام مفتوحة؟`) : null;
   const why = [whyPrice, whyOver].filter(Boolean).join(" ") || null;
   const award = () => { setDone(true); notify(t("Awarded", "تمت الترسية"), t("Everyone who bid has been told.", "أُبلغ جميع المتقدمين بالنتيجة."), house(lot.house).teams); };
   if (done) return <AwardPage title={lot.title} home={lot.house} fact={t("Awarded", "تمت الترسية")}><Rest parts={whole ? [] : missing} given={picks} whole={whole} priceOf={priceOf} /></AwardPage>;
-  const pickButton = (who: string, value: number, on: boolean, act: () => void, lowest: boolean) => (
-    <button key={who} type="button" className="part-bid" aria-pressed={on} disabled={limit.blocks(bidOf(who).open)} onClick={act}><Face id={who} size={30} /><span><strong>{l(person(who).name)}</strong>{lowest && <small>{t("Lowest", "الأقل")}</small>}{limit.full(bidOf(who).open) && <small className="ink-warn">{t("At the limit", "بلغ الحد")}</small>}</span><b className="num">{figure(value)}</b></button>);
+  /* What the parts cost if each goes to its lowest bid: the figure to hold against the bids on the whole. */
+  const priced = lot.parts.filter((one) => forPart(one.id).length), unpriced = lot.parts.filter((one) => !forPart(one.id).length);
+  const cheapest = sum(priced.map((one) => forPart(one.id)[0]!.picks![one.id]!));
+  const list = (ones: Part[]) => ({ en: ones.map((one) => one.title.en).join(", "), ar: ones.map((one) => one.title.ar).join("، ") });
+  const last = Math.max(...lot.parts.map((one) => one.deadline));
+  const pickButton = (who: string, value: number, on: boolean, act: () => void, lowest: boolean, asked: number, wish: number | undefined) => (
+    <button key={who} type="button" className="part-bid" aria-pressed={on} disabled={limit.blocks(bidOf(who).open)} onClick={act}><Face id={who} size={30} /><span><strong>{l(person(who).name)}</strong>{lowest && <small>{t("Lowest", "الأقل")}</small>}{limit.full(bidOf(who).open) && <small className="ink-warn">{t("At the limit", "بلغ الحد")}</small>}<Proposed asked={asked} date={wish} /></span><b className="num">{figure(value)}</b></button>);
   return (
     <AwardPage title={lot.title} home={lot.house} fact={t("Choose one bid under each part, or one for the whole task", "اختر عرضًا لكل جزء أو عرضًا واحدًا للمهمة كاملة")}>
       <div className="parts-stage">
         <Panels sewn={Boolean(whole)}>{lot.parts.map((part, i) => { const list = forPart(part.id); const who = whole ?? picks[part.id]; return (
           <Panel key={part.id} n={i + 1} part={part} who={who} points={whole || !who ? undefined : priceOf(who, part.id)}>
-            {list.map((one, n) => pickButton(one.who, one.picks![part.id]!, picks[part.id] === one.who, () => { setWhole(null); setPicks((all) => { if (all[part.id] !== one.who) return { ...all, [part.id]: one.who }; const { [part.id]: _gone, ...rest } = all; return rest; }); }, n === 0 && list.length > 1))}
+            {list.map((one, n) => pickButton(one.who, one.picks![part.id]!, picks[part.id] === one.who, () => { setWhole(null); setPicks((all) => { if (all[part.id] !== one.who) return { ...all, [part.id]: one.who }; const { [part.id]: _gone, ...rest } = all; return rest; }); }, n === 0 && list.length > 1, part.deadline, one.dates?.[part.id]))}
             {!list.length && <p className="part-none">{t("Nobody bid on this part", "لم يتقدم أحد لهذا الجزء")}</p>}
           </Panel>); })}</Panels>
-        <section className="whole-side raised"><h2>{t("Whole task", "المهمة كاملة")}</h2>
-          {wholes.map((one, n) => pickButton(one.who, one.whole!, whole === one.who, () => { setPicks({}); setWhole(whole === one.who ? null : one.who); }, n === 0))}
+        <section className="whole-side raised">
+          <div className={`parts-sum${unpriced.length ? " is-short" : ""}`}><span>{t("Cheapest bid on each part", "أقل عرض في كل جزء")}</span><b className="num">{figure(cheapest)}</b>
+            <small>{unpriced.length ? t(`Covers ${priced.length} of ${lot.parts.length} parts. No bid on: ${list(unpriced).en}`, `يشمل ${priced.length} من ${lot.parts.length} أجزاء. بلا عروض: ${list(unpriced).ar}`) : t("Covers every part", "يشمل كل الأجزاء")}</small>
+            {priced.length > 0 && <Button kind="quiet" onClick={() => { setWhole(null); setPicks(Object.fromEntries(priced.map((one) => [one.id, forPart(one.id)[0]!.who]))); }}>{t("Choose these", "اختر هذه")}</Button>}</div>
+          <h2>{t("Whole task", "المهمة كاملة")}</h2>
+          {wholes.map((one, n) => pickButton(one.who, one.whole!, whole === one.who, () => { setPicks({}); setWhole(whole === one.who ? null : one.who); }, n === 0, last, one.deadline))}
           <p className="hint">{t("One person does every part.", "شخص واحد ينفذ كل الأجزاء.")}</p></section>
       </div>
       {(whole || taken.length > 0) && <AwardBar label={whole ? t("Award the whole task", "أرسِ المهمة كاملة") : t(`Award ${taken.length === 1 ? "this part" : `these ${taken.length} parts`}`, "أرسِ الأجزاء المختارة")}

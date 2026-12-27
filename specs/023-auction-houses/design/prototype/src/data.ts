@@ -103,8 +103,8 @@ export const TASKS: Task[] = [
   { id: "t10", house: "studio", title: T("Landing page copy test", "اختبار نصوص الصفحة الرئيسية"), detail: T("Two versions with a short result note.", "نسختان مع ملاحظة قصيرة بالنتيجة."), stage: "done", min: 15, max: 30, agreed: 24, bidders: 2, deadline: -3 * DAY, negotiable: false, owner: "ziad" },
   { id: "t11", house: "studio", title: T("Certificate artwork", "تصميم الشهادات"), detail: T("Three certificate levels ready for print.", "ثلاثة مستويات من الشهادات جاهزة للطباعة."), stage: "done", min: 35, max: 60, agreed: 48, bidders: 4, deadline: -6 * DAY, negotiable: false, owner: "nour" },
   { id: "t12", house: "design", title: T("Poster series for the open day", "سلسلة ملصقات لليوم المفتوح"), detail: T("Four posters that work together on one wall.", "أربعة ملصقات تتكامل على جدار واحد."), stage: "available", min: 30, max: 75, bidders: 1, opened: -20 * HOUR, closes: 28 * HOUR, deadline: 11 * DAY, negotiable: true, metrics: M(5, 5, 9, 2) },
-  { id: "t15", house: "studio", title: T("Retouch the graduation photos", "تنقيح صور حفل التخرج"), detail: T("Straighten, correct the colour and remove dust. Take as many as you can finish by the deadline.", "ضبط الميل وتصحيح الألوان وإزالة الشوائب. خذ العدد الذي يمكنك إنهاؤه قبل الموعد."), stage: "available", min: 0.1, max: 0.3, units: 1000, unit: PHOTOS, least: 50, most: 400, bidders: 3, opened: -19 * HOUR, closes: 4.6 * HOUR, deadline: 10 * DAY, negotiable: false, metrics: M(3, 6, 2, 1) },
-  { id: "t16", house: "studio", title: T("New course website", "موقع الدورات الجديد"), detail: T("Four parts that share one design. Bid on the ones you want, or take the whole site.", "أربعة أجزاء بتصميم واحد. قدّم على ما يناسبك منها أو على الموقع كاملًا."), stage: "available", min: 110, max: 210, parts: COURSE_PARTS, bidders: 4, opened: -10 * HOUR, closes: 1.7 * DAY, deadline: 14 * DAY, negotiable: false, metrics: M(8, 6, 7, 4) },
+  { id: "t15", house: "studio", title: T("Retouch the graduation photos", "تنقيح صور حفل التخرج"), detail: T("Straighten, correct the colour and remove dust. Take as many as you can finish by the deadline.", "ضبط الميل وتصحيح الألوان وإزالة الشوائب. خذ العدد الذي يمكنك إنهاؤه قبل الموعد."), stage: "available", min: 0.1, max: 0.3, units: 1000, unit: PHOTOS, least: 50, most: 400, bidders: 3, opened: -19 * HOUR, closes: 4.6 * HOUR, deadline: 10 * DAY, negotiable: true, metrics: M(3, 6, 2, 1) },
+  { id: "t16", house: "studio", title: T("New course website", "موقع الدورات الجديد"), detail: T("Four parts that share one design. Bid on the ones you want, or take the whole site.", "أربعة أجزاء بتصميم واحد. قدّم على ما يناسبك منها أو على الموقع كاملًا."), stage: "available", min: 110, max: 210, parts: COURSE_PARTS, bidders: 4, opened: -10 * HOUR, closes: 1.7 * DAY, deadline: 14 * DAY, negotiable: true, metrics: M(8, 6, 7, 4) },
   { id: "t17", house: "studio", title: T("Retouch the workshop photos", "تنقيح صور ورش العمل"), detail: T("Your 120 photos from the workshop archive.", "حصتك 120 صورة من أرشيف ورش العمل."), stage: "progress", min: 0.1, max: 0.3, units: 120, unit: PHOTOS, from: { title: T("Workshop photos, 800 in total", "صور ورش العمل، 800 في المجموع") }, agreed: 18, bidders: 5, deadline: 4 * DAY, negotiable: false, owner: "nour", checklist: [3, 6] },
   { id: "t18", house: "studio", title: T("Results page", "صفحة النتائج"), detail: T("The page a learner sees after an exam.", "الصفحة التي يراها المتعلم بعد الاختبار."), stage: "taken", min: 25, max: 50, from: { title: T("Exam portal pages", "صفحات بوابة الاختبارات"), n: 2, of: 3 }, agreed: 38, bidders: 3, deadline: 8 * DAY, negotiable: false, owner: "nour" },
   { id: "t13", house: "general", title: T("Host the January welcome session", "تقديم لقاء الترحيب لشهر يناير"), detail: T("Forty minutes, slides provided.", "أربعون دقيقة، والعرض جاهز."), stage: "available", min: 10, max: 20, bidders: 6, opened: -1 * DAY, closes: 3.2 * DAY, deadline: 14 * DAY, negotiable: false, metrics: M(2, 4, 3, 1) },
@@ -121,27 +121,27 @@ export const CLOSED_LOT = {
   ] as Bid[],
 };
 
-export type BulkOffer = { who: string; units: number; price: number; fewer: boolean; proposal: Text; onTime: number; open: number };
+export type BulkOffer = { who: string; units: number; price: number; fewer: boolean; proposal: Text; onTime: number; open: number; deadline?: number };
 export const BULK_LOT = {
   title: T("Retouch the open day photos", "تنقيح صور اليوم المفتوح"), house: "studio" as HouseId, units: 1000, unit: PHOTOS, min: 0.1, max: 0.3, deadline: 10 * DAY,
   bids: [
     { who: "lina", units: 100, price: 0.12, fewer: true, proposal: T("I did last year's set and still have the colour presets.", "نفذتُ مجموعة العام الماضي وما زلت أحتفظ بإعدادات الألوان."), onTime: 85, open: 2 },
-    { who: "salma", units: 300, price: 0.15, fewer: true, proposal: T("Fifty a day, sorted by hall so they can go online as I finish.", "خمسون صورة يوميًا مرتبة حسب القاعة لتُنشر أولًا بأول."), onTime: 96, open: 3 },
+    { who: "salma", units: 300, price: 0.15, deadline: 7 * DAY, fewer: true, proposal: T("Fifty a day, sorted by hall so they can go online as I finish.", "خمسون صورة يوميًا مرتبة حسب القاعة لتُنشر أولًا بأول."), onTime: 96, open: 3 },
     { who: "tarek", units: 250, price: 0.17, fewer: false, proposal: T("I would batch the colour work with a script. It only pays off from 250 up.", "سأعالج الألوان دفعة واحدة بأداة برمجية، ولا يفيد ذلك بأقل من 250."), onTime: 91, open: 1 },
-    { who: "ziad", units: 200, price: 0.18, fewer: true, proposal: T("Free this week, so you would have them in four days.", "متفرغ هذا الأسبوع، وستصلك خلال أربعة أيام."), onTime: 71, open: 1 },
-    { who: "yusuf", units: 350, price: 0.24, fewer: true, proposal: T("Includes cropping each photo for the site and for print.", "يشمل قص كل صورة للموقع وللطباعة."), onTime: 58, open: 2 },
+    { who: "ziad", units: 200, price: 0.18, deadline: 4 * DAY, fewer: true, proposal: T("Free this week, so you would have them in four days.", "متفرغ هذا الأسبوع، وستصلك خلال أربعة أيام."), onTime: 71, open: 1 },
+    { who: "yusuf", units: 350, price: 0.24, deadline: 13 * DAY, fewer: true, proposal: T("Includes cropping each photo for the site and for print.", "يشمل قص كل صورة للموقع وللطباعة."), onTime: 58, open: 2 },
   ] as BulkOffer[],
 };
 export const PARTS_LOT = {
   title: T("New alumni website", "موقع الخريجين الجديد"), house: "studio" as HouseId, parts: COURSE_PARTS.map((part) => (part.id === "search" ? { ...part, title: T("Alumni search", "البحث عن الخريجين") } : part)),
   bids: [
     { who: "nour", picks: { header: 26 }, proposal: T("I built the course page header, so this one starts from tested parts.", "نفذتُ رأس صفحة الدورة، فسأبدأ من مكونات مجرَّبة."), onTime: 89, open: 4 },
-    { who: "lina", picks: { header: 30, pages: 78 }, proposal: T("Header and templates together keep the spacing consistent.", "تنفيذ الرأس والقوالب معًا يحافظ على اتساق المسافات."), onTime: 85, open: 2 },
+    { who: "lina", picks: { header: 30, pages: 78 }, dates: { pages: 9 * DAY }, proposal: T("Header and templates together keep the spacing consistent.", "تنفيذ الرأس والقوالب معًا يحافظ على اتساق المسافات."), onTime: 85, open: 2 },
     { who: "tarek", picks: { pages: 64, search: 47 }, proposal: T("Templates first, then search on top of the same data.", "القوالب أولًا، ثم البحث فوق البيانات نفسها."), onTime: 91, open: 1 },
-    { who: "rami", picks: { search: 41 }, proposal: T("Search by year, city and course, with spelling mistakes handled.", "بحث بالسنة والمدينة والدورة مع معالجة الأخطاء الإملائية."), onTime: 88, open: 2 },
-    { who: "salma", whole: 148, proposal: T("One person, one design. I would deliver the header and footer in the first week.", "شخص واحد وتصميم واحد. سأسلّم الرأس والتذييل في الأسبوع الأول."), onTime: 96, open: 3 },
+    { who: "rami", picks: { search: 41 }, dates: { search: 17 * DAY }, proposal: T("Search by year, city and course, with spelling mistakes handled.", "بحث بالسنة والمدينة والدورة مع معالجة الأخطاء الإملائية."), onTime: 88, open: 2 },
+    { who: "salma", whole: 148, deadline: 12 * DAY, proposal: T("One person, one design. I would deliver the header and footer in the first week.", "شخص واحد وتصميم واحد. سأسلّم الرأس والتذييل في الأسبوع الأول."), onTime: 96, open: 3 },
     { who: "yusuf", whole: 162, proposal: T("Includes moving the old alumni pages across.", "يشمل نقل صفحات الخريجين القديمة."), onTime: 58, open: 2 },
-  ] as { who: string; picks?: Record<string, number>; whole?: number; proposal: Text; onTime: number; open: number }[],
+  ] as { who: string; picks?: Record<string, number>; dates?: Record<string, number>; whole?: number; deadline?: number; proposal: Text; onTime: number; open: number }[],
 };
 
 export type ReviewItem = { id: string; title: Text; who: string; house: HouseId; points: number; submitted: number; step: number; chain: string[]; tickets: number; tracked: string; note: Text; revision: number };

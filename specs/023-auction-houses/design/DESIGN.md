@@ -2,7 +2,7 @@
 
 Status: approved, including design round 2 (27 Dec 2026). The helper screens (sharing work, answering an offered
 share) were added at the start of M3 and approved the same day, with exact points and a bar that never covers
-a row. The bulk and split screens were added at the start of M4 (27 Dec 2026) and wait for approval. The owner added four
+a row. The bulk and split screens were added at the start of M4 (27 Dec 2026) and approved the same day with two additions (dates beside bids, the parts' total). The owner added four
 rules for the build: compact headers on working screens, wide board columns, no
 repeated crest on one house's board, and confetti once. They are in the table
 below. The prototype still shows the look before these four; where it differs,
@@ -85,7 +85,11 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 - **Award a quantity.** Bids in order of points each. Accepting one measures it off the roll. If fewer are left
   than a bid asks for, the button offers what is left, but only when that bidder agreed. Skipping a cheaper
   bid, or choosing someone at the open-task limit, needs a written reason.
-- **Award parts.** Every bid under its part, side by side, and the bids for the whole task beside them.
+- **A proposed date** sits beside every bid whose deadline was negotiable: the date itself, then how many days later
+  (amber) or sooner (green). Bidders on parts give one date per part.
+- **Award parts.** Every bid under its part, side by side, and the bids for the whole task beside them. Above
+  those stands what the cheapest bid on every part adds up to, with the parts nobody bid on named. An incomplete total is
+  greyed, because it cannot be compared yet. One press chooses that set.
   Choosing one way clears the other. The same two reasons apply.
 - **What nobody took.** Straight after the award: put it back in auction (a quantity can be cut into smaller
   lots), assign it to someone, or close it. It can be done in steps.

@@ -298,7 +298,7 @@ Original questions:
    continues with the person who opened the tickets; accepted work leaves the board after 30 days; unused bid
    drafts go 14 days after the auction closes; reading the bids ends a manager's right to bid on that task.
 
-### M4 design (waiting for approval)
+### M4 design (approved 27 Dec 2026)
 
 - Screens: publish (three kinds), bid on a quantity, bid on parts or the whole, award a quantity, award parts,
   and what nobody took. Rules are in `design/DESIGN.md`.
@@ -309,3 +309,15 @@ Original questions:
   acceptance, helpers and points. A bidder on several parts may win only some. A bid is for parts or for the
   whole, never both. The bidder rules of M2 and M3 (sealed, one bid, no return after withdrawal) apply to the
   whole task, not to each part. Lots put back in auction are new auctions, so earlier bidders may bid again.
+
+### Owner's answers to the M4 design (27 Dec 2026)
+
+1. Approved with two additions, now in the prototype: the award-parts screen shows the cheapest part-by-part total
+   beside the bids on the whole task and says which parts have no bid; where the deadline is negotiable, both
+   award screens show each bidder's proposed date (a bidder on parts proposes one date per part).
+2. When fewer units are left than a bid asked for, the rest is given only if the bidder agreed. "Always" and
+   "never" stay as settings.
+3. A bidder on several parts can win only some of them. All or nothing means bidding on the whole task.
+4. Leftover units or parts put back in auction are a new auction. Earlier bidders may bid again, also after
+   withdrawing. A banned employee still cannot bid.
+5. The three new settings are accepted.
