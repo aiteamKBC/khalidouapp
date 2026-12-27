@@ -22,6 +22,7 @@ from app.api.v1 import (
     exam_station,
     attendance,
     auction_focus,
+    auction_lots,
     auction_reviews,
     auction_rounds,
     auction_shares,
@@ -112,6 +113,7 @@ api_router.include_router(auction_reviews.agent_router)
 api_router.include_router(auction_rounds.router)
 api_router.include_router(auction_rounds.portal_router)
 api_router.include_router(auction_rounds.agent_router)
+api_router.include_router(auction_lots.router)
 api_router.include_router(auction_shares.router)
 api_router.include_router(auction_shares.portal_router)
 api_router.include_router(auction_shares.agent_router)

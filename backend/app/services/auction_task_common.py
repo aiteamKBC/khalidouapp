@@ -1,6 +1,7 @@
 """What every house-task service shares: who is asking, what they may do, and the log."""
 
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -129,6 +130,15 @@ def can_move(task: Any, *, waiting: bool) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class Cutting:
+    """Where a bulk or split task stands: ``auction_lots.cutting``."""
+
+    cut: bool
+    left: int  # units or parts nobody decided about yet
+    settled: bool
+
+
 def permissions(
     actor: Actor,
     task: Task,
@@ -140,16 +150,19 @@ def permissions(
     own_work: bool = False,
     named_step: bool = False,
     bidder: bool = False,
+    cutting: Cutting | None = None,
 ) -> dict[str, bool]:
     """The one answer to "what may this person do", used by the screens and by every write.
 
     An employee only gets here for work they hold or help with. ``handed_in``: at least once under
     the present award, which locks its shares. The other facts are about a manager: ``own_work``,
     they hold the task or have a share in it; ``named_step``, a named person has to accept next;
-    ``bidder``, they bid on it themselves. Writes to the task's own pieces may leave them out.
+    ``bidder``, they bid on it themselves; ``cutting``, a bulk or split task. Writes to the task's
+    own checklist, files and block may leave them out.
     """
     live = task.status == "active"
-    unfinished = live and task.stage != DONE
+    settled = cutting is not None and cutting.settled
+    unfinished = live and task.stage != DONE and not settled
     files = values["task_form.attachments"] != "off"
     if isinstance(actor, Employee):
         # From handing in until it comes back, the work stays as the acceptors read it.
@@ -172,7 +185,10 @@ def permissions(
             "archive": False,
             "publish": False,
             "run_auction": False,
+            "rest": False,
         }
+    unheld = unfinished and task.assignee_employee_id is None
+    decides = not round_live and not bidder
     return {
         "move": False,
         "tick_checklist": unfinished,
@@ -186,13 +202,16 @@ def permissions(
         "edit_shares": unfinished and task.assignee_employee_id is not None and not own_work,
         "skip_step": unfinished and named_step and not own_work,
         "edit": unfinished,
-        "assign": unfinished and values["assignment.direct"] and not round_live and not bidder,
-        "archive": live,
-        "publish": unfinished
-        and task.assignee_employee_id is None
-        and not round_live
-        and not bidder,
+        # What is left of a bulk or split task is given out with ``rest``, never in one step.
+        "assign": unfinished
+        and values["assignment.direct"]
+        and decides
+        and not own_work
+        and not (unheld and cutting is not None),
+        "archive": live and not settled,
+        "publish": unheld and decides and not (cutting is not None and cutting.cut),
         "run_auction": live and round_live and not bidder,
+        "rest": unheld and decides and cutting is not None and cutting.left > 0,
     }
 
 

@@ -30,6 +30,7 @@ from app.models import (
 from app.schemas.auction_houses import AcceptWork, OpenTicket, SkipStep, TicketReply
 from app.services import (
     auction_houses,
+    auction_lots,
     auction_points,
     auction_shares,
     auction_task_awards,
@@ -206,10 +207,15 @@ def _changed() -> ApiError:
     )
 
 
-def _lock_turn(db: Session, actor: Actor, task_id: UUID) -> Turn:
-    """The turn with the task row locked, then the house row, read again after both."""
+def _lock_turn(db: Session, actor: Actor, task_id: UUID, *, accepting: bool = False) -> Turn:
+    """The turn with the task row locked, then the house row, read again after both.
+
+    Accepting may also finish the tasks this one was cut from, so they are locked first.
+    """
     seen = get_turn(db, actor, task_id)
     award_id = seen.award.id
+    if accepting:
+        auction_lots.lock_family(db, task_id)
     db.execute(
         select(Task.id)
         .where(Task.id == task_id, Task.company_id == actor.company_id)
@@ -272,7 +278,7 @@ def _check_last_step(body: AcceptWork, values: Mapping[str, Any]) -> None:
 
 def accept(db: Session, actor: Actor, task_id: UUID, body: AcceptWork) -> dict[str, Any]:
     """Pass the work on, or, on the last step, post its points. ``Accepted``."""
-    turn = _lock_turn(db, actor, task_id)
+    turn = _lock_turn(db, actor, task_id, accepting=True)
     # The next step may be the same person's, and a repeated press must not accept that one too.
     if body.submission_id != turn.submission.id or body.step_id != turn.step.id:
         raise _changed()
@@ -320,7 +326,7 @@ def _post(
         total=total,
         roles=values["notifications.accepted"],
     )
-    db.flush()
+    auction_lots.finish_ancestors(db, task)
     return posted
 
 

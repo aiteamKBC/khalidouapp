@@ -22,10 +22,12 @@ from app.models import (
     TaskChecklistItem,
     TaskComment,
     TaskDependency,
+    TaskLot,
 )
 from app.schemas.auction_houses import ChecklistChange
 from app.services import auction_shares
 from app.services.auction_files import TASK_FILES, private_file
+from app.services.auction_lots import refuse_settled
 from app.services.auction_scope import managed_house
 from app.services.auction_task_awards import active_award
 from app.services.auction_task_common import (
@@ -50,6 +52,7 @@ def _open(db: Session, actor: Actor, task_id: UUID, *, finished: bool = False):
     task, house = lock_task(db, actor, task_id)
     if not finished:
         require_unfinished(task)
+        refuse_settled(db, task)
         if isinstance(actor, Employee) and task.stage not in OWN_MOVES:
             raise ApiError(
                 "WORK_HANDED_IN",
@@ -300,14 +303,20 @@ def unblock(db: Session, actor: Actor, task_id: UUID, note: str | None) -> None:
 
 
 def house_edges(db: Session, house_id: UUID) -> list[tuple[UUID, UUID]]:
-    """(task, the task it needs) for the house's live work."""
+    """(task, the task it needs) for the house's live work.
+
+    A task given out in pieces is done when they are, so it needs each of them.
+    """
+    links = (
+        select(TaskDependency.task_id, TaskDependency.depends_on_task_id).join(
+            Task, Task.id == TaskDependency.task_id
+        ),
+        select(TaskLot.from_task_id, TaskLot.task_id).join(Task, Task.id == TaskLot.from_task_id),
+    )
     return [
-        (task_id, needed_id)
-        for task_id, needed_id in db.execute(
-            select(TaskDependency.task_id, TaskDependency.depends_on_task_id)
-            .join(Task, Task.id == TaskDependency.task_id)
-            .where(Task.house_id == house_id, Task.status == "active")
-        )
+        (row[0], row[1])
+        for link in links
+        for row in db.execute(link.where(Task.house_id == house_id, Task.status == "active"))
     ]
 
 

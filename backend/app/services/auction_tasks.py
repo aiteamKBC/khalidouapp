@@ -42,6 +42,7 @@ from app.services import (
     auction_bids,
     auction_delivery,
     auction_houses,
+    auction_lots,
     auction_reviews,
     auction_rounds,
     auction_settings,
@@ -121,6 +122,7 @@ def board(db: Session, admin: AdminUser, house_id: UUID) -> dict[str, Any]:
         Task.house_id == house.id,
         Task.company_id == admin.company_id,
         still_shown({house.id: values}),
+        auction_lots.not_settled(),
     )
     holders = auction_houses.people(
         db,
@@ -317,7 +319,7 @@ def _save_metrics(
     return changed
 
 
-def _tell_assigned(
+def tell_assigned(
     db: Session,
     admin: AdminUser,
     task: Task,
@@ -379,7 +381,7 @@ def _give(
         db, admin, task, "assigned",
         {"employee_id": str(employee.id), "points": number(body.points)},
     )
-    _tell_assigned(db, admin, task, house, award, employee, values)
+    tell_assigned(db, admin, task, house, award, employee, values)
 
 
 def create(
@@ -461,6 +463,14 @@ def create(
 def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> None:
     """Give the work to someone else, or agree other points with the person who has it."""
     task, house = lock_task(db, admin, task_id)
+    current = active_award(db, task.id)
+    if auction_shares.own_work(db, admin, current):
+        raise ApiError(
+            "OWN_WORK",
+            "You are part of this work, so another manager has to change who has it "
+            "or for how many points.",
+            403,
+        )
     auction_viewers.refuse_bidder(db, admin, task)
     require_unfinished(task)
     check_house(house)
@@ -470,14 +480,26 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             "This task is open for bids. Cancel the auction or choose a bid first.",
             409,
         )
+    if current is None and auction_lots.cutting(db, task) is not None:
+        raise ApiError(
+            "USE_REST",
+            "This task is given out in units or parts. Decide about what is left of it instead.",
+            409,
+        )
     values = task_values(db, task)
     check_direct(values)
     check_points(body.points, values)
-    current = active_award(db, task.id)
     details = {"employee_id": str(body.employee_id), "points": number(body.points)}
     if current is not None and current.employee_id == body.employee_id:
         if current.agreed_points == body.points:
             return
+        if not body.reason:
+            raise ApiError(
+                "FIELD_REQUIRED",
+                "Write why the agreed points change.",
+                422,
+                {"field": "reason"},
+            )
         # The work stays where it is, so neither membership nor the limit is asked again.
         award = award_work(
             db, admin, task, house,
@@ -487,7 +509,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
         )
         auction_delivery.move_to_award(db, current, award)
         auction_shares.move_to_award(db, admin, task, current, award)
-        log(db, admin, task, "points_changed", details)
+        log(db, admin, task, "points_changed", {**details, "reason": body.reason})
         if "holder" in values["notifications.assigned"]:
             tell_employee(
                 db, task, admin, award.employee_id,
@@ -513,7 +535,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
         tell_ended(db, admin, task, set(helpers) - {employee.id}, archived=False)
     place(db, task, column_for(values["board.columns"], HELD, None))
     log(db, admin, task, "assigned", details)
-    _tell_assigned(db, admin, task, house, award, employee, values)
+    tell_assigned(db, admin, task, house, award, employee, values)
     if current is not None and "holder" in values["notifications.assigned"]:
         tell_employee(
             db, task, admin, current.employee_id,
@@ -531,6 +553,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
 def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) -> None:
     task, _house = lock_task(db, admin, task_id)
     require_unfinished(task)
+    auction_lots.refuse_settled(db, task)
     values = task_values(db, task)
     sent = body.model_fields_set
     if "title" in sent and not body.title:
@@ -565,7 +588,9 @@ def archive(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
 
     Shares and a delivery still open end with it. Those of accepted work are its record and stay.
     """
+    auction_lots.lock_family(db, task_id)
     task, _house = lock_task(db, admin, task_id)
+    auction_lots.refuse_settled(db, task)
     auction_rounds.cancel_for_archive(db, admin, task, reason)
     award = active_award(db, task.id)
     if award is not None and award.posted_at is None:
@@ -573,7 +598,7 @@ def archive(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
         tell_ended(db, admin, task, auction_shares.end_all(db, award), archived=True)
     task.status = "archived"
     log(db, admin, task, "archived", {"reason": reason})
-    db.flush()
+    auction_lots.finish_ancestors(db, task)
 
 
 # ---- moving --------------------------------------------------------------------------

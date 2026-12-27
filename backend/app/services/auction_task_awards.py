@@ -1,7 +1,7 @@
 """Giving a house task to a person, directly or from a bid: the open-task limit, the award row
 and the card's place. Callers hold the task lock and the house lock."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ApiError
 from app.domain.auction_houses.board import OPEN_WORK
 from app.models import AdminUser, AuctionHouse, Employee, Task, TaskAward
-from app.schemas.auction_houses import Assignment
+from app.schemas.auction_houses import Assignment, AssignRest
 from app.services.auction_scope import house_members
 
 
@@ -88,8 +88,30 @@ def at_limit(
     return {"open_tasks": open_tasks, "limit": limit} if open_tasks >= limit else None
 
 
+def pieces_over(
+    db: Session,
+    house: AuctionHouse,
+    task: Task,
+    people: Sequence[UUID],
+    values: Mapping[str, Any],
+) -> list[bool]:
+    """``at_limit`` for an award of several pieces, one person for each in the order they are given.
+
+    The pieces before this one in the same award count as open tasks too.
+    """
+    limit = values["work.max_open_tasks"]
+    if limit is None:
+        return [False] * len(people)
+    held = open_counts(db, house.id, except_task=task.id)
+    over = []
+    for employee_id in people:
+        over.append(held.get(employee_id, 0) >= limit)
+        held[employee_id] = held.get(employee_id, 0) + 1
+    return over
+
+
 def limit_refusal(
-    details: Mapping[str, int] | None, reason: str | None, values: Mapping[str, Any]
+    details: Mapping[str, Any] | None, reason: str | None, values: Mapping[str, Any]
 ) -> ApiError | None:
     if details is None:
         return None
@@ -112,7 +134,11 @@ def limit_refusal(
 
 
 def check_person(
-    db: Session, house: AuctionHouse, task: Task, body: Assignment, values: Mapping[str, Any]
+    db: Session,
+    house: AuctionHouse,
+    task: Task,
+    body: Assignment | AssignRest,
+    values: Mapping[str, Any],
 ) -> tuple[Employee, str | None]:
     """The person who will hold the work, and the reason to keep when they are at the limit."""
     employee = member(db, house, body.employee_id)

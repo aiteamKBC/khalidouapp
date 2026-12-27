@@ -33,10 +33,12 @@ from app.models import (
 from app.services import (
     auction_delivery,
     auction_houses,
+    auction_lot_views,
     auction_share_views,
     auction_shares,
     auction_viewers,
 )
+from app.services.auction_lots import cutting
 from app.services.auction_scope import get_managed_task, get_own_work
 from app.services.auction_share_views import Held
 from app.services.auction_task_awards import active_award
@@ -162,9 +164,11 @@ def card(
     movable: bool,
     parts: Mapping[str, Any] | None = None,
     auction: Mapping[str, Any] | None = None,
+    lot: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """``task`` is a Task or a row from ``card_rows``. ``parts`` comes from
-    ``auction_share_views.card_parts``; work nobody holds has none. ``auction`` is for managers only."""
+    ``auction_share_views.card_parts``; work nobody holds has none. ``auction`` is for managers only.
+    ``lot`` comes from ``auction_lot_views.card_lots``."""
     parts = parts or {"mine": None, "helpers": 0, "open_tickets": 0}
     return {
         "id": str(task.id),
@@ -186,6 +190,7 @@ def card(
         "holder": person(holder),
         "can_move": movable,
         "auction": dict(auction) if auction else None,
+        "lot": dict(lot) if lot else None,
     }
 
 
@@ -218,6 +223,7 @@ def cards(
         viewer,
     )
     counts = checklist_counts(db, [row.id for row in rows])
+    lots = auction_lot_views.card_lots(db, [row.id for row in rows], manager=viewer is None)
     return [
         card(
             row,
@@ -228,6 +234,7 @@ def cards(
             movable=row.id in movable,
             parts=parts.get(row.id),
             auction=(auctions or {}).get(row.id),
+            lot=lots.get(row.id),
         )
         for row in rows
     ]
@@ -333,6 +340,7 @@ def _shared_parts(
         if award is not None
         else {}
     )
+    lot = auction_lot_views.card_lots(db, [task.id], manager=viewer is None).get(task.id)
     return {
         **card(
             task,
@@ -343,7 +351,9 @@ def _shared_parts(
             movable=movable,
             parts=parts.get(task.id),
             auction=auction,
+            lot=lot,
         ),
+        "parts": auction_lot_views.task_parts(db, task) if lot and lot["parts"] else [],
         "house": badge(auction_houses.badges(db, [house])[house.id]),
         "columns": values["board.columns"],
         "description": task.description,
@@ -556,6 +566,7 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
         own_work=auction_shares.own_work(db, admin, award),
         named_step=_named_step(delivery),
         bidder=role == auction_viewers.BIDDER,
+        cutting=cutting(db, task),
     )
     # While the bids are sealed for this account, so is what colleagues wrote about them and the
     # entry with the winning points.

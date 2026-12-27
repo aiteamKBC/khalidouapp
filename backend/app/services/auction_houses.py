@@ -293,6 +293,9 @@ def house_cards(
         return []
     if rounds is None:
         rounds = _rounds(db, admin.company_id, houses)
+    # Imported here because the lots service reads the rules, which use the names and badges above.
+    from app.services.auction_lots import not_settled
+
     company_id = admin.company_id
     crests = arms_by_team(db, company_id)
     badge = badges(db, houses, crests=crests)
@@ -307,7 +310,10 @@ def house_cards(
     for house_id, meaning, total in db.execute(
         select(Task.house_id, Task.stage, func.count())
         .where(
-            Task.company_id == company_id, Task.house_id.in_(list(counts)), Task.status == "active"
+            Task.company_id == company_id,
+            Task.house_id.in_(list(counts)),
+            Task.status == "active",
+            not_settled(),
         )
         .group_by(Task.house_id, Task.stage)
     ):

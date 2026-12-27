@@ -162,7 +162,7 @@ def review(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
         "screenshots": db.scalar(
             select(func.count()).select_from(Screenshot).where(*_shots(db, task, award, workers))
         )
-        if values["acceptance.show_screenshots"]
+        if _sees_shots(actor, values)
         else None,
         "bonus": {
             "max_percent": values["bonus.max_percent"],
@@ -206,6 +206,13 @@ def _time(
 # ---- pictures ------------------------------------------------------------------------
 
 
+def _sees_shots(actor: Actor, values: Mapping[str, Any]) -> bool:
+    """The count, the list and each picture all ask this."""
+    if isinstance(actor, Employee):
+        return values["acceptance.employee_screenshots"]
+    return values["acceptance.show_screenshots"]
+
+
 def _since(db: Session, award: TaskAward) -> datetime:
     """When this person was given the work. Other agreed points add an award row, not new work."""
     since = award.created_at
@@ -239,7 +246,7 @@ def _shown_shots(
     db: Session, actor: Actor, task_id: UUID
 ) -> tuple[Turn, list[UUID], list[ColumnElement[bool]]]:
     turn = get_turn(db, actor, task_id)
-    if not task_values(db, turn.task)["acceptance.show_screenshots"]:
+    if not _sees_shots(actor, task_values(db, turn.task)):
         raise _no_picture()
     workers = _workers(db, turn.award)
     return turn, workers, _shots(db, turn.task, turn.award, workers)
