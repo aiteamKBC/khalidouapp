@@ -298,7 +298,8 @@ export type MyPoints = {
 };
 /** The tracker's own list; the portal has its bell. */
 export type HouseNotice = {
-  id: string; task_id: string; type: string; title: string; message: string;
+  /** `task_id` is null for a strike without a task, a ban and a lifted ban: open by `type`. */
+  id: string; task_id: string | null; type: string; title: string; message: string;
   title_ar: string | null; message_ar: string | null; created_at: string; read: boolean;
 };
 export type HouseNotices = { unread_count: number; items: HouseNotice[]; next: string | null };
