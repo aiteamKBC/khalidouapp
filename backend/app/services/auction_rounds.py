@@ -39,6 +39,7 @@ from app.models import (
     Team,
 )
 from app.schemas.auction_houses import AuctionTerms, AwardBid
+from app.services import auction_bans, auction_settings
 from app.services.auction_lot_terms import limits, offer_units, offered, write_terms
 from app.services.auction_lots import ancestors, was_cut
 from app.services.auction_round_common import (
@@ -269,7 +270,8 @@ def publish(db: Session, admin: AdminUser, task_id: UUID, terms: AuctionTerms) -
 def _may_still_bid(
     db: Session, house: AuctionHouse, round_: TaskAuction
 ) -> ColumnElement[bool]:
-    """SQL condition on ``Employee``: in the audience, no bid yet and never withdrew on this task."""
+    """SQL condition on ``Employee``: in the audience, not banned, no bid yet and never withdrew on
+    this task."""
     spent = (
         exists()
         .where(
@@ -279,7 +281,8 @@ def _may_still_bid(
         )
         .correlate(Employee)
     )
-    return and_(audience(db, house, round_), ~spent)
+    rules = auction_settings.values_for(db, house.company_id)
+    return and_(audience(db, house, round_), auction_bans.may_bid(rules), ~spent)
 
 
 def tell_round(
@@ -436,6 +439,15 @@ def standing_bids(db: Session, round_: TaskAuction) -> list[HouseBid]:
     )
 
 
+def refuse_banned() -> ApiError:
+    return ApiError(
+        "BIDDER_BANNED",
+        "This person is banned from bidding, so this bid is set aside. "
+        "It counts again if an admin lifts the ban before you decide.",
+        409,
+    )
+
+
 def end_round(db: Session, admin: AdminUser, round_: TaskAuction, now: datetime) -> None:
     round_.state, round_.ended_at, round_.ended_by_admin_id = AWARDED, now, admin.id
     db.flush()
@@ -520,13 +532,18 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
         raise ApiError(
             "BID_NOT_AVAILABLE", "This bid can no longer be chosen. Refresh and choose another.", 409
         )
-    lower_exists = _lower_exists(db, round_, bid, standing)
+    values = task_values(db, task)
+    aside = auction_bans.set_aside(db, standing, values)
+    if bid.id in aside:
+        raise refuse_banned()
+    lower_exists = _lower_exists(
+        db, round_, bid, [one for one in standing if one.id not in aside]
+    )
     winner = member(db, house, bid.employee_id)
     if winner is None:
         raise ApiError(
             "NOT_IN_HOUSE", "This person no longer takes part in this house. Choose another bid.", 409
         )
-    values = task_values(db, task)
     choice_reason, limit_reason = _reasons(db, house, task, bid, lower_exists, body, values)
     others = [one.employee_id for one in standing if one.id != bid.id]
     db.execute(
