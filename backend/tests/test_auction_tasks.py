@@ -38,12 +38,13 @@ AGENT = "/api/v1/agent/auction-houses"
 
 CARD_KEYS = {
     "id", "house_id", "title", "meaning", "column_id", "position", "priority", "labels", "blocked",
-    "deadline", "points", "checklist", "holder", "can_move", "auction",
+    "deadline", "points", "mine", "helpers", "open_tickets", "checklist", "holder", "can_move",
+    "auction",
 }  # fmt: skip
 DETAIL_KEYS = CARD_KEYS | {
     "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
     "tracked_seconds", "metrics", "checklist_items", "comments", "attachments", "dependencies",
-    "activity", "can",
+    "activity", "shares", "delivery", "can",
 }  # fmt: skip
 PERSON_KEYS = {"id", "kind", "name", "avatar_url", "team_id", "arms"}
 
@@ -153,7 +154,7 @@ def notices(h, kind):
 
 
 def finish(h, task_id):
-    """Acceptance arrives in M3; until then a test marks work as done itself."""
+    """Done without the way through hand-in and acceptance, which has its own tests."""
     with h.factory() as db:
         db.get(Task, UUID(task_id)).stage = "done"
         db.commit()
@@ -169,7 +170,10 @@ def test_while_off_only_status_answers(h, monkeypatch):
     refused(dash(h, "GET", f"/tasks/{task['id']}"), 404, "NOT_FOUND")
     for base, headers in ((PORTAL, employee_headers(h)), (AGENT, device_headers(h))):
         off = data(h.client.get(f"{base}/status", headers=headers))
-        assert off == {"enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0}
+        assert off == {
+            "enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0,
+            "offer_count": 0, "review_count": 0,
+        }  # fmt: skip
         refused(h.client.get(f"{base}/work", headers=headers), 404, "NOT_FOUND")
         refused(h.client.get(f"{base}/tasks/{task['id']}", headers=headers), 404, "NOT_FOUND")
 
@@ -775,6 +779,10 @@ def test_employee_task_answer_is_exactly_this(h):
         "comment": True,
         "attach": True,
         "track": True,
+        "hand_in": True,
+        "share": True,
+        "edit_shares": False,
+        "skip_step": False,
         "edit": False,
         "assign": False,
         "archive": False,
@@ -791,7 +799,9 @@ def test_employee_work_answer_is_exactly_this(h):
     new(h, "Theirs", employee="hidden")
     task = new(h, "Mine")
     mixed = data(portal(h, "GET", "/work"))
-    assert set(mixed) == {"houses", "columns", "cards", "focus"}
+    assert set(mixed) == {
+        "houses", "columns", "cards", "offer_count", "review_count", "focus",
+    }  # fmt: skip
     assert mixed["columns"] == []
     assert set(mixed["focus"]) == {
         "current_task_id", "other_work", "tracker_running", "last_task", "pending",
@@ -810,6 +820,8 @@ def test_employee_work_answer_is_exactly_this(h):
         "house_count": 1,
         "work_count": 1,
         "auction_count": 0,
+        "offer_count": 0,
+        "review_count": 0,
     }
 
 

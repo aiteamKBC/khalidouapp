@@ -80,7 +80,9 @@ NOTE = ("brief.txt", b"invented brief", "text/plain")
 DAY = timedelta(hours=24)
 
 BADGE_KEYS = {"id", "name", "everyone", "teams"}
-COMPARISON_KEYS = {"task", "house", "auction", "rules", "bids", "can", "server_time"}
+COMPARISON_KEYS = {
+    "viewer", "bid_count", "task", "house", "auction", "rules", "bids", "can", "server_time",
+}  # fmt: skip
 ROUND_KEYS = {
     "id", "state", "opens_at", "closes_at", "closing_soon_hours", "min_points", "max_points",
     "negotiable", "audience", "teams", "people", "invited_count", "cancel_reason",
@@ -398,6 +400,7 @@ def test_the_comparison_is_exactly_this(h):
     data(send_bid(h, task_id, "mid", 20))
     shown = comparison(h, task_id)
     assert set(shown) == COMPARISON_KEYS
+    assert (shown["viewer"], shown["bid_count"]) == ("reader", None)
     assert shown["task"] == {"id": task_id, "title": "Invented lot", "deadline": "2031-01-10"}
     assert set(shown["house"]) == BADGE_KEYS and set(shown["auction"]) == ROUND_KEYS
     assert (shown["auction"]["min_points"], shown["auction"]["max_points"]) == (10, 50)

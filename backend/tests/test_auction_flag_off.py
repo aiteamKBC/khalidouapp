@@ -6,6 +6,7 @@ task routes answer, what the points history lists, and which task an automatic r
 
 # ruff: noqa: F811 - fixtures are imported by name
 from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
@@ -20,7 +21,14 @@ from test_auction_tracking import (  # noqa: F401 - fixtures
 )
 from app.core.config import settings
 from app.core.exceptions import ApiError
-from app.models import TaskChecklistItem, WorkSession
+from app.models import (
+    TaskAward,
+    TaskAwardShare,
+    TaskChecklistItem,
+    TaskNotification,
+    TaskPointEntry,
+    WorkSession,
+)
 from app.schemas.session import ActivityEventRequest
 from app.services.session_tracking import record_agent_event, utc
 
@@ -295,3 +303,126 @@ def test_a_day_that_starts_with_no_task_still_picks_the_first_old_one(world):
     world.old_task(name="Second")
     first = world.old_task(name="First")
     assert world.start()["task_id"] == str(first.id)
+
+
+# ---- sharing, handing in and accepting (M3) --------------------------------------------
+
+
+ONE, SOME = "{task}", str(uuid4())
+FILE = f"/submissions/{SOME}/files/{SOME}"
+REPLY = {"body": "Invented"}
+TICKET = {"submission_id": SOME, "title": "Invented", "body": "Invented"}
+REVIEWS = [
+    ("GET", "/reviews", None),
+    ("GET", f"/reviews/{ONE}", None),
+    ("POST", f"/reviews/{ONE}/accept", {"submission_id": SOME, "step_id": SOME}),
+    ("POST", f"/reviews/{ONE}/tickets", TICKET),
+    ("POST", f"/reviews/{ONE}/tickets/{SOME}/reply", REPLY),
+    ("GET", f"/reviews/{ONE}/screenshots", None),
+    ("GET", f"/reviews/{ONE}/screenshots/{SOME}/thumbnail", None),
+    ("GET", f"/reviews/{ONE}/screenshots/{SOME}/file", None),
+    ("GET", f"/reviews/{ONE}/files/{SOME}", None),
+    ("GET", f"/reviews/{ONE}{FILE}", None),
+    ("GET", f"/tasks/{ONE}{FILE}", None),
+]
+EMPLOYEE = [
+    *REVIEWS,
+    ("GET", f"/shares/{ONE}", None),
+    ("POST", f"/shares/{ONE}/offers", {"offers": [{"employee_id": SOME, "percent": 5}]}),
+    ("DELETE", f"/shares/{ONE}/offers/{SOME}", None),
+    ("GET", "/offers", None),
+    ("POST", f"/offers/{ONE}/accept", {"share_id": SOME, "points": 5}),
+    ("POST", f"/offers/{ONE}/decline", {"share_id": SOME}),
+    ("POST", f"/tasks/{ONE}/hand-in", "form"),
+    ("POST", f"/tasks/{ONE}/tickets/{SOME}/reply", REPLY),
+    ("GET", "/points", None),
+    ("POST", "/notices/seen", {"all": True}),
+]
+DASHBOARD = [
+    *REVIEWS,
+    ("PUT", f"/tasks/{ONE}/shares", {"shares": [], "reason": "Invented"}),
+    ("POST", f"/tasks/{ONE}/shares/{SOME}/decide", {"approve": True}),
+    ("POST", f"/tasks/{ONE}/skip-step", {"step_id": SOME, "reason": "Invented"}),
+    ("POST", f"/tasks/{ONE}/bids/read", None),
+]
+
+
+@pytest.mark.parametrize("side", ["portal", "agent", "admin"])
+def test_every_new_route_is_not_there(world, http, side):
+    """Bodies are complete, so only the switch can be the reason."""
+    task = world.house_task()
+    base = {
+        "portal": "/api/v1/employee-portal/auction-houses",
+        "agent": "/api/v1/agent/auction-houses",
+        "admin": "/api/v1/auction-houses",
+    }[side]
+    routes = DASHBOARD if side == "admin" else EMPLOYEE
+    if side == "agent":
+        routes = [*routes, ("GET", "/notices/list", None)]
+    notice = world.add(
+        TaskNotification(
+            company_id=world.company.id, employee_id=world.employee.id, task_id=task.id,
+            notification_type="house_assigned", title="Left", message="Left", dedupe_key="left",
+        )
+    )
+    world.db.commit()
+    for method, path, body in routes:
+        request = {"json": body}
+        if body == "form":
+            request = {"files": [("delivery", (None, '{"note": "Invented"}'))]}
+        url = base + path.replace(ONE, str(task.id))
+        response = http.request(method, url, headers=getattr(http, side), **request)
+        refused(response, 404, "NOT_FOUND")
+    world.db.refresh(notice)
+    world.db.refresh(task)
+    assert (notice.read_at, task.stage) == (None, "held")
+
+
+def left_over(world, task, *, entry=False):
+    """What M3 leaves behind for ``world.employee`` when the switch is turned off again."""
+    holder, _device = world.person("holder")
+    task.assignee_employee_id = holder.id
+    award = world.add(
+        TaskAward(
+            company_id=world.company.id, house_id=world.house.id, task_id=task.id,
+            employee_id=holder.id, agreed_points=55, source="direct", state="active",
+            awarded_by_admin_id=world.admin.id,
+        )
+    )
+    world.add(
+        TaskAwardShare(
+            company_id=world.company.id, task_id=task.id, award_id=award.id,
+            employee_id=world.employee.id, percent=30, state="accepted",
+        )
+    )
+    if entry:
+        world.add(
+            TaskPointEntry(
+                company_id=world.company.id, house_id=world.house.id, task_id=task.id,
+                employee_id=world.employee.id, amount=Decimal("16.50"), entry_key="award",
+                reason="Invented", admin_user_id=world.admin.id,
+            )
+        )
+    world.db.commit()
+
+
+def test_a_helped_task_left_over_is_not_offered_or_selected(world, http):
+    left = world.house_task()
+    left_over(world, left)
+    old = world.old_task()
+    assert [row["id"] for row in answer(http.get(TASKS, headers=http.agent))] == [str(old.id)]
+    started = http.post(
+        "/api/v1/agent/sessions/start", headers=http.agent, json={"task_id": str(left.id)}
+    )
+    refused(started, 404, "TASK_NOT_FOUND")
+
+
+def test_posted_house_points_do_not_reach_the_old_balance(world, http):
+    history = "/api/v1/employee-portal/task-history"
+    world.old_task()
+    before = answer(http.get(history, headers=http.portal))
+    assert before["balance"] == 0.0
+    left_over(world, world.house_task(stage="done"), entry=True)
+    assert answer(http.get(history, headers=http.portal)) == before
+    managers = f"/api/v1/employees/{world.employee.id}/task-history"
+    assert answer(http.get(managers, headers=http.admin)) == before

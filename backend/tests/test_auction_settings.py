@@ -56,6 +56,25 @@ def test_catalogue_is_consistent():
     check_together({key: found.value for key, found in resolve_all({}).items()})
 
 
+def test_the_rules_of_helpers_and_acceptance():
+    """The ten added with M3: their first value and the levels that may change them."""
+    everywhere, houses = {"company", "house", "task"}, {"company", "house"}
+    expected = {
+        "helpers.max_people": (None, everywhere),
+        "helpers.keep_percent": (10, everywhere),
+        "helpers.see_all_shares": (True, houses),
+        "acceptance.max_files": (10, everywhere),
+        "acceptance.max_file_mb": (20, everywhere),
+        "acceptance.show_time": (True, everywhere),
+        "acceptance.show_screenshots": (True, everywhere),
+        "acceptance.after_ticket": ("resume", everywhere),
+        "notifications.share_answered": (["holder", "managers"], houses),
+        "board.done_days": (30, houses),
+    }
+    assert {key: (BY_KEY[key].default, set(BY_KEY[key].levels)) for key in expected} == expected
+    assert len(SETTINGS) == 86
+
+
 def columns(**changes):
     return [
         {"id": meaning, "name": {"en": meaning, "ar": ""}, "meaning": meaning, **changes}
@@ -76,6 +95,16 @@ PERSON = "employee:00000000-0000-0000-0000-00000000000a"
         (HOURS, 720, 720),
         (LIMIT, None, None),
         ("bulk.unit_name", {"en": " page "}, {"en": "page", "ar": ""}),
+        ("helpers.max_people", None, None),
+        ("helpers.keep_percent", 99, 99),
+        ("helpers.see_all_shares", False, False),
+        ("acceptance.max_files", 20, 20),
+        ("acceptance.max_file_mb", 1, 1),
+        ("acceptance.show_time", False, False),
+        ("acceptance.show_screenshots", False, False),
+        ("acceptance.after_ticket", "restart", "restart"),
+        ("notifications.share_answered", ["managers", "holder"], ["holder", "managers"]),
+        ("board.done_days", None, None),
         # Stored in the catalogue's order, once each.
         ("notifications.comment", ["managers", "holder", "holder"], ["holder", "managers"]),
         ("notifications.comment", [], []),
@@ -100,6 +129,19 @@ def test_each_kind_accepts_and_cleans(key, value, cleaned):
         (HOURS, 1.5),
         (HOURS, True),
         (HOURS, None),  # this one has no "empty" meaning
+        ("helpers.max_people", 0),
+        ("helpers.max_people", 51),
+        ("helpers.keep_percent", 0),  # the winner always keeps a part
+        ("helpers.keep_percent", 100),
+        ("helpers.keep_percent", None),
+        ("helpers.see_all_shares", "no"),
+        ("acceptance.max_files", 21),
+        ("acceptance.max_file_mb", 21),
+        ("acceptance.show_time", None),
+        ("acceptance.show_screenshots", 0),
+        ("acceptance.after_ticket", "last"),
+        ("notifications.share_answered", ["helpers"]),
+        ("board.done_days", 366),
         ("bulk.unit_name", {"en": "", "ar": " "}),
         ("bulk.unit_name", {"en": "x" * 61}),
         ("bulk.unit_name", {"fr": "page"}),
