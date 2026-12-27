@@ -53,6 +53,7 @@ from app.services.auction_scope import managed_house
 from app.services.auction_task_common import Actor, lock_task, log, number, task_values
 from app.services.auction_task_notices import tell_accepted, tell_review_waiting, tell_ticket
 from app.services.auction_tickets import IN_REVIEW, RETURNED
+from app.services.auction_viewers import refuse_veiled
 
 
 @dataclass(frozen=True)
@@ -279,6 +280,7 @@ def _check_last_step(body: AcceptWork, values: Mapping[str, Any]) -> None:
 def accept(db: Session, actor: Actor, task_id: UUID, body: AcceptWork) -> dict[str, Any]:
     """Pass the work on, or, on the last step, post its points. ``Accepted``."""
     turn = _lock_turn(db, actor, task_id, accepting=True)
+    refuse_veiled(db, actor, turn.task)
     # The next step may be the same person's, and a repeated press must not accept that one too.
     if body.submission_id != turn.submission.id or body.step_id != turn.step.id:
         raise _changed()

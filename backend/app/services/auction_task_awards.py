@@ -63,6 +63,16 @@ def check_house(house: AuctionHouse) -> None:
         )
 
 
+def refuse_own(admin: AdminUser, employee_id: UUID) -> None:
+    """Nobody gives work to themselves, a company admin included."""
+    if admin.employee_id is not None and admin.employee_id == employee_id:
+        raise ApiError(
+            "OWN_ASSIGNMENT",
+            "You cannot give work to yourself. Ask another manager or an admin to do it.",
+            403,
+        )
+
+
 def check_direct(values: Mapping[str, Any]) -> None:
     if not values["assignment.direct"]:
         raise ApiError(

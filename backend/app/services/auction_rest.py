@@ -37,11 +37,12 @@ from app.services.auction_task_awards import (
     check_house,
     check_person,
     place,
+    refuse_own,
 )
 from app.services.auction_task_common import lock_task, log, require_unfinished, task_values
 from app.services.auction_task_rules import check_points
 from app.services.auction_tasks import tell_assigned
-from app.services.auction_viewers import latest, refuse_bidder
+from app.services.auction_viewers import latest, refuse_bidder, refuse_veiled
 
 MAX_LOTS = 50  # Each lot is a task and an auction of its own; one request may not start more.
 
@@ -75,6 +76,7 @@ def _rest(db: Session, admin: AdminUser, task_id: UUID, body: RestOf) -> Rest:
     lock_family(db, task_id, cutting=True)
     task, house = lock_task(db, admin, task_id)
     refuse_bidder(db, admin, task)
+    refuse_veiled(db, admin, task)
     require_unfinished(task)
     check_house(house)
     if task.assignee_employee_id is not None:
@@ -149,6 +151,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: AssignRest) -> No
     """Straight to a person. The range and quantities of the auction do not bind a manager."""
     rest = _rest(db, admin, task_id, body)
     task, house, values = rest.task, rest.house, rest.values
+    refuse_own(admin, body.employee_id)
     check_direct(values)
     if rest.part is not None:
         points = body.points

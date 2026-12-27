@@ -114,6 +114,23 @@ def shares(
     return _shares(award, lines, people, viewer=viewer, see_all=see_all)
 
 
+def without_points(shown: Mapping[str, Any]) -> dict[str, Any]:
+    """The same ``Shares`` for a veiled reader: who helps and for what percent, never for how much."""
+
+    def bare(one: Mapping[str, Any] | None) -> dict[str, Any] | None:
+        return {**one, "points": None} if one is not None else None
+
+    return {
+        **shown,
+        "total": None,
+        "owner": bare(shown["owner"]),
+        "helpers": [
+            {**line, "now": bare(line["now"]), "offer": bare(line["offer"])}
+            for line in shown["helpers"]
+        ],
+    }
+
+
 # ---- the winner's screen -------------------------------------------------------------
 
 

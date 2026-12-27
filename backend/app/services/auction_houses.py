@@ -387,9 +387,7 @@ def list_houses(db: Session, admin: AdminUser, status: str) -> dict[str, Any]:
         "summary": {
             "open_auctions": sum(one["open"] for one in rounds.values()),
             "closing_soon": sum(one["closing_soon"] for one in rounds.values()),
-            "points_this_month": points_this_month(
-                db, admin.company_id, [house.id for house in houses]
-            ),
+            "points_this_month": points_this_month(db, admin, [house.id for house in houses]),
         },
         "houses": house_cards(db, admin, houses, rounds),
     }
