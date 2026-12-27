@@ -20,7 +20,7 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_flag_off.py` | M2, M3, M4, M5 | new |
 | `backend/tests/test_auction_rounds.py` | M2, M3, M4 | new |
 | `backend/tests/test_auction_bids.py` | M2, M3, M4, M5 | new |
-| `backend/tests/test_auction_sealed.py` | M2, M3, M4 | new |
+| `backend/tests/test_auction_sealed.py` | M2, M3, M4, M5 | new |
 | `backend/tests/test_auction_clock.py` | M2 | new |
 | `backend/tests/test_agent_ingestion.py` | M1 | existing, changed |
 | `backend/tests/test_session_tracking.py` | M1 | existing, changed |
