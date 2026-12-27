@@ -17,6 +17,7 @@
     "lint": "eslint src",
     "format": "prettier --write .",
     "test:employee-workspace": "node --experimental-strip-types --test src/components/employee-workspace/adapters.test.ts",
+    "test:auction-houses": "node --experimental-strip-types --test src/features/auction-houses/auction-houses.test.ts",
     "test:assessments-station": "node --experimental-strip-types --test src/features/assessments/station.test.ts src/features/assessments/station-i18n.test.ts",
     "test:assessments-employee": "node --experimental-strip-types --test src/features/assessments/employee.test.ts src/features/assessments/employee-i18n.test.ts",
     "test:job-descriptions": "node --experimental-strip-types --test src/features/job-descriptions/diff.test.ts src/features/job-descriptions/job-descriptions.test.ts",

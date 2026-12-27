@@ -21,6 +21,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppArchivedEmployeesRouteImport } from './routes/_app.archived-employees'
 import { Route as AppAssessmentsRouteImport } from './routes/_app.assessments'
 import { Route as AppAttendanceRouteImport } from './routes/_app.attendance'
+import { Route as AppAuctionHousesRouteImport } from './routes/_app.auction-houses'
 import { Route as AppAuditLogRouteImport } from './routes/_app.audit-log'
 import { Route as AppBreaksRouteImport } from './routes/_app.breaks'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
@@ -61,6 +62,9 @@ import { Route as AppAssessmentsScheduleRouteImport } from './routes/_app.assess
 import { Route as AppAssessmentsSessionsRouteImport } from './routes/_app.assessments.sessions'
 import { Route as AppAssessmentsSettingsRouteImport } from './routes/_app.assessments.settings'
 import { Route as AppAssessmentsTestsRouteImport } from './routes/_app.assessments.tests'
+import { Route as AppAuctionHousesIndexRouteImport } from './routes/_app.auction-houses.index'
+import { Route as AppAuctionHousesHouseIdRouteImport } from './routes/_app.auction-houses.$houseId'
+import { Route as AppAuctionHousesSettingsRouteImport } from './routes/_app.auction-houses.settings'
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
 import { Route as AppPeopleQueueRouteImport } from './routes/_app.people_.queue'
@@ -82,6 +86,7 @@ import { Route as AppAssessmentsBankInstrumentIdRouteImport } from './routes/_ap
 import { Route as AppAssessmentsCandidatesIndexRouteImport } from './routes/_app.assessments.candidates.index'
 import { Route as AppAssessmentsCandidatesCandidateIdRouteImport } from './routes/_app.assessments.candidates.$candidateId'
 import { Route as AppAssessmentsResultsGridRouteImport } from './routes/_app.assessments.results_.grid'
+import { Route as AppAuctionHousesHouseIdNewRouteImport } from './routes/_app.auction-houses.$houseId_.new'
 import { Route as AppPeopleJobDescriptionsIndexRouteImport } from './routes/_app.people_.job-descriptions.index'
 import { Route as AppPeopleJobDescriptionsIdRouteImport } from './routes/_app.people_.job-descriptions.$id'
 import { Route as AppPeopleJobDescriptionsImportRouteImport } from './routes/_app.people_.job-descriptions.import'
@@ -151,6 +156,11 @@ const AppAssessmentsRoute = AppAssessmentsRouteImport.update({
 const AppAttendanceRoute = AppAttendanceRouteImport.update({
   id: '/attendance',
   path: '/attendance',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAuctionHousesRoute = AppAuctionHousesRouteImport.update({
+  id: '/auction-houses',
+  path: '/auction-houses',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAuditLogRoute = AppAuditLogRouteImport.update({
@@ -354,6 +364,22 @@ const AppAssessmentsTestsRoute = AppAssessmentsTestsRouteImport.update({
   path: '/tests',
   getParentRoute: () => AppAssessmentsRoute,
 } as any)
+const AppAuctionHousesIndexRoute = AppAuctionHousesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAuctionHousesRoute,
+} as any)
+const AppAuctionHousesHouseIdRoute = AppAuctionHousesHouseIdRouteImport.update({
+  id: '/$houseId',
+  path: '/$houseId',
+  getParentRoute: () => AppAuctionHousesRoute,
+} as any)
+const AppAuctionHousesSettingsRoute =
+  AppAuctionHousesSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AppAuctionHousesRoute,
+  } as any)
 const AppDevicesDeviceIdRoute = AppDevicesDeviceIdRouteImport.update({
   id: '/$deviceId',
   path: '/$deviceId',
@@ -463,6 +489,12 @@ const AppAssessmentsResultsGridRoute =
     path: '/results/grid',
     getParentRoute: () => AppAssessmentsRoute,
   } as any)
+const AppAuctionHousesHouseIdNewRoute =
+  AppAuctionHousesHouseIdNewRouteImport.update({
+    id: '/$houseId_/new',
+    path: '/$houseId/new',
+    getParentRoute: () => AppAuctionHousesRoute,
+  } as any)
 const AppPeopleJobDescriptionsIndexRoute =
   AppPeopleJobDescriptionsIndexRouteImport.update({
     id: '/people_/job-descriptions/',
@@ -547,6 +579,7 @@ export interface FileRoutesByFullPath {
   '/archived-employees': typeof AppArchivedEmployeesRoute
   '/assessments': typeof AppAssessmentsRouteWithChildren
   '/attendance': typeof AppAttendanceRoute
+  '/auction-houses': typeof AppAuctionHousesRouteWithChildren
   '/audit-log': typeof AppAuditLogRoute
   '/breaks': typeof AppBreaksRoute
   '/dashboard': typeof AppDashboardRoute
@@ -586,6 +619,8 @@ export interface FileRoutesByFullPath {
   '/assessments/sessions': typeof AppAssessmentsSessionsRoute
   '/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/assessments/tests': typeof AppAssessmentsTestsRoute
+  '/auction-houses/$houseId': typeof AppAuctionHousesHouseIdRoute
+  '/auction-houses/settings': typeof AppAuctionHousesSettingsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/people/queue': typeof AppPeopleQueueRoute
@@ -602,10 +637,12 @@ export interface FileRoutesByFullPath {
   '/hci/settings': typeof WorkspaceHciSettingsRoute
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/assessments/': typeof AppAssessmentsIndexRoute
+  '/auction-houses/': typeof AppAuctionHousesIndexRoute
   '/hci/': typeof WorkspaceHciIndexRoute
   '/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/assessments/results/grid': typeof AppAssessmentsResultsGridRoute
+  '/auction-houses/$houseId/new': typeof AppAuctionHousesHouseIdNewRoute
   '/people/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/people/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
   '/people/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
@@ -669,6 +706,8 @@ export interface FileRoutesByTo {
   '/assessments/sessions': typeof AppAssessmentsSessionsRoute
   '/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/assessments/tests': typeof AppAssessmentsTestsRoute
+  '/auction-houses/$houseId': typeof AppAuctionHousesHouseIdRoute
+  '/auction-houses/settings': typeof AppAuctionHousesSettingsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/people/queue': typeof AppPeopleQueueRoute
@@ -683,10 +722,12 @@ export interface FileRoutesByTo {
   '/hci/settings': typeof WorkspaceHciSettingsRoute
   '/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/assessments': typeof AppAssessmentsIndexRoute
+  '/auction-houses': typeof AppAuctionHousesIndexRoute
   '/hci': typeof WorkspaceHciIndexRoute
   '/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/assessments/results/grid': typeof AppAssessmentsResultsGridRoute
+  '/auction-houses/$houseId/new': typeof AppAuctionHousesHouseIdNewRoute
   '/people/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/people/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
   '/people/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
@@ -716,6 +757,7 @@ export interface FileRoutesById {
   '/_app/archived-employees': typeof AppArchivedEmployeesRoute
   '/_app/assessments': typeof AppAssessmentsRouteWithChildren
   '/_app/attendance': typeof AppAttendanceRoute
+  '/_app/auction-houses': typeof AppAuctionHousesRouteWithChildren
   '/_app/audit-log': typeof AppAuditLogRoute
   '/_app/breaks': typeof AppBreaksRoute
   '/_app/dashboard': typeof AppDashboardRoute
@@ -755,6 +797,8 @@ export interface FileRoutesById {
   '/_app/assessments/sessions': typeof AppAssessmentsSessionsRoute
   '/_app/assessments/settings': typeof AppAssessmentsSettingsRoute
   '/_app/assessments/tests': typeof AppAssessmentsTestsRoute
+  '/_app/auction-houses/$houseId': typeof AppAuctionHousesHouseIdRoute
+  '/_app/auction-houses/settings': typeof AppAuctionHousesSettingsRoute
   '/_app/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/_app/people_/queue': typeof AppPeopleQueueRoute
@@ -771,10 +815,12 @@ export interface FileRoutesById {
   '/_workspace/hci/settings': typeof WorkspaceHciSettingsRoute
   '/_workspace/hci/workflows': typeof WorkspaceHciWorkflowsRoute
   '/_app/assessments/': typeof AppAssessmentsIndexRoute
+  '/_app/auction-houses/': typeof AppAuctionHousesIndexRoute
   '/_workspace/hci/': typeof WorkspaceHciIndexRoute
   '/_app/assessments/bank/$instrumentId': typeof AppAssessmentsBankInstrumentIdRoute
   '/_app/assessments/candidates/$candidateId': typeof AppAssessmentsCandidatesCandidateIdRoute
   '/_app/assessments/results_/grid': typeof AppAssessmentsResultsGridRoute
+  '/_app/auction-houses/$houseId_/new': typeof AppAuctionHousesHouseIdNewRoute
   '/_app/people_/job-descriptions/$id': typeof AppPeopleJobDescriptionsIdRoute
   '/_app/people_/job-descriptions/import': typeof AppPeopleJobDescriptionsImportRoute
   '/_app/people_/job-descriptions/new': typeof AppPeopleJobDescriptionsNewRoute
@@ -803,6 +849,7 @@ export interface FileRouteTypes {
     | '/archived-employees'
     | '/assessments'
     | '/attendance'
+    | '/auction-houses'
     | '/audit-log'
     | '/breaks'
     | '/dashboard'
@@ -842,6 +889,8 @@ export interface FileRouteTypes {
     | '/assessments/sessions'
     | '/assessments/settings'
     | '/assessments/tests'
+    | '/auction-houses/$houseId'
+    | '/auction-houses/settings'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
     | '/people/queue'
@@ -858,10 +907,12 @@ export interface FileRouteTypes {
     | '/hci/settings'
     | '/hci/workflows'
     | '/assessments/'
+    | '/auction-houses/'
     | '/hci/'
     | '/assessments/bank/$instrumentId'
     | '/assessments/candidates/$candidateId'
     | '/assessments/results/grid'
+    | '/auction-houses/$houseId/new'
     | '/people/job-descriptions/$id'
     | '/people/job-descriptions/import'
     | '/people/job-descriptions/new'
@@ -925,6 +976,8 @@ export interface FileRouteTypes {
     | '/assessments/sessions'
     | '/assessments/settings'
     | '/assessments/tests'
+    | '/auction-houses/$houseId'
+    | '/auction-houses/settings'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
     | '/people/queue'
@@ -939,10 +992,12 @@ export interface FileRouteTypes {
     | '/hci/settings'
     | '/hci/workflows'
     | '/assessments'
+    | '/auction-houses'
     | '/hci'
     | '/assessments/bank/$instrumentId'
     | '/assessments/candidates/$candidateId'
     | '/assessments/results/grid'
+    | '/auction-houses/$houseId/new'
     | '/people/job-descriptions/$id'
     | '/people/job-descriptions/import'
     | '/people/job-descriptions/new'
@@ -971,6 +1026,7 @@ export interface FileRouteTypes {
     | '/_app/archived-employees'
     | '/_app/assessments'
     | '/_app/attendance'
+    | '/_app/auction-houses'
     | '/_app/audit-log'
     | '/_app/breaks'
     | '/_app/dashboard'
@@ -1010,6 +1066,8 @@ export interface FileRouteTypes {
     | '/_app/assessments/sessions'
     | '/_app/assessments/settings'
     | '/_app/assessments/tests'
+    | '/_app/auction-houses/$houseId'
+    | '/_app/auction-houses/settings'
     | '/_app/devices/$deviceId'
     | '/_app/employees/$employeeId'
     | '/_app/people_/queue'
@@ -1026,10 +1084,12 @@ export interface FileRouteTypes {
     | '/_workspace/hci/settings'
     | '/_workspace/hci/workflows'
     | '/_app/assessments/'
+    | '/_app/auction-houses/'
     | '/_workspace/hci/'
     | '/_app/assessments/bank/$instrumentId'
     | '/_app/assessments/candidates/$candidateId'
     | '/_app/assessments/results_/grid'
+    | '/_app/auction-houses/$houseId_/new'
     | '/_app/people_/job-descriptions/$id'
     | '/_app/people_/job-descriptions/import'
     | '/_app/people_/job-descriptions/new'
@@ -1143,6 +1203,13 @@ declare module '@tanstack/react-router' {
       path: '/attendance'
       fullPath: '/attendance'
       preLoaderRoute: typeof AppAttendanceRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/auction-houses': {
+      id: '/_app/auction-houses'
+      path: '/auction-houses'
+      fullPath: '/auction-houses'
+      preLoaderRoute: typeof AppAuctionHousesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/audit-log': {
@@ -1425,6 +1492,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAssessmentsTestsRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
+    '/_app/auction-houses/': {
+      id: '/_app/auction-houses/'
+      path: '/'
+      fullPath: '/auction-houses/'
+      preLoaderRoute: typeof AppAuctionHousesIndexRouteImport
+      parentRoute: typeof AppAuctionHousesRoute
+    }
+    '/_app/auction-houses/$houseId': {
+      id: '/_app/auction-houses/$houseId'
+      path: '/$houseId'
+      fullPath: '/auction-houses/$houseId'
+      preLoaderRoute: typeof AppAuctionHousesHouseIdRouteImport
+      parentRoute: typeof AppAuctionHousesRoute
+    }
+    '/_app/auction-houses/settings': {
+      id: '/_app/auction-houses/settings'
+      path: '/settings'
+      fullPath: '/auction-houses/settings'
+      preLoaderRoute: typeof AppAuctionHousesSettingsRouteImport
+      parentRoute: typeof AppAuctionHousesRoute
+    }
     '/_app/devices/$deviceId': {
       id: '/_app/devices/$deviceId'
       path: '/$deviceId'
@@ -1572,6 +1660,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAssessmentsResultsGridRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
+    '/_app/auction-houses/$houseId_/new': {
+      id: '/_app/auction-houses/$houseId_/new'
+      path: '/$houseId/new'
+      fullPath: '/auction-houses/$houseId/new'
+      preLoaderRoute: typeof AppAuctionHousesHouseIdNewRouteImport
+      parentRoute: typeof AppAuctionHousesRoute
+    }
     '/_app/people_/job-descriptions/': {
       id: '/_app/people_/job-descriptions/'
       path: '/people/job-descriptions'
@@ -1716,6 +1811,23 @@ const AppAssessmentsRouteWithChildren = AppAssessmentsRoute._addFileChildren(
   AppAssessmentsRouteChildren,
 )
 
+interface AppAuctionHousesRouteChildren {
+  AppAuctionHousesHouseIdRoute: typeof AppAuctionHousesHouseIdRoute
+  AppAuctionHousesSettingsRoute: typeof AppAuctionHousesSettingsRoute
+  AppAuctionHousesIndexRoute: typeof AppAuctionHousesIndexRoute
+  AppAuctionHousesHouseIdNewRoute: typeof AppAuctionHousesHouseIdNewRoute
+}
+
+const AppAuctionHousesRouteChildren: AppAuctionHousesRouteChildren = {
+  AppAuctionHousesHouseIdRoute: AppAuctionHousesHouseIdRoute,
+  AppAuctionHousesSettingsRoute: AppAuctionHousesSettingsRoute,
+  AppAuctionHousesIndexRoute: AppAuctionHousesIndexRoute,
+  AppAuctionHousesHouseIdNewRoute: AppAuctionHousesHouseIdNewRoute,
+}
+
+const AppAuctionHousesRouteWithChildren =
+  AppAuctionHousesRoute._addFileChildren(AppAuctionHousesRouteChildren)
+
 interface AppDevicesRouteChildren {
   AppDevicesDeviceIdRoute: typeof AppDevicesDeviceIdRoute
 }
@@ -1768,6 +1880,7 @@ interface AppRouteChildren {
   AppArchivedEmployeesRoute: typeof AppArchivedEmployeesRoute
   AppAssessmentsRoute: typeof AppAssessmentsRouteWithChildren
   AppAttendanceRoute: typeof AppAttendanceRoute
+  AppAuctionHousesRoute: typeof AppAuctionHousesRouteWithChildren
   AppAuditLogRoute: typeof AppAuditLogRoute
   AppBreaksRoute: typeof AppBreaksRoute
   AppDashboardRoute: typeof AppDashboardRoute
@@ -1803,6 +1916,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppArchivedEmployeesRoute: AppArchivedEmployeesRoute,
   AppAssessmentsRoute: AppAssessmentsRouteWithChildren,
   AppAttendanceRoute: AppAttendanceRoute,
+  AppAuctionHousesRoute: AppAuctionHousesRouteWithChildren,
   AppAuditLogRoute: AppAuditLogRoute,
   AppBreaksRoute: AppBreaksRoute,
   AppDashboardRoute: AppDashboardRoute,

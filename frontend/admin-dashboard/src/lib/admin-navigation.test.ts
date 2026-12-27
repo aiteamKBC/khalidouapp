@@ -14,6 +14,11 @@ test("explicit HR return links preserve their path, query and anchor", () => {
   }
 });
 
+test("auction house links survive sign-in", () => {
+  const path = "/auction-houses/house-1?task=task-1";
+  assert.equal(adminLoginDestination(path), path);
+});
+
 test("login returns cannot leave the app or loop through authentication/employee routes", () => {
   for (const value of [
     "https://example.org",

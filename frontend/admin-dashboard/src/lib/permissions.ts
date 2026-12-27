@@ -42,6 +42,8 @@ export function requiredPermissionForPath(pathname: string): PermissionKey | und
   if (pathname.startsWith("/dashboard")) return permissions.dashboardView;
   if (pathname.startsWith("/teams")) return permissions.teamsView;
   if (pathname.startsWith("/projects")) return permissions.projectsView;
+  // Spec 023: no permission key. GET /auction-houses/status decides (AuctionLayout): admins and house managers.
+  if (pathname.startsWith("/auction-houses")) return undefined;
   if (pathname.startsWith("/monitoring")) return permissions.timesheetsView;
   if (pathname.startsWith("/screenshots")) return permissions.screenshotsView;
   if (pathname.startsWith("/timesheets")) return permissions.timesheetsView;

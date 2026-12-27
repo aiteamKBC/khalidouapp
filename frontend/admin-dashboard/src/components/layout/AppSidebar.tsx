@@ -25,6 +25,7 @@ import {
   GraduationCap,
   Inbox,
   FileText,
+  Gavel,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -35,6 +36,8 @@ import type { Role } from "@/types";
 import type { LucideIcon } from "lucide-react";
 import { hasHrAuthority, permissions, type PermissionKey } from "@/lib/permissions";
 import { showsAssessments, useAssessmentAccess } from "@/features/assessments/queries/access";
+import { showsAuctionHouses } from "@/features/auction-houses/model/access";
+import { useAuctionStatus } from "@/features/auction-houses/queries/houses";
 
 interface NavItem {
   to: string;
@@ -46,6 +49,8 @@ interface NavItem {
   superAdminOrHr?: boolean;
   /** Spec 013: visible when the feature is enabled and the admin is HR or a team leader. */
   assessments?: boolean;
+  /** Spec 023: visible when the feature is on and this account is an admin or manages a house. */
+  auctionHouses?: boolean;
 }
 
 const navGroups: { label: string; items: NavItem[] }[] = [
@@ -101,6 +106,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         icon: BriefcaseBusiness,
         permission: permissions.projectsView,
       },
+      { to: "/auction-houses", label: "Auction houses", icon: Gavel, auctionHouses: true },
     ],
   },
   {
@@ -199,6 +205,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const assessmentAccess = useAssessmentAccess(Boolean(user));
   const assessmentsVisible = showsAssessments(assessmentAccess.data);
+  const auctionHousesVisible = showsAuctionHouses(useAuctionStatus(Boolean(user)).data);
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
@@ -207,6 +214,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           (!item.roles || (user && item.roles.includes(user.role))) &&
           (!item.superAdminOrHr || hasHrAuthority(user)) &&
           (!item.assessments || assessmentsVisible) &&
+          (!item.auctionHouses || auctionHousesVisible) &&
           (!item.permission || can(item.permission)),
       ),
     }))

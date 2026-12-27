@@ -1,0 +1,27 @@
+import { currentAuthGeneration } from "@/api/client";
+import { useAuth } from "@/lib/auth";
+import type { Level } from "../model/types";
+
+/** Every key starts with who is signed in, so one account never sees another's houses. */
+export function useHouseKeys() {
+  const { user } = useAuth();
+  const root = ["auction-houses", user?.id ?? "nobody", currentAuthGeneration()] as const;
+  return {
+    root,
+    status: [...root, "status"] as const,
+    lists: [...root, "list"] as const,
+    list: (status: "active" | "archived") => [...root, "list", status] as const,
+    boards: [...root, "board"] as const,
+    board: (houseId: string) => [...root, "board", houseId] as const,
+    forms: [...root, "form"] as const,
+    form: (houseId: string, taskId?: string) => [...root, "form", houseId, taskId ?? "new"] as const,
+    tasks: [...root, "task"] as const,
+    task: (taskId: string) => [...root, "task", taskId] as const,
+    directory: [...root, "directory"] as const,
+    catalogue: [...root, "catalogue"] as const,
+    settings: [...root, "settings"] as const,
+    settingsAt: (level: Level, ownerId: string | null) => [...root, "settings", level, ownerId] as const,
+    history: [...root, "history"] as const,
+    historyAt: (level: Level, ownerId: string | null, limit: number) => [...root, "history", level, ownerId, limit] as const,
+  };
+}

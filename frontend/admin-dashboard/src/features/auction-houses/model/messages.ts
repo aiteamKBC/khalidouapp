@@ -1,0 +1,41 @@
+import type { Name } from "./types";
+
+type Failure = { code: string; message: string; details?: Record<string, unknown> };
+const say = (en: string, ar: string): Name => ({ en, ar });
+
+const KNOWN: Record<string, Name> = {
+  NETWORK_ERROR: say("The server could not be reached. Check your connection and try again.", "تعذّر الوصول إلى الخادم. تحقّق من اتصالك ثم حاول مرة أخرى."),
+  NETWORK_TIMEOUT: say("The server took too long to answer. Try again.", "استغرق الخادم وقتًا طويلًا. حاول مرة أخرى."),
+  AUTH_SESSION_ENDED: say("Your session has ended. Sign in again to continue.", "انتهت جلستك. سجّل الدخول مرة أخرى للمتابعة."),
+  NOT_FOUND: say("This is no longer available to you.", "لم يعد هذا متاحًا لك."),
+  HOUSE_NOT_FOUND: say("This house was removed, or you no longer manage it.", "أُزيلت هذه الدار أو لم تعد من مديريها."),
+  TASK_NOT_FOUND: say("This task was archived, or you no longer manage its house.", "أُرشفت هذه المهمة أو لم تعد من مديري دارها."),
+  ADMINS_ONLY: say("Only company admins can do this.", "هذا الإجراء لمسؤولي الشركة فقط."),
+  DIRECT_ASSIGNMENT_OFF: say("This house no longer allows giving a task to someone directly. Turn it on in the house settings.", "لم تعد هذه الدار تسمح بإسناد المهام مباشرة. فعّل ذلك من إعدادات الدار."),
+  NOT_IN_HOUSE: say("This person cannot take work in this house any more. Choose someone else.", "لم يعد بإمكان هذا الشخص العمل في هذه الدار. اختر شخصًا آخر."),
+  POINTS_PRECISION: say("This house does not accept that fraction of a point.", "لا تقبل هذه الدار هذا الكسر من النقطة."),
+  FIELD_REQUIRED: say("This house requires this field. Fill it in.", "هذا الحقل إلزامي في هذه الدار. املأه للمتابعة."),
+  FIELD_HIDDEN: say("The house settings changed while you were writing, and one of these fields is now hidden. Check the form and try again.", "تغيّرت إعدادات الدار أثناء الكتابة وأصبح أحد الحقول مخفيًا. راجع النموذج ثم حاول مرة أخرى."),
+  UNKNOWN_METRIC: say("The metrics of this house changed while you were writing. Check the scores and try again.", "تغيّرت مقاييس الدار أثناء الكتابة. راجع التقييمات ثم حاول مرة أخرى."),
+  DEPENDENCY_CYCLE: say("That task already waits for this one, directly or through others, so this one cannot wait for it.", "تلك المهمة تنتظر هذه المهمة، مباشرة أو عبر مهام أخرى، فلا يمكن أن تنتظرها هذه."),
+};
+
+/** What to tell the person. Codes we know are said in both languages; anything else keeps the server's words. */
+export function explain(error: unknown): Name {
+  const { code, message, details = {} } = (error ?? {}) as Partial<Failure>;
+  const open = Number(details.open_tasks), limit = Number(details.limit);
+  const counted = Number.isFinite(open) && Number.isFinite(limit);
+  if (code === "OPEN_TASK_LIMIT")
+    return counted
+      ? say(`This person holds ${open} open tasks and the house limit is ${limit}. Choose someone else.`, `لدى هذا الشخص ${open} من المهام المفتوحة وحد الدار ${limit}. اختر شخصًا آخر.`)
+      : say("This person is at the house's open-task limit. Choose someone else.", "بلغ هذا الشخص حد المهام المفتوحة في الدار. اختر شخصًا آخر.");
+  if (code === "LIMIT_REASON_REQUIRED")
+    return counted
+      ? say(`This person holds ${open} open tasks and the house limit is ${limit}. Write why this task should go to them anyway.`, `لدى هذا الشخص ${open} من المهام المفتوحة وحد الدار ${limit}. اكتب سبب إسناد المهمة إليه رغم ذلك.`)
+      : say("This person is at the open-task limit. Write why this task should go to them anyway.", "بلغ هذا الشخص حد المهام المفتوحة. اكتب سبب إسناد المهمة إليه رغم ذلك.");
+  if (code === "CREST_TAKEN" && typeof details.team_name === "string")
+    return say(`${details.team_name} already uses this colour and shape. Choose another pair.`, `يستخدم فريق ${details.team_name} هذا اللون والشكل. اختر غيرهما.`);
+  const known = code ? KNOWN[code] : undefined;
+  if (known) return known;
+  return message ? say(message, message) : say("Something went wrong. Try again.", "حدث خطأ. حاول مرة أخرى.");
+}

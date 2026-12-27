@@ -1,0 +1,46 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import * as api from "../api/houses";
+import type { ArmsBody, HouseCreateBody, HouseUpdateBody } from "../model/requests";
+import { useHouseKeys } from "./keys";
+
+/** Asks whether the feature exists for this account. A failure hides it, as if it were off. */
+export function useAuctionStatus(enabled = true) {
+  const keys = useHouseKeys();
+  return useQuery({
+    queryKey: keys.status,
+    queryFn: ({ signal }) => api.readStatus(signal),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+export function useHouses(status: "active" | "archived" = "active", enabled = true) {
+  const keys = useHouseKeys();
+  return useQuery({ queryKey: keys.list(status), queryFn: ({ signal }) => api.listHouses(status, signal), enabled, staleTime: 30_000 });
+}
+export function useBoard(houseId: string) {
+  const keys = useHouseKeys();
+  return useQuery({
+    queryKey: keys.board(houseId),
+    queryFn: ({ signal }) => api.readBoard(houseId, signal),
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  });
+}
+export function useDirectory(enabled = true) {
+  const keys = useHouseKeys();
+  return useQuery({ queryKey: keys.directory, queryFn: ({ signal }) => api.readDirectory(signal), enabled, staleTime: 5 * 60_000 });
+}
+
+/** Creating or changing a house, and a team's crest. All of them can change every screen here. */
+export function useHouseActions() {
+  const client = useQueryClient();
+  const keys = useHouseKeys();
+  const onSuccess = () => void client.invalidateQueries({ queryKey: keys.root });
+  return {
+    create: useMutation({ mutationFn: (body: HouseCreateBody) => api.createHouse(body), onSuccess }),
+    update: useMutation({ mutationFn: (input: { houseId: string; body: HouseUpdateBody }) => api.updateHouse(input.houseId, input.body), onSuccess }),
+    saveArms: useMutation({ mutationFn: (input: { teamId: string; arms: ArmsBody }) => api.saveArms(input.teamId, input.arms), onSuccess }),
+  };
+}
