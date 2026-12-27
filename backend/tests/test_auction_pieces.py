@@ -1,7 +1,8 @@
-"""Spec 023 M4: the tasks cut from a bulk or split task (contract-m4.md, "The model", "cut_piece").
+"""Spec 023 M4, M5: the tasks cut from a bulk or split task (contract-m4.md, "The model", "cut_piece").
 
 A piece is an ordinary task: what it takes from the task it was cut from, how it is delivered and
-paid, and what waits for it. Invented people only.
+paid, what waits for it, and what archiving a partly given-out task closes (contract-m5.md). Invented
+people only.
 """
 
 # ruff: noqa: F811 - ``h`` is imported and used as a fixture
@@ -46,6 +47,7 @@ from auction_world import (
 )
 from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
     dash,
+    finish,
     h,
     new,
     portal,
@@ -323,3 +325,68 @@ def test_a_task_nobody_took_can_be_archived_whole(h, kind):
     data(run(h, task_id, "archive", reason="Invented"))
     assert on_board(h) == {} and cut_from(h, task_id) == []
     assert not any(task_of(h, task_id)["can"].values())
+
+
+# ---- archiving a partly given-out task ---------------------------------------------------
+
+
+@pytest.fixture()
+def partly(h):
+    """100 of 300 given to "ana"; 200 are nobody's."""
+    return shared_out(h, 300, {"ana": (100, 0.3)})
+
+
+def closes(h, task_id, who="admin lead"):
+    return task_of(h, task_id, who)["archive_closes"]
+
+
+def archive(h, task_id, **body):
+    return run(h, task_id, "archive", reason="Invented", **body)
+
+
+def test_archiving_says_what_it_closes_and_waits_for_a_yes(h, partly):
+    rule(h, "work.dependencies_block_start", True)
+    after = give(h, title="After", depends_on=[partly])
+    finish(h, give(h, title="Finished", depends_on=[partly]))
+    data(archive(h, give(h, title="Archived", depends_on=[partly])))
+    give(h, title="Unrelated")
+    expected = {"units": 200, "parts": 0, "waiting": [{"id": after, "title": "After"}]}
+    assert closes(h, partly) == expected
+
+    for body in ({}, {"confirm_closes": False}):
+        assert refused(archive(h, partly, **body), "CONFIRM_CLOSES", 409) == expected
+    assert task_row(h, partly).status == "active" and partly in on_board(h)
+
+    data(archive(h, partly, confirm_closes=True))
+    assert task_row(h, partly).status == "archived"
+    # What was given out goes on, and the task that waited can start.
+    finish_piece(h, piece_of(h, partly, "ana"), "ana")
+    data(portal(h, "POST", f"/tasks/{after}/move", json={"column_id": "c3"}))
+
+
+def test_parts_nobody_took_are_counted(h):
+    task_id = publish_new(h, auction=split())["id"]
+    data(bid_parts_of(h, task_id, "visible", {"Header": 20}))
+    close(h, task_id)
+    data(award_parts(h, task_id, {"Header": "visible"}))
+    expected = {"units": None, "parts": 2, "waiting": []}
+    assert closes(h, task_id) == expected
+    assert refused(archive(h, task_id), "CONFIRM_CLOSES", 409) == expected
+    data(archive(h, task_id, confirm_closes=True))
+
+
+def test_nothing_to_confirm_when_nothing_was_cut_or_nothing_is_left(h, partly):
+    ordinary = give(h, title="Ordinary")
+    give(h, title="After", depends_on=[ordinary])
+    whole = publish_new(h, auction=bulk(300, 1))["id"]
+    cancel(h, whole)
+    piece = piece_of(h, partly, "ana")
+    for task_id in (ordinary, whole, piece):
+        assert closes(h, task_id) is None
+        data(archive(h, task_id))
+    data(rest(h, partly, "drop", left=200))
+    assert closes(h, partly) is None
+
+
+def test_the_people_doing_the_work_are_not_told_what_is_left(h, partly):
+    assert closes(h, piece_of(h, partly, "ana"), "ana") is None

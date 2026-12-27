@@ -161,7 +161,10 @@ PHASES = {
 def numbers_in(answer, numbers):
     """Which of these numbers appear in a decoded answer, alone or inside a text."""
     spelled = {
-        number: re.compile(rf"(?<![0-9A-Za-z.-])({number}|{number:,})(?![0-9A-Za-z])")
+        # Escaped, or 45.08 would be found in the time 10:45:08.
+        number: re.compile(
+            rf"(?<![0-9A-Za-z.-])({re.escape(str(number))}|{re.escape(f'{number:,}')})(?![0-9A-Za-z])"
+        )
         for number in numbers
     }
     found = set()

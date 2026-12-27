@@ -287,7 +287,7 @@ def test_a_bidder_decides_nothing_about_the_round(h, lot):
         ("auction/close", {}),
         ("auction/extend", {"closes_at": in_days(5)}),
         ("auction/cancel", {"reason": "Invented"}),
-        ("assign", {"employee_id": person_id(h, "boss"), "points": 5}),
+        ("assign", {"employee_id": person_id(h, "ben"), "points": 5}),
         ("publish", {"min_points": 10, "max_points": 50}),
         ("award", {"bid_id": own["id"]}),
         ("award", {"bid_id": anas["id"], "choice_reason": "Invented"}),
@@ -299,7 +299,7 @@ def test_a_bidder_decides_nothing_about_the_round(h, lot):
     data(do(h, lot, "auction/cancel", "hr", reason="Invented"))
     # Nor after the round: no assignment past the bids, and no new round of their own making.
     for action, body in (
-        ("assign", {"employee_id": person_id(h, "boss"), "points": 5}),
+        ("assign", {"employee_id": person_id(h, "ben"), "points": 5}),
         ("publish", {"min_points": 10, "max_points": 50}),
     ):
         refused(do(h, lot, action, **body), "OWN_BID", 409)
