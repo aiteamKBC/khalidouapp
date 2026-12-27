@@ -1,22 +1,22 @@
-"""Auctions as managers run them: publish, compare bids, close, add time, cancel, award (spec 023, M2).
+"""Auctions as managers run them: publish, close, add time, cancel, award (spec 023, M2).
 
-Bids are sealed. Besides ``auction_bids``, which serves a bidder's own bid, this is the only module
-that reads ``house_bids``; everything here is for the house's managers and admins, or the minute job.
-What a bid says never goes into the activity, the audit log, a notification or a log line.
+Bids are sealed. ``house_bids`` is read here, in ``auction_bids`` (a bidder's own bid) and in
+``auction_viewers`` (what a manager's account may see of the bids), and nowhere else. A manager who
+bid on a task runs none of its auctions. What a bid says never goes into the activity, the audit
+log, a notification or a log line.
 
 Functions flush and the route commits once. Writers lock the task row, then the house row, so a
 bid can never cross a close or an award.
 """
 
 import logging
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, exists, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -29,15 +29,12 @@ from app.models import (
     AuctionInvite,
     Employee,
     HouseBid,
-    HouseBidFile,
     Task,
     TaskAuction,
-    TaskAward,
     Team,
 )
 from app.schemas.auction_houses import AuctionTerms, AwardBid
-from app.services import auction_houses, auction_settings
-from app.services.auction_files import BID_FILES, private_file
+from app.services import auction_settings
 from app.services.auction_round_common import (
     AWARDED,
     CANCELLED,
@@ -46,18 +43,16 @@ from app.services.auction_round_common import (
     OPEN,
     audience,
     in_utc,
-    latest_round,
     live_round,
     shown_state,
 )
-from app.services.auction_scope import get_managed_task, house_members, managed_house
+from app.services.auction_scope import house_members
 from app.services.auction_task_awards import (
     at_limit,
     award as give,
     check_house,
     limit_refusal,
     member,
-    open_counts,
     place,
 )
 from app.services.auction_task_common import (
@@ -75,6 +70,7 @@ from app.services.auction_task_rules import (
     field_hidden,
     field_required,
 )
+from app.services.auction_viewers import latest, refuse_bidder, refuse_sealed
 from app.services.task_workflow import record_task_activity
 
 logger = logging.getLogger(__name__)
@@ -87,47 +83,13 @@ SENT, WITHDRAWN, WON, LOST = "sent", "withdrawn", "won", "lost"
 # ---- which round ---------------------------------------------------------------------
 
 
-def _latest(db: Session, task: Task) -> TaskAuction:
-    round_ = latest_round(db, task.id)
-    if round_ is None:
-        raise ApiError("AUCTION_NOT_FOUND", "This task has not been published for bids.", 404)
-    return round_
-
-
 def _live(db: Session, task: Task) -> TaskAuction:
-    round_ = _latest(db, task)
+    round_ = latest(db, task)
     if round_.state not in LIVE_STATES:
         raise ApiError(
             "AUCTION_ENDED", "This auction has already ended. Refresh to see the result.", 409
         )
     return round_
-
-
-def card_auctions(
-    db: Session, admin: AdminUser, *scope: ColumnElement[bool]
-) -> dict[UUID, dict[str, Any]]:
-    """``CardAuction`` by task id, for the live rounds in ``scope``. One query for a whole board."""
-    now = datetime.now(UTC)
-    bids = (
-        select(func.count(HouseBid.id))
-        .where(HouseBid.auction_id == TaskAuction.id, HouseBid.state == SENT)
-        .correlate(TaskAuction)
-        .scalar_subquery()
-    )
-    rows = db.execute(
-        select(TaskAuction, bids)
-        .join(AuctionHouse, AuctionHouse.id == TaskAuction.house_id)
-        .where(managed_house(admin), TaskAuction.state.in_(LIVE_STATES), *scope)
-    )
-    return {
-        round_.task_id: {
-            "state": shown_state(round_, now),
-            "opens_at": in_utc(round_.opens_at).isoformat(),
-            "closes_at": in_utc(round_.closes_at).isoformat(),
-            "bid_count": count,
-        }
-        for round_, count in rows
-    }
 
 
 # ---- publishing ----------------------------------------------------------------------
@@ -144,6 +106,21 @@ def _limit(
         raise field_hidden(field, key)
     check_points(points, values, field)
     return points
+
+
+def _managers_may_bid(db: Session, task: Task, values: Mapping[str, Any]) -> bool:
+    """Not once this task had bids that its managers were free to read."""
+    if not values["auction.managers_may_bid"]:
+        return False
+    return not db.scalar(
+        select(
+            exists().where(
+                HouseBid.auction_id == TaskAuction.id,
+                TaskAuction.task_id == task.id,
+                TaskAuction.managers_may_bid.is_(False),
+            )
+        )
+    )
 
 
 def _invites(
@@ -205,7 +182,7 @@ def open_round(
         negotiable=negotiable and task.deadline is not None,
         deadline=task.deadline,
         audience=chosen,
-        managers_may_bid=values["auction.managers_may_bid"],
+        managers_may_bid=_managers_may_bid(db, task, values),
         opens_at=now,
         closes_at=now + timedelta(hours=terms.length_hours or values["auction.length_hours"]),
         published_by_admin_id=admin.id,
@@ -243,6 +220,7 @@ def open_round(
 
 def publish(db: Session, admin: AdminUser, task_id: UUID, terms: AuctionTerms) -> None:
     task, house = lock_task(db, admin, task_id)
+    refuse_bidder(db, admin, task)
     require_unfinished(task)
     check_house(house)
     if task.assignee_employee_id is not None:
@@ -326,160 +304,13 @@ def _tell_closed(
     )
 
 
-# ---- comparing -----------------------------------------------------------------------
-
-
-def _bid_files(db: Session, bid_ids: Sequence[UUID]) -> dict[UUID, list[dict[str, Any]]]:
-    files: dict[UUID, list[dict[str, Any]]] = {}
-    if bid_ids:
-        for row in db.scalars(
-            select(HouseBidFile)
-            .where(HouseBidFile.bid_id.in_(bid_ids))
-            .order_by(HouseBidFile.created_at, HouseBidFile.id)
-        ):
-            files.setdefault(row.bid_id, []).append(
-                {
-                    "id": str(row.id),
-                    "file_name": row.file_name,
-                    "content_type": row.content_type,
-                    "size_bytes": row.size_bytes,
-                }
-            )
-    return files
-
-
-def _bids(
-    db: Session, task: Task, house: AuctionHouse, round_: TaskAuction, values: Mapping[str, Any]
-) -> list[dict[str, Any]]:
-    rows = sorted(
-        db.scalars(select(HouseBid).where(HouseBid.auction_id == round_.id)),
-        key=lambda bid: (bid.state == WITHDRAWN, bid.points, in_utc(bid.sent_at)),
-    )
-    bidder_ids = [bid.employee_id for bid in rows]
-    people = auction_houses.people(db, task.company_id, employee_ids=bidder_ids)
-    members = set(
-        db.scalars(select(Employee.id).where(Employee.id.in_(bidder_ids), house_members(house)))
-    )
-    files = _bid_files(db, [bid.id for bid in rows])
-    held = open_counts(db, house.id, except_task=task.id)
-    limit = values["work.max_open_tasks"]
-    reasons = {
-        bid_id: (choice, over_limit)
-        for bid_id, choice, over_limit in db.execute(
-            select(TaskAward.bid_id, TaskAward.choice_reason, TaskAward.over_limit_reason).where(
-                TaskAward.task_id == task.id, TaskAward.bid_id.is_not(None)
-            )
-        )
-    }
-    lowest = min((bid.points for bid in rows if bid.state != WITHDRAWN), default=None)
-    return [
-        {
-            "id": str(bid.id),
-            "state": bid.state,
-            "person": people.get(("employee", bid.employee_id)),
-            "points": number(bid.points),
-            "proposed_deadline": bid.proposed_deadline.isoformat()
-            if bid.proposed_deadline
-            else None,
-            "deadline_reason": bid.deadline_reason,
-            "proposal": bid.proposal,
-            "link": bid.link,
-            "files": files.get(bid.id, []),
-            "sent_at": in_utc(bid.sent_at).isoformat(),
-            "withdrawn_at": in_utc(bid.withdrawn_at).isoformat() if bid.withdrawn_at else None,
-            "lowest": bid.state != WITHDRAWN and bid.points == lowest,
-            "open_tasks": held.get(bid.employee_id, 0)
-            if values["award.show_open_tasks"]
-            else None,
-            "at_limit": limit is not None and held.get(bid.employee_id, 0) >= limit,
-            "still_member": bid.employee_id in members,
-            "choice_reason": reasons.get(bid.id, (None, None))[0],
-            "over_limit_reason": reasons.get(bid.id, (None, None))[1],
-        }
-        for bid in rows
-    ]
-
-
-def comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
-    task, house = get_managed_task(db, admin, task_id)
-    round_ = _latest(db, task)
-    values = task_values(db, task)
-    now = datetime.now(UTC)
-    state = shown_state(round_, now)
-    live = state in LIVE_STATES
-    bids = _bids(db, task, house, round_, values)
-    invites = db.scalars(select(AuctionInvite).where(AuctionInvite.auction_id == round_.id)).all()
-    team_ids = {invite.team_id for invite in invites if invite.team_id}
-    chosen = auction_houses.people(
-        db,
-        admin.company_id,
-        employee_ids={invite.employee_id for invite in invites if invite.employee_id},
-    )
-    return {
-        "task": {
-            "id": str(task.id),
-            "title": task.name,
-            # The one bidders were shown, so a proposed date is compared with the right one.
-            "deadline": round_.deadline.isoformat() if round_.deadline else None,
-        },
-        "house": auction_houses.badges(db, [house])[house.id],
-        "auction": {
-            "id": str(round_.id),
-            "state": state,
-            "opens_at": in_utc(round_.opens_at).isoformat(),
-            "closes_at": in_utc(round_.closes_at).isoformat(),
-            "closing_soon_hours": values["auction.closing_soon_hours"],
-            "min_points": number(round_.min_points),
-            "max_points": number(round_.max_points),
-            "negotiable": round_.negotiable,
-            "audience": round_.audience,
-            "teams": auction_houses.teams_by_name(db, admin.company_id, team_ids),
-            "people": sorted(chosen.values(), key=lambda one: (one["name"].casefold(), one["id"])),
-            "invited_count": db.scalar(
-                select(func.count()).select_from(Employee).where(audience(db, house, round_))
-            ),
-            "cancel_reason": round_.cancel_reason,
-        },
-        "rules": {
-            "reason_for_non_lowest": values["award.reason_for_non_lowest"],
-            "limit_action": values["work.limit_action"],
-            "max_open_tasks": values["work.max_open_tasks"],
-        },
-        "bids": bids,
-        "can": {
-            "close": state == OPEN,
-            "extend": live and house.status == "active",
-            "cancel": live,
-            "award": state == CLOSED
-            and house.status == "active"
-            and any(bid["state"] == SENT for bid in bids),
-        },
-        "server_time": now.isoformat(),
-    }
-
-
-def bid_file(
-    db: Session, admin: AdminUser, task_id: UUID, bid_id: UUID, file_id: UUID
-) -> tuple[Path, HouseBidFile]:
-    task, _house = get_managed_task(db, admin, task_id)
-    row = db.scalar(
-        select(HouseBidFile)
-        .join(HouseBid, HouseBid.id == HouseBidFile.bid_id)
-        .where(
-            HouseBidFile.id == file_id, HouseBidFile.bid_id == bid_id, HouseBid.task_id == task.id
-        )
-    )
-    if row is None:
-        raise ApiError("ATTACHMENT_NOT_FOUND", "This file was not found.", 404)
-    return private_file(BID_FILES, row.storage_path), row
-
-
 # ---- closing, more time, cancelling --------------------------------------------------
 
 
 def close(db: Session, admin: AdminUser, task_id: UUID) -> None:
     """End bidding now, before its time."""
     task, house = lock_task(db, admin, task_id)
+    refuse_bidder(db, admin, task)
     round_ = _live(db, task)
     now = datetime.now(UTC)
     if shown_state(round_, now) != OPEN:
@@ -493,6 +324,7 @@ def close(db: Session, admin: AdminUser, task_id: UUID) -> None:
 def extend(db: Session, admin: AdminUser, task_id: UUID, closes_at: datetime) -> None:
     """A later closing time. A closed round takes bids again."""
     task, house = lock_task(db, admin, task_id)
+    refuse_bidder(db, admin, task)
     round_ = _live(db, task)
     check_house(house)
     now = datetime.now(UTC)
@@ -541,6 +373,7 @@ def _cancel(
 def cancel(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
     """The task waits in the auction column until it is published again, assigned or archived."""
     task, _house = lock_task(db, admin, task_id)
+    refuse_bidder(db, admin, task)
     _cancel(db, admin, task, _live(db, task), reason)
 
 
@@ -555,6 +388,7 @@ def cancel_for_archive(db: Session, admin: AdminUser, task: Task, reason: str) -
     """The caller holds the task lock and is archiving the task."""
     round_ = live_round(db, task.id)
     if round_ is not None:
+        refuse_bidder(db, admin, task)
         _cancel(db, admin, task, round_, reason)
 
 
@@ -603,8 +437,10 @@ def _reasons(
 
 def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
     task, house = lock_task(db, admin, task_id)
+    refuse_bidder(db, admin, task)
     require_unfinished(task)
     round_ = _live(db, task)
+    refuse_sealed(db, admin, round_)
     check_house(house)
     now = datetime.now(UTC)
     if shown_state(round_, now) == OPEN:
@@ -697,7 +533,9 @@ def _tell_result(
             f"{admin.name} gave “{task.name}” to {winner.name}.",
             f"أُرسيت «{task.name}» على {winner.name} بواسطة {admin.name}.",
         ),
-        admin_ids=admins_for(db, house, admin, roles),
+        # A manager who lost has the bidder's notice, and that one does not say who won.
+        admin_ids=admins_for(db, house, admin, roles)
+        - set(db.scalars(select(AdminUser.id).where(AdminUser.employee_id.in_(others)))),
     )
 
 

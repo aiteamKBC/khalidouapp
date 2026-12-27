@@ -1,6 +1,6 @@
 """The pieces of one house task: checklist, comments, files, blocking and dependencies.
 
-Managers and the person holding the work use the same functions; ``permissions`` decides.
+Managers and the people doing the work use the same functions; ``permissions`` decides.
 Everything flushes and leaves the commit to the route.
 """
 
@@ -12,9 +12,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
+from app.domain.auction_houses.board import OWN_MOVES
 from app.models import (
     AdminUser,
     AuctionHouse,
+    Employee,
     Task,
     TaskAttachment,
     TaskChecklistItem,
@@ -22,8 +24,10 @@ from app.models import (
     TaskDependency,
 )
 from app.schemas.auction_houses import ChecklistChange
+from app.services import auction_shares
 from app.services.auction_files import TASK_FILES, private_file
 from app.services.auction_scope import managed_house
+from app.services.auction_task_awards import active_award
 from app.services.auction_task_common import (
     Actor,
     is_waiting,
@@ -35,7 +39,7 @@ from app.services.auction_task_common import (
     require_unfinished,
     task_values,
 )
-from app.services.auction_task_notices import tell
+from app.services.auction_task_notices import tell, tell_many
 from app.services.auction_task_rules import field_hidden
 from app.services.task_attachments import stage_task_attachment
 from app.services.task_workflow import mark_task_blocked
@@ -46,6 +50,12 @@ def _open(db: Session, actor: Actor, task_id: UUID, *, finished: bool = False):
     task, house = lock_task(db, actor, task_id)
     if not finished:
         require_unfinished(task)
+        if isinstance(actor, Employee) and task.stage not in OWN_MOVES:
+            raise ApiError(
+                "WORK_HANDED_IN",
+                "This work was handed in, so it cannot change while it is being reviewed.",
+                409,
+            )
     values = task_values(db, task)
     can = permissions(actor, task, values, waiting=is_waiting(db, task, values))
     return task, house, values, can
@@ -175,6 +185,20 @@ def add_comment(db: Session, actor: Actor, task_id: UUID, body: str) -> None:
         ),
     )
     db.flush()
+    award = active_award(db, task.id) if "helpers" in values["notifications.comment"] else None
+    if award is not None:
+        own = actor.employee_id if isinstance(actor, AdminUser) else actor.id
+        tell_many(
+            db, task,
+            kind="house_comment",
+            key=str(comment.id),
+            title=("New comment", "تعليق جديد"),
+            message=(
+                f"There is a new comment on “{task.name}”.", f"تعليق جديد على «{task.name}»."
+            ),
+            employee_ids=auction_shares.in_force(db, award.id).keys() - {own},
+        )
+    db.flush()
 
 
 def add_attachment(
@@ -219,7 +243,7 @@ def _may_block(can: dict[str, bool]) -> None:
     require(
         can["block"],
         "BLOCK_NOT_ALLOWED",
-        "Only a house manager can mark this work as blocked or unblocked.",
+        "You cannot mark this work as blocked or unblocked. Ask the house manager.",
     )
 
 

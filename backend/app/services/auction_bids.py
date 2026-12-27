@@ -25,10 +25,11 @@ from app.models import (
     Task,
     TaskAttachment,
     TaskAuction,
+    TaskBidReader,
     TaskChecklistItem,
 )
 from app.schemas.auction_houses import SendBid
-from app.services import auction_houses, auction_settings
+from app.services import auction_houses, auction_reviews, auction_settings, auction_shares
 from app.services.activity_timeline import local_today
 from app.services.auction_files import (
     BID_FILES,
@@ -41,10 +42,10 @@ from app.services.auction_files import (
 )
 from app.services.auction_labels import house_name
 from app.services.auction_round_common import OPEN, in_utc, invited, is_open, shown_state
-from app.services.auction_scope import holds_task, member_house
-from app.services.auction_task_common import number, task_values
+from app.services.auction_scope import member_house, works_on
+from app.services.auction_task_common import badge, number, task_values
 from app.services.auction_task_rules import POINT_STEPS, check_points
-from app.services.auction_task_views import badge, metric_scores
+from app.services.auction_task_views import metric_scores
 
 MAX_OPEN = 200
 MAX_PAST = 50
@@ -425,13 +426,18 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
         "withdrew_before": any(
             bid.state == WITHDRAWN and bid.auction_id != round_.id for bid in own
         ),
+        "me": str(employee.id),
         "server_time": now.isoformat(),
     }
 
 
 def place(db: Session, employee: Employee, task_id: UUID) -> dict[str, str | None]:
-    """Which screen shows this task to this person now."""
-    if db.scalar(select(Task.id).where(Task.id == task_id, holds_task(employee))) is not None:
+    """Which screen shows this task to this person now. What waits for their answer comes first."""
+    if auction_shares.waiting_offers(db, employee, task_id):
+        return {"view": "offer"}
+    if auction_reviews.may_review(db, employee, task_id):
+        return {"view": "review"}
+    if db.scalar(select(Task.id).where(Task.id == task_id, works_on(employee))) is not None:
         return {"view": "work"}
     found = _find(db, employee, task_id, _may_see(db, employee, datetime.now(UTC)))
     return {"view": "auction" if found is not None else None}
@@ -551,6 +557,14 @@ def _check_bid(
     body: SendBid,
     file_count: int,
 ) -> tuple[TaskAuction, Task, AuctionHouse, dict[str, Any]]:
+    if db.scalar(
+        select(TaskBidReader.id).where(
+            TaskBidReader.task_id == task_id, TaskBidReader.employee_id == employee.id
+        )
+    ):
+        raise ApiError(
+            "BIDS_READ", "You read the bids on this task, so you can no longer bid on it.", 409
+        )
     # A person who was invited but came too late is told that it closed, not that it never existed.
     round_, task, house = _get(
         db, employee, task_id, or_(_bid_in(employee), invited(db, employee))
