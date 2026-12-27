@@ -241,3 +241,69 @@
 :where(.ah) .face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 :where(.ah) .toast.is-bad-news { box-shadow: inset 0 0 0 2px var(--ah-bad), var(--lift-2); }
 :where(.ah).ah-ground { min-height: 100%; }
+
+/* ---------- employee: My work, the task card and the task panel ---------- */
+/* The root carries both classes, so the lit ground is set on it directly. */
+.ah.ah-ground { background: radial-gradient(70% 520px at 12% 420px, color-mix(in srgb, var(--ah-accent) 13%, transparent), transparent), radial-gradient(60% 620px at 92% 760px, color-mix(in srgb, var(--ah-solid) 17%, transparent), transparent), linear-gradient(180deg, var(--ah-bg-2), var(--ah-bg) 900px, var(--ah-bg-2)); }
+/* Host pages turn text selection off; what people write here can be copied. */
+:where(.ah) :is(.task-text, .task-steps span, .task-files strong) { user-select: text; }
+.ah .btn[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
+.ah[dir="rtl"] .flip { transform: scaleX(-1); }
+
+.ah .card { cursor: pointer; align-content: start; }
+.ah .card[draggable="true"]:not(.can-move) { cursor: pointer; }
+.ah .card:has(.card-open:focus-visible) { outline: 2px solid var(--ah-accent); outline-offset: 2px; }
+.ah .card .card-open:focus-visible { outline: none !important; }
+.ah .card-open { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 100%; text-align: center; }
+.ah .card-flags .card-flag { background: var(--ah-warn-soft); color: var(--ah-warn); } .ah .card-flags .card-flag.is-blocked { background: var(--ah-bad-soft); color: var(--ah-bad); }
+.ah .card-date.is-soon { color: var(--ah-warn); font-weight: 600; }
+:where(.ah) .card-people { max-width: 100%; } :where(.ah) .card-people > span:last-child { max-width: 100%; overflow-wrap: anywhere; }
+.ah .card-stage { display: inline-flex; align-items: center; justify-self: start; gap: 5px; min-height: 24px; padding: 0 9px; border-radius: 6px; font-size: 13px; font-weight: 600; color: #fff; background: var(--m); } .ah .card .card-stage { justify-self: center; }
+.ah .column.is-refused { box-shadow: inset 0 0 0 2px var(--ah-line), var(--lift-1); opacity: 0.72; }
+
+/* Room above the board: the host's top bar, this screen's bar and the strip. A host with a taller top sets --host-top. */
+.ah .my-work { --board-top: calc(var(--host-top, 100px) + 146px); gap: 12px 0; padding-bottom: 20px; grid-template-columns: [full-start] minmax(20px, 1fr) [main-start] minmax(0, 1500px) [main-end] minmax(20px, 1fr) [full-end]; }
+.ah .my-work .board { min-height: 340px; padding-bottom: 8px; } .ah .my-work .column { min-height: 320px; }
+.ah .my-work .ah-bar-actions { min-width: 0; }
+.ah .my-work .house-switch { max-width: 100%; overflow-x: auto; padding: 3px; } .ah .my-work .house-switch button { flex: none; width: 40px; height: 40px; } .ah .my-work .house-switch .is-all { width: auto; padding-inline: 12px; font-size: 14px; font-weight: 600; color: #fff; }
+.ah .now-strip { display: flex; align-items: center; gap: 6px 12px; min-height: 52px; padding: 5px 14px; border-radius: 14px; background: var(--card); box-shadow: var(--lift-1), var(--edge); }
+.ah .now-strip > label { display: inline-flex; align-items: center; gap: 8px; flex: none; font-weight: 700; } .ah .now-strip > label svg { color: var(--ah-accent); }
+.ah .now-strip .input { flex: 1 1 200px; width: auto; min-width: 0; max-width: 420px; min-height: 40px; padding-block: 6px; text-overflow: ellipsis; }
+.ah .now-strip .input option, .ah .now-strip .input optgroup { background: var(--ah-surface); color: var(--ah-ink); }
+.ah .now-strip > p { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; justify-content: flex-end; font-size: 14px; line-height: 1.3; color: var(--ah-ink-2); }
+.ah .work-stale { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; font-size: 14px; color: var(--ah-ink-2); }
+.ah .work-group { display: grid; gap: 8px; } .ah .work-group + .work-group { margin-top: 12px; }
+.ah .work-group > h2 { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 30px; font-size: 18px; overflow-wrap: anywhere; }
+.ah .work-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(212px, 280px)); justify-content: center; gap: 12px; }
+.ah .work-cards .card-points b { font-size: 34px; } .ah .work-cards .card { gap: 8px; } .ah .work-cards .card-date { margin-top: auto; padding-top: 7px; }
+.ah .work-loading { display: grid; gap: 12px; } .ah .work-loading > .skeleton { justify-self: center; } .ah .work-loading > .sr + .skeleton { justify-self: stretch; } .ah .card-loading { cursor: default; animation: none; }
+@container stage (max-width: 900px) { .ah .now-strip { flex-wrap: wrap; } .ah .now-strip > p { flex-basis: 100%; justify-content: flex-start; } }
+@container stage (max-width: 620px) {
+  .ah .my-work { grid-template-columns: [full-start] 12px [main-start] minmax(0, 1fr) [main-end] 12px [full-end]; }
+  .ah .now-strip { padding-block: 10px; } .ah .now-strip .input { flex-basis: 60%; max-width: none; } .ah .now-strip > p { flex-wrap: wrap; }
+  .ah .work-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+}
+
+.ah .task-body { display: grid; gap: var(--s5); min-width: 0; }
+.ah .task-text { white-space: pre-wrap; overflow-wrap: anywhere; } .ah .task-body .facts { gap: var(--s4) var(--s5); } .ah .task-body .facts > div { min-width: 0; } .ah .task-body .facts dd { overflow-wrap: anywhere; } .ah .task-body .facts .task-labels { display: flex; flex-wrap: wrap; gap: 5px; } .ah .task-labels .badge { white-space: normal; }
+.ah .task-fact-loading { display: grid; gap: 7px; }
+.ah .task-actions { padding: 12px; border-radius: 14px; background: var(--ah-bg-2); } .ah .task-body .btn { max-width: 100%; white-space: normal; text-align: center; }
+.ah .task-blocked { display: grid; gap: 10px; justify-items: start; padding: 14px 16px; border-radius: 14px; background: var(--ah-bad-soft); } .ah .task-blocked > strong { display: inline-flex; align-items: center; gap: 8px; color: var(--ah-bad); }
+.ah .task-block { justify-self: start; margin-inline-start: -10px; } .ah .task-form { display: grid; gap: 10px; width: 100%; }
+.ah .task-part { display: grid; gap: 10px; min-width: 0; padding-top: var(--s4); border-top: 1px solid var(--ah-line-2); }
+.ah .task-part-head { display: flex; align-items: center; gap: 8px; min-height: 32px; } .ah .task-part-head > svg { flex: none; color: var(--ah-accent); } .ah .task-part-head > .btn { margin-inline-start: auto; } .ah .task-note { color: var(--ah-ink-2); font-size: 14px; }
+.ah .task-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; overflow-wrap: anywhere; } .ah .task-list li + li { border-top: 1px solid var(--ah-line-2); }
+.ah .task-steps { display: grid; gap: 2px; } .ah .task-steps .check { display: flex; align-items: flex-start; padding-block: 8px; min-height: 40px; } .ah .task-steps .check input { flex: none; margin: 2px 0 0; } .ah .task-steps .check:has(:disabled) { cursor: default; } .ah .task-steps .check span { overflow-wrap: anywhere; min-width: 0; } .ah .task-steps .is-done { color: var(--ah-muted); text-decoration: line-through; }
+.ah .task-steps .is-editing { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding-block: 3px; } .ah .task-step-tools { display: flex; } .ah .task-step-tools .btn { min-width: 40px; padding: 0 9px !important; }
+.ah .task-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; } .ah .task-add .btn { min-height: 44px; }
+.ah .task-files { display: grid; gap: 6px; } .ah .task-files button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 10px; background: var(--ah-bg-2); transition: background-color 140ms; } .ah .task-files button > span { display: grid; } .ah .task-files strong { font-weight: 600; overflow-wrap: anywhere; } .ah .task-files svg { color: var(--ah-accent); }
+@media (hover: hover) { .ah .task-files button:hover { background: var(--ah-accent-soft); } }
+.ah .task-comments { display: grid; gap: 12px; } .ah .task-comments li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; } .ah .task-comments li > div { padding: 9px 13px; border-radius: 4px 14px 14px 14px; background: var(--ah-bg-2); } .ah[dir="rtl"] .task-comments li > div { border-radius: 14px 4px 14px 14px; } .ah .task-comments small { color: var(--ah-ink-2); }
+.ah .task-activity > summary { cursor: pointer; list-style: none; border-radius: 6px; } .ah .task-activity > summary::-webkit-details-marker { display: none; } .ah .task-activity > summary:focus-visible { outline: 2px solid var(--ah-accent); outline-offset: 2px; } .ah .task-activity > summary > .task-chevron { margin-inline-start: auto; color: var(--ah-muted); transition: transform 160ms var(--out); } .ah .task-activity[open] .task-chevron { transform: rotate(180deg); }
+.ah .task-activity ol { display: grid; gap: 12px; margin-top: 6px; padding-inline-start: 16px; border-inline-start: 2px solid var(--ah-line); } .ah .task-activity li { display: grid; }
+
+/* The portal sets its own corner on anything focused, dims disabled buttons, and spaces headings. */
+.employee-workspace .ah button:disabled { opacity: 1; }
+.employee-workspace .ah :is(.btn, .input, .choice button, .switch input, .tabs button):focus-visible { border-radius: var(--r-control); }
+.employee-workspace .ah .board:focus-visible { border-radius: 16px; } .employee-workspace .ah :is(.house-switch button, .task-files button):focus-visible { border-radius: 10px; }
+.employee-workspace .ah :is(a, button, input, select, textarea, [tabindex]):focus-visible { outline-color: var(--ah-accent); }
