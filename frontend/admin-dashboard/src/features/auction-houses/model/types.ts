@@ -83,6 +83,8 @@ export type Card = {
   lot: CardLot | null;
   /** The version of a routine this task is, or was cut from. */
   routine: RoutineRef | null;
+  /** Managers: the last person did not finish it and nobody has it now. */
+  came_back: boolean;
   /** A manager who may still bid on related work: `points` is null until they bid or give up bidding. */
   points_hidden: boolean;
 };
@@ -114,8 +116,13 @@ export type Can = {
   rest: boolean;
   /** Not a piece, not in a routine yet, and the house uses routines. */
   make_routine: boolean;
+  /** Someone holds it, it is not finished, and it is not the reader's own work. */
+  take_back: boolean;
+  /** The reader may give the person who holds it, or had it last, a strike. */
+  strike: boolean;
 };
 export type TaskDetail = Card & {
+  returned: Returned | null;
   /** Managers: what archiving also closes. Null when nothing. The server then asks for `confirm_closes`. */
   archive_closes: { units: number | null; parts: number; waiting: { id: string; title: string }[] } | null;
   house: HouseBadge;
@@ -373,8 +380,10 @@ export type EmployeeStatus = {
   offer_count: number;
   /** Work whose acceptance is this person's turn. */
   review_count: number;
+  /** Null without a strike and without a ban. */
+  standing: Standing | null;
 };
-export type Place = { view: "work" | "auction" | "offer" | "review" | null };
+export type Place = { view: "work" | "auction" | "offer" | "review" | "points" | null };
 export type BidState = "sent" | "withdrawn" | "won" | "lost";
 /** One auction as the people who may bid see it. Nothing here comes from another person's bid
  *  except the number of bidders. */
@@ -406,7 +415,7 @@ export type AuctionLot = {
   /** Null when the house hides it. */
   bidder_count: number | null;
   my_bid: { state: BidState; points: number; won_points: number | null; sent_at: string } | null;
-  /** False after bidding, withdrawing or closing. */
+  /** False after bidding, withdrawing or closing, and while banned. */
   can_bid: boolean;
 };
 export type Auctions = {
@@ -497,7 +506,7 @@ export type MyWork = {
 /* ---------- dashboard ---------- */
 /** `review_count`: work whose acceptance is this account's turn, also for a named acceptor who
  *  manages no house. `reviews`: they manage a house, or are or were named, so the queue is shown. */
-export type AdminStatus = { enabled: boolean; is_admin: boolean; house_count: number; review_count: number; reviews: boolean };
+export type AdminStatus = { enabled: boolean; is_admin: boolean; house_count: number; review_count: number; reviews: boolean; strikes: boolean };
 export type HouseCard = HouseBadge & {
   status: "active" | "archived";
   managers: Person[];
@@ -589,6 +598,9 @@ export type ManagedBid = Omit<OwnBid, "state"> & {
   at_limit: boolean;
   /** False when they left the house or the company. */
   still_member: boolean;
+  /** Banned from bidding now. `set_aside`: the bid cannot be chosen until the ban is lifted. */
+  banned: boolean;
+  set_aside: boolean;
   /** Written by the manager with the award. */
   choice_reason: string | null;
   over_limit_reason: string | null;
@@ -601,6 +613,33 @@ export type RelistDraft = RestOf & { lot_size: number | null; min_points: number
 export type AssignRestDraft = RestOf & {
   employee_id: string; points: number | null; units: number | null; unit_points: number | null; over_limit_reason: string | null;
 };
+/* ---------- failure, strikes and bans (M6) ---------- */
+/** Work that came back and that nobody has taken since. Managers only. */
+export type Returned = {
+  person: Person; reason: string | null; at: string; by: string;
+  strikes: number | null; banned: boolean;
+  /** Everyone who bid on it before, cheapest first, one line a person: their last standing bid. Empty while bids are sealed for the reader. */
+  earlier: { person: Person; points: number; units: number | null; unit_points: number | null; deadline: string | null;
+    /** They held it and it came back. */ had_it: boolean; banned: boolean; still_member: boolean; open_tasks: number | null; at_limit: boolean }[];
+};
+/** `reason` is null when none was written; `reason_hidden` when it is another house's business. */
+export type Strike = {
+  id: string; house: HouseBadge | null; task: { id: string; title: string } | null; reason: string | null; reason_hidden: boolean;
+  by: string | null; at: string;
+};
+export type PersonStrikes = {
+  person: Person; count: number; banned_since: string | null; strikes: Strike[];
+  can: { strike: boolean; lift: boolean; cancel: boolean };
+};
+export type StrikeBoard = {
+  rules: { ban_at: number; reason_required: boolean };
+  /** The houses in which the reader may give a strike. Empty: they may not. */
+  give_in: HouseBadge[];
+  banned: PersonStrikes[]; marked: PersonStrikes[];
+};
+export type StrikePeople = { person: Person; count: number; banned: boolean }[];
+/** The employee's own. Always with the reasons. */
+export type Standing = { count: number; ban_at: number; banned_since: string | null; strikes: Strike[] };
 /* ---------- routine tasks (M5) ---------- */
 export type RoutineRef = { id: string; name: Name; number: number };
 /** One difference from the version before. `from` and `to` are ready to show; null means it was not set. */
@@ -674,8 +713,8 @@ export type RoutineNext = {
 /** The bidder's own earlier versions, newest first. Never anyone else's. */
 export type OwnVersion = { number: number; points: number; units: number | null; days: number | null; accepted_at: string };
 export type Board = { house: HouseCard; columns: Column[]; cards: Card[] };
-/** `is_you`: nobody gives work to themselves. */
-export type Member = Person & { open_tasks: number; at_limit: boolean; is_you: boolean };
+/** `is_you`: nobody gives work to themselves. `banned`: cannot bid, but may be given work. */
+export type Member = Person & { open_tasks: number; at_limit: boolean; is_you: boolean; banned: boolean };
 export type TaskForm = {
   house: HouseCard;
   /** Resolved for this house (or for the task being edited). */

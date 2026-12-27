@@ -72,7 +72,7 @@ def test_the_rules_of_helpers_and_acceptance():
         "board.done_days": (30, houses),
     }
     assert {key: (BY_KEY[key].default, set(BY_KEY[key].levels)) for key in expected} == expected
-    assert len(SETTINGS) == 91
+    assert len(SETTINGS) == 95
 
 
 def test_the_rules_of_bulk_and_split_tasks():
