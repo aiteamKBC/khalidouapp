@@ -3,21 +3,25 @@ import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { TaskCard } from "../employee/HouseBoard";
 import { Bar } from "../kit/hero";
 import { useText } from "../kit/i18n";
-import { BadgeCheck, CalendarDays, ChevronLeft, Coins, FileText, Gauge, Gavel, Link2, ListChecks, Paperclip, UserRound, Users, X } from "../kit/icons";
+import { BadgeCheck, CalendarDays, ChevronLeft, Coins, FileText, Gauge, Gavel, Link2, ListChecks, Paperclip, Repeat2, UserRound, Users, X } from "../kit/icons";
 import { Button, Empty, Field, Skeleton, Switch } from "../kit/kit";
 import { anyDeadline, auctionBody, checkNewAuction, deadlineSet, kindOf, negotiableOf } from "../model/auction-terms";
-import { explain } from "../model/messages";
+import { aboutRoutine, explain } from "../model/messages";
+import { dayOf, differences, keptNow, putBack, startFrom, versionBody, type KeptFile, type Start } from "../model/next-version";
+import { nameProblem, routineName } from "../model/routines";
 import {
   changeRule, checkNewTask, createBody, directAllowed, emptyDraft, fieldMode, metricsIn, pickFiles, refusedField, ruleValue, sameDraft, toNumber,
   type Draft, type ErrorField, type FormErrors, type RuleKey, type Rules,
 } from "../model/task-form";
-import { HouseError, type Card, type SettingValue, type TaskForm } from "../model/types";
+import { HouseError, type Card, type Name, type RoutineNext, type SettingValue, type TaskForm } from "../model/types";
+import { useRoutine, useRoutineNext } from "../queries/routines";
 import { useCreateTask, useTaskForm } from "../queries/tasks";
 import { Ask } from "./Ask";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { Group, ListInput, PickList, focusFirstError } from "./form-parts";
 import { KindPicker, OfferFields } from "./kind-fields";
 import { LotPreview } from "./LotPreview";
+import { Copied, LastTimes, RoutineName, waitsFor } from "./routine-parts";
 import { AssignFields, DatesFields, DescriptionField, EstimateField, LabelsField, MetricsField, PriorityField, TitleField, shows } from "./task-fields";
 import { AcceptanceField, AudienceField, LengthField, NegotiableField, RuleLayer, type RuleEditing } from "./terms-fields";
 
@@ -41,6 +45,35 @@ export function TaskFormPage({ houseId }: { houseId: string }) {
   );
 }
 
+/** The same form for the next version of a routine task, filled in from the last one. */
+export function NextVersionPage({ routineId }: { routineId: string }) {
+  const { t, l } = useText();
+  const routine = useRoutine(routineId);
+  const next = useRoutineNext(routineId);
+  const house = routine.data?.house;
+  const form = useTaskForm(house?.id ?? "", undefined, Boolean(house));
+  const back = { to: "/auction-houses/routines/$routineId", params: { routineId } } as const;
+  const failed = routine.data ? (next.data ? form : next) : routine;
+  const stopped = next.error instanceof HouseError && next.error.code === "ROUTINE_STOPPED";
+  // What an earlier visit read may be a version behind, and the form starts from it only once.
+  const ready = next.isFetchedAfterMount || next.isError;
+  return (
+    <div className="page" aria-busy={failed.isPending}>
+      <Bar house={house} title={next.data ? t(`Publish version ${next.data.routine.number}`, `انشر النسخة ${next.data.routine.number}`) : t("Publish the next version", "انشر النسخة التالية")}
+        fact={routine.data && <><bdi>{l(routine.data.name)}</bdi>{t(", ", "، ")}<bdi>{l(routine.data.house.name)}</bdi></>}
+        back={<Link {...back} className="btn btn-quiet back"><ChevronLeft size={18} /><span>{t("All versions", "كل النسخ")}</span></Link>}>
+        <LanguageButton />
+      </Bar>
+      {form.data && next.data && ready ? <Editor form={form.data} next={next.data} onStale={() => { void form.refetch(); void next.refetch(); }} />
+        : stopped ? (
+          <Empty art="banners" title={t("This task no longer repeats", "توقف تكرار هذه المهمة")} action={<Link {...back} className="btn btn-solid">{t("See all versions", "اعرض كل النسخ")}</Link>}>
+            {t("Start it again on the page of its versions, then publish the next one.", "استأنف التكرار من صفحة النسخ، ثم انشر النسخة التالية.")}</Empty>
+        ) : failed.isError ? <FailedWith error={aboutRoutine(failed.error)} onRetry={() => void failed.refetch()} />
+        : <FormWaiting />}
+    </div>
+  );
+}
+
 const Section = ({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) => (
   <section className="form-card"><h2 className="section-title"><span className="section-icon">{icon}</span>{title}</h2>{children}</section>
 );
@@ -48,15 +81,23 @@ const Section = ({ icon, title, children }: { icon: ReactNode; title: string; ch
 const GIVE_ONLY: ErrorField[] = ["person", "points", "reason", "why"];
 const AUCTION_ONLY: ErrorField[] = ["min", "max", "length", "audience", "units", "unit", "least", "most", "parts"];
 
-function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
+const NEW: Start = { draft: emptyDraft(), rules: {}, files: [], carried: {} };
+/** What a routine refuses as a whole. The form then reads again what the next version starts from. */
+const ROUTINE_CODES = ["ROUTINE_STOPPED", "VERSION_EXISTS", "VERSION_UNFINISHED", "UNKNOWN_FILE", "KIND_OFF"];
+
+/** `next`: this is another version of a routine task, so the form starts from the last one. */
+function Editor({ form, next, onStale }: { form: TaskForm; next?: RoutineNext; onStale: () => void }) {
   const { t, l, dateTime } = useText();
   const { notify } = useAuction();
   const navigate = useNavigate();
   const { house, settings, members } = form;
   const create = useCreateTask(house.id);
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const [rules, setRules] = useState<Rules>({});
+  const [start] = useState<Start>(() => (next ? startFrom(next, settings, dayOf(new Date())) : NEW));
+  const [draft, setDraft] = useState<Draft>(start.draft);
+  const [rules, setRules] = useState<Rules>(start.rules);
   const [files, setFiles] = useState<File[]>([]);
+  const [copied, setCopied] = useState<KeptFile[]>(start.files);
+  const [routine, setRoutine] = useState<{ on: boolean; name: Name }>({ on: false, name: { en: "", ar: "" } });
   const [left, setLeft] = useState({ big: [] as string[], empty: [] as string[], extra: [] as string[] });
   const [wanted, setWay] = useState<Way>("publish");
   const [attempt, setAttempt] = useState(0);
@@ -70,10 +111,17 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
   // A house that never gives tasks directly has only one way.
   const way: Way = directAllowed(settings) ? wanted : "publish";
   const reasonNeeded = reasonFor !== null && reasonFor === draft.personId;
-  const check = { settings, members, rules, fileCount: files.length, reasonNeeded };
-  const problems = () => (way === "publish" ? checkNewAuction : checkNewTask)(draft, check);
+  const kept: KeptFile[] = shows(settings, "attachments") ? keptNow(copied, next?.files ?? []) : [];
+  const repeats = !next && settings["routine.allowed"] !== false && routine.on;
+  const check = { settings, members, rules, fileCount: files.length + kept.length, reasonNeeded };
+  const problems = (): FormErrors => {
+    const found = (way === "publish" ? checkNewAuction : checkNewTask)(draft, check);
+    const name = repeats ? nameProblem(routine.name, draft.title) : null;
+    // Without a title there is nothing for the name to follow, and the title already says so.
+    return name && !found.title ? { ...found, routine: name } : found;
+  };
   const errors: FormErrors = { ...(attempt ? problems() : {}), ...refused.errors };
-  const dirty = files.length > 0 || Object.keys(rules).length > 0 || !sameDraft(draft, emptyDraft());
+  const dirty = files.length > 0 || copied.length !== start.files.length || routine.on || JSON.stringify(rules) !== JSON.stringify(start.rules) || !sameDraft(draft, start.draft);
   const leaving = useBlocker({ shouldBlockFn: () => dirty && !done.current, enableBeforeUnload: () => dirty && !done.current, withResolver: true });
   useEffect(() => { if (attempt) focusFirstError(root.current); }, [attempt]);
 
@@ -87,9 +135,9 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
   const layer = (key: RuleKey) => <RuleLayer of={key} settings={settings} {...editing} />;
   const addFiles = (picked: File[]) => {
     touched();
-    const { files: kept, ...dropped } = pickFiles(files, picked);
+    const { files: fit, ...dropped } = pickFiles(files, picked, kept.length);
     setLeft(dropped);
-    setFiles(kept);
+    setFiles(fit);
   };
 
   const submit = async (event: FormEvent) => {
@@ -97,20 +145,29 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
     if (busy.current) return;
     setRefused({ errors: {} });
     if (Object.keys(problems()).length) return setAttempt((n) => n + 1);
+    const waits = next && waitsFor(next);
+    if (waits) {
+      setRefused({ errors: {}, general: t(`Version ${waits.number} has to be accepted before you can publish this one.`, `يجب قبول النسخة ${waits.number} قبل نشر هذه النسخة.`) });
+      return onStale();
+    }
     busy.current = true;
     try {
-      const body = way === "publish" ? auctionBody(draft, settings, rules) : createBody(draft, settings, rules);
+      const plain = way === "publish" ? auctionBody(draft, settings, rules) : createBody(draft, settings, rules);
+      const body = next ? versionBody(plain, next, kept, start.carried) : repeats ? { ...plain, new_routine: routineName(routine.name, draft.title) } : plain;
       const task = await create.mutateAsync({ body, files: shows(settings, "attachments") ? files : [] });
       done.current = true;
       if (way === "publish") {
         const until = task.auction && dateTime(task.auction.closes_at);
-        notify({ title: t("Published", "نُشرت المهمة"), body: until ? t(`“${task.title}” is open for bids until ${until}.`, `«${task.title}» مفتوحة للعروض حتى ${until}.`) : task.title, house });
+        notify({ title: next ? t(`Version ${next.routine.number} published`, `نُشرت النسخة ${next.routine.number}`) : t("Published", "نُشرت المهمة"), body: until ? t(`“${task.title}” is open for bids until ${until}.`, `«${task.title}» مفتوحة للعروض حتى ${until}.`) : task.title, house });
       } else {
         const holder = members.find((member) => member.id === draft.personId)?.name ?? "";
         notify({ title: t("Task given", "أُسندت المهمة"), body: t(`${holder} now holds “${task.title}”.`, `أُسندت «${task.title}» إلى ${holder}.`), house });
       }
-      await navigate({ to: "/auction-houses/$houseId", params: { houseId: house.id }, search: {} });
-    } catch (error) {
+      if (next) await navigate({ to: "/auction-houses/routines/$routineId", params: { routineId: next.routine.id } });
+      else await navigate({ to: "/auction-houses/$houseId", params: { houseId: house.id }, search: {} });
+    } catch (caught) {
+      // One task is always offered, so for that kind the house can only have turned routines off.
+      const error = (next || repeats) && kindOf(draft, settings) === "single" ? aboutRoutine(caught) : caught;
       const said = explain(error);
       const code = error instanceof HouseError ? error.code : "";
       const about = error instanceof HouseError ? refusedField(code, error.details) : null;
@@ -126,7 +183,7 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
           : l(said),
       });
       // The rules or the people changed while this form was open.
-      if (field || code.startsWith("FIELD_") || code === "DIRECT_ASSIGNMENT_OFF" || code === "KIND_OFF") onStale();
+      if (field || code.startsWith("FIELD_") || code === "DIRECT_ASSIGNMENT_OFF" || code === "ROUTINES_OFF" || ROUTINE_CODES.includes(code)) onStale();
       setAttempt((n) => n + 1);
     } finally {
       busy.current = false;
@@ -147,6 +204,14 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
   return (
     <div className="publish">
       <form ref={root} className="publish-form" noValidate onSubmit={(event) => void submit(event)} aria-busy={working}>
+        {next && <Copied next={next} edited={differences(start, { draft, rules, kept, added: files.length }, settings, way === "publish")}
+          onUndo={(undo) => {
+            touched();
+            const back = putBack({ draft, rules }, start, undo);
+            setDraft(back.draft);
+            setRules(back.rules);
+            if (undo.files) { setCopied(start.files); setFiles([]); }
+          }} />}
         {directAllowed(settings) && (
           <Ways value={way} onChange={(next) => { touched(); setWay(next); }} />
         )}
@@ -160,7 +225,10 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
               <div className="files">
                 <label className="btn btn-plain file"><Paperclip size={16} />{t("Add photos or files", "أضف صورًا أو ملفات")}
                   <input type="file" multiple onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>
-                {files.length > 0 && <ul>{files.map((file, i) => (
+                {files.length + kept.length > 0 && <ul>{kept.map((file) => (
+                  <li key={file.id}><Paperclip size={14} /><bdi>{file.file_name}</bdi><small>{fileSize(file.size_bytes, t)}{t(", from the last version", "، من النسخة السابقة")}</small>
+                    <button type="button" className="icon" aria-label={t(`Remove ${file.file_name}`, `إزالة ${file.file_name}`)} onClick={() => { touched(); setCopied(kept.filter((one) => one.id !== file.id)); }}><X size={16} /></button></li>
+                ))}{files.map((file, i) => (
                   <li key={`${file.name}-${i}`}><Paperclip size={14} /><bdi>{file.name}</bdi><small>{fileSize(file.size, t)}</small>
                     <button type="button" className="icon" aria-label={t(`Remove ${file.name}`, `إزالة ${file.name}`)} onClick={() => setFiles((now) => now.filter((_, k) => k !== i))}><X size={16} /></button></li>
                 ))}</ul>}
@@ -180,7 +248,7 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
           </Section>
         ) : (
           <>
-            <Section icon={<Coins size={19} />} title={kind === "bulk" ? t("Quantity and points", "الكمية والنقاط") : kind === "split" ? t("Parts and points", "الأجزاء والنقاط") : t("Points", "النقاط")}><OfferFields key={kind} {...shared} /></Section>
+            <Section icon={<Coins size={19} />} title={kind === "bulk" ? t("Quantity and points", "الكمية والنقاط") : kind === "split" ? t("Parts and points", "الأجزاء والنقاط") : t("Points", "النقاط")}><OfferFields key={kind} {...shared} />{next && <LastTimes next={next} />}</Section>
             <Section icon={<Gavel size={19} />} title={t("Auction", "المزاد")}>
               <LengthField {...shared} {...editing} deadline={deadlineSet(draft, settings) ? draft.deadline : null} />
               <AudienceField {...shared} {...editing} house={house} members={members} />
@@ -241,20 +309,29 @@ function Editor({ form, onStale }: { form: TaskForm; onStale: () => void }) {
           <AcceptanceField settings={settings} {...editing} />
         </Section>
 
+        {!next && settings["routine.allowed"] !== false && (
+          <Section icon={<Repeat2 size={19} />} title={t("Does it come back?", "هل تتكرر؟")}>
+            <Switch on={routine.on} onChange={(on) => { touched(); setRoutine((now) => ({ ...now, on })); }} label={t("Make this a routine task", "اجعلها مهمة متكررة")} />
+            <p className="hint">{t("You publish each new version yourself, whenever you need it. The settings are copied and the results of all versions stay together.", "تنشر كل نسخة جديدة بنفسك كلما احتجت إليها. تُنسخ الإعدادات وتبقى نتائج كل النسخ معًا.")}</p>
+            {routine.on && <RoutineName value={routine.name} title={draft.title} error={errors.routine} onChange={(name) => { touched(); setRoutine({ on: true, name }); }} />}
+          </Section>
+        )}
+
         {refused.general && <p className="form-refused" role="alert">{refused.general}</p>}
         <div className="row form-end">
           <Button kind="solid" type="submit" aria-disabled={working}>
-            {!working ? (way === "publish" ? t("Publish", "انشر المزاد") : t("Give the task", "أسند المهمة")) : doing}
+            {!working ? (way === "publish" ? (next ? t(`Publish version ${next.routine.number}`, `انشر النسخة ${next.routine.number}`) : t("Publish", "انشر المزاد")) : t("Give the task", "أسند المهمة")) : doing}
           </Button>
-          <Link to="/auction-houses/$houseId" params={{ houseId: house.id }} className="btn btn-quiet">{t("Back to the board", "العودة إلى اللوحة")}</Link>
+          {next ? <Link to="/auction-houses/routines/$routineId" params={{ routineId: next.routine.id }} className="btn btn-quiet">{t("Back to all versions", "العودة إلى كل النسخ")}</Link>
+            : <Link to="/auction-houses/$houseId" params={{ houseId: house.id }} className="btn btn-quiet">{t("Back to the board", "العودة إلى اللوحة")}</Link>}
         </div>
         <p className="sr" role="status">{working ? doing : ""}</p>
       </form>
       <aside className="publish-preview" aria-label={t("Preview", "معاينة")}>
         <h2>{way === "publish" ? t("What bidders will see", "ما سيراه المتقدمون") : t("On the board", "على اللوحة")}</h2>
         {way === "publish"
-          ? <LotPreview house={house} draft={draft} settings={settings} rules={rules} deadline={deadlineSet(draft, settings) ? draft.deadline : null} negotiable={negotiableOf(settings, rules)} />
-          : <div className="preview-card" inert><TaskCard card={previewCard(draft, form, t("Your task title", "عنوان المهمة"))} onOpen={() => undefined} /></div>}
+          ? <LotPreview house={house} draft={draft} settings={settings} rules={rules} deadline={deadlineSet(draft, settings) ? draft.deadline : null} negotiable={negotiableOf(settings, rules)} routine={next?.routine ?? null} />
+          : <div className="preview-card" inert><TaskCard card={{ ...previewCard(draft, form, t("Your task title", "عنوان المهمة")), routine: next?.routine ?? null }} onOpen={() => undefined} /></div>}
       </aside>
       {leaving.status === "blocked" && (
         <Ask title={t("Leave without creating the task?", "هل تغادر دون إنشاء المهمة؟")} body={t("What you typed is not saved anywhere.", "ما كتبته غير محفوظ في أي مكان.")}
@@ -292,6 +369,7 @@ function previewCard(draft: Draft, form: TaskForm, placeholder: string): Card {
     priority: shows(form.settings, "priority") ? draft.priority : null, labels: draft.labels, blocked: false,
     deadline: shows(form.settings, "deadline") ? draft.deadline || null : null, points: toNumber(draft.points),
     checklist: { done: 0, total: draft.checklist.length }, mine: null, helpers: 0, open_tickets: 0, holder: form.members.find((member) => member.id === draft.personId) ?? null, can_move: false, auction: null, lot: null,
+    routine: null, points_hidden: false,
   };
 }
 
