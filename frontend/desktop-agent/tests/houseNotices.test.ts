@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  LiveNotices, OpenWorkRequest, isHouseNotice, noticeText, pickHouseNotices,
+  LiveNotices, OpenWorkRequest, isHouseNotice, noticeText, pickHouseNotices, seenBody,
 } from "../electron/services/houseNotices.ts";
 import { TaskNotificationMonitor } from "../electron/services/taskNotifications.ts";
 import type { TaskNotice } from "../electron/services/taskDeliveryTypes.ts";
@@ -59,6 +59,16 @@ test("a click waits for the window, is handed out once, and only to its owner", 
   request.ask("ann", "third", 3);
   assert.equal(request.take("ben"), null);
   assert.equal(request.take("ann"), null);
+});
+
+test("a click carries the kind of notice, and marks only a real notice as read", () => {
+  const request = new OpenWorkRequest();
+  request.ask("ann", "first", 1, "house_share_answered");
+  assert.deepEqual(request.take("ann"), { taskId: "first", at: 1, type: "house_share_answered" });
+  assert.deepEqual(seenBody(notice("1")), { notice_id: "1" });
+  assert.equal(seenBody(notice("1", "auction_invited")), null);
+  const [, , , summary] = pickHouseNotices(["1", "2", "3", "4"].map((id) => notice(id)));
+  assert.equal(seenBody(summary), null);
 });
 
 test("notifications stay alive until clicked, up to a limit", () => {

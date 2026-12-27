@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Card, Column, HouseBadge, Meaning } from "./model/types.ts";
-import { columnOf, dropOn, due, duration, fileSize, groupByHouse, replaceCard } from "./model/work.ts";
+import { columnOf, dropOn, due, duration, fileSize, groupByHouse, replaceCard, sharedPart } from "./model/work.ts";
 
 const column = (id: string, meaning: Meaning): Column => ({ id, name: { en: id, ar: "" }, meaning });
 const COLUMNS = [
@@ -17,7 +17,7 @@ const at = (id: string) => COLUMNS.find((one) => one.id === id)!;
 const card = (change: Partial<Card> = {}): Card => ({
   id: "t1", house_id: "h1", title: "Task", meaning: "held", column_id: "todo", position: 0, priority: null,
   labels: [], blocked: false, deadline: null, points: 10, checklist: { done: 0, total: 0 }, holder: null,
-  can_move: true, auction: null, ...change,
+  can_move: true, auction: null, mine: null, helpers: 0, open_tickets: 0, ...change,
 });
 
 test("the holder moves between given and working columns, including two working ones", () => {
@@ -105,4 +105,13 @@ test("replacing a card keeps the others and never adds one", () => {
   const cards = [card({ id: "a" }), card({ id: "b" })];
   assert.deepEqual(replaceCard(cards, card({ id: "b", title: "New" })).map((one) => one.title), ["Task", "New"]);
   assert.equal(replaceCard(cards, card({ id: "c" })).length, 2);
+});
+
+test("a card shows the reader's own part only when the points are divided", () => {
+  const helper = { role: "helper", percent: 30, points: 16.5 } as const;
+  assert.deepEqual(sharedPart(card({ points: 55, mine: helper })), helper);
+  const holder = { role: "holder", percent: 70, points: 38.5 } as const;
+  assert.deepEqual(sharedPart(card({ points: 55, mine: holder, helpers: 1 })), holder);
+  assert.equal(sharedPart(card({ points: 55, mine: { role: "holder", percent: 100, points: 55 } })), null);
+  assert.equal(sharedPart(card({ helpers: 2 })), null);
 });

@@ -19,7 +19,10 @@ import { busyReadRetryDelayMs } from "./busyReadRetryPolicy.js";
 import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
 import type { TaskBoardPage, TaskNoticeFeed } from "./taskDeliveryTypes.js";
-import { auctionFilePath, type AuctionBid, type AuctionCall, type AuctionFile, type AuctionUpload } from "./auctionBridge.js";
+import {
+  MAX_SHOT_BYTES, auctionFilePath, auctionShotPath, pictureType,
+  type AuctionBid, type AuctionCall, type AuctionFile, type AuctionHandIn, type AuctionShot, type AuctionUpload,
+} from "./auctionBridge.js";
 import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
 import { activeSyncOwner, syncContextIsCurrent, syncOwnerKey, type SyncContext, type SyncOwner } from "./syncIdentity.js";
 
@@ -1638,6 +1641,36 @@ export async function sendAuctionBid(context: SyncContext, { taskId, bid, files 
     { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 600_000 },
   );
   return response.data.data;
+}
+
+/** Finished work and its files in one request, so nothing is half handed in. */
+export async function handInAuctionWork(context: SyncContext, { taskId, delivery, files }: AuctionHandIn): Promise<unknown> {
+  const form = new FormData();
+  form.append("delivery", JSON.stringify(delivery));
+  for (const file of files) {
+    form.append("files", Buffer.from(file.bytes), {
+      filename: file.name,
+      contentType: file.type,
+      knownLength: file.bytes.byteLength,
+    });
+  }
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/tasks/${taskId}/hand-in`,
+    form,
+    { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 600_000 },
+  );
+  return response.data.data;
+}
+
+/** A picture of work the person checks. Anything that is not a picture is refused. */
+export async function downloadAuctionShot(context: SyncContext, shot: AuctionShot): Promise<Uint8Array> {
+  const response = await axios.get<ArrayBuffer>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}${auctionShotPath(shot)}`,
+    { headers: getAuthHeaders(context), responseType: "arraybuffer", timeout: 60_000, maxContentLength: MAX_SHOT_BYTES },
+  );
+  const bytes = new Uint8Array(response.data);
+  if (!pictureType(bytes)) throw new Error("The server did not send a picture.");
+  return bytes;
 }
 
 export async function downloadAuctionFile(context: SyncContext, file: AuctionFile): Promise<Buffer> {

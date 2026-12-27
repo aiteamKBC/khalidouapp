@@ -1,8 +1,10 @@
 /** The employee portal's side of `EmployeeClient`: the same screens as the desktop app, over the
  *  employee token. */
-import { apiFetch, apiFile, withQuery } from "@/api/client";
+import { apiFetch, apiFile, apiImageFile, withQuery } from "@/api/client";
 import { toHouseError } from "../model/errors";
-import type { AuctionDetail, Auctions, EmployeeClient, EmployeeStatus, Focus, MyWork, Place, TaskDetail } from "../model/types";
+import type {
+  Accepted, AuctionDetail, Auctions, EmployeeClient, EmployeeStatus, Focus, MyPoints, MyWork, Offers, Place, ReviewDetail, ReviewQueue, ReviewShots, ShareBoard, TaskDetail,
+} from "../model/types";
 
 const BASE = "/employee-portal/auction-houses";
 
@@ -46,6 +48,9 @@ export function portalClient(token: string): EmployeeClient {
   const part = encodeURIComponent;
   const task = (id: string, rest = "") => `/tasks/${part(id)}${rest}`;
   const auction = (id: string, rest = "") => `/auctions/${part(id)}${rest}`;
+  const review = (id: string, rest = "") => `/reviews/${part(id)}${rest}`;
+  const shares = (id: string, rest = "") => `/shares/${part(id)}${rest}`;
+  const offer = (id: string, rest: string) => `/offers/${part(id)}${rest}`;
   return {
     auctions: () => call<Auctions>("/auctions"),
     auction: (id) => call<AuctionDetail>(auction(id)),
@@ -79,5 +84,38 @@ export function portalClient(token: string): EmployeeClient {
     openFile: (id, attachmentId, fileName) => download(task(id, `/attachments/${part(attachmentId)}/file`), fileName),
     block: (id, reason) => call<TaskDetail>(task(id, "/block"), "POST", { reason }),
     unblock: (id, note) => call<TaskDetail>(task(id, "/unblock"), "POST", { note: note ?? null }),
+    shareBoard: (id) => call<ShareBoard>(shares(id)),
+    offerShares: (id, offers) => call<ShareBoard>(shares(id, "/offers"), "POST", { offers }),
+    dropOffer: (id, employeeId) => call<ShareBoard>(shares(id, `/offers/${part(employeeId)}`), "DELETE"),
+    offers: () => call<Offers>("/offers"),
+    acceptShare: (id, share) => call<Offers>(offer(id, "/accept"), "POST", share),
+    declineShare: (id, share) => call<Offers>(offer(id, "/decline"), "POST", share),
+    handIn: (id, delivery, files) => {
+      const body = new FormData();
+      body.append("delivery", JSON.stringify(delivery));
+      for (const file of files) body.append("files", file);
+      return call<TaskDetail>(task(id, "/hand-in"), "POST", body, 600_000);
+    },
+    openDeliveryFile: (id, submissionId, fileId, fileName) => download(task(id, `/submissions/${part(submissionId)}/files/${part(fileId)}`), fileName),
+    replyToTicket: (id, ticketId, body) => call<TaskDetail>(task(id, `/tickets/${part(ticketId)}/reply`), "POST", body),
+    points: () => call<MyPoints>("/points"),
+    seen: async (id) => {
+      await call("/notices/seen", "POST", { task_id: id });
+    },
+    reviews: () => call<ReviewQueue>("/reviews"),
+    review: (id) => call<ReviewDetail>(review(id)),
+    acceptWork: (id, body) => call<Accepted>(review(id, "/accept"), "POST", body),
+    openTicket: (id, body) => call<ReviewDetail>(review(id, "/tickets"), "POST", body),
+    replyAsReviewer: (id, ticketId, body) => call<ReviewDetail>(review(id, `/tickets/${part(ticketId)}/reply`), "POST", body),
+    reviewShots: (id, before) => call<ReviewShots>(withQuery(review(id, "/screenshots"), { before })),
+    reviewShot: async (id, shotId, size) => {
+      try {
+        return URL.createObjectURL(await apiImageFile(`${BASE}${review(id, `/screenshots/${part(shotId)}/${size}`)}`, undefined, token));
+      } catch (error) {
+        throw toHouseError(error);
+      }
+    },
+    openReviewFile: (id, submissionId, fileId, fileName) =>
+      download(review(id, submissionId === null ? `/files/${part(fileId)}` : `/submissions/${part(submissionId)}/files/${part(fileId)}`), fileName),
   };
 }

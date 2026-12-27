@@ -108,11 +108,15 @@ export function groupByHouse(houses: HouseBadge[], cards: Card[]): { house: Hous
     .filter((group) => group.cards.length > 0);
 }
 
+/** The reader's own part, when the points of this work are divided. Null when all of them are theirs, and for managers. */
+export const sharedPart = (card: Pick<Card, "mine" | "helpers">) =>
+  card.mine && (card.mine.role === "helper" || card.helpers > 0) ? card.mine : null;
+
 /** A task's answer, cut down to its card, so a board updates without another request. */
 export const cardFrom = (task: TaskDetail): Card => ({
   id: task.id, house_id: task.house_id, title: task.title, meaning: task.meaning, column_id: task.column_id,
   position: task.position, priority: task.priority, labels: task.labels, blocked: task.blocked,
   deadline: task.deadline, points: task.points, checklist: task.checklist, holder: task.holder, can_move: task.can_move,
-  auction: task.auction,
+  auction: task.auction, mine: task.mine, helpers: task.helpers, open_tickets: task.open_tickets,
 });
 export const replaceCard = (cards: Card[], fresh: Card) => cards.map((card) => (card.id === fresh.id ? fresh : card));

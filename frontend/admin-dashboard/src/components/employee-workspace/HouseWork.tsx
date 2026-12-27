@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { portalClient } from "@/features/auction-houses/api/portalClient";
-import { EmployeeAuctions } from "@/features/auction-houses/employee/EmployeeAuctions";
+import { EmployeeAuctions, type OpenRequest } from "@/features/auction-houses/employee/EmployeeAuctions";
 import { useProfileLanguage } from "@/features/profile/components/ProfileLanguage";
 
 /** Hosts the shared auction-house screens in the portal (spec 023). The language is the one the
@@ -12,7 +12,7 @@ export default function HouseWork({
 }: {
   token: string;
   dark: boolean;
-  open?: { taskId: string; at: number } | null;
+  open?: OpenRequest | null;
 }) {
   const client = useMemo(() => portalClient(token), [token]);
   const { language, setLanguage } = useProfileLanguage();

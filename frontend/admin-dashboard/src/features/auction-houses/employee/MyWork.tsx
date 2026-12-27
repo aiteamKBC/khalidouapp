@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { HouseSwitch } from "../kit/auction";
 import { useText } from "../kit/i18n";
-import { ArrowRight, Hammer, Landmark, Monitor, Play, RefreshCw } from "../kit/icons";
+import { ArrowRight, Hammer, Landmark, Monitor, Play, RefreshCw, Send } from "../kit/icons";
 import { Bar } from "../kit/hero";
 import { Badge, Button, Crest, Empty, Failed, Sheet, Skeleton, type Notice } from "../kit/kit";
 import { explain } from "../model/errors";
 import type { Card, Column, EmployeeClient, Focus, HouseBadge, MyWork as Work, Name, TaskDetail } from "../model/types";
+import { emptyHandIn, type HandIn } from "../model/handing-in";
 import { cardFrom, columnOf, groupByHouse, isOwnMove, replaceCard } from "../model/work";
 import { HouseBoard, TaskCard } from "./HouseBoard";
 import { TaskBody } from "./TaskBody";
+import { HandInForm, WorkDelivery } from "./WorkDelivery";
 import { useQuietRefresh } from "./useQuietRefresh";
 
 /** The mixed list is the view with no house chosen. */
@@ -19,16 +21,23 @@ const UNKNOWN_HOUSE: HouseBadge = { id: "", name: { en: "", ar: "" }, everyone: 
 type Shown = { id: string; title: string; house: HouseBadge };
 
 /** What the person holds. It stays mounted behind the auctions, so switching back finds it as it was. */
-export function MyWork({ client, active, wanted, tabs, toasts, notify, onCount }: {
+export function MyWork({ client, active, wanted, changed, above, tabs, toasts, notify, onCount, onWork, onShare }: {
   client: EmployeeClient;
   /** This view is the one on screen. */
   active: boolean;
   /** Open this task's panel. A new object asks again. */
   wanted: { taskId: string } | null;
+  /** Goes up when another screen changed this work, so it is read again. */
+  changed: number;
+  /** The points and an offered share, shown under the bar. */
+  above: ReactNode;
   tabs: ReactNode;
   toasts: ReactNode;
   notify: (notice: Omit<Notice, "id">) => void;
   onCount: (count: number) => void;
+  /** Every fresh mixed list, for what the other screens need from it. */
+  onWork: (work: Work) => void;
+  onShare: (taskId: string) => void;
 }) {
   const { t, l, count } = useText();
   const page = useRef<HTMLDivElement>(null);
@@ -38,6 +47,9 @@ export function MyWork({ client, active, wanted, tabs, toasts, notify, onCount }
   const [open, setOpen] = useState<Shown | null>(null);
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [detailFailure, setDetailFailure] = useState<Name | null>(null);
+  const [handing, setHanding] = useState(false);
+  /** Deliveries being written. They survive closing the panel, and leave when handed in. */
+  const [written, setWritten] = useState<Record<string, HandIn>>({});
 
   const every = views[ALL];
   // A house that is gone from the list falls back to the mixed view.
@@ -89,6 +101,9 @@ export function MyWork({ client, active, wanted, tabs, toasts, notify, onCount }
   useEffect(() => { void load(ALL); }, [load]);
   useEffect(() => { if (houseId) void load(houseId); }, [houseId, load]);
   useEffect(() => { if (openId) void loadTask(openId); }, [openId, loadTask]);
+  useEffect(() => { if (openId) void client.seen(openId); }, [openId, client]);
+  useEffect(() => { if (changed) void refresh(); }, [changed, refresh]);
+  useEffect(() => { if (every) onWork(every); }, [every, onWork]);
 
   const waiting = Boolean(every?.focus.pending);
   useQuietRefresh(() => { if (changes.current === 0) void refresh(); }, waiting ? WHILE_WAITING : EVERY, active);
@@ -165,6 +180,7 @@ export function MyWork({ client, active, wanted, tabs, toasts, notify, onCount }
     if (shown.current.openId === next.id) return void refresh();
     setDetail(null);
     setDetailFailure(null);
+    setHanding(false);
     setOpen(next);
   }, [refresh]);
   const show = (card: Card) =>
@@ -244,6 +260,7 @@ export function MyWork({ client, active, wanted, tabs, toasts, notify, onCount }
         {every && <HouseSwitch houses={every.houses} value={houseId} onChange={setChosen} />}
         {tabs}
       </Bar>
+      {above}
       {every && (every.houses.length + every.cards.length > 0 || every.focus.last_task) && <Now work={every} busy={switching} onChoose={(id) => void choose(id)} onOpen={show} />}
       {view && failure && (
         <p className="work-stale" role="status">{t("This could not be refreshed. You are seeing the last copy.", "تعذّر التحديث. ما تراه هو آخر نسخة.")}
@@ -255,8 +272,22 @@ export function MyWork({ client, active, wanted, tabs, toasts, notify, onCount }
         <Sheet title={(detail?.title ?? open.title) || t("Task", "المهمة")} house={detail?.house ?? open.house} onClose={close}>
           {detail && every ? (
             <TaskBody key={detail.id} task={detail} calls={client} onChange={accept} notify={notify}
-              actions={<Steps task={detail} focus={every.focus} busy={switching}
-                onMove={(column) => void move(cardFrom(detail), column, detail.columns, detail.house)} onTrack={() => void choose(detail.id)} />} />
+              actions={<Steps task={detail} focus={every.focus} busy={switching} handing={handing} onHandIn={() => setHanding(true)}
+                onMove={(column) => void move(cardFrom(detail), column, detail.columns, detail.house)} onTrack={() => void choose(detail.id)} />}>
+              {handing && detail.can.hand_in && (
+                <HandInForm task={detail} client={client} notify={notify} draft={written[detail.id] ?? emptyHandIn()}
+                  onDraft={(draft) => setWritten((all) => ({ ...all, [detail.id]: draft }))}
+                  onStale={() => void loadTask(detail.id, true)} onShare={() => onShare(detail.id)} onClose={() => { setHanding(false); keepFocus(); }}
+                  onDone={(fresh) => {
+                    setWritten(({ [fresh.id]: _sent, ...rest }) => rest);
+                    setHanding(false);
+                    accept(fresh);
+                    keepFocus();
+                    void refresh();
+                  }} />
+              )}
+              <WorkDelivery task={detail} client={client} notify={notify} onChange={accept} onStale={() => void loadTask(detail.id, true)} onShare={() => onShare(detail.id)} />
+            </TaskBody>
           ) : detailFailure ? <Failed message={l(detailFailure)} onRetry={() => void loadTask(open.id)} /> : <PanelLoading />}
           {toasts}
         </Sheet>
@@ -314,8 +345,8 @@ function Now({ work, busy, onChoose, onOpen }: { work: Work; busy: boolean; onCh
 }
 
 /** Everything dragging does, by touch or keyboard, and the link to the tracker. */
-function Steps({ task, focus, busy, onMove, onTrack }: {
-  task: TaskDetail; focus: Focus; busy: boolean; onMove: (column: Column) => void; onTrack: () => void;
+function Steps({ task, focus, busy, handing, onHandIn, onMove, onTrack }: {
+  task: TaskDetail; focus: Focus; busy: boolean; handing: boolean; onHandIn: () => void; onMove: (column: Column) => void; onTrack: () => void;
 }) {
   const { t, l } = useText();
   const here = columnOf(task, task.columns);
@@ -326,13 +357,14 @@ function Steps({ task, focus, busy, onMove, onTrack }: {
   return (
     <>
       {task.can.move && start && <Button kind="solid" icon={<Hammer size={17} />} onClick={() => onMove(start)}>{t("Start work", "ابدأ العمل")}</Button>}
+      {task.can.hand_in && !handing && <Button kind={start && task.can.move ? "plain" : "solid"} icon={<Send size={16} />} onClick={onHandIn}>{task.delivery.state === "returned" ? t("Hand in again", "أعد التسليم") : t("Hand in the work", "سلّم العمل")}</Button>}
       {asked
         ? <Badge tone="good" icon={<Monitor size={14} />}>{!focus.tracker_running ? t("Chosen for your tracker", "مختارة للمتتبّع") : focus.pending ? t("Your tracker will switch to this shortly", "سيتحول المتتبّع إليها خلال لحظات") : t("You are working on this now", "تعمل على هذه المهمة الآن")}</Badge>
         : task.can.track && <Button icon={<Monitor size={17} />} aria-disabled={busy} onClick={onTrack}>{t("Working on this now", "أعمل على هذا الآن")}</Button>}
       {task.can.move && mine.filter((column) => column !== start).map((column) => (
         <Button key={column.id} kind="quiet" onClick={() => onMove(column)}>{t(`Move to ${l(column.name)}`, `انقل إلى ${l(column.name)}`)}</Button>
       ))}
-      {task.meaning === "held" && !task.blocked && unfinished && <p className="hint">{t("You can start when the tasks it waits for are finished.", "يمكنك البدء عند اكتمال المهام التي تنتظرها.")}</p>}
+      {task.mine?.role !== "helper" && task.meaning === "held" && !task.blocked && unfinished && <p className="hint">{t("You can start when the tasks it waits for are finished.", "يمكنك البدء عند اكتمال المهام التي تنتظرها.")}</p>}
     </>
   );
 }

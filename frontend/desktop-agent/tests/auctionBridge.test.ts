@@ -4,12 +4,16 @@ import { HouseError } from "../../admin-dashboard/src/features/auction-houses/mo
 import {
   auctionFailure,
   auctionFilePath,
+  auctionShotPath,
   checkAuctionBid,
   checkAuctionCall,
   checkAuctionFile,
+  checkAuctionHandIn,
+  checkAuctionShot,
   checkAuctionUpload,
   MAX_BID_FILES,
   MAX_UPLOAD_BYTES,
+  pictureType,
   safeFileName,
 } from "../electron/services/auctionBridge.ts";
 import { createAuctionClient, type AuctionHost } from "../src/ui/auctions/auctionClient.ts";
@@ -34,6 +38,26 @@ test("only the contract's tracker routes are allowed", () => {
     ["GET", `/auctions/${task}`],
     ["POST", `/auctions/${task}/withdraw`, {}],
     ["GET", `/place/${task}`],
+    ["GET", `/shares/${task}`],
+    ["POST", `/shares/${task}/offers`, { offers: [{ employee_id: item, percent: 30, job: "Photos" }, { employee_id: task, percent: 0, job: null }] }],
+    ["DELETE", `/shares/${task}/offers/${item}`],
+    ["GET", "/offers"],
+    ["POST", `/offers/${task}/accept`, { share_id: item, points: 16.5 }],
+    ["POST", `/offers/${task}/decline`, { share_id: item, reason: null }],
+    ["POST", `/tasks/${task}/tickets/${item}/reply`, { body: "Done", action: "fixed" }],
+    ["GET", "/points"],
+    ["GET", "/reviews"],
+    ["GET", `/reviews/${task}`],
+    ["POST", `/reviews/${task}/accept`, { submission_id: item, step_id: task, bonus_percent: 10, bonus_reason: "Fast", creative: true }],
+    ["POST", `/reviews/${task}/tickets`, { submission_id: item, title: "Sound", body: "Too quiet" }],
+    ["POST", `/reviews/${task}/tickets/${item}/reply`, { body: null, action: "close" }],
+    ["GET", `/reviews/${task}/screenshots`],
+    ["GET", `/reviews/${task}/screenshots?before=${encodeURIComponent(`2026-12-27T10:00:00.123456Z_${item}`)}`],
+    ["GET", "/notices/list"],
+    ["GET", `/notices/list?before=${encodeURIComponent(`2026-12-27T10:00:00Z_${item}`)}`],
+    ["POST", "/notices/seen", { task_id: task }],
+    ["POST", "/notices/seen", { notice_id: item }],
+    ["POST", "/notices/seen", { all: true }],
   ];
   for (const [method, path, body] of allowed) {
     assert.deepEqual(checkAuctionCall({ method, path, ...(body && { body }) }), { method, path, ...(body && { body }) });
@@ -66,6 +90,28 @@ test("only the contract's tracker routes are allowed", () => {
     ["GET", "/auctions?house_id=1"],
     ["GET", "/place/x"],
     ["GET", `/auctions/${task}/withdraw`],
+    ["PUT", `/tasks/${task}/shares`, { shares: [], reason: "x" }],
+    ["POST", `/tasks/${task}/shares/${item}/decide`, { approve: true }],
+    ["POST", `/tasks/${task}/skip-step`, { step_id: item, reason: "x" }],
+    // The work and its files have their own channel, and so do pictures.
+    ["POST", `/tasks/${task}/hand-in`, { note: "Done" }],
+    ["GET", `/reviews/${task}/screenshots/${item}/file`],
+    ["GET", `/reviews/${task}/screenshots?before=a&x=1`],
+    ["GET", `/reviews/${task}/screenshots?before=`],
+    ["GET", "/notices/list?before=../x"],
+    ["GET", "/reviews?all=1"],
+    // Bodies that are not what the contract says.
+    ["POST", `/shares/${task}/offers`, { offers: [] }],
+    ["POST", `/shares/${task}/offers`, { offers: [{ employee_id: item, percent: 100, job: null }] }],
+    ["POST", `/shares/${task}/offers`, { offers: [{ employee_id: item, percent: 12.5, job: null }] }],
+    ["POST", `/offers/${task}/accept`, { share_id: item, points: "16.5" }],
+    ["POST", `/tasks/${task}/tickets/${item}/reply`, { body: null, action: null }],
+    ["POST", `/tasks/${task}/tickets/${item}/reply`, { body: "x", action: "delete" }],
+    ["POST", `/reviews/${task}/accept`, { submission_id: item, bonus_percent: 0, bonus_reason: null, creative: false }],
+    ["POST", `/reviews/${task}/tickets`, { submission_id: item, title: "", body: "x" }],
+    ["POST", "/notices/seen", { all: false }],
+    ["POST", "/notices/seen", { all: true, task_id: task }],
+    ["POST", "/notices/seen", {}],
   ];
   for (const [method, path, body] of refused) {
     assert.equal(checkAuctionCall({ method, path, ...(body && { body }) }), null, `${method} ${path}`);
@@ -100,6 +146,44 @@ test("each kind of file has its own route", () => {
   assert.equal(path("task"), `/tasks/${task}/attachments/${item}/file`);
   assert.equal(path("auction"), `/auctions/${task}/attachments/${item}/file`);
   assert.equal(path("bid"), `/auctions/${task}/bid/files/${item}`);
+  assert.equal(path("review"), `/reviews/${task}/files/${item}`);
+  const delivered = (source: string, submissionId?: string) => checkAuctionFile({ source, taskId: task, attachmentId: item, submissionId, name: "a" });
+  assert.equal(auctionFilePath(delivered("review", task)!), `/reviews/${task}/submissions/${task}/files/${item}`);
+  assert.equal(auctionFilePath(delivered("delivery", task)!), `/tasks/${task}/submissions/${task}/files/${item}`);
+  assert.equal(delivered("delivery"), null);
+  assert.equal(delivered("review", "../x"), null);
+  assert.equal(delivered("task", task), null);
+  assert.equal(delivered("constructor"), null);
+});
+
+test("answers about points and acceptance carry only their own fields", () => {
+  const body = { share_id: item, points: 16.5 };
+  assert.deepEqual(checkAuctionCall({ method: "POST", path: `/offers/${task}/accept`, body: { ...body, employee_id: task } })?.body, body);
+  const offer = { employee_id: item, percent: 30, job: null };
+  assert.deepEqual(checkAuctionCall({ method: "POST", path: `/shares/${task}/offers`, body: { offers: [{ ...offer, state: "accepted" }] } })?.body, { offers: [offer] });
+});
+
+test("handing in is bounded like a bid", () => {
+  const file = { name: "C:\\work\\film.mp4", type: "video/mp4", bytes: new Uint8Array([1]) };
+  const work = { taskId: task, delivery: { note: "Done", creativity: null }, files: [file] };
+  assert.deepEqual(checkAuctionHandIn({ ...work, delivery: { ...work.delivery, state: "accepted" } }), { ...work, files: [{ ...file, name: "film.mp4" }] });
+  assert.equal(checkAuctionHandIn({ ...work, delivery: { note: "x".repeat(8001), creativity: null } }), null);
+  assert.equal(checkAuctionHandIn({ ...work, delivery: { note: "Done" } }), null);
+  assert.equal(checkAuctionHandIn({ ...work, files: Array(MAX_BID_FILES + 1).fill(file) }), null);
+  assert.equal(checkAuctionHandIn({ ...work, files: [{ ...file, bytes: new Uint8Array(MAX_UPLOAD_BYTES + 1) }] }), null);
+  assert.equal(checkAuctionHandIn({ ...work, taskId: "x" }), null);
+});
+
+test("a screenshot has one route for each size, and only pictures are shown", () => {
+  const shot = { taskId: task, shotId: item, size: "thumbnail" };
+  assert.equal(auctionShotPath(checkAuctionShot(shot)!), `/reviews/${task}/screenshots/${item}/thumbnail`);
+  assert.equal(checkAuctionShot({ ...shot, size: "../file" }), null);
+  assert.equal(checkAuctionShot({ ...shot, shotId: "x" }), null);
+  assert.equal(pictureType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), "image/jpeg");
+  assert.equal(pictureType(new Uint8Array([0x89, 0x50, 0x4e, 0x47])), "image/png");
+  assert.equal(pictureType(new TextEncoder().encode("RIFF0000WEBPVP8 ")), "image/webp");
+  assert.equal(pictureType(new TextEncoder().encode("<html>")), null);
+  assert.equal(pictureType(new Uint8Array()), null);
 });
 
 test("a bid is rebuilt from its own fields and its files are bounded", () => {
@@ -137,6 +221,7 @@ test("the client names routes the bridge allows and rethrows HouseError", async 
   const seen: unknown[] = [];
   const focused: unknown[] = [];
   const saved: unknown[] = [];
+  const pictures: unknown[] = [];
   const host: AuctionHost = {
     async auctionCall(call) {
       seen.push(call);
@@ -155,6 +240,14 @@ test("the client names routes the bridge allows and rethrows HouseError", async 
     async auctionSaveFile(file) {
       saved.push(checkAuctionFile(file)?.source);
       return { success: true, data: null };
+    },
+    auctionHandIn: async (work) =>
+      checkAuctionHandIn(work)
+        ? { success: true, data: { id: work.taskId, note: work.delivery.note, count: work.files.length } }
+        : { success: false, code: "INVALID_REQUEST", message: "Refused", details: {} },
+    async auctionScreenshot(shot) {
+      pictures.push(checkAuctionShot(shot)?.size);
+      return { success: true, data: shot.size === "file" ? new TextEncoder().encode("<html>") : new Uint8Array([0xff, 0xd8, 0xff]) };
     },
     async setCurrentTask(id) {
       focused.push(id);
@@ -177,10 +270,40 @@ test("the client names routes the bridge allows and rethrows HouseError", async 
   await client.withdrawBid(task);
   await client.place(task);
   assert.equal(seen.length, 14);
+  // Each of these throws if the bridge would refuse it.
+  await client.shareBoard(task);
+  await client.offerShares(task, [{ employee_id: item, percent: 30, job: null }]);
+  await client.dropOffer(task, item);
+  await client.offers();
+  await client.acceptShare(task, { share_id: item, points: 16.5 });
+  await client.declineShare(task, { share_id: item, reason: "Busy" });
+  await client.replyToTicket(task, item, { body: "Done", action: "fixed" });
+  await client.points();
+  await client.seen(task);
+  await client.notices!();
+  await client.notices!(`2026-12-27T10:00:00Z_${item}`);
+  await client.noticesSeen!({ notice_id: item });
+  await client.noticesSeen!({ all: true });
+  await client.reviews();
+  await client.review(task);
+  await client.acceptWork(task, { submission_id: item, step_id: item, bonus_percent: 0, bonus_reason: null, creative: false });
+  await client.openTicket(task, { submission_id: item, title: "Sound", body: "Too quiet" });
+  await client.replyAsReviewer(task, item, { body: null, action: "close" });
+  await client.reviewShots(task, `2026-12-27T10:00:00Z_${item}`);
+  assert.equal(seen.length, 33);
+  assert.deepEqual(await client.handIn(task, { note: "Done", creativity: null }, [new File(["x"], "a.pdf")]), { id: task, note: "Done", count: 1 });
+  const picture = await client.reviewShot(task, item, "thumbnail");
+  assert.match(picture, /^blob:/);
+  URL.revokeObjectURL(picture);
+  await assert.rejects(client.reviewShot(task, item, "file"), (error) => error instanceof HouseError && error.code === "NOT_A_PICTURE");
+  assert.deepEqual(pictures, ["thumbnail", "file"]);
   await client.openFile(task, item, "a.pdf");
   await client.openAuctionFile(task, item, "a.pdf");
   await client.openBidFile(task, item, "a.pdf");
-  assert.deepEqual(saved, ["task", "auction", "bid"]);
+  await client.openDeliveryFile(task, item, item, "a.pdf");
+  await client.openReviewFile(task, null, item, "a.pdf");
+  await client.openReviewFile(task, item, item, "a.pdf");
+  assert.deepEqual(saved, ["task", "auction", "bid", "delivery", "review", "review"]);
   const bid = { points: 5, proposed_deadline: null, deadline_reason: null, proposal: null, link: null };
   assert.deepEqual(await client.sendBid(task, bid, [new File(["x"], "a.pdf")]), { task_id: task, count: 1 });
   await assert.rejects(client.sendBid(task, bid, [new File([], "a.pdf")]), (error) => error instanceof HouseError && error.code === "EMPTY_ATTACHMENT");
