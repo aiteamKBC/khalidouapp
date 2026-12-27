@@ -346,7 +346,7 @@ Original questions:
 - The other M4 decisions are accepted, including the fixed limit of 50 lots per request.
 - These three changes are built with M5.
 
-### M5 design (28 Dec 2026, waiting for approval)
+### M5 design (approved 28 Dec 2026)
 
 - A routine is an umbrella with a name (English and Arabic) and numbered versions. Each version is an ordinary
   task, so bids, award, delivery, points and tracking do not change. A bulk or split task can be a routine too;
@@ -359,3 +359,20 @@ Original questions:
 - A routine can be stopped and started again. Nothing is deleted.
 - New setting proposed: `routine.overlap`, when the last version is not finished: warn (default) or block.
 - Open for the owner: whether the rule about earlier winners' points also covers earlier versions of a routine.
+
+### Owner's answers to the M5 design, and working unattended (28 Dec 2026)
+
+- The routine screens are approved. Publishing over an unfinished version warns; `routine.overlap` can block it.
+- The rule that hides earlier winners' points covers earlier versions of a routine too, until that manager bids or gives up bidding on the new one.
+- Employees see their own points from versions they did before.
+- No side panels anywhere in the feature. Details open in a centred pop-up, large flows stay full pages (DESIGN.md).
+- M6, M7 and M9 are designed, built and pushed without waiting. M8 is not done. Choices made meanwhile: `decisions-while-away.md`.
+- After M9 every suite is run and fixed. This replaces "tests written and not run".
+
+### M5 as built
+
+- Two tables, `routine_tasks` and `routine_versions` (migration `20261231_000098`). `tasks` has no new column. A piece counts with the version at the top of its line.
+- A manager who may still bid sees no price of related work on any screen, in notices or in the audit log (`auction_viewers.veiled`), and cannot decide about it.
+- Nobody gives work to themselves: assigning, creating with a person, giving out what is left, and helpers' shares.
+- Archiving a partly given-out task names what is closed and which tasks stop waiting, and the server asks for the confirmation.
+- Contract: `contract-m5.md`.
