@@ -7,8 +7,9 @@ import { useText } from "./i18n";
 import { Badge, Button, Crest, Empty, Face, Field, usePersonFill, type Tone } from "./kit";
 import { useStore, type Share } from "./store";
 
-/** Whole points; what rounding leaves over stays with the person who won the task. */
-export const pointsOf = (total: number, percent: number) => Math.round((total * percent) / 100);
+/** Exactly what will be posted: a share is cut to the cent, and every leftover cent stays with the winner. */
+export const pointsOf = (total: number, percent: number) => Math.floor((Math.round(total * 100) * percent) / 100) / 100;
+export const restOf = (total: number, parts: number[]) => (Math.round(total * 100) - parts.reduce((n, one) => n + Math.round(one * 100), 0)) / 100;
 export const kept = (crew: Share[]) => 100 - crew.reduce((n, one) => n + one.percent, 0);
 export const joined = (crew: Share[] = []) => crew.filter((one) => one.state === "accepted");
 
@@ -27,7 +28,7 @@ export function Pennons({ owner, total, crew, me, low }: { owner: string; total:
   const { t, l, points } = useText();
   const fill = usePersonFill();
   const helpers = crew.map((one) => ({ ...one, points: pointsOf(total, one.percent) }));
-  const rest = total - helpers.reduce((n, one) => n + one.points, 0);
+  const rest = restOf(total, helpers.map((one) => one.points));
   const all: (Pick<Share, "who" | "percent" | "state"> & { points: number })[] = [{ who: owner, percent: kept(crew), state: "accepted", points: rest }, ...helpers];
   return (
     <div className={`pennons${low ? " is-low" : ""}`} role="img"
@@ -105,7 +106,7 @@ export function ShareWork() {
             <li className="share-row is-owner">
               <Face id={viewer} size={40} />
               <div className="share-who"><strong>{t("You", "أنت")}</strong><small>{crew.length ? t("You keep whatever you don't share.", "يبقى لك كل ما لا تشاركه.") : t("The whole task is yours until you add a helper.", "المهمة كلها لك حتى تضيف مساعدًا.")}</small></div>
-              <Figure percent={mine} value={total - crew.reduce((n, one) => n + pointsOf(total, one.percent), 0)} />
+              <Figure percent={mine} value={restOf(total, crew.map((one) => pointsOf(total, one.percent)))} />
             </li>
           </ul>
           <footer className="pane-foot share-foot">

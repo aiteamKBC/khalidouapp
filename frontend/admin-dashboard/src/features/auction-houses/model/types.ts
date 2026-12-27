@@ -1,5 +1,5 @@
-/** Response shapes for auction houses, M1 and M2. The same file serves the dashboard, the portal and the
- *  desktop app, and mirrors specs/023-auction-houses/contract-m1.md and contract-m2.md. */
+/** Response shapes for auction houses, M1 to M3. The same file serves the dashboard, the portal and the
+ *  desktop app, and mirrors specs/023-auction-houses/contract-m1.md, contract-m2.md and contract-m3.md. */
 export type Lang = "en" | "ar";
 export type Name = { en: string; ar: string };
 export type Meaning = "auction" | "held" | "working" | "submitted" | "review" | "done";
@@ -41,7 +41,15 @@ export type Card = {
   labels: string[];
   blocked: boolean;
   deadline: string | null; // yyyy-mm-dd
+  /** Agreed for the whole task. */
   points: number | null;
+  /** The reader's own work: whether they hold it or help, and exactly what they would receive now.
+   *  Null for managers. */
+  mine: { role: "holder" | "helper"; percent: number; points: number } | null;
+  /** Managers and the holder: how many people have a share in force beside the holder. */
+  helpers: number;
+  /** Tickets not closed yet. */
+  open_tickets: number;
   checklist: { done: number; total: number };
   holder: Person | null;
   /** This viewer may drag it between "held" and "working" columns. */
@@ -58,7 +66,14 @@ export type Can = {
   comment: boolean;
   attach: boolean;
   track: boolean;
-  /** Managers and admins only. */
+  /** The holder only, both. `hand_in` is true also while something still has to be settled first;
+   *  `delivery.waiting_for` says what. */
+  hand_in: boolean;
+  share: boolean;
+  /** Managers and admins only, from here on. Setting shares needs a reason. */
+  edit_shares: boolean;
+  /** Pass over the named person whose turn it is. */
+  skip_step: boolean;
   edit: boolean;
   assign: boolean;
   archive: boolean;
@@ -83,8 +98,160 @@ export type TaskDetail = Card & {
   dependencies: { id: string; task_id: string; title: string; done: boolean }[];
   /** `text` is ready to read; managers get every entry, employees only their own task's plain events. */
   activity: { id: string; action: string; actor: string | null; created_at: string; details: Record<string, unknown> }[];
+  shares: Shares;
+  delivery: Delivery;
   can: Can;
 };
+
+/* ---------- shares, delivery, acceptance, tickets (M3) ---------- */
+/** `waiting`: the helper has not answered. `approval`: they accepted, the manager decides. */
+export type ShareState = "waiting" | "approval" | "accepted" | "declined";
+export type ShareTerms = { id: string; percent: number; points: number; job: string | null; state: ShareState; reason: string | null };
+/** One helper. `now` is the share in force, `offer` the one beside it that is not settled.
+ *  At least one of the two is set. */
+export type ShareLine = { person: Person; now: ShareTerms | null; offer: ShareTerms | null };
+/** `points` everywhere is exact to the cent and is what would be posted without a bonus. */
+export type Shares = {
+  total: number;
+  owner: { person: Person; percent: number; points: number } | null;
+  /** For a helper in a house that hides the others: only their own line, and `hidden` is true. */
+  helpers: ShareLine[];
+  hidden: boolean;
+};
+/** The winner's screen. */
+export type ShareBoard = {
+  task: { id: string; title: string; deadline: string | null };
+  house: HouseBadge;
+  shares: Shares;
+  rules: { max_people: number | null; keep_percent: number; must_accept: boolean; manager_approves: boolean };
+  /** Members of the house who can still be asked. */
+  people: Person[];
+  /** False once the work is handed in, or when the house does not allow helpers. */
+  can_change: boolean;
+};
+export type ShareOfferDraft = { employee_id: string; percent: number; job: string | null };
+export type Offer = {
+  task: { id: string; title: string; deadline: string | null };
+  house: HouseBadge;
+  from: Person;
+  /** The share being offered, or the last answer. */
+  share: ShareTerms;
+  /** In force while they decide about a changed share. */
+  now: ShareTerms | null;
+  shares: Shares;
+  sent_at: string;
+};
+/** Offers waiting for an answer first, then those answered on work not finished yet. */
+export type Offers = { waiting: number; items: Offer[] };
+
+export type DeliveryFile = { id: string; file_name: string; content_type: string | null; size_bytes: number };
+export type Submission = {
+  id: string;
+  revision: number;
+  by: Person;
+  note: string | null;
+  creativity: string | null;
+  files: DeliveryFile[];
+  submitted_at: string;
+  state: "review" | "returned" | "accepted" | "ended";
+};
+export type Step = {
+  /** Null on the last step: any manager of the house. After acceptance, whoever accepted. */
+  person: Person | null;
+  last: boolean;
+  state: "accepted" | "skipped" | "now" | "next";
+  decided_at: string | null;
+};
+export type TicketState = "open" | "fixed" | "closed";
+export type Ticket = {
+  id: string;
+  number: number;
+  title: string;
+  state: TicketState;
+  opened_by: Person;
+  opened_at: string;
+  messages: { id: string; author: Person; mine: boolean; body: string; created_at: string }[];
+  can: { reply: boolean; mark_fixed: boolean; close: boolean; reopen: boolean };
+};
+/** What must be settled before the work can be handed in, most pressing first. */
+export type WaitingFor = "blocked" | "dependencies" | "tickets" | "shares";
+export type Creativity = "off" | "optional" | "required";
+export type Payout = { person: Person; percent: number; points: number };
+export type Posted = { total: number; bonus_percent: number; bonus_reason: string | null; creative: boolean; payouts: Payout[]; posted_at: string };
+export type Delivery = {
+  /** `none`: not handed in yet. `returned`: tickets have to be fixed. */
+  state: "none" | "review" | "returned" | "accepted";
+  form: { documentation: FieldRule; creativity: Creativity; max_files: number; max_file_mb: number };
+  waiting_for: WaitingFor[];
+  /** Newest first. */
+  submissions: Submission[];
+  /** Before the first hand-in: who will accept, all `next`. */
+  chain: Step[];
+  tickets: Ticket[];
+  posted: Posted | null;
+};
+export type HandInDraft = { note: string | null; creativity: string | null };
+
+export type ReviewItem = {
+  task_id: string;
+  title: string;
+  house: HouseBadge;
+  by: Person;
+  points: number;
+  revision: number;
+  submitted_at: string;
+  /** `returned`: the person is fixing tickets this reader opened. */
+  state: "review" | "returned";
+  open_tickets: number;
+};
+/** Work whose turn is this reader's, oldest first; `returned` work after it. */
+export type ReviewQueue = { waiting: number; points_pending: number; items: ReviewItem[] };
+export type ReviewDetail = ReviewItem & {
+  description: string | null;
+  deadline: string | null;
+  metrics: { id: string; name: Name; score: number }[];
+  checklist: { title: string; completed: boolean }[];
+  attachments: DeliveryFile[];
+  submissions: Submission[];
+  chain: Step[];
+  tickets: Ticket[];
+  shares: Shares;
+  /** Null when the house does not show it to acceptors. */
+  time: { total_seconds: number; people: { person: Person; seconds: number }[] } | null;
+  /** Null when hidden. The pictures themselves come from `reviewShots`. */
+  screenshots: number | null;
+  /** Set on the last step only. */
+  bonus: { max_percent: number; reason_required: boolean } | null;
+  creativity: Creativity;
+  can: { accept: boolean; open_ticket: boolean };
+};
+export type ReviewShot = { id: string; person: Person; captured_at: string };
+export type ReviewShots = { items: ReviewShot[]; next: string | null };
+export type AcceptDraft = { submission_id: string; bonus_percent: number; bonus_reason: string | null; creative: boolean };
+export type Accepted = { posted: Posted | null; next: Person | null };
+export type TicketDraft = { title: string; body: string };
+export type TicketReplyDraft = { body: string | null; action: "fixed" | "close" | "reopen" | null };
+/** The same calls for an employee acceptor (portal, tracker) and for a dashboard account. */
+export type ReviewClient = {
+  reviews(): Promise<ReviewQueue>;
+  review(taskId: string): Promise<ReviewDetail>;
+  acceptWork(taskId: string, body: AcceptDraft): Promise<Accepted>;
+  openTicket(taskId: string, body: TicketDraft): Promise<ReviewDetail>;
+  replyAsReviewer(taskId: string, ticketId: string, body: TicketReplyDraft): Promise<ReviewDetail>;
+  reviewShots(taskId: string, before?: string): Promise<ReviewShots>;
+  /** An object URL the caller releases with `URL.revokeObjectURL`. */
+  reviewShot(taskId: string, shotId: string, size: "thumbnail" | "file"): Promise<string>;
+  /** `submissionId` null: a file of the task itself. */
+  openReviewFile(taskId: string, submissionId: string | null, fileId: string, fileName: string): Promise<void>;
+};
+/** The one balance and where it comes from. Posted house points only. */
+export type MyPoints = { balance: number; pending: number; houses: { house: HouseBadge; points: number; pending: number }[] };
+/** The tracker's own list; the portal has its bell. */
+export type HouseNotice = {
+  id: string; task_id: string; type: string; title: string; message: string;
+  title_ar: string | null; message_ar: string | null; created_at: string; read: boolean;
+};
+export type HouseNotices = { unread_count: number; items: HouseNotice[]; next: string | null };
 /** Everything an employee screen needs from its host. The portal and the desktop app each supply one;
  *  the screens never know which. A rejected promise carries the server's `code` and a message to show. */
 export class HouseError extends Error {
@@ -115,7 +282,7 @@ export type BidDraft = {
   proposal: string | null;
   link: string | null;
 };
-export type EmployeeClient = SharedTaskCalls & {
+export type EmployeeClient = SharedTaskCalls & ReviewClient & {
   auctions(): Promise<Auctions>;
   auction(taskId: string): Promise<AuctionDetail>;
   /** Final once sent. The files travel with the bid, so a bid is never half sent. */
@@ -125,6 +292,22 @@ export type EmployeeClient = SharedTaskCalls & {
   openAuctionFile(taskId: string, attachmentId: string, fileName: string): Promise<void>;
   /** A file of the reader's own bid. */
   openBidFile(taskId: string, fileId: string, fileName: string): Promise<void>;
+  shareBoard(taskId: string): Promise<ShareBoard>;
+  offerShares(taskId: string, offers: ShareOfferDraft[]): Promise<ShareBoard>;
+  /** Take back an offer, or drop a declined one. A share in force stays. */
+  dropOffer(taskId: string, employeeId: string): Promise<ShareBoard>;
+  offers(): Promise<Offers>;
+  acceptShare(taskId: string, share: { share_id: string; points: number }): Promise<Offers>;
+  declineShare(taskId: string, share: { share_id: string; reason: string | null }): Promise<Offers>;
+  handIn(taskId: string, body: HandInDraft, files: File[]): Promise<TaskDetail>;
+  openDeliveryFile(taskId: string, submissionId: string, fileId: string, fileName: string): Promise<void>;
+  replyToTicket(taskId: string, ticketId: string, body: TicketReplyDraft): Promise<TaskDetail>;
+  points(): Promise<MyPoints>;
+  /** Marks this person's notices about the task as read. Failing is harmless and is not shown. */
+  seen(taskId: string): Promise<void>;
+  /** Only the tracker has these two. */
+  notices?(before?: string): Promise<HouseNotices>;
+  noticesSeen?(what: { notice_id: string } | { all: true }): Promise<void>;
   /** Which screen shows this task to this person now. A notification may be older than the answer. */
   place(taskId: string): Promise<Place>;
   work(houseId?: string): Promise<MyWork>;
@@ -140,8 +323,12 @@ export type EmployeeStatus = {
   work_count: number;
   /** Open for this person and not yet bid on. */
   auction_count: number;
+  /** Shares offered and not answered. */
+  offer_count: number;
+  /** Work whose acceptance is this person's turn. */
+  review_count: number;
 };
-export type Place = { view: "work" | "auction" | null };
+export type Place = { view: "work" | "auction" | "offer" | "review" | null };
 export type BidState = "sent" | "withdrawn" | "won" | "lost";
 /** One auction as the people who may bid see it. Nothing here comes from another person's bid
  *  except the number of bidders. */
@@ -196,6 +383,8 @@ export type AuctionDetail = AuctionLot & {
   can_withdraw: boolean;
   /** They withdrew from an earlier round of this task, so they cannot bid on it again. */
   withdrew_before: boolean;
+  /** The reader, so a half-written bid is kept for them alone on a shared computer. */
+  me: string;
   server_time: string;
 };
 export type BidFile = { id: string; file_name: string; content_type: string | null; size_bytes: number };
@@ -226,11 +415,15 @@ export type MyWork = {
   /** Set when one house was asked for; empty for the mixed list. */
   columns: Column[];
   cards: Card[];
+  offer_count: number;
+  review_count: number;
   focus: Focus;
 };
 
 /* ---------- dashboard ---------- */
-export type AdminStatus = { enabled: boolean; is_admin: boolean; house_count: number };
+/** `review_count`: work whose acceptance is this account's turn, also for a named acceptor who
+ *  manages no house. `reviews`: they manage a house, or are or were named, so the queue is shown. */
+export type AdminStatus = { enabled: boolean; is_admin: boolean; house_count: number; review_count: number; reviews: boolean };
 export type HouseCard = HouseBadge & {
   status: "active" | "archived";
   managers: Person[];
@@ -246,8 +439,14 @@ export type HouseList = {
   summary: { open_auctions: number; closing_soon: number; points_this_month: number };
   houses: HouseCard[];
 };
-/** Every bid on the live or latest round. Managers and admins only. */
+/** Every bid on the live or latest round. Managers and admins only.
+ *  `reader`: sees the bids and decides. `may_bid`: this account's person may still bid, so the bids
+ *  stay sealed until they choose to read them, which ends their right to bid on this task.
+ *  `bidder`: they bid on this task, so `bids` holds only their own and every `can` is false. */
 export type Comparison = {
+  viewer: "reader" | "may_bid" | "bidder";
+  /** Bids that stand. Set when `viewer` is not `reader` and the house shows the count. */
+  bid_count: number | null;
   task: { id: string; title: string; deadline: string | null };
   house: HouseBadge;
   auction: {

@@ -1034,7 +1034,9 @@ def scoped_history(db, employee, page, page_size, team_ids=None):
         else []
     )
     balance_query = select(func.coalesce(func.sum(TaskPointEntry.amount), 0)).where(
-        TaskPointEntry.employee_id == employee.id, TaskPointEntry.company_id == employee.company_id
+        TaskPointEntry.employee_id == employee.id,
+        TaskPointEntry.company_id == employee.company_id,
+        TaskPointEntry.house_id.is_(None),
     )
     if team_ids is not None:
         balance_query = balance_query.where(

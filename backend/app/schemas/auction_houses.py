@@ -1,4 +1,4 @@
-"""Requests for auction houses (spec 023, M1 and M2). Unknown fields are refused."""
+"""Requests for auction houses (spec 023, M1 to M3). Unknown fields are refused."""
 
 import re
 from datetime import date
@@ -225,3 +225,108 @@ class DependencyAdd(Strict):
 
 class FocusChoice(Strict):
     task_id: UUID | None
+
+
+# ---- helpers, delivery, acceptance and tickets (contract-m3.md) -----------------------
+
+
+class ShareOffer(Strict):
+    """0 asks a helper who already has a share to leave the task."""
+
+    employee_id: UUID
+    percent: int = Field(ge=0, le=99)
+    job: str | None = Field(default=None, max_length=500)
+
+
+class ShareOffers(Strict):
+    offers: list[ShareOffer] = Field(min_length=1, max_length=50)
+
+    @field_validator("offers")
+    @classmethod
+    def one_each(cls, value: list[ShareOffer]) -> list[ShareOffer]:
+        if len({offer.employee_id for offer in value}) != len(value):
+            raise ValueError("Offer each person one share.")
+        return value
+
+
+class AcceptShare(Strict):
+    """What the helper saw. A changed offer is refused, so nobody agrees to other figures."""
+
+    share_id: UUID
+    points: Annotated[Decimal, Field(ge=0, le=2_000_000, decimal_places=2)]
+
+
+class DeclineShare(Strict):
+    share_id: UUID
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class SetShares(Strict):
+    """A manager's change: the whole list of helpers as it will be, in force at once."""
+
+    shares: list[ShareOffer] = Field(default_factory=list, max_length=50)
+    reason: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("shares")
+    @classmethod
+    def real_shares(cls, value: list[ShareOffer]) -> list[ShareOffer]:
+        if len({share.employee_id for share in value}) != len(value):
+            raise ValueError("Give each person one share.")
+        if any(share.percent < 1 for share in value):
+            raise ValueError("A share is at least 1%. Leave a person out to remove them.")
+        return value
+
+
+class DecideShare(Strict):
+    approve: bool
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class HandIn(Strict):
+    note: str | None = Field(default=None, max_length=8000)
+    creativity: str | None = Field(default=None, max_length=4000)
+
+
+class AcceptWork(Strict):
+    # The delivery on the reader's screen: work handed in again is never accepted unseen.
+    submission_id: UUID
+    # Read only on the last step.
+    bonus_percent: int = Field(default=0, ge=0, le=100)
+    bonus_reason: str | None = Field(default=None, max_length=1000)
+    creative: bool = False
+
+
+class SkipStep(Strict):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class OpenTicket(Strict):
+    title: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class TicketReply(Strict):
+    """``fixed`` is for the person doing the work, ``close`` and ``reopen`` for the opener."""
+
+    body: str | None = Field(default=None, max_length=4000)
+    action: Literal["fixed", "close", "reopen"] | None = None
+
+    @model_validator(mode="after")
+    def says_something(self):
+        if not self.body and self.action is None:
+            raise ValueError("Write a reply first.")
+        return self
+
+
+class NoticesSeen(Strict):
+    """Exactly one: one notice, every notice about a task, or all of them."""
+
+    notice_id: UUID | None = None
+    task_id: UUID | None = None
+    all: bool = False
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if sum((self.notice_id is not None, self.task_id is not None, self.all)) != 1:
+            raise ValueError("Say which notices were read.")
+        return self

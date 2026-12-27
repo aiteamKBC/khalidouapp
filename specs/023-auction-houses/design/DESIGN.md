@@ -1,7 +1,8 @@
 # Auction houses: visual direction
 
 Status: approved, including design round 2 (27 Dec 2026). The helper screens (sharing work, answering an offered
-share) were added at the start of M3 and wait for approval. The owner added four
+share) were added at the start of M3 and approved the same day, with exact points and a bar that never covers
+a row. The owner added four
 rules for the build: compact headers on working screens, wide board columns, no
 repeated crest on one house's board, and confetti once. They are in the table
 below. The prototype still shows the look before these four; where it differs,
@@ -46,6 +47,8 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Crest on cards | On one house's board, cards carry no crest and no colour stripe, because every card has the same one. Where houses are mixed (My work, open auctions, review queue), each card shows both. |
 | Depth | Three layers: a lit page background, raised cards with a light top edge, and dark clock plates. No flat pale page. No blur or glass. |
 | Live | Only something live glows: a clock with less than six hours left, and more strongly in the last hour. Nothing else glows except first place and one key number in a hero. |
+| Points | Always the exact figure that will be posted, with up to two decimals: 30% of 55 is 16.5, never 17. A share is cut to the cent and every leftover cent stays with the winner. |
+| Bottom bar | A bar that stays at the bottom never covers content. In a window shorter than 760 px it moves above the list it belongs to and scrolls with the page. |
 | Shares | A task's points hang from one gold rail as pennons, one per person, each as wide as its share. An accepted share hangs full length under the wax seal; an unanswered one is short and pale; a declined one is struck through. The person who won the task always holds the remainder, so shares can never add up wrong. The state is also written in words beside every name. |
 | Main action | In the tracker at 980 by 640 px the main action of a screen (send, accept, decline) is visible without scrolling: directly under what it answers, or in a footer that stays in view. |
 | Screen sizes | Screens respond to their own container, so one employee screen fits the portal, the tracker window (980 px minimum) and a phone. |

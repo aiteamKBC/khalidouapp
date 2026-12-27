@@ -164,6 +164,14 @@ class TaskAward(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     ended_by_admin_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("admin_users.id"), nullable=True
     )
+    # Written once, when the last person accepted the work and its points were posted.
+    bonus_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bonus_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    creative: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    posted_by_admin_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("admin_users.id"), nullable=True
+    )
 
 
 class WorkFocusRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):

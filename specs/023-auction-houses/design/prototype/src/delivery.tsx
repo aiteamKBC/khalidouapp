@@ -4,7 +4,7 @@ import { at, house, person, type ReviewItem } from "./data";
 import { useText } from "./i18n";
 import { Badge, Button, Crest, Empty, Face, Field, Who } from "./kit";
 import { Count, Hero, HeroStats } from "./hero";
-import { pointsOf } from "./helpers";
+import { pointsOf, restOf } from "./helpers";
 import { useStore, type Ticket } from "./store";
 
 /** The sample submissions and the board tasks they belong to. */
@@ -54,10 +54,10 @@ export function Review() {
   if (!item) return <div className="page">{head}<Empty art="laurel" title={t("Nothing is waiting for you", "لا يوجد عمل بانتظارك")} action={<Button onClick={() => go("leaderboard")}>{t("See the leaderboard", "افتح لوحة الصدارة")}</Button>}>{t("When someone submits work and it is your turn to accept it, it appears here.", "عندما يُسلَّم عمل ويأتي دورك في القبول سيظهر هنا.")}</Empty></div>;
   const last = item.step === item.chain.length - 1;
   const blocking = item.id === "r3" ? openTickets(tickets) : 0;
-  const total = Math.round(item.points * (1 + bonus / 100));
+  const total = Math.floor((Math.round(item.points * 100) * (100 + bonus) + 50) / 100) / 100;
   const crew = crews[TASK_OF[item.id]!] ?? [];
   const parts = crew.map((one) => ({ who: one.who, percent: one.percent, points: pointsOf(total, one.percent) }));
-  const split = [{ who: item.who, percent: 100 - parts.reduce((n, one) => n + one.percent, 0), points: total - parts.reduce((n, one) => n + one.points, 0) }, ...parts];
+  const split = [{ who: item.who, percent: 100 - parts.reduce((n, one) => n + one.percent, 0), points: restOf(total, parts.map((one) => one.points)) }, ...parts];
   const accept = () => {
     setTried(true);
     if (bonus > 0 && !why.trim()) return;

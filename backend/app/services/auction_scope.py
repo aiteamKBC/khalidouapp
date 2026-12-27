@@ -20,6 +20,8 @@ from app.models import (
     AuctionHouseTeam,
     Employee,
     Task,
+    TaskAward,
+    TaskAwardShare,
     Team,
     TeamMember,
 )
@@ -124,11 +126,43 @@ def holds_task(employee: Employee) -> ColumnElement[bool]:
     )
 
 
+def helps_with(employee: Employee) -> ColumnElement[bool]:
+    """SQL condition on ``Task``: house work this employee has a share in, but does not hold."""
+    return and_(
+        Task.company_id == employee.company_id,
+        Task.house_id.is_not(None),
+        Task.status == "active",
+        exists()
+        .where(
+            TaskAwardShare.task_id == Task.id,
+            TaskAwardShare.employee_id == employee.id,
+            TaskAwardShare.state == "accepted",
+            TaskAward.id == TaskAwardShare.award_id,
+            TaskAward.state == "active",
+        )
+        .correlate(Task),
+    )
+
+
+def works_on(employee: Employee) -> ColumnElement[bool]:
+    """SQL condition on ``Task``: work this employee holds or helps with."""
+    return or_(holds_task(employee), helps_with(employee))
+
+
 def get_held_task(
     db: Session, employee: Employee, task_id: UUID, *, lock: bool = False
 ) -> tuple[Task, AuctionHouse]:
     return _task(
         db, task_id, AuctionHouse.company_id == employee.company_id, holds_task(employee), lock
+    )
+
+
+def get_own_work(
+    db: Session, employee: Employee, task_id: UUID, *, lock: bool = False
+) -> tuple[Task, AuctionHouse]:
+    """Like ``get_held_task``, and also for the people helping with it."""
+    return _task(
+        db, task_id, AuctionHouse.company_id == employee.company_id, works_on(employee), lock
     )
 
 

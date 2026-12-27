@@ -254,3 +254,16 @@ Original questions:
   clicked or when its task is opened.
 - Managers seeing house tasks on the employee page is accepted as built.
 - The owner does not run the tests. See section 6 and `final-test-run.md`.
+
+### Owner's answers to the M3 design (27 Dec 2026)
+
+- The helper and share-acceptance screens are approved, with two fixes: every figure is the exact number of
+  points that will be posted (30% of 55 is 16.5), and at the tracker's smallest size every row of
+  the share list can be seen above the bottom bar.
+- An unanswered or declined share blocks handing in until it is accepted, taken back or kept by the winner.
+- The winner can change an accepted share. The old one stays in force until the helper accepts the new one.
+  Shares lock when the work is handed in; after that only a manager or admin changes them, with a reason.
+- A helper sees everyone's shares by default. A per-house setting shows a helper only their own.
+- Accepted as designed: helpers on one task (no limit), least the winner keeps (10%), who is told when a
+  helper answers (the winner and the managers).
+

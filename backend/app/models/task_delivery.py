@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -83,8 +84,11 @@ class TaskPointEntry(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "task_point_entries"
     __table_args__ = (
         UniqueConstraint("task_id", "employee_id", "entry_key", name="uq_task_point_entry_key"),
+        Index("ix_task_point_entries_house_employee", "house_id", "employee_id"),
     )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
+    # The auction house that gave these points (spec 023). Empty for the old project tasks.
+    house_id: Mapped[UUID | None] = mapped_column(ForeignKey("auction_houses.id"), nullable=True)
     task_id: Mapped[UUID] = mapped_column(ForeignKey("tasks.id"), index=True)
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"), index=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))

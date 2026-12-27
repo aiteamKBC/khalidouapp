@@ -22,8 +22,9 @@ export function Count({ value, suffix = "" }: { value: number; suffix?: string }
     // Restart only when the target changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
-  const text = (n: number) => `${Math.round(n).toLocaleString("en-GB")}${suffix}`;
-  return <span className="count num"><span aria-hidden="true">{text(shown)}</span><span className="sr">{text(value)}</span></span>;
+  const text = (n: number) => `${n.toLocaleString("en-GB", { maximumFractionDigits: 2 })}${suffix}`;
+  // Whole numbers while it rolls, then the exact figure: 16.5 points are never shown as 17.
+  return <span className="count num"><span aria-hidden="true">{text(shown === value ? value : Math.round(shown))}</span><span className="sr">{text(value)}</span></span>;
 }
 
 /** The great banner. Only the house list, the leaderboard and statistics use it; working screens use Bar. */

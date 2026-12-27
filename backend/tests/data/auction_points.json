@@ -1,0 +1,10 @@
+[
+  {"agreed": 55, "bonus": 0, "helpers": [30], "total": 55, "kept": 38.5, "parts": [16.5]},
+  {"agreed": 55, "bonus": 20, "helpers": [30], "total": 66, "kept": 46.2, "parts": [19.8]},
+  {"agreed": 10, "bonus": 0, "helpers": [33, 33], "total": 10, "kept": 3.4, "parts": [3.3, 3.3]},
+  {"agreed": 0.5, "bonus": 0, "helpers": [33], "total": 0.5, "kept": 0.34, "parts": [0.16]},
+  {"agreed": 12.5, "bonus": 7, "helpers": [15, 28], "total": 13.38, "kept": 7.64, "parts": [2, 3.74]},
+  {"agreed": 1, "bonus": 0, "helpers": [], "total": 1, "kept": 1, "parts": []},
+  {"agreed": 0.5, "bonus": 1, "helpers": [1], "total": 0.51, "kept": 0.51, "parts": [0]},
+  {"agreed": 1000000, "bonus": 100, "helpers": [45, 45], "total": 2000000, "kept": 200000, "parts": [900000, 900000]}
+]
