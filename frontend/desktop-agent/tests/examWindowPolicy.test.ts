@@ -10,6 +10,7 @@ import {
   examOriginFrom,
   examPartitionName,
   isAllowedExamNavigation,
+  isAllowedExamPermission,
   isBlockedExamInput,
   isValidWindowKey,
   originOf,
@@ -157,6 +158,29 @@ test("the exam window is isolated: sandbox, context isolation, no preload, no de
   assert.match(source, /onBeforeSendHeaders/);
   assert.match(source, /clearStorageData/);
   assert.match(source, /randomBytes\(32\)\.toString\("base64url"\)/);
+});
+
+test("only full screen is allowed, and only for the exam page's own main frame", () => {
+  const origin = "https://app.example.com";
+  const page = { requestingUrl: `${origin}/exam?source=tracker`, isMainFrame: true };
+  assert.equal(isAllowedExamPermission("fullscreen", page, origin), true);
+  assert.equal(isAllowedExamPermission("fullscreen", { ...page, isMainFrame: false }, origin), false);
+  assert.equal(
+    isAllowedExamPermission("fullscreen", { ...page, requestingUrl: "https://app.example.com.evil.test/exam" }, origin),
+    false,
+  );
+  assert.equal(isAllowedExamPermission("fullscreen", { isMainFrame: true }, origin), false);
+  assert.equal(isAllowedExamPermission("fullscreen", undefined, origin), false);
+  assert.equal(isAllowedExamPermission("fullscreen", page, null), false);
+  for (const permission of [
+    "media", "display-capture", "geolocation", "notifications", "clipboard-read", "clipboard-sanitized-write",
+    "pointerLock", "keyboardLock", "openExternal", "fileSystem", "hid", "serial", "usb", "unknown",
+  ]) {
+    assert.equal(isAllowedExamPermission(permission, page, origin), false, permission);
+  }
+  const source = readFileSync(new URL("../electron/examWindow.ts", import.meta.url), "utf8");
+  assert.match(source, /isAllowedExamPermission\(permission, details, options\.examOrigin\)/);
+  assert.match(source, /setPermissionCheckHandler\(\(\) => false\)/);
 });
 
 test("a failed exam page load is logged by code only, never with the ticket URL", () => {

@@ -43,6 +43,20 @@ export function isAllowedExamNavigation(target: string, examOrigin: string | nul
   return origin !== null && origin === examOrigin;
 }
 
+/**
+ * Permissions of the exam window: full screen for the exam page itself, asked
+ * by its main frame on the exam origin. Everything else is refused (camera,
+ * microphone, clipboard, notifications, location, other origins, frames).
+ */
+export function isAllowedExamPermission(
+  permission: string,
+  request: { requestingUrl?: string; isMainFrame?: boolean } | null | undefined,
+  examOrigin: string | null,
+): boolean {
+  if (permission !== "fullscreen" || request?.isMainFrame !== true) return false;
+  return isAllowedExamNavigation(request.requestingUrl ?? "", examOrigin);
+}
+
 /** The window key header goes only to requests whose origin is the API origin. */
 export function shouldAttachWindowKey(requestUrl: string, apiOrigin: string | null): boolean {
   if (!apiOrigin) return false;

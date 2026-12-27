@@ -26,6 +26,7 @@ import {
   type SaveStop,
 } from "../model/stationAutosave";
 import { isOfflineStatus, stationErrorOutcome } from "../model/stationErrors";
+import { answeredWithin, START_ANSWER_MS } from "../model/stationStart";
 import { toggleFlag } from "../model/stationAnswers";
 import { createTicketRedeemer } from "../model/stationTicket";
 import {
@@ -173,9 +174,19 @@ export function useOpenAttempt(enabled: boolean) {
   });
 }
 
+/** Pressing Start always gets an answer: a stalled reply fails like a lost connection. */
+const startAnswer = <T>(work: Promise<T>) =>
+  answeredWithin(
+    work,
+    START_ANSWER_MS,
+    () => new ApiClientError("The server took too long to respond.", "NETWORK_TIMEOUT", 0),
+  );
+
 export function useStartAttempt() {
   const client = useQueryClient();
   return useMutation({
+    // Offline: fail at once with a message instead of pausing until reconnect.
+    networkMode: "always",
     mutationFn: ({
       language,
       revision,
@@ -184,7 +195,7 @@ export function useStartAttempt() {
       language: Language;
       revision: number;
       exitRuleAcknowledged?: boolean;
-    }) => api.stationStart(language, revision, exitRuleAcknowledged),
+    }) => startAnswer(api.stationStart(language, revision, exitRuleAcknowledged)),
     onSuccess: (attempt) => client.setQueryData(ATTEMPT_KEY, attempt),
   });
 }
@@ -550,7 +561,10 @@ export function useExitReporter(
 
 /** Spec 021: record the "I understand" tick before Start. */
 export function useAcknowledgeExits() {
-  return useMutation({ mutationFn: () => api.stationAcknowledgeExits() });
+  return useMutation({
+    networkMode: "always",
+    mutationFn: () => startAnswer(api.stationAcknowledgeExits()),
+  });
 }
 
 export type ExamSessionCallbacks = {
