@@ -10,11 +10,11 @@ export type Surface = "dashboard" | "portal" | "desktop";
 export type Screen =
   | "houses" | "board" | "publish" | "compare" | "auctions" | "bid"
   | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components"
-  | "settings" | "teams" | "house" | "helpers" | "offers";
+  | "settings" | "teams" | "house" | "helpers" | "offers" | "bulkaward" | "partsaward";
 export type Scope = "company" | HouseId | "task";
 type Change = { who: string; where: Scope; key: string; from: string; to: string; when: number };
 const SAVED: Partial<Record<Scope, Record<string, Value>>> = {
-  studio: { "acceptance.steps": ["nour"], "auction.length_hours": 48, "work.max_open_tasks": 3, "board.columns": [
+  studio: { "acceptance.steps": ["nour"], "auction.length_hours": 48, "work.max_open_tasks": 3, "bulk.relist_lot": 100, "board.columns": [
     { id: "c1", name: { en: "Available", ar: "متاحة" }, meaning: "auction" }, { id: "c2", name: { en: "Taken", ar: "مُسندة" }, meaning: "held" }, { id: "c3", name: { en: "In progress", ar: "قيد التنفيذ" }, meaning: "working" }, { id: "c7", name: { en: "Waiting for client", ar: "بانتظار العميل" }, meaning: "working" },
     { id: "c4", name: { en: "Submitted", ar: "مُسلَّمة" }, meaning: "submitted" }, { id: "c5", name: { en: "Under review", ar: "قيد المراجعة" }, meaning: "review" }, { id: "c6", name: { en: "Done", ar: "مكتملة" }, meaning: "done" }] },
   design: { "creativity.mode": "required", "bonus.max_percent": 30 },
@@ -57,7 +57,7 @@ const CREWS: Record<string, Share[]> = {
   t8: [{ who: "yusuf", percent: 25, state: "accepted" }],
 };
 
-export type MyBid = { points: number; days: number | null; text: string; link: string; files: string[] };
+export type MyBid = { points: number; days: number | null; text: string; link: string; files: string[]; units?: number; price?: number; fewer?: boolean; picks?: Record<string, number> };
 
 function useStoreValue() {
   const [surface, setSurface] = useState<Surface>("dashboard");

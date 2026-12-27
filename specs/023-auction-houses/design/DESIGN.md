@@ -2,7 +2,7 @@
 
 Status: approved, including design round 2 (27 Dec 2026). The helper screens (sharing work, answering an offered
 share) were added at the start of M3 and approved the same day, with exact points and a bar that never covers
-a row. The owner added four
+a row. The bulk and split screens were added at the start of M4 (27 Dec 2026) and wait for approval. The owner added four
 rules for the build: compact headers on working screens, wide board columns, no
 repeated crest on one house's board, and confetti once. They are in the table
 below. The prototype still shows the look before these four; where it differs,
@@ -50,6 +50,10 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Points | Always the exact figure that will be posted, with up to two decimals: 30% of 55 is 16.5, never 17. A share is cut to the cent and every leftover cent stays with the winner. |
 | Bottom bar | A bar that stays at the bottom never covers content. In a window shorter than 760 px it moves above the list it belongs to and scrolls with the page. |
 | Shares | A task's points hang from one gold rail as pennons, one per person, each as wide as its share. An accepted share hangs full length under the wax seal; an unanswered one is short and pale; a declined one is struck through. The person who won the task always holds the remainder, so shares can never add up wrong. The state is also written in words beside every name. |
+| Quantity | A bulk task is one roll of cloth between two gold finials, with a tape under it. Each accepted bid is a length dyed in that person's colour, as long as its share; bare cloth is what nobody has taken; gold lengths are lots about to go back in auction. The figures are always written on it. |
+| Parts | A split task is one cloth cut into panels, one per part. A panel is dyed in the colour of the person who takes it. When one person takes everything, the gaps close. |
+| Points each | Always two decimals (0.15). Quantity times points each is exact to the cent and is never rounded. |
+| Units | The name of a unit is typed the way it follows a number (300 photos, 300 صورة), so sentences say "points each" and never need another form of the word. |
 | Main action | In the tracker at 980 by 640 px the main action of a screen (send, accept, decline) is visible without scrolling: directly under what it answers, or in a footer that stays in view. |
 | Screen sizes | Screens respond to their own container, so one employee screen fits the portal, the tracker window (980 px minimum) and a phone. |
 | Right-to-left | Logical CSS properties only. Time in charts runs right to left in Arabic. |
@@ -72,6 +76,19 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 - **Compare bids.** All bids sit on one points scale in the hero. A bidder at
   the open-task limit shows a warning and can still win with a written reason,
   or cannot be chosen if the house sets "block".
+- **Publish, three kinds.** Three drawn choices on top: one task, many of the same, in parts. Only the points
+  section changes. It adds up what the whole task may cost. A kind the house has turned off is not shown.
+- **Bid on a quantity.** The roll shows the bidder's own length while the quantity and the points each change.
+  The total and "Review and seal" sit together directly under them. The roll never hints at other bids.
+- **Bid on parts.** The panels are the buttons: press one, then set its points. Or one total for the whole
+  task. A bid is one or the other, and it stays one bid per person.
+- **Award a quantity.** Bids in order of points each. Accepting one measures it off the roll. If fewer are left
+  than a bid asks for, the button offers what is left, but only when that bidder agreed. Skipping a cheaper
+  bid, or choosing someone at the open-task limit, needs a written reason.
+- **Award parts.** Every bid under its part, side by side, and the bids for the whole task beside them.
+  Choosing one way clears the other. The same two reasons apply.
+- **What nobody took.** Straight after the award: put it back in auction (a quantity can be cut into smaller
+  lots), assign it to someone, or close it. It can be done in steps.
 - **Share the work.** The winner sees the pennons change while moving a slider, and picks people from a list of
   the house beside it. Shares not sent yet come first; "You keep whatever you don't share" comes last.
 - **A share offered to me.** Who asks, what the helper would do, the pennons, then the points and the answer.
@@ -96,6 +113,8 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Publish a task, with "this task only" or "house default" | yes | | |
 | Open auctions and bid form | | yes | yes |
 | Compare bids and award | yes | | |
+| Bid on a quantity, on parts or on the whole task | | yes | yes |
+| Award a quantity, award parts, deal with the rest | yes | | |
 | Share the work, answer an offered share | sees it in the task | yes | yes |
 | Review queue | yes | yes | yes |
 | Ticket thread | yes | yes | yes |

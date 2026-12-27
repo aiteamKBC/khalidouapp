@@ -122,6 +122,8 @@ export const CATALOGUE: Setting[] = [
 
   { key: "acceptance.steps", group: "acceptance", label: T("Who accepts, in order", "من يقبل العمل، بالترتيب"), help: T("The house manager is always the last step.", "مدير الدار هو الخطوة الأخيرة دائمًا."), levels: ALL, type: "people", value: [] },
   field("acceptance.documentation", "acceptance", T("Documentation when submitting", "التوثيق عند التسليم"), "required", ALL),
+  on("acceptance.show_screenshots", "acceptance", T("Managers and admins see the task's screenshots", "يرى المديرون والمسؤولون لقطات المهمة"), true, HOUSE),
+  on("acceptance.employee_screenshots", "acceptance", T("Employees who accept work see its screenshots", "يرى الموظف المراجع لقطات المهمة"), false, HOUSE),
   on("tickets.enabled", "acceptance", T("Acceptors can open tickets", "يمكن للمراجعين فتح تذاكر"), true, ALL),
 
   on("bonus.enabled", "bonus", T("Allow a bonus", "السماح بمكافأة"), true, ALL),
@@ -130,10 +132,13 @@ export const CATALOGUE: Setting[] = [
   pick("creativity.mode", "bonus", T("Creativity", "الإبداع"), "optional", [{ value: "off", label: T("Not used", "غير مستخدم") }, { value: "optional", label: T("Bonus only", "للمكافأة فقط") }, { value: "required", label: T("Required", "إلزامي") }], ALL),
 
   on("bulk.allowed", "kinds", T("Bulk tasks", "مهام الكميات"), true, HOUSE),
-  { key: "bulk.unit_name", group: "kinds", label: T("Usual unit", "الوحدة المعتادة"), levels: ALL, type: "name", value: T("photo", "صورة"), needs: "bulk.allowed" },
+  { key: "bulk.unit_name", group: "kinds", label: T("Usual unit", "الوحدة المعتادة"), levels: ALL, type: "name", value: T("photos", "صورة"), needs: "bulk.allowed", help: T("As you write it after a number: 300 photos.", "كما تكتبها بعد الرقم: 300 صورة.") },
   num("bulk.min_quantity", "kinds", T("Smallest quantity per person", "أقل كمية للشخص"), 1, UNITS, 1, 100000, ALL, { needs: "bulk.allowed" }),
   num("bulk.max_quantity", "kinds", T("Largest quantity per person", "أكبر كمية للشخص"), null, UNITS, 1, 100000, ALL, { needs: "bulk.allowed", none: T("No limit", "بدون حد") }),
+  pick("bulk.award_fewer", "kinds", T("When fewer are left than a bid asks for", "عندما يقل المتبقي عن المطلوب في العرض"), "asked", [{ value: "asked", label: T("Give the rest if the bidder agreed", "إعطاء المتبقي إن وافق صاحب العرض") }, { value: "always", label: T("Always give the rest", "إعطاء المتبقي دائمًا") }, { value: "never", label: T("Only full bids", "العروض الكاملة فقط") }], ALL, { needs: "bulk.allowed" }),
+  num("bulk.relist_lot", "kinds", T("Lot size when the rest goes back in auction", "حجم الحصة عند إعادة المتبقي إلى المزاد"), null, UNITS, 1, 100000, ALL, { needs: "bulk.allowed", none: T("All of it as one lot", "المتبقي كله حصة واحدة") }),
   on("split.allowed", "kinds", T("Split a task into parts", "تقسيم المهمة إلى أجزاء"), true, HOUSE),
+  on("split.whole_bids", "kinds", T("Bidders may bid on the whole task", "يمكن التقديم على المهمة كاملة"), true, ALL, { needs: "split.allowed" }),
   on("routine.allowed", "kinds", T("Routine tasks", "المهام المتكررة"), true, HOUSE),
 
   on("strikes.enabled", "strikes", T("Use strikes", "استخدام الإنذارات"), true, COMPANY),

@@ -9,6 +9,7 @@ import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field,
 import { CATALOGUE, OWN_MOVES, type Column, type Meaning } from "./catalogue";
 import { LotCard } from "./auction";
 import { CrewCard, OfferStrip, joined } from "./helpers";
+import { BulkFields, KindLine, KindPicker, Panel, Panels, PartsFields, Roll, badBulk, badPart, type BulkDraft, type Kind, type PartDraft } from "./kinds";
 import { useStore } from "./store";
 
 /* ---------- the hall: one rich card per house, hung from its rail ---------- */
@@ -183,9 +184,10 @@ function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: bo
         {task.blocked && <span className="card-flag"><Lock size={12} />{t("Blocked", "متوقفة")}</span>}</span>
       <span className="card-title">{l(task.title)}</span>
       {auction ? (
-        <><PointsRange min={task.min} max={task.max} /><Envelopes count={task.bidders} /><Countdown to={START + task.closes!} plate /></>
+        <><KindLine task={task} /><PointsRange min={task.min} max={task.max} each={Boolean(task.units)} /><Envelopes count={task.bidders} /><Countdown to={START + task.closes!} plate /></>
       ) : (
         <>
+          <KindLine task={task} />
           <span className="card-points"><b className="num">{task.agreed ?? 0}</b><small>{t("points", "نقطة")}</small></span>
           {task.checklist && <span className="card-progress"><span className="bar"><i style={{ width: `${(task.checklist[0] / task.checklist[1]) * 100}%` }} /></span><span><CheckSquare size={13} /><bdi className="num">{task.checklist[0]}/{task.checklist[1]}</bdi></span></span>}
           {Boolean(task.tickets) && <Badge tone="warn" icon={<TicketIcon size={12} />}>{count(task.tickets!, ["open ticket", "open tickets"], ["تذكرة مفتوحة", "تذكرتان مفتوحتان", "تذاكر مفتوحة", "تذكرة مفتوحة"])}</Badge>}
@@ -209,10 +211,13 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
       <p className="lead">{l(task.detail)}</p>
       <dl className="facts">
         <div><dt>{t("Stage", "المرحلة")}</dt><dd>{l(STAGES.find((s) => s.id === task.stage)!.name)}</dd></div>
-        <div><dt>{t("Points", "النقاط")}</dt><dd>{task.agreed ? points(task.agreed) : <PointsRange min={task.min} max={task.max} />}</dd></div>
+        <div><dt>{t("Points", "النقاط")}</dt><dd>{task.agreed ? points(task.agreed) : <PointsRange min={task.min} max={task.max} each={Boolean(task.units)} />}</dd></div>
+        {task.from && <div><dt>{t("Part of", "جزء من")}</dt><dd>{l(task.from.title)}</dd></div>}
         <div><dt>{t("Deadline", "موعد التسليم")}</dt><dd>{date(at(task.deadline))}{task.negotiable && t(", negotiable", "، قابل للتفاوض")}</dd></div>
         {task.owner && <div><dt>{t("Held by", "المنفّذ")}</dt><dd><Who id={task.owner} /></dd></div>}
       </dl>
+      {task.stage === "available" && task.units && <Roll low total={task.units} unit={task.unit!} cuts={[]} />}
+      {task.parts && <Panels>{task.parts.map((part, i) => <Panel key={part.id} n={i + 1} part={part} />)}</Panels>}
       {task.stage === "available" && <Envelopes count={task.bidders} />}
       <CrewCard task={task} manager={manager} />
       <div className="row">
@@ -220,7 +225,7 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
         {task.stage === "taken" && task.owner === viewer && <Button kind="solid" onClick={() => { moveTask(task.id, "progress"); onClose(); }}>{t("Start work", "ابدأ العمل")}</Button>}
         {task.stage === "available" && !manager && <Button kind="solid" onClick={() => jump("bid", { task: task.id })}>{t("Prepare a bid", "جهّز عرضك")}</Button>}
         {task.stage === "available" && manager && <p className="hint">{t("Bids open for you when the auction closes. A closed example is under Compare bids.", "تُفتح لك العروض عند إغلاق المزاد. يوجد مثال مغلق في شاشة مقارنة العروض.")}</p>}
-        {task.stage === "available" && manager && <Button kind="solid" onClick={() => jump("compare")}>{t("See the closed example", "افتح المثال المغلق")}</Button>}
+        {task.stage === "available" && manager && <Button kind="solid" onClick={() => jump(task.units ? "bulkaward" : task.parts ? "partsaward" : "compare")}>{t("See the closed example", "افتح المثال المغلق")}</Button>}
         {(task.stage === "submitted" || task.stage === "review") && manager && <Button kind="solid" onClick={() => jump("review")}>{t("Open the review queue", "افتح قائمة المراجعة")}</Button>}
         {Boolean(task.tickets) && <Button kind="solid" onClick={() => jump("ticket")}>{t("Open tickets", "افتح التذاكر")}</Button>}
       </div>
@@ -245,6 +250,9 @@ export function Publish() {
   const [teams, setTeams] = useState<TeamId[]>(item.teams.slice(0, 1));
   const [photos, setPhotos] = useState<string[]>([]);
   const [tried, setTried] = useState(false);
+  const [kind, setKind] = useState<Kind>((new URLSearchParams(location.hash.slice(1)).get("kind") as Kind) || "one");
+  const [bulk, setBulk] = useState<BulkDraft>({ units: 1000, unit: { en: "photos", ar: "صورة" }, min: 0.1, max: 0.3, least: 50, most: 400 });
+  const [parts, setParts] = useState<PartDraft[]>([{ id: "a", title: t("Header", "رأس الصفحة"), min: 20, max: 40, days: 6 }, { id: "b", title: t("Footer", "تذييل الصفحة"), min: 10, max: 20, days: 6 }, { id: "c", title: t("Page templates", "قوالب الصفحات"), min: 50, max: 90, days: null }]);
   const noTitle = tried && !title.trim();
   const badRange = !(min > 0) || max < min;
   const change = <K extends keyof typeof DEFAULTS>(key: K, value: (typeof DEFAULTS)[K]) => setSet((all) => ({ ...all, [key]: value }));
@@ -254,10 +262,12 @@ export function Publish() {
     closes: Date.now() - START + Number(set.hours) * 3_600_000, deadline: days * 86_400_000, negotiable: set.negotiable,
     title: { en: title || t("Your task title", "عنوان المهمة"), ar: title || t("Your task title", "عنوان المهمة") },
     detail: { en: detail, ar: detail }, metrics: METRICS.map((name, i) => ({ name, score: scores[i]! })),
+    ...(kind === "bulk" ? { units: bulk.units, unit: { en: bulk.unit.en || bulk.unit.ar, ar: bulk.unit.ar || bulk.unit.en }, min: bulk.min, max: bulk.max, least: bulk.least, ...(bulk.most ? { most: bulk.most } : {}) } : {}),
+    ...(kind === "parts" ? { min: sum(parts.map((one) => one.min)), max: sum(parts.map((one) => one.max)), parts: parts.map((one) => ({ id: one.id, title: { en: one.title, ar: one.title }, min: one.min, max: one.max, deadline: (one.days ?? days) * 86_400_000 })) } : {}),
   };
   const publish = () => {
     setTried(true);
-    if (!title.trim() || badRange) return;
+    if (!title.trim() || (kind === "one" ? badRange : kind === "bulk" ? badBulk(bulk) : parts.some(badPart))) return;
     addTask(draft);
     notify(t("Published", "نُشرت المهمة"), t(`${title} is open for bids.`, `المزاد مفتوح الآن على: ${title}`), item.teams);
     go("board");
@@ -267,6 +277,7 @@ export function Publish() {
       <HouseHead title={t("Publish a task", "انشر مهمة")} />
       <div className="publish">
         <form className="publish-form" noValidate onSubmit={(event) => { event.preventDefault(); publish(); }}>
+          <KindPicker home={houseId} value={kind} onChange={setKind} />
           <section className="form-card">
           <h3><span className="section-icon"><FileText size={17} /></span>{t("The task", "المهمة")}</h3>
           <Field label={t("Title", "العنوان")} error={noTitle ? t("Give the task a title. It is the only required field.", "اكتب عنوانًا للمهمة. هو الحقل الإلزامي الوحيد.") : undefined} hint={t("The only required field.", "الحقل الإلزامي الوحيد.")}>
@@ -282,13 +293,13 @@ export function Publish() {
           </div>
 
           </section><section className="form-card">
-          <h3><span className="section-icon"><Coins size={17} /></span>{t("Points", "النقاط")}</h3>
-          <div className="pair">
+          <h3><span className="section-icon"><Coins size={17} /></span>{kind === "bulk" ? t("Quantity and points", "الكمية والنقاط") : kind === "parts" ? t("Parts and points", "الأجزاء والنقاط") : t("Points", "النقاط")}</h3>
+          {kind === "bulk" ? <BulkFields value={bulk} onChange={setBulk} /> : kind === "parts" ? <PartsFields value={parts} onChange={setParts} tried={tried} days={days} /> : <div className="pair">
             <Field label={t("Minimum", "الحد الأدنى")} error={badRange ? t("The minimum must be above zero and no higher than the maximum.", "يجب أن يكون الحد الأدنى أكبر من صفر ولا يتجاوز الأقصى.") : undefined}>
               {(id, note) => <input id={id} aria-describedby={note} aria-invalid={badRange} className="input num" type="number" min={1} value={min} onChange={(e) => setMin(Number(e.target.value))} />}
             </Field>
             <Field label={t("Maximum", "الحد الأقصى")}>{(id) => <input id={id} className="input num" type="number" min={1} value={max} onChange={(e) => setMax(Number(e.target.value))} />}</Field>
-          </div>
+          </div>}
 
           </section><section className="form-card">
           <h3><span className="section-icon"><Gauge size={17} /></span>{t("Metrics for bidders", "مقاييس يراها المتقدمون")}</h3>

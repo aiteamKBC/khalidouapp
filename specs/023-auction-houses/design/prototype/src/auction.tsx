@@ -4,6 +4,7 @@ import { CLOSED_LOT, HOUSES, START, at, house, person, type HouseId, type Task }
 import { useText } from "./i18n";
 import { Badge, Button, Choice, Countdown, Crest, Empty, Envelope, Envelopes, Face, Field, MetricBars, PointsRange, TimeLine, useHouseFill } from "./kit";
 import { Count, Hero, HeroStats } from "./hero";
+import { BulkBid, KindLine, PartsBid, useUnits } from "./kinds";
 import { useStore } from "./store";
 
 /* ---------- auction card: a small banner with its own clock ---------- */
@@ -18,7 +19,8 @@ export function LotCard({ task, preview }: { task: Task; preview?: boolean }) {
       <div className="lot-cloth cloth" style={{ background: houseFill(home.teams, "105deg") }}><Crest teams={home.teams} size={46} rim="#fff" /><span>{l(home.name)}</span></div>
       <Countdown to={START + (task.closes ?? 0)} plate />
       <h3 dir="auto">{l(task.title)}</h3>
-      <PointsRange min={task.min} max={task.max} />
+      <KindLine task={task} />
+      <PointsRange min={task.min} max={task.max} each={Boolean(task.units)} />
       <Envelopes count={task.bidders} mine={mine} />
       <p className="lot-due"><CalendarDays size={15} />{t("Due ", "التسليم ")}{date(at(task.deadline))}{task.negotiable && t(", negotiable", "، قابل للتفاوض")}</p>
       {!preview && (withdrawn.includes(task.id)
@@ -54,6 +56,11 @@ export function Auctions() {
 
 /* ---------- bid slip ---------- */
 export function BidScreen() {
+  const { tasks, taskId } = useStore();
+  const task = tasks.find((one) => one.id === taskId);
+  return task?.stage === "available" && task.units ? <BulkBid key={task.id} task={task} /> : task?.stage === "available" && task.parts ? <PartsBid key={task.id} task={task} /> : <OneBid />;
+}
+function OneBid() {
   const { t, l, date } = useText();
   const { tasks, taskId, bids, withdrawn, go } = useStore();
   const task = tasks.find((one) => one.id === taskId && one.closes !== undefined) ?? tasks.find((one) => one.id === "t1")!;
@@ -85,6 +92,22 @@ export function BidScreen() {
   );
 }
 
+export function Attach({ files, setFiles }: { files: string[]; setFiles: (files: string[]) => void }) {
+  const { t } = useText();
+  const [fileNote, setFileNote] = useState("");
+  const addFiles = (picked: File[]) => {
+    const big = picked.filter((one) => one.size > 20 * 1024 * 1024);
+    const room = [...files, ...picked.filter((one) => !big.includes(one)).map((one) => one.name)];
+    setFileNote(big.length ? t(`${big[0]!.name} is over 20 MB and was not added.`, `حجم ${big[0]!.name} يتجاوز 20 ميجابايت ولم يُضف.`) : room.length > 5 ? t("A bid holds 5 files. The extra ones were not added.", "يتسع العرض لخمسة ملفات. لم تُضف الملفات الزائدة.") : "");
+    setFiles(room.slice(0, 5));
+  };
+  return (
+    <div className="files"><label className="btn btn-plain file"><Paperclip size={16} />{t("Attach files", "أرفق ملفات")}<input type="file" multiple onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>
+        <span className={fileNote ? "field-error" : "hint"} role={fileNote ? "alert" : undefined}>{fileNote || t("Up to 5 files, 20 MB each.", "حتى 5 ملفات، 20 ميجابايت لكل ملف.")}</span>
+        {files.length > 0 && <ul>{files.map((name, i) => <li key={`${name}-${i}`}><FileText size={15} /><bdi>{name}</bdi><button type="button" className="icon" aria-label={t(`Remove ${name}`, `أزل ${name}`)} onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={15} /></button></li>)}</ul>}</div>
+  );
+}
+
 function Slip({ task }: { task: Task }) {
   const { t, date } = useText();
   const { sealBid } = useStore();
@@ -94,13 +117,6 @@ function Slip({ task }: { task: Task }) {
   const [text, setText] = useState("");
   const [link, setLink] = useState("");
   const [files, setFiles] = useState<string[]>([]);
-  const [fileNote, setFileNote] = useState("");
-  const addFiles = (picked: File[]) => {
-    const big = picked.filter((one) => one.size > 20 * 1024 * 1024);
-    const room = [...files, ...picked.filter((one) => !big.includes(one)).map((one) => one.name)];
-    setFileNote(big.length ? t(`${big[0]!.name} is over 20 MB and was not added.`, `حجم ${big[0]!.name} يتجاوز 20 ميجابايت ولم يُضف.`) : room.length > 5 ? t("A bid holds 5 files. The extra ones were not added.", "يتسع العرض لخمسة ملفات. لم تُضف الملفات الزائدة.") : "");
-    setFiles(room.slice(0, 5));
-  };
   const [asking, setAsking] = useState(false);
   const bad = points < task.min || points > task.max || !Number.isInteger(points);
   const set = (value: number) => { setPoints(value); setAsking(false); };
@@ -132,9 +148,7 @@ function Slip({ task }: { task: Task }) {
         {(id, note) => <textarea id={id} aria-describedby={note} className="input" rows={4} dir="auto" value={text} onChange={(e) => setText(e.target.value)} />}
       </Field>
       <Field label={t("Link to similar work", "رابط لعمل مشابه")}>{(id) => <input id={id} className="input" dir="ltr" type="url" value={link} onChange={(e) => setLink(e.target.value)} />}</Field>
-      <div className="files"><label className="btn btn-plain file"><Paperclip size={16} />{t("Attach files", "أرفق ملفات")}<input type="file" multiple onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>
-        <span className={fileNote ? "field-error" : "hint"} role={fileNote ? "alert" : undefined}>{fileNote || t("Up to 5 files, 20 MB each.", "حتى 5 ملفات، 20 ميجابايت لكل ملف.")}</span>
-        {files.length > 0 && <ul>{files.map((name, i) => <li key={`${name}-${i}`}><FileText size={15} /><bdi>{name}</bdi><button type="button" className="icon" aria-label={t(`Remove ${name}`, `أزل ${name}`)} onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={15} /></button></li>)}</ul>}</div>
+      <Attach files={files} setFiles={setFiles} />
       {asking ? (
         <div className="confirm" role="alert">
           <p>{t("A sealed bid is final. You can withdraw it, but you cannot change it or bid again.", "العرض المغلق نهائي. يمكنك سحبه، لكن لا يمكنك تعديله أو التقديم مرة أخرى.")}</p>
@@ -146,11 +160,12 @@ function Slip({ task }: { task: Task }) {
   );
 }
 
-function Sealed({ task }: { task: Task }) {
-  const { t, points, date, dateTime } = useText();
+export function Sealed({ task }: { task: Task }) {
+  const { t, l, points, date, dateTime } = useText();
   const { bids, withdraw } = useStore();
   const [asking, setAsking] = useState(false);
   const bid = bids[task.id]!;
+  const say = useUnits();
   return (
     <div className="slip slip-sealed">
       <div className="seal-scene" aria-hidden="true">
@@ -161,6 +176,8 @@ function Sealed({ task }: { task: Task }) {
       <p>{t("Only the house managers and admins can open it. You will be told the result either way.", "لا يفتحه إلا مديرو الدار ومسؤولو الشركة. ستصلك النتيجة في كل الأحوال.")}</p>
       <dl className="facts">
         <div><dt>{t("You asked for", "طلبت")}</dt><dd>{points(bid.points)}</dd></div>
+        {bid.units && <div><dt>{t("For", "مقابل")}</dt><dd>{say(bid.units, task.unit!)}<small>{t(`${bid.price!.toFixed(2)} each`, `${bid.price!.toFixed(2)} للوحدة`)}</small></dd></div>}
+        {task.parts && <div><dt>{t("For", "مقابل")}</dt><dd>{bid.picks ? task.parts.filter((one) => one.id in bid.picks!).map((one) => <span key={one.id}>{l(one.title)}, {bid.picks![one.id]}</span>) : t("The whole task", "المهمة كاملة")}</dd></div>}
         <div><dt>{t("You deliver by", "ستسلّم في")}</dt><dd>{date(at(bid.days === null ? task.deadline : bid.days * 86_400_000))}</dd></div>
         <div><dt>{t("Auction closes", "يُغلق المزاد")}</dt><dd>{dateTime(at(task.closes ?? 0))}</dd></div>
       </dl>

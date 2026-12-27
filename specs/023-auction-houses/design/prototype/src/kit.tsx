@@ -229,11 +229,11 @@ export const Envelope = ({ mine, className = "" }: { mine?: boolean; className?:
   </span>
 );
 
-export function PointsRange({ min, max }: { min: number; max: number }) {
+export function PointsRange({ min, max, each }: { min: number; max: number; each?: boolean }) {
   const { t } = useText();
   return (
     <span className="range">
-      <bdi className="num" dir="ltr">{min}<i>–</i>{max}</bdi><small>{t("points", "نقطة")}</small>
+      <bdi className="num" dir="ltr">{each ? min.toFixed(2) : min}<i>–</i>{each ? max.toFixed(2) : max}</bdi><small>{each ? t("points each", "نقطة للوحدة") : t("points", "نقطة")}</small>
     </span>
   );
 }

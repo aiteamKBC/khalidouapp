@@ -286,3 +286,26 @@ Original questions:
 - A manager who bid still sees, after the award, who has the work and for how many points.
 - An unsent bid's draft is dropped when it is sent or withdrawn, or when the screen learns that the
   auction is over. One that is never opened again is removed 14 days after closing.
+
+### Owner's answers after M3 (27 Dec 2026)
+
+1. A manager who bid and lost still sees on the board who won and for how many points.
+2. A manager who holds or helps on a task cannot change that task's agreed points or shares. Another manager of
+   the house or an admin does it, with a written reason. The server enforces it. (Built in M4.)
+3. Time stays visible to every acceptor. Screenshots are on by default for managers and admins and off by default
+   for an employee acceptor, with a per-house setting to turn them on: `acceptance.employee_screenshots`. (Built in M4.)
+4. Accepted: nobody accepts work they hold or help with; an absent acceptor can be skipped with a reason; review
+   continues with the person who opened the tickets; accepted work leaves the board after 30 days; unused bid
+   drafts go 14 days after the auction closes; reading the bids ends a manager's right to bid on that task.
+
+### M4 design (waiting for approval)
+
+- Screens: publish (three kinds), bid on a quantity, bid on parts or the whole, award a quantity, award parts,
+  and what nobody took. Rules are in `design/DESIGN.md`.
+- New settings: `bulk.award_fewer` (give the rest only if the bidder agreed; or always; or never),
+  `bulk.relist_lot` (lot size when the rest goes back in auction; default all as one lot),
+  `split.whole_bids` (on). `bulk.unit_name` becomes the form that follows a number ("photos").
+- Assumptions: every awarded quantity and every awarded part becomes a card of its own, with its own delivery,
+  acceptance, helpers and points. A bidder on several parts may win only some. A bid is for parts or for the
+  whole, never both. The bidder rules of M2 and M3 (sealed, one bid, no return after withdrawal) apply to the
+  whole task, not to each part. Lots put back in auction are new auctions, so earlier bidders may bid again.
