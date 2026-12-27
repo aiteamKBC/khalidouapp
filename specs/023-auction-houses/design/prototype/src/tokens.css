@@ -16,8 +16,8 @@
   --ah-bad: var(--k-rose); --ah-bad-soft: var(--k-rose-2);
   --ah-rostrum: var(--k-hero-1); --ah-rostrum-2: var(--k-hero-2);
   --house-navy: #2c2356;
-  /* Team colours: validated together for colour-blind separation, white text >= 4.5:1. */
-  --team-ai: #4b35b8; --team-design: #d81b66; --team-coaching: #00805f; --team-content: #a85f00; --team-data: #1a76d2;
+  /* Team colours: the first five are validated together for colour-blind separation; shapes identify teams beyond that. White text >= 4.5:1. */
+  --arms-violet: #4b35b8; --arms-magenta: #d81b66; --arms-green: #00805f; --arms-amber: #a85f00; --arms-blue: #1a76d2; --arms-crimson: #a81f1f; --arms-plum: #8d2f9e; --arms-graphite: #4d566b;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --r-control: 9px; --r-panel: 16px;
   --out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -41,12 +41,12 @@
   --k-hero-1: #3a2c7c; --k-hero-2: #1f1945;
 }
 .ah.is-dark {
-  --team-ai: #7a5cf0; --team-design: #f25a94; --team-coaching: #0f9a6a; --team-content: #c98a10; --team-data: #4aa0f5;
+  --arms-violet: #7a5cf0; --arms-magenta: #f25a94; --arms-green: #0f9a6a; --arms-amber: #c98a10; --arms-blue: #4aa0f5; --arms-crimson: #e0574f; --arms-plum: #bd62d0; --arms-graphite: #8b95ab;
   --house-navy: #453a86; color-scheme: dark;
 }
 /* White text sits on banners and faces, so those keep the deeper steps in both modes. */
 .ah.is-dark :is(.banner-cloth, .face, .crest-stage) {
-  --team-ai: #5a43c9; --team-design: #cf2264; --team-coaching: #007a5a; --team-content: #9a5b00; --team-data: #1a6fc6;
+  --arms-violet: #5a43c9; --arms-magenta: #cf2264; --arms-green: #007a5a; --arms-amber: #9a5b00; --arms-blue: #1a6fc6; --arms-crimson: #a81f1f; --arms-plum: #8d2f9e; --arms-graphite: #566078;
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }

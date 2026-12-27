@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { HOUSES, LEDGER, ROWS, at, house, monthBack, person, sum, type HouseId, type Row } from "./data";
 import { useText, type Text } from "./i18n";
-import { Badge, Button, Choice, Crest, Face, Who, houseFill, useWidth, type Tone } from "./kit";
+import { Badge, Button, Choice, Crest, Face, Who, useHouseFill, useWidth, type Tone } from "./kit";
 import { useStore } from "./store";
 
 const LAST = 5;
@@ -14,6 +14,7 @@ function scoreOf(row: Row, month: number | "all", home: HouseId | "all") {
 /* ---------- balance ---------- */
 export function Balance() {
   const { t, l, points, date, month } = useText();
+  const houseFill = useHouseFill();
   const me = ROWS.find((row) => row.who === "nour")!;
   const total = sum(me.months);
   const parts = (Object.entries(me.houses) as [HouseId, number][]).map(([id, share]) => ({ id, value: Math.round(total * share) }));
@@ -124,11 +125,13 @@ const bandOf = (score: number, average: number) => BANDS.find((band) => score >=
 export function Statistics() {
   const { t, l, points } = useText();
   const [month, setMonth] = useState<number | "all">(LAST);
-  const [home, setHome] = useState<HouseId | "all">("all");
-  const [who, setWho] = useState("ziad");
+  const { surface, viewer } = useStore();
+  const own = surface !== "dashboard";
+  const [home, setHome] = useState<HouseId | "all">("studio");
+  const [who, setWho] = useState(own ? viewer : "ziad");
   const data = useMemo(() => ROWS.map((row) => ({ row, score: scoreOf(row, month, home) })).filter((one) => one.score > 0).sort((a, b) => b.score - a.score), [month, home]);
   const average = sum(data.map((one) => one.score)) / Math.max(1, data.length);
-  const picked = data.find((one) => one.row.who === who) ?? data[0]!;
+  const picked = data.find((one) => one.row.who === who) ?? (own ? { row: ROWS.find((row) => row.who === viewer)!, score: 0 } : data[0]!);
   const exportCsv = () => {
     const head = ["Employee", "Points", "Against average", "Bids", "Won", "Completed", "On time %", "Returns", "Tickets", "Strikes", "Hours on tasks"];
     const lines = data.map(({ row, score }) => [person(row.who).name.en, score, bandOf(score, average).name.en, row.bids, row.won, row.done, row.onTime, row.returns, row.tickets, row.strikes, row.hours].join(","));
@@ -140,9 +143,9 @@ export function Statistics() {
   };
   return (
     <div className="page">
-      <header className="page-head"><div><h1>{t("Statistics", "الإحصائيات")}</h1><p>{t("Who is ahead, who is on track and who needs a conversation.", "من يتقدم، ومن يسير في المسار، ومن يحتاج إلى متابعة.")}</p></div><Button icon={<Download size={16} />} onClick={exportCsv}>{t("Export CSV", "تصدير CSV")}</Button></header>
+      <header className="page-head"><div><h1>{own ? t("My statistics", "إحصائياتي") : t("Statistics", "الإحصائيات")}</h1><p>{own ? t("Your results against the average. Only you, managers and admins see this page.", "نتائجك مقابل المتوسط. لا يراها إلا أنت والمديرون ومسؤولو الشركة.") : t("Who is ahead, who is on track and who needs a conversation.", "من يتقدم، ومن يسير في المسار، ومن يحتاج إلى متابعة.")}</p></div>{!own && <Button icon={<Download size={16} />} onClick={exportCsv}>{t("Export CSV", "تصدير CSV")}</Button>}</header>
       <Filters {...{ month, setMonth, home, setHome }} allTime />
-      <section><h2>{t("Everyone against the average", "الجميع مقابل المتوسط")}</h2><Strip data={data} average={average} who={picked.row.who} onPick={setWho} /></section>
+      {!own && <section><h2>{t("Everyone against the average", "الجميع مقابل المتوسط")}</h2><Strip data={data} average={average} who={picked.row.who} onPick={setWho} /></section>}
       <section className="person">
         <div className="person-head"><Who id={picked.row.who} sub={l(bandOf(picked.score, average).name)} /><span className="person-score"><b className="num">{picked.score}</b>{t(`points, average ${Math.round(average)}`, `نقطة، والمتوسط ${Math.round(average)}`)}</span></div>
         <Trend row={picked.row} home={home} />
@@ -157,13 +160,13 @@ export function Statistics() {
         </dl>
         <p className="hint">{t("These measures cover the last six months.", "تغطي هذه المقاييس آخر ستة أشهر.")}</p>
       </section>
-      <section><h2>{t("All measures", "كل المقاييس")}</h2>
+      {!own && <section><h2>{t("All measures", "كل المقاييس")}</h2>
         <div className="table-wrap" tabIndex={0} role="region" aria-label={t("All measures", "كل المقاييس")}><table className="table table-pick">
           <thead><tr><th>{t("Employee", "الموظف")}</th><th className="n">{t("Points", "النقاط")}</th><th>{t("Against average", "مقابل المتوسط")}</th><th className="n">{t("Won / bids", "فوز / عروض")}</th><th className="n">{t("Completed", "مكتملة")}</th><th className="n">{t("On time", "في الموعد")}</th><th className="n">{t("Sent back", "أُعيدت")}</th><th className="n">{t("Tickets", "التذاكر")}</th><th className="n">{t("Strikes", "الإنذارات")}</th><th className="n">{t("Hours", "الساعات")}</th></tr></thead>
           <tbody>{data.map(({ row, score }) => { const band = bandOf(score, average); return (
             <tr key={row.who} data-picked={row.who === picked.row.who || undefined}><th scope="row"><button type="button" onClick={() => setWho(row.who)}><Face id={row.who} size={26} />{l(person(row.who).name)}</button></th><td className="n num" title={points(score)}><strong>{score}</strong></td><td><Badge tone={band.tone}>{l(band.name)}</Badge></td><td className="n num"><bdi>{row.won} / {row.bids}</bdi></td><td className="n num">{row.done}</td><td className="n num">{row.onTime}%</td><td className="n num">{row.returns}</td><td className="n num">{row.tickets}</td><td className="n num">{row.strikes}</td><td className="n num">{row.hours}</td></tr>); })}</tbody>
         </table></div>
-      </section>
+      </section>}
     </div>
   );
 }

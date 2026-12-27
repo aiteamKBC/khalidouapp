@@ -1,9 +1,9 @@
 import {
-  useEffect, useId, useLayoutEffect, useRef, useState,
+  createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
   type ButtonHTMLAttributes, type CSSProperties, type ReactNode,
 } from "react";
-import { Mail } from "lucide-react";
-import { TEAMS, person, type TeamId } from "./data";
+import { SHAPES, defaultArms, type Arms } from "./arms";
+import { TEAMS, TEAM_IDS, person, type TeamId } from "./data";
 import { useText } from "./i18n";
 
 export function useNow(every = 1000) {
@@ -32,19 +32,17 @@ export function useWidth<E extends HTMLElement>() {
 /* ---------- crest: a house's arms are its teams' arms on one shield ---------- */
 
 const SHIELD = "M50 3 C62 11 78 16 93 18 L93 62 C93 88 72 106 50 117 C28 106 7 88 7 62 L7 18 C22 16 38 11 50 3Z";
-/** Each team owns a colour and a shape, so arms never depend on colour alone. */
-const CHARGES: Record<TeamId, string> = {
-  ai: "M0 82 L50 40 L100 82 L100 104 L50 62 L0 104Z",
-  design: "M-6 10 L16 -4 L106 92 L84 108Z",
-  coaching: "M38 0 H62 V120 H38Z",
-  content: "M0 42 H100 V66 H0Z",
-  data: "M50 26 L80 60 L50 94 L20 60Z",
-};
-export const tincture = (team: TeamId) => `var(--team-${team})`;
+/** Team arms are data chosen by an admin; the store replaces this map when they change. */
+export type ArmsMap = Record<TeamId, Arms>;
+export const ArmsContext = createContext<ArmsMap>(
+  Object.fromEntries(TEAM_IDS.map((id, n) => [id, defaultArms(n)])) as ArmsMap);
+export const paint = (arms: Arms) => `var(--arms-${arms.color})`;
 
-export function Crest({ teams, size = 40, rim = "var(--ah-surface)", label }: {
-  teams: TeamId[]; size?: number; rim?: string; label?: string;
+export function Crest({ teams, size = 40, rim = "var(--ah-surface)", label, arms: preview }: {
+  teams: TeamId[]; size?: number; rim?: string; label?: string; arms?: ArmsMap;
 }) {
+  const saved = useContext(ArmsContext);
+  const arms = preview ?? saved;
   const id = useId();
   const company = teams.length === 0 || teams.length > 4;
   const cells: [number, number, number, number][] =
@@ -66,8 +64,8 @@ export function Crest({ teams, size = 40, rim = "var(--ah-surface)", label }: {
           const [x, y, w, h] = cells[i]!;
           return (
             <svg key={team} x={x} y={y} width={w} height={h} viewBox="0 0 100 120" preserveAspectRatio="none">
-              <rect width="100" height="120" fill={tincture(team)} />
-              <path d={CHARGES[team]} fill="#fff" />
+              <rect width="100" height="120" fill={paint(arms[team])} />
+              <path d={SHAPES[arms[team].shape]} fill="#fff" />
             </svg>
           );
         })}
@@ -78,12 +76,15 @@ export function Crest({ teams, size = 40, rim = "var(--ah-surface)", label }: {
 }
 
 /** Bar and banner fill for a house: one colour per team, in crest order. */
-export function houseFill(teams: TeamId[], direction = "to bottom") {
-  if (teams.length > 4) return "var(--house-navy)";
-  if (teams.length === 1) return tincture(teams[0]!);
-  const step = 100 / teams.length;
-  return `linear-gradient(${direction}, ${teams
-    .map((team, i) => `${tincture(team)} ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
+export function useHouseFill() {
+  const arms = useContext(ArmsContext);
+  return (teams: TeamId[], direction = "to bottom") => {
+    if (teams.length === 0 || teams.length > 4) return "var(--house-navy)";
+    if (teams.length === 1) return paint(arms[teams[0]!]);
+    const step = 100 / teams.length;
+    return `linear-gradient(${direction}, ${teams
+      .map((team, i) => `${paint(arms[team])} ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
+  };
 }
 
 export function TeamNames({ teams }: { teams: TeamId[] }) {
@@ -96,11 +97,12 @@ export function TeamNames({ teams }: { teams: TeamId[] }) {
 
 export function Face({ id, size = 32 }: { id: string; size?: number }) {
   const { l } = useText();
+  const arms = useContext(ArmsContext);
   const who = person(id);
   const name = l(who.name);
   const letters = name.split(" ").map((part) => part[0]).slice(0, 2).join("\u200c");
   return (
-    <span className="face" style={{ width: size, height: size, fontSize: size * 0.38, background: tincture(who.team) }} aria-hidden="true">
+    <span className="face" style={{ width: size, height: size, fontSize: size * 0.38, background: paint(arms[who.team]) }} aria-hidden="true">
       {letters}
     </span>
   );
@@ -136,10 +138,10 @@ export function Choice<V extends string>({ label, value, options, onChange, smal
   );
 }
 
-export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
+export function Switch({ on, onChange, label, name }: { on: boolean; onChange: (on: boolean) => void; label: string; name?: string }) {
   return (
     <label className="switch">
-      <input type="checkbox" role="switch" checked={on} onChange={(event) => onChange(event.target.checked)} />
+      <input type="checkbox" role="switch" aria-label={name} checked={on} onChange={(event) => onChange(event.target.checked)} />
       <span aria-hidden="true" />{label}
     </label>
   );
@@ -284,4 +286,3 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     </dialog>
   );
 }
-export const MailIcon = Mail;

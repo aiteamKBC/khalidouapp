@@ -16,10 +16,13 @@ This is a large feature in ten milestones, M0 to M9, listed in plan.md section
 is finished and I have answered.
 
 How to work:
-- One branch and one pull request per milestone:
-  `feat/023-m0-design`, `feat/023-m1-houses`, and so on, each from `main` (or
-  from the previous milestone's branch if it is not merged yet; tell me which
-  base you used). Use a separate worktree.
+- One branch for the whole feature: `feat/023-auction-houses`, created from
+  `feat/023-m0-design`. Build every milestone on it and push to it when each
+  milestone is done. Never open a pull request; the owner opens one when
+  ready to merge. Use a separate worktree.
+- Design the settings screens at the start of M1, and the bulk, split, routine,
+  helper and strike screens at the start of their own milestones. Show each to
+  the owner before building it.
 - For each milestone, you, the lead, write all migrations and the shared
   contract first, alone. Then run up to 5 parallel agents in their own
   worktrees, split as in plan.md section 7.
@@ -69,10 +72,9 @@ publication, nothing against the database in `backend/.env`, no secrets or
 employee data in Git or logs. Do not touch attendance, payroll, accrual, idle,
 clock or screenshot-capture logic.
 
-At the end of each milestone, push the branch, open the pull request, and give
-me: what was built per screen, the reports listed under "Risky parts" that
+At the end of each milestone, push the branch and give me: what was built per screen, the reports listed under "Risky parts" that
 apply, the settings keys added, the test files added (unrun), the commands I
 should run, and anything you were unsure about or that the spec left open
 (plan.md section 8). Then wait.
 
-Start now with M0.
+M0 is approved. Continue from the milestone the owner names.

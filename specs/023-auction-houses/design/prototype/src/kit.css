@@ -67,7 +67,7 @@ textarea.input { resize: vertical; }
 .envelopes.on-rostrum { color: #fff; font-size: 16px; }
 .on-rostrum .envelope { background: rgb(255 255 255 / 0.14); box-shadow: inset 0 0 0 1.4px #fff; }
 .on-rostrum .envelope path { stroke: #fff; } .on-rostrum .envelope circle { fill: #fff; }
-.on-rostrum .envelope.is-mine { background: #fff; } .on-rostrum .is-mine path { stroke: var(--ah-rostrum); } .on-rostrum .is-mine circle { fill: var(--team-design); }
+.on-rostrum .envelope.is-mine { background: #fff; } .on-rostrum .is-mine path { stroke: var(--ah-rostrum); } .on-rostrum .is-mine circle { fill: var(--arms-magenta); }
 .range { display: inline-flex; align-items: baseline; gap: 6px; }
 .range .num { font-size: 32px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
 .range i { font-style: normal; font-weight: 400; color: var(--ah-muted); margin: 0 2px; }

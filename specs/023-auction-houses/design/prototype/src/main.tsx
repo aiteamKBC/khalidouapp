@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BarChart3, CalendarCheck2, ClipboardCheck, Clock, Coins, Gavel, Landmark, LayoutDashboard, Moon, Sun, Trophy, UserRound, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarCheck2, ClipboardCheck, Clock, Coins, Gavel, Landmark, LayoutDashboard, Moon, SlidersHorizontal, Sun, Trophy, UserRound, Users, type LucideIcon } from "lucide-react";
 import { appearanceVariables } from "../../../../../frontend/shared/appearance-palettes";
 import { Auctions, BidScreen, Compare } from "./auction";
 import { Components } from "./components";
@@ -9,6 +9,7 @@ import { Board, Houses, Publish } from "./houses";
 import { LangContext, useText, type Lang, type Text } from "./i18n";
 import { Face, Toasts } from "./kit";
 import { Balance, Leaderboard, Statistics } from "./points";
+import { HouseEditor, Settings, TeamArms } from "./settings";
 import { StoreProvider, useStore, type Screen, type Surface } from "./store";
 
 const T = (en: string, ar: string): Text => ({ en, ar });
@@ -23,7 +24,10 @@ const SCREENS: Record<Screen, { name: Text; on: Surface[]; view: () => React.Rea
   ticket: { name: T("Ticket thread", "محادثة التذكرة"), on: ["dashboard", "portal", "desktop"], view: () => <TicketScreen /> },
   balance: { name: T("My points", "نقاطي"), on: ["portal", "desktop"], view: () => <Balance /> },
   leaderboard: { name: T("Leaderboard", "لوحة الصدارة"), on: ["dashboard", "portal", "desktop"], view: () => <Leaderboard /> },
-  statistics: { name: T("Statistics", "الإحصائيات"), on: ["dashboard"], view: () => <Statistics /> },
+  settings: { name: T("Settings: rules", "الإعدادات: القواعد"), on: ["dashboard"], view: () => <Settings /> },
+  teams: { name: T("Settings: team crests", "الإعدادات: شارات الفرق"), on: ["dashboard"], view: () => <TeamArms /> },
+  house: { name: T("Settings: houses", "الإعدادات: الدور"), on: ["dashboard"], view: () => <HouseEditor /> },
+  statistics: { name: T("Statistics", "الإحصائيات"), on: ["dashboard", "portal", "desktop"], view: () => <Statistics /> },
   components: { name: T("Components", "المكونات"), on: ["dashboard", "portal", "desktop"], view: () => <Components /> },
 };
 const SURFACES: { id: Surface; name: Text }[] = [
@@ -34,7 +38,7 @@ type Skin = "orbit" | "ember" | "forest";
 function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
   const { t, l } = useText();
   const store = useStore();
-  const { surface, screen, go, setSurface } = store;
+  const { surface, screen, go, setSurface, admin, setAdmin, setScope } = store;
   const query = new URLSearchParams(location.hash.slice(1));
   const [dark, setDark] = useState(query.get("theme") === "dark");
   const [skin, setSkin] = useState<Skin>((query.get("skin") as Skin) || "orbit");
@@ -58,9 +62,10 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
   return (
     <div className={`ah ah-${surface}${dark ? " is-dark" : ""}`} style={vars}>
       <div className="review-bar">
-        <strong>{t("M0 design", "تصميم M0")}</strong>
+        <strong>{t("Auction houses design", "تصميم دور المزادات")}</strong>
         <label>{t("Surface", "الواجهة")}<select value={surface} onChange={(e) => change(e.target.value as Surface)}>{SURFACES.map((one) => <option key={one.id} value={one.id}>{l(one.name)}</option>)}</select></label>
         <label>{t("Screen", "الشاشة")}<select value={screen} onChange={(e) => go(e.target.value as Screen)}>{(Object.keys(SCREENS) as Screen[]).filter((id) => SCREENS[id].on.includes(surface)).map((id) => <option key={id} value={id}>{l(SCREENS[id].name)}</option>)}</select></label>
+        {surface === "dashboard" && <label>{t("Signed in as", "الدخول بصفة")}<select value={admin ? "admin" : "manager"} onChange={(e) => { const next = e.target.value === "admin"; setAdmin(next); setScope(next ? "company" : "studio"); if (!next && (screen === "teams" || screen === "house")) go("settings"); }}><option value="admin">{t("Admin", "مسؤول")}</option><option value="manager">{t("House manager", "مدير دار")}</option></select></label>}
         {surface !== "dashboard" && <label>{t("Palette", "الألوان")}<select value={skin} onChange={(e) => setSkin(e.target.value as Skin)}><option value="orbit">Orbit</option><option value="ember">Ember</option><option value="forest">Forest</option></select></label>}
         <button type="button" onClick={() => setDark(!dark)}>{dark ? <Sun size={15} /> : <Moon size={15} />}{dark ? t("Light", "فاتح") : t("Dark", "داكن")}</button>
         <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} lang={lang === "en" ? "ar" : "en"}>{lang === "en" ? "العربية" : "English"}</button>
@@ -72,13 +77,13 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
   );
 }
 
-const GROUP: Partial<Record<Screen, Screen>> = { bid: "auctions", publish: "houses", compare: "houses", ticket: "review" };
+const GROUP: Partial<Record<Screen, Screen>> = { bid: "auctions", publish: "houses", compare: "houses", ticket: "review", teams: "settings", house: "settings" };
 /** An employee reaches tickets from the work he holds; a manager from the review queue. */
 const activeTab = (surface: Surface, screen: Screen): Screen =>
   surface === "dashboard" ? (screen === "board" ? "houses" : GROUP[screen] ?? screen) : screen === "ticket" ? "board" : GROUP[screen] ?? screen;
 function Shell({ children }: { children: React.ReactNode }) {
   const { t, l } = useText();
-  const { surface, screen, go, reviews, viewer } = useStore();
+  const { surface, screen, go, reviews, viewer, admin } = useStore();
   const waiting = reviews.filter((item) => item.chain[item.step] === viewer).length;
   const link = (id: Screen, name: Text, Icon: LucideIcon) => (
     <button key={id} type="button" aria-current={activeTab(surface, screen) === id ? "page" : undefined} onClick={() => go(id)}>
@@ -91,13 +96,13 @@ function Shell({ children }: { children: React.ReactNode }) {
         <p>{t("Existing pages", "الصفحات الحالية")}</p>
         {([[LayoutDashboard, T("Overview", "نظرة عامة")], [CalendarCheck2, T("Attendance", "الحضور")], [Users, T("Teams", "الفرق")]] as [LucideIcon, Text][]).map(([Icon, name]) => <span key={name.en} className="nav-idle"><Icon size={18} />{l(name)}</span>)}
         <p>{t("Auctions", "المزادات")}</p>
-        {link("houses", T("Houses", "الدور"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}{link("statistics", T("Statistics", "الإحصائيات"), BarChart3)}
-        <div className="dash-user"><Face id={viewer} /><span>{t("Dalia Nassar", "داليا نصار")}<small>{t("House manager", "مدير دار")}</small></span></div>
+        {link("houses", T("Houses", "الدور"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}{link("statistics", T("Statistics", "الإحصائيات"), BarChart3)}{link("settings", T("Settings", "الإعدادات"), SlidersHorizontal)}
+        <div className="dash-user"><Face id={viewer} /><span>{t("Dalia Nassar", "داليا نصار")}<small>{admin ? t("Admin", "مسؤول") : t("House manager", "مدير دار")}</small></span></div>
       </nav>
       <div className="dash-main">{children}</div>
     </div>
   );
-  const tabs = <nav className="tabs" aria-label={t("Auctions", "المزادات")}>{link("auctions", T("Auctions", "المزادات"), Gavel)}{link("board", T("My work", "أعمالي"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("balance", T("My points", "نقاطي"), Coins)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}</nav>;
+  const tabs = <nav className="tabs" aria-label={t("Auctions", "المزادات")}>{link("auctions", T("Auctions", "المزادات"), Gavel)}{link("board", T("My work", "أعمالي"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("balance", T("My points", "نقاطي"), Coins)}{link("statistics", T("My statistics", "إحصائياتي"), BarChart3)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}</nav>;
   if (surface === "portal") return <div className="portal"><header><div className="brand"><span className="brand-logo" /><span>Khaliduo</span></div>{tabs}<Face id={viewer} /></header>{children}</div>;
   return (
     <div className="desk"><div className="window">
@@ -111,12 +116,15 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 /** Tracking never needs a task: "No task selected" is a normal, complete state (spec 10). */
 function WorkingOn() {
-  const { t } = useText();
+  const { t, l } = useText();
+  const { tasks, viewer, moveTask } = useStore();
   const [value, setValue] = useState("");
+  const held = tasks.filter((task) => task.owner === viewer && (task.stage === "taken" || task.stage === "progress"));
+  const pick = (id: string) => { setValue(id); if (held.find((task) => task.id === id)?.stage === "taken") moveTask(id, "progress"); };
   return (
     <label className="working"><i aria-hidden="true" /><span className="num">3:42</span>
-      <select aria-label={t("Working on this now", "أعمل عليها الآن")} value={value} onChange={(e) => setValue(e.target.value)}>
-        <option value="">{t("No task selected", "بدون مهمة")}</option><option value="t6">{t("Course page header and hero", "رأس صفحة الدورة والواجهة الرئيسية")}</option>
+      <select aria-label={t("Working on this now", "أعمل عليها الآن")} value={value} onChange={(e) => pick(e.target.value)}>
+        <option value="">{t("No task selected", "بدون مهمة")}</option>{held.map((task) => <option key={task.id} value={task.id}>{l(task.title)}</option>)}
       </select></label>
   );
 }

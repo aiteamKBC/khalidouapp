@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { ChevronLeft, FileText, Link2, Paperclip } from "lucide-react";
+import { ChevronLeft, FileText, Link2, Paperclip, X } from "lucide-react";
 import { CLOSED_LOT, HOUSES, START, at, house, person, type HouseId, type Task } from "./data";
 import { useText } from "./i18n";
-import { Badge, Button, Choice, Countdown, Crest, Empty, Envelope, Envelopes, Face, Field, MetricBars, PointsRange, TimeLine, Who, houseFill } from "./kit";
+import { Badge, Button, Choice, Countdown, Crest, Empty, Envelope, Envelopes, Face, Field, MetricBars, PointsRange, TimeLine, Who, useHouseFill } from "./kit";
 import { useStore } from "./store";
 
 /* ---------- auction card ---------- */
 export function LotCard({ task, preview }: { task: Task; preview?: boolean }) {
   const { t, l, date } = useText();
+  const houseFill = useHouseFill();
   const { go, bids, withdrawn } = useStore();
   const home = house(task.house);
   const mine = Boolean(bids[task.id]);
@@ -56,6 +57,7 @@ export function Auctions() {
 /* ---------- bid slip ---------- */
 export function BidScreen() {
   const { t, l, date } = useText();
+  const houseFill = useHouseFill();
   const { tasks, taskId, bids, withdrawn, go } = useStore();
   const task = tasks.find((one) => one.id === taskId && one.closes !== undefined) ?? tasks.find((one) => one.id === "t1")!;
   const home = house(task.house);
@@ -98,7 +100,14 @@ function Slip({ task }: { task: Task }) {
   const [days, setDays] = useState(base);
   const [text, setText] = useState("");
   const [link, setLink] = useState("");
-  const [file, setFile] = useState("");
+  const [files, setFiles] = useState<string[]>([]);
+  const [fileNote, setFileNote] = useState("");
+  const addFiles = (picked: File[]) => {
+    const big = picked.filter((one) => one.size > 20 * 1024 * 1024);
+    const room = [...files, ...picked.filter((one) => !big.includes(one)).map((one) => one.name)];
+    setFileNote(big.length ? t(`${big[0]!.name} is over 20 MB and was not added.`, `حجم ${big[0]!.name} يتجاوز 20 ميجابايت ولم يُضف.`) : room.length > 5 ? t("A bid holds 5 files. The extra ones were not added.", "يتسع العرض لخمسة ملفات. لم تُضف الملفات الزائدة.") : "");
+    setFiles(room.slice(0, 5));
+  };
   const [asking, setAsking] = useState(false);
   const bad = points < task.min || points > task.max || !Number.isInteger(points);
   const set = (value: number) => { setPoints(value); setAsking(false); };
@@ -130,11 +139,13 @@ function Slip({ task }: { task: Task }) {
         {(id, note) => <textarea id={id} aria-describedby={note} className="input" rows={4} dir="auto" value={text} onChange={(e) => setText(e.target.value)} />}
       </Field>
       <Field label={t("Link to similar work", "رابط لعمل مشابه")}>{(id) => <input id={id} className="input" dir="ltr" type="url" value={link} onChange={(e) => setLink(e.target.value)} />}</Field>
-      <label className="btn btn-plain file"><Paperclip size={16} />{file || t("Attach a file", "أرفق ملفًا")}<input type="file" onChange={(e) => setFile(e.target.files?.[0]?.name ?? "")} /></label>
+      <div className="files"><label className="btn btn-plain file"><Paperclip size={16} />{t("Attach files", "أرفق ملفات")}<input type="file" multiple onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>
+        <span className={fileNote ? "field-error" : "hint"} role={fileNote ? "alert" : undefined}>{fileNote || t("Up to 5 files, 20 MB each.", "حتى 5 ملفات، 20 ميجابايت لكل ملف.")}</span>
+        {files.length > 0 && <ul>{files.map((name, i) => <li key={`${name}-${i}`}><FileText size={15} /><bdi>{name}</bdi><button type="button" className="icon" aria-label={t(`Remove ${name}`, `أزل ${name}`)} onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={15} /></button></li>)}</ul>}</div>
       {asking ? (
         <div className="confirm" role="alert">
           <p>{t("A sealed bid is final. You can withdraw it, but you cannot change it or bid again.", "العرض المغلق نهائي. يمكنك سحبه، لكن لا يمكنك تعديله أو التقديم مرة أخرى.")}</p>
-          <div className="row"><Button kind="solid" autoFocus onClick={() => sealBid(task.id, { points, days: task.negotiable ? days : null, text, link, file })}>{t(`Seal my bid of ${points}`, `أغلق عرضي بقيمة ${points}`)}</Button>
+          <div className="row"><Button kind="solid" autoFocus onClick={() => sealBid(task.id, { points, days: task.negotiable ? days : null, text, link, files })}>{t(`Seal my bid of ${points}`, `أغلق عرضي بقيمة ${points}`)}</Button>
             <Button kind="quiet" onClick={() => setAsking(false)}>{t("Keep editing", "متابعة التعديل")}</Button></div>
         </div>
       ) : <Button kind="solid" type="submit" className="btn-wide">{t("Review and seal", "راجع وأغلق العرض")}</Button>}
@@ -172,7 +183,9 @@ function Sealed({ task }: { task: Task }) {
 /* ---------- manager compares opened bids ---------- */
 export function Compare() {
   const { t, l, date, points } = useText();
-  const { award, setAward, notify } = useStore();
+  const { award, setAward, notify, saved } = useStore();
+  const limit = (saved.studio?.["work.max_open_tasks"] ?? saved.company?.["work.max_open_tasks"] ?? null) as number | null;
+  const full = (open: number) => limit !== null && open >= limit;
   const [chosen, setChosen] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
@@ -223,8 +236,9 @@ export function Compare() {
                 {bid.file && <li><FileText size={15} /><bdi>{bid.file}</bdi></li>}
                 {!bid.link && !bid.file && <li>{t("No link or file", "لا يوجد رابط أو ملف")}</li>}
               </ul>
-              <p className="bid-record">{t(`${bid.onTime}% delivered on time`, `سلّم ${bid.onTime}% في الموعد`)}</p>
-              {!award && <Button kind={chosen === bid.who ? "solid" : "plain"} aria-pressed={chosen === bid.who} onClick={() => { setChosen(bid.who); setTried(false); }}>{chosen === bid.who ? t("Chosen", "تم الاختيار") : t("Choose this bid", "اختر هذا العرض")}</Button>}
+              <dl className="bid-record"><div><dt>{t("Open tasks", "مهام مفتوحة")}</dt><dd className={full(bid.open) ? "ink-warn" : ""}><span className="num">{bid.open}</span>{full(bid.open) && t(`House limit is ${limit}`, `حد الدار ${limit}`)}</dd></div><div><dt>{t("On time", "في الموعد")}</dt><dd><span className="num">{bid.onTime}%</span></dd></div></dl>
+              {!award && full(bid.open) && <p className="hint">{t("Cannot be chosen until one of these tasks is finished.", "لا يمكن اختياره حتى تكتمل إحدى هذه المهام.")}</p>}
+              {!award && !full(bid.open) && <Button kind={chosen === bid.who ? "solid" : "plain"} aria-pressed={chosen === bid.who} onClick={() => { setChosen(bid.who); setTried(false); }}>{chosen === bid.who ? t("Chosen", "تم الاختيار") : t("Choose this bid", "اختر هذا العرض")}</Button>}
               {won && <Badge tone="good">{t("Won", "فائز")}</Badge>}
             </article>
           );

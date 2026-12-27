@@ -1,12 +1,25 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { REVIEWS, TASKS, type HouseId, type ReviewItem, type Task, type TeamId } from "./data";
 import type { Text } from "./i18n";
-import type { Notice } from "./kit";
+import { ArmsContext, type ArmsMap, type Notice } from "./kit";
+import { TEAM_IDS } from "./data";
+import { defaultArms } from "./arms";
+import type { Value } from "./catalogue";
 
 export type Surface = "dashboard" | "portal" | "desktop";
 export type Screen =
   | "houses" | "board" | "publish" | "compare" | "auctions" | "bid"
-  | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components";
+  | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components"
+  | "settings" | "teams" | "house";
+export type Scope = "company" | HouseId | "task";
+type Change = { who: string; where: Scope; key: string; from: string; to: string; when: number };
+const SAVED: Partial<Record<Scope, Record<string, Value>>> = {
+  studio: { "acceptance.steps": ["nour"], "auction.length_hours": 48, "work.max_open_tasks": 3, "board.columns": [
+    { id: "c1", name: "Available", meaning: "auction" }, { id: "c2", name: "Taken", meaning: "held" }, { id: "c3", name: "In progress", meaning: "working" }, { id: "c7", name: "Waiting for client", meaning: "working" },
+    { id: "c4", name: "Submitted", meaning: "submitted" }, { id: "c5", name: "Under review", meaning: "review" }, { id: "c6", name: "Done", meaning: "done" }] },
+  design: { "creativity.mode": "required", "bonus.max_percent": 30 },
+  task: { "auction.length_hours": 72 },
+};
 
 export type Ticket = {
   id: number; by: string; state: "open" | "fixed" | "closed"; title: Text; openedHours: number;
@@ -26,7 +39,7 @@ const TICKETS: Ticket[] = [
   ] },
 ];
 
-export type MyBid = { points: number; days: number | null; text: string; link: string; file: string };
+export type MyBid = { points: number; days: number | null; text: string; link: string; files: string[] };
 
 function useStoreValue() {
   const [surface, setSurface] = useState<Surface>("dashboard");
@@ -39,6 +52,11 @@ function useStoreValue() {
   const [award, setAward] = useState<{ who: string; reason: string } | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>(REVIEWS);
   const [tickets, setTickets] = useState<Ticket[]>(TICKETS);
+  const [arms, setArms] = useState<ArmsMap>(() => Object.fromEntries(TEAM_IDS.map((id, n) => [id, defaultArms(n)])) as ArmsMap);
+  const [admin, setAdmin] = useState(true);
+  const [scope, setScope] = useState<Scope>("company");
+  const [saved, setSaved] = useState(SAVED);
+  const [log, setLog] = useState<Change[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   return useMemo(() => {
     const go = (next: Screen, options: { house?: HouseId; task?: string } = {}) => {
@@ -51,7 +69,7 @@ function useStoreValue() {
       setTasks((all) => all.map((task) => (task.id === id ? { ...task, bidders: task.bidders + by } : task)));
     return {
       surface, setSurface, screen, go, houseId, setHouse, taskId, tasks, bids, withdrawn, award, setAward,
-      reviews, setReviews, tickets, setTickets, notices,
+      reviews, setReviews, tickets, setTickets, notices, arms, setArms, admin, setAdmin, scope, setScope, saved, setSaved, log, setLog,
       viewer: surface === "dashboard" ? "dalia" : "nour",
       addTask: (task: Task) => setTasks((all) => [task, ...all]),
       moveTask: (id: string, stage: Task["stage"]) =>
@@ -69,12 +87,13 @@ function useStoreValue() {
       },
       dismiss: (id: number) => setNotices((all) => all.filter((item) => item.id !== id)),
     };
-  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, reviews, tickets, notices]);
+  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, reviews, tickets, notices, arms, admin, scope, saved, log]);
 }
 type Store = ReturnType<typeof useStoreValue>;
 const StoreContext = createContext<Store | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
-  return <StoreContext.Provider value={useStoreValue()}>{children}</StoreContext.Provider>;
+  const store = useStoreValue();
+  return <StoreContext.Provider value={store}><ArmsContext.Provider value={store.arms}>{children}</ArmsContext.Provider></StoreContext.Provider>;
 }
 export function useStore() {
   const store = useContext(StoreContext);

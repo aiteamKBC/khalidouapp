@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { START, TEAMS, TEAM_IDS, TASKS, type TeamId } from "./data";
 import { useText } from "./i18n";
-import { Badge, Button, Countdown, Crest, Empty, Envelopes, Face, Field, MetricBars, PointsRange, Skeleton, TeamNames, houseFill } from "./kit";
+import { Badge, Button, Countdown, Crest, Empty, Envelopes, Face, Field, MetricBars, PointsRange, Skeleton, TeamNames, useHouseFill } from "./kit";
 import { LotCard } from "./auction";
 import { useStore } from "./store";
 
 export function Components() {
   const { t, l } = useText();
+  const houseFill = useHouseFill();
   const { notify, go } = useStore();
   const [teams, setTeams] = useState<TeamId[]>(["ai", "design"]);
   const [state, setState] = useState<"error" | "loading">("error");

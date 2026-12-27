@@ -93,7 +93,11 @@ task or part: min, max, unit, quantity, closes_at, negotiable, audience),
 ## 6. Milestones
 
 Each milestone ships dashboard, portal and desktop together, is usable on its
-own, ends with a design review against M0, and is one pull request.
+own, and ends with a design review against M0.
+
+All milestones are built on one branch, `feat/023-auction-houses`, and pushed
+when each is done. No pull request is opened for a milestone; the owner opens
+one when ready to merge.
 
 **M0 — Design.** Use the frontend-design skill and every other design or UI/UX
 skill available. Produce: one visual direction for dashboard, portal and
@@ -158,7 +162,28 @@ alone, then runs agents in separate worktrees:
 | D | Notifications, tracker integration, time and screenshots on tasks |
 | E | Tests and end-to-end contracts |
 
-## 8. Open points to bring back to the owner
+## 8. Owner's decisions and open points
+
+Decided on 27 Dec 2026, after M0. Every rule below is a setting.
+
+- The M0 visual direction is approved.
+- The leaderboard is visible to everyone. Statistics are for managers and
+  admins; each employee also sees his own.
+- Teams are the ones already in Khaliduo. An admin chooses each team's colour
+  and shape in settings; every existing and new team gets a default.
+- Statistics bands start at 150% (far above), 115% (above) and 85% (below). The
+  average is per house by default.
+- A bid may carry several files, at the size limit task attachments use today
+  (20 MB). The number of files and the size are settings.
+- No limit on open tasks by default; a house may set one. The bid comparison
+  shows how many open tasks each bidder holds.
+- The employee moves his own card to In progress, or it moves when he picks
+  "working on this now". Award and accept stay buttons. Columns are configurable
+  per house, so drag rules follow what a column means, not a fixed list.
+- Settings, bulk, split, routine, helper and strike screens are designed at the
+  start of their milestones and shown before they are built.
+
+Original questions:
 
 - Who may see the leaderboard and statistics: everyone, or managers and admins.
 - Whether an employee may hold a maximum number of open tasks at once.

@@ -1,15 +1,17 @@
 import { useState, type DragEvent } from "react";
-import { CalendarDays, CheckSquare, Flag, Lock, Paperclip, Plus, Ticket as TicketIcon, X } from "lucide-react";
+import { CalendarDays, CheckSquare, Flag, Lock, Paperclip, Plus, Settings2, Ticket as TicketIcon, X } from "lucide-react";
 import { HOUSES, METRICS, PEOPLE, STAGES, START, TEAMS, at, house, person, type Stage, type Task, type TeamId } from "./data";
 import { useText, type Text } from "./i18n";
-import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Sheet, Switch, TeamNames, TimeLine, Who, houseFill } from "./kit";
+import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Sheet, Switch, TeamNames, TimeLine, Who, useHouseFill } from "./kit";
+import { CATALOGUE, OWN_MOVES, type Column, type Meaning } from "./catalogue";
 import { LotCard } from "./auction";
 import { useStore } from "./store";
 
 /* ---------- the hall: every house hangs its banner ---------- */
 export function Houses() {
   const { t, l, count } = useText();
-  const { go, viewer } = useStore();
+  const houseFill = useHouseFill();
+  const { go, viewer, admin } = useStore();
   const [scope, setScope] = useState<"all" | "mine">("all");
   const list = HOUSES.filter((item) => scope === "all" || item.managers.includes(viewer));
   return (
@@ -18,6 +20,7 @@ export function Houses() {
         <div><h1>{t("Auction houses", "دور المزادات")}</h1>
           <p>{t("Each crest carries the arms of the teams inside the house.", "يحمل شعار كل دار شارات الفرق المشاركة فيها.")}</p></div>
         <div className="row">
+          {admin && <Button icon={<Plus size={16} />} onClick={() => go("house")}>{t("New house", "دار جديدة")}</Button>}
           <Choice label={t("Show", "عرض")} value={scope} onChange={setScope}
             options={[{ value: "all", label: t("All houses", "كل الدور") }, { value: "mine", label: t("I manage", "التي أديرها") }]} />
         </div>
@@ -53,7 +56,7 @@ export function Houses() {
 /* ---------- house board ---------- */
 export function HouseHead({ children }: { children?: React.ReactNode }) {
   const { l, t } = useText();
-  const { houseId, setHouse, surface } = useStore();
+  const { houseId, setHouse, surface, setScope, go, admin, viewer } = useStore();
   const item = house(houseId);
   const mine = surface === "dashboard" ? HOUSES : HOUSES.filter((h) => h.teams.includes("design"));
   return (
@@ -70,14 +73,16 @@ export function HouseHead({ children }: { children?: React.ReactNode }) {
           </button>
         ))}
       </nav>
+      {surface === "dashboard" && (admin || item.managers.includes(viewer)) && <Button icon={<Settings2 size={16} />} onClick={() => { setScope(houseId); go("settings"); }}>{t("Settings", "الإعدادات")}</Button>}
       {children}
     </header>
   );
 }
 
-const DECIDES: Partial<Record<Stage, Text>> = {
-  available: { en: "Returning work to the auction is done from the task, so the reason is recorded.", ar: "تُعاد المهمة إلى المزاد من داخلها حتى يُسجَّل السبب." },
-  taken: { en: "A task is taken when you award a bid or assign it directly.", ar: "تُسند المهمة عند ترسية عرض أو إسنادها مباشرة." },
+const STAGE_MEANING: Record<Stage, Meaning> = { available: "auction", taken: "held", progress: "working", submitted: "submitted", review: "review", done: "done" };
+const DECIDES: Partial<Record<Meaning | "owner", Text>> = {
+  owner: { en: "Only the person doing the work moves it.", ar: "لا ينقل البطاقة إلا من ينفّذ المهمة." },
+  auction: { en: "Returning work to the auction is done from the task, so the reason is recorded.", ar: "تُعاد المهمة إلى المزاد من داخلها حتى يُسجَّل السبب." },
   submitted: { en: "Only the person doing the work can submit it.", ar: "لا يسلّم العمل إلا من ينفذه." },
   review: { en: "Review starts when the work is submitted.", ar: "تبدأ المراجعة بعد تسليم العمل." },
   done: { en: "Work is done when every acceptor has accepted it.", ar: "تكتمل المهمة بعد قبول جميع المراجعين." },
@@ -86,21 +91,28 @@ const DECIDES: Partial<Record<Stage, Text>> = {
 export function Board() {
   const { t, l } = useText();
   const store = useStore();
-  const { houseId, tasks, surface, go, moveTask, notify, viewer } = store;
+  const { houseId, tasks, surface, go, moveTask, notify, viewer, saved } = store;
   const manager = surface === "dashboard";
   const [open, setOpen] = useState<Task | null>(null);
-  const [over, setOver] = useState<Stage | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [columnOf, setColumnOf] = useState<Record<string, string>>({});
   const item = house(houseId);
   const visible = tasks.filter((task) => task.house === houseId &&
     (manager || task.owner === viewer || task.helpers?.includes(viewer)));
-  const stages = manager ? STAGES : STAGES.filter((stage) => stage.id !== "available");
-  const drop = (event: DragEvent, stage: Stage) => {
+  const columns = ((saved[houseId]?.["board.columns"] ?? saved.company?.["board.columns"] ?? CATALOGUE.find((one) => one.key === "board.columns")!.value) as Column[]).filter((one) => manager || one.meaning !== "auction");
+  const meaningOf = (task: Task): Meaning => STAGE_MEANING[task.stage];
+  const columnFor = (task: Task) => columns.find((one) => one.id === columnOf[task.id] && one.meaning === meaningOf(task)) ?? columns.find((one) => one.meaning === meaningOf(task));
+  const mayDrag = (task: Task) => task.owner === viewer && !task.blocked && OWN_MOVES.includes(meaningOf(task));
+  const drop = (event: DragEvent, column: Column) => {
     event.preventDefault();
     setOver(null);
     const task = tasks.find((one) => one.id === event.dataTransfer.getData("text/plain"));
-    if (!task || task.stage === stage) return;
-    if (task.stage === "taken" && stage === "progress") return moveTask(task.id, stage);
-    notify(t("The card stays where it is", "بقيت البطاقة في مكانها"), l(DECIDES[stage] ?? { en: "Work in progress starts from Taken.", ar: "يبدأ التنفيذ من عمود المهام المُسندة." }), item.teams);
+    if (!task || columnFor(task)?.id === column.id) return;
+    if (mayDrag(task) && OWN_MOVES.includes(column.meaning)) {
+      setColumnOf((all) => ({ ...all, [task.id]: column.id }));
+      return moveTask(task.id, column.meaning === "working" ? "progress" : "taken");
+    }
+    notify(t("The card stays where it is", "بقيت البطاقة في مكانها"), l(OWN_MOVES.includes(column.meaning) ? DECIDES.owner! : DECIDES[column.meaning]!), item.teams);
   };
   return (
     <div className="page page-board">
@@ -116,15 +128,16 @@ export function Board() {
         </Empty>
       ) : (
         <div className="board" tabIndex={0} role="region" aria-label={t("Task board", "لوحة المهام")}>
-          {stages.map((stage) => {
-            const cards = visible.filter((task) => task.stage === stage.id);
+          {columns.map((column) => {
+            const cards = visible.filter((task) => columnFor(task)?.id === column.id);
+            const known = STAGES.find((one) => one.name.en === column.name);
             return (
-              <section key={stage.id} className={`column${over === stage.id ? " is-over" : ""}`}
-                onDragOver={(event) => { event.preventDefault(); if (over !== stage.id) setOver(stage.id); }}
+              <section key={column.id} className={`column${over === column.id ? " is-over" : ""}`}
+                onDragOver={(event) => { event.preventDefault(); if (over !== column.id) setOver(column.id); }}
                 onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); }}
-                onDrop={(event) => drop(event, stage.id)}>
-                <h2>{l(stage.name)}<span className="num">{cards.length}</span></h2>
-                {cards.length ? cards.map((task) => <Card key={task.id} task={task} onOpen={() => setOpen(task)} drag={manager} />)
+                onDrop={(event) => drop(event, column)}>
+                <h2>{known ? l(known.name) : column.name}<span className="num">{cards.length}</span></h2>
+                {cards.length ? cards.map((task) => <Card key={task.id} task={task} onOpen={() => setOpen(task)} drag={mayDrag(task)} />)
                   : <p className="column-empty">{t("Empty", "لا شيء هنا")}</p>}
               </section>
             );
@@ -138,6 +151,7 @@ export function Board() {
 
 function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: boolean }) {
   const { t, l, date, points } = useText();
+  const houseFill = useHouseFill();
   const teams = house(task.house).teams;
   const auction = task.stage === "available" && task.closes !== undefined;
   const late = task.deadline < 3 * 86_400_000 && !["available", "done"].includes(task.stage);
@@ -168,7 +182,7 @@ function Card({ task, onOpen, drag }: { task: Task; onOpen: () => void; drag: bo
 
 function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
   const { t, l, date, points } = useText();
-  const { go, surface } = useStore();
+  const { go, surface, viewer, moveTask } = useStore();
   const manager = surface === "dashboard";
   const jump = (...args: Parameters<typeof go>) => { onClose(); go(...args); };
   return (
@@ -182,6 +196,7 @@ function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
       </dl>
       {task.stage === "available" && <Envelopes count={task.bidders} />}
       <div className="row">
+        {task.stage === "taken" && task.owner === viewer && <Button kind="solid" onClick={() => { moveTask(task.id, "progress"); onClose(); }}>{t("Start work", "ابدأ العمل")}</Button>}
         {task.stage === "available" && !manager && <Button kind="solid" onClick={() => jump("bid", { task: task.id })}>{t("Prepare a bid", "جهّز عرضك")}</Button>}
         {task.stage === "available" && manager && <p className="hint">{t("Bids open for you when the auction closes. A closed example is under Compare bids.", "تُفتح لك العروض عند إغلاق المزاد. يوجد مثال مغلق في شاشة مقارنة العروض.")}</p>}
         {task.stage === "available" && manager && <Button kind="solid" onClick={() => jump("compare")}>{t("See the closed example", "افتح المثال المغلق")}</Button>}
