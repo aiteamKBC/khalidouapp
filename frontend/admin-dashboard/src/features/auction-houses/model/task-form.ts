@@ -1,16 +1,24 @@
 /** The task form: what it shows, what it checks and what it sends. The house's resolved rules decide. */
 import type { AssignBody, CreateTaskBody, NewTaskBody, UpdateTaskBody } from "./requests";
-import type { Member, Metric, Name, Priority, SettingValue, TaskDetail } from "./types";
+import type { Kind, Member, Metric, Name, Priority, SettingValue, TaskDetail } from "./types";
 
 export type FormSettings = Record<string, SettingValue>;
 export type FormField =
   | "description" | "attachments" | "metrics" | "deadline" | "priority" | "labels" | "estimate" | "checklist" | "dependencies";
-export type ErrorField = "title" | "person" | "points" | "reason" | "start" | "min" | "max" | "length" | "audience" | FormField;
+export type PartField = "title" | "description" | "min" | "max" | "deadline";
+/** `why` is the reason for changing agreed points. A part is named by its number from 1. */
+export type ErrorField =
+  | "title" | "person" | "points" | "reason" | "why" | "start" | "min" | "max" | "length" | "audience"
+  | "units" | "unit" | "least" | "most" | "parts" | `part.${number}.${PartField}` | FormField;
 export type FormErrors = Partial<Record<ErrorField, Name>>;
 
 export const PRIORITIES: Priority[] = ["low", "medium", "high", "urgent"];
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const MAX_FILES = 20;
+
+/** One part while it is typed. `description` null: the task's own. */
+export type PartDraft = { title: string; description: string | null; min: string; max: string; deadline: string };
+export const emptyPart = (): PartDraft => ({ title: "", description: null, min: "", max: "", deadline: "" });
 
 export type Draft = {
   title: string;
@@ -22,6 +30,7 @@ export type Draft = {
   personId: string | null;
   points: string;
   reason: string;
+  why: string;
   /** Only metrics that were scored. Leaving one alone sends nothing for it. */
   scores: Record<string, number>;
   start: string;
@@ -37,11 +46,20 @@ export type Draft = {
   lengthText: string | null;
   teamIds: string[];
   employeeIds: string[];
+  kind: Kind;
+  units: string;
+  /** Null in the next four: nobody touched it, so it follows the rules. An empty `most` means no limit. */
+  unit: Name | null;
+  least: string | null;
+  most: string | null;
+  wholeBids: boolean | null;
+  parts: PartDraft[];
 };
 export const emptyDraft = (): Draft => ({
-  title: "", description: "", labels: [], labelText: "", priority: null, personId: null, points: "", reason: "",
+  title: "", description: "", labels: [], labelText: "", priority: null, personId: null, points: "", reason: "", why: "",
   scores: {}, start: "", deadline: "", hours: "", checklist: [], checkText: "", dependsOn: [],
   min: "", max: "", lengthText: null, teamIds: [], employeeIds: [],
+  kind: "single", units: "", unit: null, least: null, most: null, wholeBids: null, parts: [emptyPart(), emptyPart()],
 });
 export const draftFrom = (task: TaskDetail): Draft => ({
   ...emptyDraft(),
@@ -55,6 +73,11 @@ export const draftFrom = (task: TaskDetail): Draft => ({
   start: task.start_date ?? "",
   deadline: task.deadline ?? "",
   hours: task.estimated_minutes === null ? "" : String(Math.round((task.estimated_minutes / 60) * 100) / 100),
+  // Offered before as a quantity or in parts: publishing again starts from what it was. The points are typed anew.
+  kind: task.lot?.units === 1 ? "single" : (task.lot?.kind ?? "single"),
+  units: task.lot?.units ? String(task.lot.units) : "",
+  unit: task.lot?.unit ?? null,
+  ...(task.parts.length > 1 ? { parts: task.parts.map((part) => ({ ...emptyPart(), title: part.title, description: part.description, deadline: part.deadline ?? "" })) } : {}),
 });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export const sameDraft = (a: Draft, b: Draft): boolean => same(a, b);
@@ -159,9 +182,15 @@ export type Check = {
   reasonNeeded?: boolean;
   /** Who holds the task now, when it is being given to someone again. */
   holderId?: string | null;
+  /** What the holder agreed to. */
+  agreed?: number | null;
+  whyNeeded?: boolean;
 };
+/** The holder keeps the work and only its points change: that takes a written reason. */
+export const changesAgreed = (draft: Draft, holderId?: string | null, agreed?: number | null): boolean =>
+  Boolean(holderId) && draft.personId === holderId && agreed != null && toNumber(draft.points) !== null && toNumber(draft.points) !== agreed;
 
-export function checkAssignment(draft: Draft, { settings, members, reasonNeeded, holderId }: Check): FormErrors {
+export function checkAssignment(draft: Draft, { settings, members, reasonNeeded, holderId, agreed, whyNeeded }: Check): FormErrors {
   const errors: FormErrors = {};
   const member = members.find((one) => one.id === draft.personId);
   const limit = member ? limitState(settings, member, member.id === holderId) : "ok";
@@ -174,6 +203,10 @@ export function checkAssignment(draft: Draft, { settings, members, reasonNeeded,
 
   const points = pointsProblem(draft.points, settings);
   if (points) errors.points = points;
+  if (changesAgreed(draft, holderId, agreed) || whyNeeded) {
+    if (!draft.why.trim()) errors.why = say("Write why the agreed points change.", "اكتب سبب تغيير النقاط المتفق عليها.");
+    else if (draft.why.trim().length > 1000) errors.why = say("Keep the reason under 1,000 letters.", "اجعل السبب أقل من 1000 حرف.");
+  }
   return errors;
 }
 
@@ -237,9 +270,10 @@ export function checkNewFields(draft: Draft, check: Check): FormErrors {
 
 /* ---------- sending ---------- */
 
-export function assignmentBody(draft: Draft): AssignBody {
+export function assignmentBody(draft: Draft, withWhy = false): AssignBody {
   const body: AssignBody = { employee_id: draft.personId!, points: toNumber(draft.points)! };
   if (draft.reason.trim()) body.over_limit_reason = draft.reason.trim();
+  if (withWhy && draft.why.trim()) body.reason = draft.why.trim();
   return body;
 }
 const scoresOf = (draft: Draft, settings: FormSettings, rules: Rules = {}) =>
@@ -311,13 +345,19 @@ const SERVER_FIELD: Record<string, ErrorField> = {
   start_date: "start", priority: "priority", labels: "labels", estimate: "estimate", estimated_minutes: "estimate",
   checklist: "checklist", dependencies: "dependencies", depends_on: "dependencies",
   min_points: "min", max_points: "max", length_hours: "length", audience: "audience", team_ids: "audience", employee_ids: "audience",
+  bulk: "units", units: "units", unit: "unit", least: "least", most: "most", parts: "parts", reason: "why",
 };
+const PART_FIELD: Record<string, PartField> = { title: "title", description: "description", deadline: "deadline", min_points: "min", max_points: "max", max: "max" };
 export function refusedField(code: string, details: Record<string, unknown> = {}): ErrorField | null {
   const field = String(details.field ?? "").split(".").at(-1)!;
+  const part = Number(details.part);
+  if (Number.isInteger(part) && part > 0) return PART_FIELD[field] ? `part.${part}.${PART_FIELD[field]}` : "parts";
   if (code === "LIMIT_REASON_REQUIRED") return "reason";
   if (code === "OPEN_TASK_LIMIT" || code === "NOT_IN_HOUSE") return "person";
   if (code === "POINTS_PRECISION") return SERVER_FIELD[field] ?? "points";
   if (code === "AUDIENCE_NOT_IN_HOUSE") return "audience";
+  if (code === "POINTS_TOO_LARGE") return "max";
+  if (code === "UNITS_FIXED") return "units";
   if (code === "ATTACHMENT_TOO_LARGE" || code === "EMPTY_ATTACHMENT" || code === "TOO_MANY_FILES") return "attachments";
   if (code === "UNKNOWN_METRIC") return "metrics";
   if (code === "DEPENDENCY_CYCLE") return "dependencies";

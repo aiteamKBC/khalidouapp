@@ -2,20 +2,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { TaskBody } from "../employee/TaskBody";
 import { useText } from "../kit/i18n";
-import { Archive, ChevronRight, Coins, Gavel, Link2, Mail, Pencil, Settings2, UserRound } from "../kit/icons";
+import { Archive, ChevronRight, Coins, Gavel, Link2, Mail, Pencil, Ruler, Settings2, UserRound } from "../kit/icons";
 import { Badge, Button, Field, Sheet } from "../kit/kit";
 import { presentStep } from "../model/delivery";
 import { explain } from "../model/messages";
 import { rowsFrom, sameRows, type ShareRow } from "../model/shares";
 import {
-  assignmentBody, checkAssignment, checkFields, draftFrom, emptyDraft, sameDraft, updateBody,
-  type Draft, type Rules,
+  assignmentBody, changesAgreed, checkAssignment, checkFields, draftFrom, emptyDraft, refusedField, sameDraft, updateBody,
+  type Draft, type ErrorField, type Rules,
 } from "../model/task-form";
 import { HouseError, type Card, type HouseCard, type TaskDetail } from "../model/types";
 import { useRememberTask, useSharedCalls, useTask, useTaskActions, useTaskForm } from "../queries/tasks";
 import { Ask } from "./Ask";
 import { FailedWith, PanelNotices, useAuction } from "./AuctionLayout";
-import { AuctionSection } from "./AuctionSection";
+import { AuctionSection, RestSection } from "./AuctionSection";
 import { CrewSection } from "./CrewSection";
 import { DeliverySection, SkipForm } from "./DeliverySection";
 import { Group, PickList } from "./form-parts";
@@ -85,6 +85,10 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
         {task ? (
           <>
             <div hidden={mode !== "view"} className="panel-view" ref={manage}>
+              {task.lot?.from?.task_id && (
+                <p className="cut-from"><Ruler size={16} /><span>{t("Cut from ", "جزء من ")}<Link to="/auction-houses/$houseId" params={{ houseId: house.id }} search={{ task: task.lot.from.task_id }}>{task.lot.from.title}</Link></span></p>
+              )}
+              {task.can.rest && <RestSection task={task} />}
               {(task.can.run_auction || task.auction) && <AuctionSection task={task} house={house} />}
               {!early && delivery}
               {crew && <CrewSection task={task} change={change} />}
@@ -105,7 +109,7 @@ export function TaskPanel({ house, taskId, card, onClose }: { house: HouseCard; 
             </div>
             {mode === "publish" && <PublishForm {...form} task={task} rules={rules} setRules={setRules} />}
             {mode === "edit" && <EditForm {...form} task={task} save={(body) => actions.update.mutateAsync({ taskId, body })} />}
-            {mode === "assign" && <AssignForm {...form} task={task} save={() => actions.assign.mutateAsync({ taskId, body: assignmentBody(draft) })} />}
+            {mode === "assign" && <AssignForm {...form} task={task} save={(withWhy) => actions.assign.mutateAsync({ taskId, body: assignmentBody(draft, withWhy) })} />}
             {mode === "depends" && <DependsForm house={house} task={task} back={back} />}
             {mode === "shares" && <SharesForm house={house} task={task} draft={{ rows, reason }} before={rowsBefore} back={back}
               set={(next) => { if (next.rows) setRows(next.rows); if (next.reason !== undefined) setReason(next.reason); }} />}
@@ -165,18 +169,21 @@ function EditForm({ house, task, draft, set, before, back, save }: FormProps & {
   );
 }
 
-const ASSIGN_ASKS = ["person", "points", "reason"] as const;
-function AssignForm({ house, task, draft, set, back, save }: FormProps & { save: () => Promise<TaskDetail> }) {
+const ASSIGN_ASKS: ErrorField[] = ["person", "points", "reason", "why"];
+function AssignForm({ house, task, draft, set, back, save }: FormProps & { save: (withWhy: boolean) => Promise<TaskDetail> }) {
   const { t, points } = useText();
   const { notify } = useAuction();
   const form = useTaskForm(house.id, task.id);
-  const { attempt, refused, show, clear, refuse } = useRefusals(ASSIGN_ASKS);
+  const { attempt, refused, show, clear, refuse } = useRefusals((field) => ASSIGN_ASKS.includes(field));
   const [reasonFor, setReasonFor] = useState<string | null>(null);
+  const [whyAsked, setWhyAsked] = useState(false);
   if (!form.data) return form.isPending ? <PanelWaiting /> : <FailedWith error={form.error} onRetry={() => void form.refetch()} />;
   const { settings, members } = form.data;
   const holderId = task.holder?.id ?? null;
   const reasonNeeded = reasonFor !== null && reasonFor === draft.personId;
-  const problems = () => checkAssignment(draft, { settings, members, holderId, reasonNeeded });
+  // The server may know of newer points than this form was opened with, and then it asks for the reason itself.
+  const whyNeeded = whyAsked && draft.personId === holderId;
+  const problems = () => checkAssignment(draft, { settings, members, holderId, reasonNeeded, agreed: task.points, whyNeeded });
   const errors = { ...(attempt ? problems() : {}), ...refused.errors };
   return (
     <PanelForm title={task.holder ? t("Reassign the task", "إعادة إسناد المهمة") : t("Assign the task", "إسناد المهمة")}
@@ -185,17 +192,18 @@ function AssignForm({ house, task, draft, set, back, save }: FormProps & { save:
         clear();
         if (Object.keys(problems()).length) return show();
         try {
-          const saved = await save();
+          const saved = await save(whyNeeded || changesAgreed(draft, holderId, task.points));
           notify({ title: task.holder ? t("Reassigned", "أُعيد إسناد المهمة") : t("Assigned", "أُسندت المهمة"), body: saved.holder && saved.points !== null ? t(`${saved.holder.name} holds it for ${points(saved.points)}.`, `ينفّذها ${saved.holder.name} مقابل ${points(saved.points)}.`) : undefined, house });
           back();
         } catch (error) {
           if (error instanceof HouseError && error.code === "LIMIT_REASON_REQUIRED") setReasonFor(draft.personId);
+          if (error instanceof HouseError && refusedField(error.code, error.details) === "why") setWhyAsked(true);
           refuse(error);
           void form.refetch();
         }
       }}>
       {task.holder && <p className="hint">{t(`${task.holder.name} holds this task now. Reassigning takes it off their list.`, `ينفّذ ${task.holder.name} هذه المهمة الآن. إعادة الإسناد تزيلها من قائمته.`)}</p>}
-      <AssignFields draft={draft} set={(change) => { clear(); set(change); }} errors={errors} settings={settings} members={members} holderId={holderId} reasonNeeded={reasonNeeded} />
+      <AssignFields draft={draft} set={(change) => { clear(); set(change); }} errors={errors} settings={settings} members={members} holderId={holderId} reasonNeeded={reasonNeeded} agreed={task.points} whyNeeded={whyNeeded} />
     </PanelForm>
   );
 }

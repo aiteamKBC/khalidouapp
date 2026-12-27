@@ -73,6 +73,17 @@ const SAY: Record<string, Name> = {
   DEPENDENCY_CYCLE: { en: "These tasks would wait for each other. Choose another task.", ar: "ستنتظر المهمتان بعضهما. اختر مهمة أخرى." },
   NETWORK_ERROR: { en: "The server could not be reached. Check your connection and try again.", ar: "تعذّر الوصول إلى الخادم. تحقق من اتصالك ثم حاول مرة أخرى." },
   NETWORK_TIMEOUT: { en: "The server took too long to answer. Try again.", ar: "تأخر رد الخادم. حاول مرة أخرى." },
+  // Bulk and split tasks (M4).
+  KIND_OFF: { en: "This house no longer offers this kind of task. Choose another one.", ar: "لم تعد هذه الدار تتيح هذا النوع من المهام. اختر نوعًا آخر." },
+  ALREADY_CUT: { en: "Some of this task was already given out. Decide about what is left instead.", ar: "وُزّع جزء من هذه المهمة بالفعل. اتخذ قرارًا بشأن المتبقي بدلًا من ذلك." },
+  USE_REST: { en: "This task is given out in pieces. Use “What is left” to hand out the rest.", ar: "تُوزَّع هذه المهمة على حصص. استخدم «المتبقي» لإسناد ما بقي." },
+  TASK_SETTLED: { en: "Everything in this task was given out, so it can no longer change. Open one of its pieces instead.", ar: "وُزّعت هذه المهمة بالكامل، فلا يمكن تعديلها. افتح إحدى حصصها بدلًا من ذلك." },
+  BID_KIND: { en: "This auction takes another kind of bid. Refresh and try again.", ar: "يقبل هذا المزاد نوعًا آخر من العروض. حدّث الصفحة ثم حاول مرة أخرى." },
+  UNKNOWN_PART: { en: "One of the parts is no longer in this auction. Refresh and choose again.", ar: "لم يعد أحد الأجزاء ضمن هذا المزاد. حدّث الصفحة ثم اختر من جديد." },
+  AWARD_CHANGED: { en: "The bids changed while you were choosing. Look at them again.", ar: "تغيّرت العروض أثناء الاختيار. راجعها مرة أخرى." },
+  REST_CHANGED: { en: "What is left has changed. Look at it again.", ar: "تغيّر المتبقي. راجعه مرة أخرى." },
+  TOO_MANY_LOTS: { en: "This makes more than 50 lots. Choose a larger lot.", ar: "ينتج عن هذا أكثر من 50 حصة. اختر حجمًا أكبر للحصة." },
+  POINTS_TOO_LARGE: { en: "The total comes to more than 1,000,000 points. Lower the points or the quantity.", ar: "يتجاوز الإجمالي 1,000,000 نقطة. قلّل النقاط أو الكمية." },
 };
 const UNKNOWN: Name = { en: "The change could not be completed. Try again in a moment.", ar: "تعذّر إتمام العملية. حاول مرة أخرى بعد قليل." };
 
@@ -92,6 +103,13 @@ export function explain(error: unknown): Name {
     return Number.isFinite(limit) ? { en: `The lowest bid here is ${limit} points.`, ar: `أقل عرض مقبول هنا ${limit} نقطة.` } : { en: "This is below the lowest points for this task.", ar: "هذا أقل من الحد الأدنى لنقاط المهمة." };
   if (known.code === "BID_TOO_HIGH")
     return Number.isFinite(limit) ? { en: `The highest bid here is ${limit} points.`, ar: `أعلى عرض مقبول هنا ${limit} نقطة.` } : { en: "This is above the highest points for this task.", ar: "هذا أعلى من الحد الأقصى لنقاط المهمة." };
+  const many = Number.isFinite(limit) ? limit.toLocaleString("en-GB") : null;
+  if (known.code === "UNITS_TOO_FEW")
+    return many ? { en: `The least one person may take here is ${many}.`, ar: `أقل كمية للشخص هنا ${many}.` } : { en: "This is less than one person may take here.", ar: "هذه الكمية أقل من المسموح للشخص هنا." };
+  if (known.code === "UNITS_TOO_MANY")
+    return many ? { en: `The most one person may take here is ${many}.`, ar: `أكبر كمية للشخص هنا ${many}.` } : { en: "This is more than one person may take here.", ar: "هذه الكمية أكبر من المسموح للشخص هنا." };
+  if (known.code === "UNITS_FIXED")
+    return many ? { en: `This lot was cut from a larger task, so it stays at ${many}.`, ar: `اقتُطعت هذه الحصة من مهمة أكبر، لذلك تبقى كميتها ${many}.` } : { en: "This lot was cut from a larger task, so its quantity cannot change.", ar: "اقتُطعت هذه الحصة من مهمة أكبر، فلا يمكن تغيير كميتها." };
   const most = Number(known.details.most ?? NaN);
   if (known.code === "SHARES_TOO_LARGE")
     return Number.isFinite(most)

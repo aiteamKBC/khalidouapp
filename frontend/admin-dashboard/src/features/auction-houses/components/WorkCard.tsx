@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { daysUntil, useText } from "../kit/i18n";
 import { CalendarDays, CheckSquare, Flag, Lock, Ticket, Users } from "../kit/icons";
 import { Badge, Face } from "../kit/kit";
+import { KindLine } from "../kit/lots";
 import type { Card } from "../model/types";
 import { PRIORITY_NAMES, due } from "../model/work";
 
@@ -27,6 +28,7 @@ export function WorkCard({ card, onOpen }: { card: Card; onOpen: () => void }) {
         </span>
       )}
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
+      <KindLine lot={card.lot} />
       {card.points !== null && <span className="card-points"><b className="num">{card.points.toLocaleString("en-GB")}</b><small>{t(card.points === 1 ? "point" : "points", "نقطة")}</small></span>}
       {card.open_tickets > 0 && (
         <Badge tone="warn" icon={<Ticket size={13} />}>{count(card.open_tickets, ["open ticket", "open tickets"], ["تذكرة مفتوحة", "تذكرتان مفتوحتان", "تذاكر مفتوحة", "تذكرة مفتوحة"])}</Badge>

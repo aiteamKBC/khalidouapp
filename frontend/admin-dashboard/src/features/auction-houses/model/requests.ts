@@ -1,7 +1,8 @@
-/** Request bodies for auction houses, M1 to M3. They mirror backend/app/schemas/auction_houses.py. */
+/** Request bodies for auction houses, M1 to M4. They mirror backend/app/schemas/auction_houses.py. */
 import type { Arms, Level, Name, Priority, SettingValue } from "./types";
 
-export type AssignBody = { employee_id: string; points: number; over_limit_reason?: string };
+/** `reason`: why the agreed points of the present holder change. */
+export type AssignBody = { employee_id: string; points: number; over_limit_reason?: string; reason?: string };
 export type TaskFieldsBody = {
   description?: string | null;
   start_date?: string | null;
@@ -12,16 +13,22 @@ export type TaskFieldsBody = {
   metrics?: { metric_id: string; score: number }[];
 };
 export type Audience = "house" | "teams" | "people";
-/** What bidders agree to. Whatever is left out follows the rules. */
+export type PartTermsBody = { title: string; description?: string; deadline?: string; min_points?: number; max_points?: number };
+/** What bidders agree to. Whatever is left out follows the rules. `bulk` or `parts` or neither: in a bulk task
+ *  the minimum and maximum are for one unit, and in a split one each part has its own. */
 export type AuctionTermsBody = {
   min_points?: number;
   max_points?: number;
+  bulk?: { units: number; unit: Name; least: number; most: number | null };
+  parts?: PartTermsBody[];
+  whole_bids?: boolean;
   length_hours?: number;
   negotiable?: boolean;
   audience?: Audience;
   team_ids?: string[];
   employee_ids?: string[];
 };
+export type { AssignRestDraft as AssignRestBody, AwardPartsDraft as AwardPartsBody, AwardUnitsDraft as AwardUnitsBody, RelistDraft as RelistBody, RestOf as DropRestBody } from "./types";
 export type AwardBody = { bid_id: string; choice_reason?: string; over_limit_reason?: string };
 /** The whole list of helpers. Whoever is left out has no share any more. */
 export type SetSharesBody = { shares: { employee_id: string; percent: number; job: string | null }[]; reason: string };
