@@ -150,6 +150,8 @@ def permissions(
     own_work: bool = False,
     named_step: bool = False,
     bidder: bool = False,
+    veiled: bool = False,
+    can_repeat: bool = False,
     cutting: Cutting | None = None,
 ) -> dict[str, bool]:
     """The one answer to "what may this person do", used by the screens and by every write.
@@ -157,8 +159,9 @@ def permissions(
     An employee only gets here for work they hold or help with. ``handed_in``: at least once under
     the present award, which locks its shares. The other facts are about a manager: ``own_work``,
     they hold the task or have a share in it; ``named_step``, a named person has to accept next;
-    ``bidder``, they bid on it themselves; ``cutting``, a bulk or split task. Writes to the task's
-    own checklist, files and block may leave them out.
+    ``bidder``, they bid on it themselves; ``veiled``, its price is sealed for them; ``can_repeat``,
+    it can become version 1 of a routine; ``cutting``, a bulk or split task. Writes to the task's own
+    checklist, files and block may leave them out.
     """
     live = task.status == "active"
     settled = cutting is not None and cutting.settled
@@ -186,6 +189,7 @@ def permissions(
             "publish": False,
             "run_auction": False,
             "rest": False,
+            "make_routine": False,
         }
     unheld = unfinished and task.assignee_employee_id is None
     decides = not round_live and not bidder
@@ -199,7 +203,10 @@ def permissions(
         "track": False,
         "hand_in": False,
         "share": False,
-        "edit_shares": unfinished and task.assignee_employee_id is not None and not own_work,
+        "edit_shares": unfinished
+        and task.assignee_employee_id is not None
+        and not own_work
+        and not veiled,
         "skip_step": unfinished and named_step and not own_work,
         "edit": unfinished,
         # What is left of a bulk or split task is given out with ``rest``, never in one step.
@@ -207,11 +214,13 @@ def permissions(
         and values["assignment.direct"]
         and decides
         and not own_work
+        and not veiled
         and not (unheld and cutting is not None),
         "archive": live and not settled,
         "publish": unheld and decides and not (cutting is not None and cutting.cut),
         "run_auction": live and round_live and not bidder,
-        "rest": unheld and decides and cutting is not None and cutting.left > 0,
+        "rest": unheld and decides and not veiled and cutting is not None and cutting.left > 0,
+        "make_routine": live and can_repeat,
     }
 
 

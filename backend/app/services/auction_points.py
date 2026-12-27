@@ -27,7 +27,7 @@ from app.models import (
     TaskPointEntry,
     TaskSubmission,
 )
-from app.services import auction_houses, auction_shares
+from app.services import auction_houses, auction_shares, auction_viewers
 from app.services.auction_labels import house_name
 from app.services.auction_round_common import in_utc
 from app.services.auction_task_common import badge, number, person
@@ -221,29 +221,46 @@ def my_points(db: Session, employee: Employee) -> dict[str, Any]:
     }
 
 
-def _month_start(db: Session, company_id: UUID) -> datetime:
+def company_zone(db: Session, company_id: UUID) -> ZoneInfo:
+    """Where the company's days begin and end."""
     name = db.scalar(
         select(CompanyPayrollSettings.timezone).where(
             CompanyPayrollSettings.company_id == company_id
         )
     )
     try:
-        zone = ZoneInfo(name or "Africa/Cairo")
+        return ZoneInfo(name or "Africa/Cairo")
     except (ZoneInfoNotFoundError, ValueError):
-        zone = ZoneInfo("Africa/Cairo")
+        return ZoneInfo("Africa/Cairo")
+
+
+def _month_start(db: Session, company_id: UUID) -> datetime:
+    zone = company_zone(db, company_id)
     today = datetime.now(zone)
     return datetime(today.year, today.month, 1, tzinfo=zone).astimezone(UTC)
 
 
-def points_this_month(db: Session, company_id: UUID, house_ids: Collection[UUID]) -> Any:
-    """Posted in these houses since the month began where the company is."""
+def points_this_month(db: Session, admin: AdminUser, house_ids: Collection[UUID]) -> Any:
+    """Posted in these houses since the month began where the company is.
+
+    Work whose price is sealed for this account is left out: the sum before and after an acceptance
+    would tell it.
+    """
     if not house_ids:
         return 0
-    total = db.scalar(
-        select(func.sum(TaskPointEntry.amount)).where(
-            TaskPointEntry.company_id == company_id,
-            TaskPointEntry.house_id.in_(house_ids),
-            TaskPointEntry.created_at >= _month_start(db, company_id),
+    totals = {
+        task_id: Decimal(total)
+        for task_id, total in db.execute(
+            select(TaskPointEntry.task_id, func.sum(TaskPointEntry.amount))
+            .where(
+                TaskPointEntry.company_id == admin.company_id,
+                TaskPointEntry.house_id.in_(house_ids),
+                TaskPointEntry.created_at >= _month_start(db, admin.company_id),
+            )
+            .group_by(TaskPointEntry.task_id)
         )
+    }
+    sealed = auction_viewers.veiled(db, admin, totals)
+    return number(
+        sum((total for task_id, total in totals.items() if task_id not in sealed), Decimal(0))
     )
-    return number(Decimal(total or 0))

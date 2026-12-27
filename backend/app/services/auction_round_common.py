@@ -72,7 +72,7 @@ def live_round(db: Session, task_id: UUID) -> TaskAuction | None:
     return round_ if round_ is not None and round_.state in LIVE_STATES else None
 
 
-def _reads_bids(db: Session, employee: Employee) -> ColumnElement[bool]:
+def reads_bids(db: Session, employee: Employee) -> ColumnElement[bool]:
     """SQL condition on ``AuctionHouse``: this person can read its bids with a dashboard account."""
     accounts = db.scalars(
         select(AdminUser)
@@ -146,7 +146,7 @@ def invited(db: Session, employee: Employee) -> ColumnElement[bool]:
     return and_(
         member_house(employee),
         ~read_the_bids,
-        or_(TaskAuction.managers_may_bid.is_(True), not_(_reads_bids(db, employee))),
+        or_(TaskAuction.managers_may_bid.is_(True), not_(reads_bids(db, employee))),
         or_(
             TaskAuction.audience == "house",
             and_(TaskAuction.audience == "people", by_name),

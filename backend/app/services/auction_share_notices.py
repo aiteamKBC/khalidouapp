@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AdminUser, AuctionHouse, Employee, Task, TaskAward, TaskAwardShare
 from app.services.auction_task_common import number
-from app.services.auction_task_notices import admins_for, tell_employee, tell_many
+from app.services.auction_task_notices import admins_for, tell_admins, tell_employee, tell_many
 
 OFFERED, ANSWERED, CHANGED = "house_share_offered", "house_share_answered", "house_share_changed"
 NAMES_SHOWN = 3
@@ -116,12 +116,17 @@ def tell_answer(
             if accepted
             else f"رد {name}: رفض مغادرة «{task.name}».",
         )
+        plain = text
     else:
         text = (
             f"{name} {'accepted' if accepted else 'declined'} {percent}% of “{task.name}”: "
             f"{amount} points.",
             f"رد {name}: {'قبول' if accepted else 'رفض'} حصة {percent}% من «{task.name}»، "
             f"النقاط: {amount}.",
+        )
+        plain = (
+            f"{name} {'accepted' if accepted else 'declined'} {percent}% of “{task.name}”.",
+            f"رد {name}: {'قبول' if accepted else 'رفض'} حصة {percent}% من «{task.name}».",
         )
     title = (
         ("Share accepted", "قُبلت الحصة") if accepted else ("Share declined", "رُفضت الحصة")
@@ -139,11 +144,15 @@ def tell_answer(
                 f"{text[1]} عدّلها أو اسحبها قبل التسليم.",
             ),
         )
-    tell_many(
+    tell_admins(
         db, task, kind=ANSWERED, key=str(row.id), title=title,
         message=(
             text[0] + (" Open it to approve." if waits else ""),
             text[1] + (" افتحها للموافقة." if waits else ""),
+        ),
+        to_veiled=(  # and somebody else has to approve it
+            plain[0] + (" It waits for a manager." if waits else ""),
+            plain[1] + (" تنتظر موافقة المدير." if waits else ""),
         ),
         admin_ids=admins_for(db, house, employee, roles),
     )

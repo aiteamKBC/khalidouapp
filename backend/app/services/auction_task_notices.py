@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.services.auction_scope import is_house_admin
 from app.services.auction_task_common import Actor, number
+from app.services.auction_viewers import veiled_accounts
 from app.services.task_workflow import create_notification
 
 
@@ -100,22 +101,27 @@ def tell(
     title: Say,
     to_holder: Say,
     to_admins: Say,
+    to_veiled: Say | None = None,
 ) -> None:
-    """``to_holder`` names nobody; ``to_admins`` may say who acted."""
+    """``to_holder`` names nobody; ``to_admins`` may say who acted. When it names points,
+    ``to_veiled`` says the same without them, for managers who may still bid on this work."""
     if "holder" in roles:
         tell_employee(
             db, task, actor, task.assignee_employee_id,
             kind=kind, key=key, title=title, message=to_holder,
         )
-    for admin_id in admins_for(db, house, actor, roles):
+    admin_ids = admins_for(db, house, actor, roles)
+    sealed = veiled_accounts(db, task, admin_ids) if to_veiled is not None else set()
+    for admin_id in admin_ids:
+        said = to_veiled if to_veiled is not None and admin_id in sealed else to_admins
         create_notification(
             db,
             company_id=task.company_id,
             notification_type=kind,
             title=title[0],
-            message=to_admins[0],
+            message=said[0],
             title_ar=title[1],
-            message_ar=to_admins[1],
+            message_ar=said[1],
             dedupe_key=f"{kind}:{key}:admin:{admin_id}",
             task_id=task.id,
             admin_user_id=admin_id,
@@ -151,6 +157,27 @@ def tell_many(
             for one in set(admin_ids)
         ],
     )
+
+
+def tell_admins(
+    db: Session,
+    task: Task,
+    *,
+    kind: str,
+    key: str,
+    title: Say,
+    message: Say,
+    to_veiled: Say,
+    admin_ids: Collection[UUID],
+) -> None:
+    """``message`` names the points of somebody's work. A manager who may still bid on the same work
+    reads ``to_veiled``."""
+    sealed = veiled_accounts(db, task, admin_ids)
+    tell_many(
+        db, task, kind=kind, key=key, title=title, message=message,
+        admin_ids=set(admin_ids) - sealed,
+    )
+    tell_many(db, task, kind=kind, key=key, title=title, message=to_veiled, admin_ids=sealed)
 
 
 def tell_each(
@@ -351,11 +378,15 @@ def tell_accepted(
             for person_id, points in chosen.items()
         },
     )
-    tell_many(
+    tell_admins(
         db, task, kind="house_work_accepted", key=str(award_id), title=title,
         message=(
             f"{actor.name} accepted “{task.name}”. Points posted: {number(total)}.",
             f"قُبلت «{task.name}» بواسطة {actor.name}. النقاط المضافة: {number(total)}.",
+        ),
+        to_veiled=(
+            f"{actor.name} accepted “{task.name}”.",
+            f"قُبلت «{task.name}» بواسطة {actor.name}.",
         ),
         admin_ids=admins_for(db, house, actor, roles),
     )
