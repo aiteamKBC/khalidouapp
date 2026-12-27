@@ -44,6 +44,7 @@ from app.services import (
     auction_failure,
     auction_houses,
     auction_lots,
+    auction_performance_scope,
     auction_reviews,
     auction_rounds,
     auction_routines,
@@ -221,13 +222,17 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
             "auction_count": 0,
             "offer_count": 0,
             "review_count": 0,
+            "leaderboard": False,
+            "statistics": False,
+            "statistics_all": False,
             "standing": None,
         }
+    house_count, pages = auction_performance_scope.status_of(
+        db, employee, _employee_houses(employee)
+    )
     return {
         "enabled": True,
-        "house_count": db.scalar(
-            select(func.count()).select_from(AuctionHouse).where(_employee_houses(employee))
-        ),
+        "house_count": house_count,
         "work_count": db.scalar(
             select(func.count())
             .select_from(Task)
@@ -236,6 +241,7 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
         "auction_count": auction_bids.waiting_count(db, employee),
         "offer_count": auction_shares.waiting_offers(db, employee),
         "review_count": auction_reviews.waiting_count(db, employee),
+        **pages,
         "standing": auction_strike_views.standing(db, employee),
     }
 
