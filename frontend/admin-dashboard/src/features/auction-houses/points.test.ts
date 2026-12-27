@@ -1,12 +1,12 @@
 // Spec 023, M3: exact points. The server's sums are checked with the same cases in backend/tests/test_auction_points.py.
-// node --experimental-strip-types --test src/features/auction-houses/model/points.test.ts
+// node --experimental-strip-types --test src/features/auction-houses/points.test.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { keptPercent, keptPoints, shareOf, withBonus } from "./points.ts";
+import { keptPercent, keptPoints, shareOf, withBonus } from "./model/points.ts";
 
 type Case = { agreed: number; bonus: number; helpers: number[]; total: number; kept: number; parts: number[] };
-const file = new URL("../../../../../../backend/tests/data/auction_points.json", import.meta.url);
+const file = new URL("../../../../../backend/tests/data/auction_points.json", import.meta.url);
 const cases = JSON.parse(readFileSync(file, "utf8")) as Case[];
 const cents = (points: number) => Math.round(points * 100);
 

@@ -3,8 +3,8 @@ import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } fro
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { TaskNotificationMonitor } from "./services/taskNotifications.js";
 import { getTaskNoticeFeed, getTaskBoard } from "./services/agentApi.js";
-import { callAuctions, downloadAuctionFile, downloadAuctionShot, getAuctionsEnabled, getHouseNotices, getTrackerFocus, handInAuctionWork, type LastTask, sendAuctionBid, uploadAuctionFile } from "./services/agentApi.js";
-import { TaskMemory, type TaskMoment } from "./services/taskMemory.js";
+import { callAuctions, downloadAuctionFile, downloadAuctionShot, getAuctionsEnabled, getHouseNotices, getTrackerFocus, handInAuctionWork, sendAuctionBid, uploadAuctionFile } from "./services/agentApi.js";
+import { TaskMemory, type LastTask, type TaskMoment } from "./services/taskMemory.js";
 import { LiveNotices, OpenWorkRequest, isHouseNotice, noticeText, pickHouseNotices, seenBody, type NoticeLanguage } from "./services/houseNotices.js";
 import { auctionFailure, checkAuctionBid, checkAuctionCall, checkAuctionFile, checkAuctionHandIn, checkAuctionShot, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
 import type { TaskNotice } from "./services/taskDeliveryTypes.js";

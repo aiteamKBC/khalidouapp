@@ -6,6 +6,9 @@
 //     gives up its task once, and the task is offered instead.
 //   - "No task", another sign-in and a new local day forget the choice.
 
+/** The work offered with one click. Here and not in agentApi, because the window reads this type too. */
+export type LastTask = { id: string; title: string; house: { en: string; ar: string } | null };
+
 export type TaskMoment = {
   /** One sign-in of one person; null while signed out. */
   owner: string | null;

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { LastTask } from "../../../electron/services/agentApi";
+import type { LastTask } from "../../../electron/services/taskMemory";
 import { useT } from "../../i18n";
 import { SwipeTimer } from "./SwipeTimer";
 import { TimerStylePicker } from "./TimerStylePicker";

@@ -1,6 +1,6 @@
 import type { TrackingHealth } from "../../electron/services/trackingHealth";
 import type { EmployeePortalSection, TaskBoardPage, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
-import type { LastTask } from "../../electron/services/agentApi";
+import type { LastTask } from "../../electron/services/taskMemory";
 import type { OpenWork } from "../../electron/services/houseNotices";
 import type { AuctionHost } from "../ui/auctions/auctionClient";
 import type { AssessmentsSummary, Catalogue, IpcResult, JobDescriptionView, Profile } from "./spec022";

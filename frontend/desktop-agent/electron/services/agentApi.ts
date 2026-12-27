@@ -19,6 +19,7 @@ import { busyReadRetryDelayMs } from "./busyReadRetryPolicy.js";
 import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
 import type { TaskBoardPage, TaskNoticeFeed } from "./taskDeliveryTypes.js";
+import type { LastTask } from "./taskMemory.js";
 import {
   MAX_SHOT_BYTES, auctionFilePath, auctionShotPath, pictureType,
   type AuctionBid, type AuctionCall, type AuctionFile, type AuctionHandIn, type AuctionShot, type AuctionUpload,
@@ -1694,7 +1695,6 @@ export async function getAuctionsEnabled(): Promise<boolean | null> {
   }
 }
 
-export type LastTask = { id: string; title: string; house: { en: string; ar: string } | null };
 export type TrackerFocus = {
   /** The portal's "working on this now" choice still waiting for the tracker. */
   pending: { task_id: string | null } | null;
