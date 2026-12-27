@@ -267,3 +267,22 @@ Original questions:
 - Accepted as designed: helpers on one task (no limit), least the winner keeps (10%), who is told when a
   helper answers (the winner and the managers).
 
+### M3 as built
+
+- 86 settings. Added: `helpers.max_people`, `helpers.keep_percent`, `helpers.see_all_shares`,
+  `acceptance.max_files`, `acceptance.max_file_mb`, `acceptance.show_time`,
+  `acceptance.show_screenshots`, `acceptance.after_ticket`, `board.done_days`,
+  `notifications.share_answered`.
+- Migration `20261229_000096` adds the share, delivery, acceptance and ticket tables. It must run before
+  this code is deployed, also while the flag is off. It cannot be undone once such data exists.
+- Everything hangs on the award. Points are posted once, by the last acceptor, always a house manager
+  or company admin, to the cent. A leftover cent stays with the winner.
+- Nobody accepts work they hold or help with, under any account. A manager can pass over a named acceptor
+  with a reason.
+- Where managers may bid, the bids stay sealed for a manager who could still bid. Reading them ends that
+  person's right to bid on the task. A manager who bid sees only their own bid and does not award,
+  close, extend, cancel, assign, publish or archive while the auction is live.
+- An acceptor sees time and screenshots of the people on that task only, and only during their turn.
+- A manager who bid still sees, after the award, who has the work and for how many points.
+- An unsent bid's draft is dropped when it is sent or withdrawn, or when the screen learns that the
+  auction is over. One that is never opened again is removed 14 days after closing.
