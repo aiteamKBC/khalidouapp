@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.responses import success_response
 from app.models import AdminUser
 from app.schemas.auction_houses import ArmsUpdate, HouseCreate, HouseUpdate, SettingsUpdate
-from app.services import auction_houses, auction_settings
+from app.services import auction_houses, auction_reviews, auction_settings
 from app.services.auction_scope import is_house_admin, require_enabled
 
 router = APIRouter(
@@ -40,6 +40,8 @@ def status(db: Database, admin: Admin):
             "enabled": enabled,
             "is_admin": is_house_admin(admin),
             "house_count": auction_houses.count_houses(db, admin) if enabled else 0,
+            "review_count": auction_reviews.waiting_count(db, admin) if enabled else 0,
+            "reviews": auction_houses.sees_reviews(db, admin) if enabled else False,
         }
     )
 

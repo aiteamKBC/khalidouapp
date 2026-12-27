@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.application.ports.runtime import RequestMetadata
@@ -23,6 +23,7 @@ from app.models import (
     Company,
     Employee,
     Task,
+    TaskAcceptanceStep,
     Team,
     TeamArms,
     TeamMember,
@@ -350,7 +351,26 @@ def count_houses(db: Session, admin: AdminUser) -> int:
     )
 
 
+def sees_reviews(db: Session, admin: AdminUser) -> bool:
+    """Runs a house, or is or was a named acceptor somewhere, so the review queue is theirs to open."""
+    if is_house_admin(admin) or count_houses(db, admin):
+        return True
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    TaskAcceptanceStep.company_id == admin.company_id,
+                    TaskAcceptanceStep.admin_user_id == admin.id,
+                )
+            )
+        )
+    )
+
+
 def list_houses(db: Session, admin: AdminUser, status: str) -> dict[str, Any]:
+    # Imported here because the points service uses the names and badges above.
+    from app.services.auction_points import points_this_month
+
     houses = db.scalars(
         select(AuctionHouse)
         .where(managed_house(admin), AuctionHouse.status == status)
@@ -361,7 +381,9 @@ def list_houses(db: Session, admin: AdminUser, status: str) -> dict[str, Any]:
         "summary": {
             "open_auctions": sum(one["open"] for one in rounds.values()),
             "closing_soon": sum(one["closing_soon"] for one in rounds.values()),
-            "points_this_month": 0,  # Points are posted from M3.
+            "points_this_month": points_this_month(
+                db, admin.company_id, [house.id for house in houses]
+            ),
         },
         "houses": house_cards(db, admin, houses, rounds),
     }
