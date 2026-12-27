@@ -38,7 +38,16 @@ from app.schemas.auction_houses import (
     HouseTaskUpdate,
     MetricScore,
 )
-from app.services import auction_bids, auction_houses, auction_rounds, auction_settings
+from app.services import (
+    auction_bids,
+    auction_delivery,
+    auction_houses,
+    auction_reviews,
+    auction_rounds,
+    auction_settings,
+    auction_shares,
+    auction_viewers,
+)
 from app.services.auction_files import TASK_FILES, Upload, private_root
 from app.services.auction_labels import house_name
 from app.services.auction_round_common import live_round
@@ -46,12 +55,14 @@ from app.services.auction_scope import (
     get_held_task,
     get_managed_house,
     get_managed_task,
-    holds_task,
     house_members,
     managed_house,
     member_house,
+    works_on,
 )
+from app.services.auction_share_notices import tell_ended
 from app.services.auction_task_awards import (
+    active_award,
     award as award_work,
     check_direct,
     check_house,
@@ -60,11 +71,13 @@ from app.services.auction_task_awards import (
     place,
 )
 from app.services.auction_task_common import (
+    badge,
     can_move,
     is_waiting,
     lock_task,
     log,
     number,
+    person,
     require_unfinished,
     task_values,
     waiting_among,
@@ -83,7 +96,7 @@ from app.services.auction_task_rules import (
     check_points,
     check_saved_files,
 )
-from app.services.auction_task_views import badge, card_rows, cards, own_person, person
+from app.services.auction_task_views import card_rows, cards, still_shown
 from app.services.task_attachments import MAX_TASK_ATTACHMENT_BYTES, stage_task_attachment
 
 MAX_NEW_FILES = 20
@@ -103,7 +116,12 @@ REFUSALS = {
 def board(db: Session, admin: AdminUser, house_id: UUID) -> dict[str, Any]:
     house = get_managed_house(db, admin, house_id)
     values = auction_settings.values_for(db, admin.company_id, house_id=house.id)
-    rows = card_rows(db, Task.house_id == house.id, Task.company_id == admin.company_id)
+    rows = card_rows(
+        db,
+        Task.house_id == house.id,
+        Task.company_id == admin.company_id,
+        still_shown({house.id: values}),
+    )
     holders = auction_houses.people(
         db,
         admin.company_id,
@@ -118,7 +136,7 @@ def board(db: Session, admin: AdminUser, house_id: UUID) -> dict[str, Any]:
             rows,
             values={house.id: values},
             holders=holders,
-            auctions=auction_rounds.card_auctions(db, admin, TaskAuction.house_id == house.id),
+            auctions=auction_viewers.card_auctions(db, admin, TaskAuction.house_id == house.id),
         ),
     }
 
@@ -174,16 +192,23 @@ def form(
 
 
 def _employee_houses(employee: Employee):
-    """Houses this person takes part in, or still holds work in after leaving its teams."""
+    """Houses this person takes part in, or still has work in after leaving its teams."""
     return or_(
         member_house(employee),
-        AuctionHouse.id.in_(select(Task.house_id).where(holds_task(employee))),
+        AuctionHouse.id.in_(select(Task.house_id).where(works_on(employee))),
     )
 
 
 def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
     if not settings.auction_houses_enabled:
-        return {"enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0}
+        return {
+            "enabled": False,
+            "house_count": 0,
+            "work_count": 0,
+            "auction_count": 0,
+            "offer_count": 0,
+            "review_count": 0,
+        }
     return {
         "enabled": True,
         "house_count": db.scalar(
@@ -192,9 +217,11 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
         "work_count": db.scalar(
             select(func.count())
             .select_from(Task)
-            .where(holds_task(employee), Task.stage.in_(OPEN_WORK))
+            .where(works_on(employee), Task.stage.in_(OPEN_WORK))
         ),
         "auction_count": auction_bids.waiting_count(db, employee),
+        "offer_count": auction_shares.waiting_offers(db, employee),
+        "review_count": auction_reviews.waiting_count(db, employee),
     }
 
 
@@ -212,7 +239,7 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
         db, employee.company_id, [house.id for house in houses]
     )
     badges = auction_houses.badges(db, houses)
-    scope = [holds_task(employee)]
+    scope = [works_on(employee), still_shown(values)]
     if house_id is not None:
         scope.append(Task.house_id == house_id)
     # A house that appeared between two queries is left for the next refresh.
@@ -222,7 +249,11 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
         if row.house_id in values
     ]
     waiting = waiting_among(db, employee.company_id, rows, values)
-    me = own_person(db, employee)
+    holders = auction_houses.people(
+        db,
+        employee.company_id,
+        employee_ids={row.assignee_employee_id for row in rows if row.assignee_employee_id},
+    )
     return {
         "houses": [badge(badges[house.id]) for house in houses],
         "columns": values[house_id]["board.columns"] if house_id is not None else [],
@@ -230,9 +261,17 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
             db,
             rows,
             values=values,
-            holders={("employee", employee.id): me} if me else {},
-            movable={row.id for row in rows if can_move(row, waiting=row.id in waiting)},
+            holders=holders,
+            movable={
+                row.id
+                for row in rows
+                if row.assignee_employee_id == employee.id
+                and can_move(row, waiting=row.id in waiting)
+            },
+            viewer=employee,
         ),
+        "offer_count": auction_shares.waiting_offers(db, employee),
+        "review_count": auction_reviews.waiting_count(db, employee),
         "focus": auction_tracking.focus(db, employee),
     }
 
@@ -422,6 +461,7 @@ def create(
 def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> None:
     """Give the work to someone else, or agree other points with the person who has it."""
     task, house = lock_task(db, admin, task_id)
+    auction_viewers.refuse_bidder(db, admin, task)
     require_unfinished(task)
     check_house(house)
     if live_round(db, task.id) is not None:
@@ -433,9 +473,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
     values = task_values(db, task)
     check_direct(values)
     check_points(body.points, values)
-    current = db.scalar(
-        select(TaskAward).where(TaskAward.task_id == task.id, TaskAward.state == "active")
-    )
+    current = active_award(db, task.id)
     details = {"employee_id": str(body.employee_id), "points": number(body.points)}
     if current is not None and current.employee_id == body.employee_id:
         if current.agreed_points == body.points:
@@ -447,6 +485,8 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             points=body.points,
             reason=current.over_limit_reason,
         )
+        auction_delivery.move_to_award(db, current, award)
+        auction_shares.move_to_award(db, admin, task, current, award)
         log(db, admin, task, "points_changed", details)
         if "holder" in values["notifications.assigned"]:
             tell_employee(
@@ -466,6 +506,11 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
     award = award_work(
         db, admin, task, house, employee_id=employee.id, points=body.points, reason=reason
     )
+    if current is not None:
+        # The next person starts clean. What happened under the old award stays as history.
+        auction_delivery.end_live(db, current)
+        helpers = auction_shares.end_all(db, current)
+        tell_ended(db, admin, task, set(helpers) - {employee.id}, archived=False)
     place(db, task, column_for(values["board.columns"], HELD, None))
     log(db, admin, task, "assigned", details)
     _tell_assigned(db, admin, task, house, award, employee, values)
@@ -516,9 +561,16 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
 
 
 def archive(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
-    """Off the board and out of the tracker's list. The award, history and time stay as they are."""
+    """Off the board and out of the tracker's list. The award, history and time stay as they are.
+
+    Shares and a delivery still open end with it. Those of accepted work are its record and stay.
+    """
     task, _house = lock_task(db, admin, task_id)
     auction_rounds.cancel_for_archive(db, admin, task, reason)
+    award = active_award(db, task.id)
+    if award is not None and award.posted_at is None:
+        auction_delivery.end_live(db, award)
+        tell_ended(db, admin, task, auction_shares.end_all(db, award), archived=True)
     task.status = "archived"
     log(db, admin, task, "archived", {"reason": reason})
     db.flush()

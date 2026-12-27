@@ -138,7 +138,7 @@ The same routes for employees and for `/auction-houses`, one implementation:
   tickets not closed pass to the manager who skipped (`opener_*`), who can then close them.
 - `acceptance.show_time`: all seconds on this task for the holder and each helper, counted by the shared read model (`task_time`), nothing recomputed. `acceptance.show_screenshots`:
   rows with this `task_id`, one of those people, captured since the award, not deleted. Off: null, and the
-  routes answer 404. Serving a picture reuses the existing protected file reading and blur rules.
+  routes answer 404. Serving a picture reuses the existing protected file reading, never cached.
 
 ## Tickets
 
@@ -159,7 +159,7 @@ The same routes for employees and for `/auction-houses`, one implementation:
 
 - `bidder`: they have a bid on this task in any round, withdrawn included. They get only their own bid, and
   every `can` is false. 409 `OWN_BID` from award, close, extend, cancel, `assign` and `publish` on that
-  task, and 404 for another bid's file. This stays after the auction ends.
+  task, from archiving it while its auction is live, and 404 for another bid's file. This stays after the auction ends.
 - `may_bid`: the round allows managers to bid and this person is in its audience and has not bid. This holds
   in every state of the round, because a closed one can be reopened and a cancelled one published again.
   `bids` is empty and `can.award` false; `can.close`, `extend`, `cancel` stay.

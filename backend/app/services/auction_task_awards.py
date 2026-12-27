@@ -37,6 +37,15 @@ def open_counts(
     }
 
 
+def active_award(db: Session, task_id: UUID) -> TaskAward | None:
+    """The one award everything of M3 hangs on. Read after the task is locked when writing."""
+    return db.scalar(
+        select(TaskAward)
+        .where(TaskAward.task_id == task_id, TaskAward.state == "active")
+        .execution_options(populate_existing=True)
+    )
+
+
 def place(db: Session, task: Task, column: Mapping[str, Any]) -> None:
     """Put the card at the end of a column."""
     last = db.scalar(
@@ -130,7 +139,10 @@ def award(
     bid_id: UUID | None = None,
     choice_reason: str | None = None,
 ) -> TaskAward:
-    """End the present award and start a new one. The assignee always equals the active award."""
+    """End the present award and start a new one. The assignee always equals the active award.
+
+    What hangs on the old one (shares, deliveries, steps, tickets) is the caller's to end or move.
+    """
     for old in db.scalars(
         select(TaskAward).where(TaskAward.task_id == task.id, TaskAward.state == "active")
     ):

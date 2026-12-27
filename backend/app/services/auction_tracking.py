@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -22,8 +22,10 @@ from app.models import (
     WorkFocusRequest,
     WorkSession,
 )
+from app.schemas.auction_houses import NoticesSeen
 from app.services.auction_labels import house_name
-from app.services.auction_scope import get_held_task, holds_task
+from app.services.auction_paging import before_mark, page_mark
+from app.services.auction_scope import get_held_task, works_on
 from app.services.projects import get_employee_task_context, serialize_task
 from app.services.session_tracking import ACTIVE_SESSION_STATUSES, utc
 from app.services.task_workflow import notification_arabic
@@ -31,15 +33,17 @@ from app.services.task_time import employee_task_time_totals
 
 # The tracker knows only the old stage names.
 TRACKER_STAGE = {board.HELD: "assigned", board.WORKING: "in_progress"}
+NOTICES_ON_A_PAGE = 30
 
 
 def _selectable(employee: Employee):
+    """Work this person holds or helps with, while it is being done."""
     return (
         select(Task, AuctionHouse)
         .join(AuctionHouse, AuctionHouse.id == Task.house_id)
         .where(
             AuctionHouse.company_id == employee.company_id,
-            holds_task(employee),
+            works_on(employee),
             Task.stage.in_(list(board.SELECTABLE)),
         )
     )
@@ -53,7 +57,7 @@ def selectable_task(
 
 
 def tracker_tasks(db: Session, employee: Employee) -> list[dict[str, Any]]:
-    """Held house work in the shape the tracker already reads."""
+    """House work this person does, in the shape the tracker already reads."""
     rows = db.execute(_selectable(employee).order_by(Task.name, Task.id)).unique().all()
     totals = employee_task_time_totals(
         db,
@@ -107,7 +111,8 @@ def carried_task(db: Session, device: Device, task_id: UUID | None) -> UUID | No
 
 
 def holds(db: Session, employee: Employee, task_id: UUID) -> bool:
-    return db.scalar(select(Task.id).where(Task.id == task_id, holds_task(employee))) is not None
+    """Whether a meeting may name this task: they hold it or help with it."""
+    return db.scalar(select(Task.id).where(Task.id == task_id, works_on(employee))) is not None
 
 
 def _pending(db: Session, employee: Employee) -> WorkFocusRequest | None:
@@ -127,6 +132,8 @@ def task_selected(db: Session, employee: Employee, task_id: UUID | None) -> None
     found = selectable_task(db, employee, task_id) if task_id else None
     if found is None or found[0].stage != board.HELD:
         return
+    if found[0].assignee_employee_id != employee.id:
+        return  # A helper's choice never moves the holder's card.
     from app.services.auction_settings import values_for
     from app.services.auction_tasks import start_if_held
 
@@ -277,3 +284,65 @@ def notices(db: Session, employee: Employee) -> dict[str, Any]:
             for row in rows
         ],
     }
+
+
+def _house_notices(employee: Employee):
+    return (
+        TaskNotification.company_id == employee.company_id,
+        TaskNotification.employee_id == employee.id,
+        TaskNotification.notification_type.startswith("house_", autoescape=True),
+        TaskNotification.task_id.is_not(None),
+    )
+
+
+def notice_list(db: Session, employee: Employee, before: str | None) -> dict[str, Any]:
+    """The tracker's own list: newest first, with the ones already read."""
+    query = select(TaskNotification).where(*_house_notices(employee))
+    if before:
+        query = query.where(before_mark(before, TaskNotification.created_at, TaskNotification.id))
+    rows = db.scalars(
+        query.order_by(TaskNotification.created_at.desc(), TaskNotification.id.desc()).limit(
+            NOTICES_ON_A_PAGE + 1
+        )
+    ).all()
+    page = rows[:NOTICES_ON_A_PAGE]
+    return {
+        "unread_count": db.scalar(
+            select(func.count())
+            .select_from(TaskNotification)
+            .where(*_house_notices(employee), TaskNotification.read_at.is_(None))
+        )
+        or 0,
+        "items": [
+            {
+                "id": str(row.id),
+                "task_id": str(row.task_id),
+                "type": row.notification_type,
+                "title": row.title,
+                "message": row.message,
+                "title_ar": row.title_ar,
+                "message_ar": row.message_ar,
+                "created_at": utc(row.created_at).isoformat(),
+                "read": row.read_at is not None,
+            }
+            for row in page
+        ],
+        "next": page_mark(page[-1].created_at, page[-1].id)
+        if len(rows) > NOTICES_ON_A_PAGE
+        else None,
+    }
+
+
+def notices_seen(db: Session, employee: Employee, what: NoticesSeen) -> int:
+    """Mark this person's own house notices as read. One that is not theirs is simply not counted."""
+    query = (
+        update(TaskNotification)
+        .where(*_house_notices(employee), TaskNotification.read_at.is_(None))
+        .values(read_at=datetime.now(UTC))
+        .execution_options(synchronize_session=False)
+    )
+    if what.notice_id is not None:
+        query = query.where(TaskNotification.id == what.notice_id)
+    elif what.task_id is not None:
+        query = query.where(TaskNotification.task_id == what.task_id)
+    return db.execute(query).rowcount

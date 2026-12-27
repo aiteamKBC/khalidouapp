@@ -5,10 +5,11 @@ made by taking fields away from the manager's.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, exists, func, not_, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.domain.auction_houses.board import DONE, column_for
@@ -17,24 +18,35 @@ from app.models import (
     AuctionHouse,
     Employee,
     Task,
+    TaskAcceptanceStep,
     TaskActivity,
     TaskAttachment,
     TaskAuction,
     TaskAward,
+    TaskAwardShare,
     TaskChecklistItem,
     TaskComment,
     TaskDependency,
     TaskMetricScore,
     WorkSession,
 )
-from app.services import auction_houses, auction_rounds
-from app.services.auction_scope import get_held_task, get_managed_task
+from app.services import (
+    auction_delivery,
+    auction_houses,
+    auction_share_views,
+    auction_shares,
+    auction_viewers,
+)
+from app.services.auction_scope import get_managed_task, get_own_work
+from app.services.auction_share_views import Held
+from app.services.auction_task_awards import active_award
 from app.services.auction_task_common import (
     Actor,
-    can_move,
+    badge,
     is_waiting,
     number,
     permissions,
+    person,
     task_values,
 )
 from app.services.task_time import employee_task_time_totals
@@ -42,7 +54,7 @@ from app.services.task_time import employee_task_time_totals
 MAX_ENTRIES = 200  # the same reading limit as the old task workspace
 MAX_ACTIVITY = 100
 
-# What the holder may read in the history of the work, and which details of each entry.
+# What the holder and helpers may read in the history, and which details of each entry.
 EMPLOYEE_ACTIVITY: dict[str, tuple[str, ...]] = {
     "created": (),
     "assigned": (),
@@ -57,42 +69,15 @@ EMPLOYEE_ACTIVITY: dict[str, tuple[str, ...]] = {
     "unblocked": ("note",),
     "dependency_added": (),
     "dependency_removed": (),
+    "handed_in": ("revision",),
+    "step_accepted": (),
+    "ticket_opened": ("number", "title"),
+    "ticket_fixed": ("number", "title"),
+    "ticket_reopened": ("number", "title"),
+    "ticket_closed": ("number", "title"),
+    "shares_changed": (),
+    "accepted": ("total", "bonus_percent"),
 }
-
-
-def badge(value: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "id": value["id"],
-        "name": value["name"],
-        "everyone": value["everyone"],
-        "teams": [
-            {
-                "id": team["id"],
-                "name": team["name"],
-                "arms": team["arms"],
-                "member_count": team["member_count"],
-            }
-            for team in value["teams"]
-        ],
-    }
-
-
-def person(value: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    if value is None:
-        return None
-    return {
-        "id": value["id"],
-        "kind": value["kind"],
-        "name": value["name"],
-        "avatar_url": value["avatar_url"],
-        "team_id": value["team_id"],
-        "arms": value["arms"],
-    }
-
-
-def own_person(db: Session, employee: Employee) -> dict[str, Any] | None:
-    found = auction_houses.people(db, employee.company_id, employee_ids=[employee.id])
-    return person(found.get(("employee", employee.id)))
 
 
 # ---- cards ---------------------------------------------------------------------------
@@ -104,6 +89,22 @@ def _own_award() -> ColumnElement[bool]:
         TaskAward.employee_id == Task.assignee_employee_id,
         TaskAward.state == "active",
     )
+
+
+def still_shown(values: Mapping[UUID, Mapping[str, Any]]) -> ColumnElement[bool]:
+    """SQL condition for ``card_rows``: finished work leaves the board after the house's own time."""
+    now = datetime.now(UTC)
+    left = [
+        and_(
+            Task.house_id == house_id,
+            Task.stage == DONE,
+            TaskAward.posted_at.is_not(None),
+            TaskAward.posted_at < now - timedelta(days=own["board.done_days"]),
+        )
+        for house_id, own in values.items()
+        if own["board.done_days"] is not None
+    ]
+    return not_(or_(*left)) if left else true()
 
 
 def card_rows(db: Session, *scope: ColumnElement[bool], by_deadline: bool = False) -> Sequence[Any]:
@@ -124,7 +125,9 @@ def card_rows(db: Session, *scope: ColumnElement[bool], by_deadline: bool = Fals
             Task.blocked_reason,
             Task.deadline,
             Task.assignee_employee_id,
+            TaskAward.id.label("award_id"),
             TaskAward.agreed_points,
+            TaskAward.bonus_percent,
         )
         .outerjoin(TaskAward, _own_award())
         .where(Task.house_id.is_not(None), Task.status == "active", *scope)
@@ -157,9 +160,12 @@ def card(
     checklist: Mapping[str, int] | None,
     holder: Mapping[str, Any] | None,
     movable: bool,
+    parts: Mapping[str, Any] | None = None,
     auction: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """``task`` is a Task or a row from ``card_rows``. ``auction`` is for managers only."""
+    """``task`` is a Task or a row from ``card_rows``. ``parts`` comes from
+    ``auction_share_views.card_parts``; work nobody holds has none. ``auction`` is for managers only."""
+    parts = parts or {"mine": None, "helpers": 0, "open_tickets": 0}
     return {
         "id": str(task.id),
         "house_id": str(task.house_id),
@@ -173,6 +179,9 @@ def card(
         "blocked": task.blocked_reason is not None,
         "deadline": task.deadline.isoformat() if task.deadline else None,
         "points": number(points),
+        "mine": parts["mine"],
+        "helpers": parts["helpers"],
+        "open_tickets": parts["open_tickets"],
         "checklist": dict(checklist or {"done": 0, "total": 0}),
         "holder": person(holder),
         "can_move": movable,
@@ -187,10 +196,27 @@ def cards(
     values: Mapping[UUID, Mapping[str, Any]],
     holders: Mapping[tuple[str, UUID], Mapping[str, Any]],
     movable: Collection[UUID] = (),
+    viewer: Employee | None = None,
     auctions: Mapping[UUID, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """``auctions`` comes from ``auction_rounds.card_auctions``, for managers only."""
+    """``viewer`` is the employee whose work it is, and None for managers. ``auctions`` comes from
+    ``auction_viewers.card_auctions``, for managers only."""
     rows = list(rows)
+    parts = auction_share_views.card_parts(
+        db,
+        [
+            Held(
+                row.id,
+                row.award_id,
+                row.assignee_employee_id,
+                row.agreed_points,
+                row.bonus_percent or 0,
+            )
+            for row in rows
+            if row.award_id is not None
+        ],
+        viewer,
+    )
     counts = checklist_counts(db, [row.id for row in rows])
     return [
         card(
@@ -200,6 +226,7 @@ def cards(
             checklist=counts.get(row.id),
             holder=holders.get(("employee", row.assignee_employee_id)),
             movable=row.id in movable,
+            parts=parts.get(row.id),
             auction=(auctions or {}).get(row.id),
         )
         for row in rows
@@ -258,6 +285,7 @@ def _shared_parts(
     db: Session,
     task: Task,
     house: AuctionHouse,
+    award: TaskAward | None,
     values: Mapping[str, Any],
     *,
     holder: Mapping[str, Any] | None,
@@ -288,21 +316,32 @@ def _shared_parts(
         )
         .order_by(Task.name)
     ).all()
-    points = db.scalar(
-        select(TaskAward.agreed_points).where(
-            TaskAward.task_id == task.id,
-            TaskAward.employee_id == task.assignee_employee_id,
-            TaskAward.state == "active",
+    parts = (
+        auction_share_views.card_parts(
+            db,
+            [
+                Held(
+                    task.id,
+                    award.id,
+                    award.employee_id,
+                    award.agreed_points,
+                    award.bonus_percent or 0,
+                )
+            ],
+            viewer,
         )
+        if award is not None
+        else {}
     )
     return {
         **card(
             task,
             columns=values["board.columns"],
-            points=points,
+            points=award.agreed_points if award is not None else None,
             checklist={"done": sum(item.completed for item in items), "total": len(items)},
             holder=holder,
             movable=movable,
+            parts=parts.get(task.id),
             auction=auction,
         ),
         "house": badge(auction_houses.badges(db, [house])[house.id]),
@@ -380,23 +419,69 @@ def _comment(row: TaskComment, author: Mapping[str, Any] | None) -> dict[str, An
     }
 
 
-def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
-    task, house = get_held_task(db, employee, task_id)
-    values = task_values(db, task)
-    waiting = is_waiting(db, task, values)
-    can = permissions(employee, task, values, waiting=waiting)
-    me = own_person(db, employee)
-    # The history starts with this person's own time on the work, not with a holder before them.
-    since = db.scalar(
-        select(func.min(TaskAward.created_at)).where(
-            TaskAward.task_id == task.id, TaskAward.employee_id == employee.id
+def _colleagues(
+    db: Session, task: Task, award: TaskAward | None, shares: Mapping[str, Any]
+) -> set[UUID]:
+    """Whose names this reader may see: the people on the work and those who accept it.
+
+    ``shares`` is already the reader's own version, so a house that hides helpers from one another
+    hides them here too. Someone who held the work before is in neither.
+    """
+    if award is None:
+        return set()
+    helpers = {UUID(line["person"]["id"]) for line in shares["helpers"] if line["now"]}
+    acceptors = db.scalars(
+        select(TaskAcceptanceStep.employee_id).where(
+            TaskAcceptanceStep.award_id == award.id, TaskAcceptanceStep.employee_id.is_not(None)
         )
     )
+    return {award.employee_id, *helpers, *(one for one in acceptors if one)}
+
+
+def _since(db: Session, employee: Employee, task: Task, award: TaskAward | None) -> datetime | None:
+    """When this person's own time on the work began: its history before that is not theirs."""
+    if task.assignee_employee_id == employee.id:
+        return db.scalar(
+            select(func.min(TaskAward.created_at)).where(
+                TaskAward.task_id == task.id, TaskAward.employee_id == employee.id
+            )
+        )
+    if award is None:
+        return None
+    return db.scalar(
+        select(func.min(TaskAwardShare.created_at)).where(
+            TaskAwardShare.award_id == award.id,
+            TaskAwardShare.employee_id == employee.id,
+            # Ended too: a changed share is a new row, and their time began with the first one.
+            TaskAwardShare.state.in_(("accepted", "ended")),
+        )
+    )
+
+
+def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
+    """For the person who holds the work and for the people helping with it."""
+    task, house = get_own_work(db, employee, task_id)
+    award = active_award(db, task.id)
+    values = task_values(db, task)
+    waiting = is_waiting(db, task, values)
+    can = permissions(
+        employee, task, values,
+        waiting=waiting,
+        handed_in=award is not None and auction_shares.handed_in(db, award.id),
+    )
+    shares = auction_share_views.shares(db, task, award, viewer=employee, values=values)
+    known = {employee.id, *_colleagues(db, task, award, shares)}
+    since = _since(db, employee, task, award)
     readable = TaskActivity.employee_id == employee.id
     if since is not None:
         readable = or_(
             readable,
-            and_(TaskActivity.admin_user_id.is_not(None), TaskActivity.created_at >= since),
+            and_(
+                TaskActivity.created_at >= since,
+                or_(
+                    TaskActivity.admin_user_id.is_not(None), TaskActivity.employee_id.in_(known)
+                ),
+            ),
         )
     history = db.scalars(
         select(TaskActivity)
@@ -410,22 +495,26 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
         .limit(MAX_ACTIVITY)
     ).all()
     comments = _comments(db, task, _outside_auctions(task))
-    managers = auction_houses.people(
+    people = auction_houses.people(
         db,
         employee.company_id,
+        employee_ids=known,
         admin_ids={row.admin_user_id for row in [*comments, *history] if row.admin_user_id},
     )
 
     def signed(row: TaskComment | TaskActivity) -> Mapping[str, Any] | None:
-        """Managers and the reader sign what they wrote. A colleague who held it before does not."""
+        """Managers and the people on the work sign what they wrote. Whoever held it before does not."""
         if row.admin_user_id:
-            return managers.get(("admin", row.admin_user_id))
-        return me if row.employee_id == employee.id else None
+            return people.get(("admin", row.admin_user_id))
+        return people.get(("employee", row.employee_id)) if row.employee_id in known else None
 
     return {
         **_shared_parts(
-            db, task, house, values,
-            holder=me, movable=can_move(task, waiting=waiting), can=can, viewer=employee,
+            db, task, house, award, values,
+            holder=people.get(("employee", task.assignee_employee_id))
+            if task.assignee_employee_id
+            else None,
+            movable=can["move"], can=can, viewer=employee,
         ),
         "tracked_seconds": _tracked_seconds(db, task, employee.id),
         "comments": [_comment(row, signed(row)) for row in comments],
@@ -443,19 +532,46 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
             }
             for row in history
         ],
+        "shares": shares,
+        "delivery": auction_delivery.delivery(db, task, award, values, viewer=employee),
         "can": can,
     }
 
 
+def _named_step(delivery: Mapping[str, Any]) -> bool:
+    return any(step["state"] == "now" and not step["last"] for step in delivery["chain"])
+
+
 def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
     task, house = get_managed_task(db, admin, task_id)
+    award = active_award(db, task.id)
     values = task_values(db, task)
-    auction = auction_rounds.card_auctions(db, admin, TaskAuction.task_id == task.id).get(task.id)
-    can = permissions(admin, task, values, waiting=False, round_live=auction is not None)
-    comments = _comments(db, task)
+    auction = auction_viewers.card_auctions(db, admin, TaskAuction.task_id == task.id).get(task.id)
+    role = auction_viewers.role_on(db, admin, task)
+    delivery = auction_delivery.delivery(db, task, award, values, viewer=admin)
+    can = permissions(
+        admin, task, values,
+        waiting=False,
+        round_live=auction is not None,
+        own_work=auction_shares.own_work(db, admin, award),
+        named_step=_named_step(delivery),
+        bidder=role == auction_viewers.BIDDER,
+    )
+    # While the bids are sealed for this account, so is what colleagues wrote about them and the
+    # entry with the winning points.
+    sealed = role != auction_viewers.READER
+    comments = _comments(
+        db,
+        task,
+        *([or_(TaskComment.admin_user_id == admin.id, _outside_auctions(task))] if sealed else []),
+    )
     history = db.scalars(
         select(TaskActivity)
-        .where(TaskActivity.company_id == admin.company_id, TaskActivity.task_id == task.id)
+        .where(
+            TaskActivity.company_id == admin.company_id,
+            TaskActivity.task_id == task.id,
+            *([TaskActivity.action != "awarded"] if sealed else []),
+        )
         .order_by(TaskActivity.created_at.desc())
         .limit(MAX_ACTIVITY)
     ).all()
@@ -492,6 +608,7 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
             db,
             task,
             house,
+            award,
             values,
             holder=people.get(("employee", task.assignee_employee_id))
             if task.assignee_employee_id
@@ -512,6 +629,8 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
             }
             for row in history
         ],
+        "shares": auction_share_views.shares(db, task, award, viewer=None, values=values),
+        "delivery": delivery,
         "can": can,
     }
 

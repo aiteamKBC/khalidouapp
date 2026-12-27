@@ -28,7 +28,9 @@ export type Column = { id: string; name: Name; meaning: Meaning };
 export type Priority = "low" | "medium" | "high" | "urgent";
 
 /** A board card's auction, for managers. Null when no round is open or waiting for a decision. */
-export type CardAuction = { state: "open" | "closed"; opens_at: string; closes_at: string; bid_count: number };
+export type CardAuction = { state: "open" | "closed"; opens_at: string; closes_at: string;
+  /** Null for a manager who bid or may still bid, when the house hides the count. */
+  bid_count: number | null };
 
 export type Card = {
   id: string;
