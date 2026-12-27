@@ -22,15 +22,20 @@ from app.models import (
     HouseBid,
     HouseBidFile,
     HouseBidPart,
+    HouseStrike,
     Task,
     TaskAttachment,
     TaskAuction,
+    TaskAward,
+    TaskAwardShare,
     TaskBidReader,
     TaskChecklistItem,
 )
 from app.schemas.auction_houses import SendBid
 from app.services import auction_houses, auction_reviews, auction_settings, auction_shares
 from app.services.activity_timeline import local_today
+from app.services.auction_bans import banned
+from app.services.auction_families import routines_of
 from app.services.auction_files import (
     BID_FILES,
     MAX_FILE_MB,
@@ -57,6 +62,7 @@ from app.services.auction_lot_bids import (
     total,
 )
 from app.services.auction_round_common import OPEN, invited, is_open, shown_state
+from app.services.auction_routine_views import my_versions
 from app.services.auction_scope import member_house, works_on
 from app.services.auction_task_common import badge, task_values
 from app.services.auction_task_views import metric_scores
@@ -238,6 +244,8 @@ def auctions(db: Session, employee: Employee) -> dict[str, Any]:
         own.setdefault(bid.task_id, []).append(bid)
     lines = own_lines(db, employee, [bid for bids in own.values() for bid in bids])
     offers = offered(db, rounds)
+    is_banned = bool(banned(db, [employee.id]))
+    routines = routines_of(db, employee.company_id, {round_.task_id for round_ in rounds})
 
     def lots(rows: Sequence[Any]) -> list[dict[str, Any]]:
         return [
@@ -251,6 +259,8 @@ def auctions(db: Session, employee: Employee) -> dict[str, Any]:
                 lines=lines,
                 bidders=bidders.get(row.TaskAuction.id, 0),
                 now=now,
+                routine=routines.get(row.TaskAuction.task_id),
+                banned=is_banned,
             )
             for row in rows
         ]
@@ -265,6 +275,8 @@ def auctions(db: Session, employee: Employee) -> dict[str, Any]:
 
 def waiting_count(db: Session, employee: Employee) -> int:
     """Auctions open for this person that they can still bid on."""
+    if banned(db, [employee.id]):
+        return 0
     return (
         db.scalar(
             select(func.count(TaskAuction.id))
@@ -321,6 +333,8 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
         lines=lines,
         bidders=_bidder_counts(db, [round_.id]).get(round_.id, 0),
         now=now,
+        routine=routines_of(db, employee.company_id, [task.id]).get(task.id),
+        banned=bool(banned(db, [employee.id])),
     )
     files = db.scalars(
         select(TaskAttachment)
@@ -360,6 +374,7 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
             "max_file_mb": min(values["bid_form.max_file_mb"], MAX_FILE_MB),
         },
         "bid": own_bid(db, employee, mine, lines),
+        "my_versions": my_versions(db, employee, task.id),
         "can_withdraw": lot["state"] == OPEN
         and mine is not None
         and mine.state == SENT
@@ -382,8 +397,38 @@ def place(db: Session, employee: Employee, task_id: UUID) -> dict[str, str | Non
         return {"view": "review"}
     if db.scalar(select(Task.id).where(Task.id == task_id, works_on(employee))) is not None:
         return {"view": "work"}
-    found = _find(db, employee, task_id, _may_see(db, employee, datetime.now(UTC)))
+    now = datetime.now(UTC)
+    found = _find(db, employee, task_id, _may_see(db, employee, now))
+    if (found is None or shown_state(found[0], now) != OPEN) and _went_wrong(db, employee, task_id):
+        return {"view": "points"}  # where their strikes are
     return {"view": "auction" if found is not None else None}
+
+
+def _went_wrong(db: Session, employee: Employee, task_id: UUID) -> bool:
+    """This task was taken back while this person did it or helped, or they have a strike for it."""
+    return bool(
+        db.scalar(
+            select(
+                or_(
+                    exists().where(
+                        TaskAward.task_id == task_id,
+                        TaskAward.employee_id == employee.id,
+                        TaskAward.failed_at.is_not(None),
+                    ),
+                    exists().where(
+                        TaskAwardShare.task_id == task_id,
+                        TaskAwardShare.employee_id == employee.id,
+                        TaskAwardShare.state == "ended",
+                        TaskAward.id == TaskAwardShare.award_id,
+                        TaskAward.failed_at.is_not(None),
+                    ),
+                    exists().where(
+                        HouseStrike.task_id == task_id, HouseStrike.employee_id == employee.id
+                    ),
+                )
+            )
+        )
+    )
 
 
 # ---- files ---------------------------------------------------------------------------
@@ -444,6 +489,13 @@ def _check_bid(
     round_, task, house = _get(
         db, employee, task_id, or_(_bid_in(employee), invited(db, employee))
     )
+    if banned(db, [employee.id]):
+        raise ApiError(
+            "BANNED",
+            "You cannot bid at the moment: you have reached the limit of strikes. "
+            "An admin can lift this.",
+            403,
+        )
     now = datetime.now(UTC)
     if shown_state(round_, now) != OPEN:
         raise ApiError("AUCTION_CLOSED", "This auction has closed, so it takes no more bids.", 409)

@@ -41,12 +41,16 @@ from app.schemas.auction_houses import (
 from app.services import (
     auction_bids,
     auction_delivery,
+    auction_failure,
     auction_houses,
     auction_lots,
+    auction_performance_scope,
     auction_reviews,
     auction_rounds,
+    auction_routines,
     auction_settings,
     auction_shares,
+    auction_strike_views,
     auction_viewers,
 )
 from app.services.auction_files import TASK_FILES, Upload, private_root
@@ -62,6 +66,7 @@ from app.services.auction_scope import (
     works_on,
 )
 from app.services.auction_share_notices import tell_ended
+from app.services.auction_bans import banned
 from app.services.auction_task_awards import (
     active_award,
     award as award_work,
@@ -70,6 +75,7 @@ from app.services.auction_task_awards import (
     check_person,
     open_counts,
     place,
+    refuse_own,
 )
 from app.services.auction_task_common import (
     badge,
@@ -129,16 +135,19 @@ def board(db: Session, admin: AdminUser, house_id: UUID) -> dict[str, Any]:
         admin.company_id,
         employee_ids={row.assignee_employee_id for row in rows if row.assignee_employee_id},
     )
+    veiled = auction_viewers.veiled(db, admin, [row.id for row in rows])
     return {
         "house": auction_houses.house_card(db, admin, house),
         "columns": values["board.columns"],
         # Managers decide; only the holder drags.
         "cards": cards(
             db,
+            admin.company_id,
             rows,
             values={house.id: values},
             holders=holders,
             auctions=auction_viewers.card_auctions(db, admin, TaskAuction.house_id == house.id),
+            veiled=veiled,
         ),
     }
 
@@ -157,6 +166,7 @@ def form(
     ).all()
     people = auction_houses.people(db, admin.company_id, employee_ids=member_ids)
     counts = open_counts(db, house.id, except_task=task_id)
+    out = banned(db, member_ids)
     limit = values["work.max_open_tasks"]
     # A task cannot depend on itself or on anything that already waits for it.
     waiting_for_it = (
@@ -181,6 +191,8 @@ def form(
                 **(person(people.get(("employee", member_id))) or {}),
                 "open_tasks": counts.get(member_id, 0),
                 "at_limit": limit is not None and counts.get(member_id, 0) >= limit,
+                "is_you": member_id == admin.employee_id,
+                "banned": member_id in out,
             }
             for member_id in member_ids
             if ("employee", member_id) in people
@@ -210,12 +222,17 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
             "auction_count": 0,
             "offer_count": 0,
             "review_count": 0,
+            "leaderboard": False,
+            "statistics": False,
+            "statistics_all": False,
+            "standing": None,
         }
+    house_count, pages = auction_performance_scope.status_of(
+        db, employee, _employee_houses(employee)
+    )
     return {
         "enabled": True,
-        "house_count": db.scalar(
-            select(func.count()).select_from(AuctionHouse).where(_employee_houses(employee))
-        ),
+        "house_count": house_count,
         "work_count": db.scalar(
             select(func.count())
             .select_from(Task)
@@ -224,6 +241,8 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
         "auction_count": auction_bids.waiting_count(db, employee),
         "offer_count": auction_shares.waiting_offers(db, employee),
         "review_count": auction_reviews.waiting_count(db, employee),
+        **pages,
+        "standing": auction_strike_views.standing(db, employee),
     }
 
 
@@ -261,6 +280,7 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
         "columns": values[house_id]["board.columns"] if house_id is not None else [],
         "cards": cards(
             db,
+            employee.company_id,
             rows,
             values=values,
             holders=holders,
@@ -343,6 +363,10 @@ def tell_assigned(
             f"{admin.name} gave “{task.name}” to {employee.name}, for {points} points.",
             f"أُسندت «{task.name}» إلى {employee.name} بواسطة {admin.name}، النقاط: {points}.",
         ),
+        to_veiled=(
+            f"{admin.name} gave “{task.name}” to {employee.name}.",
+            f"أُسندت «{task.name}» إلى {employee.name} بواسطة {admin.name}.",
+        ),
     )
 
 
@@ -393,7 +417,8 @@ def create(
     written: list[Path],
 ) -> UUID:
     """A new task with its files, given to a person or published, in one transaction."""
-    if len(uploads) > MAX_NEW_FILES:
+    kept_files = len(set(body.next_version.file_ids)) if body.next_version else 0
+    if len(uploads) + kept_files > MAX_NEW_FILES:
         raise ApiError(
             "TOO_MANY_FILES",
             f"A task can start with up to {MAX_NEW_FILES} files. Add the others later.",
@@ -437,10 +462,12 @@ def create(
             db, admin, level="task", owner_id=task.id, set_values=body.task_settings, clear=[]
         )
     values = task_values(db, task)
+    version = auction_routines.begin(db, admin, task, house, body, values)
     if body.assignment is not None:
+        refuse_own(admin, body.assignment.employee_id)
         check_direct(values)
     check_form(body, values, creating=True)
-    check_new_files(values, len(uploads))
+    check_new_files(values, len(uploads) + kept_files)
     _save_metrics(db, task, body.metrics, values)
     db.add_all(
         TaskChecklistItem(task_id=task.id, title=title, completed=False, position=position)
@@ -448,12 +475,16 @@ def create(
     )
     if needed_ids:
         link_dependencies(db, task, house, needed_ids)
-    log(db, admin, task, "created")
+    log(db, admin, task, "created", {"version": version.number} if version else None)
     if body.assignment is not None:
         _give(db, admin, task, house, body.assignment, values)
     elif body.auction is not None:
         auction_rounds.open_round(db, admin, task, house, body.auction, values)
+    if version is not None:
+        version.terms = auction_routines.terms_of(db, task)
     db.flush()
+    if version is not None and body.next_version is not None:
+        auction_routines.copy_files(db, task, version, body.next_version)
     # Last, so a refusal above costs no writing.
     _attach(db, admin, task, uploads, written)
     db.flush()
@@ -471,7 +502,9 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             "or for how many points.",
             403,
         )
+    refuse_own(admin, body.employee_id)
     auction_viewers.refuse_bidder(db, admin, task)
+    auction_viewers.refuse_veiled(db, admin, task)
     require_unfinished(task)
     check_house(house)
     if live_round(db, task.id) is not None:
@@ -480,7 +513,11 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             "This task is open for bids. Cancel the auction or choose a bid first.",
             409,
         )
-    if current is None and auction_lots.cutting(db, task) is not None:
+    if (
+        current is None
+        and auction_lots.cutting(db, task) is not None
+        and auction_failure.came_back(db, task) is None
+    ):
         raise ApiError(
             "USE_REST",
             "This task is given out in units or parts. Decide about what is left of it instead.",
@@ -583,7 +620,9 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
     db.flush()
 
 
-def archive(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
+def archive(
+    db: Session, admin: AdminUser, task_id: UUID, reason: str, *, confirm_closes: bool = False
+) -> None:
     """Off the board and out of the tracker's list. The award, history and time stay as they are.
 
     Shares and a delivery still open end with it. Those of accepted work are its record and stay.
@@ -591,6 +630,14 @@ def archive(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
     auction_lots.lock_family(db, task_id)
     task, _house = lock_task(db, admin, task_id)
     auction_lots.refuse_settled(db, task)
+    closes = auction_lots.archive_closes(db, task)
+    if closes is not None and not confirm_closes:
+        raise ApiError(
+            "CONFIRM_CLOSES",
+            "Some of this task was not given to anyone yet. Archiving closes that too.",
+            409,
+            closes,
+        )
     auction_rounds.cancel_for_archive(db, admin, task, reason)
     award = active_award(db, task.id)
     if award is not None and award.posted_at is None:

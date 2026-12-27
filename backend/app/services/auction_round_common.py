@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, false, not_, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, exists, false, not_, or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import ApiError
@@ -72,7 +72,7 @@ def live_round(db: Session, task_id: UUID) -> TaskAuction | None:
     return round_ if round_ is not None and round_.state in LIVE_STATES else None
 
 
-def _reads_bids(db: Session, employee: Employee) -> ColumnElement[bool]:
+def reads_bids(db: Session, employee: Employee) -> ColumnElement[bool]:
     """SQL condition on ``AuctionHouse``: this person can read its bids with a dashboard account."""
     accounts = db.scalars(
         select(AdminUser)
@@ -146,7 +146,7 @@ def invited(db: Session, employee: Employee) -> ColumnElement[bool]:
     return and_(
         member_house(employee),
         ~read_the_bids,
-        or_(TaskAuction.managers_may_bid.is_(True), not_(_reads_bids(db, employee))),
+        or_(TaskAuction.managers_may_bid.is_(True), not_(reads_bids(db, employee))),
         or_(
             TaskAuction.audience == "house",
             and_(TaskAuction.audience == "people", by_name),
@@ -166,7 +166,7 @@ def audience(db: Session, house: AuctionHouse, round_: TaskAuction) -> ColumnEle
     if not round_.managers_may_bid:
         scope = and_(scope, Employee.id.not_in(_bid_readers(db, house)))
     if round_.audience == "people":
-        chosen = select(AuctionInvite.employee_id).where(
+        chosen: Select[Any] = select(AuctionInvite.employee_id).where(
             AuctionInvite.auction_id == round_.id, AuctionInvite.employee_id.is_not(None)
         )
     elif round_.audience == "teams":

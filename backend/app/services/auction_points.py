@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
+from app.domain.auction_houses.performance import month_of, month_text
 from app.domain.auction_houses.points import kept_percent, split, with_bonus
 from app.models import (
     AdminUser,
@@ -27,12 +28,14 @@ from app.models import (
     TaskPointEntry,
     TaskSubmission,
 )
-from app.services import auction_houses, auction_shares
+from app.services import auction_houses, auction_shares, auction_viewers
 from app.services.auction_labels import house_name
+from app.services.auction_paging import before_mark, page_mark
 from app.services.auction_round_common import in_utc
 from app.services.auction_task_common import badge, number, person
 
 ENTRY = "award"
+HISTORY_ON_A_PAGE = 20
 
 
 # ---- the sums ------------------------------------------------------------------------
@@ -182,20 +185,31 @@ def _pending(db: Session, employee: Employee) -> dict[UUID, Decimal]:
     return pending
 
 
+def _own_entries(employee: Employee) -> tuple[Any, ...]:
+    """Without the entries of the old feature, which have no house."""
+    return (
+        TaskPointEntry.company_id == employee.company_id,
+        TaskPointEntry.employee_id == employee.id,
+        TaskPointEntry.house_id.is_not(None),
+    )
+
+
 def my_points(db: Session, employee: Employee) -> dict[str, Any]:
     """``MyPoints``. Only entries of auction houses: the old feature keeps its own balance."""
-    earned = {
-        house_id: Decimal(total)
-        for house_id, total in db.execute(
-            select(TaskPointEntry.house_id, func.sum(TaskPointEntry.amount))
-            .where(
-                TaskPointEntry.company_id == employee.company_id,
-                TaskPointEntry.employee_id == employee.id,
-                TaskPointEntry.house_id.is_not(None),
-            )
-            .group_by(TaskPointEntry.house_id)
-        )
-    }
+    zone = company_zone(db, employee.company_id)
+    now = month_of(datetime.now(zone).date())
+    earned: dict[UUID, Decimal] = {}
+    months: dict[int, Decimal] = {}
+    for house_id, amount, at in db.execute(
+        select(
+            TaskPointEntry.house_id, TaskPointEntry.amount, TaskPointEntry.created_at
+        ).where(*_own_entries(employee))
+    ):
+        earned[house_id] = earned.get(house_id, Decimal(0)) + amount
+        month = month_of(in_utc(at).astimezone(zone).date())
+        months[month] = months.get(month, Decimal(0)) + amount
+    # The latest of equal months.
+    best = max(months, key=lambda month: (months[month], month), default=None)
     pending = _pending(db, employee)
     houses = sorted(
         db.scalars(
@@ -218,32 +232,108 @@ def my_points(db: Session, employee: Employee) -> dict[str, Any]:
             }
             for house in houses
         ],
+        "month": month_text(now),
+        "this_month": number(months.get(now, Decimal(0))),
+        # Nothing to compare with before the first month with points.
+        "last_month": number(months.get(now - 1, Decimal(0)))
+        if months and min(months) < now
+        else None,
+        "best": {"month": month_text(best), "points": number(months[best])}
+        if best is not None
+        else None,
     }
 
 
-def _month_start(db: Session, company_id: UUID) -> datetime:
+def history(db: Session, employee: Employee, before: str | None) -> dict[str, Any]:
+    """``PointHistory``: newest first. ``percent`` is this person's part of the work and ``bonus``
+    how many of their points came from the bonus."""
+    query = (
+        select(TaskPointEntry, Task.name, TaskAward, AuctionHouse)
+        .join(Task, Task.id == TaskPointEntry.task_id)
+        .join(AuctionHouse, AuctionHouse.id == TaskPointEntry.house_id)
+        .join(
+            TaskAward,
+            and_(TaskAward.task_id == TaskPointEntry.task_id, TaskAward.posted_at.is_not(None)),
+        )
+        .where(*_own_entries(employee))
+    )
+    if before:
+        query = query.where(before_mark(before, TaskPointEntry.created_at, TaskPointEntry.id))
+    rows = db.execute(
+        query.order_by(TaskPointEntry.created_at.desc(), TaskPointEntry.id.desc()).limit(
+            HISTORY_ON_A_PAGE + 1
+        )
+    ).unique().all()
+    page = rows[:HISTORY_ON_A_PAGE]
+    helpers = auction_shares.in_force_for(db, [award.id for _entry, _title, award, _house in page])
+    badges = auction_houses.badges(
+        db, list({house.id: house for _entry, _title, _award, house in page}.values())
+    )
+
+    def item(
+        entry: TaskPointEntry, title: str, award: TaskAward, house: AuctionHouse
+    ) -> dict[str, Any]:
+        shares = helpers[award.id]
+        without_bonus = payouts(award, shares).get(employee.id, Decimal(0))
+        return {
+            "id": str(entry.id),
+            "task": {"id": str(entry.task_id), "title": title},
+            "house": badge(badges[house.id]),
+            "at": in_utc(entry.created_at).isoformat(),
+            "percent": shares.get(employee.id, kept_percent(shares)),
+            "bonus": number(entry.amount - without_bonus),
+            "points": number(entry.amount),
+            "role": "helper" if employee.id in shares else "holder",
+        }
+
+    return {
+        "items": [item(*row) for row in page],
+        "next": page_mark(page[-1][0].created_at, page[-1][0].id)
+        if len(rows) > len(page)
+        else None,
+    }
+
+
+def company_zone(db: Session, company_id: UUID) -> ZoneInfo:
+    """Where the company's days begin and end."""
     name = db.scalar(
         select(CompanyPayrollSettings.timezone).where(
             CompanyPayrollSettings.company_id == company_id
         )
     )
     try:
-        zone = ZoneInfo(name or "Africa/Cairo")
+        return ZoneInfo(name or "Africa/Cairo")
     except (ZoneInfoNotFoundError, ValueError):
-        zone = ZoneInfo("Africa/Cairo")
+        return ZoneInfo("Africa/Cairo")
+
+
+def _month_start(db: Session, company_id: UUID) -> datetime:
+    zone = company_zone(db, company_id)
     today = datetime.now(zone)
     return datetime(today.year, today.month, 1, tzinfo=zone).astimezone(UTC)
 
 
-def points_this_month(db: Session, company_id: UUID, house_ids: Collection[UUID]) -> Any:
-    """Posted in these houses since the month began where the company is."""
+def points_this_month(db: Session, admin: AdminUser, house_ids: Collection[UUID]) -> Any:
+    """Posted in these houses since the month began where the company is.
+
+    Work whose price is sealed for this account is left out: the sum before and after an acceptance
+    would tell it.
+    """
     if not house_ids:
         return 0
-    total = db.scalar(
-        select(func.sum(TaskPointEntry.amount)).where(
-            TaskPointEntry.company_id == company_id,
-            TaskPointEntry.house_id.in_(house_ids),
-            TaskPointEntry.created_at >= _month_start(db, company_id),
+    totals = {
+        task_id: Decimal(total)
+        for task_id, total in db.execute(
+            select(TaskPointEntry.task_id, func.sum(TaskPointEntry.amount))
+            .where(
+                TaskPointEntry.company_id == admin.company_id,
+                TaskPointEntry.house_id.in_(house_ids),
+                TaskPointEntry.created_at >= _month_start(db, admin.company_id),
+            )
+            .group_by(TaskPointEntry.task_id)
         )
+    }
+    sealed = auction_viewers.veiled(db, admin, totals)
+    return number(
+        sum((total for task_id, total in totals.items() if task_id not in sealed), Decimal(0))
     )
-    return number(Decimal(total or 0))

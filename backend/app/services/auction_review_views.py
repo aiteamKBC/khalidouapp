@@ -31,6 +31,7 @@ from app.services import (
     auction_shares,
     auction_task_awards,
     auction_tickets,
+    auction_viewers,
 )
 from app.services.auction_delivery import blocking_tickets, file_view, history, is_last
 from app.services.auction_files import DELIVERY_FILES, TASK_FILES, private_file
@@ -61,13 +62,14 @@ def _item(
     house: Mapping[str, Any],
     by: Mapping[str, Any] | None,
     open_tickets: int,
+    veiled: bool,
 ) -> dict[str, Any]:
     return {
         "task_id": str(task.id),
         "title": task.name,
         "house": badge(house),
         "by": by,
-        "points": number(award.agreed_points),
+        "points": None if veiled else number(award.agreed_points),
         "revision": submission.revision,
         "submitted_at": in_utc(submission.submitted_at).isoformat(),
         "state": submission.state,
@@ -96,10 +98,14 @@ def queue(db: Session, actor: Actor) -> dict[str, Any]:
         db, actor.company_id, employee_ids={award.employee_id for _, award, _, _ in rows}
     )
     unclosed = auction_tickets.unclosed_counts(db, [award.id for _, award, _, _ in rows])
+    veiled = auction_viewers.veiled(db, actor, [task.id for _, _, task, _ in rows])
     waiting = [award for submission, award, _, _ in rows if submission.state == IN_REVIEW]
     return {
         "waiting": len(waiting),
-        "points_pending": number(sum((award.agreed_points for award in waiting), Decimal(0))),
+        # A sum over the visible ones would look complete and is not.
+        "points_pending": None
+        if any(award.task_id in veiled for award in waiting)
+        else number(sum((award.agreed_points for award in waiting), Decimal(0))),
         "items": [
             _item(
                 submission,
@@ -108,6 +114,7 @@ def queue(db: Session, actor: Actor) -> dict[str, Any]:
                 house=badges[house.id],
                 by=people.get(("employee", award.employee_id)),
                 open_tickets=unclosed.get(award.id, 0),
+                veiled=task.id in veiled,
             )
             for submission, award, task, house in rows
         ],
@@ -126,6 +133,8 @@ def review(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
     turn = get_turn(db, actor, task_id)
     task, award, submission = turn.task, turn.award, turn.submission
     values = task_values(db, task)
+    veiled = bool(auction_viewers.veiled(db, actor, [task.id]))
+    shares = auction_share_views.shares(db, task, award, viewer=None)
     workers = _workers(db, award)
     past = history(db, task, award, workers, viewer=actor, manages=turn.manages)
     tickets = auction_tickets.of_award(db, award.id)
@@ -148,6 +157,7 @@ def review(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
             house=auction_houses.badges(db, [turn.house])[turn.house.id],
             by=past.people.get(("employee", award.employee_id)),
             open_tickets=sum(ticket.state != auction_tickets.CLOSED for ticket in tickets),
+            veiled=veiled,
         ),
         "description": task.description,
         "deadline": task.deadline.isoformat() if task.deadline else None,
@@ -157,7 +167,7 @@ def review(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
         "submissions": past.submissions,
         "chain": past.chain,
         "tickets": past.tickets,
-        "shares": auction_share_views.shares(db, task, award, viewer=None),
+        "shares": auction_share_views.without_points(shares) if veiled else shares,
         "time": _time(db, task, workers, past.people) if values["acceptance.show_time"] else None,
         "screenshots": db.scalar(
             select(func.count()).select_from(Screenshot).where(*_shots(db, task, award, workers))
@@ -173,6 +183,7 @@ def review(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
         "creativity": values["creativity.mode"],
         "can": {
             "accept": submission.state == IN_REVIEW
+            and not veiled
             and not blocking_tickets(tickets, turn.step, actor),
             "open_ticket": values["tickets.enabled"],
         },

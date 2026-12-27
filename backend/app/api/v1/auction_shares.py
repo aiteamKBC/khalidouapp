@@ -100,6 +100,14 @@ def employee_routes(dependency: Callable[..., Any]) -> APIRouter:
     def points(db: Database, employee: Annotated[Employee, Depends(dependency)]):
         return success_response(auction_points.my_points(db, employee))
 
+    @routes.get("/points/history")
+    def history(
+        db: Database,
+        employee: Annotated[Employee, Depends(dependency)],
+        before: str | None = None,
+    ):
+        return success_response(auction_points.history(db, employee, before))
+
     return routes
 
 
