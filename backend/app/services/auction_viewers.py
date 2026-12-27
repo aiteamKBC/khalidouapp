@@ -44,6 +44,7 @@ from app.models import (
     TaskLot,
 )
 from app.services import auction_houses, auction_lot_views, auction_settings
+from app.services.auction_bans import banned, set_aside
 from app.services.auction_families import families
 from app.services.auction_files import BID_FILES, private_file
 from app.services.auction_lots import cut_from
@@ -228,7 +229,7 @@ class Standing:
     veiled: bool
 
 
-def _has_read(db: Session, admin: AdminUser, task_id: UUID) -> bool:
+def has_read(db: Session, admin: AdminUser, task_id: UUID) -> bool:
     return bool(
         db.scalar(
             select(
@@ -257,7 +258,7 @@ def standing(
         and not (
             round_ is not None
             and round_.state in LIVE_STATES
-            and _has_read(db, admin, task_id)
+            and has_read(db, admin, task_id)
         )
     ):
         role = MAY_BID
@@ -301,7 +302,7 @@ def refuse_sealed(db: Session, admin: AdminUser, round_: TaskAuction) -> None:
         )
 
 
-def _remember_reader(db: Session, task: Task, employee_id: UUID) -> None:
+def remember_reader(db: Session, task: Task, employee_id: UUID) -> None:
     """For this task and for everything cut from it before they read, which may still be in auction."""
     read = [task.id, *cut_from(db, task.id)]
     known = set(
@@ -343,14 +344,14 @@ def read_bids(db: Session, admin: AdminUser, task_id: UUID) -> None:
         task.id, *cut_from(db, task.id)
     }
     live = round_.state in LIVE_STATES
-    if others and not (live and (role == MAY_BID or _has_read(db, admin, task.id))):
+    if others and not (live and (role == MAY_BID or has_read(db, admin, task.id))):
         raise ApiError(
             "BIDS_SEALED",
             "You may still bid on the same work in another auction, so these bids stay sealed.",
             409,
         )
     if role == MAY_BID and admin.employee_id is not None:
-        _remember_reader(db, task, admin.employee_id)
+        remember_reader(db, task, admin.employee_id)
         log(db, admin, task, "bids_read")
         db.flush()
 
@@ -492,8 +493,19 @@ def _bids(
             if over_limit:
                 limit_reasons[bid_id] = over_limit
     # In a split round only the bids on the whole task can be compared as one figure.
+    out = banned(db, bidder_ids)
+    # Only a round that still waits for a decision has bids to set aside.
+    aside = (
+        set_aside(db, [bid for bid in rows if bid.state == SENT], values)
+        if round_.state in LIVE_STATES
+        else set()
+    )
     lowest = min(
-        (_price(bid) for bid in rows if bid.state != WITHDRAWN and bid.id not in parts),
+        (
+            _price(bid)
+            for bid in rows
+            if bid.state != WITHDRAWN and bid.id not in parts and bid.id not in aside
+        ),
         default=None,
     )
     return [
@@ -532,6 +544,7 @@ def _bids(
             "lowest": only is None
             and bid.state != WITHDRAWN
             and bid.id not in parts
+            and bid.id not in aside
             and _price(bid) == lowest,
             "room": None if limit is None else max(0, limit - held.get(bid.employee_id, 0)),
             "open_tasks": held.get(bid.employee_id, 0)
@@ -539,6 +552,8 @@ def _bids(
             else None,
             "at_limit": limit is not None and held.get(bid.employee_id, 0) >= limit,
             "still_member": bid.employee_id in members,
+            "banned": bid.employee_id in out,
+            "set_aside": bid.id in aside,
             "choice_reason": choice_reasons.get(bid.id),
             "over_limit_reason": limit_reasons.get(bid.id),
         }
@@ -564,7 +579,7 @@ def comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
         )
     )
     if role == READER and bids and admin.employee_id is not None:
-        _remember_reader(db, task, admin.employee_id)
+        remember_reader(db, task, admin.employee_id)
     runs = role != BIDDER
     lot = auction_lot_views.managed_lot(
         db, task, round_, values, with_points=role == READER and not view.veiled
@@ -623,7 +638,7 @@ def comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
             "award": role == READER
             and state == CLOSED
             and house.status == "active"
-            and any(bid["state"] == SENT for bid in bids),
+            and any(bid["state"] == SENT and not bid["set_aside"] for bid in bids),
             "rest": runs
             and not live
             and task.status == "active"

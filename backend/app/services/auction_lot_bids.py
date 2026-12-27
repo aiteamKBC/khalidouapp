@@ -206,6 +206,7 @@ def lot(
     bidders: int,
     now: datetime,
     routine: Mapping[str, Any] | None,
+    banned: bool,
 ) -> dict[str, Any]:
     """``task`` is a Task or a row with the same columns; ``own`` is the reader's bids on the task
     and ``lines`` the parts they priced in them."""
@@ -250,6 +251,7 @@ def lot(
         if mine is not None
         else None,
         "can_bid": state == OPEN
+        and not banned
         and mine is None
         and not any(bid.state == WITHDRAWN for bid in own),
     }
