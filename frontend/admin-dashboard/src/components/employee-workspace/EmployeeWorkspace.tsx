@@ -145,7 +145,7 @@ export default function EmployeeWorkspace({
   // Spec 023: off, missing or unreachable all mean the portal looks exactly as it did before.
   const houseWork = useHouseWorkStatus(token);
   const { language } = useProfileLanguage();
-  const [openWork, setOpenWork] = useState<{ taskId: string; at: number; type?: string } | null>(null);
+  const [openWork, setOpenWork] = useState<{ taskId: string | null; at: number; type?: string } | null>(null);
   // Leaving the tab forgets it, or coming back would open the same task again.
   useEffect(() => {
     if (tab !== "house-work" || trackerMode) setOpenWork(null);
@@ -316,7 +316,8 @@ export default function EmployeeWorkspace({
     );
     const notification = notificationsQuery.data?.find((item) => item.id === id);
     if (houseWork.enabled && notification?.type.startsWith("house_")) {
-      setOpenWork(notification.task_id ? { taskId: notification.task_id, at: Date.now(), type: notification.type } : null);
+      // A strike, a ban or a lifted ban may name no task: its kind says what to open.
+      setOpenWork({ taskId: notification.task_id ?? null, at: Date.now(), type: notification.type });
       setTab("house-work");
       setTrackerMode(false);
     } else if (notification?.task_id) {

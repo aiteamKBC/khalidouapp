@@ -1,6 +1,6 @@
 /* Sharing, offers, handing in, points and notices: the employee's own screens (approved in
    design/prototype/src/helpers.css). */
-.ah :is(.share-page, .offers-page, .auction-page) { outline: 0; }
+.ah :is(.share-page, .offers-page, .auction-page, .points-page, .standing-note h2) { outline: 0; }
 .ah .share-figure { display: grid; justify-items: end; min-width: 76px; line-height: 1.2; } .ah .share-figure .num { font-size: 27px; } .ah .share-figure small { color: var(--ah-ink-2); font-size: 14px; }
 
 /* ---------- sharing ---------- */
@@ -92,3 +92,16 @@
 .ah .my-versions { display: grid; justify-items: center; gap: var(--s3); min-width: 0; padding: var(--s4); border-radius: 14px; border-top: 5px solid var(--art-gold); background: var(--ah-bg-2); text-align: center; } .ah .my-versions h3 { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; } .ah .my-versions h3 svg { flex: none; }
 .ah .my-versions ul { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s3) var(--s6); } .ah .my-versions li { display: grid; justify-items: center; align-content: start; } .ah .my-version-points b { font-size: 32px; line-height: 1.15; font-weight: 800; } .ah .my-version-points { font-size: 14px; color: var(--ah-ink-2); } .ah .my-version-points b { color: var(--ah-ink); }
 .ah .my-versions small { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--ah-ink-2); } .ah .my-versions .hint { color: var(--ah-ink-2); }
+
+/* ---------- my points, and the reader's own strikes (approved in design/prototype/src/strikes.css) ---------- */
+.ah .points-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--s4); min-width: 0; }
+.ah .balance { display: grid; justify-items: center; justify-self: center; padding-top: var(--s4); font-size: 17px; color: var(--ah-ink-2); } .ah .balance .count { font-size: 104px; line-height: 0.92; font-weight: 800; letter-spacing: -0.02em; color: var(--ah-ink); }
+.ah .standing-note { width: 100%; } .ah .standing-note.is-strip { padding-block: 14px; } .ah .standing-note .btn { margin-inline-start: -10px; }
+.ah .standing-note .standing-kept { display: flex; align-items: flex-start; gap: 8px; } .ah .standing-kept svg { flex: none; margin-top: 3px; } .ah .standing-note .standing-since { font-size: 14px; color: #f0cfc4; }
+.ah .standing-note.is-ban .btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); } .ah .standing-note.is-ban .btn:focus-visible { outline-color: #fff3ec; }
+.ah .balance small { margin-top: 6px; font-size: 14px; color: var(--ah-ink-2); text-align: center; }
+.ah .points-page .points-line > div:first-child { display: none; } /* The balance above says it. */
+/* In place of the bid form, which is a narrow column: the seal stands above the words. */
+.ah .standing-note.is-slip { grid-template-columns: minmax(0, 1fr); justify-items: center; align-self: start; gap: var(--s4); text-align: center; } .ah .is-slip h2 { text-align: center; } .ah .standing-note.is-slip > div { display: grid; justify-items: center; } .ah .standing-note.is-slip .btn { margin: 0; } .ah .is-slip :is(.standing-kept, .reasons) { text-align: start; }
+@container stage (max-width: 760px) { .ah .standing-note { padding: 18px 16px; } .ah .standing-note > div { display: grid; justify-items: center; } .ah .standing-note .btn { margin: 0; } .ah .standing-note .standing-kept { text-align: start; } }
+@container stage (max-width: 620px) { .ah .balance .count { font-size: 84px; } }

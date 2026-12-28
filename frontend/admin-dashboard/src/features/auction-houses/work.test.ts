@@ -17,7 +17,7 @@ const at = (id: string) => COLUMNS.find((one) => one.id === id)!;
 const card = (change: Partial<Card> = {}): Card => ({
   id: "t1", house_id: "h1", title: "Task", meaning: "held", column_id: "todo", position: 0, priority: null,
   labels: [], blocked: false, deadline: null, points: 10, checklist: { done: 0, total: 0 }, holder: null,
-  can_move: true, auction: null, mine: null, helpers: 0, open_tickets: 0, lot: null, routine: null, points_hidden: false, ...change,
+  can_move: true, auction: null, mine: null, helpers: 0, open_tickets: 0, lot: null, routine: null, points_hidden: false, came_back: false, ...change,
 });
 
 test("the holder moves between given and working columns, including two working ones", () => {

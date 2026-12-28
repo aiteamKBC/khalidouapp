@@ -80,3 +80,14 @@ test("notifications stay alive until clicked, up to a limit", () => {
   live.drop("c");
   assert.equal(live.size, 1);
 });
+
+test("a click on news without a task keeps its kind, and marks that one notice as read", () => {
+  const request = new OpenWorkRequest();
+  for (const type of ["house_strike", "house_ban", "house_ban_lifted", "house_work_returned"]) {
+    const news = { ...notice("1", type), task_id: null };
+    request.ask("ann", news.task_id, 4, news.type);
+    assert.deepEqual(request.take("ann"), { taskId: null, at: 4, type });
+    assert.deepEqual(seenBody(news), { notice_id: "1" });
+    assert.deepEqual(pickHouseNotices([news]), [news]);
+  }
+});

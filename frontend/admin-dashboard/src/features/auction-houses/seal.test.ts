@@ -35,4 +35,5 @@ test("the count in words follows the limit", () => {
   assert.deepEqual(strikesOf(7, 20), { en: "7 of 20 strikes", ar: "7 من 20 إنذارًا" });
   assert.equal(strikesOf(0, 1).en, "0 of 1 strike");
   assert.equal(strikesOf(1, 2).ar, "1 من إنذارين");
+  assert.deepEqual(strikesOf(5, 3), { en: "5 strikes", ar: "5 إنذارات" });
 });

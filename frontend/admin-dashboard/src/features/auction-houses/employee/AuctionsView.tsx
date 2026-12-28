@@ -8,9 +8,10 @@ import {
   bidFrom, housesOf, inHouse, isGone, openToBid, refusal, skewOf, soonestFirst, standing, withLot, type Draft, type Refusal,
 } from "../model/auctions";
 import { explain, toHouseError } from "../model/errors";
-import type { AuctionDetail, Auctions, EmployeeClient, Name } from "../model/types";
+import type { AuctionDetail, Auctions, EmployeeClient, Name, Standing } from "../model/types";
 import { AuctionPage } from "./AuctionPage";
 import { LotCard, LotSkeleton, PastLot } from "./LotCard";
+import { StandingNote } from "./StandingNote";
 import { useBidDrafts } from "./useBidDrafts";
 import { useQuietRefresh } from "./useQuietRefresh";
 
@@ -21,10 +22,14 @@ const timed = <T extends { server_time: string }>(answer: T): Timed<T> => ({ ans
 type Trouble = { id: string; text: Name; gone: boolean };
 
 /** Open auctions, the reader's past bids, and one auction with its bid. */
-export function AuctionsView({ client, active, auctionId, onAuction, onWork, tabs, toasts, notify, onCount }: {
+export function AuctionsView({ client, active, auctionId, strikes, onBanned, onAuction, onWork, tabs, toasts, notify, onCount }: {
   client: EmployeeClient;
   active: boolean;
   auctionId: string | null;
+  /** The reader's own strikes. Undefined until they are read. */
+  strikes: Standing | null | undefined;
+  /** An auction says that a ban holds, and the strikes read earlier do not. */
+  onBanned: () => void;
   onAuction: (taskId: string | null) => void;
   /** Null: the work itself has other tasks, one for each piece they won. */
   onWork: (taskId: string | null) => void;
@@ -97,6 +102,10 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
   const now = Date.now() + (list?.skew ?? 0);
   const waiting = list && openToBid(list.answer, now);
   useEffect(() => { if (waiting !== null) onCount(waiting); }, [waiting, onCount]);
+
+  const banned = strikes === undefined ? null : Boolean(strikes?.banned_since);
+  const held = Boolean(one && one.answer.task_id === auctionId && standing(one.answer, Date.now() + one.skew) === "banned");
+  useEffect(() => { if (held && !banned) onBanned(); }, [held, banned, onBanned]);
 
   /* ---------- moving between the list and one auction ---------- */
   useEffect(() => {
@@ -177,7 +186,7 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
           trouble={trouble?.id === auctionId ? trouble : null} onRetry={() => { setTrouble(null); void loadOne(auctionId); }}
           draft={drafts[auctionId]} onDraft={(draft) => { if (detail) change(detail.answer, draft); }}
           restored={restored.has(auctionId)} onDiscard={() => forget(auctionId)}
-          sending={sending === auctionId} blocked={sending !== null && sending !== auctionId} justSealed={sealed === auctionId}
+          sending={sending === auctionId} blocked={sending !== null && sending !== auctionId} justSealed={sealed === auctionId} strikes={strikes ?? null}
           onSend={send} onWithdraw={withdraw} onBack={back} onWork={onWork} onZero={onZero} tabs={tabs} />
         {toasts}
       </div>
@@ -201,13 +210,14 @@ export function AuctionsView({ client, active, auctionId, onAuction, onWork, tab
         <p className="work-stale" role="status">{t("This could not be refreshed. You are seeing the last copy.", "تعذّر التحديث. ما تراه هو آخر نسخة.")}
           <Button kind="quiet" icon={<RefreshCw size={15} />} onClick={refresh}>{t("Try again", "إعادة المحاولة")}</Button></p>
       )}
+      <StandingNote standing={strikes ?? null} at="strip" />
       {!list ? (
         listTrouble ? <Failed message={l(listTrouble)} onRetry={() => { setListTrouble(null); refresh(); }} /> : (
           <div className="lots" aria-busy="true" role="status"><span className="sr">{t("Loading auctions", "جارٍ تحميل المزادات")}</span>{[0, 1, 2].map((key) => <LotSkeleton key={key} />)}</div>
         )
       ) : open.length > 0 ? (
         <div className="lots" role="group" aria-label={t("Open auctions", "المزادات المفتوحة")}>
-          {open.map((lot) => <LotCard key={lot.task_id} lot={lot} now={now} skew={list.skew} onOpen={() => onAuction(lot.task_id)} onZero={onZero} />)}
+          {open.map((lot) => <LotCard key={lot.task_id} lot={lot} now={now} skew={list.skew} banned={banned} onOpen={() => onAuction(lot.task_id)} onZero={onZero} />)}
         </div>
       ) : list.answer.houses.length === 0 && past.length === 0 ? (
         <Empty art="banners" title={t("You are not in an auction house yet", "لست في أي دار مزادات بعد")}>

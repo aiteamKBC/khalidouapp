@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fitDraft, type Draft } from "../model/auctions";
+import { draftIsOver, fitDraft, type Draft } from "../model/auctions";
 import { bidKeeper, indexedBidStore } from "../model/bid-drafts";
 import type { AuctionDetail } from "../model/types";
 
@@ -35,11 +35,12 @@ export function useBidDrafts() {
     const me = readers.current.get(id);
     if (me) void keeper.drop(me, id);
   }, []);
-  /** Called with every answer about an auction: brings a draft back once, and drops it when no bid can follow. */
+  /** Called with every answer about an auction: brings a draft back once, and drops it when no bid can follow.
+   *  A ban may be lifted, so it keeps the draft. */
   const follow = useCallback((lot: AuctionDetail) => {
     const id = lot.task_id;
     readers.current.set(id, lot.me.id);
-    if (!lot.can_bid) return forget(id);
+    if (draftIsOver(lot)) return forget(id);
     if (asked.current.has(id)) return;
     asked.current.add(id);
     void keeper.load(lot).then((kept) => {

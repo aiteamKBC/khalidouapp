@@ -30,4 +30,7 @@ export function markRead(list: HouseNotices, read: Read): HouseNotices {
   const count = list.items.filter(hit).length;
   return count ? { ...list, unread_count: Math.max(0, list.unread_count - count), items: list.items.map((one) => (hit(one) ? { ...one, read: true } : one)) } : list;
 }
+/** News about the reader's own strikes and lost work opens My points, with or without a task. */
+export const opensPoints = (type?: string) =>
+  type === "house_strike" || type === "house_ban" || type === "house_ban_lifted" || type === "house_work_returned";
 export const unreadLabel = (count: number) => (count > 99 ? "99+" : String(count));

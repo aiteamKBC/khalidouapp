@@ -4,15 +4,16 @@ import { ChevronLeft, Gavel, RefreshCw } from "../kit/icons";
 import { Bar } from "../kit/hero";
 import { Button, Countdown, Empty, Failed, Skeleton, type Notice } from "../kit/kit";
 import { fitDraft, isShut, newDraft, standing, type Draft, type Refusal } from "../model/auctions";
-import type { AuctionDetail, AuctionLot, EmployeeClient, Kind, Name } from "../model/types";
+import type { AuctionDetail, AuctionLot, EmployeeClient, Kind, Name, Standing } from "../model/types";
 import { BidForm } from "./BidForm";
 import { Brief, KindBrief } from "./Brief";
 import { OwnBid } from "./OwnBid";
+import { StandingNote } from "./StandingNote";
 
 type Notify = (notice: Omit<Notice, "id">) => void;
 
 /** One auction: the task on one side, the reader's own bid on the other. */
-export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetry, draft, onDraft, restored, onDiscard, sending, blocked, justSealed, onSend, onWithdraw, onBack, onWork, onZero, tabs }: {
+export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetry, draft, onDraft, restored, onDiscard, sending, blocked, justSealed, strikes, onSend, onWithdraw, onBack, onWork, onZero, tabs }: {
   /** Known from the list while the rest loads. */
   lot: AuctionLot | null;
   detail: AuctionDetail | null;
@@ -30,6 +31,8 @@ export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetr
   /** Another bid is on its way; one at a time. */
   blocked: boolean;
   justSealed: boolean;
+  /** The reader's own strikes. Null when there are none, or they are not known. */
+  strikes: Standing | null;
   onSend: (lot: AuctionDetail, draft: Draft) => Promise<Refusal | null>;
   onWithdraw: (lot: AuctionDetail) => Promise<boolean>;
   onBack: () => void;
@@ -55,7 +58,8 @@ export function AuctionPage({ lot, detail, skew, client, notify, trouble, onRetr
     const at = standing(detail, now), writing = at === "bid" || sending;
     const slip = writing
       ? <BidForm lot={detail} today={now} draft={(draft && fitDraft(draft, detail)) ?? newDraft(detail)} onDraft={onDraft} restored={restored} onDiscard={onDiscard} sending={sending} blocked={blocked} onSend={(ready) => onSend(detail, ready)} />
-      : <OwnBid lot={detail} at={at as Exclude<typeof at, "bid">} fresh={justSealed} client={client} notify={notify} onWithdraw={() => onWithdraw(detail)} onBack={onBack} onWork={onWork} />;
+      : at === "banned" ? <StandingNote standing={strikes} at="slip" kept={Boolean(draft && fitDraft(draft, detail))} />
+      : <OwnBid lot={detail} at={at as Exclude<typeof at, "bid" | "banned">} fresh={justSealed} client={client} notify={notify} onWithdraw={() => onWithdraw(detail)} onBack={onBack} onWork={onWork} />;
     body = (
       <>
         {trouble && (

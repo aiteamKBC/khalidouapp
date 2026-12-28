@@ -14,8 +14,11 @@ export function cracksFor(count: number, of: number): number[] {
   return [...Array<number>(whole).fill(1), ...(rest > 0.05 ? [0.3 + rest * 0.7] : [])];
 }
 
-/** "2 of 3 strikes". The Arabic noun follows the limit. */
-export const strikesOf = (count: number, of: number): Name => ({
+/** "2 of 3 strikes". The Arabic noun follows the limit. With more strikes than a limit that was lowered later,
+ *  only the count. */
+export const strikesOf = (count: number, of: number): Name => (count > of ? {
+  en: `${count} strikes`, ar: count === 2 ? "إنذاران" : `${count} ${count <= 10 ? "إنذارات" : "إنذارًا"}`,
+} : {
   en: `${count} of ${of} ${of === 1 ? "strike" : "strikes"}`,
   ar: of === 1 ? `${count} من إنذار واحد` : of === 2 ? `${count} من إنذارين` : `${count} من ${of} ${of <= 10 ? "إنذارات" : "إنذارًا"}`,
 });

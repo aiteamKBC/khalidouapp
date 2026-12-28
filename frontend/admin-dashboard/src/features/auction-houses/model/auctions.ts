@@ -31,9 +31,12 @@ export const daysBetween = (from: string, to: string) =>
 /* ---------- where the reader stands ---------- */
 
 export type Standing =
-  | "bid" | "sealed" | "waiting" | "won" | "lost" | "cancelled" | "withdrawn" | "withdrew_before" | "closed";
+  | "bid" | "sealed" | "waiting" | "won" | "lost" | "cancelled" | "withdrawn" | "withdrew_before" | "banned" | "closed";
 type Seen = Pick<AuctionLot, "state" | "closes_at" | "my_bid" | "can_bid"> & { withdrew_before?: boolean };
-export function standing(lot: Seen, now: number): Standing {
+/** An open auction that refuses this person with no bid of their own and no earlier withdrawal: only a ban does that. */
+const banHolds = (lot: Seen) => lot.state === "open" && !lot.my_bid && !lot.can_bid && lot.withdrew_before === false;
+/** `banned` helps with a lot from the list, which does not say why it refuses. Null: not known yet. */
+export function standing(lot: Seen, now: number, banned: boolean | null = false): Standing {
   const mine = lot.my_bid?.state;
   if (mine === "won" || mine === "lost" || mine === "withdrawn") return mine;
   if (lot.state === "cancelled") return "cancelled";
@@ -41,9 +44,12 @@ export function standing(lot: Seen, now: number): Standing {
   if (mine === "sent") return shut ? "waiting" : "sealed";
   if (shut) return "closed";
   if (lot.can_bid) return "bid";
-  // A lot has no such field: with no bid of one's own, an earlier withdrawal is the only reason left.
-  return lot.withdrew_before === false ? "closed" : "withdrew_before";
+  if (banHolds(lot)) return "banned";
+  // Without the field, an earlier withdrawal is the only reason left once a ban is ruled out.
+  return lot.withdrew_before || banned === false ? "withdrew_before" : banned ? "banned" : "closed";
 }
+/** No bid can follow on this auction, ever, so a half-written one is of no more use. A ban may be lifted. */
+export const draftIsOver = (lot: Seen) => !lot.can_bid && !banHolds(lot);
 export const STANDING_NAMES: Record<Exclude<Standing, "bid">, Name> = {
   sealed: say("Sealed", "مغلق"),
   waiting: say("Waiting for the result", "بانتظار النتيجة"),
@@ -52,6 +58,7 @@ export const STANDING_NAMES: Record<Exclude<Standing, "bid">, Name> = {
   cancelled: say("Cancelled", "أُلغي المزاد"),
   withdrawn: say("Withdrawn", "مسحوب"),
   withdrew_before: say("You withdrew", "سبق سحب عرضك"),
+  banned: say("Bidding is closed to you", "التقديم مغلق أمامك"),
   closed: say("Closed", "أُغلق"),
 };
 
@@ -327,6 +334,9 @@ export function refusal(error: unknown, terms: Terms): Refusal {
   if (code === "POINTS_TOO_LARGE") return { field, text: TOO_LARGE };
   if (code === "ATTACHMENT_TOO_LARGE")
     return { field, text: say(`Each file can be up to ${terms.form.max_file_mb} MB. Remove the larger ones.`, `الحد الأقصى لكل ملف ${terms.form.max_file_mb} ميغابايت. يلزم حذف الأكبر منها.`) };
+  // The dashboard has another meaning for this code, so the words are here.
+  if (code === "BANNED")
+    return { field: null, text: say("You have reached the limit of strikes, so you cannot bid at the moment. What you wrote is kept.", "بلغت حد الإنذارات، فلا يمكنك التقديم حاليًا. ما كتبته محفوظ.") };
   if (code === "TOO_MANY_FILES")
     return { field, text: say(`A bid here holds ${terms.form.max_files} files at most.`, `الحد الأقصى للملفات في العرض هنا ${terms.form.max_files}.`) };
   if (code === "FIELD_HIDDEN" || code === "FIELD_REQUIRED" || code === "BID_KIND")

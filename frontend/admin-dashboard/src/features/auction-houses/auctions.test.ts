@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  addDays, addFiles, asksDeadline, asksReason, bidFrom, bidProblems, daysBetween, isGone, isShut, newDraft, openToBid, pointsRange,
+  addDays, addFiles, asksDeadline, asksReason, bidFrom, bidProblems, daysBetween, draftIsOver, isGone, isShut, newDraft, openToBid, pointsRange,
   readPoints, refusal, skewOf, soonestFirst, standing, stepPoints, tidyLink, withLot, type Draft, type Terms,
 } from "./model/auctions.ts";
 import { HouseError, type AuctionDetail, type AuctionLot, type HouseBadge } from "./model/types.ts";
@@ -49,8 +49,40 @@ test("where the reader stands, in every state", () => {
   assert.equal(standing(lot({ my_bid: bid("withdrawn"), state: "cancelled" }), NOW), "withdrawn");
   assert.equal(standing(lot({ can_bid: false }), NOW), "withdrew_before");
   assert.equal(standing({ ...lot({ can_bid: false }), withdrew_before: true }, NOW), "withdrew_before");
-  assert.equal(standing({ ...lot({ can_bid: false }), withdrew_before: false }, NOW), "closed");
+  assert.equal(standing({ ...lot({ can_bid: false }), withdrew_before: false }, NOW), "banned");
+  assert.equal(standing({ ...lot({ can_bid: false, ...past }), withdrew_before: false }, NOW), "closed");
   assert.equal(standing(lot(past), NOW), "closed");
+});
+
+test("a ban is told apart from an earlier withdrawal, and never guessed", () => {
+  const refused = lot({ can_bid: false });
+  assert.equal(standing(refused, NOW, true), "banned");
+  assert.equal(standing(refused, NOW, false), "withdrew_before");
+  assert.equal(standing(refused, NOW, null), "closed");
+  assert.equal(standing({ ...refused, withdrew_before: true }, NOW, true), "withdrew_before");
+  // A bid sent before the ban stays as it was.
+  assert.equal(standing(lot({ can_bid: false, my_bid: { state: "sent", points: 30, won_points: null, sent_at: "2027-01-10T01:00:00Z" } }), NOW, true), "sealed");
+  // The server's own word wins over an older answer about the ban.
+  assert.equal(standing(lot(), NOW, true), "bid");
+  assert.equal(openToBid({ houses: [house], open: [refused], past: [], server_time: "" }, NOW), 0);
+});
+
+test("a half-written bid is kept while a ban lasts, for all three kinds", () => {
+  for (const kind of ["single", "bulk", "split"] as const) {
+    const held = { ...lot({ kind, can_bid: false }), withdrew_before: false };
+    assert.equal(draftIsOver(held), false, kind);
+    assert.equal(draftIsOver({ ...held, can_bid: true }), false, kind);
+    assert.equal(draftIsOver({ ...held, withdrew_before: true }), true, kind);
+    assert.equal(draftIsOver({ ...held, state: "closed" }), true, kind);
+    assert.equal(draftIsOver({ ...held, my_bid: { state: "sent", points: 30, won_points: null, sent_at: "" } }), true, kind);
+  }
+});
+
+test("a bid refused by a ban says so in both languages, and that nothing written is lost", () => {
+  const { field, text } = refusal(new HouseError("BANNED", "server"), terms());
+  assert.equal(field, null);
+  assert.match(text.en, /kept/);
+  assert.match(text.ar, /محفوظ/);
 });
 
 test("the count is what can still be bid on, and the list is soonest first", () => {

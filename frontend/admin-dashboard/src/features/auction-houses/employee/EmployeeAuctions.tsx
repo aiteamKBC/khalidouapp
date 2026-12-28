@@ -2,18 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useText } from "../kit/i18n";
 import { AuctionRoot, Choice, Toasts, useNotices } from "../kit/kit";
 import { explain } from "../model/errors";
-import type { EmployeeClient, Lang, MyPoints, MyWork as Work, Name, Offers as OfferList } from "../model/types";
+import { opensPoints } from "../model/house-notices";
+import type { EmployeeClient, Lang, MyPoints, MyWork as Work, Name, Offers as OfferList, Standing } from "../model/types";
 import { ReviewScreen } from "../review/ReviewScreen";
 import { AuctionsView } from "./AuctionsView";
 import { MyWork } from "./MyWork";
 import { NoticeBell, NoticePanel, useHouseNotices } from "./Notices";
 import { OfferStrip, Offers } from "./Offers";
+import { PointsPage } from "./PointsPage";
 import { ShareWork, noShareDraft, type ShareDraft } from "./ShareWork";
 import { useQuietRefresh } from "./useQuietRefresh";
 import { PointsLine } from "./WorkDelivery";
 
-/** A task to open, from a notification. `at` makes the same task open again; `type` is the notice's kind. */
-export type OpenRequest = { taskId: string; at: number; type?: string };
+/** What to open, from a notification. `at` makes the same one open again; `type` is the notice's kind. A strike, a
+ *  ban or a lifted ban may name no task. */
+export type OpenRequest = { taskId: string | null; at: number; type?: string };
 
 /** The employee's auction-house screens, the same in the portal and in the desktop window. */
 export function EmployeeAuctions({ client, lang, dark, open = null }: {
@@ -23,9 +26,9 @@ export function EmployeeAuctions({ client, lang, dark, open = null }: {
 }
 
 type View = "work" | "review" | "auctions";
-/** Two screens that belong to My work and stand in its place. */
-type Sub = { kind: "share" | "offers"; taskId: string | null };
-const OFFERS_EVERY = 30_000, POINTS_EVERY = 300_000;
+/** Three screens that belong to My work and stand in its place. */
+type Sub = { kind: "share" | "offers" | "points"; taskId: string | null };
+const OFFERS_EVERY = 30_000, POINTS_EVERY = 300_000, STANDING_EVERY = 60_000;
 /** The host keeps its last request while these screens come and go; each one is followed once. */
 let followed = 0;
 
@@ -104,23 +107,46 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
   }, [loadOffers]);
 
   const [mine, setMine] = useState<MyPoints | null>(null);
-  const loadPoints = useCallback(() => { client.points().then(setMine, () => {}); }, [client]);
+  const [pointsTrouble, setPointsTrouble] = useState<Name | null>(null);
+  const loadPoints = useCallback(() => {
+    client.points().then((fresh) => { setMine(fresh); setPointsTrouble(null); }, (error) => setPointsTrouble(explain(error)));
+  }, [client]);
   useEffect(() => loadPoints(), [loadPoints]);
-  useQuietRefresh(loadPoints, POINTS_EVERY, view === "work" && !sub);
+  useQuietRefresh(loadPoints, POINTS_EVERY, view === "work" && (!sub || showing === "points"));
+
+  /* ---------- the reader's own strikes ---------- */
+  const [strikes, setStrikes] = useState<Standing | null | undefined>();
+  const [strikeTrouble, setStrikeTrouble] = useState<Name | null>(null);
+  const strikeTicket = useRef(0);
+  const loadStrikes = useCallback(() => {
+    const mine = ++strikeTicket.current;
+    // Only My points says when this fails. A bid is refused by the server whatever is shown here.
+    client.status().then((fresh) => { if (mine === strikeTicket.current) { setStrikes(fresh.standing ?? null); setStrikeTrouble(null); } },
+      (error) => { if (mine === strikeTicket.current) setStrikeTrouble(explain(error)); });
+  }, [client]);
+  useEffect(() => loadStrikes(), [loadStrikes]);
+  useQuietRefresh(loadStrikes, STANDING_EVERY, view === "auctions" || showing === "points");
 
   /* ---------- going somewhere ---------- */
   const showWork = (taskId: string) => { setSub(null); setWanted({ taskId }); setView("work"); };
   const showSub = (next: Sub) => { setSub(next); setView("work"); };
+  const showPoints = () => { loadPoints(); loadStrikes(); showSub({ kind: "points", taskId: null }); };
   const sharing = sub?.kind === "share" ? sub.taskId : null;
   useEffect(() => { if (sharing) void client.seen(sharing); }, [sharing, client]);
   // A notification may be older than the answer, so the server says where the task is now.
   const asked = useRef(0);
-  const go = async (taskId: string, type?: string) => {
+  const go = async (taskId: string | null, type?: string) => {
     const turn = ++asked.current;
+    // News about one's own strikes or lost work, wherever the task is now.
+    if (opensPoints(type)) return showPoints();
+    if (!taskId) return;
     try {
       const place = await client.place(taskId);
       if (turn !== asked.current) return;
-      if (place.view === "offer") showSub({ kind: "offers", taskId });
+      if (place.view === "points") {
+        void client.seen(taskId);
+        showPoints();
+      } else if (place.view === "offer") showSub({ kind: "offers", taskId });
       else if (place.view === "review") {
         setChecks(true);
         setReviewing({ taskId });
@@ -178,13 +204,15 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
         <MyWork client={client} active={atWork} wanted={wanted} changed={changed} tabs={tabs} toasts={atWork && toasts} notify={notify}
           onCount={setWork} onWork={onWork} onShare={(taskId) => showSub({ kind: "share", taskId })}
           above={<>
-            <PointsLine mine={mine} />
+            <PointsLine mine={mine} onOpen={showPoints} />
             <OfferStrip offers={offers} waiting={offerCount} onOpen={(taskId) => showSub({ kind: "offers", taskId })} />
           </>} />
       </div>
       {sub && (
         <div data-view="sub" hidden={view !== "work"}>
-          {sub.kind === "offers" ? (
+          {sub.kind === "points" ? (
+            <PointsPage mine={mine} standing={strikes} trouble={pointsTrouble ?? strikeTrouble} onRetry={() => { loadPoints(); loadStrikes(); }} onBack={back} tabs={tabs} toasts={view === "work" && toasts} />
+          ) : sub.kind === "offers" ? (
             <Offers client={client} offers={offers} trouble={offerTrouble} taskId={sub.taskId} onPick={(taskId) => setSub({ kind: "offers", taskId })} onRetry={() => void loadOffers()}
               onAnswered={putOffers} onBack={back} onWork={showWork} tabs={tabs} toasts={view === "work" && toasts} notify={notify} />
           ) : sub.taskId && (
@@ -201,7 +229,7 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
         </div>
       )}
       <div data-view="auctions" hidden={view !== "auctions"}>
-        <AuctionsView client={client} active={view === "auctions"} auctionId={auctionId} onAuction={setAuctionId} onWork={(taskId) => { if (taskId) return void go(taskId); setChanged((n) => n + 1); choose("work"); }}
+        <AuctionsView client={client} active={view === "auctions"} auctionId={auctionId} strikes={strikes} onBanned={loadStrikes} onAuction={setAuctionId} onWork={(taskId) => { if (taskId) return void go(taskId); setChanged((n) => n + 1); choose("work"); }}
           tabs={tabs} toasts={view === "auctions" && toasts} notify={notify} onCount={setBids} />
       </div>
       {panel && <NoticePanel notices={notices} onClose={() => setPanel(false)} onOpen={(notice) => { void notices.read({ notice_id: notice.id }); void go(notice.task_id, notice.type); }} />}
