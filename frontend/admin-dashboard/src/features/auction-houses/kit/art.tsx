@@ -8,7 +8,7 @@ const Seal = ({ x, y, r = 11 }: { x: number; y: number; r?: number }) => (
   <g transform={`translate(${x} ${y})`}><circle r={r} fill="var(--art-pop)" /><circle r={r * 0.72} fill="none" stroke="#fff" strokeOpacity="0.5" strokeWidth="1.4" />
     <path d={`M0 ${-r * 0.45} L${r * 0.38} 0 L0 ${r * 0.45} L${-r * 0.38} 0Z`} fill="#fff" /></g>
 );
-const Branch = ({ flip }: { flip?: boolean }) => (
+export const Branch = ({ flip }: { flip?: boolean }) => (
   <g transform={flip ? "translate(160 0) scale(-1 1)" : undefined}>
     <path d="M70 104 C44 98 32 76 36 44" fill="none" stroke="var(--art-gold-2)" strokeWidth="3" strokeLinecap="round" />
     {[[58, 98, -62], [46, 88, -38], [38, 74, -18], [35, 59, 2], [36, 45, 14]].map(([x, y, turn], i) => (

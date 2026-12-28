@@ -73,6 +73,9 @@ const SAY: Record<string, Name> = {
   DEPENDENCY_CYCLE: { en: "These tasks would wait for each other. Choose another task.", ar: "ستنتظر المهمتان بعضهما. اختر مهمة أخرى." },
   NETWORK_ERROR: { en: "The server could not be reached. Check your connection and try again.", ar: "تعذّر الوصول إلى الخادم. تحقق من اتصالك ثم حاول مرة أخرى." },
   NETWORK_TIMEOUT: { en: "The server took too long to answer. Try again.", ar: "تأخر رد الخادم. حاول مرة أخرى." },
+  // Leaderboard and statistics (M7).
+  BAD_PERIOD: { en: "This month cannot be shown. Choose a month that has started, or all time.", ar: "لا يمكن عرض هذا الشهر. اختر شهرًا بدأ بالفعل أو كل الأوقات." },
+  PERSON_NOT_FOUND: { en: "This person's statistics are not available to you here. Choose someone else, or another house.", ar: "إحصائيات هذا الشخص غير متاحة لك هنا. اختر شخصًا آخر أو دارًا أخرى." },
   // Bulk and split tasks (M4).
   KIND_OFF: { en: "This house no longer offers this kind of task. Choose another one.", ar: "لم تعد هذه الدار تتيح هذا النوع من المهام. اختر نوعًا آخر." },
   ALREADY_CUT: { en: "Some of this task was already given out. Decide about what is left instead.", ar: "وُزّع جزء من هذه المهمة بالفعل. اتخذ قرارًا بشأن المتبقي بدلًا من ذلك." },
