@@ -58,3 +58,12 @@ More M6 details:
 - A manager who is banned from bidding still sees sealed bids like any manager who may bid, because the ban may be lifted. They can choose to read the bids, which ends their right to bid on that task.
 - Seeing who bid before, on work that came back, counts as reading the bids: that manager cannot bid on that work later.
 - Helpers are told that their share ended when work is taken back, but not the reason. The reason is for the holder and the managers.
+
+## Settings checked against the server
+
+Every one of the 96 settings is used. How some of them read:
+
+- "Smallest" and "largest quantity per person" and the "usual unit" fill in the publish form. What the manager then publishes is what counts for that task, because these rules may be changed per task.
+- "Show each bidder's open tasks" hides the count in the bid comparison. When a limit on open tasks is set, the room left is still shown, because the manager cannot award without it.
+- "Result" notices to managers now also cover a cancelled auction.
+- The next version of a routine follows the rules saved on the version before it, also for metrics that only that task has.

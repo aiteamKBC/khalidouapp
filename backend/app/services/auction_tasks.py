@@ -638,7 +638,7 @@ def archive(
             409,
             closes,
         )
-    auction_rounds.cancel_for_archive(db, admin, task, reason)
+    auction_rounds.cancel_for_archive(db, admin, task, house, reason)
     award = active_award(db, task.id)
     if award is not None and award.posted_at is None:
         auction_delivery.end_live(db, award)
