@@ -30,6 +30,11 @@ import { LedgerTable } from "./LedgerTable";
 import { DaySheet } from "./DaySheet";
 import "./cycle.css";
 
+function currentCycle() {
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo" }).format(new Date());
+  return reportingMonthBounds(reportingMonth(today));
+}
+
 function Period({ range, apply }: { range: Range; apply: (value: Range) => void }) {
   const [draft, setDraft] = useState(range);
   const valid = validRange(draft);
@@ -78,6 +83,17 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
       <Button type="submit" variant="outline" disabled={!valid || !dirty}>
         Apply dates
       </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => {
+          const previous = reportingMonthBounds(currentCycle().start.slice(0, 7));
+          setDraft(previous);
+          apply(previous);
+        }}
+      >
+        Last completed cycle
+      </Button>
       {!valid && <span role="alert">Choose 1–62 days.</span>}
       {dirty && valid && <small>Apply to update the sheet</small>}
     </form>
@@ -86,20 +102,12 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
 
 export function CyclePage({ initial }: { initial?: Range }) {
   const { user, accessToken, scopedTeamIds, can } = useAuth();
-  const [range, setRange] = useState(
-    () =>
-      initial ??
-      reportingMonthBounds(
-        reportingMonth(
-          new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo" }).format(new Date()),
-        ),
-      ),
-  );
+  const [range, setRange] = useState(() => initial ?? currentCycle());
   const scope = JSON.stringify([
     jwtSubjectScopeKey(accessToken ?? "", user?.id),
     user?.dataScope,
     scopedTeamIds()?.slice().sort(),
-    user?.permissions.slice().sort(),
+    user?.permissions?.slice().sort(),
   ]);
   return (
     <Ledger

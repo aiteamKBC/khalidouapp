@@ -475,15 +475,19 @@ function DashboardPage() {
         description={dateRange}
         actions={
           <>
-          {can("payroll.view") && <Button asChild variant="outline"><Link to="/khaliduo-monitoring">Khaliduo Monitoring</Link></Button>}
-          <Button
-            asChild
-            className="rounded-[10px] bg-gradient-to-br from-[#e5185d] to-[#c40e4c] shadow-[0_8px_18px_-8px_#e5185d] hover:brightness-105"
-          >
-            <Link to="/reports">
-              Open reports <ArrowRight className="ml-2 h-4 w-4" />
-            </Link>
-          </Button>
+            {can("payroll.view") && (
+              <Button asChild variant="outline">
+                <Link to="/khaliduo-monitoring">Khaliduo Monitoring</Link>
+              </Button>
+            )}
+            <Button
+              asChild
+              className="rounded-[10px] bg-gradient-to-br from-[#e5185d] to-[#c40e4c] shadow-[0_8px_18px_-8px_#e5185d] hover:brightness-105"
+            >
+              <Link to="/reports">
+                Open reports <ArrowRight className="ml-2 h-4 w-4" />
+              </Link>
+            </Button>
           </>
         }
       />

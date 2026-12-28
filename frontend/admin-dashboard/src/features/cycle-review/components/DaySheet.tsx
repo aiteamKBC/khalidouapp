@@ -269,8 +269,9 @@ export function DaySheet({
             </thead>
             <tbody>
               {days.map((d) => {
-                const kind =
-                  detail.metric === "before" || detail.metric === "after"
+                const kind = all
+                  ? "all"
+                  : detail.metric === "before" || detail.metric === "after"
                     ? detail.metric
                     : detail.metric === "extra"
                       ? d.after

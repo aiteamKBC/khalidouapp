@@ -41,7 +41,7 @@ def review_day(
         if scheduled
         else 0
     )
-    sources = row.calculation_sources or {} if row else {}
+    sources = (row.calculation_sources or {}) if row else {}
     issues = {item["code"]: item.get("seconds", 0) for item in (row.issues or [])} if row else {}
     review = []
     first = instant(row.actual_first_activity_at) if row else None
@@ -105,7 +105,7 @@ def review_day(
         if status == "absent" and (row.total_payable_seconds or row.pending_manual_seconds):
             status = "unknown"
             review.append("Check absence")
-    if day < today and (status == "absent" or late):
+    if status == "absent" or status == "late":
         review.append("Absence" if status == "absent" else "Late arrival")
     if row and row.early_leave_seconds:
         review.append("Early departure")
@@ -143,6 +143,9 @@ def review_day(
         "unpaid_break": row.unpaid_break_seconds if row else 0,
         "before": row.pre_shift_extra_seconds if row and not off else 0,
         "after": row.post_shift_extra_seconds if row and not off else 0,
+        "extra": (row.pre_shift_extra_seconds + row.post_shift_extra_seconds)
+        if row and not off
+        else 0,
         "recorded": row.recorded_overtime_seconds if row else 0,
         "approved": row.approved_overtime_seconds if row else 0,
         "pending": issues.get("overtime_pending", 0),

@@ -104,6 +104,10 @@ def test_real_batch_scoped_read_only_and_workbook():
         book = load_workbook(BytesIO(data))
         assert book.sheetnames == ["Summary", "Daily Details", "Exceptions"]
         assert book["Summary"]["A2"].data_type == "s" and book["Daily Details"].max_row == 32
+        assert book["Summary"][1][-1].value == "2026-08-31"
+        assert book["Summary"][2][-4].value == "Off"
+        assert book["Summary"][2][-5].fill.fgColor.rgb.endswith("FFDCE4")
+        assert not any("salary_amount" in sql or "bank_account_number" in sql for sql in statements)
         with pytest.raises(ApiError):
             export_cycle(db, admin, PERIOD_FIRST, PERIOD_LAST, [uuid4()])
         assert cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST, selected=[uuid4()])["rows"] == []
@@ -147,6 +151,10 @@ def test_authorizations_and_bounded_captures():
         assert list_screenshots(**args)["meta"]["total"] == 2
         with pytest.raises(ApiError):
             list_screenshots(**(args | {"captured_until": start + timedelta(days=2)}))
+        admin.data_scope = "assigned_teams"
+        assert cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST)["rows"] == []
+        with pytest.raises(ApiError):
+            list_screenshots(**args)
         admin.role = "team_owner"
         with pytest.raises(ApiError):
             get_cycle(admin, db, PERIOD_FIRST, PERIOD_LAST)
@@ -156,3 +164,27 @@ def test_authorizations_and_bounded_captures():
                 db,
                 CycleExport(start=PERIOD_FIRST, end=PERIOD_LAST, employees=[device.employee_id]),
             )
+
+
+def test_new_hire_archive_and_unknowns_are_not_absences():
+    factory, _, admin = _seed()
+    with factory() as db:
+        person = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        person.start_date = date(2026, 8, 23)
+        person.status = "archived"
+        person.last_working_day = date(2026, 8, 26)
+        db.commit()
+        row = cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST, selected=[person.id])["rows"][0]
+        assert row["totals"]["scheduled"] == 4
+        assert row["totals"]["absent"] == 2
+        assert row["totals"]["paid_leave"] == 2
+        assert sum(d["status"] == "outside" for d in row["days"]) == 27
+        assert (
+            cycle_page(db, admin, date(2026, 8, 27), PERIOD_LAST, selected=[person.id])["rows"]
+            == []
+        )
+    day = project(0, status="absent", calculation_sources={"worked_seconds": 0})
+    assert day["status"] == "unknown"
+    result = summarize([day], {"absent": 1, "late": 0, "approved": 0, "payable": 7200})
+    assert result["totals"]["absent"] == 0
+    assert "Payroll mismatch: absence" in result["review"]

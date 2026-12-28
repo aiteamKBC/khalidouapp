@@ -1,8 +1,10 @@
 """Export only authorized attendance figures, without salary or media."""
 
+from datetime import timedelta
 from io import BytesIO
 
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -24,6 +26,7 @@ DURATIONS = {
     "idle": "Idle",
     "before": "Before shift",
     "after": "After shift",
+    "extra": "Shift OT",
     "recorded": "All OT recorded",
     "approved": "OT approved",
     "pending": "OT pending",
@@ -46,29 +49,83 @@ COUNTS = {
 }
 
 
-def _append(sheet, values, durations=None):
-    sheet.append(
-        [ILLEGAL_CHARACTERS_RE.sub("", val) if isinstance(val, str) else val for val in values]
-    )
-    for cell in sheet[sheet.max_row]:
-        if isinstance(cell.value, str):
-            cell.data_type = "s"  # Explicit text even for formula-looking employee names.
+DAY_COLORS = {
+    "on_time": "DAF5E9",
+    "grace": "FFF2C8",
+    "late": "FFE1CB",
+    "absent": "FFDCE4",
+    "leave": "DFEEFF",
+    "rest_work": "EEE4FF",
+    "flex": "DAF5E9",
+    "unknown": "FFF1D6",
+}
+
+
+def _append(sheet, values, durations=None, *, header=False, days=()):
+    cells = []
+    for i, value in enumerate(values, 1):
+        cell = WriteOnlyCell(sheet)
+        if isinstance(value, str):
+            cell.value = ILLEGAL_CHARACTERS_RE.sub("", value)
+            cell.data_type = "s"  # Treat formula-looking employee names as literal text.
+        else:
+            cell.value = value
+        if header:
+            cell.fill = PatternFill("solid", fgColor="4B1D52")
+            cell.font = Font(color="FFFFFF", bold=True)
+            sheet.column_dimensions[get_column_letter(i)].width = (
+                52 if value == "Review" else 30 if i <= 11 else max(15, len(value) + 4)
+            )
+        cells.append(cell)
     if durations:
-        for i, key in enumerate(DURATIONS, len(values) + 1):
-            if durations.get(key) is not None:
-                cell = sheet.cell(sheet.max_row, i, durations[key] / 86400)
-                cell.number_format = "[h]:mm:ss"
+        for key in DURATIONS:
+            value = durations.get(key)
+            cell = WriteOnlyCell(sheet, value=None if value is None else value / 86400)
+            cell.number_format = "[h]:mm:ss"
+            cells.append(cell)
+    for day in days:
+        status = day["status"]
+        cell = WriteOnlyCell(sheet, value=status.replace("_", " ").capitalize())
+        cell.fill = PatternFill("solid", fgColor=DAY_COLORS.get(status, "F2F3F6"))
+        cells.append(cell)
+    sheet.append(cells)
 
 
 def export_cycle(db, admin, start, end, employees):
-    book = Workbook()
-    summary = book.active
-    summary.title = "Summary"
+    if (end - start).days not in range(62):
+        raise ApiError("INVALID_RANGE", "Choose a period of 1 to 62 days.", 400)
+    book = Workbook(write_only=True)
+    output = BytesIO()
+    try:
+        _write_book(book, db, admin, start, end, employees)
+    finally:
+        # Saving disposes openpyxl's temporary buffers, even on a stale selection.
+        # A failed build propagates the exception and never returns partial bytes.
+        book.save(output)
+    return output.getvalue()
+
+
+def _write_book(book, db, admin, start, end, employees):
+    summary = book.create_sheet("Summary")
     daily = book.create_sheet("Daily Details")
     exceptions = book.create_sheet("Exceptions")
+    for sheet in book:
+        sheet.freeze_panes = "B2"
+    dates = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
     _append(
         summary,
-        ["Employee", "Team", "Role", "From", "To", "Review", *COUNTS.values(), *DURATIONS.values()],
+        [
+            "Employee",
+            "Team",
+            "Role",
+            "From",
+            "To",
+            "Review",
+            *COUNTS.values(),
+            *DURATIONS.values(),
+            *dates,
+        ],
+        header=True,
     )
     _append(
         daily,
@@ -87,9 +144,11 @@ def export_cycle(db, admin, start, end, employees):
             "Review",
             *DURATIONS.values(),
         ],
+        header=True,
     )
-    _append(exceptions, ["Employee", "Date", "Review"])
+    _append(exceptions, ["Employee", "Date", "Review"], header=True)
     ids = list(dict.fromkeys(employees))
+    exception_count = 0
     for i in range(0, len(ids), PAGE):
         selected = ids[i : i + PAGE]
         rows = cycle_page(db, admin, start, end, selected=selected)["rows"]
@@ -100,6 +159,8 @@ def export_cycle(db, admin, start, end, employees):
             row = by_id[str(pid)]
             name = row["name"]
             totals = row["totals"]
+            if not any(d.get("from") for d in row["days"]):
+                totals = {key: None for key in totals} | {"unknown": totals["unknown"]}
             _append(
                 summary,
                 [
@@ -112,10 +173,12 @@ def export_cycle(db, admin, start, end, employees):
                     *(totals[k] for k in COUNTS),
                 ],
                 totals,
+                days=row["days"],
             )
             for reason in row["review"]:
                 if reason.startswith("Payroll mismatch"):
                     _append(exceptions, [name, "Cycle", reason])
+                    exception_count += 1
             for day in row["days"]:
                 _append(
                     daily,
@@ -135,19 +198,11 @@ def export_cycle(db, admin, start, end, employees):
                 )
                 if day["review"]:
                     _append(exceptions, [name, day["date"], ", ".join(day["review"])])
-    for sheet in book:
-        sheet.freeze_panes = "B2"
-        sheet.auto_filter.ref = sheet.dimensions
-        for cell in sheet[1]:
-            cell.fill = PatternFill("solid", fgColor="4B1D52")
-            cell.font = Font(color="FFFFFF", bold=True)
-            sheet.column_dimensions[get_column_letter(cell.column)].width = (
-                52
-                if cell.value == "Review"
-                else 30
-                if cell.column <= 11
-                else max(15, len(cell.value) + 4)
-            )
-    output = BytesIO()
-    book.save(output)
-    return output.getvalue()
+                    exception_count += 1
+    summary.auto_filter.ref = (
+        f"A1:{get_column_letter(6 + len(COUNTS) + len(DURATIONS) + len(dates))}{1 + len(ids)}"
+    )
+    daily.auto_filter.ref = (
+        f"A1:{get_column_letter(12 + len(DURATIONS))}{1 + len(ids) * len(dates)}"
+    )
+    exceptions.auto_filter.ref = f"A1:C{1 + exception_count}"

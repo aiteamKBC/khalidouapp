@@ -204,7 +204,7 @@ def _projections(db, company, profiles, pairs, dates, schedules, now):
         if day > today or (row is None and key not in revisions):
             stored.pop(key, None)
             continue
-        src = row.calculation_sources or {} if row else {}
+        src = (row.calculation_sources or {}) if row else {}
         if (
             not row
             or today == day
@@ -327,7 +327,26 @@ def cycle_page(
     profiles = {
         p.employee_id: p
         for p in db.scalars(
-            select(EmployeeWorkProfile).where(
+            select(EmployeeWorkProfile)
+            .options(
+                load_only(
+                    EmployeeWorkProfile.employee_id,
+                    EmployeeWorkProfile.updated_at,
+                    EmployeeWorkProfile.shift_start,
+                    EmployeeWorkProfile.shift_end,
+                    EmployeeWorkProfile.working_days,
+                    EmployeeWorkProfile.weekly_off_days,
+                    EmployeeWorkProfile.break_rules,
+                    EmployeeWorkProfile.late_grace_minutes,
+                    EmployeeWorkProfile.schedule_type,
+                    EmployeeWorkProfile.flexible_window_start,
+                    EmployeeWorkProfile.flexible_window_end,
+                    EmployeeWorkProfile.required_daily_minutes,
+                    EmployeeWorkProfile.overtime_enabled,
+                    raiseload=True,
+                )
+            )
+            .where(
                 EmployeeWorkProfile.company_id == company, EmployeeWorkProfile.employee_id.in_(ids)
             )
         )
