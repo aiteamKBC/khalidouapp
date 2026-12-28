@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useText } from "../kit/i18n";
 import { ArrowRight, ShieldAlert } from "../kit/icons";
-import { Badge, Crest, Face, Field, Popup } from "../kit/kit";
+import { Crest, Face, Field, Popup } from "../kit/kit";
 import { Seal } from "../kit/seal";
 import { explain } from "../model/messages";
 import { strikesOf } from "../model/seal";
@@ -10,14 +10,9 @@ import { HouseError, type HouseBadge, type Name, type Person, type PersonStrikes
 import { useRereadStrikes, useStrikeActions, useStrikePeople, useStrikes } from "../queries/strikes";
 import { Ask } from "./Ask";
 import { FailedWith, useAuction } from "./AuctionLayout";
+import { BannedBadge } from "./BannedBadge";
 import { Group, PickList } from "./form-parts";
 import { PanelForm, PanelWaiting } from "./panel-form";
-
-/** Beside a name: they cannot bid until an admin lifts the ban. */
-export const BannedBadge = () => {
-  const { t } = useText();
-  return <Badge tone="warn" icon={<ShieldAlert size={13} />}>{t("Banned", "محظور")}</Badge>;
-};
 
 /** A pop-up that is one form. Closing it with something written asks first. */
 function FormPopup({ title, house, dirty, onClose, children }: { title: string; house?: HouseBadge | undefined; dirty: boolean; onClose: () => void; children: (leave: () => void) => ReactNode }) {

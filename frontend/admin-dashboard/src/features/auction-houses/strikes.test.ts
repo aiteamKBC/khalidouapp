@@ -9,6 +9,7 @@ import { choiceOf, sortBids } from "./model/compare.ts";
 import { explain } from "./model/messages.ts";
 import { noticeOpens } from "./model/notices.ts";
 import { checkGive, countOf, effectOf, failBody, firstHouse, giveBody, reasonProblem, strikeAfter } from "./model/strikes.ts";
+import { termsClosed } from "./model/task-form.ts";
 import { HouseError, type AdminStatus, type Comparison, type HouseBadge, type ManagedBid, type ManagedLot, type Person, type PersonStrikes, type StrikeBoard } from "./model/types.ts";
 
 const who = (id: string): Person => ({ id, kind: "employee", name: id, avatar_url: null, team_id: null, arms: null });
@@ -142,4 +143,12 @@ test("every refusal about strikes is said in both languages", () => {
     const said = explain(new HouseError(code, "from the server", {}));
     assert.ok(said.en !== "from the server" && /[\u0600-\u06ff]/.test(said.ar), code);
   }
+});
+
+test("someone with a part in the work edits the task but not its terms", () => {
+  assert.equal(termsClosed({ edit: true, edit_terms: false }), true);
+  assert.equal(termsClosed({ edit: true, edit_terms: true }), false);
+  // A finished or hidden task has no edit form at all, so there is nothing to explain.
+  assert.equal(termsClosed({ edit: false, edit_terms: false }), false);
+  assert.equal(termsClosed(undefined), false);
 });

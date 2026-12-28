@@ -9,6 +9,7 @@ import { awardBody, choiceOf, phaseOf, scale, sortBids } from "../model/compare"
 import { HouseError, type Comparison, type ManagedBid } from "../model/types";
 import { useAuctionActions, useComparison, useRefreshAuction } from "../queries/tasks";
 import { AuctionControls } from "./AuctionControls";
+import { BannedBadge } from "./BannedBadge";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { Clock, Envelopes, RoundRange } from "./auction-parts";
 import { AwardBar } from "./AwardBar";
@@ -198,7 +199,7 @@ function BidCard({ bid, data, phase, chosen, onChoose }: {
   return (
     <article className={`bid${chosen || bid.state === "won" ? " is-chosen" : ""}${bid.state === "lost" && phase === "awarded" ? " is-lost" : ""}`} aria-labelledby={heading}>
       <header><Face who={bid.person} size={58} /><h2 id={heading} dir="auto">{bid.person.name}</h2>
-        {bid.lowest && data.viewer === "reader" && <Badge tone="info">{t("Lowest", "الأقل")}</Badge>}</header>
+        {bid.lowest && data.viewer === "reader" && <Badge tone="info">{t("Lowest", "الأقل")}</Badge>}{bid.banned && data.viewer === "reader" && <BannedBadge />}</header>
       <p className="bid-price"><span className="num" aria-hidden="true">{shown(bid.points)}</span><small aria-hidden="true">{t(bid.points === 1 ? "point" : "points", "نقطة")}</small><span className="sr">{points(bid.points)}</span></p>
       <PromisedDate bid={bid} deadline={data.task.deadline} own={data.viewer === "bidder"} />
       <Proposal text={bid.proposal} />
@@ -210,7 +211,8 @@ function BidCard({ bid, data, phase, chosen, onChoose }: {
         <div><dt>{t("Sent", "وقت الإرسال")}</dt><dd>{dateTime(bid.sent_at)}</dd></div>
       </dl>
       {live && (refused || needsLimit) && (
-        <p className="limit-note"><TriangleAlert size={16} />{refused === "left" ? t("No longer takes part in this house, so this bid cannot be chosen.", "لم يعد صاحب العرض مشاركًا في هذه الدار، فلا يمكن اختيار عرضه.")
+        <p className="limit-note"><TriangleAlert size={16} />{refused === "banned" ? t("Banned from bidding, so this bid is set aside. It counts again if an admin lifts the ban before you award.", "صاحب العرض محظور من التقديم، فالعرض موضوع جانبًا. يعود محسوبًا إذا رفع أحد المسؤولين الحظر قبل الترسية.")
+          : refused === "left" ? t("No longer takes part in this house, so this bid cannot be chosen.", "لم يعد صاحب العرض مشاركًا في هذه الدار، فلا يمكن اختيار عرضه.")
           : refused === "limit" ? t("Cannot be chosen until one of these open tasks is finished.", "لا يمكن اختيار هذا العرض حتى تكتمل إحدى المهام المفتوحة.")
           : t("Already at the house limit. You can still choose this bid with a written reason.", "بلغ صاحب العرض حد الدار. ما زال بإمكانك اختيار العرض مع كتابة السبب.")}</p>
       )}

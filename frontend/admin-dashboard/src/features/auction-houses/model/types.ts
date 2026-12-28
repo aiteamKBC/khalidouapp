@@ -106,6 +106,9 @@ export type Can = {
   /** Pass over the named person whose turn it is. */
   skip_step: boolean;
   edit: boolean;
+  /** The deadline, the metrics and the task's own rules, the acceptance steps among them. False with `edit` true:
+   *  the reader holds the task or has a share in it, so another manager does it (the words of `OWN_WORK`). */
+  edit_terms: boolean;
   assign: boolean;
   archive: boolean;
   /** Publish it for bids: nobody holds it and no round is live. */

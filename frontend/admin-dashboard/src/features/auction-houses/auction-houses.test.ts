@@ -192,7 +192,7 @@ const task: TaskDetail = {
   house: { id: "h1", name: { en: "Design", ar: "" }, everyone: false, teams: [] }, columns: [], description: "Text", start_date: null, estimated_minutes: 100,
   blocked_reason: null, tracked_seconds: 0, metrics: [{ id: "m1", name: METRICS[0]!.name, score: 5 }], checklist_items: [], comments: [], attachments: [],
   dependencies: [], activity: [],
-  can: { move: false, tick_checklist: true, edit_checklist: true, block: true, comment: true, attach: true, track: false, hand_in: false, share: false, edit_shares: true, skip_step: false, edit: true, assign: true, archive: true, publish: false, run_auction: false, rest: false, make_routine: false, take_back: false, strike: false },
+  can: { move: false, tick_checklist: true, edit_checklist: true, block: true, comment: true, attach: true, track: false, hand_in: false, share: false, edit_shares: true, skip_step: false, edit: true, edit_terms: true, assign: true, archive: true, publish: false, run_auction: false, rest: false, make_routine: false, take_back: false, strike: false },
 };
 
 test("who accepts can differ for one task or become the house's own", () => {

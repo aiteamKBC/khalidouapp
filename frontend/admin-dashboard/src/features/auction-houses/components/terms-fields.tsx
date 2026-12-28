@@ -7,6 +7,7 @@ import { HOUR } from "../model/compare";
 import { ruleValue, toNumber, type FormSettings, type RuleKey, type Rules, type Scope } from "../model/task-form";
 import type { HouseCard, Member, SettingValue } from "../model/types";
 import { useDirectory } from "../queries/houses";
+import { BannedBadge } from "./BannedBadge";
 import { Group, Layer, PickList } from "./form-parts";
 import { Steps } from "./settings/controls";
 import type { FieldsProps } from "./task-fields";
@@ -107,7 +108,8 @@ export function AudienceField({ draft, set, errors, settings, house, members, ..
         {audience === "people" && (
           <PickList many label={chosenPeople} value={draft.employeeIds} onChange={(employeeIds) => set({ employeeIds })} search={t("Search people", "ابحث عن شخص")}
             none={t("Nobody takes part in this house yet. Add a team with members in the house settings.", "لا يوجد مشاركون في هذه الدار بعد. أضف فريقًا به أعضاء من إعدادات الدار.")}
-            items={members.map((member) => ({ id: member.id, name: member.name, face: <Face who={member} size={34} /> }))} />
+            items={members.map((member) => ({ id: member.id, name: member.name, face: <Face who={member} size={34} />,
+              ...(member.banned ? { sub: t("Cannot bid until an admin lifts the ban", "لا يستطيع التقديم حتى يرفع أحد المسؤولين الحظر"), badge: <BannedBadge /> } : {}) }))} />
         )}
       </Group>
       <RuleLayer of="auction.audience" settings={settings} {...editing} />

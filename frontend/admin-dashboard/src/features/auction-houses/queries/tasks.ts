@@ -21,9 +21,9 @@ export function useTaskForm(houseId: string, taskId?: string, enabled = true) {
     refetchOnWindowFocus: true,
   });
 }
-export function useTask(taskId: string) {
+export function useTask(taskId: string, enabled = true) {
   const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.task(taskId), queryFn: ({ signal }) => api.readTask(taskId, signal), staleTime: 10_000, refetchOnWindowFocus: true });
+  return useQuery({ queryKey: keys.task(taskId), queryFn: ({ signal }) => api.readTask(taskId, signal), enabled, staleTime: 10_000, refetchOnWindowFocus: true });
 }
 
 /** Puts a task the server just returned on screen, and refreshes the lists that count it. */
