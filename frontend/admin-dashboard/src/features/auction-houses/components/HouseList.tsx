@@ -96,8 +96,8 @@ function HouseCard({ house, i, onEnded }: { house: House; i: number; onEnded: ()
         <span className="rail" aria-hidden="true" />
         <span className="banner-cloth cloth" style={{ background: houseFill(house) }}>
           <Crest house={house} size={86} rim="#fff" />
-          <strong className="banner-name" dir="auto">{l(house.name)}</strong>
-          <span className="banner-teams">{teams}</span>
+          <strong className="banner-name" dir="auto" title={l(house.name)}>{l(house.name)}</strong>
+          <span className="banner-teams" title={teams}>{teams}</span>
         </span>
         {house.next_close && <span className="house-clock"><Clock to={Date.parse(house.next_close)} soonHours={house.closing_soon_hours} onEnd={onEnded} /></span>}
         {house.waiting_decisions > 0 && <span className="house-decide"><Mail size={16} />{count(house.waiting_decisions, ["auction waits for your choice", "auctions wait for your choice"], ["مزاد واحد ينتظر اختيارك", "مزادان ينتظران اختيارك", "مزادات تنتظر اختيارك", "مزادًا ينتظر اختيارك"])}</span>}

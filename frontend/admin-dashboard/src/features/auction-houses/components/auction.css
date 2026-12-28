@@ -15,8 +15,8 @@
 @container stage (max-width: 620px) { :where(.ah) .ways { grid-template-columns: minmax(0, 1fr); gap: var(--s3); } }
 
 /* house list and board */
-:where(.ah) .house-decide { display: flex; align-items: center; justify-content: center; gap: var(--s2); margin: var(--s3) var(--s5) 0; padding: 8px 12px; border-radius: 11px; font-weight: 600; color: var(--ah-accent); background: var(--ah-accent-soft); } .ah .house-decide svg { flex: none; }
-:where(.ah) .card-wait { width: 100%; padding: 11px 8px; border-radius: 9px; font-weight: 700; color: var(--ah-accent); background: var(--ah-accent-soft); } .ah .card-wait.is-idle { font-weight: 500; color: var(--ah-ink-2); background: var(--ah-bg-2); }
+:where(.ah) .house-decide { display: flex; align-items: center; justify-content: center; gap: var(--s2); margin: var(--s3) var(--s5) 0; padding: 8px 12px; border-radius: 11px; font-weight: 600; color: color-mix(in srgb, var(--ah-accent) 62%, var(--ah-ink)); background: var(--ah-accent-soft); } .ah .house-decide svg { flex: none; }
+:where(.ah) .card-wait { width: 100%; padding: 11px 8px; border-radius: 9px; font-weight: 700; color: color-mix(in srgb, var(--ah-accent) 62%, var(--ah-ink)); background: var(--ah-accent-soft); } .ah .card-wait.is-idle { font-weight: 500; color: var(--ah-ink-2); background: var(--ah-bg-2); }
 
 /* running a round */
 :where(.ah) .auction-now { display: grid; gap: var(--s3); padding: var(--s4); margin-bottom: var(--s5); border-radius: var(--r-panel); background: var(--card); box-shadow: var(--lift-2), var(--edge); text-align: center; }
@@ -33,7 +33,7 @@
 }
 .ah .compare-top .countdown.is-big .num { font-size: 60px; } :where(.ah) .compare-closed { color: var(--ah-ink-2); font-size: 16px; }
 .ah .compare-top .axis { --step: 78px; width: min(860px, 100%); padding: calc(34px + (var(--lanes, 1) - 1) * var(--step)) 14px 44px; }
-.ah .compare-top .axis .axis-mark { translate: -50% calc(-20px - var(--lane, 0) * var(--step)); transition: translate 260ms var(--out), inset-inline-start 260ms var(--out); }
+.ah .compare-top .axis .axis-mark { translate: -50% calc(-20px - var(--lane, 0) * var(--step)); transition: translate 260ms var(--out); }
 .ah[dir="rtl"] .compare-top .axis .axis-mark { translate: 50% calc(-20px - var(--lane, 0) * var(--step)); }
 .ah .compare-top .axis-mark[data-raised]::after { content: ""; position: absolute; top: 100%; width: 2px; height: calc((var(--lane) - 1) * var(--step) + 6px); background: rgb(255 255 255 / 0.5); z-index: -1; }
 :where(.ah) .axis-mark .faces .face + .face { margin-inline-start: -14px; } .ah .axis-mark b { white-space: nowrap; }
@@ -161,6 +161,59 @@
 .ah .panel-actions .own-terms { flex: 1 0 100%; padding: 4px 2px 0; } .ah .settings-rows { display: contents; } .ah .settings-rows:disabled .setting-control { opacity: 0.65; }
 .ah .panel-form .input:disabled { background: var(--ah-bg-2); color: var(--ah-ink-2); cursor: not-allowed; } .ah .settings-body > .own-terms { margin-bottom: 18px; }
 
-/* The board's bar holds seven controls. What is less in use turns into icons first, so that the name of the house stays. */
-@container stage (max-width: 1420px) { .ah.ah-dashboard .page-board .performance-link { width: 44px; padding: 0 !important; } .ah.ah-dashboard .page-board .performance-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-@container stage (max-width: 1180px) { .ah.ah-dashboard .page-board .bar-short { width: 44px; padding: 0 !important; } .ah.ah-dashboard .page-board .bar-short span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* The board's bar holds seven controls, and up to five crests to switch between houses. The name of the house comes
+   first: what is less in use turns into icons, and on a small window the crests give way to the list of houses. */
+.ah.ah-dashboard .page-board .ah-bar:has(.house-switch) .ah-bar-in > .crest { display: none; } .ah.ah-dashboard .page-board .ah-bar:has(.house-switch) .performance-link { width: 44px; padding: 0 !important; } .ah.ah-dashboard .page-board .ah-bar:has(.house-switch) .performance-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@container stage (max-width: 1460px) { .ah.ah-dashboard .page-board .performance-link { width: 44px; padding: 0 !important; } .ah.ah-dashboard .page-board .performance-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ah.ah-dashboard .page-board .ah-bar:has(.house-switch) .bar-short { width: 44px; padding: 0 !important; } .ah.ah-dashboard .page-board .ah-bar:has(.house-switch) .bar-short span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container stage (max-width: 1300px) { .ah.ah-dashboard .page-board .bar-short { width: 44px; padding: 0 !important; } .ah.ah-dashboard .page-board .bar-short span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ah.ah-dashboard .page-board .ah-bar:has(.house-switch) .bar-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container stage (max-width: 1140px) {
+  .ah.ah-dashboard .page-board .house-switch { display: none; } .ah.ah-dashboard .page-board .ah-bar:has(.house-switch) .ah-bar-in > .crest { display: block; }
+}
+@container stage (max-width: 900px) { .ah.ah-dashboard .page-board .bar-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* On a phone: the name and the language on one line, everything to press on the next. */
+@container stage (max-width: 720px) {
+  .ah.ah-dashboard .ah-bar .back { min-width: 44px; }
+  .ah.ah-dashboard .page-board .ah-bar-actions { gap: 6px 4px; } .ah.ah-dashboard .page-board .ah-bar-actions .btn-solid { padding-inline: 12px !important; } .ah.ah-dashboard .page-board .ah-bar-actions .bar-reviews { padding-inline: 11px !important; }
+  .ah.ah-dashboard .page:not(.page-board, .page-compare) .ah-bar-fact { order: 1; flex: 1 0 100%; white-space: normal; text-align: center; } .ah.ah-dashboard .page .ah-bar-actions { order: 2; }
+  .ah.ah-dashboard .page .ah-bar-actions > .btn[lang] { position: absolute; top: 8px; inset-inline-end: 6px; padding-inline: 8px !important; } .ah.ah-dashboard .page .ah-bar h1 { padding-inline-end: 36px; overflow-wrap: anywhere; }
+}
+
+/* A long name keeps both of its lines, and the banner grows with it. */
+.ah .house-card .banner-cloth { height: auto; min-height: 262px; }
+
+/* ---------- polish ---------- */
+/* Inside a form the words start where the reader does; only its headings and drawings are centred. */
+.ah .publish-form .form-card > .hint { justify-self: start; text-align: start; } .ah .publish-form .form-card .ticks { justify-content: start; }
+/* A short proposal stands in the middle under its price; a long one starts at the reading side. */
+.ah .page-compare .bid > .bid-text { width: fit-content; max-width: 100%; margin-inline: auto; }
+.ah .lot-pieces ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 340px)); justify-content: center; }
+.ah .versus tbody tr:last-child > * { border-bottom: 0; }
+/* Settings: every house in sight, managers in one line with their bins, and room above a column's name. */
+@container stage (min-width: 721px) { .ah.ah-dashboard .page > .crest-wall:not(:has(> :nth-child(13))) { flex-wrap: wrap; justify-content: center; } }
+.ah .managers { width: min(400px, 100%); } .ah .managers li { justify-content: space-between; } .ah .managers li .who { min-width: 0; overflow-wrap: anywhere; }
+.ah .editor-columns li { padding-block: 12px 8px !important; }
+/* The way back comes first on every working page, also on the one shared with employees. */
+.ah.ah-dashboard .review-page .ah-bar-actions { display: contents; } .ah.ah-dashboard .review-page .ah-bar .back { order: -1; }
+.ah .publish-preview .lot h3 { font-size: 20px; overflow-wrap: anywhere; }
+/* 44px to press, whatever it looks like. */
+.ah.ah-dashboard .settings-nav button, .ah.ah-dashboard .task-activity > summary, .ah.ah-dashboard li > .check { min-height: 44px; }
+.ah .standard-stage { grid-template-columns: minmax(0, 1fr); }
+@container stage (max-width: 860px) {
+  .ah.ah-dashboard .settings-nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; } .ah.ah-dashboard .settings-nav .search { grid-column: 1 / -1; }
+  .ah.ah-dashboard .settings-nav button { padding-block: 6px; line-height: 1.3; }
+}
+/* On a phone a column's name and meaning take the whole width, under the buttons that move it. */
+@container stage (max-width: 620px) {
+  .ah.ah-dashboard .editor-columns li { grid-template-columns: minmax(0, 1fr) 44px !important; gap: 6px; } .ah.ah-dashboard .editor-columns .grip { display: none; }
+  .ah.ah-dashboard .editor-columns li > .arrows { grid-row: 1; grid-column: 1; justify-self: start; } .ah.ah-dashboard .editor-columns li > .icon { grid-row: 1; grid-column: 2; }
+  .ah.ah-dashboard .editor-columns li > .names { grid-row: 2; grid-column: 1 / -1; } .ah.ah-dashboard .editor-columns li > select { grid-row: 3; grid-column: 1 / -1; } .ah.ah-dashboard .editor-columns li > small { grid-column: 1 / -1; }
+}
+.ah.ah-dashboard .settings-nav button svg { flex: none; } .ah .house-card .banner-name { -webkit-line-clamp: 3; }
+/* The employees' page of shares has a row of the same name. */
+.ah.ah-dashboard .share-rows .share-who { display: flex; align-items: center; gap: var(--s3); min-width: 0; } .ah.ah-dashboard .share-rows .share-who strong { min-width: 0; font-size: inherit; overflow-wrap: anywhere; }
+.ah .share-fields .input { height: 48px; }
+/* On a phone the kinds are rows, so the form itself starts on the first screen. */
+@container stage (max-width: 620px) {
+  .ah.ah-dashboard .kinds button { grid-template-columns: 124px minmax(0, 1fr); justify-items: start; align-content: center; column-gap: var(--s4); padding: var(--s3); text-align: start; }
+  .ah.ah-dashboard .kinds-mark { grid-row: 1 / 3; justify-self: center; align-self: center; margin: 0; scale: 0.8; } .ah.ah-dashboard .kinds button strong { align-self: end; }
+}

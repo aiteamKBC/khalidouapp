@@ -11,6 +11,7 @@ export function OpenTask({ taskId }: { taskId: string }) {
   if (task.data) return <Navigate to="/auction-houses/$houseId" params={{ houseId: task.data.house_id }} search={{ task: taskId }} replace />;
   return (
     <div className="page" aria-busy={task.isPending}>
+      <h1 className="sr">{t("Task", "المهمة")}</h1>
       <div className="page-alone">
         {task.isPending ? <p className="hint mid" role="status"><Skeleton style={{ width: 220, marginBottom: 12 }} />{t("Opening the task", "جارٍ فتح المهمة")}</p>
           : <><FailedWith error={task.error} onRetry={() => void task.refetch()} />
