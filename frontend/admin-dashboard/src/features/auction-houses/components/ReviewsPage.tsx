@@ -31,7 +31,7 @@ export function ReviewsLink() {
   if (!showsReviews(status)) return null;
   const waiting = status.review_count;
   return (
-    <Link to="/auction-houses/reviews" className="btn btn-plain"><SearchCheck size={16} />{t("Work to review", "أعمال للمراجعة")}
+    <Link to="/auction-houses/reviews" className="btn btn-plain bar-reviews" title={t("Work to review", "أعمال للمراجعة")}><SearchCheck size={16} /><span className="bar-word">{t("Work to review", "أعمال للمراجعة")}</span>
       {waiting > 0 && <><span className="view-count num" aria-hidden="true">{waiting}</span>
         <span className="sr">{count(waiting, ["waits for you", "wait for you"], ["عمل واحد بانتظارك", "عملان بانتظارك", "أعمال بانتظارك", "عملًا بانتظارك"])}</span></>}
     </Link>

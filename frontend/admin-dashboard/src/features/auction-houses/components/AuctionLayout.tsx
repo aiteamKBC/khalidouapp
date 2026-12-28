@@ -44,6 +44,7 @@ export function AuctionLayout({ children }: { children: ReactNode }) {
         </Context.Provider>
       ) : (
         <div className="page" aria-busy={status.isPending}>
+          <PageName />
           {status.isPending ? <PageLoading /> : <div className="page-alone"><FailedWith error={status.error} onRetry={() => void status.refetch()} /></div>}
         </div>
       )}
@@ -51,6 +52,12 @@ export function AuctionLayout({ children }: { children: ReactNode }) {
     </AuctionRoot>
   );
 }
+
+/** A page with nothing on it yet still says which page it is. */
+const PageName = () => {
+  const { t } = useText();
+  return <h1 className="sr">{t("Auction houses", "دور المزادات")}</h1>;
+};
 
 const PageLoading = () => {
   const { t } = useText();
