@@ -106,8 +106,14 @@ def set_admin_status(h, key, status="disabled"):
 
 
 def link_account(h, account, key):
-    """The dashboard account and the employee are the same person."""
+    """The dashboard account and the employee are the same person. An employee has one account at
+    most, which the database enforces, so an account linked to them before lets go."""
     with h.factory() as db:
+        for other in db.scalars(
+            select(AdminUser).where(AdminUser.employee_id == h.employees[key].id)
+        ):
+            other.employee_id = None
+        db.flush()
         db.get(AdminUser, h.admins[account].id).employee_id = h.employees[key].id
         db.commit()
 

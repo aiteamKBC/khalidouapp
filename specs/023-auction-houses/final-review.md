@@ -175,17 +175,21 @@ The audit entry still says who won. The board shows that to every manager as wel
    task, the shares and the review. It stays so. Only the history and the audit log keep the entry closed.
 2. **Not from this feature. Commit dc4c53bb** (how long the server waits for a busy tracker) is a colleague's change
    that is already on `main`; this branch only started after it.
-3. **Low. A manager account without a linked employee is nobody.** The rules about own bids and own work follow
-   `admin_users.employee_id`. If a person has both accounts and they are not linked, they can bid and also read,
-   award and accept. Check the links of all managers before the switch goes on.
+3. **Fixed on 28 Dec 2026. A manager account without a linked employee.** An account that shares its email with an
+   employee but is not linked to them is refused on every dashboard route of the houses (`api/auction_deps.py`, 409
+   `ACCOUNT_NOT_LINKED`). Until it is linked, that person cannot bid, be given work or have a share in houses the
+   account could run (`services/auction_accounts.py`). The settings list every unlinked account, and "Managers may
+   bid" cannot be turned on while a manager of the house is unlinked. Not detectable: a person whose two records
+   have different emails.
 4. **Low. Returned work that is not published again.** A manager who could bid on it later still sees what it cost
    before, until it is published.
-5. **Low. A manager who holds work can edit it.** They can move their own deadline, which changes "on time" in the
-   statistics, and change rules of the task. They still cannot accept it or get more points.
+5. **Fixed on 28 Dec 2026. A manager who holds or helps on work** cannot change its deadline, metrics or rules
+   (403 `OWN_WORK`). Another manager or an admin can, with a written reason that stays in the history.
 6. **Low. Comments.** Comments of managers written during an auction are kept from the winner. Those written
    after work came back are not, so they should not name earlier bids.
-7. **Low. Bids for each person in the statistics.** After a round is decided, a house that shows statistics to
-   everyone also shows how many bids each person sent. With few rounds that tells who bid, never how much.
+7. **Fixed on 28 Dec 2026. Bids for each person in the statistics** are null for colleagues. Managers, admins and
+   the person read them.
 8. **Low. Old notices after switching off.** See section 3.
-9. **Not checked here.** The test suites, real locks on PostgreSQL, and the frontends. New tests for the two fixes
-   are still to be written.
+9. **Not checked here.** The test suites, real locks on PostgreSQL, and the frontends. The tests for the two fixes
+   were added on 28 Dec 2026 in `test_auction_bidder_managers.py`: the audit log entry, and the deadline of a live
+   auction.

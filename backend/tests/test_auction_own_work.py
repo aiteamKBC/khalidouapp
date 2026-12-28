@@ -169,10 +169,10 @@ def test_nobody_takes_what_is_left_for_themselves(h, account, kind):
     assert held_by(h, piece) == "ben"
 
 
-def test_every_account_of_the_person_is_the_person(h, work):
+def test_the_rule_follows_the_person_to_another_account(h, work):
+    """One employee has one account, so moving the link moves the rule."""
     for account in ("lead", "hr"):
         link_account(h, account, "ben")
-    for account in ("lead", "hr"):
         refused(assign(h, work, "ben", 40, account), "OWN_ASSIGNMENT", 403)
     data(assign(h, work, "ben", 40, "owner"))
 

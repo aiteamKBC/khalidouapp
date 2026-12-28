@@ -157,7 +157,7 @@ def test_the_points_history_lists_old_tasks_only(world, http):
         "page": 1,
         "page_size": 25,
     }
-    own = http.get("/api/v1/employee-portal/task-history", headers=http.portal)
+    own = http.get("/api/v1/employee-portal/task-history", headers=http.portal_headers)
     assert answer(own) == expected
     managers = http.get(
         f"/api/v1/employees/{world.employee.id}/task-history", headers=http.admin
@@ -397,7 +397,7 @@ def test_every_new_route_is_not_there(world, http, side):
         if body == "form":
             request = {"files": [("delivery", (None, '{"note": "Invented"}'))]}
         url = base + path.replace(ONE, str(task.id))
-        response = http.request(method, url, headers=getattr(http, side), **request)
+        response = http.request(method, url, headers=getattr(http, "portal_headers" if side == "portal" else side), **request)
         refused(response, 404, "NOT_FOUND")
     world.db.refresh(notice)
     world.db.refresh(task)
@@ -446,9 +446,9 @@ def test_a_helped_task_left_over_is_not_offered_or_selected(world, http):
 def test_posted_house_points_do_not_reach_the_old_balance(world, http):
     history = "/api/v1/employee-portal/task-history"
     world.old_task()
-    before = answer(http.get(history, headers=http.portal))
+    before = answer(http.get(history, headers=http.portal_headers))
     assert before["balance"] == 0.0
     left_over(world, world.house_task(stage="done"), entry=True)
-    assert answer(http.get(history, headers=http.portal)) == before
+    assert answer(http.get(history, headers=http.portal_headers)) == before
     managers = f"/api/v1/employees/{world.employee.id}/task-history"
     assert answer(http.get(managers, headers=http.admin)) == before

@@ -222,6 +222,13 @@ def together(crowds: Iterable[Crowd], members: Collection[UUID], *, everyone: bo
     return crowd(points, members, everyone=everyone)
 
 
+def side_by_side(crowds: Iterable[Crowd]) -> Crowd:
+    """Several houses that each say who counts: whoever counts in one of them, once."""
+    crowds = list(crowds)
+    whole = together(crowds, (), everyone=False)
+    return Crowd(whole.points, whole.counting.union(*(one.counting for one in crowds)))
+
+
 def own_average(
     who: UUID, crowds: Mapping[UUID, Crowd], takes_part_in: Collection[UUID]
 ) -> tuple[Fraction | None, set[UUID]]:

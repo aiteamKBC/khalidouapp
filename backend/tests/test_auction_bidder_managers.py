@@ -12,6 +12,7 @@ from auction_world import (
     add_manager,
     add_person,
     ask,
+    auction,
     auctions,
     bids,
     closes_in,
@@ -159,14 +160,13 @@ def test_whoever_opened_an_empty_comparison_may_still_bid(h, lot):
     data(send_bid(h, other, "boss"))
 
 
-def test_every_account_of_the_person_counts(h, lot):
-    """A second account of the same person sees no more than the first."""
-    link_account(h, "hr", "boss")
-    assert compare(h, lot, "hr")["viewer"] == "may_bid"
+def test_the_right_follows_the_person_to_another_account(h, lot):
+    """One employee has one account. Whichever it is sees no more than a bidder may."""
     data(send_bid(h, lot, "boss", 20))
-    for actor in ("lead", "hr"):
-        shown = compare(h, lot, actor)
-        assert (shown["viewer"], len(shown["bids"])) == ("bidder", 1), actor
+    assert compare(h, lot)["viewer"] == "bidder"
+    link_account(h, "hr", "boss")
+    shown = compare(h, lot, "hr")
+    assert (shown["viewer"], len(shown["bids"])) == ("bidder", 1)
     refused(do(h, lot, "auction/close", "hr"), "OWN_BID", 409)
     assert compare(h, lot, "owner")["viewer"] == "reader"
 
@@ -278,6 +278,24 @@ def test_the_audit_log_does_not_tell_an_admin_who_bid_the_winning_points(
     assert "43217" not in everything(awarded())
     link_account(h, "owner", "ben")  # invited, but the work is given and ben never bid
     assert "43217" not in everything(awarded())  # it can be published again, so ben may still bid
+
+
+def test_whoever_bid_does_not_move_the_deadline_of_the_live_auction(h, lot):
+    """Editing the task was a way around closing or extending it (final-review.md, 77a9d176)."""
+    data(send_bid(h, lot, "boss", 20))
+
+    def edit(actor, **body):
+        return dash(h, "PATCH", f"/tasks/{lot}", actor, json=body)
+
+    def deadline():
+        return auction(h, lot, "ana")["deadline"]
+
+    refused(edit("lead", deadline="2031-02-01"), "OWN_BID", 409)
+    refused(edit("lead", title="Renamed", deadline="2031-02-01"), "OWN_BID", 409)
+    assert deadline() is None and auction(h, lot, "ana")["title"] != "Renamed"
+    data(edit("lead", title="Renamed"))  # the rest of the task is open to them
+    data(edit("hr", deadline="2031-02-01"))
+    assert deadline() == "2031-02-01"  # and the bidders see the new one
 
 
 def test_a_withdrawn_bid_is_still_a_bid(h, lot):

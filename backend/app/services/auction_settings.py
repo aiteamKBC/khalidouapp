@@ -38,19 +38,29 @@ from app.domain.auction_houses.settings import (
 from app.models import (
     AdminUser,
     AuctionHouse,
+    AuctionHouseManager,
     AuctionSettingChange,
     AuctionSettingValue,
     Company,
     Employee,
     Task,
 )
+from app.services.auction_accounts import (
+    managers_not_linked,
+    unlinked_accounts,
+    unlinked_managers,
+)
 from app.services.auction_houses import badges, house_label, house_name
 from app.services.auction_scope import (
     get_managed_house,
     get_managed_task,
+    is_house_admin,
     require_house_admin,
 )
 from app.services.audit import record_audit_log
+from app.services.task_workflow import record_task_activity
+
+MANAGERS_BID = "auction.managers_may_bid"
 
 Layers = dict[str, dict[str, Any]]
 
@@ -254,6 +264,7 @@ def settings_at(
         "house": badges(db, [house])[house.id] if house else None,
         "task": {"id": str(task.id), "title": task.name} if task else None,
         "own": own,
+        "unlinked": _unlinked(db, admin.company_id, house),
         "inherited": {
             key: {"value": resolved.value, "source": resolved.source}
             for key, resolved in inherited.items()
@@ -333,6 +344,51 @@ def _check_people(
             raise _invalid(key, "Choose only active people from your company.")
 
 
+def _check_managers(db: Session, company_id: UUID, house: AuctionHouse | None) -> None:
+    """Managers bid only where each of them is somebody the rules about own bids can recognise. For
+    the company: in every house that follows it."""
+    if house is not None:
+        house_ids = [house.id]
+    else:
+        own = select(AuctionSettingValue.owner_id).where(
+            AuctionSettingValue.company_id == company_id,
+            AuctionSettingValue.level == HOUSE,
+            AuctionSettingValue.key == MANAGERS_BID,
+        )
+        house_ids = list(
+            db.scalars(
+                select(AuctionHouse.id).where(
+                    AuctionHouse.company_id == company_id,
+                    AuctionHouse.status == "active",
+                    AuctionHouse.id.not_in(own),
+                )
+            )
+        )
+    unlinked = unlinked_managers(db, company_id, house_ids)
+    if unlinked:
+        raise managers_not_linked(
+            (account for accounts in unlinked.values() for account in accounts), MANAGERS_BID
+        )
+
+
+def _unlinked(db: Session, company_id: UUID, house: AuctionHouse | None) -> list[dict[str, Any]]:
+    """For the warning: accounts that can run this house, or any house, and are linked to nobody."""
+    accounts = unlinked_accounts(db, company_id)
+    if not accounts:
+        return []
+    named = select(AuctionHouseManager.admin_user_id).where(
+        AuctionHouseManager.admin_user_id.in_([account.id for account in accounts])
+    )
+    if house is not None:
+        named = named.where(AuctionHouseManager.house_id == house.id)
+    managers = set(db.scalars(named))
+    return [
+        {"id": str(account.id), "name": account.name, "role": "manager" if account.id in managers else "admin"}
+        for account in accounts
+        if account.id in managers or is_house_admin(account)
+    ]
+
+
 def _check_side_by_side(layers: Mapping[str, Mapping[str, Any]]) -> None:
     check_together({key: resolve(key, layers).value for key in TOGETHER})
 
@@ -399,6 +455,7 @@ def save(
     owner_id: UUID | None,
     set_values: Mapping[str, Any],
     clear: Collection[str],
+    reason: str | None = None,
     request: RequestMetadata | None = None,
 ) -> None:
     """Save and clear rules at one level, with their history. A value equal to the inherited
@@ -433,9 +490,12 @@ def save(
         return
     if task is not None:
         # Imported here because the shares service reads the rules.
-        from app.services.auction_shares import refuse_own_terms
+        from app.services.auction_shares import check_terms_reason, refuse_own_terms
 
         refuse_own_terms(db, admin, task)
+        check_terms_reason(db, task, reason)
+    if MANAGERS_BID in changed and resolve(MANAGERS_BID, {**layers, level: after}).value:
+        _check_managers(db, company_id, house)
     if TOGETHER & set(changed):
         now = {**layers, level: after}
         try:
@@ -485,7 +545,13 @@ def save(
             "level": level,
             "set": [key for key in changed if key in after],
             "cleared": [key for key in changed if key not in after],
+            **({"reason": reason.strip()} if reason and reason.strip() else {}),
         },
         request=request,
     )
+    if task is not None and reason and reason.strip():
+        record_task_activity(
+            db, task, "updated", admin=admin,
+            details={"fields": ["rules"], "reason": reason.strip()},
+        )
     db.flush()

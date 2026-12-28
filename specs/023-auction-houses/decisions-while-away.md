@@ -67,6 +67,18 @@ More M6 details:
 - Seeing who bid before, on work that came back, counts as reading the bids: that manager cannot bid on that work later.
 - Helpers are told that their share ended when work is taken back, but not the reason. The reason is for the holder and the managers.
 
+## Fixes of 28 Dec 2026
+
+| Choice | Why |
+|---|---|
+| An account is unlinked when it has no employee record. It is refused only if an active employee has the same email. | An outside admin with no employee record has no own bids or own work, and should still manage. |
+| "Managers may bid" is blocked by the named managers of the house. Unlinked company admins are listed in the warning but do not block it. | One admin who never signs in would otherwise block every house. Their own person still cannot bid. |
+| It is also checked for the company, for a house that goes back to following the company, and when a manager is added. | Otherwise the rule could be turned on in a roundabout way. |
+| Signing in to the dashboard links an account to the employee with the same email. The warning says so. | The app already does this; nothing new to learn. |
+| A person with two different emails cannot be found. | Nothing in the data connects them. Check the managers' emails before the feature is turned on. |
+| Colleagues still see how many bids somebody won. | Awards are public in the house. |
+| Where managers may bid, notices to managers leave out points. | An old notice could name the price of an earlier version to somebody about to bid. |
+
 ## Settings checked against the server
 
 Every one of the 96 settings is used. How some of them read:

@@ -29,6 +29,7 @@ from app.models import (
     TeamMember,
 )
 from app.schemas.auction_houses import ArmsUpdate, HouseCreate, HouseUpdate, Name
+from app.services.auction_accounts import managers_not_linked, unlinked_managers
 from app.services.auction_round_common import house_counts
 from app.services.auction_scope import (
     get_managed_house,
@@ -437,6 +438,19 @@ def _set_managers(db: Session, house: AuctionHouse, manager_ids: Iterable[UUID])
     ]
 
 
+def _check_linked(db: Session, house: AuctionHouse, before: Collection[UUID]) -> None:
+    """Where managers may bid, a new manager has to be somebody the rules can recognise."""
+    # Imported here because the settings service uses the names and badges above.
+    from app.services.auction_settings import MANAGERS_BID, values_for
+
+    if not values_for(db, house.company_id, house_id=house.id)[MANAGERS_BID]:
+        return
+    unlinked = unlinked_managers(db, house.company_id, [house.id]).get(house.id, [])
+    added = [account for account in unlinked if account.id not in before]
+    if added:
+        raise managers_not_linked(added, "manager_ids")
+
+
 def _audit(
     db: Session,
     admin: AdminUser,
@@ -478,6 +492,7 @@ def create_house(
     _set_managers(db, house, data.manager_ids)
     db.add(house)
     db.flush()
+    _check_linked(db, house, set())
     _audit(db, admin, "created", house, data.model_fields_set, request)
     db.flush()
     return house
@@ -519,7 +534,10 @@ def update_house(
             "HOUSE_NEEDS_TEAM", "Choose at least one team, or open the house to everyone.", 422
         )
     if data.manager_ids is not None:
+        before = {link.admin_user_id for link in house.manager_links}
         _set_managers(db, house, data.manager_ids)
+        db.flush()
+        _check_linked(db, house, before)
     if data.status is not None:
         house.status = data.status
     changed = {field for field in data.model_fields_set if getattr(data, field) is not None}

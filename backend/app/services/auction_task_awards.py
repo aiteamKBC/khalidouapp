@@ -14,6 +14,7 @@ from app.core.exceptions import ApiError
 from app.domain.auction_houses.board import OPEN_WORK
 from app.models import AdminUser, AuctionHouse, Employee, Task, TaskAward
 from app.schemas.auction_houses import Assignment, AssignRest
+from app.services.auction_accounts import refuse_unlinked_people
 from app.services.auction_scope import house_members
 
 
@@ -156,6 +157,7 @@ def check_person(
         raise ApiError(
             "NOT_IN_HOUSE", "This person does not take part in this house. Choose a member.", 422
         )
+    refuse_unlinked_people(db, house, [employee.id])
     full = at_limit(db, house, task, employee.id, values)
     refused = limit_refusal(full, body.over_limit_reason, values)
     if refused is not None:

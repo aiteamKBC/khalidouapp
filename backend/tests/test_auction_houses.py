@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import event, select
 
+from auction_world import link_account
 from test_assessment_survey import device_headers, employee_headers
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.core.config import settings
@@ -133,6 +134,7 @@ def test_a_manager_sees_only_their_houses_and_cannot_change_them(h):
 
 
 def test_another_company_gets_404_and_an_empty_list(h):
+    link_account(h, "foreign", "foreign")  # they share an email, so signing in has linked them
     house_id = house(h)["id"]
     assert data(call(h, "GET", actor="foreign"))["houses"] == []
     body = {"status": "archived"}

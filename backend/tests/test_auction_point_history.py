@@ -93,15 +93,16 @@ def test_the_holder_and_a_helper_with_a_bonus(h):
     data(hand_in(h, task_id))
     assert history(h)["items"] == []  # not before it is accepted
     data(accept(h, task_id, bonus_percent=10, bonus_reason="Invented"))
-    for key, percent, amount, role in (
-        ("visible", 70, 42.35, "holder"), ("ana", 30, 18.15, "helper"),
+    # ``bonus`` is how many of these points came from the 10%: 42.35 - 38.5 and 18.15 - 16.5.
+    for key, percent, bonus, amount, role in (
+        ("visible", 70, 3.85, 42.35, "holder"), ("ana", 30, 1.65, 18.15, "helper"),
     ):  # fmt: skip
         shown = history(h, key)
         (row,) = shown["items"]
         assert set(row) == ENTRY_KEYS and set(row["house"]) == {"id", "name", "everyone", "teams"}
         assert row["task"] == {"id": task_id, "title": "Shared work"}
         assert (row["percent"], row["bonus"], row["points"], row["role"]) == (
-            percent, 10, amount, role,
+            percent, bonus, amount, role,
         )  # fmt: skip
         assert (row["house"]["id"], bool(row["at"])) == (str(h.house), True)
         assert shown["next"] is None

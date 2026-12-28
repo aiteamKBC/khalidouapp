@@ -5,7 +5,8 @@ import { useText } from "../../kit/i18n";
 import { Badge, Button, Crest, Empty } from "../../kit/kit";
 import { current, describe, edit, findProblem, isOwn, matching, toRequest, visible, type Draft } from "../../model/settings";
 import type { Catalogue, Directory, HouseCard, Setting, SettingChange, SettingsAt, SettingValue } from "../../model/types";
-import { OwnTerms } from "../OwnTerms";
+import { checkTermsReason } from "../../model/task-form";
+import { OwnTerms, Unlinked, WhyTerms } from "../OwnTerms";
 import { Control, allPeople, personKey } from "./controls";
 
 /** "company", or a house id. A task's rules open from the task and show the task as a third level. */
@@ -13,21 +14,25 @@ export type Scope = { level: "company" } | { level: "house" | "task"; id: string
 const scopeKey = (scope: Scope) => (scope.level === "company" ? "company" : `${scope.level}:${scope.id}`);
 const COMPANY = { everyone: true, teams: [] };
 
-export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, closed, scope, onScope, group, onGroup, onSave, onDirty, saving, failure, history }: {
+export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, closed, held, scope, onScope, group, onGroup, onSave, onDirty, saving, failure, history }: {
   isAdmin: boolean; catalogue: Catalogue; houses: HouseCard[]; directory: Directory | undefined;
   at: SettingsAt; scope: Scope; onScope: (scope: Scope) => void;
   /** `at` is still the previous place while the chosen one is on its way. It cannot be edited then. */
   loading: boolean;
   /** The rules of a task this reader works on: to be read, not changed. */
   closed?: boolean;
+  /** Somebody has this task, so changing its rules takes a reason. */
+  held?: boolean;
   group: string; onGroup: (group: string) => void;
-  onSave: (change: ReturnType<typeof toRequest>) => Promise<boolean>;
+  onSave: (change: ReturnType<typeof toRequest> & { reason?: string }) => Promise<boolean>;
   onDirty: (dirty: boolean) => void;
   saving: boolean; failure: { key: string | null; text: string } | null; history: SettingChange[];
 }) {
   const { t, l, lang, count } = useText();
   const [find, setFind] = useState("");
   const [draft, setDraft] = useState<Draft>({});
+  const [why, setWhy] = useState("");
+  const [asked, setAsked] = useState(false);
   const [leaving, setLeaving] = useState<Scope | null>(null);
   const level = at.level;
   const items = catalogue.settings.filter((item) => item.levels.includes(level));
@@ -56,7 +61,8 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, 
   };
   const save = async () => {
     if (local) return reveal(local.key, local.group);
-    if (await onSave(toRequest(draft))) setDraft({});
+    if (held && checkTermsReason(why)) return setAsked(true);
+    if (await onSave({ ...toRequest(draft), ...(held && { reason: why.trim() }) })) { setDraft({}); setWhy(""); setAsked(false); }
   };
   const change = (next: Scope) => {
     if (scopeKey(next) === scopeKey(scope)) return;
@@ -116,6 +122,7 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, 
           </div>
         </div>
       )}
+      <Unlinked at={at} />
       <div className="settings" inert={loading} aria-busy={loading}>
         <nav className="settings-nav" aria-label={t("Sections", "الأقسام")}>
           <label className="search"><Search size={16} /><input type="search" aria-label={t("Find a setting", "ابحث عن إعداد")} placeholder={t("Find a setting", "ابحث عن إعداد")} value={find} onChange={(event) => setFind(event.target.value)} /></label>
@@ -163,6 +170,7 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, 
               })}
               {changes.length > 3 && <li>{t(`and ${changes.length - 3} more`, `و${changes.length - 3} أخرى`)}</li>}
             </ul>
+            {held && <WhyTerms value={why} error={asked ? checkTermsReason(why) : undefined} onChange={setWhy} />}
             {(problem || failure) && <p className="field-error" role="alert">{problem ? problem.text : failure!.text}</p>}
           </div>
           <Button kind="solid" onClick={() => void save()} aria-busy={saving}>{saving ? t("Saving", "جارٍ الحفظ") : t("Save changes", "احفظ التغييرات")}</Button>

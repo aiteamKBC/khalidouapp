@@ -30,6 +30,7 @@ from app.models import (
     TaskSubmission,
 )
 from app.schemas.auction_houses import AcceptShare, DecideShare, DeclineShare, SetShares, ShareOffer
+from app.services.auction_accounts import refuse_unlinked_people
 from app.services.auction_scope import get_held_task, house_members
 from app.services.auction_share_notices import (
     tell_answer,
@@ -151,6 +152,17 @@ def refuse_own_terms(db: Session, admin: AdminUser, task: Task) -> None:
         )
 
 
+def check_terms_reason(db: Session, task: Task, reason: str | None) -> None:
+    """Changing what somebody's work is judged by takes a written reason, like its points."""
+    if active_award(db, task.id) is not None and not (reason or "").strip():
+        raise ApiError(
+            "FIELD_REQUIRED",
+            "Someone has this work, so write why its deadline, metrics or rules change.",
+            422,
+            {"field": "reason"},
+        )
+
+
 def own_work(db: Session, admin: AdminUser, award: TaskAward | None) -> bool:
     """This account's person holds the work, or has or is offered a part of its points."""
     if award is None or admin.employee_id is None:
@@ -248,6 +260,7 @@ def _check_members(
                 422,
                 {"employee_id": str(share.employee_id)},
             )
+    refuse_unlinked_people(db, house, [one for one in people if one not in lines])
     return people
 
 
@@ -442,6 +455,8 @@ def accept(db: Session, employee: Employee, task_id: UUID, body: AcceptShare) ->
         raise ApiError(
             "NOT_IN_HOUSE", "You no longer take part in this house, so you cannot accept this.", 409
         )
+    if more:
+        refuse_unlinked_people(db, house, [employee.id])
     values = task_values(db, task)
     row.answered_at = datetime.now(UTC)
     if values["helpers.manager_approves"]:

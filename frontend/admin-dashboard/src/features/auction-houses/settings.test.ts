@@ -12,7 +12,7 @@ const setting = (key: string, change: Partial<Setting> = {}): Setting => ({
 const LIMIT = setting("limit", { none: { en: "No limit", ar: "" } });
 const ACTION = setting("action", { kind: "choice", needs: "limit", options: [{ value: "warn", label: { en: "Warn", ar: "" } }] });
 const at = (own: SettingsAt["own"] = {}): SettingsAt => ({
-  level: "house", owner_id: "h", house: null, task: null, own, differs: {},
+  level: "house", owner_id: "h", house: null, task: null, own, differs: {}, unlinked: [],
   inherited: { limit: { value: null, source: "default" }, action: { value: "warn", source: "company" } },
 });
 const catalogue = { settings: [LIMIT, ACTION], groups: [] } as unknown as Catalogue;

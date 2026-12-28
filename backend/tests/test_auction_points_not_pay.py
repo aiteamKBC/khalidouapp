@@ -91,6 +91,11 @@ def payroll(world):
     }
 
 
+def without_clock(row):
+    """A timesheet row says when it was worked out: another moment at every reading."""
+    return {key: value for key, value in row.items() if key != "calculated_at"}
+
+
 def screens(world, http):
     """The report and the timesheet of each person, as the pages show them."""
     report = {row["name"]: row for row in data(http.get(REPORT, headers=http.admin))}
@@ -98,12 +103,15 @@ def screens(world, http):
     return {
         name: (
             row,
-            data(
-                http.get(
-                    f"/api/v1/attendance/employee/{row['employee_id']}?start_date={day}&end_date={day}",
-                    headers=http.admin,
-                )
-            )["rows"],
+            [
+                without_clock(one)
+                for one in data(
+                    http.get(
+                        f"/api/v1/attendance/employee/{row['employee_id']}?start_date={day}&end_date={day}",
+                        headers=http.admin,
+                    )
+                )["rows"]
+            ],
         )
         for name, row in report.items()
     }

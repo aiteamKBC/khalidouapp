@@ -514,7 +514,7 @@ def test_other_work_of_the_same_people_is_not_counted(h, weekly):
 def test_a_version_with_a_changed_deadline_is_measured_by_the_present_one(h):
     """"That task's deadline" is the one on the card, which a manager may move."""
     task = given(h, new_routine=NAME, deadline="2031-01-10")
-    data(dash(h, "PATCH", f"/tasks/{task['id']}", json={"deadline": "2031-01-15"}))
+    data(dash(h, "PATCH", f"/tasks/{task['id']}", json={"deadline": "2031-01-15", "reason": "Moved"}))
     data(hand_in(h, task["id"]))
     dated(h, task["id"], handed_in=["2031-01-16 10:00"])
     assert version(h, task["routine"]["id"], 1)["late_days"] == 1

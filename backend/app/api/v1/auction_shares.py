@@ -10,12 +10,19 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app.api.assessment_deps import Admin, Database
+from app.api.assessment_deps import Database
+from app.api.auction_deps import LinkedAdmin
 from app.api.deps import get_current_employee
 from app.api.v1.auction_tasks import ENABLED, device_employee
 from app.core.responses import success_response
 from app.models import Employee
-from app.schemas.auction_houses import AcceptShare, DecideShare, DeclineShare, SetShares, ShareOffers
+from app.schemas.auction_houses import (
+    AcceptShare,
+    DecideShare,
+    DeclineShare,
+    SetShares,
+    ShareOffers,
+)
 from app.services import auction_points, auction_share_views, auction_shares
 from app.services.auction_task_views import manager_detail
 
@@ -25,14 +32,14 @@ router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependenci
 
 
 @router.put("/tasks/{task_id}/shares")
-def set_shares(task_id: UUID, body: SetShares, db: Database, admin: Admin):
+def set_shares(task_id: UUID, body: SetShares, db: Database, admin: LinkedAdmin):
     auction_shares.set_shares(db, admin, task_id, body)
     db.commit()
     return success_response(manager_detail(db, admin, task_id))
 
 
 @router.post("/tasks/{task_id}/shares/{share_id}/decide")
-def decide(task_id: UUID, share_id: UUID, body: DecideShare, db: Database, admin: Admin):
+def decide(task_id: UUID, share_id: UUID, body: DecideShare, db: Database, admin: LinkedAdmin):
     auction_shares.decide(db, admin, task_id, share_id, body)
     db.commit()
     return success_response(manager_detail(db, admin, task_id))

@@ -13,8 +13,9 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from app.api.assessment_deps import Admin, Database
-from app.api.deps import DeviceAuthContext, get_current_admin, get_current_device, get_current_employee
+from app.api.assessment_deps import Database
+from app.api.auction_deps import LinkedAdmin, linked_admin
+from app.api.deps import DeviceAuthContext, get_current_device, get_current_employee
 from app.api.hci_cache import no_store
 from app.api.multipart import read_json, uploads
 from app.core.exceptions import ApiError
@@ -34,8 +35,8 @@ from app.schemas.auction_houses import (
     MoveTask,
     UnblockTask,
 )
-from app.services import auction_task_parts as parts
 from app.services import auction_failure, auction_task_form, auction_tasks
+from app.services import auction_task_parts as parts
 from app.services.auction_files import written_files
 from app.services.auction_scope import require_enabled
 from app.services.auction_task_common import Actor
@@ -136,29 +137,29 @@ def _task_routes(router: APIRouter, dependency: Callable[..., Any]) -> None:
 # ---- dashboard -----------------------------------------------------------------------
 
 router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependencies=ENABLED)
-_task_routes(router, get_current_admin)
+_task_routes(router, linked_admin)
 
 
 @router.patch("/tasks/{task_id}")
-def update(task_id: UUID, body: HouseTaskUpdate, db: Database, admin: Admin):
+def update(task_id: UUID, body: HouseTaskUpdate, db: Database, admin: LinkedAdmin):
     auction_tasks.update(db, admin, task_id, body)
     return _saved(db, admin, task_id)
 
 
 @router.post("/tasks/{task_id}/assign")
-def assign(task_id: UUID, body: Assignment, db: Database, admin: Admin):
+def assign(task_id: UUID, body: Assignment, db: Database, admin: LinkedAdmin):
     auction_tasks.assign(db, admin, task_id, body)
     return _saved(db, admin, task_id)
 
 
 @router.post("/tasks/{task_id}/fail")
-def fail(task_id: UUID, body: FailTask, db: Database, admin: Admin):
+def fail(task_id: UUID, body: FailTask, db: Database, admin: LinkedAdmin):
     auction_failure.fail(db, admin, task_id, body)
     return _saved(db, admin, task_id)
 
 
 @router.post("/tasks/{task_id}/archive")
-def archive(task_id: UUID, body: ArchiveTask, db: Database, admin: Admin):
+def archive(task_id: UUID, body: ArchiveTask, db: Database, admin: LinkedAdmin):
     auction_tasks.archive(
         db, admin, task_id, body.reason, confirm_closes=body.confirm_closes
     )
@@ -167,24 +168,24 @@ def archive(task_id: UUID, body: ArchiveTask, db: Database, admin: Admin):
 
 
 @router.post("/tasks/{task_id}/dependencies")
-def add_dependency(task_id: UUID, body: DependencyAdd, db: Database, admin: Admin):
+def add_dependency(task_id: UUID, body: DependencyAdd, db: Database, admin: LinkedAdmin):
     parts.add_dependency(db, admin, task_id, body.depends_on_task_id)
     return _saved(db, admin, task_id)
 
 
 @router.delete("/tasks/{task_id}/dependencies/{dependency_id}")
-def remove_dependency(task_id: UUID, dependency_id: UUID, db: Database, admin: Admin):
+def remove_dependency(task_id: UUID, dependency_id: UUID, db: Database, admin: LinkedAdmin):
     parts.remove_dependency(db, admin, task_id, dependency_id)
     return _saved(db, admin, task_id)
 
 
 @router.get("/{house_id}/board")
-def board(house_id: UUID, db: Database, admin: Admin):
+def board(house_id: UUID, db: Database, admin: LinkedAdmin):
     return success_response(auction_tasks.board(db, admin, house_id))
 
 
 @router.get("/{house_id}/form")
-def form(house_id: UUID, db: Database, admin: Admin, task_id: Annotated[UUID | None, Query()] = None):
+def form(house_id: UUID, db: Database, admin: LinkedAdmin, task_id: Annotated[UUID | None, Query()] = None):
     return success_response(auction_task_form.form(db, admin, house_id, task_id))
 
 
@@ -192,7 +193,7 @@ def form(house_id: UUID, db: Database, admin: Admin, task_id: Annotated[UUID | N
 def create(
     house_id: UUID,
     db: Database,
-    admin: Admin,
+    admin: LinkedAdmin,
     task: Annotated[str, Form()],
     files: Annotated[list[UploadFile] | None, File()] = None,
 ):

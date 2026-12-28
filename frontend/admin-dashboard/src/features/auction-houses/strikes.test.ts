@@ -9,7 +9,7 @@ import { choiceOf, sortBids } from "./model/compare.ts";
 import { explain } from "./model/messages.ts";
 import { noticeOpens } from "./model/notices.ts";
 import { checkGive, countOf, effectOf, failBody, firstHouse, giveBody, reasonProblem, strikeAfter } from "./model/strikes.ts";
-import { termsClosed } from "./model/task-form.ts";
+import { changesTerms, checkTermsReason, termsClosed } from "./model/task-form.ts";
 import { HouseError, type AdminStatus, type Comparison, type HouseBadge, type ManagedBid, type ManagedLot, type Person, type PersonStrikes, type StrikeBoard } from "./model/types.ts";
 
 const who = (id: string): Person => ({ id, kind: "employee", name: id, avatar_url: null, team_id: null, arms: null });
@@ -140,6 +140,19 @@ test("work taken back names the person and the reason", () => {
 
 test("every refusal about strikes is said in both languages", () => {
   for (const code of ["BANNED", "BIDDER_BANNED", "STRIKES_OFF", "STRIKES_CHANGED", "ALREADY_BANNED", "OWN_STRIKE", "NOT_BANNED", "STRIKE_NOT_FOUND", "STRIKE_ENDED", "NO_HOLDER", "TASK_FINISHED"]) {
+    const said = explain(new HouseError(code, "from the server", {}));
+    assert.ok(said.en !== "from the server" && /[\u0600-\u06ff]/.test(said.ar), code);
+  }
+});
+
+test("the deadline or the metrics of held work change with a reason, and nothing else asks", () => {
+  assert.equal(changesTerms({ deadline: null }, true), true);
+  assert.equal(changesTerms({ title: "New", metrics: [] }, true), true);
+  assert.equal(changesTerms({ title: "New", start_date: "2031-01-02" }, true), false);
+  assert.equal(changesTerms({ deadline: null }, false), false);
+  assert.ok(checkTermsReason("  ") && checkTermsReason("x".repeat(1001)));
+  assert.equal(checkTermsReason(" The client moved the date "), undefined);
+  for (const code of ["ACCOUNT_NOT_LINKED", "MANAGER_NOT_LINKED", "MANAGERS_NOT_LINKED"]) {
     const said = explain(new HouseError(code, "from the server", {}));
     assert.ok(said.en !== "from the server" && /[\u0600-\u06ff]/.test(said.ar), code);
   }

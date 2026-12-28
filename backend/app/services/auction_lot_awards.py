@@ -38,6 +38,7 @@ from app.models import (
     TaskAuction,
 )
 from app.schemas.auction_houses import AwardParts, AwardUnits
+from app.services.auction_accounts import refuse_unlinked_people
 from app.services.auction_bans import set_aside
 from app.services.auction_lots import (
     cut_piece,
@@ -132,7 +133,7 @@ def _closed_round(db: Session, admin: AdminUser, task_id: UUID, kind: str) -> Ro
     return Round(task, house, auction, values, bids, members, aside)
 
 
-def _check_chosen(ready: Round, bid_ids: Collection[UUID]) -> None:
+def _check_chosen(db: Session, ready: Round, bid_ids: Collection[UUID]) -> None:
     if any(bid_id not in ready.bids for bid_id in bid_ids):
         raise ApiError(
             "BID_NOT_AVAILABLE", "This bid can no longer be chosen. Refresh and choose another.", 409
@@ -143,6 +144,7 @@ def _check_chosen(ready: Round, bid_ids: Collection[UUID]) -> None:
         raise ApiError(
             "NOT_IN_HOUSE", "This person no longer takes part in this house. Choose another bid.", 409
         )
+    refuse_unlinked_people(db, ready.house, {ready.bids[one].employee_id for one in bid_ids})
 
 
 def _check_reasons(
@@ -226,7 +228,7 @@ def _give_all(
 def award_units(db: Session, admin: AdminUser, task_id: UUID, body: AwardUnits) -> None:
     ready = _closed_round(db, admin, task_id, BULK)
     order = [pick.bid_id for pick in body.picks]
-    _check_chosen(ready, order)
+    _check_chosen(db, ready, order)
     offers = {
         bid.id: Offer(bid.units, bid.unit_points, bool(bid.take_fewer))
         for bid in ready.bids.values()
@@ -283,7 +285,7 @@ def award_parts(db: Session, admin: AdminUser, task_id: UUID, body: AwardParts) 
     parts = {part.id: part for part in undecided_parts(db, ready.auction)}
     if any(pick.part_id not in parts for pick in body.picks):
         raise ApiError("UNKNOWN_PART", "This part is not in this auction. Refresh.", 422)
-    _check_chosen(ready, {pick.bid_id for pick in body.picks})
+    _check_chosen(db, ready, {pick.bid_id for pick in body.picks})
     lines = bid_parts(db, list(ready.bids))
     priced = {(line.bid_id, line.part_id): line for own in lines.values() for line in own}
     if any((pick.bid_id, pick.part_id) not in priced for pick in body.picks):

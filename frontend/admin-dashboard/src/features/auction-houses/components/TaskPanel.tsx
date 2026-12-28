@@ -11,8 +11,8 @@ import { explain } from "../model/messages";
 import { closesIn, type Closes } from "../model/routines";
 import { rowsFrom, sameRows, type ShareRow } from "../model/shares";
 import {
-  assignmentBody, changesAgreed, checkAssignment, checkFields, draftFrom, emptyDraft, refusedField, sameDraft, termsClosed, updateBody,
-  type Draft, type ErrorField, type Rules,
+  assignmentBody, changesAgreed, changesTerms, checkAssignment, checkTermsReason, checkFields, draftFrom, emptyDraft, refusedField, sameDraft, termsClosed, updateBody,
+  type Draft, type ErrorField, type FormErrors, type Rules,
 } from "../model/task-form";
 import { HouseError, type Card, type HouseCard, type Name, type TaskDetail } from "../model/types";
 import { useRememberTask, useSharedCalls, useTask, useTaskActions, useTaskForm } from "../queries/tasks";
@@ -22,7 +22,7 @@ import { AuctionSection, RestSection } from "./AuctionSection";
 import { CrewSection } from "./CrewSection";
 import { DeliverySection, SkipForm } from "./DeliverySection";
 import { Group, PickList } from "./form-parts";
-import { OwnTerms } from "./OwnTerms";
+import { OwnTerms, WhyTerms } from "./OwnTerms";
 import { PanelForm, PanelWaiting, useRefusals } from "./panel-form";
 import { PublishForm } from "./PublishForm";
 import { CameBack, TakeBackForm } from "./ReturnedWork";
@@ -179,7 +179,11 @@ function EditForm({ house, task, draft, set, before, back, save }: FormProps & {
   const { attempt, refused, show, clear, refuse } = useRefusals();
   if (!form.data) return form.isPending ? <PanelWaiting /> : <FailedWith error={form.error} onRetry={() => void form.refetch()} />;
   const { settings } = form.data;
-  const problems = () => checkFields(draft, { settings, before });
+  const whyNeeded = changesTerms(updateBody(before, draft, settings), Boolean(task.holder));
+  const problems = (): FormErrors => {
+    const why = whyNeeded ? checkTermsReason(draft.why) : undefined;
+    return { ...checkFields(draft, { settings, before }), ...(why && { why }) };
+  };
   const errors = { ...(attempt ? problems() : {}), ...refused.errors };
   const shared = { draft, set: (change: Partial<Draft>) => { clear(); set(change); }, errors, settings };
   return (
@@ -190,7 +194,7 @@ function EditForm({ house, task, draft, set, before, back, save }: FormProps & {
         const body = updateBody(before, draft, settings);
         if (!Object.keys(body).length) return back();
         try {
-          await save(body);
+          await save(whyNeeded ? { ...body, reason: draft.why.trim() } : body);
           notify({ title: t("Changes saved", "حُفظت التغييرات"), house });
           back();
         } catch (error) { refuse(error); void form.refetch(); }
@@ -198,6 +202,7 @@ function EditForm({ house, task, draft, set, before, back, save }: FormProps & {
       {termsClosed(task.can) && <OwnTerms />}
       <TitleField {...shared} /><DescriptionField {...shared} /><LabelsField {...shared} /><PriorityField {...shared} />
       <DatesFields {...shared} closed={termsClosed(task.can)} /><EstimateField {...shared} /><MetricsField {...shared} closed={termsClosed(task.can)} />
+      {whyNeeded && <WhyTerms value={draft.why} error={errors.why} onChange={(why) => shared.set({ why })} />}
     </PanelForm>
   );
 }

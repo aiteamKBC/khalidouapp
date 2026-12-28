@@ -5,7 +5,21 @@ After the last milestone, when the owner asks, every suite below is run and what
 fails is fixed. Until then this file lists every test file the feature adds or
 changes. Update it in the same commit as the test.
 
-State: **nothing on this list has been run.**
+State on 28 Dec 2026: **the final run is not complete.** The first run stopped on failures and a test that hung. The
+files with a failure were corrected and pass on their own; the full suites have not been run since.
+
+- **Backend files that pass** (28 Dec): `test_auction_` accounts, acceptance_work, bidder_managers, clock, failure,
+  flag_off, houses, lot_sealed, own_terms, own_work, point_history, points_not_pay, routine_employees, routine_stats,
+  settings_effect, statistics, tasks, tracking and veil.
+- **Dashboard:** `npm run test:auction-houses` passes. **Tracker:** `timeStateMachine.test.ts` passes, once `npm ci`
+  has installed `fast-check`.
+- **Time limit:** every backend test stops after 300 seconds (`backend/pyproject.toml`, `pytest-timeout` in
+  `requirements-test.txt`).
+- **The hang:** the test client started an event loop for every request, and on Windows one of its local sockets
+  sometimes never connected. `tests/conftest.py` now keeps one loop for the whole process.
+- **Known, not from this feature, left alone:** `test_job_descriptions.py::test_list_counts_filters_bulk_send_and_csv`
+  fails on `main` too, and an employee's first portal visit of the day can answer 500 in the attendance code.
+- **Still to run:** every full suite, the end-to-end run, and the checks by hand below.
 
 ## Test files
 
@@ -69,6 +83,8 @@ State: **nothing on this list has been run.**
 | `frontend/admin-dashboard/src/features/auction-houses/lot-bids.test.ts` | M4 | new |
 | `backend/tests/auction_routine_world.py` | M5 | new, shared helpers for routines, holds no tests |
 | `backend/tests/test_auction_performance.py` | M5 | new |
+| `backend/tests/test_auction_accounts.py` | after M9 | new: accounts linked to no employee |
+| `backend/tests/conftest.py` | after M9 | existing, changed: one event loop for the test client |
 | `backend/tests/test_auction_routine_employees.py` | M5 | new |
 | `backend/tests/test_auction_routine_next.py` | M5 | new |
 | `backend/tests/test_auction_routine_stats.py` | M5 | new |
@@ -124,6 +140,8 @@ final run, over all of `app`. Install the version the project pins, if any, befo
 cd backend
 python -m mypy app
 ```
+
+On 28 Dec 2026 it reported 540 errors, none in the auction house files; all are in older code.
 
 Backend:
 

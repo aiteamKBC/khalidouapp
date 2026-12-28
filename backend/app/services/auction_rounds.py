@@ -40,6 +40,7 @@ from app.models import (
 )
 from app.schemas.auction_houses import AuctionTerms, AwardBid
 from app.services import auction_bans, auction_settings
+from app.services.auction_accounts import refuse_unlinked_people, unlinked_managers
 from app.services.auction_lot_terms import limits, offer_units, offered, write_terms
 from app.services.auction_lots import ancestors, was_cut
 from app.services.auction_round_common import (
@@ -94,8 +95,12 @@ def _live(db: Session, task: Task) -> TaskAuction:
 
 
 def _managers_may_bid(db: Session, task: Task, values: Mapping[str, Any]) -> bool:
-    """Not once this task, or one it was cut from, had bids that its managers were free to read."""
-    if not values["auction.managers_may_bid"]:
+    """Not once this task, or one it was cut from, had bids that its managers were free to read, and
+    not while a manager of the house is linked to no employee."""
+    if not values["auction.managers_may_bid"] or task.house_id is None:
+        return False
+    # The rule cannot be turned on with one, but an account can come later.
+    if unlinked_managers(db, task.company_id, [task.house_id]):
         return False
     return not db.scalar(
         select(
@@ -559,6 +564,7 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
         raise ApiError(
             "NOT_IN_HOUSE", "This person no longer takes part in this house. Choose another bid.", 409
         )
+    refuse_unlinked_people(db, house, [winner.id])
     choice_reason, limit_reason = _reasons(db, house, task, bid, lower_exists, body, values)
     others = [one.employee_id for one in standing if one.id != bid.id]
     db.execute(

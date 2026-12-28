@@ -15,7 +15,7 @@ import app
 from auction_setting_checks import CHECKS, SCREEN_ONLY
 from auction_routine_world import next_form, start
 from auction_setting_probes import metric
-from auction_world import add_person, give, nobody
+from auction_world import add_person, give, link_account, nobody
 from test_auction_tasks import dash, h  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.domain.auction_houses.catalogue import BY_KEY, COMPANY, HOUSE, SETTINGS, TASK
@@ -50,6 +50,8 @@ def ready(h, value):
 
 def save(h, level, key, value):
     """The way the settings screen does it."""
+    if key == "auction.managers_may_bid":
+        link_account(h, "lead", "ben")  # refused while a manager of the house has no employee
     owner = {"owner_id": str(h.house)} if level == HOUSE else {}
     body = {"level": level, **owner, "set": {key: value}}
     data(dash(h, "PUT", "/settings", "owner", json=body))

@@ -38,6 +38,8 @@ export type SettingsAt = {
   inherited: Record<string, { value: SettingValue; source: Level | "default" }>;
   /** Company level only: which houses differ, by rule. */
   differs: Record<string, string[]>;
+  /** Accounts that run this house (or, for the company, any house) and are linked to no employee record. */
+  unlinked: { id: string; name: string; role: "manager" | "admin" }[];
 };
 export type SettingChange = {
   id: string;

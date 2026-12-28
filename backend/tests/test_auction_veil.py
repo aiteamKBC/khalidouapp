@@ -417,6 +417,7 @@ def test_a_banned_manager_is_no_exception(h, photos):
     """The ban may be lifted while the work is still open."""
     ban(h, "boss")
     assert is_hidden(h, photos.piece)
+    data(hand_in(h, photos.piece, "ana"))
     refused(accept(h, photos.piece), "POINTS_SEALED", 409)
     data(run(h, photos.top, "bids/read"))
     assert not is_hidden(h, photos.piece)

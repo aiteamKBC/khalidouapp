@@ -10,6 +10,7 @@ test("changes name what they touched", () => {
   assert.equal(say("attachment_added", { file_name: "brief.pdf" }).en, "Added a file: brief.pdf");
   assert.equal(say("blocked", { reason: "No access" }).ar, "تحديد المهمة كمتوقفة: No access");
   assert.equal(say("updated", { fields: ["title", "deadline"] }).en, "Changed: title, deadline");
+  assert.equal(say("updated", { fields: ["rules"], reason: "New client" }).en, "Changed: rules. Reason: New client");
 });
 
 test("one checklist action covers ticking, renaming and reordering", () => {

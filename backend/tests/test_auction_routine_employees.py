@@ -152,7 +152,9 @@ def test_nothing_tells_what_others_did_or_got(h, weekly):
                     assert person_id(h, owner) not in everything(answer), (reader, path, owner)
                     if owner in names:
                         assert names[owner] not in everything(answer), (reader, path, owner)
-                assert numbers_in(answer, whole) == set(), (reader, path)
+                # 4,327 is also what "visible" bid, and the list of auctions keeps one's own bids.
+                own_bid = {4327} if (reader, path) == ("visible", "/auctions") else set()
+                assert numbers_in(answer, whole) == own_bid, (reader, path)
 
 
 def test_only_paid_work_is_a_version_of_ones_own(h):

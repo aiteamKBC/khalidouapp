@@ -9,7 +9,6 @@ house. Invented people only.
 from datetime import timedelta
 
 import pytest
-
 from auction_points_world import (
     APRIL,
     FEB,
@@ -19,6 +18,7 @@ from auction_points_world import (
     back,
     earned,
     house_ids,
+    name_of,
     page,
     paid,
     row_of,
@@ -52,6 +52,7 @@ from test_auction_lot_sealed import numbers_in
 from test_auction_scope import leave_team
 from test_auction_tasks import PERSON_KEYS, h, portal, rule  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
+
 from app.models import HouseBid, TaskAward
 
 NOW = timedelta(minutes=1)
@@ -500,12 +501,20 @@ def test_colleagues_do_not_read_strikes_or_time(h, busy):
     assert set(earned(h, shown)) == {"visible", "ana", "ben", "cara"}
     theirs = row_of(h, shown, "visible")["measures"]
     assert (theirs["strikes"], theirs["tracked_seconds"], theirs["done"]) == (None, None, 2)
+    # Nor how many bids a colleague sent; how much they won is no secret.
+    assert {row["measures"]["bids"] for row in shown["rows"] if name_of(h, row) != "ana"} == {None}
+    assert (theirs["won"], row_of(h, shown, "ana")["measures"]["bids"]) == (
+        row_of(h, statistics(h, period=None), "visible")["measures"]["won"], 1,
+    )  # fmt: skip
+    managers = statistics(h, period=None)["rows"]
+    assert all(row["measures"]["bids"] is not None for row in managers)
     mine = row_of(h, shown, "ana")["measures"]
     assert (mine["strikes"], mine["tracked_seconds"]) == (0, 120)
     months = data(timeline(h, "visible", "ana", None))["months"]
-    assert {(one["measures"]["strikes"], one["measures"]["tracked_seconds"]) for one in months} == {
-        (None, None)
-    }
+    assert {
+        (one["measures"]["strikes"], one["measures"]["tracked_seconds"], one["measures"]["bids"])
+        for one in months
+    } == {(None, None, None)}
     # Without asking, it is still their own page.
     assert list(earned(h, statistics(h, "ana", None))) == ["ana"]
 

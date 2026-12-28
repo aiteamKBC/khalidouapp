@@ -10,7 +10,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app.api.assessment_deps import Admin, Database
+from app.api.assessment_deps import Database
+from app.api.auction_deps import LinkedAdmin
 from app.api.deps import get_current_employee
 from app.api.v1.auction_tasks import ENABLED, device_employee
 from app.core.responses import success_response
@@ -24,14 +25,14 @@ router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependenci
 
 @router.get("/leaderboard")
 def leaderboard(
-    db: Database, admin: Admin, period: str | None = None, house_id: UUID | None = None
+    db: Database, admin: LinkedAdmin, period: str | None = None, house_id: UUID | None = None
 ):
     return success_response(auction_leaderboard.leaderboard(db, admin, period, house_id))
 
 
 @router.get("/statistics")
 def statistics(
-    db: Database, admin: Admin, period: str | None = None, house_id: UUID | None = None
+    db: Database, admin: LinkedAdmin, period: str | None = None, house_id: UUID | None = None
 ):
     return success_response(
         auction_statistics.statistics(db, admin, period, house_id, everyone=True)
@@ -42,7 +43,7 @@ def statistics(
 def person_statistics(
     employee_id: UUID,
     db: Database,
-    admin: Admin,
+    admin: LinkedAdmin,
     period: str | None = None,
     house_id: UUID | None = None,
 ):

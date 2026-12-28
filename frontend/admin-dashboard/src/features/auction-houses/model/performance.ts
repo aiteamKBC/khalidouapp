@@ -1,6 +1,6 @@
 /** Months, places and comparisons for the leaderboard and the statistics. The server counts; these only decide how
  *  its numbers are grouped, drawn and said. No screen in here, so every rule can be tested alone. */
-import type { Band, LeaderRow, Lang, Name, Period, PeriodInfo, StatMonth, StatRow, Statistics, StatTotals } from "./types.ts";
+import type { Band, LeaderRow, Lang, Measures, Name, Period, PeriodInfo, StatMonth, StatRow, Statistics, StatTotals } from "./types.ts";
 
 export type Asked = Period | "all";
 
@@ -123,5 +123,8 @@ export const nearest = (share: number, months: StatMonth[]) => Math.max(0, Math.
 
 export const onTime = ({ on_time, with_deadline }: Pick<StatTotals, "on_time" | "with_deadline">): Name =>
   with_deadline ? { en: `${on_time} of ${with_deadline}`, ar: `${on_time} من ${with_deadline}` } : { en: "–", ar: "–" };
+/** How many bids were sent is between a person and their managers, so a colleague reads only what was won. */
+export const bidsWon = ({ won, bids }: Pick<Measures, "won" | "bids">): Name =>
+  bids === null ? { en: String(won), ar: String(won) } : { en: `${won} of ${bids}`, ar: `${won} من ${bids}` };
 /** To two decimals, as points are, without the noise of a subtraction in floating point. */
 export const change = (now: number, before: number) => Math.round((now - before) * 100) / 100;

@@ -3,13 +3,13 @@
 Nothing here reads a bid.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, exists, false, not_, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, exists, false, func, not_, or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import ApiError
@@ -72,17 +72,35 @@ def live_round(db: Session, task_id: UUID) -> TaskAuction | None:
     return round_ if round_ is not None and round_.state in LIVE_STATES else None
 
 
+def _accounts(db: Session, employee: Employee) -> list[AdminUser]:
+    """The dashboard accounts of this person: the linked one, and one with the same email that is
+    not linked to anybody yet."""
+    return list(
+        db.scalars(
+            select(AdminUser)
+            .options(selectinload(AdminUser.permission_overrides))
+            .where(
+                AdminUser.company_id == employee.company_id,
+                AdminUser.status == "active",
+                or_(
+                    AdminUser.employee_id == employee.id,
+                    and_(
+                        AdminUser.employee_id.is_(None),
+                        func.lower(AdminUser.email) == employee.email.lower(),
+                    ),
+                ),
+            )
+        )
+    )
+
+
 def reads_bids(db: Session, employee: Employee) -> ColumnElement[bool]:
     """SQL condition on ``AuctionHouse``: this person can read its bids with a dashboard account."""
-    accounts = db.scalars(
-        select(AdminUser)
-        .options(selectinload(AdminUser.permission_overrides))
-        .where(
-            AdminUser.company_id == employee.company_id,
-            AdminUser.employee_id == employee.id,
-            AdminUser.status == "active",
-        )
-    ).all()
+    return _run_by(_accounts(db, employee))
+
+
+def _run_by(accounts: Collection[AdminUser]) -> ColumnElement[bool]:
+    """SQL condition on ``AuctionHouse``: one of these accounts runs it."""
     if any(is_house_admin(account) for account in accounts):
         return true()
     if not accounts:
@@ -97,27 +115,40 @@ def reads_bids(db: Session, employee: Employee) -> ColumnElement[bool]:
     )
 
 
-def _bid_readers(db: Session, house: AuctionHouse) -> set[UUID]:
-    """The employees behind the accounts that can read this house's bids."""
+def _bid_readers(
+    db: Session, house: AuctionHouse, *, unlinked_only: bool = False
+) -> set[UUID]:
+    """The employees behind the accounts that can read this house's bids. ``unlinked_only``: those
+    whose account is not linked to them yet, who bid nowhere they manage."""
     managers = {link.admin_user_id for link in house.manager_links}
-    accounts = db.scalars(
-        select(AdminUser)
+    same_email = and_(
+        AdminUser.employee_id.is_(None), func.lower(AdminUser.email) == func.lower(Employee.email)
+    )
+    rows = db.execute(
+        select(AdminUser, Employee.id)
         .options(selectinload(AdminUser.permission_overrides))
-        .where(
-            AdminUser.company_id == house.company_id,
-            AdminUser.employee_id.is_not(None),
-            AdminUser.status == "active",
+        .join(
+            Employee,
+            and_(
+                Employee.company_id == house.company_id,
+                same_email
+                if unlinked_only
+                else or_(Employee.id == AdminUser.employee_id, same_email),
+            ),
         )
+        .where(AdminUser.company_id == house.company_id, AdminUser.status == "active")
     )
     return {
-        account.employee_id
-        for account in accounts
-        if account.employee_id and (account.id in managers or is_house_admin(account))
+        employee_id
+        for account, employee_id in rows
+        if account.id in managers or is_house_admin(account)
     }
 
 
 def invited(db: Session, employee: Employee) -> ColumnElement[bool]:
     """SQL condition on ``TaskAuction`` joined to its ``AuctionHouse``: this person may bid."""
+    accounts = _accounts(db, employee)
+    unlinked = [account for account in accounts if account.employee_id is None]
     by_name = (
         exists()
         .where(AuctionInvite.auction_id == TaskAuction.id, AuctionInvite.employee_id == employee.id)
@@ -146,7 +177,8 @@ def invited(db: Session, employee: Employee) -> ColumnElement[bool]:
     return and_(
         member_house(employee),
         ~read_the_bids,
-        or_(TaskAuction.managers_may_bid.is_(True), not_(reads_bids(db, employee))),
+        or_(TaskAuction.managers_may_bid.is_(True), not_(_run_by(accounts))),
+        *([not_(_run_by(unlinked))] if unlinked else []),
         or_(
             TaskAuction.audience == "house",
             and_(TaskAuction.audience == "people", by_name),
@@ -163,8 +195,9 @@ def audience(db: Session, house: AuctionHouse, round_: TaskAuction) -> ColumnEle
             select(TaskBidReader.employee_id).where(TaskBidReader.task_id == round_.task_id)
         ),
     )
-    if not round_.managers_may_bid:
-        scope = and_(scope, Employee.id.not_in(_bid_readers(db, house)))
+    readers = _bid_readers(db, house, unlinked_only=round_.managers_may_bid)
+    if readers:
+        scope = and_(scope, Employee.id.not_in(readers))
     if round_.audience == "people":
         chosen: Select[Any] = select(AuctionInvite.employee_id).where(
             AuctionInvite.auction_id == round_.id, AuctionInvite.employee_id.is_not(None)

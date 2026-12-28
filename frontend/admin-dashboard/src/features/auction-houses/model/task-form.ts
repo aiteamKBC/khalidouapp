@@ -347,6 +347,13 @@ export function updateBody(before: Draft, after: Draft, settings: FormSettings):
   return body;
 }
 
+/** Work somebody holds is not judged by something else without a written reason, like its points. */
+export const changesTerms = (body: UpdateTaskBody, held: boolean): boolean => held && ("deadline" in body || "metrics" in body);
+export function checkTermsReason(why: string): Name | undefined {
+  if (!why.trim()) return say("Write why this changes. It stays in the task's history.", "اكتب سبب هذا التغيير. يُحفظ في سجل المهمة.");
+  return why.trim().length > 1000 ? say("Keep the reason under 1,000 letters.", "اجعل السبب أقل من 1000 حرف.") : undefined;
+}
+
 /* ---------- a refusal from the server, beside the field it is about ---------- */
 
 const SERVER_FIELD: Record<string, ErrorField> = {

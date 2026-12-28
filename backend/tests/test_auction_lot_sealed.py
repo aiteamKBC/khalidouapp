@@ -198,6 +198,10 @@ def check(world, response, viewer, where):
     if world.kind == "bulk":
         assert numbers_in(answer, [LEFT]) == set(), (viewer, where)
     for name, value in fields(answer):
+        if name == "bids" and "/statistics" in where[1]:
+            # How many bids this person sent themselves, never the bids.
+            assert value is None or type(value) is int, (viewer, where)
+            continue
         assert name not in MANAGERS_ONLY, (viewer, where, name)
         assert name != "left" or value is None, (viewer, where)
 

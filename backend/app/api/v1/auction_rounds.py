@@ -14,7 +14,8 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from app.api.assessment_deps import Admin, Database
+from app.api.assessment_deps import Database
+from app.api.auction_deps import LinkedAdmin
 from app.api.deps import get_current_employee
 from app.api.multipart import read_json, uploads
 from app.api.v1.auction_tasks import ENABLED, device_employee
@@ -56,52 +57,52 @@ def _comparison(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, Any]:
 
 
 @router.post("/tasks/{task_id}/publish")
-def publish(task_id: UUID, body: AuctionTerms, db: Database, admin: Admin):
+def publish(task_id: UUID, body: AuctionTerms, db: Database, admin: LinkedAdmin):
     auction_rounds.publish(db, admin, task_id, body)
     db.commit()
     return success_response(manager_detail(db, admin, task_id))
 
 
 @router.get("/tasks/{task_id}/bids")
-def comparison(task_id: UUID, db: Database, admin: Admin):
+def comparison(task_id: UUID, db: Database, admin: LinkedAdmin):
     return _comparison(db, admin, task_id)
 
 
 @router.post("/tasks/{task_id}/bids/read")
-def read_bids(task_id: UUID, db: Database, admin: Admin):
+def read_bids(task_id: UUID, db: Database, admin: LinkedAdmin):
     auction_viewers.read_bids(db, admin, task_id)
     db.commit()
     return _comparison(db, admin, task_id)
 
 
 @router.get("/tasks/{task_id}/bids/{bid_id}/files/{file_id}")
-def bid_file(task_id: UUID, bid_id: UUID, file_id: UUID, db: Database, admin: Admin):
+def bid_file(task_id: UUID, bid_id: UUID, file_id: UUID, db: Database, admin: LinkedAdmin):
     return _file(auction_viewers.bid_file(db, admin, task_id, bid_id, file_id))
 
 
 @router.post("/tasks/{task_id}/auction/close")
-def close(task_id: UUID, db: Database, admin: Admin):
+def close(task_id: UUID, db: Database, admin: LinkedAdmin):
     auction_rounds.close(db, admin, task_id)
     db.commit()
     return _comparison(db, admin, task_id)
 
 
 @router.post("/tasks/{task_id}/auction/extend")
-def extend(task_id: UUID, body: ExtendAuction, db: Database, admin: Admin):
+def extend(task_id: UUID, body: ExtendAuction, db: Database, admin: LinkedAdmin):
     auction_rounds.extend(db, admin, task_id, body.closes_at)
     db.commit()
     return _comparison(db, admin, task_id)
 
 
 @router.post("/tasks/{task_id}/auction/cancel")
-def cancel(task_id: UUID, body: CancelAuction, db: Database, admin: Admin):
+def cancel(task_id: UUID, body: CancelAuction, db: Database, admin: LinkedAdmin):
     auction_rounds.cancel(db, admin, task_id, body.reason)
     db.commit()
     return success_response(manager_detail(db, admin, task_id))
 
 
 @router.post("/tasks/{task_id}/award")
-def award(task_id: UUID, body: AwardBid, db: Database, admin: Admin):
+def award(task_id: UUID, body: AwardBid, db: Database, admin: LinkedAdmin):
     auction_rounds.award(db, admin, task_id, body)
     db.commit()
     return success_response(manager_detail(db, admin, task_id))

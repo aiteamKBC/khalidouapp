@@ -94,15 +94,18 @@ def _period(
         )
         for house_id in chosen.ids
     }
+    by_house = chosen.house_id is None and _average_of(chosen) == "house"
     return _Period(
         crowds=crowds,
-        whole=performance.together(
+        whole=performance.side_by_side(crowds.values())
+        if by_house
+        else performance.together(
             crowds.values(),
             set().union(*taking_part.values()),
             everyone=chosen.rules[OVER] == "everyone",
         ),
         members=taking_part,
-        by_house=chosen.house_id is None and _average_of(chosen) == "house",
+        by_house=by_house,
         closed=performance.closed_houses(crowds, open_houses(chosen.scope, chosen.houses))
         if own_only
         else set(),
@@ -128,10 +131,10 @@ def _bands(chosen: Chosen) -> Bands:
 def _measures(
     reader: Actor, chosen: Chosen, employee_id: UUID, found: Measures
 ) -> dict[str, int | None]:
-    """Strikes and tracked time are between a person and their managers."""
+    """Bids sent, strikes and tracked time are between a person and their managers."""
     colleague = isinstance(reader, Employee) and reader.id != employee_id
     hidden = {"strikes": colleague or not chosen.scope.company[ENABLED],
-              "tracked_seconds": colleague}
+              "tracked_seconds": colleague, "bids": colleague}
     return {
         name: None if hidden.get(name) else value for name, value in vars(found).items()
     }

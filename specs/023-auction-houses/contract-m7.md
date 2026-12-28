@@ -26,7 +26,7 @@ count, by the moment they were posted. Balances start at zero; the old feature's
   company-wide board needs the company's value to be `everyone`, else only houses can be chosen. A manager's company-wide board covers every house shown to everyone
   and their own. Houses kept from the reader are left out of the totals and counted in `left_out`. A house not in `houses`: 404.
 - Statistics about everyone: `statistics.visible_to` in the same way. Own statistics: `statistics.own`; with it off for every house, and no house showing everyone's, the page is gone (`EmployeeStatus.statistics` false; `statistics_all` alone is enough to open it, with `everyone=true`), with it off for one house that house is left out.
-- Colleagues (an employee reading someone else) never get `strikes` or `tracked_seconds`: null. An employee reading someone else where statistics are for managers only: 404.
+- Colleagues (an employee reading someone else) never get `bids`, `strikes` or `tracked_seconds`: null. `won` stays, since awards are public. An employee reading someone else where statistics are for managers only: 404.
 - An employee's own page shows an average only when at least 3 people have points in it (people without points never count here, whatever `statistics.average_over` says), or when they may see the leaderboard of that house anyway.
   Otherwise `average`, `ratio` and `band` are null: with two people the average gives away the other one.
 

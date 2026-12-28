@@ -9,7 +9,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.api.assessment_deps import Admin, Database
+from app.api.assessment_deps import Database
+from app.api.auction_deps import LinkedAdmin
 from app.api.v1.auction_tasks import ENABLED
 from app.core.responses import success_response
 from app.schemas.auction_houses import MakeRoutine, RoutineUpdate
@@ -19,24 +20,24 @@ router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependenci
 
 
 @router.get("/routines/{routine_id}")
-def routine(routine_id: UUID, db: Database, admin: Admin):
+def routine(routine_id: UUID, db: Database, admin: LinkedAdmin):
     return success_response(auction_routine_views.routine_detail(db, admin, routine_id))
 
 
 @router.get("/routines/{routine_id}/next")
-def next_version(routine_id: UUID, db: Database, admin: Admin):
+def next_version(routine_id: UUID, db: Database, admin: LinkedAdmin):
     return success_response(auction_routine_form.next_version(db, admin, routine_id))
 
 
 @router.patch("/routines/{routine_id}")
-def update(routine_id: UUID, body: RoutineUpdate, db: Database, admin: Admin):
+def update(routine_id: UUID, body: RoutineUpdate, db: Database, admin: LinkedAdmin):
     auction_routines.update(db, admin, routine_id, body)
     db.commit()
     return success_response(auction_routine_views.routine_detail(db, admin, routine_id))
 
 
 @router.post("/tasks/{task_id}/routine")
-def make(task_id: UUID, body: MakeRoutine, db: Database, admin: Admin):
+def make(task_id: UUID, body: MakeRoutine, db: Database, admin: LinkedAdmin):
     routine_id = auction_routines.make(db, admin, task_id, body)
     db.commit()
     return success_response(auction_routine_views.routine_detail(db, admin, routine_id))
@@ -46,7 +47,7 @@ def make(task_id: UUID, body: MakeRoutine, db: Database, admin: Admin):
 def routines(
     house_id: UUID,
     db: Database,
-    admin: Admin,
+    admin: LinkedAdmin,
     cursor: Annotated[str | None, Query(max_length=120)] = None,
 ):
     return success_response(auction_routine_views.routine_list(db, admin, house_id, cursor))

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parsePageSearch } from "./model/access.ts";
-import { averageOver } from "./model/performance.ts";
+import { averageOver, bidsWon } from "./model/performance.ts";
 import { csvName, leaderboardCsv, statisticsCsv } from "./model/statistics-csv.ts";
 import type { LeaderRow, StatRow } from "./model/types.ts";
 
@@ -32,12 +32,21 @@ test("the file has every row, exact points, Arabic names, and no cell that a spr
   assert.ok(file.includes("+1,,0.15,"));
   assert.ok(file.includes("\"'=HYPERLINK(\"\"http://x\"\")\""));
   assert.ok(file.includes("\"Fouad, Salma\""));
-  assert.equal(/(^|,|\n)"?[=+\-@\t\r](?!\n)/m.test(file.slice(1).replaceAll("\r\n", "\n")), false);
+  // Without the "m" flag: there "^" also matches after a lone return inside a quoted cell, which starts no cell.
+  assert.equal(/(^|,|\n)"?[=+\-@\t\r](?!\n)/.test(file.slice(1).replaceAll("\r\n", "\n")), false);
   assert.equal(statisticsCsv(Array.from({ length: 250 }, (_, i) => row(`P${i}`, i)), "en").trimEnd().split("\r\n").length, 251);
 });
 
 test("a number nobody may see is an empty cell, never 0", () => {
   assert.ok(statisticsCsv([row("Lina", 12, true)], "en").includes("Lina,,12,,,,3,1,2,1,2,0,0,,\r\n"));
+});
+
+test("a colleague's number of bids is not shown and not exported", () => {
+  const one = row("Lina", 12);
+  assert.equal(bidsWon(one.measures).en, "1 of 3");
+  one.measures.bids = null;
+  assert.equal(bidsWon(one.measures).en, "1");
+  assert.ok(statisticsCsv([one], "en").includes(",,1,2,1,2,0,0,"));
 });
 
 test("the name of the file holds the period and the house, and no person", () => {

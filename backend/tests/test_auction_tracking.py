@@ -191,7 +191,7 @@ def http(world, factory):
     )
     client = TestClient(app)
     client.agent = {"Authorization": f"Bearer {token}"}
-    client.portal = {"Authorization": f"Bearer {portal}"}
+    client.portal_headers = {"Authorization": f"Bearer {portal}"}
     client.admin = {"Authorization": f"Bearer {admin}"}
     yield client
     app.dependency_overrides.clear()
@@ -352,7 +352,7 @@ def test_explicit_switch_starts_a_held_card_when_the_house_follows(world, http, 
 def test_portal_choice_waits_for_the_tracker_and_is_spent_once(world, http, houses):
     task = world.house_task()
     path = "/api/v1/employee-portal/auction-houses/focus"
-    chosen = http.put(path, headers=http.portal, json={"task_id": str(task.id)})
+    chosen = http.put(path, headers=http.portal_headers, json={"task_id": str(task.id)})
     assert chosen.status_code == 200, chosen.text
     assert chosen.json()["data"]["pending"]["task_id"] == str(task.id)
     assert chosen.json()["data"]["tracker_running"] is False
@@ -364,7 +364,7 @@ def test_portal_choice_waits_for_the_tracker_and_is_spent_once(world, http, hous
     assert seen["tracker_running"] is True
     assert seen["pending"]["task_id"] == str(task.id)
     assert _switch(http, session["id"], str(task.id)).status_code == 200
-    after = http.get(path, headers=http.portal).json()["data"]
+    after = http.get(path, headers=http.portal_headers).json()["data"]
     assert after == {
         "current_task_id": str(task.id),
         "other_work": False,
@@ -373,7 +373,7 @@ def test_portal_choice_waits_for_the_tracker_and_is_spent_once(world, http, hous
         "pending": None,
     }
 
-    again = http.put(path, headers=http.portal, json={"task_id": None}).json()["data"]
+    again = http.put(path, headers=http.portal_headers, json={"task_id": None}).json()["data"]
     assert again["pending"]["task_id"] is None
     assert world.db.scalar(select(func.count()).select_from(WorkFocusRequest)) == 1
 
@@ -411,7 +411,7 @@ def test_notices_are_this_persons_unread_house_rows(world, http, houses):
     assert (data["enabled"], data["unread_count"]) == (True, 1)
     assert [item["title"] for item in data["items"]] == ["moved on"]
     assert set(data["items"][0]) == {"id", "task_id", "type", "title", "message", "created_at"}
-    assert http.get("/api/v1/agent/auction-houses/notices", headers=http.portal).status_code == 401
+    assert http.get("/api/v1/agent/auction-houses/notices", headers=http.portal_headers).status_code == 401
 
 
 def test_a_meeting_can_name_a_held_house_task(world, houses):
@@ -739,7 +739,7 @@ def test_someone_in_no_team_works_in_a_house_open_to_everyone(world, http, house
     )
     assert created.status_code == 201, created.text
     task_id = created.json()["data"]["id"]
-    work = http.get("/api/v1/employee-portal/auction-houses/work", headers=http.portal)
+    work = http.get("/api/v1/employee-portal/auction-houses/work", headers=http.portal_headers)
     assert [card["id"] for card in work.json()["data"]["cards"]] == [task_id]
     tracker = http.get("/api/v1/agent/tasks", headers=http.agent).json()["data"]
     assert [item["id"] for item in tracker] == [task_id]
@@ -814,14 +814,14 @@ def test_a_helper_selects_the_work_like_the_holder(world, http, houses):
     )  # fmt: skip
 
     path = "/api/v1/employee-portal/auction-houses/focus"
-    chosen = http.put(path, headers=http.portal, json={"task_id": str(task.id)})
+    chosen = http.put(path, headers=http.portal_headers, json={"task_id": str(task.id)})
     assert chosen.status_code == 200, chosen.text
     assert chosen.json()["data"]["pending"]["task_id"] == str(task.id)
     session = world.start(at=datetime.now(UTC) - timedelta(minutes=1))
     answer = _switch(http, session["id"], str(task.id))
     assert answer.status_code == 200, answer.text
     assert answer.json()["data"]["session"]["task_id"] == str(task.id)
-    seen = http.get(path, headers=http.portal).json()["data"]
+    seen = http.get(path, headers=http.portal_headers).json()["data"]
     assert (seen["current_task_id"], seen["pending"]) == (str(task.id), None)
     # Ambiguous: a helper cannot move the card, so choosing the work does not move it either.
     world.db.refresh(task)
@@ -920,7 +920,7 @@ def test_the_list_keeps_read_notices_newest_first(world, http, houses):
     # What the running tracker reads is still the unread ones.
     unread = http.get(NOTICES, headers=http.agent).json()["data"]
     assert [item["title"] for item in unread["items"]] == ["middle"]
-    assert http.get(f"{NOTICES}/list", headers=http.portal).status_code == 401
+    assert http.get(f"{NOTICES}/list", headers=http.portal_headers).status_code == 401
 
 
 def test_the_list_comes_thirty_at_a_time(world, http, houses):
@@ -937,7 +937,7 @@ def test_the_list_comes_thirty_at_a_time(world, http, houses):
 
 @pytest.mark.parametrize("side", SEEN)
 def test_opening_a_task_reads_its_notices_and_no_others(world, http, houses, side):
-    headers = {"agent": http.agent, "portal": http.portal}[side]
+    headers = {"agent": http.agent, "portal": http.portal_headers}[side]
     task, second = world.house_task(), world.house_task(name="Second")
     other, _device = world.person("two")
     rows = {

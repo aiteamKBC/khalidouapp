@@ -59,6 +59,8 @@ class SettingsUpdate(Strict):
     owner_id: UUID | None = None  # house or task id; not sent for the company
     set: dict[str, Any] = Field(default_factory=dict, max_length=100)
     clear: list[str] = Field(default_factory=list, max_length=100)
+    # For the rules of a task somebody holds: why they change.
+    reason: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def one_owner(self):
@@ -393,6 +395,8 @@ class HouseTaskUpdate(TaskFields):
     """Send only what changes."""
 
     title: str | None = Field(default=None, min_length=1, max_length=255)
+    # Why the deadline or the metrics of work somebody holds change.
+    reason: str | None = Field(default=None, max_length=1000)
 
 
 class FailTask(Strict):

@@ -556,8 +556,10 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
         changed.append("metrics")
     if not {"deadline", "metrics"}.isdisjoint(changed):
         auction_shares.refuse_own_terms(db, admin, task)
+        auction_shares.check_terms_reason(db, task, body.reason)
     if changed:
-        log(db, admin, task, "updated", {"fields": changed})
+        why = {"reason": body.reason.strip()} if body.reason and body.reason.strip() else {}
+        log(db, admin, task, "updated", {"fields": changed, **why})
     db.flush()
 
 

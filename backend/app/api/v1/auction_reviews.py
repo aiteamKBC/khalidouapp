@@ -14,8 +14,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 
-from app.api.assessment_deps import Admin, Database
-from app.api.deps import get_current_admin, get_current_employee
+from app.api.assessment_deps import Database
+from app.api.auction_deps import LinkedAdmin, linked_admin
+from app.api.deps import get_current_employee
 from app.api.multipart import read_json, uploads
 from app.api.v1.auction_tasks import ENABLED, device_employee
 from app.core.responses import success_response
@@ -143,11 +144,11 @@ def _review_routes(router: APIRouter, dependency: Callable[..., Any]) -> None:
 # ---- dashboard -----------------------------------------------------------------------
 
 router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependencies=ENABLED)
-_review_routes(router, get_current_admin)
+_review_routes(router, linked_admin)
 
 
 @router.post("/tasks/{task_id}/skip-step")
-def skip_step(task_id: UUID, body: SkipStep, db: Database, admin: Admin):
+def skip_step(task_id: UUID, body: SkipStep, db: Database, admin: LinkedAdmin):
     auction_reviews.skip_step(db, admin, task_id, body)
     db.commit()
     return success_response(detail(db, admin, task_id))

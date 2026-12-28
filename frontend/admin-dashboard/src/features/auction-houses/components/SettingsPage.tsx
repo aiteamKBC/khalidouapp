@@ -103,7 +103,7 @@ function Rules({ search, onSearch, unsaved }: Props & { unsaved: { current: bool
   };
   const key = save.error instanceof HouseError && typeof save.error.details.key === "string" ? save.error.details.key : null;
   return (
-    <RulesView isAdmin={status.is_admin} catalogue={catalogue.data} houses={list} directory={directory.data} at={shown} loading={!at.data} closed={Boolean(search.task) && termsClosed(task.data?.can)}
+    <RulesView isAdmin={status.is_admin} catalogue={catalogue.data} houses={list} directory={directory.data} at={shown} loading={!at.data} closed={Boolean(search.task) && termsClosed(task.data?.can)} held={Boolean(search.task && task.data?.holder)}
       scope={scope} onScope={go} group={group} onGroup={setGroup} onDirty={(dirty) => { unsaved.current = dirty; }}
       saving={save.isPending} failure={save.error ? { key, text: l(explain(save.error)) } : null} history={history.data ?? []}
       onSave={async (change) => {

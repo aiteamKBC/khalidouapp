@@ -5,7 +5,7 @@ import { CalendarDays, CircleCheckBig, Coins, Download, Equal, TrendingDown, Tre
 import { Badge, Button, Choice, Empty, Face, Failed, Skeleton, type Tone } from "../kit/kit";
 import { figure } from "../kit/lots";
 import { duration } from "../model/work";
-import { BAND_NAMES, GROUPS, averageOver, change, groupRule, groupsOf, monthName, onTime, pickedOf, shiftMonth, type Group } from "../model/performance";
+import { BAND_NAMES, GROUPS, averageOver, bidsWon, change, groupRule, groupsOf, monthName, onTime, pickedOf, shiftMonth, type Group } from "../model/performance";
 import { csvName, statisticsCsv } from "../model/statistics-csv";
 import type { Band, Measures, Name, PersonStatistics, StatRow, Statistics as Stats } from "../model/types";
 import { saveCsv } from "./save-csv";
@@ -138,7 +138,7 @@ function Panel({ row, data, person, own, anyone }: { row: StatRow; data: Stats; 
 function MeasureList({ measures: m }: { measures: Measures }) {
   const { t, l } = useText();
   const all: [string, string][] = [
-    [t("Bids won", "عروض فائزة"), t(`${m.won} of ${m.bids}`, `${m.won} من ${m.bids}`)],
+    [t("Bids won", "عروض فائزة"), l(bidsWon(m))],
     [t("Completed", "مكتملة"), figure(m.done)],
     [t("On time", "في الموعد"), l(onTime(m))],
     [t("Sent back", "أُعيدت"), figure(m.returns)],
@@ -162,7 +162,7 @@ function All({ rows, who, onWho }: { rows: StatRow[]; who: string | null; onWho:
             {strikes && <th className="n">{t("Strikes", "الإنذارات")}</th>}{time && <th className="n">{t("Active time on tasks", "الوقت النشط على المهام")}</th>}</tr></thead>
           <tbody>{rows.map(({ person, points, band, measures: m }) => (
             <tr key={person.id} data-picked={person.id === who || undefined}><th scope="row"><button type="button" aria-pressed={person.id === who} onClick={() => onWho(person.id)}><Face who={person} size={26} />{person.name}</button></th>
-              <td className="n num">{points === 0 ? <><span aria-hidden="true">–</span><span className="sr">0</span></> : figure(points)}</td><td>{band && points > 0 ? <Badge tone={TONES[band]}>{l(BAND_NAMES[band])}</Badge> : "–"}</td><td className="n num">{t(`${m.won} of ${m.bids}`, `${m.won} من ${m.bids}`)}</td><td className="n num">{m.done}</td><td className="n num">{l(onTime(m))}</td><td className="n num">{m.returns}</td><td className="n num">{m.tickets}</td>
+              <td className="n num">{points === 0 ? <><span aria-hidden="true">–</span><span className="sr">0</span></> : figure(points)}</td><td>{band && points > 0 ? <Badge tone={TONES[band]}>{l(BAND_NAMES[band])}</Badge> : "–"}</td><td className="n num">{l(bidsWon(m))}</td><td className="n num">{m.done}</td><td className="n num">{l(onTime(m))}</td><td className="n num">{m.returns}</td><td className="n num">{m.tickets}</td>
               {strikes && <td className="n num">{m.strikes ?? "–"}</td>}{time && <td className="n num">{m.tracked_seconds === null ? "–" : l(duration(m.tracked_seconds))}</td>}</tr>
           ))}</tbody>
         </table>

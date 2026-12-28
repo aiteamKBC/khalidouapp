@@ -219,3 +219,8 @@
 }
 /* One message on a wide board stays a card, not a banner across the window. */
 .ah .page-board > [role="alert"] { justify-self: center; width: min(100%, 760px); }
+
+/* Accounts that the rules about own bids and own work cannot recognise. */
+.ah .unlinked { display: flex; gap: 14px; max-width: 860px; margin: 0 auto 22px; padding: 18px 20px; border-radius: var(--r-panel); background: var(--ah-warn-soft); border: 2px solid var(--ah-warn); color: var(--ah-ink); } .ah .unlinked > svg { flex: none; margin-top: 2px; color: var(--ah-warn); }
+.ah .unlinked h2 { font-size: 17px; } .ah .unlinked ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; padding: 0; list-style: none; } .ah .unlinked li { padding: 5px 11px; border-radius: 9px; background: var(--card); font-size: 14px; } .ah .unlinked li span { color: var(--ah-muted); } .ah .unlinked p { max-width: 68ch; font-size: 14.5px; }
+.ah .save-bar .field { flex: 1 1 100%; margin: 6px 0; }

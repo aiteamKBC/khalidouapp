@@ -16,6 +16,7 @@ from test_assessment_survey import device_headers, employee_headers
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.core.config import settings
 from app.models import (
+    AdminUser,
     AuctionHouse,
     AuctionHouseManager,
     AuctionHouseTeam,
@@ -54,6 +55,11 @@ def h(hci_api, tmp_path, monkeypatch):  # noqa: F811 - the shared HCI fixture
     monkeypatch.setattr(settings, "auction_houses_enabled", True)
     monkeypatch.setattr(settings, "screenshot_storage_path", tmp_path / "screenshots")
     hci_api.house = make_house(hci_api, "Fixture house")
+    with hci_api.factory() as db:
+        # These two share an email, and signing in to the dashboard has linked them.
+        account = db.get(AdminUser, hci_api.admins["foreign"].id)
+        account.employee_id = hci_api.employees["foreign"].id
+        db.commit()
     return hci_api
 
 
@@ -374,7 +380,7 @@ def test_update_changes_only_what_is_sent(h):
     assert (changed["title"], changed["priority"]) == ("After", "urgent")
     assert (changed["description"], changed["deadline"]) == ("Before", "2027-01-10")
     assert changed["metrics"][0]["score"] == 5
-    assert data(dash(h, "PATCH", path, json={"deadline": None}))["deadline"] is None
+    assert data(dash(h, "PATCH", path, json={"deadline": None, "reason": "Moved"}))["deadline"] is None
     refused(dash(h, "PATCH", path, json={"title": None}), 422, "FIELD_REQUIRED")
     refused(
         dash(h, "PATCH", path, json={"metrics": [{"metric_id": "nope", "score": 1}]}),
@@ -396,7 +402,8 @@ def test_a_metric_switched_off_later_keeps_its_name_and_score(h):
         ],
     )
     path = f"/tasks/{task['id']}"
-    shown = data(dash(h, "PATCH", path, json={"metrics": [{"metric_id": "m2", "score": 9}]}))
+    body = {"metrics": [{"metric_id": "m2", "score": 9}], "reason": "Invented"}
+    shown = data(dash(h, "PATCH", path, json=body))
     assert [(row["name"]["en"], row["score"]) for row in shown["metrics"]] == [
         ("First", 5),
         ("Second", 9),
@@ -456,7 +463,9 @@ def test_archived_work_leaves_every_list_and_cannot_change(h):
     assert archived == {"archived": True}
     assert data(dash(h, "GET", f"/{h.house}/board"))["cards"] == []
     refused(portal(h, "GET", path), 404, "TASK_NOT_FOUND")
-    assert not any(data(dash(h, "GET", path))["can"].values())
+    can = data(dash(h, "GET", path))["can"]
+    # A strike is about the person, so it stays possible after the work is put away.
+    assert [name for name, allowed in can.items() if allowed] == ["strike"]
     refused(dash(h, "PATCH", path, json={"title": "New"}), 409, "TASK_ARCHIVED")
     refused(dash(h, "POST", f"{path}/comments", json={"body": "Late"}), 409, "TASK_ARCHIVED")
 

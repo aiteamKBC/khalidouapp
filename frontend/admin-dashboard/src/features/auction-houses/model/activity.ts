@@ -49,6 +49,7 @@ const FIELDS: Record<string, Name> = {
   priority: { en: "priority", ar: "الأولوية" },
   labels: { en: "labels", ar: "التصنيفات" },
   estimated_minutes: { en: "estimate", ar: "التقدير" },
+  rules: { en: "rules", ar: "القواعد" },
 };
 const CHECKLIST: Record<string, Name> = {
   ticked: { en: "Ticked", ar: "إتمام خطوة" },
@@ -73,6 +74,9 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
       : about("Changed the agreed points", "تعديل النقاط المتفق عليها"),
   updated: (details) => {
     const fields = Array.isArray(details.fields) ? details.fields.flatMap((key) => FIELDS[String(key)] ?? []) : [];
+    const why = text(details.reason);
+    if (fields.length && why)
+      return { en: `Changed: ${fields.map((one) => one.en).join(", ")}. Reason: ${why}`, ar: `تعديل: ${fields.map((one) => one.ar).join("، ")}. السبب: ${why}` };
     return fields.length
       ? { en: `Changed: ${fields.map((one) => one.en).join(", ")}`, ar: `تعديل: ${fields.map((one) => one.ar).join("، ")}` }
       : about("Changed the task's details", "تعديل تفاصيل المهمة");

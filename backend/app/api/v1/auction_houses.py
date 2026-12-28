@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.assessment_deps import Admin, Database
+from app.api.auction_deps import LinkedAdmin
 from app.api.hci_cache import no_store
 from app.core.config import settings
 from app.core.responses import success_response
@@ -25,7 +26,9 @@ router = APIRouter(
 Level = Literal["company", "house", "task"]
 
 
-def _enabled_admin(_: Annotated[None, Depends(require_enabled)], admin: Admin) -> AdminUser:
+def _enabled_admin(
+    _: Annotated[None, Depends(require_enabled)], admin: LinkedAdmin
+) -> AdminUser:
     return admin
 
 
@@ -103,7 +106,7 @@ def get_settings(db: Database, admin: HouseAdmin, level: Level, owner_id: UUID |
 def save_settings(body: SettingsUpdate, request: Request, db: Database, admin: HouseAdmin):
     auction_settings.save(
         db, admin, level=body.level, owner_id=body.owner_id,
-        set_values=body.set, clear=body.clear, request=request,
+        set_values=body.set, clear=body.clear, reason=body.reason, request=request,
     )
     saved = auction_settings.settings_at(db, admin, level=body.level, owner_id=body.owner_id)
     db.commit()

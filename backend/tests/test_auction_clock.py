@@ -109,7 +109,8 @@ def test_a_round_opened_again_is_announced_when_it_closes_again(h):
     data(run(h, task_id, "auction/extend", closes_at=in_days(1)))
     minute(h)
     assert state(h, task_id) == "open"
-    closes_in(h, task_id, PAST)
+    # Two closing times are never the same second; without this they would be, as no time passes here.
+    closes_in(h, task_id, 2 * PAST)
     minute(h, times=2)
     assert state(h, task_id) == "closed"
     assert told(h, CLOSED) == ["admin lead"] * 2
@@ -192,7 +193,7 @@ def test_more_time_brings_one_new_reminder(h):
     data(run(h, task_id, "auction/extend", closes_at=in_days(1)))
     minute(h)
     assert told(h, CLOSING) == ["admin lead", "visible"]
-    closes_in(h, task_id, SOON)
+    closes_in(h, task_id, SOON / 2)  # not the same second as before
     minute(h, times=2)
     assert told(h, CLOSING) == ["admin lead"] * 2 + ["visible"] * 2
 

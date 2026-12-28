@@ -196,7 +196,11 @@ def veiled(db: Session, actor: Actor, task_ids: Collection[UUID]) -> set[UUID]:
 
 
 def veiled_accounts(db: Session, task: Task, admin_ids: Collection[UUID]) -> set[UUID]:
-    """The accounts among these whose notice about this task leaves the points out."""
+    """The accounts among these whose notice about this task leaves the points out.
+
+    A notice stays readable. Where managers may bid, the same work can go out for bids again later,
+    as its next version or as what is left of it, so there every manager who could bid is told
+    without the points and reads them on the task while they may."""
     if not admin_ids:
         return set()
     accounts = db.scalars(
@@ -206,6 +210,8 @@ def veiled_accounts(db: Session, task: Task, admin_ids: Collection[UUID]) -> set
             AdminUser.employee_id.is_not(None),
         )
     ).all()
+    if accounts and task_values(db, task)["auction.managers_may_bid"]:
+        return {account.id for account in accounts}
     return {account.id for account in accounts if veiled(db, account, [task.id])}
 
 

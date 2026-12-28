@@ -43,12 +43,13 @@ def work(h):
     return give(h, deadline=DEADLINE, metrics=SCORE)
 
 
-def edit(h, task_id, actor="lead", **body):
-    return dash(h, "PATCH", f"/tasks/{task_id}", actor, json=body)
+def edit(h, task_id, actor="lead", reason="Invented", **body):
+    return dash(h, "PATCH", f"/tasks/{task_id}", actor, json={**body, "reason": reason})
 
 
-def set_rules(h, task_id, actor, *, clear=(), **values):
-    body = {"level": "task", "owner_id": task_id, "set": values, "clear": list(clear)}
+def set_rules(h, task_id, actor, *, clear=(), reason="Invented", **values):
+    body = {"level": "task", "owner_id": task_id, "set": values, "clear": list(clear),
+            "reason": reason}  # fmt: skip
     return dash(h, "PUT", "/settings", actor, json=body)
 
 
@@ -115,6 +116,34 @@ def test_another_manager_changes_all_of_it(h, work):
     data(edit(h, work, deadline="2031-02-01", metrics=[{"metric_id": "m1", "score": 9}]))
     assert judged_by(h, work) == ("2031-02-01", [("m1", 9)])
     data(set_rules(h, work, "owner", **{"acceptance.steps": []}))
+
+
+@pytest.mark.parametrize("reason", [None, "", "   "])
+def test_another_manager_says_why(h, work, reason):
+    for response in (
+        edit(h, work, deadline="2031-02-01", reason=reason),
+        edit(h, work, metrics=[{"metric_id": "m1", "score": 9}], reason=reason),
+        set_rules(h, work, "owner", **{"acceptance.steps": []}, reason=reason),
+    ):
+        assert refused(response, "FIELD_REQUIRED", 422) == {"field": "reason"}
+    assert judged_by(h, work) == (DEADLINE, [("m1", 5)])
+    assert rows(h, AuctionSettingValue) == []
+    # The other fields never ask, and neither does work that nobody has.
+    data(edit(h, work, title="Renamed", reason=reason))
+    free = publish_new(h)["id"]
+    data(edit(h, free, deadline="2031-02-01", reason=reason))
+    data(set_rules(h, free, "owner", **{"acceptance.steps": []}, reason=reason))
+
+
+def test_the_reason_stays_in_the_history(h, work):
+    data(edit(h, work, deadline="2031-02-01", reason=" Invented walnut "))
+    data(set_rules(h, work, "owner", **{"tickets.enabled": False}, reason="Invented oak"))
+    said = [
+        (one["details"]["fields"], one["details"]["reason"])
+        for one in task_of(h, work)["activity"]
+        if one["action"] == "updated"
+    ]
+    assert sorted(said) == [(["deadline"], "Invented walnut"), (["rules"], "Invented oak")]
 
 
 def test_the_screens_know_it_before(h, work):

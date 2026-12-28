@@ -55,8 +55,12 @@ class Chosen:
 
     @property
     def rules(self) -> Mapping[str, Any]:
-        """One house: its own values. Else the company's."""
-        return self.scope.company if self.house_id is None else self.scope.values[self.house_id]
+        """One house, chosen or the only one there is: its own values. Else the company's."""
+        if self.house_id is not None:
+            return self.scope.values[self.house_id]
+        if len(self.houses) == 1:
+            return self.scope.values[self.houses[0].id]
+        return self.scope.company
 
 
 def has_points(employee: Employee) -> ColumnElement[bool]:

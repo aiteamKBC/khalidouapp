@@ -59,7 +59,7 @@ export type GiveStrikeBody = { employee_id: string; house_id: string; task_id?: 
 export type CancelStrikeBody = { reason: string };
 export type LiftBanBody = { note: string | null };
 /** Only what changes. */
-export type UpdateTaskBody = TaskFieldsBody & { title?: string };
+export type UpdateTaskBody = TaskFieldsBody & { title?: string; /** Why the deadline or the metrics of work somebody holds change. */ reason?: string };
 
 export type HouseCreateBody = { name: Name; everyone: boolean; team_ids: string[]; manager_ids: string[] };
 export type HouseUpdateBody = Partial<HouseCreateBody> & { status?: "active" | "archived" };
@@ -70,4 +70,6 @@ export type SettingsBody = {
   owner_id: string | null;
   set: Record<string, SettingValue>;
   clear: string[];
+  /** For the rules of a task somebody holds. */
+  reason?: string;
 };

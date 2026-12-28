@@ -112,7 +112,8 @@ runs before `lock_task` in: the last acceptance, archiving, both awards and the 
   422 `FIELD_REQUIRED`, field `reason`; kept in the activity as `points_changed`, shown to managers only.
 - Work the manager holds or has a share in: they do not change its deadline, its metrics or its own rules (`PUT /settings` with
   `level: task`, the acceptance steps among them): 403 `OWN_WORK`; `can.edit_terms` false. Sending the present value is no change. Title,
-  description, labels, dates of starting and the rest stay open to them. Publishing and the next version of a routine are as before.
+  description, labels, dates of starting and the rest stay open to them. Anyone else changing the deadline, metrics or rules of held work
+  sends `reason` (`HouseTaskUpdate`, `SettingsUpdate`): 422 `FIELD_REQUIRED`, field `reason`; kept in the activity as `updated`. Publishing and the next version of a routine are as before.
 - `assign` and `publish` as a single step are refused on an unheld bulk or split task that is or can be cut: 409 `USE_REST`.
 - Screenshots: an employee acceptor follows `acceptance.employee_screenshots` (off), a dashboard account follows
   `acceptance.show_screenshots` (on). Count, list and each picture ask the same function.
