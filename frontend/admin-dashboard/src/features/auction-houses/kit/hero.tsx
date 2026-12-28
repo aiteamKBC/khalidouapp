@@ -28,13 +28,15 @@ export function Count({ value, suffix = "" }: { value: number; suffix?: string }
 }
 
 /** The great banner. Only the house list, the leaderboard and statistics use it; working screens use Bar. */
-export function Hero({ title, sub, art, children }: { title: ReactNode; sub?: ReactNode; art: ArtName; children?: ReactNode }) {
+/** `stage` swaps the pointed hem for a floor to stand on. `top` holds the way to other views, for hosts without a menu. */
+export function Hero({ title, sub, art, stage, top, children }: { title: ReactNode; sub?: ReactNode; art?: ArtName; stage?: boolean; top?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="hero">
+    <header className={`hero${stage ? " is-stage" : ""}`}>
       <div className="hero-cloth">
         <span className="hero-horse is-start" aria-hidden="true" /><span className="hero-horse is-end" aria-hidden="true" />
+        {top && <div className="hero-top">{top}</div>}
         <div className="hero-body">
-          <Art name={art} size={124} />
+          {art && <Art name={art} size={124} />}
           <h1>{title}</h1>
           {sub && <p className="hero-sub">{sub}</p>}
           {children}
