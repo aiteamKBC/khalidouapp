@@ -4,15 +4,20 @@ import type {
   AuctionDetail,
   Auctions,
   EmployeeClient,
+  EmployeeStatus,
   HouseNotices,
+  Leaderboard,
   MyPoints,
   MyWork,
   Offers,
+  PersonStatistics,
   Place,
+  PointHistory,
   ReviewDetail,
   ReviewQueue,
   ReviewShots,
   ShareBoard,
+  Statistics,
   TaskDetail,
 } from "../../../../admin-dashboard/src/features/auction-houses/model/types.ts";
 import {
@@ -71,6 +76,11 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     return read;
   };
   const older = (before?: string) => (before ? `?before=${encodeURIComponent(before)}` : "");
+  /** A month and a house, in the order the main process allows. */
+  const over = (period: string | null, houseId: string | null, everyone = false) => {
+    const asked = [period && `period=${period}`, houseId && `house_id=${houseId}`, everyone && "everyone=true"].filter(Boolean);
+    return asked.length ? `?${asked.join("&")}` : "";
+  };
   return {
     auctions: () => call<Auctions>("GET", "/auctions"),
     auction: (id) => call<AuctionDetail>("GET", `/auctions/${id}`),
@@ -105,7 +115,12 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     },
     openDeliveryFile: (id, submissionId, fileId, name) => save("delivery", id, fileId, name, submissionId),
     replyToTicket: (id, ticketId, body) => change("POST", id, `tickets/${ticketId}/reply`, body),
+    status: () => call<EmployeeStatus>("GET", "/status"),
     points: () => call<MyPoints>("GET", "/points"),
+    pointHistory: (before) => call<PointHistory>("GET", `/points/history${older(before)}`),
+    leaderboard: (period, houseId) => call<Leaderboard>("GET", `/leaderboard${over(period, houseId)}`),
+    statistics: (period, houseId, everyone) => call<Statistics>("GET", `/statistics${over(period, houseId, everyone)}`),
+    personStatistics: (id, period, houseId) => call<PersonStatistics>("GET", `/statistics/${id}${over(period, houseId)}`),
     async seen(id) {
       await call("POST", "/notices/seen", { task_id: id });
     },
