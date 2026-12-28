@@ -579,7 +579,7 @@ function App() {
     setActiveView((view) => (view === "assessments" || view === "profile" || view === "work" ? "home" : view));
   }, [spec022Identity]);
   const auctionHouses = Boolean(status.auctionHouses);
-  const [openTask, setOpenTask] = useState<{ taskId: string; at: number; type?: string } | null>(null);
+  const [openTask, setOpenTask] = useState<{ taskId: string | null; at: number; type?: string } | null>(null);
   useEffect(() => {
     if (!auctionHouses) {
       setActiveView((view) => (view === "work" ? "home" : view));
@@ -589,7 +589,8 @@ function App() {
     // The main process keeps the request, so a click made while this page was loading is not lost.
     const take = () => void host?.takeOpenWork?.().then((asked) => {
       if (!asked) return;
-      setOpenTask(asked.taskId ? { ...asked, taskId: asked.taskId } : null);
+      // News about a strike or a ban may name no task: its kind says what to open.
+      setOpenTask(asked);
       setActiveView("work");
     }).catch(() => {});
     const unsubscribe = host?.onOpenWork?.(take);

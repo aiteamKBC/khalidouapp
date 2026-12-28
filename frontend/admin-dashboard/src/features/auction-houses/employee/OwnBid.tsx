@@ -10,7 +10,7 @@ import type { AuctionDetail, EmployeeClient, Name } from "../model/types";
 import { BidContents } from "./BidContents";
 import { FileList } from "./FileList";
 
-type Shown = Exclude<Standing, "bid">;
+type Shown = Exclude<Standing, "bid" | "banned">;
 const SAY: Record<Shown, { art: ArtName; title: Name; body: Name }> = {
   sealed: { art: "envelope", title: { en: "Your bid is sealed", ar: "أُغلق عرضك" },
     body: { en: "Only the house managers and company admins can open it. You will be told the result either way.", ar: "لا يفتحه إلا إدارة الدار وإدارة الشركة. ستصلك النتيجة في كل الأحوال." } },

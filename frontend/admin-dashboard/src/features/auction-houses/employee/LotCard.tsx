@@ -10,9 +10,9 @@ import { PRIORITY_NAMES } from "../model/work";
 import { VersionMark } from "./Versions";
 
 /** One open auction as a small banner with its own clock. Houses are mixed here, so it carries the cloth and crest. */
-export function LotCard({ lot, now, skew, onOpen, onZero }: { lot: AuctionLot; now: number; skew: number; onOpen: () => void; onZero: () => void }) {
+export function LotCard({ lot, now, skew, banned, onOpen, onZero }: { lot: AuctionLot; now: number; skew: number; banned: boolean | null; onOpen: () => void; onZero: () => void }) {
   const { t, l, date, points } = useText();
-  const mine = standing(lot, now);
+  const mine = standing(lot, now, banned);
   const bid = mine === "sealed" || mine === "waiting" ? lot.my_bid : null;
   const pressing = lot.priority === "high" || lot.priority === "urgent" ? lot.priority : null;
   const { least_units: least, most_units: most } = lot;
@@ -44,7 +44,7 @@ export function LotCard({ lot, now, skew, onOpen, onZero }: { lot: AuctionLot; n
       <Button kind={mine === "bid" ? "solid" : "plain"} className="btn-wide lot-open" onClick={(event) => { event.stopPropagation(); onOpen(); }}>
         {mine === "bid" ? t("Prepare a bid", "تجهيز العرض")
           : bid ? t(`View your bid of ${points(bid.points)}`, `عرضك: ${points(bid.points)}`)
-          : mine === "closed" ? t("See the task", "تفاصيل المهمة")
+          : mine === "closed" || mine === "banned" ? t("See the task", "تفاصيل المهمة")
           : t("You withdrew. See the task", "سحبت عرضك. تفاصيل المهمة")}
         <span className="sr">{t(`: ${lot.title}`, `: ${lot.title}`)}</span>
       </Button>
@@ -57,7 +57,7 @@ const LOOK: Record<Exclude<Standing, "bid">, { tone: Tone; icon: Icon }> = {
   sealed: { tone: "info", icon: Hourglass }, waiting: { tone: "info", icon: Hourglass },
   won: { tone: "good", icon: Trophy }, lost: { tone: "quiet", icon: CircleCheckBig },
   cancelled: { tone: "quiet", icon: Ban }, withdrawn: { tone: "quiet", icon: Ban },
-  withdrew_before: { tone: "quiet", icon: Ban }, closed: { tone: "quiet", icon: Ban },
+  withdrew_before: { tone: "quiet", icon: Ban }, banned: { tone: "quiet", icon: Ban }, closed: { tone: "quiet", icon: Ban },
 };
 export function StandingBadge({ at }: { at: Exclude<Standing, "bid"> }) {
   const { l } = useText();

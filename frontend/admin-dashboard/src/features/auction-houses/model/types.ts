@@ -345,6 +345,8 @@ export type BidDraft = {
   link: string | null;
 };
 export type EmployeeClient = SharedTaskCalls & ReviewClient & {
+  /** What this person may open, and their own strikes. */
+  status(): Promise<EmployeeStatus>;
   auctions(): Promise<Auctions>;
   auction(taskId: string): Promise<AuctionDetail>;
   /** Final once sent. The files travel with the bid, so a bid is never half sent. */

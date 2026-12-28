@@ -45,6 +45,10 @@ const AUCTION = `/auctions/${ID}`;
 const REVIEW = `/reviews/${ID}`;
 /** Where the last page ended, `2026-12-27T10:00:00Z_<id>`, as the server wrote it. */
 const MARK = "[\\w%.:-]{1,200}";
+/** A month or all time, then a house. Both may be left out. */
+const PERIOD = "period=(\\d{4}-\\d{2}|all)";
+const OVER = `(\\?(${PERIOD}(&house_id=${ID})?|house_id=${ID}))?`;
+const PERIOD_HOUSE = `(${PERIOD}&)?(house_id=${ID}&)?`;
 const ROUTES: [AuctionCall["method"], RegExp][] = (
   [
     ["GET", "/status"],
@@ -64,6 +68,10 @@ const ROUTES: [AuctionCall["method"], RegExp][] = (
     ["POST", `/offers/${ID}/(accept|decline)`],
     ["POST", `${TASK}/tickets/${ID}/reply`],
     ["GET", "/points"],
+    ["GET", `/points/history(\\?before=${MARK})?`],
+    ["GET", `/leaderboard${OVER}`],
+    ["GET", `/statistics(/${ID})?${OVER}`],
+    ["GET", `/statistics\\?${PERIOD_HOUSE}everyone=true`],
     ["GET", "/reviews"],
     ["GET", REVIEW],
     ["POST", `${REVIEW}/(accept|tickets)`],

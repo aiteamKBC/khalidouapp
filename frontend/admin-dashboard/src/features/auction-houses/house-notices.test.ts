@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markRead, noticeSays, unreadLabel, withNewest, withOlder } from "./model/house-notices.ts";
+import { markRead, noticeSays, opensPoints, unreadLabel, withNewest, withOlder } from "./model/house-notices.ts";
 import type { HouseNotice, HouseNotices } from "./model/types.ts";
 
 const notice = (id: string, change: Partial<HouseNotice> = {}): HouseNotice =>
@@ -37,4 +37,17 @@ test("reading one, a task, or all of them lowers the count at once", () => {
   assert.equal(markRead(read, { task_id: "a" }), read);
   assert.equal(markRead(all, { all: true }).unread_count, 0);
   assert.equal(unreadLabel(120), "99+");
+});
+
+test("strikes, bans and work taken back open My points, and nothing else does", () => {
+  for (const type of ["house_strike", "house_ban", "house_ban_lifted", "house_work_returned"]) assert.ok(opensPoints(type), type);
+  for (const type of ["house_ticket", "house_share_answered", "house_bid_won", "house_summary", undefined]) assert.equal(opensPoints(type), false);
+});
+
+test("a notice without a task is read by its own id, and never by a task", () => {
+  const all: HouseNotices = { ...list(["1", "2"]), items: [notice("1", { task_id: null, type: "house_ban_lifted" }), notice("2")] };
+  assert.equal(markRead(all, { task_id: "t2" }).items[0]!.read, false);
+  const read = markRead(all, { notice_id: "1" });
+  assert.deepEqual(read.items.map((one) => one.read), [true, false]);
+  assert.equal(read.unread_count, 1);
 });

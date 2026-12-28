@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useText } from "../kit/i18n";
-import { BadgeCheck, FileText, HeartHandshake, Paperclip, RefreshCw, SearchCheck, Send, Ticket as TicketIcon, X } from "../kit/icons";
+import { ArrowRight, BadgeCheck, FileText, HeartHandshake, Paperclip, RefreshCw, SearchCheck, Send, Ticket as TicketIcon, X } from "../kit/icons";
 import { Badge, Button, Face, Field, type Notice } from "../kit/kit";
 import { Pennons } from "../kit/shares";
 import { toHouseError } from "../model/errors";
@@ -177,11 +177,11 @@ export function HandInForm({ task, client, draft, onDraft, onDone, onStale, onSh
 }
 
 /** The balance, what is still being checked, and where the points come from. */
-export function PointsLine({ mine }: { mine: MyPoints | null }) {
+export function PointsLine({ mine, onOpen }: { mine: MyPoints | null; onOpen?: () => void }) {
   const { t, l } = useText();
   if (!mine) return null;
   const houses = mine.houses.filter((one) => one.points || one.pending);
-  return (
+  const line = (
     <dl className="points-line" aria-label={t("Your points", "نقاطك")}>
       <div><dt>{t("Your points", "نقاطك")}</dt><dd className="num">{exact(mine.balance)}</dd></div>
       <div className="is-pending"><dt>{t("Waiting for acceptance", "بانتظار القبول")}</dt><dd className="num">{exact(mine.pending)}</dd></div>
@@ -190,4 +190,5 @@ export function PointsLine({ mine }: { mine: MyPoints | null }) {
       ))}
     </dl>
   );
+  return onOpen ? <div className="points-row">{line}<Button kind="quiet" onClick={onOpen}>{t("My points", "نقاطي")}<ArrowRight size={16} className="flip" /></Button></div> : line;
 }

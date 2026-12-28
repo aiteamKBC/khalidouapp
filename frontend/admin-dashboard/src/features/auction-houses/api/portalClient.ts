@@ -3,7 +3,8 @@
 import { apiFetch, apiFile, apiImageFile, withQuery } from "@/api/client";
 import { toHouseError } from "../model/errors";
 import type {
-  Accepted, AuctionDetail, Auctions, EmployeeClient, EmployeeStatus, Focus, MyPoints, MyWork, Offers, Place, ReviewDetail, ReviewQueue, ReviewShots, ShareBoard, TaskDetail,
+  Accepted, AuctionDetail, Auctions, EmployeeClient, EmployeeStatus, Focus, Leaderboard, MyPoints, MyWork, Offers, PersonStatistics, Place, PointHistory, ReviewDetail, ReviewQueue, ReviewShots, ShareBoard,
+  Statistics, TaskDetail,
 } from "../model/types";
 
 const BASE = "/employee-portal/auction-houses";
@@ -98,7 +99,14 @@ export function portalClient(token: string): EmployeeClient {
     },
     openDeliveryFile: (id, submissionId, fileId, fileName) => download(task(id, `/submissions/${part(submissionId)}/files/${part(fileId)}`), fileName),
     replyToTicket: (id, ticketId, body) => call<TaskDetail>(task(id, `/tickets/${part(ticketId)}/reply`), "POST", body),
+    status: () => call<EmployeeStatus>("/status"),
     points: () => call<MyPoints>("/points"),
+    pointHistory: (before) => call<PointHistory>(withQuery("/points/history", { before })),
+    leaderboard: (period, houseId) => call<Leaderboard>(withQuery("/leaderboard", { period, house_id: houseId })),
+    statistics: (period, houseId, everyone) =>
+      call<Statistics>(withQuery("/statistics", { period, house_id: houseId, everyone: everyone || undefined })),
+    personStatistics: (personId, period, houseId) =>
+      call<PersonStatistics>(withQuery(`/statistics/${part(personId)}`, { period, house_id: houseId })),
     seen: async (id) => {
       await call("/notices/seen", "POST", { task_id: id });
     },
