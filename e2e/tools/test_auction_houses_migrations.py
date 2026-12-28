@@ -449,7 +449,8 @@ def test_old_screens_answer_on_the_upgraded_database_with_the_feature_off(base, 
     for path in ("/projects", f"{task}/workspace", f"{task}/delivery"):
         call("employee", "GET", f"{portal}{path}")
 
-    # The old way of making a task still works beside the new columns.
+    # The old way of making a task, without points, still works beside the new columns.
+    monkeypatch.setattr(settings, "task_points_enabled", False)
     made = {"project_id": str(ids.project), "name": "Made after the upgrade"}
     call("admin", "POST", "/tasks", json=made)
     with factory() as db:
