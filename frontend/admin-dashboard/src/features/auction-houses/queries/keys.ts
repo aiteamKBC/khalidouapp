@@ -22,6 +22,11 @@ export function useHouseKeys() {
     routinesOf: (houseId: string) => [...root, "routines", "house", houseId] as const,
     routine: (routineId: string) => [...root, "routines", "one", routineId] as const,
     routineNext: (routineId: string) => [...root, "routines", "next", routineId] as const,
+    /** The strikes page and the people of each house who can be given one. */
+    strikes: [...root, "strikes"] as const,
+    strikeBoard: [...root, "strikes", "board"] as const,
+    strikePeople: (houseId: string) => [...root, "strikes", "people", houseId] as const,
+    allBids: [...root, "bids"] as const,
     directory: [...root, "directory"] as const,
     catalogue: [...root, "catalogue"] as const,
     settings: [...root, "settings"] as const,

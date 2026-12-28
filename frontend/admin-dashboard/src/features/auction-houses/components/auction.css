@@ -142,3 +142,8 @@
 @container stage (min-width: 621px) and (max-width: 1000px) { .ah .is-lot .compare-facts > div { padding-inline: 14px; } .ah .is-lot .compare-facts .envelopes { flex-direction: column; } }
 .ah .rest .dials { align-items: start; }
 @media (max-width: 520px) { .ah .panel-form .kinds { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- strikes, bans and work that came back (the drawings are in kit/strikes.css) ---------- */
+:where(.ah) .strike-part { display: grid; gap: var(--s4); }
+.ah .strike-cancel { justify-self: start; margin-inline-start: -14px; }
+:where(.ah) .strike-said { padding: 12px 16px; border-inline-start: 3px solid #b73139; border-radius: 4px; background: var(--ah-bg-2); overflow-wrap: anywhere; white-space: pre-line; }

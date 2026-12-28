@@ -26,6 +26,7 @@ import {
   Inbox,
   FileText,
   Gavel,
+  ShieldAlert,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -36,7 +37,7 @@ import type { Role } from "@/types";
 import type { LucideIcon } from "lucide-react";
 import { hasHrAuthority, permissions, type PermissionKey } from "@/lib/permissions";
 import { showsAssessments, useAssessmentAccess } from "@/features/assessments/queries/access";
-import { reviewsOnly, showsAuctionHouses } from "@/features/auction-houses/model/access";
+import { reviewsOnly, showsAuctionHouses, showsStrikes } from "@/features/auction-houses/model/access";
 import { useAuctionStatus } from "@/features/auction-houses/queries/houses";
 
 interface NavItem {
@@ -53,6 +54,8 @@ interface NavItem {
   auctionHouses?: boolean;
   /** Spec 023: for an account that only accepts work. A manager reaches the same page from the houses. */
   auctionReviews?: boolean;
+  /** Spec 023: strikes and bans, for whoever runs a house while the company uses them. */
+  auctionStrikes?: boolean;
 }
 
 const navGroups: { label: string; items: NavItem[] }[] = [
@@ -109,6 +112,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         permission: permissions.projectsView,
       },
       { to: "/auction-houses", label: "Auction houses", icon: Gavel, auctionHouses: true },
+      { to: "/auction-houses/strikes", label: "Strikes", icon: ShieldAlert, auctionStrikes: true },
       { to: "/auction-houses/reviews", label: "Work to review", icon: Gavel, auctionReviews: true },
     ],
   },
@@ -210,6 +214,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const assessmentsVisible = showsAssessments(assessmentAccess.data);
   const auctionStatus = useAuctionStatus(Boolean(user)).data;
   const auctionHousesVisible = showsAuctionHouses(auctionStatus);
+  const auctionStrikesVisible = showsStrikes(auctionStatus);
   const auctionReviewsVisible = reviewsOnly(auctionStatus);
   const visibleGroups = navGroups
     .map((group) => ({
@@ -220,6 +225,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           (!item.superAdminOrHr || hasHrAuthority(user)) &&
           (!item.assessments || assessmentsVisible) &&
           (!item.auctionHouses || auctionHousesVisible) &&
+          (!item.auctionStrikes || auctionStrikesVisible) &&
           (!item.auctionReviews || auctionReviewsVisible) &&
           (!item.permission || can(item.permission)),
       ),
@@ -266,6 +272,11 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                       item.to === "/people" &&
                       (pathname.startsWith("/people/job-descriptions") ||
                         pathname.startsWith("/people/queue"))
+                    ) &&
+                    // So does Auction houses on the strikes page.
+                    !(
+                      item.to === "/auction-houses" &&
+                      pathname.startsWith("/auction-houses/strikes")
                     )) ||
                   (item.to === "/people" &&
                     (pathname.startsWith("/employees") || pathname.startsWith("/live-activity")));

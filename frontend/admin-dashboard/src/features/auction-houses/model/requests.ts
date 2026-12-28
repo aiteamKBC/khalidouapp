@@ -52,6 +52,12 @@ export type MakeRoutineBody = { name: Name };
 export type RoutineUpdateBody = { name?: Name; active?: boolean };
 /** `confirm_closes`: the manager has read what else this closes. */
 export type ArchiveTaskBody = { reason: string; confirm_closes?: true };
+/** `reason` is null when the house lets it be left out. */
+export type FailTaskBody = { reason: string | null };
+/** `seen`: how many strikes the form showed. Another number means someone else was first. */
+export type GiveStrikeBody = { employee_id: string; house_id: string; task_id?: string; reason: string | null; seen: number };
+export type CancelStrikeBody = { reason: string };
+export type LiftBanBody = { note: string | null };
 /** Only what changes. */
 export type UpdateTaskBody = TaskFieldsBody & { title?: string };
 

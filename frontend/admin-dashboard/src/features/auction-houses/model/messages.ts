@@ -44,6 +44,16 @@ const KNOWN: Record<string, Name> = {
   POINTS_SEALED: say("You may still bid on related work, so its points are hidden from you and another manager or an admin has to do this.", "ما زال بإمكانك التقديم على عمل مرتبط بهذه المهمة، لذلك نقاطها مخفية عنك، ويتولى هذا الإجراء مدير آخر أو أحد المسؤولين."),
   BIDS_SEALED: say("These bids are sealed to you while you may still bid on this task or another version of it. Another manager or an admin can open them and decide.", "تبقى هذه العروض مغلقة أمامك ما دام بإمكانك التقديم على هذه المهمة أو على نسخة أخرى منها. يمكن لمدير آخر أو أحد المسؤولين فتحها واتخاذ القرار."),
   CONFIRM_CLOSES: say("This also closes work nobody has taken yet. Read what will be closed, then confirm.", "تُغلق الأرشفة أيضًا عملًا لم يأخذه أحد بعد. راجع ما سيُغلق ثم أكّد."),
+  BANNED: say("This person is banned from bidding, and the ban stands on this strike. Lift the ban instead: it resets every strike.", "هذا الشخص محظور من التقديم والحظر قائم على هذا الإنذار. ارفع الحظر بدلًا من ذلك، فتعود كل الإنذارات إلى صفر."),
+  BIDDER_BANNED: say("This person is banned from bidding, so the bid is set aside until an admin lifts the ban. Choose another one.", "صاحب هذا العرض محظور من التقديم، فالعرض موضوع جانبًا حتى يرفع أحد المسؤولين الحظر. اختر عرضًا آخر."),
+  STRIKES_OFF: say("The company does not use strikes at the moment. An admin can turn them on in the settings.", "لا تستخدم الشركة الإنذارات حاليًا. يمكن لأحد المسؤولين تفعيلها من الإعدادات."),
+  STRIKES_CHANGED: say("The number of strikes changed while you were writing, so nothing was given. Look at the seal again, then decide.", "تغيّر عدد الإنذارات أثناء الكتابة، فلم يُعطَ أي إنذار. انظر إلى الختم من جديد ثم قرّر."),
+  ALREADY_BANNED: say("This person is already banned from bidding, so nothing was given.", "هذا الشخص محظور من التقديم بالفعل، فلم يُعطَ أي إنذار."),
+  OWN_STRIKE: say("You cannot change your own strikes or ban. Ask another manager or an admin.", "لا يمكنك تغيير إنذاراتك أو حظرك. اطلب ذلك من مدير آخر أو أحد المسؤولين."),
+  NOT_BANNED: say("This person is no longer banned. The page now shows the latest state.", "لم يعد هذا الشخص محظورًا. تعرض الصفحة الآن آخر حالة."),
+  STRIKE_NOT_FOUND: say("This strike is no longer available to you.", "لم يعد هذا الإنذار متاحًا لك."),
+  STRIKE_ENDED: say("This strike no longer counts. The page now shows the latest state.", "لم يعد هذا الإنذار محسوبًا. تعرض الصفحة الآن آخر حالة."),
+  NO_HOLDER: say("Nobody holds this task any more. It now shows its latest state.", "لم يعد أحد ينفّذ هذه المهمة. تعرض المهمة الآن آخر حالة لها."),
   DEPENDENCY_CYCLE: say("That task already waits for this one, directly or through others, so this one cannot wait for it.", "تلك المهمة تنتظر هذه المهمة، مباشرة أو عبر مهام أخرى، فلا يمكن أن تنتظرها هذه."),
 };
 

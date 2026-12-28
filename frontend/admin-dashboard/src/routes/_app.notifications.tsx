@@ -104,6 +104,11 @@ function NotificationsPage() {
     if (!notice?.readAt) {
       readOne.mutate(notificationId);
     }
+    // A strike, a ban or a lifted ban may name no task at all.
+    if (notice && noticeOpens(notice.type) === "strikes") {
+      void navigate({ to: "/auction-houses/strikes" });
+      return;
+    }
     if (taskId && notice && isHouseNotice(notice.type)) {
       const opens = noticeOpens(notice.type);
       if (opens === "review") {
