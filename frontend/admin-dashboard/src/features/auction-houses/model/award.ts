@@ -1,5 +1,5 @@
 /** Awarding a bulk or split task, and what is left of it. The sums are those of `lots.ts`. */
-import { choiceOf, type Asked, type Reasons } from "./compare.ts";
+import { aside, choiceOf, type Asked, type Reasons } from "./compare.ts";
 import { addPoints, cheapestParts, lowestByPart, measure, partsNeedReason, passedOver, takesFewer, wholeNeedsReason, worth, type Offer } from "./lots.ts";
 import type { AwardPartsBody, AwardUnitsBody } from "./requests";
 import type { Comparison, ManagedBid, ManagedLot, Name, Person } from "./types";
@@ -7,7 +7,7 @@ import type { Comparison, ManagedBid, ManagedLot, Name, Person } from "./types";
 const say = (en: string, ar: string): Name => ({ en, ar });
 type Rules = Comparison["rules"];
 
-/** Bids that can still win. People who left, or whom the limit blocks, do not count as passed over either. */
+/** Bids that can still win. People who left, who are banned, or whom the limit blocks, do not count as passed over either. */
 export const inPlay = (bids: ManagedBid[], rules: Rules): ManagedBid[] => bids.filter((bid) => !choiceOf(bid, rules).refused);
 
 /** Bids that would get more pieces than their open-task limit leaves room for. `given` names a bid once per piece. */
@@ -58,15 +58,16 @@ export const unitsBody = (cuts: Cut[], needs: Asked, reasons: Reasons): AwardUni
 /* ---------- parts ---------- */
 
 export type Line = { bid: ManagedBid; points: number; proposed: string | null };
-/** The bids on one part, the lowest first, then who was first. */
+/** The bids on one part, the lowest first, then who was first. Bids set aside by a ban come last. */
 export const linesFor = (bids: ManagedBid[], partId: string): Line[] =>
   bids.flatMap((bid) => (bid.parts ?? []).filter((part) => part.part_id === partId).map((part) => ({ bid, points: part.points, proposed: part.proposed_deadline })))
-    .sort((a, b) => a.points - b.points || Date.parse(a.bid.sent_at) - Date.parse(b.bid.sent_at));
+    .sort((a, b) => aside(a.bid) - aside(b.bid) || a.points - b.points || Date.parse(a.bid.sent_at) - Date.parse(b.bid.sent_at));
 /** The bids on the whole task, in the same order. */
 export const wholeBids = (bids: ManagedBid[]): ManagedBid[] =>
-  bids.filter((bid) => bid.parts === null).sort((a, b) => a.points - b.points || Date.parse(a.sent_at) - Date.parse(b.sent_at));
+  bids.filter((bid) => bid.parts === null).sort((a, b) => aside(a) - aside(b) || a.points - b.points || Date.parse(a.sent_at) - Date.parse(b.sent_at));
 
-const standing = (bids: ManagedBid[]) => bids.filter((bid) => bid.state !== "withdrawn");
+/** What a choice is compared with. A bid set aside by a ban does not count until the ban is lifted. */
+const standing = (bids: ManagedBid[]) => bids.filter((bid) => bid.state !== "withdrawn" && !bid.set_aside);
 /** The cheapest bids on each part that can be chosen together. `total` leaves out the parts in `without`, so it is a
  *  full price only when that is empty. Whether a reason is needed is another sum: there every bid counts. */
 export type Cheapest = { total: number; without: ManagedLot["parts"]; picks: Record<string, string> };
@@ -155,6 +156,8 @@ export function whatChanged(before: Comparison, now: Comparison): Name[] {
     const old = before.bids.find((one) => one.id === bid.id);
     if (!old) changes.push(say(`${bid.person.name} has sent a bid.`, `وصل عرض من ${bid.person.name}.`));
     else if (old.state !== "withdrawn" && bid.state === "withdrawn") changes.push(say(`${bid.person.name} withdrew their bid.`, `سُحب عرض ${bid.person.name}.`));
+    else if (!old.set_aside && bid.set_aside) changes.push(say(`${bid.person.name} is now banned from bidding, so that bid is set aside.`, `${bid.person.name}: صدر حظر من التقديم، فوُضع العرض جانبًا.`));
+    else if (old.set_aside && !bid.set_aside) changes.push(say(`The ban on ${bid.person.name} was lifted, so that bid counts again.`, `رُفع الحظر عن ${bid.person.name} وعاد العرض محسوبًا.`));
     else if (old.still_member && !bid.still_member) changes.push(say(`${bid.person.name} no longer takes part in this house.`, `لم تعد الدار تضم ${bid.person.name}.`));
     else if (old.room !== bid.room && bid.room === 0) changes.push(say(`${bid.person.name} is now at the open-task limit.`, `${bid.person.name}: بلغ عدد المهام المفتوحة الحد.`));
   }

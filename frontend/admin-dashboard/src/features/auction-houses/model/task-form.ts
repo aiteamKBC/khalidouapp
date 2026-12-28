@@ -1,6 +1,6 @@
 /** The task form: what it shows, what it checks and what it sends. The house's resolved rules decide. */
 import type { AssignBody, CreateTaskBody, NewTaskBody, UpdateTaskBody } from "./requests";
-import type { Kind, Member, Metric, Name, Priority, SettingValue, TaskDetail } from "./types";
+import type { Can, Kind, Member, Metric, Name, Priority, SettingValue, TaskDetail } from "./types";
 
 export type FormSettings = Record<string, SettingValue>;
 export type FormField =
@@ -88,6 +88,9 @@ export function fieldMode(settings: FormSettings, field: FormField): "off" | "sh
   const value = settings[`task_form.${field}`];
   return value === "off" || value === "required" ? value : "shown";
 }
+/** The reader may edit the task but has a part in the work, so its deadline, metrics and rules are for someone else
+ *  to change. */
+export const termsClosed = (can: Pick<Can, "edit" | "edit_terms"> | undefined): boolean => Boolean(can?.edit) && can?.edit_terms === false;
 export const directAllowed = (settings: FormSettings): boolean => settings["assignment.direct"] !== false;
 
 /** The rules that can be changed while creating: a task may set them, and they already act on a task given

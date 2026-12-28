@@ -7,16 +7,17 @@ import { refusedField, type ErrorField, type FormErrors, type FormField } from "
 import { HouseError } from "../model/types";
 import { focusFirstError } from "./form-parts";
 
-/** A form that takes the task panel's place until it is saved or left. */
-export function PanelForm({ title, submit, busyText, danger, error, attempt, onSubmit, back, children }: {
-  title: string; submit?: string; busyText?: string; danger?: boolean; error?: string; attempt: number; onSubmit?: () => Promise<void>; back: () => void; children: ReactNode;
+/** A form that takes the task panel's place until it is saved or left. A pop-up that is one form has its title in
+ *  its own head, so it gives none here. `keep` names the way out when "Cancel" could be read as the act itself. */
+export function PanelForm({ title, look, keep, submit, busyText, danger, error, attempt, onSubmit, back, children }: {
+  title?: string; look?: string; keep?: string; submit?: string; busyText?: string; danger?: boolean; error?: string; attempt: number; onSubmit?: () => Promise<void>; /** Left out by a form that stays part of the page it is on. */ back?: () => void; children: ReactNode;
 }) {
   const { t } = useText();
   const root = useRef<HTMLFormElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   const guard = useRef(false);
-  useEffect(() => heading.current?.focus(), []);
+  useEffect(() => { heading.current?.focus(); }, []);
   useEffect(() => { if (attempt) focusFirstError(root.current); }, [attempt]);
   const run = async (event: FormEvent) => {
     event.preventDefault();
@@ -26,13 +27,13 @@ export function PanelForm({ title, submit, busyText, danger, error, attempt, onS
     try { await onSubmit(); } finally { guard.current = false; setBusy(false); }
   };
   return (
-    <form ref={root} className="panel-form" noValidate onSubmit={(event) => void run(event)} aria-busy={busy}>
-      <h3 ref={heading} tabIndex={-1}>{title}</h3>
+    <form ref={root} className={look ? `panel-form ${look}` : "panel-form"} noValidate onSubmit={(event) => void run(event)} aria-busy={busy}>
+      {title && <h3 ref={heading} tabIndex={-1}>{title}</h3>}
       {children}
       {error && <p className="form-refused" role="alert">{error}</p>}
       <div className="row">
         {submit && <Button kind={danger ? "danger" : "solid"} type="submit" aria-disabled={busy}>{busy ? busyText : submit}</Button>}
-        <Button kind="quiet" onClick={back}>{submit ? t("Cancel", "إلغاء") : t("Back to the task", "العودة إلى المهمة")}</Button>
+        {back && <Button kind="quiet" onClick={back}>{keep ?? (submit ? t("Cancel", "إلغاء") : t("Back to the task", "العودة إلى المهمة"))}</Button>}
       </div>
     </form>
   );

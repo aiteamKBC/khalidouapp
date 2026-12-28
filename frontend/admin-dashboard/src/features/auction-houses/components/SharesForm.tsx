@@ -10,6 +10,7 @@ import {
 import type { HouseCard, MaybeHidden, Member, Shares, TaskDetail } from "../model/types";
 import { useTaskActions, useTaskForm } from "../queries/tasks";
 import { FailedWith, useAuction } from "./AuctionLayout";
+import { BannedBadge } from "./BannedBadge";
 import { PickList } from "./form-parts";
 import { PanelForm, PanelWaiting, useRefusals } from "./panel-form";
 
@@ -141,7 +142,7 @@ function People({ opener, rows, rules, members, owner, start, onChange }: {
           ])}
           items={members.filter((one) => one.id !== owner).map((one) => ({
             // Nobody gives themselves a part of the points. Someone who already helps keeps their place.
-            id: one.id, name: one.name, face: <Face who={one} size={34} />, disabled: (full || one.is_you) && !chosen.includes(one.id),
+            id: one.id, name: one.name, face: <Face who={one} size={34} />, disabled: (full || one.is_you) && !chosen.includes(one.id), badge: one.banned && <BannedBadge />,
             sub: one.is_you && !chosen.includes(one.id) ? t("This is you. Another manager or an admin has to give you a share.", "هذا حسابك. يمنحك الحصة مدير آخر أو أحد المسؤولين.") : count(one.open_tasks, ["open task", "open tasks"], ["مهمة واحدة مفتوحة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"]),
           }))} />
         {full && <p className="hint">{t("The list is full. Untick someone to choose another person.", "اكتمل العدد. ألغِ تحديد أحدهم لاختيار شخص آخر.")}</p>}

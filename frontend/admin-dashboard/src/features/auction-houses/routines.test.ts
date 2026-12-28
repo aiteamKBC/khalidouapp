@@ -150,7 +150,7 @@ test("copied files follow a version published meanwhile and count for the limit"
 /* ---------- nobody gives work to themselves, hidden points, archiving ---------- */
 
 test("nobody gives work to themselves", () => {
-  const me: Member = { ...who("me"), open_tasks: 0, at_limit: false, is_you: true };
+  const me: Member = { ...who("me"), open_tasks: 0, at_limit: false, is_you: true, banned: false };
   assert.equal(checkAssignment({ ...emptyDraft(), personId: "me", points: "10" }, { settings: SETTINGS, members: [me] }).person, OWN_WORK);
   assert.equal(refusedField("OWN_ASSIGNMENT"), "person");
   assert.equal(refusedField("UNKNOWN_FILE"), "attachments");

@@ -3,7 +3,7 @@ import { downloadFile } from "../../assessments/api/downloads";
 import { taskForm } from "../model/task-form";
 import type { Comparison, SharedTaskCalls, TaskDetail, TaskForm } from "../model/types";
 import type {
-  ArchiveTaskBody, AssignBody, AssignRestBody, AuctionTermsBody, AwardBody, AwardPartsBody, AwardUnitsBody, CreateTaskBody, DecideShareBody, DropRestBody, RelistBody,
+  ArchiveTaskBody, AssignBody, AssignRestBody, AuctionTermsBody, AwardBody, AwardPartsBody, AwardUnitsBody, CreateTaskBody, DecideShareBody, DropRestBody, FailTaskBody, RelistBody,
   SetSharesBody, SkipStepBody, UpdateTaskBody,
 } from "../model/requests";
 import { PREFIX, get, guarded, part, send, upload } from "./http";
@@ -17,6 +17,8 @@ export const createTask = (houseId: string, body: CreateTaskBody, files: File[])
 export const updateTask = (taskId: string, body: UpdateTaskBody) => send<TaskDetail>("PATCH", at(taskId), body);
 export const assignTask = (taskId: string, body: AssignBody) => send<TaskDetail>("POST", at(taskId, "/assign"), body);
 export const archiveTask = (taskId: string, body: ArchiveTaskBody) => send<{ archived: true }>("POST", at(taskId, "/archive"), body);
+/** The person did not finish: no points, and the task comes back to the manager. */
+export const failTask = (taskId: string, body: FailTaskBody) => send<TaskDetail>("POST", at(taskId, "/fail"), body);
 export const addDependency = (taskId: string, dependsOn: string) =>
   send<TaskDetail>("POST", at(taskId, "/dependencies"), { depends_on_task_id: dependsOn });
 export const removeDependency = (taskId: string, dependencyId: string) =>

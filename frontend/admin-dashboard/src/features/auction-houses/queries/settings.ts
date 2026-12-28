@@ -36,7 +36,9 @@ export function useSaveSettings() {
     onSuccess: (saved, body) => {
       client.setQueryData(keys.settingsAt(body.level, body.owner_id), saved);
       // A rule reaches the levels under it, the boards (columns) and the forms.
-      for (const queryKey of [keys.settings, keys.history, keys.boards, keys.forms, keys.tasks])
+      // The company's strikes decide what the menu shows and which bids count.
+      const strikes = Object.keys(body.set).concat(body.clear).some((key) => key.startsWith("strikes.")) ? [keys.status, keys.strikes, keys.allBids] : [];
+      for (const queryKey of [keys.settings, keys.history, keys.boards, keys.forms, keys.tasks, ...strikes])
         void client.invalidateQueries({ queryKey });
     },
   });

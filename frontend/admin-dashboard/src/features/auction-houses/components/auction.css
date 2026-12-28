@@ -142,3 +142,21 @@
 @container stage (min-width: 621px) and (max-width: 1000px) { .ah .is-lot .compare-facts > div { padding-inline: 14px; } .ah .is-lot .compare-facts .envelopes { flex-direction: column; } }
 .ah .rest .dials { align-items: start; }
 @media (max-width: 520px) { .ah .panel-form .kinds { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- strikes, bans and work that came back (the drawings are in kit/strikes.css) ---------- */
+:where(.ah) .strike-part { display: grid; gap: var(--s4); }
+.ah .strike-cancel { display: flex; padding-inline: 10px; margin-inline-start: -10px; }
+:where(.ah) .strike-said { padding: 12px 16px; border-inline-start: 3px solid #b73139; border-radius: 4px; background: var(--ah-bg-2); overflow-wrap: anywhere; white-space: pre-line; }
+.ah .cameback-form { gap: 16px; } .ah .cameback-form > .row { justify-content: center; }
+.ah .cameback-note { align-items: start; } .ah .cameback-note small { display: block; margin-top: 4px; color: var(--ah-ink-2); } .ah .cameback-why { overflow-wrap: anywhere; white-space: pre-line; }
+.ah .cameback .cameback-give { grid-template-columns: minmax(0, 1fr) 150px; align-items: start; }
+.ah .cameback-give .input { height: 52px; } .ah .earlier small::first-letter { text-transform: uppercase; }
+.ah .earlier button:disabled { cursor: not-allowed; } .ah .earlier button:disabled .face { opacity: 0.5; }
+.ah .takeback .losses svg { color: var(--ah-ink-2); }
+.ah.ah-dashboard :is(.panel-view, .panel-form > h3):focus-visible { outline: 0 !important; }
+@container stage (max-width: 760px) { .ah .cameback .cameback-give { grid-template-columns: minmax(0, 1fr); } }
+.ah .offers-who > .badge { justify-self: start; }
+@container stage (max-width: 720px) { .ah.ah-dashboard .page-strikes .ah-bar-fact { white-space: normal; text-align: center; } }
+.ah .own-terms { display: flex; gap: 9px; padding: 11px 13px; border-radius: 11px; background: var(--ah-bg-2); color: var(--ah-ink-2); font-size: 14.5px; } .ah .own-terms svg { flex: none; margin-top: 3px; }
+.ah .panel-actions .own-terms { flex: 1 0 100%; padding: 4px 2px 0; } .ah .settings-rows { display: contents; } .ah .settings-rows:disabled .setting-control { opacity: 0.65; }
+.ah .panel-form .input:disabled { background: var(--ah-bg-2); color: var(--ah-ink-2); cursor: not-allowed; } .ah .settings-body > .own-terms { margin-bottom: 18px; }

@@ -5,6 +5,7 @@ import { useText } from "../../kit/i18n";
 import { Badge, Button, Crest, Empty } from "../../kit/kit";
 import { current, describe, edit, findProblem, isOwn, matching, toRequest, visible, type Draft } from "../../model/settings";
 import type { Catalogue, Directory, HouseCard, Setting, SettingChange, SettingsAt, SettingValue } from "../../model/types";
+import { OwnTerms } from "../OwnTerms";
 import { Control, allPeople, personKey } from "./controls";
 
 /** "company", or a house id. A task's rules open from the task and show the task as a third level. */
@@ -12,11 +13,13 @@ export type Scope = { level: "company" } | { level: "house" | "task"; id: string
 const scopeKey = (scope: Scope) => (scope.level === "company" ? "company" : `${scope.level}:${scope.id}`);
 const COMPANY = { everyone: true, teams: [] };
 
-export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, scope, onScope, group, onGroup, onSave, onDirty, saving, failure, history }: {
+export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, closed, scope, onScope, group, onGroup, onSave, onDirty, saving, failure, history }: {
   isAdmin: boolean; catalogue: Catalogue; houses: HouseCard[]; directory: Directory | undefined;
   at: SettingsAt; scope: Scope; onScope: (scope: Scope) => void;
   /** `at` is still the previous place while the chosen one is on its way. It cannot be edited then. */
   loading: boolean;
+  /** The rules of a task this reader works on: to be read, not changed. */
+  closed?: boolean;
   group: string; onGroup: (group: string) => void;
   onSave: (change: ReturnType<typeof toRequest>) => Promise<boolean>;
   onDirty: (dirty: boolean) => void;
@@ -127,10 +130,11 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, 
           })}
         </nav>
         <section className="settings-body">
+          {closed && <OwnTerms />}
           {searching ? (
             matches.length ? groups.map((one) => {
               const found = matches.filter((item) => item.group === one.id);
-              return found.length > 0 && <div key={one.id}><h2>{l(one.name)}</h2>{found.map(row)}</div>;
+              return found.length > 0 && <div key={one.id}><h2>{l(one.name)}</h2><fieldset className="settings-rows" disabled={closed}>{found.map(row)}</fieldset></div>;
             }) : (
               <Empty art="keys" title={t("No setting matches", "لا يوجد إعداد مطابق")} action={<Button onClick={() => setFind("")}>{t("Clear the search", "امسح البحث")}</Button>}>
                 {t(`Nothing here is called “${find}”. Try a shorter word.`, `لا يوجد إعداد باسم «${find}». جرّب كلمة أقصر.`)}
@@ -143,7 +147,7 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, 
                 <div className="setting"><div className="setting-text"><strong>{t("Title", "العنوان")}</strong></div>
                   <div className="setting-control"><span className="ah-fixed"><Lock size={14} />{t("Always required", "إلزامي دائمًا")}</span></div></div>
               )}
-              {items.filter((item) => item.group === active.id && visible(item, catalogue, at, draft)).map(row)}
+              <fieldset className="settings-rows" disabled={closed}>{items.filter((item) => item.group === active.id && visible(item, catalogue, at, draft)).map(row)}</fieldset>
             </div>
           )}
         </section>

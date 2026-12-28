@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/tasks";
 import { explain } from "../model/messages";
 import type {
-  ArchiveTaskBody, AssignBody, AssignRestBody, AuctionTermsBody, AwardBody, AwardPartsBody, AwardUnitsBody, CreateTaskBody, DecideShareBody, DropRestBody, RelistBody,
+  ArchiveTaskBody, AssignBody, AssignRestBody, AuctionTermsBody, AwardBody, AwardPartsBody, AwardUnitsBody, CreateTaskBody, DecideShareBody, DropRestBody, FailTaskBody, RelistBody,
   SetSharesBody, SkipStepBody, UpdateTaskBody,
 } from "../model/requests";
 import { HouseError, type Comparison, type SharedTaskCalls, type TaskDetail } from "../model/types";
@@ -21,9 +21,9 @@ export function useTaskForm(houseId: string, taskId?: string, enabled = true) {
     refetchOnWindowFocus: true,
   });
 }
-export function useTask(taskId: string) {
+export function useTask(taskId: string, enabled = true) {
   const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.task(taskId), queryFn: ({ signal }) => api.readTask(taskId, signal), staleTime: 10_000, refetchOnWindowFocus: true });
+  return useQuery({ queryKey: keys.task(taskId), queryFn: ({ signal }) => api.readTask(taskId, signal), enabled, staleTime: 10_000, refetchOnWindowFocus: true });
 }
 
 /** Puts a task the server just returned on screen, and refreshes the lists that count it. */
@@ -49,6 +49,7 @@ export function useTaskActions(houseId: string) {
     removeDependency: useMutation({ mutationFn: (input: { taskId: string; dependencyId: string }) => api.removeDependency(input.taskId, input.dependencyId), onSuccess }),
     setShares: useMutation({ mutationFn: (input: { taskId: string; body: SetSharesBody }) => api.setShares(input.taskId, input.body), onSuccess }),
     decideShare: useMutation({ mutationFn: (input: { taskId: string; shareId: string; body: DecideShareBody }) => api.decideShare(input.taskId, input.shareId, input.body), onSuccess }),
+    fail: useMutation({ mutationFn: (input: { taskId: string; body: FailTaskBody }) => api.failTask(input.taskId, input.body), onSuccess }),
     skipStep: useMutation({
       mutationFn: (input: { taskId: string; body: SkipStepBody }) => api.skipStep(input.taskId, input.body),
       onSuccess: (task: TaskDetail) => {
