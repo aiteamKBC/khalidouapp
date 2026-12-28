@@ -9,14 +9,28 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.api.assessment_deps import Admin, Database
-from app.api.auction_deps import LinkedAdmin
+from app.api.assessment_deps import Database
+from app.api.auction_deps import HouseAccount, LinkedAdmin
 from app.api.hci_cache import no_store
 from app.core.config import settings
 from app.core.responses import success_response
 from app.models import AdminUser
-from app.schemas.auction_houses import ArmsUpdate, HouseCreate, HouseUpdate, SettingsUpdate
-from app.services import auction_houses, auction_reviews, auction_settings, auction_strike_views
+from app.schemas.auction_houses import (
+    AccountLink,
+    ArmsUpdate,
+    HouseCreate,
+    HouseUpdate,
+    NoticesSeen,
+    SettingsUpdate,
+)
+from app.services import (
+    auction_account_links,
+    auction_houses,
+    auction_reviews,
+    auction_settings,
+    auction_strike_views,
+    auction_tracking,
+)
 from app.services.auction_scope import is_house_admin, require_enabled
 
 router = APIRouter(
@@ -36,7 +50,7 @@ HouseAdmin = Annotated[AdminUser, Depends(_enabled_admin)]
 
 
 @router.get("/status")
-def status(db: Database, admin: Admin):
+def status(db: Database, admin: HouseAccount):
     enabled = settings.auction_houses_enabled
     return success_response(
         {
@@ -46,6 +60,8 @@ def status(db: Database, admin: Admin):
             "review_count": auction_reviews.waiting_count(db, admin) if enabled else 0,
             "reviews": auction_houses.sees_reviews(db, admin) if enabled else False,
             "strikes": auction_strike_views.sees_strikes(db, admin) if enabled else False,
+            # Whose houses "yours" are: the portal sign-in has no other way to know its account.
+            "account_id": str(admin.id),
         }
     )
 
@@ -68,6 +84,44 @@ def create_house(body: HouseCreate, request: Request, db: Database, admin: House
 @router.get("/directory")
 def directory(db: Database, admin: HouseAdmin):
     return success_response(auction_houses.directory(db, admin))
+
+
+@router.get("/accounts")
+def list_accounts(db: Database, admin: HouseAdmin):
+    return success_response(auction_account_links.accounts(db, admin))
+
+
+@router.put("/accounts/{account_id}/employee")
+def link_account(
+    account_id: UUID, body: AccountLink, request: Request, db: Database, admin: HouseAdmin
+):
+    auction_account_links.link(db, admin, account_id, body.employee_id, request=request)
+    saved = auction_account_links.accounts(db, admin)
+    db.commit()
+    return success_response(saved)
+
+
+@router.delete("/accounts/{account_id}/employee")
+def unlink_account(account_id: UUID, request: Request, db: Database, admin: HouseAdmin):
+    auction_account_links.unlink(db, admin, account_id, request=request)
+    saved = auction_account_links.accounts(db, admin)
+    db.commit()
+    return success_response(saved)
+
+
+@router.get("/notices")
+def notices(
+    db: Database, admin: HouseAdmin, before: Annotated[str | None, Query(max_length=100)] = None
+):
+    """For a manager who works through the portal and has no dashboard notice list."""
+    return success_response(auction_tracking.notice_list(db, admin, before))
+
+
+@router.post("/notices/seen")
+def notices_seen(body: NoticesSeen, db: Database, admin: HouseAdmin):
+    updated = auction_tracking.notices_seen(db, admin, body)
+    db.commit()
+    return success_response({"updated": updated})
 
 
 @router.put("/teams/{team_id}/arms")

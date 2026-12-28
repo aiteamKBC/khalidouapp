@@ -31,6 +31,8 @@ from app.models import (
 from app.schemas.admin import PersonArchiveRequest, PersonInvitationCreate, PersonRoleUpdate
 from app.schemas.employee_portal import EmployeeInvitationAccept
 from app.services.employee_archive import staff_clause
+from app.models.admin_user import HOUSE_ONLY
+from app.services.auction_manager_accounts import new_account, take_over
 from app.services.audit import record_audit_log
 from app.services.admin_auth import lock_admin_for_token_change
 from app.services.email import (
@@ -177,7 +179,7 @@ def invite_person(
             else hash_password(generate_temporary_password())
         )
         admin_role = "team_owner" if payload.kind == "team_manager" else payload.kind
-        admin = AdminUser(
+        admin = new_account(db, employee, dict(
             company_id=current_admin.company_id,
             employee_id=employee.id if employee else None,
             name=payload.name.strip(),
@@ -187,7 +189,7 @@ def invite_person(
             status="invited" if requires_invitation else "active",
             permission_mode="role",
             data_scope="assigned_teams" if payload.kind == "team_manager" else "company",
-        )
+        ))
         if employee is not None and not requires_invitation:
             employee.portal_password_hash = password_hash
             db.add(employee)
@@ -553,6 +555,10 @@ def update_person_role(
     if admin is not None:
         admin = lock_admin_for_token_change(db, admin)
 
+    # Spec 023: this account only opens the houses the person manages. It has no password to pass on,
+    # and somebody who is an employee already loses nothing by being made one.
+    house_only = admin is not None and admin.status == HOUSE_ONLY
+
     if admin is not None:
         if admin.id == current_admin.id:
             raise ApiError("CANNOT_CHANGE_OWN_ROLE", "You cannot change your own role.", 409)
@@ -584,7 +590,7 @@ def update_person_role(
 
     if payload.password:
         password_hash = hash_password(payload.password)
-    elif admin is not None:
+    elif admin is not None and not house_only:
         password_hash = admin.password_hash
     elif employee.portal_password_hash:
         password_hash = employee.portal_password_hash
@@ -592,7 +598,7 @@ def update_person_role(
         password_hash = hash_password(generate_temporary_password())
 
     if payload.role == "employee":
-        if admin is not None:
+        if admin is not None and not house_only:
             admin.status = "deleted"
             admin.archived_at = datetime.now(UTC)
             admin.status_before_archive = None
@@ -609,6 +615,21 @@ def update_person_role(
         db.add(employee)
         next_admin = admin
     else:
+        if admin is not None and house_only:
+            # A dashboard account of theirs from before, linked to nobody, comes back instead of a
+            # second one with the same email.
+            earlier = db.scalar(
+                select(AdminUser).where(
+                    AdminUser.company_id == current_admin.company_id,
+                    AdminUser.email == employee.email.lower(),
+                    AdminUser.id != admin.id,
+                )
+            )
+            if earlier is not None:
+                require_can_manage_admin(current_admin, earlier)
+                if earlier.employee_id is None:
+                    take_over(db, employee, earlier)
+                admin = earlier
         if admin is None:
             admin = db.scalar(
                 select(AdminUser).where(
@@ -735,6 +756,11 @@ def list_archived_employees(
                 AdminUser.company_id == current_admin.company_id,
                 AdminUser.employee_id.in_([employee.id for employee in employees]),
                 AdminUser.status == "archived",
+                # Spec 023: whoever only managed houses never had a dashboard account to show.
+                or_(
+                    AdminUser.status_before_archive.is_(None),
+                    AdminUser.status_before_archive != HOUSE_ONLY,
+                ),
             )
         ).all()
     } if employees else {}

@@ -18,6 +18,7 @@ from app.models import (
     TeamMember,
     WorkSession,
 )
+from app.services.auction_manager_accounts import take_over
 from app.services.work_profiles import get_or_create_work_profile
 from app.services.admin_auth import lock_admin_for_token_change
 
@@ -61,7 +62,7 @@ def ensure_tracked_employee(db: Session, admin: AdminUser) -> Employee:
                 AdminUser.id != admin.id,
             )
         )
-        if linked_elsewhere is not None:
+        if linked_elsewhere is not None and not take_over(db, employee, admin):
             raise ApiError(
                 "EMPLOYEE_ALREADY_LINKED",
                 "This employee identity is already linked to another admin account.",

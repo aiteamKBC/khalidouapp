@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent } from "react";
+import { useMemo, useRef, useState, type DragEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Lock, Plus, Search, Trash2, Settings2, Shield, Landmark } from "lucide-react";
 import { CrestWall, Bar } from "./hero";
 import { COLORS, SHAPES, SHAPE_IDS, type Arms } from "./arms";
@@ -6,6 +6,7 @@ import { CATALOGUE, FIELD_OPTIONS, GROUPS, MEANINGS, OWN_MOVES, type Column, typ
 import { HOUSES, PEOPLE, TEAMS, TEAM_IDS, house, person, type HouseId, type TeamId } from "./data";
 import { useText } from "./i18n";
 import { Badge, Button, Choice, Crest, Empty, NameInputs, Switch, Who, said, type Name } from "./kit";
+import { ManagersField } from "./people";
 import { useStore, type Scope } from "./store";
 
 const same = (a: Value | undefined, b: Value | undefined) => JSON.stringify(a) === JSON.stringify(b);
@@ -73,7 +74,7 @@ export function Settings() {
       for (const [key, value] of Object.entries(draft)) { if (value === undefined) delete next[key]; else next[key] = value; }
       return { ...all, [scope]: next };
     });
-    setLog((all) => [...changes.map((key) => { const item = byKey(key); return { who: "dalia", where: scope, key, from: show(item, saved[scope]?.[key] ?? inherited(item, scope).value), to: draft[key] === undefined ? `${show(item, inherited(item, scope).value)} (${name(inherited(item, scope).from)})` : show(item, draft[key]!), when: Date.now() }; }), ...all]);
+    setLog((all) => [...changes.map((key) => { const item = byKey(key); return { who: viewer, where: scope, key, from: show(item, saved[scope]?.[key] ?? inherited(item, scope).value), to: draft[key] === undefined ? `${show(item, inherited(item, scope).value)} (${name(inherited(item, scope).from)})` : show(item, draft[key]!), when: Date.now() }; }), ...all]);
     setDraft({});
     notify(t("Saved", "حُفظت الإعدادات"), scope === "company" ? t("Houses without their own value use it from now on.", "ستستخدمها الدور التي ليس لها قيمة خاصة.") : t("Tasks already published keep the rules they were published with.", "تحتفظ المهام المنشورة بالقواعد التي نُشرت بها."), scope === "company" ? [] : house(scope === "task" ? TASK_HOUSE : scope).teams);
   };
@@ -256,7 +257,7 @@ export function SettingsTabs() {
   const { t } = useText();
   const { screen, go, admin } = useStore();
   if (!admin) return null;
-  return <Choice label={t("Settings pages", "صفحات الإعدادات")} value={screen} onChange={go} options={[{ value: "settings", label: t("Rules", "القواعد") }, { value: "teams", label: t("Team crests", "شارات الفرق") }, { value: "house", label: t("Houses", "الدور") }]} />;
+  return <div className="settings-tabs"><Choice label={t("Settings pages", "صفحات الإعدادات")} value={screen} onChange={go} options={[{ value: "settings", label: t("Rules", "القواعد") }, { value: "teams", label: t("Team crests", "شارات الفرق") }, { value: "house", label: t("Houses", "الدور") }, { value: "accounts", label: t("Accounts", "الحسابات") }]} /></div>;
 }
 
 /* ---------- team colour and shape ---------- */
@@ -312,6 +313,7 @@ export function HouseEditor() {
 }
 function HouseForm(props: { name: Name; teams: TeamId[]; managers: string[]; isNew: boolean; onSave: (teams: TeamId[]) => void; onSettings: (() => void) | undefined; members: (teams: TeamId[]) => string }) {
   const { t, l, lang } = useText();
+  const search = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(props.name);
   const [everyone, setEveryone] = useState(props.teams.length > 4);
   const [teams, setTeams] = useState(props.teams);
@@ -320,16 +322,13 @@ function HouseForm(props: { name: Name; teams: TeamId[]; managers: string[]; isN
   const chosen = everyone ? TEAM_IDS : teams;
   const errors = useMemo(() => ({ name: !name.en.trim() && !name.ar.trim(), teams: !chosen.length, managers: !managers.length }), [name, chosen.length, managers.length]);
   return (
-    <form className="pane house-form" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (!errors.name && !errors.teams && !errors.managers) props.onSave(chosen); }}>
+    <form className="pane house-form" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (errors.managers && !errors.name && !errors.teams) search.current?.focus(); if (!errors.name && !errors.teams && !errors.managers) props.onSave(chosen); }}>
       <div className="arms-now"><Crest teams={chosen} size={104} rim="transparent" /><div className="grow"><h2>{said(name, lang) || t("New house", "دار جديدة")}</h2><NameInputs label={t("House name", "اسم الدار")} value={name} onChange={setName} invalid={tried && errors.name} /><p className={tried && errors.name ? "field-error" : "hint"} role={tried && errors.name ? "alert" : undefined}>{tried && errors.name ? t("Name the house in English or Arabic.", "اكتب اسم الدار بالإنجليزية أو العربية.") : t("One language is enough. It then shows in both.", "تكفي لغة واحدة، وعندها يظهر الاسم في اللغتين.")}</p></div></div>
       <fieldset><legend>{t("Teams", "الفرق")}</legend>
         <Switch on={everyone} onChange={setEveryone} label={t("Open to every team, including new ones", "مفتوحة لكل الفرق، بما فيها الجديدة")} />
         {!everyone && <div className="ticks">{TEAM_IDS.map((id) => <label key={id} className="check"><input type="checkbox" checked={teams.includes(id)} onChange={() => setTeams(TEAM_IDS.filter((one) => (one === id ? !teams.includes(one) : teams.includes(one))))} /><Crest teams={[id]} size={20} rim="transparent" />{l(TEAMS[id].name)}</label>)}</div>}
         <p className={tried && errors.teams ? "field-error" : "hint"}>{tried && errors.teams ? t("Choose at least one team.", "اختر فريقًا واحدًا على الأقل.") : chosen.length ? props.members(chosen) : t("A team may belong to several houses.", "يمكن للفريق أن ينتمي إلى عدة دور.")}</p></fieldset>
-      <fieldset><legend>{t("Managers", "المديرون")}</legend>
-        <ul className="managers">{managers.map((id) => <li key={id}><Who id={id} /><button type="button" className="icon" aria-label={t(`Remove ${person(id).name.en}`, `أزل ${person(id).name.ar}`)} onClick={() => setManagers(managers.filter((one) => one !== id))}><Trash2 size={16} /></button></li>)}</ul>
-        <select className="input input-short" aria-label={t("Add a manager", "أضف مديرًا")} value="" onChange={(e) => setManagers([...managers, e.target.value])}><option value="">{t("Add a manager", "أضف مديرًا")}</option>{PEOPLE.filter((one) => !managers.includes(one.id)).map((one) => <option key={one.id} value={one.id}>{l(one.name)}</option>)}</select>
-        {tried && errors.managers && <p className="field-error" role="alert">{t("Choose at least one manager.", "اختر مديرًا واحدًا على الأقل.")}</p>}</fieldset>
+      <ManagersField teams={chosen} everyone={everyone} value={managers} onChange={setManagers} invalid={tried && errors.managers} inputRef={search} />
       <footer className="pane-foot"><Button kind="solid" type="submit">{props.isNew ? t("Create the house", "أنشئ الدار") : t("Save the house", "احفظ الدار")}</Button>{props.onSettings && <Button onClick={props.onSettings}>{t("Open its rules", "افتح قواعدها")}</Button>}</footer>
     </form>
   );

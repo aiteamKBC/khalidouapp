@@ -9,7 +9,7 @@
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, exists, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.config import settings
 from app.core.exceptions import ApiError
@@ -25,6 +25,7 @@ from app.models import (
     Team,
     TeamMember,
 )
+from app.models.admin_user import HOUSE_ONLY
 from app.services.permissions import is_full_admin, is_super_admin
 
 
@@ -35,7 +36,20 @@ def require_enabled() -> None:
 
 
 def is_house_admin(admin: AdminUser) -> bool:
-    return is_super_admin(admin) or is_full_admin(admin)
+    return admin.status != HOUSE_ONLY and (is_super_admin(admin) or is_full_admin(admin))
+
+
+def in_use() -> ColumnElement[bool]:
+    """SQL condition on ``AdminUser``: somebody can act with this account, in the dashboard or, for
+    a manager who has none, through their portal sign-in."""
+    person = aliased(Employee)
+    return or_(
+        AdminUser.status == "active",
+        and_(
+            AdminUser.status == HOUSE_ONLY,
+            AdminUser.employee_id.in_(select(person.id).where(person.status == "active")),
+        ),
+    )
 
 
 def require_house_admin(admin: AdminUser) -> None:

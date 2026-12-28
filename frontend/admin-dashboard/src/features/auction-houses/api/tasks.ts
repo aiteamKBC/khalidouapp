@@ -1,5 +1,4 @@
 import { withQuery } from "@/api/client";
-import { downloadFile } from "../../assessments/api/downloads";
 import { taskForm } from "../model/task-form";
 import type { Comparison, SharedTaskCalls, TaskDetail, TaskForm } from "../model/types";
 import type {
@@ -7,6 +6,7 @@ import type {
   SetSharesBody, SkipStepBody, UpdateTaskBody,
 } from "../model/requests";
 import { PREFIX, get, guarded, part, send, upload } from "./http";
+import { saveFile } from "./save-file";
 
 const at = (taskId: string, rest = "") => `/tasks/${part(taskId)}${rest}`;
 
@@ -27,8 +27,10 @@ export const removeDependency = (taskId: string, dependencyId: string) =>
 export const publishTask = (taskId: string, body: AuctionTermsBody) => send<TaskDetail>("POST", at(taskId, "/publish"), body);
 export const readBids = (taskId: string, signal?: AbortSignal) => get<Comparison>(at(taskId, "/bids"), signal);
 export const saveBidFile = (taskId: string, bidId: string, fileId: string, fileName: string) =>
-  guarded(async () => void (await downloadFile(`${PREFIX}${at(taskId, `/bids/${part(bidId)}/files/${part(fileId)}`)}`, fileName)));
+  guarded(async () => void (await saveFile(`${PREFIX}${at(taskId, `/bids/${part(bidId)}/files/${part(fileId)}`)}`, fileName)));
 /** Ends this person's own right to bid on the task, for good. */
+/** Reading what work that came back cost before ends this manager's chance to bid on it. */
+export const openReturned = (taskId: string) => send<TaskDetail>("POST", at(taskId, "/returned/open"));
 export const openBids = (taskId: string) => send<Comparison>("POST", at(taskId, "/bids/read"));
 export const closeAuction = (taskId: string) => send<Comparison>("POST", at(taskId, "/auction/close"));
 export const extendAuction = (taskId: string, closesAt: string) => send<Comparison>("POST", at(taskId, "/auction/extend"), { closes_at: closesAt });
@@ -47,21 +49,21 @@ export const decideShare = (taskId: string, shareId: string, body: DecideShareBo
   send<TaskDetail>("POST", at(taskId, `/shares/${part(shareId)}/decide`), body);
 export const skipStep = (taskId: string, body: SkipStepBody) => send<TaskDetail>("POST", at(taskId, "/skip-step"), body);
 export const saveDeliveryFile = (taskId: string, submissionId: string, fileId: string, fileName: string) =>
-  guarded(async () => void (await downloadFile(`${PREFIX}${at(taskId, `/submissions/${part(submissionId)}/files/${part(fileId)}`)}`, fileName)));
+  guarded(async () => void (await saveFile(`${PREFIX}${at(taskId, `/submissions/${part(submissionId)}/files/${part(fileId)}`)}`, fileName)));
 
 export const sharedCalls: SharedTaskCalls = {
   task: (id) => readTask(id),
   addItem: (id, title) => send("POST", at(id, "/checklist"), { title }),
   changeItem: (id, itemId, change) => send("PATCH", at(id, `/checklist/${part(itemId)}`), change),
   removeItem: (id, itemId) => send("DELETE", at(id, `/checklist/${part(itemId)}`)),
-  comment: (id, body) => send("POST", at(id, "/comments"), { body }),
+  comment: (id, body, forWorker) => send("POST", at(id, "/comments"), { body, ...(forWorker && { for_worker: true }) }),
   attach: (id, file) => {
     const body = new FormData();
     body.append("file", file);
     return upload<TaskDetail>(at(id, "/attachments"), body);
   },
   openFile: (id, attachmentId, fileName) =>
-    guarded(async () => void (await downloadFile(`${PREFIX}${at(id, `/attachments/${part(attachmentId)}/file`)}`, fileName))),
+    guarded(async () => void (await saveFile(`${PREFIX}${at(id, `/attachments/${part(attachmentId)}/file`)}`, fileName))),
   block: (id, reason) => send("POST", at(id, "/block"), { reason }),
   unblock: (id, note) => send("POST", at(id, "/unblock"), note ? { note } : {}),
 };

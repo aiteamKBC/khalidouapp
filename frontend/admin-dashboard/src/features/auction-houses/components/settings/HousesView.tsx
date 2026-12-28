@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CrestWall } from "../../kit/hero";
-import { Plus, Trash2 } from "../../kit/icons";
+import { Plus } from "../../kit/icons";
 import { useText } from "../../kit/i18n";
-import { Button, Crest, NameInputs, Switch, Who } from "../../kit/kit";
+import { Button, Crest, NameInputs, Switch } from "../../kit/kit";
 import type { Directory, HouseCard, Name } from "../../model/types";
-import { PersonPicker, personKey } from "./controls";
+import { splitManagers } from "../../model/managers";
+import { ManagersField } from "./PeoplePicker";
 
-export type HouseInput = { name: Name; everyone: boolean; team_ids: string[]; manager_ids: string[] };
+export type HouseInput = { name: Name; everyone: boolean; team_ids: string[]; /** Employees. */ manager_ids: string[]; /** Accounts linked to nobody that stay. */ unlinked_manager_ids: string[] };
 
 export function HousesView({ houses, directory, picked, onPick, onSave, onArchive, onRules, saving, failure }: {
   houses: HouseCard[]; directory: Directory; picked: string; onPick: (id: string) => void;
@@ -38,17 +39,17 @@ function HouseForm({ house, directory, onSave, onArchive, onRules, saving, failu
   const [name, setName] = useState<Name>(house?.name ?? { en: "", ar: "" });
   const [everyone, setEveryone] = useState(house?.everyone ?? false);
   const [teamIds, setTeamIds] = useState(house?.teams.map((one) => one.id) ?? []);
-  const [managerIds, setManagerIds] = useState(house?.managers.map((one) => one.id) ?? []);
+  const [managers, setManagers] = useState(() => splitManagers(house?.managers ?? []));
+  const search = useRef<HTMLInputElement>(null);
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
   const teams = directory.teams.filter((one) => teamIds.includes(one.id));
-  const errors = { name: tried && !name.en.trim() && !name.ar.trim(), teams: tried && !everyone && !teams.length, managers: tried && !managerIds.length };
-  // A manager who has since been deactivated is still shown, so they can be removed.
-  const known = [...directory.admins, ...(house?.managers ?? [])];
+  const errors = { name: tried && !name.en.trim() && !name.ar.trim(), teams: tried && !everyone && !teams.length, managers: tried && !managers.employees.length && !managers.unlinked.length };
   const submit = () => {
     setTried(true);
-    if ((!name.en.trim() && !name.ar.trim()) || (!everyone && !teams.length) || !managerIds.length) return;
-    onSave({ name, everyone, team_ids: everyone ? [] : teams.map((one) => one.id), manager_ids: managerIds });
+    if ((!name.en.trim() && !name.ar.trim()) || (!everyone && !teams.length)) return;
+    if (!managers.employees.length && !managers.unlinked.length) return search.current?.focus();
+    onSave({ name, everyone, team_ids: everyone ? [] : teams.map((one) => one.id), manager_ids: managers.employees, unlinked_manager_ids: managers.unlinked });
   };
   return (
     <form className="pane house-form" noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
@@ -75,14 +76,7 @@ function HouseForm({ house, directory, onSave, onArchive, onRules, saving, failu
             : teams.length ? count(teams.reduce((n, one) => n + one.member_count, 0), ["membership in the chosen teams", "memberships in the chosen teams"], ["عضوية واحدة في الفرق المختارة", "عضويتان في الفرق المختارة", "عضويات في الفرق المختارة", "عضوية في الفرق المختارة"])
             : t("A team may belong to several houses.", "يمكن للفريق أن ينتمي إلى عدة دور.")}</p>
       </fieldset>
-      <fieldset><legend>{t("Managers", "المديرون")}</legend>
-        <ul className="managers">{managerIds.map((id) => {
-          const who = known.find((one) => one.id === id);
-          return who && <li key={id}><Who who={who} /><button type="button" className="icon" aria-label={t(`Remove ${who.name}`, `أزل ${who.name}`)} onClick={() => setManagerIds((all) => all.filter((one) => one !== id))}><Trash2 size={16} /></button></li>;
-        })}</ul>
-        <PersonPicker adminsOnly label={t("Add a manager", "أضف مديرًا")} directory={directory} taken={known.filter((one) => managerIds.includes(one.id)).map(personKey)} onPick={(key) => setManagerIds((all) => [...all, key.slice(key.indexOf(":") + 1)])} />
-        {errors.managers && <p className="field-error" role="alert">{t("Choose at least one manager.", "اختر مديرًا واحدًا على الأقل.")}</p>}
-      </fieldset>
+      <ManagersField directory={directory} teams={everyone ? directory.teams : teams} everyone={everyone} present={house?.managers ?? []} value={managers} onChange={setManagers} invalid={errors.managers} inputRef={search} />
       <footer className="pane-foot">
         {failure && <p className="field-error" role="alert">{failure}</p>}
         <Button kind="solid" type="submit" aria-busy={saving}>{saving ? t("Saving", "جارٍ الحفظ") : house ? t("Save the house", "احفظ الدار") : t("Create the house", "أنشئ الدار")}</Button>

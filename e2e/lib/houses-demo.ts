@@ -24,6 +24,7 @@ ${line("two strikes", employees.salma!)}
 ${line("banned from bidding", employees.tarek!)}
 ${line("accepts work before the manager", employees.huda!)}
 ${line("the manager's own employee account", employees.omar!)}
+${line("manages Studio house from here, without a dashboard account", employees.laila!)}
 
 Tracker          the same employees; its server is ${DESKTOP_API_URL}
 Stop everything  node lib/down.ts

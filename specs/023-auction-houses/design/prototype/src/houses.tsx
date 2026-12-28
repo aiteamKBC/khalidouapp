@@ -18,8 +18,8 @@ import { useStore } from "./store";
 /* ---------- the hall: one rich card per house, hung from its rail ---------- */
 export function Houses() {
   const { t, l, count } = useText();
-  const { go, viewer, admin } = useStore();
-  const [scope, setScope] = useState<"all" | "mine">("all");
+  const { go, viewer, admin, slim } = useStore();
+  const [scope, setScope] = useState<"all" | "mine">(slim ? "mine" : "all");
   const list = HOUSES.filter((item) => scope === "all" || item.managers.includes(viewer));
   const month = sum(ROWS.map((row) => sum(list.map((item) => Math.round(row.months.at(-1)! * (row.houses[item.id] ?? 0))))));
   return (

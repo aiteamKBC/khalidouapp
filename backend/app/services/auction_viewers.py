@@ -59,6 +59,7 @@ from app.services.auction_round_common import (
     reads_bids,
     shown_state,
 )
+from app.services.auction_returned_work import may_bid_again
 from app.services.auction_scope import get_managed_task, house_members, managed_house
 from app.services.auction_task_awards import open_counts
 from app.services.auction_task_common import Actor, log, number, task_values
@@ -176,6 +177,7 @@ def _may_still_bid(
     rounds = _undecided_rounds(db, actor, task_ids)
     role = roles(db, actor, rounds)
     open_ids = {round_.task_id for round_ in rounds if role[round_.id] == MAY_BID}
+    open_ids |= may_bid_again(db, actor, task_ids)
     if not open_ids:
         return {}
     family = families(db, actor.company_id, task_ids | open_ids)
@@ -357,8 +359,12 @@ def read_bids(db: Session, admin: AdminUser, task_id: UUID) -> None:
     What an earlier version or piece cost stays sealed while they may still bid on another one.
     """
     task, _house = get_managed_task(db, admin, task_id, lock=True)
-    round_ = latest(db, task)
-    role = roles(db, admin, [round_])[round_.id]
+    # Work that came back may never have been published: then there are no bids, only its old price.
+    again = bool(may_bid_again(db, admin, [task.id]) & {task.id})
+    round_ = latest_round(db, task.id) if again else latest(db, task)
+    role = roles(db, admin, [round_])[round_.id] if round_ is not None else MAY_BID
+    if again and role == READER:
+        role = MAY_BID
     if role == BIDDER:
         raise ApiError(
             "OWN_BID", "You bid on this task yourself, so you can read only your own bid.", 409
@@ -366,7 +372,7 @@ def read_bids(db: Session, admin: AdminUser, task_id: UUID) -> None:
     others = _may_still_bid(db, admin, [task.id]).get(task.id, set()) - {
         task.id, *cut_from(db, task.id)
     }
-    live = round_.state in LIVE_STATES
+    live = again or (round_ is not None and round_.state in LIVE_STATES)
     if others and not (live and (role == MAY_BID or has_read(db, admin, task.id))):
         raise ApiError(
             "BIDS_SEALED",

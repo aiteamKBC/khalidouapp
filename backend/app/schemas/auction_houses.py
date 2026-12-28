@@ -28,7 +28,7 @@ class HouseCreate(Strict):
     name: Name
     everyone: bool = False
     team_ids: list[UUID] = Field(default_factory=list, max_length=200)
-    manager_ids: list[UUID] = Field(min_length=1, max_length=50)
+    manager_ids: list[UUID] = Field(min_length=1, max_length=50)  # employees
 
     @model_validator(mode="after")
     def someone_can_take_part(self):
@@ -43,8 +43,23 @@ class HouseUpdate(Strict):
     name: Name | None = None
     everyone: bool | None = None
     team_ids: list[UUID] | None = Field(default=None, max_length=200)
-    manager_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=50)
+    manager_ids: list[UUID] | None = Field(default=None, max_length=50)  # employees
+    # With ``manager_ids`` only: managers of this house from before whose dashboard account is linked
+    # to nobody, and who stay.
+    unlinked_manager_ids: list[UUID] = Field(default_factory=list, max_length=50)
     status: Literal["active", "archived"] | None = None
+
+    @model_validator(mode="after")
+    def someone_manages(self):
+        if self.manager_ids is None and self.unlinked_manager_ids:
+            raise ValueError("Send the whole list of managers.")
+        if self.manager_ids is not None and not self.manager_ids and not self.unlinked_manager_ids:
+            raise ValueError("Choose at least one manager.")
+        return self
+
+
+class AccountLink(Strict):
+    employee_id: UUID
 
 
 class ArmsUpdate(Strict):
@@ -452,6 +467,8 @@ class ChecklistChange(Strict):
 
 class CommentAdd(Strict):
     body: str = Field(min_length=1, max_length=4000)
+    # A manager's note while nobody has the work: show it to whoever gets the work next.
+    for_worker: bool = False
 
 
 class DependencyAdd(Strict):

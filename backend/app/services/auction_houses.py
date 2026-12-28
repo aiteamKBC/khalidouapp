@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import and_, case, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.application.ports.runtime import RequestMetadata
@@ -27,12 +27,16 @@ from app.models import (
     Team,
     TeamArms,
     TeamMember,
+    TeamOwner,
 )
+from app.models.admin_user import HOUSE_ONLY
 from app.schemas.auction_houses import ArmsUpdate, HouseCreate, HouseUpdate, Name
 from app.services.auction_accounts import managers_not_linked, unlinked_managers
+from app.services.auction_manager_accounts import manager_accounts
 from app.services.auction_round_common import house_counts
 from app.services.auction_scope import (
     get_managed_house,
+    in_use,
     is_house_admin,
     managed_house,
     require_house_admin,
@@ -161,7 +165,11 @@ def people(
         for person_id, name, picture, employee_id, employee_picture in db.execute(
             select(
                 AdminUser.id,
-                AdminUser.name,
+                # A house-only account has no profile of its own: it is the employee.
+                case(
+                    (AdminUser.status == HOUSE_ONLY, func.coalesce(Employee.name, AdminUser.name)),
+                    else_=AdminUser.name,
+                ),
                 AdminUser.avatar_url,
                 AdminUser.employee_id,
                 Employee.avatar_url,
@@ -303,9 +311,17 @@ def house_cards(
     manager_ids = {link.admin_user_id for house in houses for link in house.manager_links}
     active_ids = set(
         db.scalars(
-            select(AdminUser.id).where(AdminUser.id.in_(manager_ids), AdminUser.status == "active")
+            select(AdminUser.id).where(AdminUser.id.in_(manager_ids), in_use())
         )
     )
+    behind = {
+        account_id: (str(employee_id) if employee_id else None, status != HOUSE_ONLY)
+        for account_id, employee_id, status in db.execute(
+            select(AdminUser.id, AdminUser.employee_id, AdminUser.status).where(
+                AdminUser.id.in_(active_ids)
+            )
+        )
+    }
     managers = people(db, company_id, admin_ids=active_ids, crests=crests)
     counts = {house.id: dict.fromkeys(MEANINGS, 0) for house in houses}
     for house_id, meaning, total in db.execute(
@@ -329,7 +345,15 @@ def house_cards(
                 **badge[house.id],
                 "status": house.status,
                 "managers": sorted(
-                    (person for (_, person_id), person in managers.items() if person_id in named),
+                    (
+                        {
+                            **person,
+                            "employee_id": behind[person_id][0],
+                            "has_account": behind[person_id][1],
+                        }
+                        for (_, person_id), person in managers.items()
+                        if person_id in named
+                    ),
                     key=lambda person: (person["name"], person["id"]),
                 ),
                 "can_manage": company_wide or admin.id in named,
@@ -415,24 +439,36 @@ def _set_teams(db: Session, house: AuctionHouse, team_ids: Iterable[UUID]) -> No
     house.team_links = [kept.get(item) or AuctionHouseTeam(team_id=item) for item in wanted]
 
 
-def _set_managers(db: Session, house: AuctionHouse, manager_ids: Iterable[UUID]) -> None:
-    wanted = list(dict.fromkeys(manager_ids))
-    if not wanted:
-        raise ApiError("MANAGER_REQUIRED", "A house needs at least one manager.", 422)
-    found = set(
-        db.scalars(
-            select(AdminUser.id).where(
-                AdminUser.company_id == house.company_id,
-                AdminUser.status == "active",
-                AdminUser.id.in_(wanted),
+def _set_managers(
+    db: Session,
+    house: AuctionHouse,
+    employee_ids: Iterable[UUID],
+    kept_account_ids: Collection[UUID] = (),
+) -> None:
+    """``employee_ids``: everyone who manages the house from now on. ``kept_account_ids``: managers
+    from before whose account is linked to nobody. New ones cannot be chosen that way."""
+    kept = {link.admin_user_id: link for link in house.manager_links}
+    unlinked = (
+        set(
+            db.scalars(
+                select(AdminUser.id).where(
+                    AdminUser.id.in_(set(kept) & set(kept_account_ids)),
+                    AdminUser.status == "active",
+                    AdminUser.employee_id.is_(None),
+                )
             )
         )
+        if kept_account_ids
+        else set()
     )
-    if len(found) != len(wanted):
+    if unlinked != set(kept_account_ids):
         raise ApiError(
-            "INVALID_MANAGER", "Choose managers who have an active dashboard account.", 422
+            "INVALID_MANAGER", "Managers are chosen from the employees. Reload and choose again.", 422
         )
-    kept = {link.admin_user_id: link for link in house.manager_links}
+    accounts = manager_accounts(db, house.company_id, employee_ids)
+    wanted = list(dict.fromkeys([*(one.id for one in accounts.values()), *unlinked]))
+    if not wanted:
+        raise ApiError("MANAGER_REQUIRED", "A house needs at least one manager.", 422)
     house.manager_links = [
         kept.get(item) or AuctionHouseManager(admin_user_id=item) for item in wanted
     ]
@@ -535,7 +571,7 @@ def update_house(
         )
     if data.manager_ids is not None:
         before = {link.admin_user_id for link in house.manager_links}
-        _set_managers(db, house, data.manager_ids)
+        _set_managers(db, house, data.manager_ids, data.unlinked_manager_ids)
         db.flush()
         _check_linked(db, house, before)
     if data.status is not None:
@@ -560,6 +596,7 @@ def directory(db: Session, admin: AdminUser) -> dict[str, Any]:
             team_ids = {link.team_id for house in houses for link in house.team_links}
 
     crests = arms_by_team(db, company_id)
+    # A house-only account is left out: its employee is on the other list.
     admins = select(AdminUser.id).where(
         AdminUser.company_id == company_id, AdminUser.status == "active"
     )
@@ -585,9 +622,70 @@ def directory(db: Session, admin: AdminUser) -> dict[str, Any]:
         admin_ids=db.scalars(admins),
         crests=crests,
     )
+    account = (
+        select(AdminUser.id)
+        .where(
+            AdminUser.company_id == company_id,
+            AdminUser.status == "active",
+            or_(
+                AdminUser.employee_id == Employee.id,
+                and_(
+                    AdminUser.employee_id.is_(None),
+                    func.lower(AdminUser.email) == func.lower(Employee.email),
+                ),
+            ),
+        )
+        .exists()
+    )
+    more = {
+        str(person_id): {"job_title": job, "has_account": has_account}
+        for person_id, job, has_account in db.execute(
+            select(Employee.id, Employee.job_title, account).where(
+                Employee.id.in_([one for kind, one in found if kind == "employee"])
+            )
+        )
+    }
+    for person in found.values():
+        person.update(more.get(person["id"], {}))
     by_name = sorted(found.values(), key=lambda person: (person["name"].casefold(), person["id"]))
     return {
         "teams": _teams(db, company_id, crests, team_ids),
         "admins": [person for person in by_name if person["kind"] == "admin"],
         "employees": [person for person in by_name if person["kind"] == "employee"],
+        "leaders": _leaders(db, company_id, team_ids),
     }
+
+
+def _leaders(
+    db: Session, company_id: UUID, team_ids: Collection[UUID] | None
+) -> list[dict[str, str]]:
+    """The team leaders set in Khaliduo, as employees: suggested first when managers are chosen."""
+    query = (
+        select(TeamOwner.team_id, Employee.id)
+        .join(Team, Team.id == TeamOwner.team_id)
+        .join(AdminUser, AdminUser.id == TeamOwner.admin_user_id)
+        .join(
+            Employee,
+            or_(
+                Employee.id == AdminUser.employee_id,
+                and_(
+                    AdminUser.employee_id.is_(None),
+                    func.lower(Employee.email) == func.lower(AdminUser.email),
+                ),
+            ),
+        )
+        .where(
+            Team.company_id == company_id,
+            Team.status == "active",
+            AdminUser.status == "active",
+            Employee.company_id == company_id,
+            Employee.status == "active",
+        )
+        .order_by(Team.name, Employee.name, Employee.id)
+    )
+    if team_ids is not None:
+        query = query.where(Team.id.in_(team_ids))
+    return [
+        {"team_id": str(team_id), "employee_id": str(employee_id)}
+        for team_id, employee_id in db.execute(query)
+    ]

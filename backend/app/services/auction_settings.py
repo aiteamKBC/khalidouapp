@@ -54,6 +54,7 @@ from app.services.auction_houses import badges, house_label, house_name
 from app.services.auction_scope import (
     get_managed_house,
     get_managed_task,
+    in_use,
     is_house_admin,
     require_house_admin,
 )
@@ -327,7 +328,9 @@ def _check_people(
     db: Session, company_id: UUID, key: str, value: Collection[str], kept: Collection[str]
 ) -> None:
     """Newly chosen people must be active in the company; one who left since may stay listed."""
-    for kind, model in (("employee", Employee), ("admin", AdminUser)):
+    for kind, model, active in (
+        ("employee", Employee, Employee.status == "active"), ("admin", AdminUser, in_use())
+    ):
         ids = {
             UUID(person.partition(":")[2])
             for person in set(value) - set(kept)
@@ -337,7 +340,7 @@ def _check_people(
             continue
         found = db.scalars(
             select(model.id).where(
-                model.company_id == company_id, model.status == "active", model.id.in_(ids)
+                model.company_id == company_id, active, model.id.in_(ids)
             )
         ).all()
         if len(found) != len(ids):

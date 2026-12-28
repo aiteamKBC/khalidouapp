@@ -61,8 +61,10 @@ export type LiftBanBody = { note: string | null };
 /** Only what changes. */
 export type UpdateTaskBody = TaskFieldsBody & { title?: string; /** Why the deadline or the metrics of work somebody holds change. */ reason?: string };
 
+/** `manager_ids` are employees. */
 export type HouseCreateBody = { name: Name; everyone: boolean; team_ids: string[]; manager_ids: string[] };
-export type HouseUpdateBody = Partial<HouseCreateBody> & { status?: "active" | "archived" };
+/** `unlinked_manager_ids`: accounts linked to nobody that stay managers of this house. Only ones it already has. */
+export type HouseUpdateBody = Partial<HouseCreateBody> & { unlinked_manager_ids?: string[]; status?: "active" | "archived" };
 export type ArmsBody = Arms;
 export type SettingsBody = {
   level: Level;

@@ -46,6 +46,7 @@ DETAIL_KEYS = CARD_KEYS | {
     "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
     "tracked_seconds", "metrics", "checklist_items", "comments", "attachments", "dependencies",
     "activity", "shares", "delivery", "parts", "can", "archive_closes", "returned",
+    "comment_private",
 }  # fmt: skip
 PERSON_KEYS = {"id", "kind", "name", "avatar_url", "team_id", "arms"}
 
@@ -180,6 +181,7 @@ def test_while_off_only_status_answers(h, monkeypatch):
             "enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0,
             "offer_count": 0, "review_count": 0, "standing": None,
             "leaderboard": False, "statistics": False, "statistics_all": False,
+            "manages": None,
         }  # fmt: skip
         refused(h.client.get(f"{base}/work", headers=headers), 404, "NOT_FOUND")
         refused(h.client.get(f"{base}/tasks/{task['id']}", headers=headers), 404, "NOT_FOUND")
@@ -771,7 +773,10 @@ def test_employee_task_answer_is_exactly_this(h):
         "id", "title", "completed", "position", "can_change",
     }  # fmt: skip
     assert mine["auction"] is None
-    assert set(mine["comments"][0]) == {"id", "body", "author", "created_at"}
+    assert set(mine["comments"][0]) == {"id", "body", "author", "created_at", "private"}
+    assert (mine["comment_private"], [row["private"] for row in mine["comments"]]) == (
+        False, [False, False],
+    )  # fmt: skip
     assert set(mine["comments"][0]["author"]) == PERSON_KEYS
     assert [row["author"]["kind"] for row in mine["comments"]] == ["admin", "employee"]
     assert mine["comments"][1]["author"]["id"] == str(h.employees["visible"].id)
@@ -845,6 +850,7 @@ def test_employee_work_answer_is_exactly_this(h):
         "leaderboard": True,
         "statistics": True,
         "statistics_all": False,
+        "manages": None,
     }
 
 

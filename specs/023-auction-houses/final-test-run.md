@@ -83,6 +83,16 @@ files with a failure were corrected and pass on their own; the full suites have 
 | `frontend/admin-dashboard/src/features/auction-houses/lot-bids.test.ts` | M4 | new |
 | `backend/tests/auction_routine_world.py` | M5 | new, shared helpers for routines, holds no tests |
 | `backend/tests/test_auction_performance.py` | M5 | new |
+| `backend/tests/auction_manager_world.py` | after M9 | new, shared helpers for managers chosen from employees, holds no tests |
+| `backend/tests/test_auction_house_managers.py` | after M9 | new: who can be chosen, unlinked managers kept, own bid and own work |
+| `backend/tests/test_auction_portal_managers.py` | after M9 | new: what the portal sign-in opens, and that it opens nothing else in the dashboard |
+| `backend/tests/test_auction_manager_people.py` | after M9 | new: sign-in, archive, restore, delete, a new role, Users |
+| `backend/tests/test_auction_account_links.py` | after M9 | new: linking and unlinking an account |
+| `backend/tests/test_auction_after_return.py` | after M9 | new: the earlier price and managers' comments after work came back |
+| `backend/tests/test_house_notices_off.py` | after M9 | new: the old notice lists with the feature on and off |
+| `backend/tests/test_auction_managers_migration.py` | after M9 | new: migration `20270102_000100` up and down |
+| `frontend/admin-dashboard/src/features/auction-houses/managers.test.ts` | after M9 | new: finding people, team leaders, saving managers |
+| `frontend/admin-dashboard/src/features/auction-houses/guide.test.ts` | after M9 | new: the guide is complete in both languages and uses real screen names |
 | `backend/tests/test_auction_accounts.py` | after M9 | new: accounts linked to no employee |
 | `backend/tests/conftest.py` | after M9 | existing, changed: one event loop for the test client |
 | `backend/tests/test_auction_routine_employees.py` | M5 | new |
@@ -105,7 +115,7 @@ files with a failure were corrected and pass on their own; the full suites have 
 | `backend/tests/auction_setting_probes.py` | Acceptance | new, what a person does to see a rule at work, holds no tests |
 | `backend/tests/test_auction_settings_effect.py` | Acceptance | new, every rule works at every level and the nearer level wins |
 | `e2e/tools/test_auction_houses_postgres.py` | Acceptance | new, two people at the same moment, runs only on the disposable PostgreSQL |
-| `e2e/tools/test_auction_houses_migrations.py` | End to end | new, the six migrations over old rows: up, down, refused, up again, and the old screens with the feature off; only on the disposable PostgreSQL |
+| `e2e/tools/test_auction_houses_migrations.py` | End to end | new, the seven migrations over old rows: up, down, refused, up again, and the old screens with the feature off; only on the disposable PostgreSQL |
 | `e2e/tools/postgres_contracts.py` | Acceptance | existing, changed: runs the two files above, alone with `--auction-houses-only` |
 | `e2e/seed/seed_houses.py` | End to end | new, two invented houses with people and work in every state, holds no tests |
 | `e2e/lib/houses.ts` | End to end | new, restarts the local backend with or without the feature, holds no tests |
@@ -122,6 +132,15 @@ files with a failure were corrected and pass on their own; the full suites have 
 | `scripts/quality_report.py` | End to end | existing, changed: names the scenarios that must have run |
 | `scripts/test_khaliduo.py` | End to end | existing, changed: the stage, and the unit tests of the feature in the dashboard step |
 | `backend/tests/test_quality_gate.py` | End to end | existing, changed: the new steps and result files |
+
+Also changed for managers chosen from employees (28 December 2026), and to run again:
+`backend/tests/auction_world.py`, `test_auction_acceptance.py`, `test_auction_failure.py`,
+`test_auction_flag_off.py`, `test_auction_houses.py`, `test_auction_sealed.py`, `test_auction_tasks.py`,
+`test_auction_settings.py` (unchanged, uses a changed helper), the dashboard's `auction-houses.test.ts` and
+`strikes.test.ts`, `e2e/seed/seed_houses.py`, `e2e/lib/houses-demo.ts`, `e2e/web/auction-houses-off.spec.ts`
+and `e2e/tools/test_auction_houses_migrations.py`. None of these tests, new or changed, has been run.
+Not covered by a test: a routine keeping a house-only manager among its acceptors, two people linking or bidding at the same moment on PostgreSQL, and a browser test of
+Manage houses opened from the portal (opened by hand in the local demo only).
 
 The end-to-end specs were written and listed, but **not run yet**. The existing
 end-to-end suite still has to pass, with the feature off.
@@ -225,6 +244,11 @@ Quality gate, last:
 - **Screenshots and delivered files** opened by a named employee, and refused once their turn has passed,
   against a real server.
 - **Keyboard and screen reader** on the share, hand-in and review screens.
+- **Manage houses from the portal:** a manager without a dashboard account, on a computer and a phone: open it, publish,
+  award, accept, read notices, download a file, go back, sign out. Then type `/employees` in the address bar while in
+  Manage houses: the dashboard asks for a sign-in.
+- **Accounts:** link and unlink an account, then sign in with it.
+- **The guide** in both languages: open it from the board, the bid form and the tracker at its smallest size.
 - **Bulk and split, M4, against a real server:** publish, bid, award, put the rest back in auction and accept a
   piece, on the dashboard, in the portal and in an installed tracker. The screens were seen only in a preview with
   made-up data.

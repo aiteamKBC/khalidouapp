@@ -336,6 +336,7 @@ function Comments({ task, calls, run, say }: Part) {
   const { t, dateTime } = useText();
   const [body, setBody] = useDraft(`comment:${task.id}`);
   const [sending, setSending] = useState(false);
+  const [shown, setShown] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const comments = [...task.comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const send = async () => {
@@ -343,11 +344,12 @@ function Comments({ task, calls, run, say }: Part) {
     if (sending) return;
     if (!text) { box.current?.focus(); return; }
     setSending(true);
-    const saved = await run(() => calls.comment(task.id, text), t("The comment was not sent", "لم يُرسل التعليق"));
+    const saved = await run(() => calls.comment(task.id, text, task.comment_private && shown), t("The comment was not sent", "لم يُرسل التعليق"));
     setSending(false);
     if (!saved) return;
     // Anything typed while it was being sent stays.
     setBody((now) => (now.trim() === text ? "" : now));
+    setShown(false);
     say(t("Comment sent", "أُرسل التعليق"));
     box.current?.focus();
   };
@@ -358,7 +360,7 @@ function Comments({ task, calls, run, say }: Part) {
         {comments.map((comment) => (
           <li key={comment.id}>
             <Face who={comment.author ?? { name: "?", arms: null, avatar_url: null }} size={30} />
-            <div><strong dir="auto">{comment.author?.name ?? t("Someone else on this task", "شخص آخر في المهمة")}</strong> <small>{dateTime(comment.created_at)}</small><p className="task-text" dir="auto">{comment.body}</p></div>
+            <div><strong dir="auto">{comment.author?.name ?? t("Someone else on this task", "شخص آخر في المهمة")}</strong> <small>{dateTime(comment.created_at)}</small>{comment.private && <small className="comment-private"><Lock size={13} />{t("Only managers see this", "يراه المديرون فقط")}</small>}<p className="task-text" dir="auto">{comment.body}</p></div>
           </li>
         ))}
       </ul>
@@ -368,6 +370,8 @@ function Comments({ task, calls, run, say }: Part) {
             {(id) => <textarea ref={box} id={id} className="input" rows={2} dir="auto" maxLength={4000} value={body} onChange={(event) => setBody(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void send(); } }} />}
           </Field>
+          {task.comment_private && <div className="comment-who"><label className="check"><input type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} />{t("Show to the person doing the work", "أظهره لمن ينفّذ العمل")}</label>
+            <p className="hint">{shown ? t("Whoever gets this task next will read it.", "سيقرؤه من يستلم هذه المهمة لاحقًا.") : t("Only managers will read it, also after someone else gets the task.", "سيقرؤه المديرون فقط، حتى بعد أن يستلم المهمة شخص آخر.")}</p></div>}
           <div className="row"><Button type="submit" icon={<Send size={16} />} aria-disabled={sending}>{t("Send comment", "أرسل التعليق")}</Button></div>
         </form>
       )}

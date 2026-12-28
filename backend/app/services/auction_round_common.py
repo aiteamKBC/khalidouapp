@@ -24,7 +24,7 @@ from app.models import (
     Team,
     TeamMember,
 )
-from app.services.auction_scope import house_members, is_house_admin, member_house
+from app.services.auction_scope import house_members, in_use, is_house_admin, member_house
 
 OPEN, CLOSED, AWARDED, CANCELLED = "open", "closed", "awarded", "cancelled"
 LIVE_STATES = (OPEN, CLOSED)
@@ -81,7 +81,7 @@ def _accounts(db: Session, employee: Employee) -> list[AdminUser]:
             .options(selectinload(AdminUser.permission_overrides))
             .where(
                 AdminUser.company_id == employee.company_id,
-                AdminUser.status == "active",
+                in_use(),
                 or_(
                     AdminUser.employee_id == employee.id,
                     and_(
@@ -136,7 +136,7 @@ def _bid_readers(
                 else or_(Employee.id == AdminUser.employee_id, same_email),
             ),
         )
-        .where(AdminUser.company_id == house.company_id, AdminUser.status == "active")
+        .where(AdminUser.company_id == house.company_id, in_use())
     )
     return {
         employee_id

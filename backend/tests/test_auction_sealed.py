@@ -530,6 +530,7 @@ MANAGED = [
     ("GET", "/tasks/{task_id}/submissions/{submission_id}/files/{file_id}", None),
     ("POST", "/tasks/{task_id}/routine", {"json": {"name": {"en": "Taken"}}}),
     ("POST", "/tasks/{task_id}/fail", {"json": {"reason": "Taken"}}),
+    ("POST", "/tasks/{task_id}/returned/open", None),
 ]
 # The other dashboard routes. Their own scope is tested with houses, settings and boards.
 DASHBOARD = [
@@ -537,6 +538,11 @@ DASHBOARD = [
     ("GET", "", None),
     ("POST", "", None),
     ("GET", "/directory", None),
+    ("GET", "/accounts", None),
+    ("PUT", "/accounts/{account_id}/employee", None),
+    ("DELETE", "/accounts/{account_id}/employee", None),
+    ("GET", "/notices", None),
+    ("POST", "/notices/seen", None),
     ("PUT", "/teams/{team_id}/arms", None),
     ("GET", "/settings/catalogue", None),
     ("GET", "/settings", None),
@@ -597,7 +603,8 @@ def test_a_manager_of_another_house_finds_nothing(world, actor):
 def test_an_employee_token_opens_no_dashboard_route(world, side):
     """Not even the winner's: the comparison is for managers."""
     headers = headers_for(world, side, "ana")
-    ids = dict.fromkeys(("team_id", "routine_id", "strike_id", "employee_id"), nobody())
+    names = ("team_id", "routine_id", "strike_id", "employee_id", "account_id")
+    ids = dict.fromkeys(names, nobody())
     ids["house_id"] = world.h.house
     requests = [
         *managed_requests(world),

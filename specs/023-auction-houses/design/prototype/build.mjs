@@ -19,7 +19,7 @@ const bundle = await rolldown({
   transform: { jsx: { runtime: "automatic" }, define: { "process.env.NODE_ENV": '"production"' } },
 });
 const { output } = await bundle.generate({ format: "iife", minify: true });
-const css = ["tokens.css", "kit.css", "screens.css", "helpers.css", "kinds.css", "routines.css", "strikes.css"]
+const css = ["tokens.css", "kit.css", "screens.css", "helpers.css", "kinds.css", "routines.css", "strikes.css", "people.css"]
   .map((name) => readFileSync(join(here, "src", name), "utf8"))
   .join("\n")
   .replace(/asset\(([\w.-]+)\)/g, (_, name) =>

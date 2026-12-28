@@ -79,6 +79,37 @@ More M6 details:
 | Colleagues still see how many bids somebody won. | Awards are public in the house. |
 | Where managers may bid, notices to managers leave out points. | An old notice could name the price of an earlier version to somebody about to bid. |
 
+## House managers from the employees, 28 Dec 2026
+
+**How a manager without a dashboard account gets in.** Team leaders today get a dashboard account that sees only
+their teams, with a password of its own. You asked for no new password and nothing else of the dashboard, so I did not
+use that. Instead the employee portal has a **Manage houses** button. It opens the same manager screens with the sign-in
+the person already has, without the dashboard's side menu. Only the auction house routes accept that sign-in. Inside,
+an account that cannot sign in anywhere stands for the person, so history, bids and rights work as for any manager.
+
+| Choice | Why |
+|---|---|
+| Somebody with a dashboard account manages in the dashboard, not from the portal. | You asked for it, and one person with two ways in would see two notice lists. |
+| Choosing an employee whose dashboard account has the same email links the two at once. | Signing in does exactly this already. |
+| Whoever later gets a real dashboard account keeps their houses and history. | The same internal account becomes the real one. |
+| A manager taken off their last house loses the button at once. | No house, nothing to open. |
+| An older manager whose account is linked to nobody stays, marked "not linked", until an admin links or removes them. | You asked that houses keep their managers. New managers are always employees. |
+| Linking a different email asks nothing more, but warns: at the next dashboard sign-in the employee record takes the account's name, email and password. | The app already does this at sign-in. Changing it would touch sign-in for everybody. |
+| An account cannot be unlinked while it manages a house where managers may bid. | The rules on own bids would stop working there. |
+| After linking, the person cannot start a bid in auctions whose bids their account could read. A bid already sent stays. | The account may have read the bids. Taking away an honest bid would be unfair. |
+| Nobody links or unlinks their own account, the owner's, or a higher role's. | The same limits as on the Users page. |
+| The tracker shows no manager screens. The way in is the portal. | The tracker window is small, and managing needs the full pages. |
+| Notices for such a manager are behind a bell in Manage houses, with their number on the button in the portal. | They have no dashboard to read them in. |
+
+**Returned work, comments and notices**
+
+| Choice | Why |
+|---|---|
+| Work that came back is closed to a manager only where managers may bid. Opening its price ends their chance to bid on it. | The same choice as for the bids of a live auction. |
+| They can still give the work to someone or publish it without opening it. | Otherwise the house would stand still. |
+| A comment is private from the moment the work comes back until someone has it again. Comments from before the first award stay visible. | Those are the task's own questions and answers. |
+| The tick box to show a comment starts empty each time. | Forgetting it then keeps a secret instead of telling one. |
+
 ## Settings checked against the server
 
 Every one of the 96 settings is used. How some of them read:

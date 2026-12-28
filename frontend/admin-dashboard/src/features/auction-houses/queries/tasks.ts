@@ -120,6 +120,7 @@ export function useAuctionActions(taskId: string) {
   return {
     publish: useMutation({ mutationFn: (body: AuctionTermsBody) => api.publishTask(taskId, body), onSuccess: remember }),
     open: useMutation({ mutationFn: () => api.openBids(taskId), onSuccess }),
+    openReturned: useMutation({ mutationFn: () => api.openReturned(taskId), onSuccess: remember }),
     close: useMutation({ mutationFn: () => api.closeAuction(taskId), onSuccess }),
     extend: useMutation({ mutationFn: (closesAt: string) => api.extendAuction(taskId, closesAt), onSuccess }),
     cancel: useMutation({ mutationFn: (reason: string) => api.cancelAuction(taskId, reason), onSuccess: settle }),

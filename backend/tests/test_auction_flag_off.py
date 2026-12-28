@@ -344,6 +344,12 @@ EMPLOYEE = [
 ]
 DASHBOARD = [
     *REVIEWS,
+    ("GET", "/accounts", None),
+    ("PUT", f"/accounts/{SOME}/employee", {"employee_id": SOME}),
+    ("DELETE", f"/accounts/{SOME}/employee", None),
+    ("GET", "/notices", None),
+    ("POST", "/notices/seen", {"all": True}),
+    ("POST", f"/tasks/{ONE}/returned/open", None),
     ("PUT", f"/tasks/{ONE}/shares", {"shares": [], "reason": "Invented"}),
     ("POST", f"/tasks/{ONE}/shares/{SOME}/decide", {"approve": True}),
     ("POST", f"/tasks/{ONE}/skip-step", {"step_id": SOME, "reason": "Invented"}),

@@ -37,7 +37,9 @@ export const PEOPLE: Person[] = [
   P("mira", "Mira Toma", "ميرا توما", "content"),
   P("adam", "Adam Rizk", "آدم رزق", "data"),
 ];
-export const person = (id: string) => PEOPLE.find((p) => p.id === id) ?? PEOPLE[0]!;
+/** Employees who appear only in searches; staff.ts fills this in. */
+export const OTHERS: Person[] = [];
+export const person = (id: string) => PEOPLE.find((p) => p.id === id) ?? OTHERS.find((p) => p.id === id) ?? PEOPLE[0]!;
 export const ME = "nour";
 
 export type HouseId = "ai" | "design" | "studio" | "coaching" | "general";

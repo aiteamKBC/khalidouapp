@@ -30,6 +30,7 @@ test("houses off: every route is closed to managers, employees and admins", asyn
     for (const [method, path, body] of [
       ["GET", ""], ["GET", `/${design.id}/board`], ["GET", `/tasks/${T.held}`], ["GET", `/tasks/${T.waiting}/bids`],
       ["GET", "/reviews"], ["GET", "/strikes"], ["GET", "/settings"], ["GET", `/routines/${T.routine}`], ["GET", "/leaderboard"], ["GET", "/statistics"],
+      ["GET", "/accounts"], ["GET", "/notices"],
       ["POST", `/tasks/${T.open}/auction/close`, {}], ["POST", `/bans/${seed().employees.tarek.id}/lift`, {}],
     ] as [string, string, unknown?][]) {
       expect(await admin.status(method, `/auction-houses${path}`, body), `${key} ${method} ${path}`).toBe(404);

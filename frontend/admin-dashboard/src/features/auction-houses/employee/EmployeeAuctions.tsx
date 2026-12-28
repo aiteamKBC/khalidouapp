@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { employeeChapter } from "../guide/content";
+import { Guide, HelpButton } from "../guide/Guide";
 import { useText } from "../kit/i18n";
 import { AuctionRoot, Choice, Toasts, useNotices } from "../kit/kit";
 import { explain } from "../model/errors";
@@ -52,6 +54,7 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
   const [changed, setChanged] = useState(0);
   const [shareDrafts, setShareDrafts] = useState<Record<string, ShareDraft>>({});
   const [panel, setPanel] = useState(false);
+  const [help, setHelp] = useState(false);
 
   /* ---------- the host's calls, and what opening something also does ---------- */
   const notices = useHouseNotices(host);
@@ -202,6 +205,7 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
           ...(board ? [{ value: "leaderboard" as const, label: t("Leaderboard", "لوحة الصدارة") }] : []),
           ...(statistics ? [{ value: "statistics" as const, label: status?.statistics_all ? t("Statistics", "الإحصائيات") : t("My statistics", "إحصائياتي") }] : []),
         ]} />
+      <HelpButton onOpen={() => setHelp(true)} />
     </div>
   );
   // Where the row of views scrolls, the one that is open is in sight, and the row fades where it goes on.
@@ -263,6 +267,7 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
       </div>
       {board && <div data-view="leaderboard" hidden={view !== "leaderboard"}><LeaderboardView client={client} active={view === "leaderboard"} tabs={tabs} toasts={toasts} /></div>}
       {statistics && <div data-view="statistics" hidden={view !== "statistics"}><StatisticsView client={client} active={view === "statistics"} all={status?.statistics_all ?? false} tabs={tabs} toasts={toasts} /></div>}
+      {help && <Guide audience="employee" chapter={employeeChapter(view, sub?.kind)} onClose={() => setHelp(false)} />}
       {panel && <NoticePanel notices={notices} onClose={() => setPanel(false)} onOpen={(notice) => { void notices.read({ notice_id: notice.id }); void go(notice.task_id, notice.type); }} />}
     </div>
   );

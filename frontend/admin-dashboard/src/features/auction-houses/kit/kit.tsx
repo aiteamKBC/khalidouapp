@@ -22,11 +22,11 @@ export function useDraft(name: string) {
 
 /** Every auction-house screen lives inside one of these. `dashboard` uses the dashboard's colours;
     otherwise the colours come from the employee's own palette (--k-*). */
-export function AuctionRoot({ lang, dark, dashboard, children }: { lang: Lang; dark: boolean; dashboard?: boolean; children: ReactNode }) {
+export function AuctionRoot({ lang, dark, dashboard, style, children }: { lang: Lang; dark: boolean; dashboard?: boolean; /** The reader's own palette. */ style?: CSSProperties; children: ReactNode }) {
   const [unsent] = useState(() => new Map<string, string>());
   return (
     <LangContext.Provider value={lang}><Unsent.Provider value={unsent}>
-      <div className={`ah ah-ground${dashboard ? " ah-dashboard" : ""}${dark ? " is-dark" : ""}`} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+      <div className={`ah ah-ground${dashboard ? " ah-dashboard" : ""}${dark ? " is-dark" : ""}`} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} style={style}>
         <div className="stage">{children}</div>
       </div>
     </Unsent.Provider></LangContext.Provider>

@@ -137,7 +137,7 @@ After the switch was on and is off again:
 - Sessions and screenshots of house work stay, without the house name.
 - House points are not in the old balance or history.
 - Rounds stay as they are. They are closed when the switch is on again.
-- House notices already sent stay in the old notice lists, and use some of the 100 places. Their links open nothing.
+- House notices already sent are hidden from the old notice lists and take none of the 100 places.
 - Teams and new days started while it was on may have no General Work project. An own task without a project makes it again.
 
 ## 4. Rights, points and locks
@@ -181,15 +181,29 @@ The audit entry still says who won. The board shows that to every manager as wel
    account could run (`services/auction_accounts.py`). The settings list every unlinked account, and "Managers may
    bid" cannot be turned on while a manager of the house is unlinked. Not detectable: a person whose two records
    have different emails.
-4. **Low. Returned work that is not published again.** A manager who could bid on it later still sees what it cost
-   before, until it is published.
+4. **Fixed on 28 Dec 2026. Returned work that is not published again.** Where managers may bid, its old price and
+   bids are closed to every manager who could bid on it later. Opening them ends that manager's chance to bid
+   (`services/auction_returned_work.py`).
 5. **Fixed on 28 Dec 2026. A manager who holds or helps on work** cannot change its deadline, metrics or rules
    (403 `OWN_WORK`). Another manager or an admin can, with a written reason that stays in the history.
-6. **Low. Comments.** Comments of managers written during an auction are kept from the winner. Those written
-   after work came back are not, so they should not name earlier bids.
+6. **Fixed on 28 Dec 2026. Comments.** Comments of managers written during an auction, or after work came back and
+   before somebody has it again, are kept from the people on the work, unless the manager shows them
+   (`services/auction_comments.py`).
 7. **Fixed on 28 Dec 2026. Bids for each person in the statistics** are null for colleagues. Managers, admins and
    the person read them.
-8. **Low. Old notices after switching off.** See section 3.
+8. **Fixed on 28 Dec 2026. Old notices after switching off** are hidden from the old lists and take no places.
 9. **Not checked here.** The test suites, real locks on PostgreSQL, and the frontends. The tests for the two fixes
    were added on 28 Dec 2026 in `test_auction_bidder_managers.py`: the audit log entry, and the deadline of a live
    auction.
+
+## 7. Added after this review: house managers from the employees
+
+Not covered by the review above. A house manager without a dashboard account opens the house screens with the portal
+sign-in. What limits it:
+
+- The portal sign-in is accepted only by the routes of `api/auction_deps.py`, all under `/api/v1/auction-houses`,
+  and only for somebody who manages at least one house and has no dashboard account.
+- Behind it stands an internal account with the status `house_manager` and no usable password. Every other dashboard
+  route and list asks for the status `active`.
+- It is never a company admin: `auction_scope.is_house_admin` is false for it, whatever its role.
+- It is always linked to its employee, so the rules on own bids and own work apply directly.

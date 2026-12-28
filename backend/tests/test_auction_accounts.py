@@ -13,6 +13,7 @@ from auction_world import (
     auctions,
     bid_of,
     close,
+    employee_of,
     give,
     held_by,
     link_account,
@@ -105,15 +106,23 @@ def test_nor_for_the_company_while_a_house_follows_it(h):
 def test_an_unlinked_manager_does_not_join_a_house_where_managers_bid(h):
     link_account(h, "lead", "visible")
     data(save(h, on=True))
-    both = [person_id(h, f"admin {key}") for key in ("lead", "empty")]
+    lead, empty = (person_id(h, f"admin {key}") for key in ("lead", "empty"))
 
-    def managers():
-        return dash(h, "PATCH", f"/{h.house}", "owner", json={"manager_ids": both})
+    def managers(*people, **more):
+        body = {"manager_ids": list(people), **more}
+        return dash(h, "PATCH", f"/{h.house}", "owner", json=body)
 
-    refused(managers(), "MANAGERS_NOT_LINKED", 409)
+    # A new manager is chosen as an employee, so an account of nobody has no way in.
+    for sent in (
+        managers(employee_of(h, "lead"), empty),
+        managers(employee_of(h, "lead"), unlinked_manager_ids=[empty]),
+    ):
+        refused(sent, "INVALID_MANAGER", 422)
+    assert [row["id"] for row in data(dash(h, "GET", "", "owner"))["houses"][0]["managers"]] == [lead]
     add_person(h, "ana")
     link_account(h, "empty", "ana")
-    data(managers())
+    saved = data(managers(employee_of(h, "lead"), employee_of(h, "empty")))
+    assert {row["id"] for row in saved["managers"]} == {lead, empty}
 
 
 def test_a_round_published_with_an_unlinked_manager_keeps_managers_out(h):

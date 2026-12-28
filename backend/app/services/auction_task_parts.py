@@ -164,7 +164,9 @@ def remove_item(db: Session, actor: Actor, task_id: UUID, item_id: UUID) -> None
 # ---- comments and files --------------------------------------------------------------
 
 
-def add_comment(db: Session, actor: Actor, task_id: UUID, body: str) -> None:
+def add_comment(
+    db: Session, actor: Actor, task_id: UUID, body: str, *, for_worker: bool = False
+) -> None:
     task, house, values, _can = _open(db, actor, task_id, finished=True)
     by_admin = isinstance(actor, AdminUser)
     comment = TaskComment(
@@ -172,6 +174,7 @@ def add_comment(db: Session, actor: Actor, task_id: UUID, body: str) -> None:
         admin_user_id=actor.id if by_admin else None,
         employee_id=None if by_admin else actor.id,
         body=body,
+        for_worker=for_worker and by_admin,
     )
     db.add(comment)
     db.flush()

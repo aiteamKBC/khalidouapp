@@ -28,6 +28,7 @@ from app.models import (
     Team,
 )
 from app.services import auction_viewers
+from app.services.auction_scope import in_use
 from app.services.auction_families import routine_name
 from app.services.auction_lots import lot_of
 from app.services.auction_routines import (
@@ -185,7 +186,10 @@ def _task_settings(db: Session, task: Task) -> dict[str, Any]:
 def _still_active(db: Session, company_id: UUID, named: Collection[str]) -> set[str]:
     """``named`` as the people rules write them: "employee:id" and "admin:id"."""
     found: set[str] = set()
-    for kind, model in (("employee", Employee), ("admin", AdminUser)):
+    for kind, model, active in (
+        ("employee", Employee, Employee.status == "active"),
+        ("admin", AdminUser, in_use()),
+    ):
         ids = [UUID(one.partition(":")[2]) for one in named if one.startswith(f"{kind}:")]
         if ids:
             found.update(
@@ -193,7 +197,7 @@ def _still_active(db: Session, company_id: UUID, named: Collection[str]) -> set[
                 for one in db.scalars(
                     select(model.id).where(
                         model.company_id == company_id,
-                        model.status == "active",
+                        active,
                         model.id.in_(ids),
                     )
                 )

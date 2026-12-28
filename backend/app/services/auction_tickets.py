@@ -29,7 +29,7 @@ from app.models import (
 from app.schemas.auction_houses import TicketReply
 from app.services import auction_task_awards
 from app.services.auction_round_common import in_utc
-from app.services.auction_scope import get_held_task, is_house_admin
+from app.services.auction_scope import get_held_task, in_use, is_house_admin
 from app.services.auction_task_common import Actor, log
 
 OPEN, FIXED, CLOSED = "open", "fixed", "closed"
@@ -153,7 +153,7 @@ def ownerless(
                 .options(selectinload(AdminUser.permission_overrides))
                 .where(
                     AdminUser.company_id == house.company_id,
-                    AdminUser.status == "active",
+                    in_use(),
                     AdminUser.id.in_(admin_ids),
                 )
             )

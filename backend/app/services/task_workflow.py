@@ -2,10 +2,11 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, select, update
+from sqlalchemy import ColumnElement, and_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.models import (
     AdminUser,
@@ -704,6 +705,14 @@ def notification_arabic(row: TaskNotification) -> dict[str, str]:
     if not row.title_ar or not row.message_ar:
         return {}
     return {"title_ar": row.title_ar, "message_ar": row.message_ar}
+
+
+def shown_notices() -> ColumnElement[bool]:
+    """SQL condition on ``TaskNotification`` for the old notice lists. Notices of auction houses that
+    were sent before the feature was switched off lead nowhere, so they are not in them."""
+    if settings.auction_houses_enabled:
+        return true()
+    return ~TaskNotification.notification_type.startswith("house_", autoescape=True)
 
 
 def serialize_notification(row: TaskNotification) -> dict[str, Any]:

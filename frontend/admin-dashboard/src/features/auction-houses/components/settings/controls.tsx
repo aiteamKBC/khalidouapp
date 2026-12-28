@@ -124,20 +124,16 @@ export function Steps({ value, onChange, directory }: { value: string[]; onChang
   );
 }
 
-export function PersonPicker({ label, directory, taken, onPick, adminsOnly }: {
-  label: string; directory: Directory | undefined; taken: string[]; onPick: (id: string) => void; adminsOnly?: boolean;
+export function PersonPicker({ label, directory, taken, onPick }: {
+  label: string; directory: Directory | undefined; taken: string[]; onPick: (id: string) => void;
 }) {
   const { t } = useText();
   const free = (list: Person[]) => list.filter((one) => !taken.includes(personKey(one))).map((one) => <option key={personKey(one)} value={personKey(one)}>{one.name}</option>);
   return (
     <select className="input input-short" aria-label={label} value="" disabled={!directory} onChange={(event) => event.target.value && onPick(event.target.value)}>
       <option value="">{label}</option>
-      {adminsOnly ? free(directory?.admins ?? []) : (
-        <>
-          <optgroup label={t("Employees", "الموظفون")}>{free(directory?.employees ?? [])}</optgroup>
-          <optgroup label={t("Dashboard accounts", "حسابات لوحة التحكم")}>{free(directory?.admins ?? [])}</optgroup>
-        </>
-      )}
+      <optgroup label={t("Employees", "الموظفون")}>{free(directory?.employees ?? [])}</optgroup>
+      <optgroup label={t("Dashboard accounts", "حسابات لوحة التحكم")}>{free(directory?.admins ?? [])}</optgroup>
     </select>
   );
 }

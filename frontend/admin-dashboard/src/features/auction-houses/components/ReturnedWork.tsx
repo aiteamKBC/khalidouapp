@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { useText } from "../kit/i18n";
-import { RotateCcw, ShieldAlert, Undo2 } from "../kit/icons";
+import { Mail, RotateCcw, ShieldAlert, Undo2 } from "../kit/icons";
 import { Button, Face, Field } from "../kit/kit";
 import { figure } from "../kit/lots";
 import { assignmentBody, checkAssignment, limitState, type Draft, type ErrorField } from "../model/task-form";
+import { explain } from "../model/messages";
 import { failBody, reasonProblem } from "../model/strikes";
 import { HouseError, type HouseCard, type Returned, type TaskDetail } from "../model/types";
-import { useTaskActions, useTaskForm } from "../queries/tasks";
+import { useAuctionActions, useTaskActions, useTaskForm } from "../queries/tasks";
 import { FailedWith, useAuction } from "./AuctionLayout";
 import { PanelForm, PanelWaiting, useRefusals } from "./panel-form";
 
@@ -63,9 +64,36 @@ export function CameBack({ house, task, returned, strike, draft, set, edit, publ
         <p><strong>{t(`${returned.person.name} did not finish this.`, `لم يُنهِ ${returned.person.name} هذا العمل.`)}</strong> {returned.reason && <span className="cameback-why" dir="auto">{returned.reason}</span>}
           <small>{returned.by ? t(`Taken back by ${returned.by}, ${day(returned.at)}`, `استرجعه ${returned.by}، ${day(returned.at)}`) : t(`Taken back ${day(returned.at)}`, `استُرجع ${day(returned.at)}`)}</small></p>
         {strike}</div>
+      {returned.sealed && <OldPrice house={house} task={task} />}
       {task.can.assign && <GiveAgain house={house} task={task} returned={returned} draft={draft} set={set} onGiven={onGiven} />}
       {(edit || publish) && <div className="row">{edit}{publish}</div>}
     </section>
+  );
+}
+
+/** For a manager who could bid on it if it is published again: its old price and bids stay closed until they choose
+ *  to read them, as in a live auction. */
+function OldPrice({ house, task }: { house: HouseCard; task: TaskDetail }) {
+  const { t, l } = useText();
+  const { notify } = useAuction();
+  const { openReturned } = useAuctionActions(task.id);
+  const [error, setError] = useState<string>();
+  const busy = openReturned.isPending;
+  const read = async () => {
+    if (busy) return;
+    setError(undefined);
+    try {
+      await openReturned.mutateAsync();
+      notify({ title: t("Earlier points and bids opened", "فُتحت النقاط والعروض السابقة"), body: t("You can no longer bid on this task.", "لم يعد بإمكانك التقديم على هذه المهمة."), house });
+    } catch (caught) { setError(l(explain(caught))); }
+  };
+  return (
+    <div className="sealed oldprice" role="group" aria-label={t("Earlier points and bids", "النقاط والعروض السابقة")}>
+      <p>{t("If this is published again you may bid on it yourself, so its earlier points and bids stay closed to you. You can still give it to someone, or publish it.", "إذا طُرحت هذه المهمة من جديد فقد تقدّم عليها بنفسك، لذلك تبقى نقاطها وعروضها السابقة مغلقة أمامك. ما زال بإمكانك إسنادها أو طرحها.")}</p>
+      <button type="button" className="btn btn-solid sealed-read" aria-disabled={busy} aria-busy={busy} onClick={() => void read()}>
+        <Mail size={18} /><span><strong>{busy ? t("Opening them", "جارٍ الفتح") : t("Read the earlier points and bids", "اقرأ النقاط والعروض السابقة")}</strong><small>{t("Ends your chance to bid on this task", "ينهي فرصتك في التقديم على هذه المهمة")}</small></span></button>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </div>
   );
 }
 

@@ -25,6 +25,7 @@ from auction_world import (
     close,
     comparison,
     cut_from,
+    employee_of,
     everything,
     hand_in,
     held_by,
@@ -55,7 +56,7 @@ def new_house(h, name, teams, managers):
     body = {
         "name": {"en": name, "ar": ""},
         "team_ids": [str(team) for team in teams],
-        "manager_ids": [str(h.admins[key].id) for key in managers],
+        "manager_ids": [employee_of(h, key) for key in managers],
     }
     return data(dash(h, "POST", "", "owner", json=body), 201)["id"]
 

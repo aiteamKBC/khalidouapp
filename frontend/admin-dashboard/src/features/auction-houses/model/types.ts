@@ -147,7 +147,10 @@ export type TaskDetail = Card & {
   tracked_seconds: number;
   metrics: { id: string; name: Name; score: number }[];
   checklist_items: { id: string; title: string; completed: boolean; position: number; can_change: boolean }[];
-  comments: { id: string; body: string; author: Person | null; created_at: string }[];
+  /** `private`: only managers see it. */
+  comments: { id: string; body: string; author: Person | null; created_at: string; private: boolean }[];
+  /** A comment written now is kept from the people on the work unless its writer shows it to them. */
+  comment_private: boolean;
   attachments: { id: string; file_name: string; content_type: string | null; size_bytes: number; created_at: string }[];
   /** Employees see only the title and whether it is finished, never who holds it. */
   dependencies: { id: string; task_id: string; title: string; done: boolean }[];
@@ -183,7 +186,7 @@ export type SharedTaskCalls = {
   addItem(id: string, title: string): Promise<TaskDetail>;
   changeItem(id: string, itemId: string, change: { title?: string; completed?: boolean; position?: number }): Promise<TaskDetail>;
   removeItem(id: string, itemId: string): Promise<TaskDetail>;
-  comment(id: string, body: string): Promise<TaskDetail>;
+  comment(id: string, body: string, forWorker?: boolean): Promise<TaskDetail>;
   attach(id: string, file: File): Promise<TaskDetail>;
   /** Saves or opens the file, whichever the host does. */
   openFile(id: string, attachmentId: string, fileName: string): Promise<void>;
@@ -259,6 +262,8 @@ export type EmployeeStatus = {
   leaderboard: boolean; statistics: boolean; statistics_all: boolean;
   /** Null without a strike and without a ban. */
   standing: Standing | null;
+  /** For somebody who runs houses with this sign-in. Null for everyone else. */
+  manages: { house_count: number; unread_count: number; review_count: number } | null;
 };
 export type Place = { view: "work" | "auction" | "offer" | "review" | "points" | null };
 export type BidState = "sent" | "withdrawn" | "won" | "lost";
@@ -383,10 +388,13 @@ export type MyWork = {
 /* ---------- dashboard ---------- */
 /** `review_count`: work whose acceptance is this account's turn, also for a named acceptor who
  *  manages no house. `reviews`: they manage a house, or are or were named, so the queue is shown. */
-export type AdminStatus = { enabled: boolean; is_admin: boolean; house_count: number; review_count: number; reviews: boolean; strikes: boolean };
+export type AdminStatus = { enabled: boolean; account_id: string; is_admin: boolean; house_count: number; review_count: number; reviews: boolean; strikes: boolean };
+/** `id` is the account they manage with. `employee_id` is null for an older account that is linked to nobody.
+ *  Without `has_account` they manage from the employee portal. */
+export type Manager = Person & { employee_id: string | null; has_account: boolean };
 export type HouseCard = HouseBadge & {
   status: "active" | "archived";
-  managers: Person[];
+  managers: Manager[];
   can_manage: boolean;
   counts: Record<Meaning, number>;
   open_auctions: number;
@@ -495,6 +503,8 @@ export type AssignRestDraft = RestOf & {
 export type Returned = {
   person: Person; reason: string | null; at: string; by: string;
   strikes: number | null; banned: boolean;
+  /** This manager may still bid on it, so what it cost before stays closed until they choose to read it. */
+  sealed: boolean;
   /** Everyone who bid on it before, cheapest first, one line a person: their last standing bid. Empty while bids are sealed for the reader. */
   earlier: { person: Person; points: number; units: number | null; unit_points: number | null; deadline: string | null;
     /** They held it and it came back. */ had_it: boolean; banned: boolean; still_member: boolean; open_tasks: number | null; at_limit: boolean }[];
@@ -528,4 +538,9 @@ export type TaskForm = {
   /** Other tasks in this house that a task may depend on. */
   tasks: { id: string; title: string; done: boolean }[];
 };
-export type Directory = { teams: Team[]; admins: Person[]; employees: Person[] };
+export type Colleague = Person & { job_title: string | null; has_account: boolean };
+/** `leaders`: the team leaders already set in Khaliduo. */
+export type Directory = { teams: Team[]; admins: Person[]; employees: Colleague[]; leaders: { team_id: string; employee_id: string }[] };
+/** In the unlinked list `employee` is the one with the same email, as a suggestion. */
+export type Account = { id: string; name: string; email: string; role: string; is_admin: boolean; houses: Name[]; employee: Person | null; can_change: boolean };
+export type AccountList = { unlinked: Account[]; linked: Account[] };

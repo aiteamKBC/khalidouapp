@@ -5,7 +5,8 @@ share) were added at the start of M3 and approved the same day, with exact point
 a row. The bulk and split screens were added at the start of M4 (27 Dec 2026) and approved the same day with two additions (dates beside bids, the parts' total). The routine screens were added
 at the start of M5 and approved on 28 Dec 2026. The owner added four rules for the build (compact headers on
 working screens, wide board columns, no repeated crest on one house's board, confetti once) and, on 28 Dec 2026,
-one more: no side panels. The prototype and the product both follow all five.
+one more: no side panels. The prototype and the product both follow all five. The managers field, the Accounts tab
+and "Manage houses" from the employee portal were added on 28 Dec 2026 at the owner's request.
 
 Open `prototype/index.html` in a browser. It is one file with no server, network
 or real data. The dark bar at the top switches surface, screen, palette, light
@@ -44,6 +45,9 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | First view | In the desktop app at 980 px wide, at least the first full row of cards is visible without scrolling, at the window's minimum height of 640 px. |
 | Pop-ups | Nothing slides in from the side of the screen, on the dashboard, the portal or the tracker. Details open in `Popup`: centred, 760 px wide at most (560 px for lists such as notices), page dimmed behind it, a small house banner with a gold hem and the X in the corner, and its own scrolling under that banner. The X, Escape and a click outside close it. Keyboard focus stays inside and returns to what opened it. It mirrors in Arabic and fills the screen on a phone. A click that began inside, such as selecting text, does not close it. |
 | Full pages | Large flows are pages, never pop-ups: publish a task, compare bids, award a quantity, award parts, one routine task, settings. |
+| Choosing managers | Managers are employees, never dashboard accounts. The leaders of the ticked teams come first as one-tap cards, each marked "Team leader" with the team's small crest and name; a labelled search over all employees stands under them. A leader is a suggestion, never chosen for the admin and never required. Creating and editing a house use the same field. At least one manager, several allowed. |
+| Finding a person | Results open under the field and show initials, name, job title and team. Arrows move, Enter chooses, Escape clears. A person who cannot be chosen stays in the list with the reason in words. The search ignores hamza, ta marbuta and final ya differences. |
+| Manage houses frame | A house manager without a dashboard account opens the manager screens from the employee portal: a top bar with the mark, "Manage houses", the person's name and "Back to my portal", then one row of views. No side menu. It keeps the employee's own palette. Team crests, Houses and Accounts are not in it. |
 | Board columns | A column is never narrower than 264 px. When they do not all fit, the board scrolls sideways inside its own box and the page does not. Column headings stay in view. An empty column has the same width. |
 | Crest on cards | On one house's board, cards carry no crest and no colour stripe, because every card has the same one. Where houses are mixed (My work, open auctions, review queue), each card shows both. |
 | Depth | Three layers: a lit page background, raised cards with a light top edge, and dark clock plates. No flat pale page. No blur or glass. |
@@ -125,6 +129,13 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
   ahead, on track, behind. The groups use the band settings (115% and 85%).
 - **Settings.** The levels are crests in a row under the bar. Each section has an
   icon.
+- **Managers of a house.** The chosen people stand first, with a quiet line on anyone without a dashboard account:
+  "Opens Manage houses from their employee portal". A chosen leader's card stays in place with a tick, so nothing
+  jumps. With no team ticked, or no leader set, a sentence says so. For a house open to every team the leaders of
+  all teams are in a list that scrolls.
+- **Accounts.** Accounts not linked to an employee come first, each with its role and houses. Linking and unlinking
+  open inside the row. The employee with the same email is suggested first; the button names the person. Unlinking
+  says what stops until the account is linked again: bidding and taking on work in the houses it can manage.
 
 ## Screens
 
@@ -146,7 +157,8 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Leaderboard | yes | yes | yes |
 | Statistics | everyone | own only | own only |
 | Settings: rules | yes | | |
-| Settings: team crests, houses | admins | | |
+| Settings: team crests, houses, accounts | admins | | |
+| Manage houses: the manager's dashboard screens in the slim frame | | house managers without a dashboard account | |
 | Components | yes | yes | yes |
 
 State is shared inside one visit: seal a bid in the desktop app and the
@@ -178,7 +190,7 @@ the manager can close it.
 - A house or task stores only what differs. Every row says where its value comes
   from and can return to it. The company view shows which houses differ.
 - Changes are saved together and recorded: who, where, before, after, when.
-- Admins set the company, any house, team crests and the houses themselves.
+- Admins set the company, any house, team crests, the houses themselves and which employee an account belongs to.
   House managers see only the houses they manage.
 - Team crests: 8 colours and 10 shapes in `prototype/src/arms.ts`. Existing and
   new teams get a default pair in order of creation; no two teams share a pair.

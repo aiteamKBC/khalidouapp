@@ -121,7 +121,7 @@ test("after a refusal a new ban, and one that was lifted, are said", () => {
 /* ---------- where things lead, and words ---------- */
 
 test("the strikes page is in the menu only while strikes are used and the account runs a house", () => {
-  const status: AdminStatus = { enabled: true, is_admin: false, house_count: 1, review_count: 0, reviews: false, strikes: true };
+  const status: AdminStatus = { enabled: true, account_id: "me", is_admin: false, house_count: 1, review_count: 0, reviews: false, strikes: true };
   assert.equal(showsStrikes(status), true);
   assert.equal(showsStrikes({ ...status, strikes: false }), false);
   assert.equal(showsStrikes({ ...status, house_count: 0 }), false);

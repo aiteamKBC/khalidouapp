@@ -51,7 +51,7 @@ from test_auction_tasks import dash, new, portal
 from test_hci_foundation import data
 
 PLAN = ("plan.txt", b"Invented plan", "text/plain")
-# key, name, code, team
+# key, name, code, team or None
 PEOPLE = [
     ("nour", "Nour Nabil", "E2E-101", "design"),
     ("yara", "Yara Younes", "E2E-102", "design"),
@@ -60,6 +60,8 @@ PEOPLE = [
     ("tarek", "Tarek Taha", "E2E-105", "video"),
     ("huda", "Huda Hany", "E2E-106", "ai"),
     ("omar", "Omar Osman", "E2E-107", "ai"),  # the same person as the manager "omar"
+    ("mona", "Mona Magdy", "E2E-108", None),  # the same person as the manager "mona"
+    ("laila", "Laila Lotfy", "E2E-109", None),  # manages a house from the portal: no dashboard account
 ]
 TEAMS = {
     "design": ("House Design", "plum", "roundel"),
@@ -78,7 +80,8 @@ def refuse_anything_else():
 
 
 def people(db, company_id):
-    """Teams, employees and the two managers. Omar is one person with both kinds of account."""
+    """Teams, employees and the two managers with a dashboard account. Omar and Mona are
+    one person each with both kinds of account; Omar also works in a team."""
     now = datetime.now(ZoneInfo(TIMEZONE))
     teams = {
         key: Team(company_id=company_id, name=name, status="active")
@@ -96,7 +99,8 @@ def people(db, company_id):
         )  # fmt: skip
         db.add(person)
         db.flush()
-        db.add(TeamMember(team_id=teams[team].id, employee_id=person.id, status="active"))
+        if team:
+            db.add(TeamMember(team_id=teams[team].id, employee_id=person.id, status="active"))
         shift_start, shift_end = shift_around(now, 30)
         db.add(
             EmployeeWorkProfile(
@@ -107,12 +111,12 @@ def people(db, company_id):
         )  # fmt: skip
         employees[key] = person
     managers = {}
-    for key, name, linked in (("mona", "Mona Magdy", None), ("omar", "Omar Osman", "omar")):
+    for key, name in (("mona", "Mona Magdy"), ("omar", "Omar Osman")):
         managers[key] = AdminUser(
             company_id=company_id, name=name, email=f"{key}@e2e.example.com",
             password_hash=hash_password(ADMIN_PASSWORD), role="team_owner", status="active",
             data_scope="assigned_teams",
-            employee_id=employees[linked].id if linked else None,
+            employee_id=employees[key].id,
         )  # fmt: skip
         db.add(managers[key])
     db.commit()
@@ -294,14 +298,14 @@ def main():
     for key, (_name, color, shape) in TEAMS.items():
         arms = {"color": color, "shape": shape}
         data(dash(design, "PUT", f"/teams/{teams[key].id}/arms", "owner", json=arms))
-    for h, names, own, manager in (
-        (design, ("Studio house", "بيت الاستوديو"), ("design", "video"), "mona"),
-        (ai, ("AI house", "بيت الذكاء"), ("ai", "design"), "omar"),
+    for h, names, own, managing in (
+        (design, ("Studio house", "بيت الاستوديو"), ("design", "video"), ("mona", "laila")),
+        (ai, ("AI house", "بيت الذكاء"), ("ai", "design"), ("omar",)),
     ):
         body = {
             "name": dict(zip(("en", "ar"), names, strict=True)),
             "team_ids": [str(teams[key].id) for key in own],
-            "manager_ids": [str(admins[manager].id)],
+            "manager_ids": [str(employees[key].id) for key in managing],
         }
         h.house = data(dash(h, "POST", "", "owner", json=body), 201)["id"]
 

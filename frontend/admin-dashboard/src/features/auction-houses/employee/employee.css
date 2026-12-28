@@ -127,3 +127,7 @@
 .ah .view-tabs .choice[data-more] { --before: 0px; --after: 0px; mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); }
 .ah .view-tabs .choice[data-more~="left"] { --before: 44px; } .ah .view-tabs .choice[data-more~="right"] { --after: 44px; }
 @container stage (min-width: 721px) and (max-width: 1040px) { .ah .ah-bar-in:has(.house-switch):has(.view-tabs button:nth-child(5)) .ah-bar-fact { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ah .view-tabs:has(button:nth-child(5)) .choice button { padding-inline: 10px; } }
+
+/* A manager's comment the person on the work does not see, and the choice to show one. */
+.ah .comment-private { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; color: var(--ah-warn); font-weight: 600; }
+.ah .comment-who { display: grid; justify-items: start; gap: 2px; } .ah .comment-who .check { min-height: 40px; }

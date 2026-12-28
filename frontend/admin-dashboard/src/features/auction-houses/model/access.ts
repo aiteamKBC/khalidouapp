@@ -31,8 +31,8 @@ export type SettingsSearch = {
   group?: string;
   /** Open the form for a new house. */
   new?: boolean;
-  /** The other two settings pages, for admins. Neither means the rules. */
-  view?: "crests" | "houses";
+  /** The other settings pages, for admins. Neither means the rules. */
+  view?: "crests" | "houses" | "accounts";
 };
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
 /** Reads the settings address and drops anything it does not know. */
@@ -43,7 +43,7 @@ export function parseSettingsSearch(search: Record<string, unknown>): SettingsSe
   if (task) found.task = task;
   if (group) found.group = group;
   if (search.new === true || search.new === "true") found.new = true;
-  if (search.view === "crests" || search.view === "houses") found.view = search.view;
+  if (search.view === "crests" || search.view === "houses" || search.view === "accounts") found.view = search.view;
   return found;
 }
 /** The board and the review page both open one task from their address. */

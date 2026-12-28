@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ApiError
 from app.domain.auction_houses import board
 from app.models import (
+    AdminUser,
     AuctionHouse,
     Device,
     Employee,
@@ -293,10 +294,12 @@ def notices(db: Session, employee: Employee) -> dict[str, Any]:
     }
 
 
-def _house_notices(employee: Employee):
+def _house_notices(reader: Employee | AdminUser):
     return (
-        TaskNotification.company_id == employee.company_id,
-        TaskNotification.employee_id == employee.id,
+        TaskNotification.company_id == reader.company_id,
+        TaskNotification.employee_id == reader.id
+        if isinstance(reader, Employee)
+        else TaskNotification.admin_user_id == reader.id,
         TaskNotification.notification_type.startswith("house_", autoescape=True),
         or_(
             TaskNotification.task_id.is_not(None),
@@ -305,9 +308,20 @@ def _house_notices(employee: Employee):
     )
 
 
-def notice_list(db: Session, employee: Employee, before: str | None) -> dict[str, Any]:
+def unread_count(db: Session, reader: Employee | AdminUser) -> int:
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(TaskNotification)
+            .where(*_house_notices(reader), TaskNotification.read_at.is_(None))
+        )
+        or 0
+    )
+
+
+def notice_list(db: Session, reader: Employee | AdminUser, before: str | None) -> dict[str, Any]:
     """The tracker's own list: newest first, with the ones already read."""
-    query = select(TaskNotification).where(*_house_notices(employee))
+    query = select(TaskNotification).where(*_house_notices(reader))
     if before:
         query = query.where(before_mark(before, TaskNotification.created_at, TaskNotification.id))
     rows = db.scalars(
@@ -317,12 +331,7 @@ def notice_list(db: Session, employee: Employee, before: str | None) -> dict[str
     ).all()
     page = rows[:NOTICES_ON_A_PAGE]
     return {
-        "unread_count": db.scalar(
-            select(func.count())
-            .select_from(TaskNotification)
-            .where(*_house_notices(employee), TaskNotification.read_at.is_(None))
-        )
-        or 0,
+        "unread_count": unread_count(db, reader),
         "items": [
             {
                 "id": str(row.id),
@@ -343,11 +352,11 @@ def notice_list(db: Session, employee: Employee, before: str | None) -> dict[str
     }
 
 
-def notices_seen(db: Session, employee: Employee, what: NoticesSeen) -> int:
+def notices_seen(db: Session, reader: Employee | AdminUser, what: NoticesSeen) -> int:
     """Mark this person's own house notices as read. One that is not theirs is simply not counted."""
     query = (
         update(TaskNotification)
-        .where(*_house_notices(employee), TaskNotification.read_at.is_(None))
+        .where(*_house_notices(reader), TaskNotification.read_at.is_(None))
         .values(read_at=datetime.now(UTC))
         .execution_options(synchronize_session=False)
     )

@@ -41,6 +41,13 @@ from app.services import (
     auction_strikes,
     auction_viewers,
 )
+from app.services.auction_comments import (
+    MAX_ENTRIES,
+    comment_line,
+    for_worker,
+    latest_comments,
+    outside_auctions,
+)
 from app.services.auction_families import routines_of
 from app.services.auction_lots import archive_closes, cutting
 from app.services.auction_scope import get_managed_task, get_own_work
@@ -57,7 +64,6 @@ from app.services.auction_task_common import (
 )
 from app.services.auction_task_time import tracked_seconds
 
-MAX_ENTRIES = 200  # the same reading limit as the old task workspace
 MAX_ACTIVITY = 100
 
 # What the holder and helpers may read in the history, and which details of each entry.
@@ -411,41 +417,6 @@ def _shared_parts(
     }
 
 
-def _comments(
-    db: Session, task: Task, *where: ColumnElement[bool]
-) -> list[TaskComment]:
-    """The latest ones, oldest first."""
-    rows = db.scalars(
-        select(TaskComment)
-        .where(TaskComment.task_id == task.id, *where)
-        .order_by(TaskComment.created_at.desc())
-        .limit(MAX_ENTRIES)
-    ).all()
-    return list(reversed(rows))
-
-
-def _outside_auctions(task: Task) -> ColumnElement[bool]:
-    """Managers may discuss the bids while an auction runs. The winner must not read that later."""
-    return ~(
-        exists()
-        .where(
-            TaskAuction.task_id == task.id,
-            TaskComment.created_at >= TaskAuction.opens_at,
-            or_(TaskAuction.ended_at.is_(None), TaskComment.created_at <= TaskAuction.ended_at),
-        )
-        .correlate(TaskComment)
-    )
-
-
-def _comment(row: TaskComment, author: Mapping[str, Any] | None) -> dict[str, Any]:
-    return {
-        "id": str(row.id),
-        "body": row.body,
-        "author": person(author),
-        "created_at": row.created_at.isoformat(),
-    }
-
-
 def _colleagues(
     db: Session, task: Task, award: TaskAward | None, shares: Mapping[str, Any]
 ) -> set[UUID]:
@@ -521,8 +492,8 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
         .order_by(TaskActivity.created_at.desc())
         .limit(MAX_ACTIVITY)
     ).all()
-    comments = _comments(db, task, _outside_auctions(task))
-    entries: list[TaskComment | TaskActivity] = [*comments, *history]
+    comments = latest_comments(db, task, for_worker(task))
+    entries: list[TaskComment | TaskActivity] = [*(row for row, _ in comments), *history]
     people = auction_houses.people(
         db,
         employee.company_id,
@@ -549,7 +520,8 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
         "tracked_seconds": tracked_seconds(
             db, task.company_id, [task.id], employee_id=employee.id
         )[task.id],
-        "comments": [_comment(row, signed(row)) for row in comments],
+        "comments": [comment_line(row, private, signed(row)) for row, private in comments],
+        "comment_private": False,
         "activity": [
             {
                 "id": str(row.id),
@@ -599,10 +571,10 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
     # While the bids are sealed for this account, so is what colleagues wrote about them and the
     # entry with the winning points.
     sealed = role != auction_viewers.READER
-    comments = _comments(
+    comments = latest_comments(
         db,
         task,
-        *([or_(TaskComment.admin_user_id == admin.id, _outside_auctions(task))] if sealed else []),
+        *([or_(TaskComment.admin_user_id == admin.id, outside_auctions(task))] if sealed else []),
     )
     history = db.scalars(
         select(TaskActivity)
@@ -619,7 +591,7 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
         for row in history
         if (row.details or {}).get("employee_id")
     }
-    entries: list[TaskComment | TaskActivity] = [*comments, *history]
+    entries: list[TaskComment | TaskActivity] = [*(row for row, _ in comments), *history]
     people = auction_houses.people(
         db,
         admin.company_id,
@@ -662,12 +634,18 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
             came_back=failed is not None,
             veiled=veiled,
         ),
-        "returned": auction_failure.returned(db, admin, task, house, values, failed)
+        "returned": {
+            **auction_failure.returned(db, admin, task, house, values, failed),
+            # They may give up bidding on it, and then see what it cost and who bid before.
+            "sealed": veiled and role != auction_viewers.BIDDER,
+        }
         if failed is not None
         else None,
         "archive_closes": archive_closes(db, task) if can["archive"] else None,
         "tracked_seconds": tracked_seconds(db, task.company_id, [task.id])[task.id],
-        "comments": [_comment(row, author(row)) for row in comments],
+        "comments": [comment_line(row, private, author(row)) for row, private in comments],
+        # What a manager writes now stays among managers, unless they say otherwise.
+        "comment_private": failed is not None or auction is not None,
         "activity": [
             {
                 "id": str(row.id),

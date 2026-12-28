@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BarChart3, CalendarCheck2, ClipboardCheck, Clock, Coins, Gavel, Landmark, LayoutDashboard, Moon, ShieldAlert, SlidersHorizontal, Sun, Trophy, UserRound, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BarChart3, CalendarCheck2, ClipboardCheck, Clock, Coins, Gavel, Landmark, LayoutDashboard, LayoutGrid, Moon, ShieldAlert, SlidersHorizontal, Sun, Trophy, UserRound, Users, type LucideIcon } from "lucide-react";
 import { appearanceVariables } from "../../../../../frontend/shared/appearance-palettes";
 import { Auctions, BidScreen, Compare } from "./auction";
 import { Components } from "./components";
@@ -9,7 +9,9 @@ import { Offers, ShareWork, useOffers } from "./helpers";
 import { Board, Houses, Publish } from "./houses";
 import { BulkAward, PartsAward } from "./kinds";
 import { LangContext, useText, type Lang, type Text } from "./i18n";
-import { Face, Toasts } from "./kit";
+import { Button, Face, Toasts } from "./kit";
+import { Accounts } from "./people";
+import { person } from "./data";
 import { Balance, Leaderboard, Statistics } from "./points";
 import { RoutinePage, Routines } from "./routines";
 import { HouseEditor, Settings, TeamArms } from "./settings";
@@ -38,18 +40,22 @@ const SCREENS: Record<Screen, { name: Text; on: Surface[]; view: () => React.Rea
   settings: { name: T("Settings: rules", "الإعدادات: القواعد"), on: ["dashboard"], view: () => <Settings /> },
   teams: { name: T("Settings: team crests", "الإعدادات: شارات الفرق"), on: ["dashboard"], view: () => <TeamArms /> },
   house: { name: T("Settings: houses", "الإعدادات: الدور"), on: ["dashboard"], view: () => <HouseEditor /> },
+  accounts: { name: T("Settings: accounts", "الإعدادات: الحسابات"), on: ["dashboard"], view: () => <Accounts /> },
   statistics: { name: T("Statistics", "الإحصائيات"), on: ["dashboard", "portal", "desktop"], view: () => <Statistics /> },
   components: { name: T("Components", "المكونات"), on: ["dashboard", "portal", "desktop"], view: () => <Components /> },
 };
 const SURFACES: { id: Surface; name: Text }[] = [
   { id: "dashboard", name: T("Dashboard", "لوحة التحكم") }, { id: "portal", name: T("Employee portal", "بوابة الموظف") }, { id: "desktop", name: T("Desktop app", "تطبيق الكمبيوتر") },
 ];
+/** Only a company admin opens these. */
+const ADMIN: Screen[] = ["teams", "house", "accounts"];
 type Skin = "orbit" | "ember" | "forest";
 
 function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
   const { t, l } = useText();
   const store = useStore();
-  const { surface, screen, go, setSurface, admin, setAdmin, setScope } = store;
+  const { surface, screen, go, setSurface, admin, setAdmin, setScope, slim, leads, setLeads, manage } = store;
+  const place = slim ? "manage" : surface;
   const query = new URLSearchParams(location.hash.slice(1));
   const [dark, setDark] = useState(query.get("theme") === "dark");
   const [skin, setSkin] = useState<Skin>((query.get("skin") as Skin) || "orbit");
@@ -57,9 +63,11 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
   const show = (id: string) => { setStateId(id); store.setCrew("t14", CREW_STATES[id] ?? []); };
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const first = query.get("surface") as Surface | null;
+    const first = query.get("surface") as Surface | "manage" | null;
     const page = query.get("screen") as Screen | null;
-    if (first && SURFACES.some((one) => one.id === first)) setSurface(first);
+    if (first === "manage") manage(true);
+    if (query.get("leads")) setLeads(true);
+    if (first && first !== "manage" && SURFACES.some((one) => one.id === first)) setSurface(first);
     if (page && page in SCREENS) go(page, { ...(query.get("task") ? { task: query.get("task")! } : {}), ...(query.get("routine") ? { routine: query.get("routine")! } : {}), ...(query.get("again") ? { again: query.get("again")! } : {}) });
     if (query.get("strikes")) store.myStrikes(Number(query.get("strikes")));
     if (query.get("state")) show(query.get("state")!);
@@ -70,19 +78,20 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
   useEffect(() => {
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.documentElement.lang = lang;
-    if (ready) history.replaceState(null, "", `#${new URLSearchParams({ surface, screen, theme: dark ? "dark" : "light", lang, skin })}`);
-  }, [lang, surface, screen, dark, skin, ready]);
+    if (ready) history.replaceState(null, "", `#${new URLSearchParams({ surface: place, screen, theme: dark ? "dark" : "light", lang, skin, ...(leads && !slim ? { leads: "1" } : {}) })}`);
+  }, [lang, place, screen, dark, skin, leads, slim, ready]);
   const step = (id: string) => ({ none: t("No helpers yet", "بلا مساعدين"), draft: t("Setting a share", "تحديد حصة"), waiting: t("Waiting for an answer", "بانتظار الرد"), declined: t("One declined", "رُفضت حصة"), accepted: t("All accepted", "قُبلت كلها") })[id] ?? id;
-  const change = (next: Surface) => { setSurface(next); if (!SCREENS[screen].on.includes(next)) go(next === "dashboard" ? "houses" : "auctions"); };
-  const vars = surface === "dashboard" ? {} : (appearanceVariables({ skin, mode: dark ? "dark" : "light" }) as React.CSSProperties);
+  const change = (next: Surface | "manage") => { if (next === "manage") return manage(true); if (slim) manage(false); setSurface(next); if (slim || !SCREENS[screen].on.includes(next)) go(next === "dashboard" ? "houses" : "auctions"); };
+  const vars = place === "dashboard" ? {} : (appearanceVariables({ skin, mode: dark ? "dark" : "light" }) as React.CSSProperties);
   return (
-    <div className={`ah ah-${surface}${dark ? " is-dark" : ""}`} style={vars}>
+    <div className={`ah ah-${slim ? "portal" : surface}${dark ? " is-dark" : ""}`} style={vars}>
       <div className="review-bar">
         <strong>{t("Auction houses design", "تصميم دور المزادات")}</strong>
-        <label>{t("Surface", "الواجهة")}<select value={surface} onChange={(e) => change(e.target.value as Surface)}>{SURFACES.map((one) => <option key={one.id} value={one.id}>{l(one.name)}</option>)}</select></label>
-        <label>{t("Screen", "الشاشة")}<select value={screen} onChange={(e) => go(e.target.value as Screen)}>{(Object.keys(SCREENS) as Screen[]).filter((id) => SCREENS[id].on.includes(surface)).map((id) => <option key={id} value={id}>{l(SCREENS[id].name)}</option>)}</select></label>
-        {surface === "dashboard" && <label>{t("Signed in as", "الدخول بصفة")}<select value={admin ? "admin" : "manager"} onChange={(e) => { const next = e.target.value === "admin"; setAdmin(next); setScope(next ? "company" : "studio"); if (!next && (screen === "teams" || screen === "house")) go("settings"); }}><option value="admin">{t("Admin", "مسؤول")}</option><option value="manager">{t("House manager", "مدير دار")}</option></select></label>}
-        {surface !== "dashboard" && <label>{t("Palette", "الألوان")}<select value={skin} onChange={(e) => setSkin(e.target.value as Skin)}><option value="orbit">Orbit</option><option value="ember">Ember</option><option value="forest">Forest</option></select></label>}
+        <label>{t("Surface", "الواجهة")}<select value={place} onChange={(e) => change(e.target.value as Surface | "manage")}>{SURFACES.map((one) => <option key={one.id} value={one.id}>{l(one.name)}</option>)}<option value="manage">{t("Manage houses, from the portal", "إدارة الدور، من البوابة")}</option></select></label>
+        <label>{t("Screen", "الشاشة")}<select value={screen} onChange={(e) => go(e.target.value as Screen)}>{(Object.keys(SCREENS) as Screen[]).filter((id) => SCREENS[id].on.includes(surface) && (admin || !ADMIN.includes(id))).map((id) => <option key={id} value={id}>{l(SCREENS[id].name)}</option>)}</select></label>
+        {surface === "portal" && <label>{t("Signed in as", "الدخول بصفة")}<select value={leads ? "leads" : "employee"} onChange={(e) => setLeads(e.target.value === "leads")}><option value="employee">{t("Employee", "موظف")}</option><option value="leads">{t("House manager, no dashboard account", "مدير دار بلا حساب لوحة تحكم")}</option></select></label>}
+        {place === "dashboard" && <label>{t("Signed in as", "الدخول بصفة")}<select value={admin ? "admin" : "manager"} onChange={(e) => { const next = e.target.value === "admin"; setAdmin(next); setScope(next ? "company" : "studio"); if (!next && ADMIN.includes(screen)) go("settings"); }}><option value="admin">{t("Admin", "مسؤول")}</option><option value="manager">{t("House manager", "مدير دار")}</option></select></label>}
+        {place !== "dashboard" && <label>{t("Palette", "الألوان")}<select value={skin} onChange={(e) => setSkin(e.target.value as Skin)}><option value="orbit">Orbit</option><option value="ember">Ember</option><option value="forest">Forest</option></select></label>}
         {screen === "bid" && <label>{t("Task", "المهمة")}<select value={store.taskId} onChange={(e) => go("bid", { task: e.target.value })}><option value="t1">{t("One task", "مهمة واحدة")}</option><option value="t15">{t("A quantity", "كمية")}</option><option value="t16">{t("In parts", "على أجزاء")}</option><option value="t19">{t("A routine", "متكررة")}</option></select></label>}
         {surface !== "dashboard" && <label>{t("Strikes", "الإنذارات")}<select value={store.strikes.filter((one) => one.who === "nour").length} onChange={(e) => store.myStrikes(Number(e.target.value))}>{[0, 1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select></label>}
         {screen === "helpers" && <label>{t("Show", "الحالة")}<select value={stateId} onChange={(e) => show(e.target.value)}>{Object.keys(CREW_STATES).map((id) => <option key={id} value={id}>{step(id)}</option>)}</select></label>}
@@ -90,24 +99,36 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
         <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} lang={lang === "en" ? "ar" : "en"}>{lang === "en" ? "العربية" : "English"}</button>
         <span>{t("Sample data", "بيانات تجريبية")}</span>
       </div>
-      <Shell><main className="stage" key={`${surface}-${screen}-${store.again ?? ""}`}>{SCREENS[screen].view()}</main></Shell>
+      <Shell><main className="stage" key={`${place}-${screen}-${store.again ?? ""}`}>{SCREENS[screen].view()}</main></Shell>
       <Toasts items={store.notices} onDismiss={store.dismiss} />
     </div>
   );
 }
 
-const GROUP: Partial<Record<Screen, Screen>> = { bid: "auctions", publish: "houses", compare: "houses", bulkaward: "houses", partsaward: "houses", routines: "houses", routine: "houses", ticket: "review", teams: "settings", house: "settings" };
+const GROUP: Partial<Record<Screen, Screen>> = { bid: "auctions", publish: "houses", compare: "houses", bulkaward: "houses", partsaward: "houses", routines: "houses", routine: "houses", ticket: "review", teams: "settings", house: "settings", accounts: "settings" };
 /** An employee reaches tickets from the work he holds; a manager from the review queue. */
 const activeTab = (surface: Surface, screen: Screen): Screen =>
   surface === "dashboard" ? (screen === "board" ? "houses" : GROUP[screen] ?? screen) : screen === "ticket" || screen === "helpers" || screen === "offers" ? "board" : GROUP[screen] ?? screen;
 function Shell({ children }: { children: React.ReactNode }) {
   const { t, l } = useText();
-  const { surface, screen, go, reviews, viewer, admin } = useStore();
+  const { surface, screen, go, reviews, viewer, admin, slim, leads, manage } = useStore();
   const offers = useOffers().filter((one) => one.share.state === "waiting").length;
   const waiting = reviews.filter((item) => item.chain[item.step] === viewer).length;
   const link = (id: Screen, name: Text, Icon: LucideIcon) => (
     <button key={id} type="button" aria-current={activeTab(surface, screen) === id ? "page" : undefined} onClick={() => go(id)}>
       <Icon size={18} />{l(name)}{id === "review" && waiting > 0 && <span className="nav-count num">{waiting}</span>}{id === "board" && surface !== "dashboard" && offers > 0 && <span className="nav-count num">{offers}</span>}</button>
+  );
+  const views = <>{link("houses", T("Houses", "الدور"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("strikes", T("Strikes", "الإنذارات"), ShieldAlert)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}{link("statistics", T("Statistics", "الإحصائيات"), BarChart3)}{link("settings", T("Settings", "الإعدادات"), SlidersHorizontal)}</>;
+  useEffect(() => { document.querySelector(".slim-views [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [slim, screen]);
+  if (slim) return (
+    <div className="slim">
+      <header className="slim-top"><div className="brand"><span className="brand-logo" /><span>Khaliduo</span></div>
+        <strong className="slim-title">{t("Manage houses", "إدارة الدور")}</strong>
+        <span className="slim-who"><Face id={viewer} /><span>{l(person(viewer).name)}</span></span>
+        <Button className="back" icon={<ArrowLeft size={16} />} onClick={() => manage(false)}>{t("Back to my portal", "العودة إلى بوابتي")}</Button></header>
+      <nav className="tabs slim-views" aria-label={t("Manage houses", "إدارة الدور")}>{views}</nav>
+      {children}
+    </div>
   );
   if (surface === "dashboard") return (
     <div className="dash">
@@ -116,14 +137,14 @@ function Shell({ children }: { children: React.ReactNode }) {
         <p>{t("Existing pages", "الصفحات الحالية")}</p>
         {([[LayoutDashboard, T("Overview", "نظرة عامة")], [CalendarCheck2, T("Attendance", "الحضور")], [Users, T("Teams", "الفرق")]] as [LucideIcon, Text][]).map(([Icon, name]) => <span key={name.en} className="nav-idle"><Icon size={18} />{l(name)}</span>)}
         <p>{t("Auctions", "المزادات")}</p>
-        {link("houses", T("Houses", "الدور"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("strikes", T("Strikes", "الإنذارات"), ShieldAlert)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}{link("statistics", T("Statistics", "الإحصائيات"), BarChart3)}{link("settings", T("Settings", "الإعدادات"), SlidersHorizontal)}
+        {views}
         <div className="dash-user"><Face id={viewer} /><span>{t("Dalia Nassar", "داليا نصار")}<small>{admin ? t("Admin", "مسؤول") : t("House manager", "مدير دار")}</small></span></div>
       </nav>
       <div className="dash-main">{children}</div>
     </div>
   );
   const tabs = <nav className="tabs" aria-label={t("Auctions", "المزادات")}>{link("auctions", T("Auctions", "المزادات"), Gavel)}{link("board", T("My work", "أعمالي"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("balance", T("My points", "نقاطي"), Coins)}{link("statistics", T("My statistics", "إحصائياتي"), BarChart3)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}</nav>;
-  if (surface === "portal") return <div className="portal"><header><div className="brand"><span className="brand-logo" /><span>Khaliduo</span></div>{tabs}<Face id={viewer} /></header>{children}</div>;
+  if (surface === "portal") return <div className="portal"><header><div className="brand"><span className="brand-logo" /><span>Khaliduo</span></div>{tabs}{leads && <Button className="portal-manage" icon={<LayoutGrid size={16} />} onClick={() => manage(true)}>{t("Manage houses", "إدارة الدور")}</Button>}<Face id={viewer} /></header>{children}</div>;
   return (
     <div className="desk"><div className="window">
       <header className="titlebar"><div className="brand"><span className="brand-logo" /></div>

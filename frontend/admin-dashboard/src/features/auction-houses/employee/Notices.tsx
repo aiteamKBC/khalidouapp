@@ -11,7 +11,7 @@ import "./employee.css";
 const EVERY = 60_000;
 
 /** The list behind the bell. Only a host with `client.notices` has one: the tracker. */
-export function useHouseNotices(client: EmployeeClient) {
+export function useHouseNotices(client: Pick<EmployeeClient, "notices" | "noticesSeen">) {
   const [list, setList] = useState<HouseNotices | null>(null);
   const [trouble, setTrouble] = useState<Name | null>(null);
   const [busy, setBusy] = useState(false);

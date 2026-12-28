@@ -1,5 +1,5 @@
 import { withQuery } from "@/api/client";
-import type { AdminStatus, Board, Directory, HouseCard, HouseList, Team } from "../model/types";
+import type { AccountList, AdminStatus, Board, Directory, HouseCard, HouseList, HouseNotices, Team } from "../model/types";
 import type { ArmsBody, HouseCreateBody, HouseUpdateBody } from "../model/requests";
 import { get, part, send } from "./http";
 
@@ -11,3 +11,12 @@ export const readDirectory = (signal?: AbortSignal) => get<Directory>("/director
 export const createHouse = (body: HouseCreateBody) => send<HouseCard>("POST", "", body);
 export const updateHouse = (houseId: string, body: HouseUpdateBody) => send<HouseCard>("PATCH", `/${part(houseId)}`, body);
 export const saveArms = (teamId: string, body: ArmsBody) => send<Team>("PUT", `/teams/${part(teamId)}/arms`, body);
+/** Dashboard accounts and the employees they belong to. Company admins only. */
+export const readAccounts = (signal?: AbortSignal) => get<AccountList>("/accounts", signal);
+export const linkAccount = (accountId: string, employeeId: string) => send<AccountList>("PUT", `/accounts/${part(accountId)}/employee`, { employee_id: employeeId });
+export const unlinkAccount = (accountId: string) => send<AccountList>("DELETE", `/accounts/${part(accountId)}/employee`);
+/** A manager's own house notices, for those who have no dashboard to read them in. */
+export const managerNotices = {
+  notices: (before?: string) => get<HouseNotices>(withQuery("/notices", { before })),
+  noticesSeen: async (what: { notice_id: string } | { all: true }) => { await send("POST", "/notices/seen", what); },
+};

@@ -4,6 +4,7 @@ import MotionPage from "@/components/motion/MotionPage";
 import AnimatedText from "@/components/motion/AnimatedText";
 import HeroRays from "@/components/motion/HeroRays";
 import StarButton from "@/components/motion/StarButton";
+import { managePortalHouses } from "@/features/auction-houses/api/portal-manager";
 import { useAppearance } from "./useAppearance";
 import { appearanceVariables } from "../../../../shared/appearance-palettes";
 import "./dashboard-skins.css";
@@ -103,6 +104,8 @@ export default function EmployeeWorkspace({
   const { appearance, updateAppearance } = useAppearance(token);
   const { mode: theme, skin } = appearance;
   const toggleTheme = () => updateAppearance({ mode: theme === "dark" ? "light" : "dark" });
+  // Back in the portal, the manager screens are left (spec 023). Not on the way out: they still need the sign-in.
+  useEffect(() => managePortalHouses(false), []);
   const [trackerMode, setTrackerMode] = useState(initialMode === "tracker");
   const client = useQueryClient();
   const { prompt, dialog: notePromptDialog } = useNotePrompt();
@@ -676,6 +679,7 @@ export default function EmployeeWorkspace({
                     token={token}
                     dark={theme === "dark"}
                     open={openWork}
+                    manages={houseWork.manages}
                   />
                 </div>
               )}

@@ -9,6 +9,11 @@ from app.database.base import Base
 from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
+# The status of an account that only opens the auction houses its employee manages, and only with that
+# employee's portal sign-in. Every other sign-in and list asks for "active".
+HOUSE_ONLY = "house_manager"
+
+
 def default_admin_data_scope(context) -> str:
     # HR is a company-wide role (it owns payroll and salary access), so a new HR
     # row must default to company scope like general admin. Only team owners are

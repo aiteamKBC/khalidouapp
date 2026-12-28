@@ -122,7 +122,7 @@ export function RulesView({ isAdmin, catalogue, houses, directory, at, loading, 
           </div>
         </div>
       )}
-      <Unlinked at={at} />
+      <Unlinked at={at} isAdmin={isAdmin} />
       <div className="settings" inert={loading} aria-busy={loading}>
         <nav className="settings-nav" aria-label={t("Sections", "الأقسام")}>
           <label className="search"><Search size={16} /><input type="search" aria-label={t("Find a setting", "ابحث عن إعداد")} placeholder={t("Find a setting", "ابحث عن إعداد")} value={find} onChange={(event) => setFind(event.target.value)} /></label>

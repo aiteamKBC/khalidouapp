@@ -1,4 +1,6 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { managePortalHouses, usePortalManager } from "@/features/auction-houses/api/portal-manager";
 import { AppShell } from "@/components/layout/AppShell";
 import { AdminSessionGate } from "@/components/auth/AdminSessionGate";
 import { useAuth } from "@/lib/auth";
@@ -6,12 +8,26 @@ import { requiredPermissionForPath } from "@/lib/permissions";
 import { ShieldX } from "lucide-react";
 
 export const Route = createFileRoute("/_app")({
-  component: () => (
+  component: AppRoute,
+});
+
+function AppRoute() {
+  // Spec 023: a house manager without a dashboard account opens the auction houses, and nothing else here, with
+  // the portal sign-in. The server checks it on every request; no other dashboard address accepts it.
+  const portal = usePortalManager() !== null;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // On the way back to the portal its address is already here while this layout is still drawn.
+  const houses = pathname === "/employee" || pathname === "/auction-houses" || pathname.startsWith("/auction-houses/");
+  useEffect(() => {
+    if (portal && !houses) managePortalHouses(false);
+  }, [portal, houses]);
+  if (portal && houses) return <Outlet />;
+  return (
     <AdminSessionGate>
       <AppLayout />
     </AdminSessionGate>
-  ),
-});
+  );
+}
 
 function AppLayout() {
   const { can } = useAuth();

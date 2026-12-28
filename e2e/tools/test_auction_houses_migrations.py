@@ -1,4 +1,4 @@
-"""Auction houses (spec 023): the six migrations over a database that already holds work.
+"""Auction houses (spec 023): the seven migrations over a database that already holds work.
 
 Runs only in the disposable PostgreSQL harness (``postgres_contracts.py``). A template database stands where
 ``main`` stands today, with a company, a project task, points, notices and comments in it. Each test works on
@@ -56,6 +56,7 @@ REVISIONS = [
     "20261230_000097",  # bulk and split
     "20261231_000098",  # routines
     "20270101_000099",  # strikes
+    "20270102_000100",  # managers
 ]
 HEAD = REVISIONS[-1]
 

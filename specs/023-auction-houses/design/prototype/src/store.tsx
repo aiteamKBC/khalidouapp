@@ -5,13 +5,14 @@ import { ArmsContext, type ArmsMap, type Notice } from "./kit";
 import { TEAM_IDS } from "./data";
 import { defaultArms } from "./arms";
 import type { Value } from "./catalogue";
+import { ACCOUNTS } from "./staff";
 import { ROUTINES, type Routine, type Version } from "./routine-data";
 
 export type Surface = "dashboard" | "portal" | "desktop";
 export type Screen =
   | "houses" | "board" | "publish" | "compare" | "auctions" | "bid"
   | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components"
-  | "settings" | "teams" | "house" | "helpers" | "offers" | "bulkaward" | "partsaward" | "routines" | "routine" | "strikes";
+  | "settings" | "teams" | "house" | "accounts" | "helpers" | "offers" | "bulkaward" | "partsaward" | "routines" | "routine" | "strikes";
 export type Scope = "company" | HouseId | "task";
 type Change = { who: string; where: Scope; key: string; from: string; to: string; when: number };
 const SAVED: Partial<Record<Scope, Record<string, Value>>> = {
@@ -87,7 +88,12 @@ function useStoreValue() {
   const [reviews, setReviews] = useState<ReviewItem[]>(REVIEWS);
   const [tickets, setTickets] = useState<Ticket[]>(TICKETS);
   const [arms, setArms] = useState<ArmsMap>(() => Object.fromEntries(TEAM_IDS.map((id, n) => [id, defaultArms(n)])) as ArmsMap);
-  const [admin, setAdmin] = useState(true);
+  const [asAdmin, setAdmin] = useState(true);
+  /** A house manager without a dashboard account: the portal shows "Manage houses", which opens the manager screens in a slim frame. */
+  const [leads, setLeads] = useState(false);
+  const [slim, setSlim] = useState(false);
+  const [accounts, setAccounts] = useState(ACCOUNTS);
+  const admin = asAdmin && !slim;
   const [scope, setScope] = useState<Scope>("company");
   const [saved, setSaved] = useState(SAVED);
   const [log, setLog] = useState<Change[]>([]);
@@ -125,7 +131,9 @@ function useStoreValue() {
       surface, setSurface, screen, go, houseId, setHouse, taskId, tasks, bids, withdrawn, award, setAward,
       reviews, setReviews, tickets, setTickets, notices, arms, setArms, admin, setAdmin, scope, setScope, saved, setSaved, log, setLog,
       crews, setCrew: (id: string, crew: Share[]) => setCrews((all) => ({ ...all, [id]: crew })),
-      viewer: surface === "dashboard" ? "dalia" : "nour",
+      accounts, setAccounts, leads, setLeads, slim,
+      manage: (on: boolean) => { setLeads(true); setSlim(on); setSurface(on ? "dashboard" : "portal"); if (on) { setHouse("design"); setScope("design"); } else setScope(asAdmin ? "company" : "studio"); go(on ? "houses" : "auctions"); },
+      viewer: slim || (surface === "portal" && leads) ? "salma" : surface === "dashboard" ? "dalia" : "nour",
       addTask: (task: Task) => setTasks((all) => [task, ...all]),
       moveTask: (id: string, stage: Task["stage"]) =>
         setTasks((all) => all.map((task) => (task.id === id ? { ...task, stage } : task))),
@@ -142,7 +150,7 @@ function useStoreValue() {
       },
       dismiss: (id: number) => setNotices((all) => all.filter((item) => item.id !== id)),
     };
-  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, crews, strikes, routines, routineId, again, reviews, tickets, notices, arms, admin, scope, saved, log]);
+  }, [surface, screen, houseId, taskId, tasks, bids, withdrawn, award, crews, strikes, routines, routineId, again, reviews, tickets, notices, arms, asAdmin, admin, scope, saved, log, accounts, leads, slim]);
 }
 type Store = ReturnType<typeof useStoreValue>;
 const StoreContext = createContext<Store | null>(null);

@@ -118,6 +118,19 @@ def link_account(h, account, key):
         db.commit()
 
 
+def employee_of(h, account):
+    """The id of the employee behind a dashboard account: managers are chosen as employees. An
+    account of nobody gets an employee with its own email, in no team, so choosing them links the
+    two."""
+    with h.factory() as db:
+        linked = db.get(AdminUser, h.admins[account].id).employee_id
+    if linked:
+        return str(linked)
+    if account not in h.employees:
+        add_person(h, account, team=None)
+    return str(h.employees[account].id)
+
+
 def person_id(h, who):
     """The id behind "admin lead" or "visible"."""
     account = who.removeprefix("admin ")

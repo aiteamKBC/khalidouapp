@@ -1,6 +1,5 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
-import { useAuth } from "@/lib/auth";
 import { houseFill } from "../kit/arms";
 import { Count, Hero, HeroStats } from "../kit/hero";
 import { useText } from "../kit/i18n";
@@ -41,13 +40,12 @@ const MEANING: Record<Meaning, Name> = {
 /** The hall: one rich card per house, hung from its rail. */
 export function HouseList() {
   const { t, l } = useText();
-  const { user } = useAuth();
   const { status } = useAuction();
   const houses = useHouses();
   const [scope, setScope] = useState<"all" | "mine">("all");
   const all = houses.data?.houses ?? [];
-  const canSplit = scopeHelps(all, user?.id);
-  const list = canSplit && scope === "mine" ? all.filter((house) => managedBy(house, user?.id)) : all;
+  const canSplit = scopeHelps(all, status.account_id);
+  const list = canSplit && scope === "mine" ? all.filter((house) => managedBy(house, status.account_id)) : all;
   const newHouse = (
     <Link to="/auction-houses/settings" search={{ new: true }} className="btn btn-solid"><Plus size={16} />{t("New house", "دار جديدة")}</Link>
   );

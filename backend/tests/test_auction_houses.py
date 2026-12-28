@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import event, select
 
-from auction_world import link_account
+from auction_world import employee_of, link_account, set_status
 from test_assessment_survey import device_headers, employee_headers
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.core.config import settings
@@ -52,9 +52,10 @@ def refused(response, status, code):
 
 
 def house(h, *, name=None, managers=("lead",), **body):
+    """``managers`` name dashboard accounts; the request names the employees behind them."""
     body = {
         "name": name or NAME,
-        "manager_ids": [str(h.admins[key].id) for key in managers],
+        "manager_ids": [employee_of(h, key) for key in managers],
         **({} if body.get("everyone") else {"team_ids": [h.team_id]}),
         **body,
     }
@@ -80,12 +81,17 @@ def test_flag_off_hides_every_route_except_status(h, monkeypatch):
     off = data(call(h, "GET", "/status"))
     assert off == {
         "enabled": False, "is_admin": True, "house_count": 0, "review_count": 0, "reviews": False,
-        "strikes": False,
+        "strikes": False, "account_id": str(h.admins["owner"].id),
     }  # fmt: skip
     for method, path in (
         ("GET", ""),
         ("POST", ""),
         ("GET", "/directory"),
+        ("GET", "/accounts"),
+        ("PUT", f"/accounts/{h.admins['lead'].id}/employee"),
+        ("DELETE", f"/accounts/{h.admins['lead'].id}/employee"),
+        ("GET", "/notices"),
+        ("POST", "/notices/seen"),
         ("PUT", f"/teams/{h.team_id}/arms"),
         ("GET", "/settings/catalogue"),
         ("GET", "/settings?level=company"),
@@ -103,19 +109,22 @@ def test_status_counts_only_the_houses_the_account_runs(h):
     house(h, managers=("hr",))
     assert data(call(h, "GET", "/status")) == {
         "enabled": True, "is_admin": True, "house_count": 2, "review_count": 0, "reviews": True,
-        "strikes": True,
+        "strikes": True, "account_id": str(h.admins["owner"].id),
     }  # fmt: skip
     assert data(call(h, "GET", "/status", "lead")) == {
         "enabled": True, "is_admin": False, "house_count": 1, "review_count": 0, "reviews": True,
-        "strikes": True,
-    }
+        "strikes": True, "account_id": str(h.admins["lead"].id),
+    }  # fmt: skip
     assert data(call(h, "GET", "/status", "foreign"))["house_count"] == 0
 
 
 def test_employee_and_device_tokens_are_refused(h):
-    for headers in (employee_headers(h), device_headers(h)):
-        for path in ("", "/status", "/directory", "/settings?level=company"):
-            assert h.client.get(API + path, headers=headers).status_code == 401, path
+    """Only an employee who manages a house from the portal gets in with that sign-in
+    (test_auction_portal_managers.py)."""
+    for path in ("", "/status", "/directory", "/settings?level=company"):
+        assert h.client.get(API + path, headers=device_headers(h)).status_code == 401, path
+        answer = h.client.get(API + path, headers=employee_headers(h))
+        refused(answer, 403, "NOT_A_HOUSE_MANAGER")
 
 
 def test_a_manager_sees_only_their_houses_and_cannot_change_them(h):
@@ -129,7 +138,7 @@ def test_a_manager_sees_only_their_houses_and_cannot_change_them(h):
     refused(call(h, "PATCH", f"/{mine['id']}", "lead", json=body), 403, "ADMINS_ONLY")
     # Another house answers 404, so its existence is not given away.
     refused(call(h, "PATCH", f"/{other['id']}", "lead", json=body), 404, "HOUSE_NOT_FOUND")
-    create = {"name": NAME, "everyone": True, "manager_ids": [str(h.admins["lead"].id)]}
+    create = {"name": NAME, "everyone": True, "manager_ids": [employee_of(h, "lead")]}
     refused(call(h, "POST", actor="lead", json=create), 403, "ADMINS_ONLY")
 
 
@@ -150,6 +159,7 @@ def test_another_company_gets_404_and_an_empty_list(h):
 
 def test_create_answers_the_full_card(h):
     card = house(h, managers=("lead", "hr", "lead"))
+    """The managers are the employees' own dashboard accounts, now linked to them."""
     team_id, lead, hr = h.team_id, str(h.admins["lead"].id), str(h.admins["hr"].id)
     assert card == {
         "id": card["id"],
@@ -166,9 +176,11 @@ def test_create_answers_the_full_card(h):
         "status": "active",
         "managers": [
             {"id": hr, "kind": "admin", "name": "Fixture hr",
-             "avatar_url": None, "team_id": None, "arms": None},
+             "avatar_url": None, "team_id": None, "arms": None,
+             "employee_id": employee_of(h, "hr"), "has_account": True},
             {"id": lead, "kind": "admin", "name": "Fixture lead",
-             "avatar_url": None, "team_id": None, "arms": None},
+             "avatar_url": None, "team_id": None, "arms": None,
+             "employee_id": employee_of(h, "lead"), "has_account": True},
         ],
         "can_manage": True,
         "counts": NO_WORK,
@@ -210,21 +222,20 @@ def test_a_house_open_to_everyone_stores_no_teams(h):
     ],
 )
 def test_create_refuses_an_incomplete_house(h, change):
-    body = {"name": NAME, "team_ids": [h.team_id], "manager_ids": [str(h.admins["lead"].id)]}
+    body = {"name": NAME, "team_ids": [h.team_id], "manager_ids": [employee_of(h, "lead")]}
     assert call(h, "POST", json={**body, **change}).status_code == 422
 
 
 def test_teams_and_managers_must_be_active_and_of_the_company(h):
-    with h.factory() as db:
-        away = db.get(AdminUser, h.admins["empty"].id)
-        away.status = "archived"
-        db.commit()
+    set_status(h, "hidden")
     deleted = add_team(h, "Old team", status="deleted")
     elsewhere = add_team(h, "Elsewhere", company_id=h.other_company_id)
-    body = {"name": NAME, "team_ids": [h.team_id], "manager_ids": [str(h.admins["lead"].id)]}
+    body = {"name": NAME, "team_ids": [h.team_id], "manager_ids": [employee_of(h, "lead")]}
     for team_id in (deleted, elsewhere, str(uuid4())):
         refused(call(h, "POST", json={**body, "team_ids": [team_id]}), 422, "INVALID_TEAM")
-    for manager_id in (h.admins["empty"].id, h.admins["foreign"].id, h.employees["visible"].id):
+    # Managers are named by their employee record: the id of an account is nobody.
+    away, foreign = h.employees["hidden"].id, h.employees["foreign"].id
+    for manager_id in (away, foreign, h.admins["lead"].id, uuid4()):
         refused(
             call(h, "POST", json={**body, "manager_ids": [str(manager_id)]}),
             422, "INVALID_MANAGER",
@@ -240,13 +251,13 @@ def test_update_replaces_lists_and_keeps_what_was_not_sent(h):
     changed = data(
         call(h, "PATCH", path, json={
             "team_ids": [h.team_id, second],
-            "manager_ids": [str(h.admins["lead"].id), str(h.admins["hr"].id)],
+            "manager_ids": [employee_of(h, "lead"), employee_of(h, "hr")],
         })
     )
     assert [team["name"] for team in changed["teams"]] == ["Another team", "Fixture team"]
     assert len(changed["managers"]) == 2 and changed["name"] == NAME
 
-    changed = data(call(h, "PATCH", path, json={"manager_ids": [str(h.admins["hr"].id)]}))
+    changed = data(call(h, "PATCH", path, json={"manager_ids": [employee_of(h, "hr")]}))
     assert [person["name"] for person in changed["managers"]] == ["Fixture hr"]
     assert len(changed["teams"]) == 2
     assert data(call(h, "GET", actor="lead"))["houses"] == []
@@ -389,7 +400,7 @@ def test_directory_gives_a_manager_only_their_houses(h):
     }
 
     assert data(call(h, "GET", "/directory", "lead")) == {
-        "teams": [], "admins": [], "employees": [],
+        "teams": [], "admins": [], "employees": [], "leaders": [],
     }
     house(h)
     mine = data(call(h, "GET", "/directory", "lead"))
@@ -403,11 +414,17 @@ def test_directory_gives_a_manager_only_their_houses(h):
             "avatar_url": None,
             "team_id": h.team_id,
             "arms": {"color": "violet", "shape": "chevron"},
+            "job_title": "Engineer",
+            "has_account": False,
         }
     ]
+    # Set in Khaliduo, whether or not they are in the team themselves.
+    assert mine["leaders"] == [{"team_id": h.team_id, "employee_id": employee_of(h, "lead")}]
     # Everyone takes part in an open house, so its manager may choose anyone.
     house(h, everyone=True)
-    assert len(data(call(h, "GET", "/directory", "lead"))["employees"]) == 2
+    assert {row["name"] for row in data(call(h, "GET", "/directory", "lead"))["employees"]} == {
+        "Fixture visible", "Fixture hidden", "Fixture lead",
+    }  # fmt: skip
 
 
 def test_an_account_linked_to_an_employee_uses_their_picture_and_team(h):

@@ -1,6 +1,7 @@
 /** The employee portal's side of `EmployeeClient`: the same screens as the desktop app, over the
  *  employee token. */
 import { apiFetch, apiFile, apiImageFile, withQuery } from "@/api/client";
+import { save } from "./save-file";
 import { toHouseError } from "../model/errors";
 import type {
   Accepted, AuctionDetail, Auctions, EmployeeClient, EmployeeStatus, Focus, Leaderboard, MyPoints, MyWork, Offers, PersonStatistics, Place, PointHistory, ReviewDetail, ReviewQueue, ReviewShots, ShareBoard,
@@ -11,19 +12,6 @@ const BASE = "/employee-portal/auction-houses";
 
 export const houseWorkStatus = (token: string, signal?: AbortSignal) =>
   apiFetch<EmployeeStatus>(`${BASE}/status`, { signal }, token);
-
-function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  // Revoke later: some browsers read the blob after click() returns.
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 export function portalClient(token: string): EmployeeClient {
   // A 20 MB file on a slow line needs longer than the usual 30 seconds.

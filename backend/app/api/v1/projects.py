@@ -58,6 +58,7 @@ from app.services.projects import (
     validate_task_dates,
 )
 from app.services.task_workflow import (
+    shown_notices,
     MAIN_STAGES,
     create_notification,
     ensure_admin_task_stage_change_allowed,
@@ -1341,7 +1342,7 @@ def list_admin_notifications(
     db.commit()
     rows = db.scalars(
         select(TaskNotification)
-        .where(TaskNotification.admin_user_id == current_admin.id)
+        .where(TaskNotification.admin_user_id == current_admin.id, shown_notices())
         .order_by(TaskNotification.created_at.desc())
         .limit(100)
     ).all()
@@ -1376,6 +1377,7 @@ def read_all_admin_notifications(
         select(TaskNotification).where(
             TaskNotification.admin_user_id == current_admin.id,
             TaskNotification.read_at.is_(None),
+            shown_notices(),
         )
     ).all()
     now = datetime.now(UTC)

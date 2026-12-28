@@ -98,7 +98,7 @@ from app.models import (
 )
 from app.services.projects import list_employee_tasks
 
-RETURNED_KEYS = {"person", "reason", "at", "by", "strikes", "banned", "earlier"}
+RETURNED_KEYS = {"person", "reason", "at", "by", "strikes", "banned", "earlier", "sealed"}
 EARLIER_KEYS = {
     "person", "points", "units", "unit_points", "deadline", "had_it", "banned", "still_member",
     "open_tasks", "at_limit",
@@ -523,9 +523,10 @@ def test_bids_stay_sealed_for_a_manager_who_has_not_read_them(h, managers_bid):
     data(fail(h, task_id, "hr"))
     task = task_of(h, task_id)
     assert (task["came_back"], task["returned"]["person"]["id"]) == (True, person_id(h, "ana"))
-    assert task["returned"]["earlier"] == []
+    assert (task["returned"]["earlier"], task["returned"]["sealed"]) == ([], True)
     assert numbers_in(task, [4327, 5119]) == set()
     assert earlier(h, task_id, "hr") == [("ana", 4327), ("ben", 5119)]
+    assert returned(h, task_id, "hr")["sealed"] is False
 
 
 def test_and_for_a_manager_who_bid(h, managers_bid):
@@ -533,6 +534,8 @@ def test_and_for_a_manager_who_bid(h, managers_bid):
     win_single(h, task_id, ana=4327, boss=5119)
     data(fail(h, task_id, "hr"))
     assert returned(h, task_id)["earlier"] == []
+    # Whoever bid cannot open the others' prices, so nothing is offered to them.
+    assert returned(h, task_id)["sealed"] is False
     assert numbers_in(task_of(h, task_id), [4327]) == set()
 
 

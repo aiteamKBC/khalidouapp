@@ -188,9 +188,8 @@
 .ah .page-compare .bid > .bid-text { width: fit-content; max-width: 100%; margin-inline: auto; }
 .ah .lot-pieces ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 340px)); justify-content: center; }
 .ah .versus tbody tr:last-child > * { border-bottom: 0; }
-/* Settings: every house in sight, managers in one line with their bins, and room above a column's name. */
+/* Settings: every house in sight, and room above a column's name. */
 @container stage (min-width: 721px) { .ah.ah-dashboard .page > .crest-wall:not(:has(> :nth-child(13))) { flex-wrap: wrap; justify-content: center; } }
-.ah .managers { width: min(400px, 100%); } .ah .managers li { justify-content: space-between; } .ah .managers li .who { min-width: 0; overflow-wrap: anywhere; }
 .ah .editor-columns li { padding-block: 12px 8px !important; }
 /* The way back comes first on every working page, also on the one shared with employees. */
 .ah.ah-dashboard .review-page .ah-bar-actions { display: contents; } .ah.ah-dashboard .review-page .ah-bar .back { order: -1; }
@@ -224,3 +223,5 @@
 .ah .unlinked { display: flex; gap: 14px; max-width: 860px; margin: 0 auto 22px; padding: 18px 20px; border-radius: var(--r-panel); background: var(--ah-warn-soft); border: 2px solid var(--ah-warn); color: var(--ah-ink); } .ah .unlinked > svg { flex: none; margin-top: 2px; color: var(--ah-warn); }
 .ah .unlinked h2 { font-size: 17px; } .ah .unlinked ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; padding: 0; list-style: none; } .ah .unlinked li { padding: 5px 11px; border-radius: 9px; background: var(--card); font-size: 14px; } .ah .unlinked li span { color: var(--ah-muted); } .ah .unlinked p { max-width: 68ch; font-size: 14.5px; }
 .ah .save-bar .field { flex: 1 1 100%; margin: 6px 0; }
+.ah .unlinked-go { margin-top: 10px; min-height: 44px; }
+.ah .sealed.oldprice { gap: 14px; margin: 0; padding: 20px; } .ah .sealed.oldprice p { max-width: 60ch; }

@@ -44,7 +44,7 @@ from app.services.auction_files import (
     store_private_file,
 )
 from app.services.auction_round_common import in_utc
-from app.services.auction_scope import get_held_task
+from app.services.auction_scope import get_held_task, in_use
 from app.services.auction_task_common import Actor, is_waiting, log, number, task_values
 from app.services.auction_task_notices import tell_review_waiting
 from app.services.auction_tickets import IN_REVIEW, RETURNED, Who, saving_text
@@ -327,7 +327,7 @@ def _acceptors(
         for one in db.scalars(
             select(AdminUser.id).where(
                 AdminUser.company_id == company_id,
-                AdminUser.status == "active",
+                in_use(),
                 AdminUser.id.in_([person_id for kind, person_id in chosen if kind == "admin"]),
                 or_(AdminUser.employee_id.is_(None), AdminUser.employee_id.not_in(team)),
             )

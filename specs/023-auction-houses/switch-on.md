@@ -1,0 +1,145 @@
+# Switching on auction houses: your checklist
+
+Everything is off until step 3. Work from top to bottom and tick as you go.
+
+## 1. Before you deploy
+
+- [ ] The full test run has passed (`final-test-run.md`). It has not been run in full yet.
+- [ ] You have a fresh backup of the production database, and you know how to restore it.
+- [ ] Run the seven migrations **before** the new backend starts, even if the feature stays off. The new code reads
+      the new columns either way. The new columns do not disturb the old backend.
+
+| Order | Migration | Adds |
+|---|---|---|
+| 1 | `20261227_000094` | Houses, settings, house tasks. A task may have no project |
+| 2 | `20261228_000095` | Auctions, bids and awards |
+| 3 | `20261229_000096` | Helpers' shares, handing in, acceptance, tickets |
+| 4 | `20261230_000097` | Bulk and split tasks |
+| 5 | `20261231_000098` | Routine tasks |
+| 6 | `20270101_000099` | Work taken back, strikes and bans |
+| 7 | `20270102_000100` | Comments a manager shows to the person doing the work |
+
+From `backend`, with the production settings:
+
+```
+python -m alembic current            # expect 20261220_000093
+python -m alembic upgrade 20261220_000093:head --sql   # prints the SQL, changes nothing
+python -m alembic upgrade head       # runs all seven, in order
+python -m alembic current            # expect 20270102_000100
+```
+
+If the first line shows another number, stop and ask: `main` has moved, and the order has to be checked again.
+
+- [ ] Deploy the backend and the dashboard with the feature still off. Check that the dashboard, the portal, the
+      tracker and the present task points work as before.
+- [ ] Publish the new tracker version. Older trackers keep working, but show nothing about houses.
+
+## 2. Before you turn it on
+
+- [ ] **Emails.** Each manager's dashboard account and employee record should have the same email. The app then links
+      them itself. If they differ, link them by hand in step 5.
+- [ ] **Team leaders** are set for each team in Khaliduo. The app suggests them as house managers.
+- [ ] Choose a quiet hour, and tell the managers.
+
+## 3. Turn it on
+
+- [ ] Set `AUCTION_HOUSES_ENABLED=true` in the backend's environment on the server, then restart the backend.
+      Leave `TASK_POINTS_ENABLED` as it is.
+- [ ] Sign in to the dashboard as a company admin. **Auction houses** is in the menu. Nobody else sees it until a
+      house exists.
+
+## 4. Check the company rules first
+
+**Auction houses, Settings, Rules, Company.** Every house follows these until it sets its own. Look at these first:
+
+| Section | Rule | Starts as |
+|---|---|---|
+| Auction | Auction length | 24 hours |
+| Auction | Managers and admins may bid too | Off |
+| Award and workload | Ask why when the lowest bid does not win | On |
+| Award and workload | Open tasks one person may hold | No limit |
+| Award and workload | When a bidder is at the limit | Warn; the manager can go on with a reason |
+| Helpers | Least the winner keeps | 10% |
+| Acceptance and tickets | Who accepts, in order | Empty: the managers of the house accept |
+| Acceptance and tickets | Documentation when submitting | Required |
+| Acceptance and tickets | Employees who accept see the task's screenshots | Off |
+| Bonus and creativity | Largest bonus | 20% |
+| Strikes and bans | Ban from bidding at | 3, for the whole company |
+| Strikes and bans | Who may give a strike | House managers. Only admins lift a ban |
+| Leaderboard and statistics | Leaderboard | Everyone |
+| Leaderboard and statistics | Statistics about everyone | Managers and admins. Each person sees their own |
+| Leaderboard and statistics | Far above average from | 150%, then 115% and 85% for the next two |
+| Board columns | Keep finished work on the board for | 30 days |
+
+- [ ] **Metrics:** name the ones you score tasks by.
+- [ ] **Board columns:** names and order.
+- [ ] **Team crests:** colour and shape of each team. Every team already has one.
+
+## 5. Accounts
+
+- [ ] Open **Settings, Accounts**. Under "Not linked to an employee", link each account to the person who uses it.
+      An outside admin who is nobody's employee can stay unlinked.
+- [ ] If the two emails differ, read the note before linking. At that person's next dashboard sign-in, the employee
+      record takes the account's name, email and password, for the portal and the tracker too.
+
+## 6. The General house
+
+- [ ] **Settings, Houses, New house.** Name it General / الدار العامة.
+- [ ] Turn on "Open to every team, including new ones". People in no team are included.
+- [ ] Choose at least one manager. All team leaders are listed first; search finds anyone else.
+- [ ] Press **Create the house**.
+
+## 7. The team houses
+
+For each one:
+
+- [ ] Name it, tick its teams, choose the managers. The leaders of the ticked teams come first.
+- [ ] Open its rules only if it needs something different from the company.
+- [ ] Tell each manager where to go. With a dashboard account: **Auction houses** in the dashboard. Without one: the
+      employee portal, the tab with their tasks, **Manage houses**. There is no new password.
+
+Start with one team house for a few days if you prefer. The others can follow.
+
+## 8. Check with people
+
+Use one small real task, two employees and one manager.
+
+- [ ] Publish it. Both employees see it and send a bid. Neither sees the other's points, only how many people bid.
+- [ ] Award it. The winner hears about it, works on it, adds a helper, and the helper accepts the share.
+- [ ] Hand it in, open a ticket, answer it, accept the work. The points in **My points** are exactly the ones agreed.
+- [ ] **A manager without a dashboard account** opens Manage houses from the portal, sees only their own house, and
+      goes back. If they type another dashboard address, they are asked to sign in.
+- [ ] **Windows notification.** Hide the tracker to the tray and give that person a task. A Windows notification
+      appears within about 30 seconds. Click it: the tracker opens on that task. Repeat in Arabic and with the window
+      minimised. This has never been tried on a real computer.
+- [ ] Start and stop time on a house task, and with no task at all. Hours, breaks and screenshots are as usual.
+- [ ] Read the Arabic on a few screens and in the guide (the ? button).
+- [ ] Open the pages on a phone.
+
+The longer list for the final test run is at the end of `final-test-run.md`.
+
+## 9. Turning it off again
+
+Set `AUCTION_HOUSES_ENABLED=false` and restart the backend. **Do not take the migrations back**: that is not needed,
+and once there is data most of them refuse, because it would be lost.
+
+What happens then:
+
+- The houses disappear from the dashboard, the portal and the tracker. Managers without a dashboard account go back
+  to being ordinary employees.
+- The old projects, tasks and task points work as before.
+- Nothing is deleted. Houses, tasks, bids, points, strikes and settings wait and are there when you turn it on again.
+
+What stays behind while it is off:
+
+- **Hours and screenshots** of house work stay and count as always, without the name of the task.
+- **House points** are not in the old balance or history.
+- **House notices** already sent are hidden from the old notice lists.
+- **Running time** on a house task keeps running until the person stops it.
+- **Auctions** whose time runs out are closed when you turn it on again. Extend them first if they should go on.
+- A team made while it was on may have no General Work project. An own task without a project makes it again.
+
+Accounts linked to an employee stay linked.
+
+The old projects, tasks and points are still there beside the houses. Removing them (M8) is a separate step that
+starts only when you say the new system is in use.

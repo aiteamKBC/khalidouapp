@@ -1,0 +1,54 @@
+/* ---------- a person on a card or in a list ---------- */
+.person-text { display: grid; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; } .ah .person-text small { color: var(--ah-ink-2); }
+.team-mark { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 14px; color: var(--ah-ink-2); }
+
+/* ---------- managers of a house ---------- */
+.ah .managers-field { width: 100%; gap: var(--s4); } .managers-field > .managers, .managers-field > .leaders, .managers-field > .people-find { width: 100%; }
+.managers-field > :is(.hint, .field-error) { text-align: center; }
+.managers-field .managers { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.manager { display: grid !important; grid-template-columns: auto minmax(0, 1fr) 44px; align-items: center; gap: var(--s3); padding: 10px var(--s2) 10px var(--s3); padding-inline: var(--s3) var(--s2); border-radius: 13px; background: var(--ah-accent-soft); }
+.ah .manager-note { margin-top: 2px; }
+.manager-x { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--ah-ink-2); transition: background-color 140ms, transform 140ms var(--out); } .manager-x:active { transform: scale(0.94); }
+.leaders { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding-top: var(--s4); border-top: 1px solid var(--ah-line-2); } .leaders h3, .leaders > .hint { text-align: center; justify-self: center; }
+/* Three rows show whole and the next one is cut, so it is clear that the list scrolls. */
+.leader-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); max-height: 354px; padding: 3px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.leader { display: grid !important; grid-template-columns: auto minmax(0, 1fr) 28px; align-items: center; align-content: start; gap: var(--s2) var(--s3); width: 100%; height: 100%; padding: var(--s3) !important; border-radius: 13px; background: var(--ah-surface) !important; box-shadow: inset 0 0 0 1px var(--ah-line), var(--lift-1); transition: background-color 140ms, transform 160ms var(--out); } .leader:active { transform: scale(0.98); }
+.ah .leader[aria-pressed="true"] { background: var(--ah-accent-soft) !important; box-shadow: inset 0 0 0 2px var(--ah-accent); }
+.leader-add { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ah-ink-2); background: var(--ah-bg-2); } .leader[aria-pressed="true"] .leader-add { color: var(--ah-surface); background: var(--ah-accent); }
+.leader-teams { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); font-size: 14px; } .leader-teams b { font-weight: 600; }
+.leaders-none { padding: var(--s4); border-radius: 13px; text-align: center; text-wrap: balance; color: var(--ah-ink-2); background: var(--ah-bg-2); }
+
+/* ---------- search over all employees ---------- */
+.people-find { position: relative; display: grid; gap: 6px; min-width: 0; } .people-find > label { font-weight: 600; } .people-find .search { margin: 0; } .ah .people-find .search input { outline: 0 !important; }
+.people-results { position: absolute; z-index: 6; top: 78px; inset-inline: 0; overflow: hidden; border-radius: 13px; background: var(--ah-surface); box-shadow: 0 0 0 1px var(--ah-line), var(--lift-2); }
+.is-dark .people-results { background: var(--ah-bg-2); }
+.people-results ul { max-height: 292px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } .people-results ul:empty { display: none; }
+.people-results li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s3); min-height: 56px; padding: 6px 10px; border-radius: 10px; cursor: pointer; }
+.people-results li[aria-selected="true"] { background: var(--ah-accent-soft); box-shadow: inset 0 0 0 2px var(--ah-accent); } .people-results li[aria-disabled] { cursor: default; } .people-results li[aria-disabled] .face { opacity: 0.55; }
+.person-why { font-size: 14px; color: var(--ah-muted); } .people-none { display: grid; gap: 4px; padding: var(--s5) var(--s4); text-align: center; } .people-none p { color: var(--ah-ink-2); text-wrap: balance; overflow-wrap: anywhere; } .people-more { padding: 10px var(--s4); border-top: 1px solid var(--ah-line-2); font-size: 14px; color: var(--ah-ink-2); }
+
+/* ---------- dashboard accounts ---------- */
+.ah .accounts { width: min(820px, 100%); justify-self: center; gap: var(--s4); } .accounts > header { display: grid; justify-items: center; gap: 4px; text-align: center; } .accounts > header p { color: var(--ah-ink-2); text-wrap: balance; } .accounts > header p:empty { display: none; } .accounts h2:focus { outline: 0; }
+.accounts > ul { display: grid; } .account { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); padding: var(--s4) 0; border-top: 1px solid var(--ah-line-2); }
+.account-face { width: 42px; height: 42px; font-size: 16px; background: #5b5474; } .account-text { display: grid; justify-items: start; gap: 2px; min-width: 0; } .account-text > * { max-width: 100%; overflow-wrap: anywhere; } .account-mail { font-size: 14px; color: var(--ah-ink-2); }
+.account-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s3); margin-top: 4px; font-size: 14px; color: var(--ah-ink-2); } .account-facts > span { display: inline-flex; align-items: center; gap: 6px; } .account-owner { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 14px; color: var(--ah-ink-2); } .account-owner svg { flex: none; }
+.account-panel { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding: var(--s4); border-radius: 13px; background: var(--ah-bg-2); animation: page 180ms ease-out; } .ah .account-panel:focus { outline: 0; } .account-panel > p { max-width: 65ch; text-wrap: pretty; } .account-panel > p + p { margin-top: -10px; color: var(--ah-ink-2); }
+.link-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+
+/* ---------- Manage houses, opened from the employee portal ---------- */
+.portal-manage { flex: none; margin-inline-start: auto; } .portal > header > .portal-manage + .face { margin-inline-start: 0; }
+.slim { min-height: calc(100vh - 48px); background: radial-gradient(70% 520px at 12% 420px, color-mix(in srgb, var(--ah-accent) 13%, transparent), transparent), radial-gradient(60% 620px at 92% 760px, color-mix(in srgb, var(--ah-solid) 17%, transparent), transparent), linear-gradient(180deg, var(--ah-bg-2), var(--ah-bg) 900px, var(--ah-bg-2)); }
+.slim-top { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s4); padding: 8px 28px; background: var(--ah-surface); }
+.slim-title { padding-inline-start: var(--s4); border-inline-start: 1px solid var(--ah-line); font-size: 17px; font-weight: 700; } .slim-who { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; color: var(--ah-ink-2); }
+.slim-views { display: flex; gap: 4px; justify-content: safe center; padding: 4px 28px 8px; overflow-x: auto; background: var(--ah-surface); }
+.house-form .input, .people-find .search { border-color: color-mix(in srgb, var(--ah-muted) 78%, var(--ah-surface)); }
+.page :is(.accounts, .managers-field) .search:focus-within { border-color: var(--ah-accent); }
+@media (hover: hover) { .leader:hover:not([aria-pressed="true"]) { background: var(--ah-hover) !important; } .manager-x:hover { background: color-mix(in srgb, var(--ah-ink) 9%, transparent); } }
+@media (max-width: 860px) { .slim-top { grid-template-columns: auto minmax(0, 1fr) auto; padding: 8px 16px; gap: 0 10px; } .slim-top .brand { grid-row: 1 / 3; } .slim-top .brand > span:last-child, .slim-who .face { display: none; } .slim-title { grid-area: 1 / 2; padding: 0; border: 0; font-size: 16px; line-height: 1.3; } .slim-who { grid-area: 2 / 2; justify-content: flex-start; font-size: 14px; line-height: 1.3; } .slim-top .back { grid-area: 1 / 3 / 3 / 4; padding-inline: 8px !important; } .slim-views { padding-inline: 16px; } }
+@container stage (max-width: 620px) {
+  .settings-tabs { flex: 0 0 calc(100% + 60px); margin-inline: -30px; } .ah .settings-tabs .choice { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; margin-inline: auto; } .ah .settings-tabs .choice button { flex: none; padding: 0 8px; }
+  .leader-list, .link-options { grid-template-columns: minmax(0, 1fr); } .people-results li { grid-template-columns: auto minmax(0, 1fr); } .people-results li > :is(.team-mark, .person-why) { grid-column: 2; margin-top: -8px; }
+  .account { grid-template-columns: 42px minmax(0, 1fr); align-items: start; } .account-do { grid-column: 2; justify-self: start; } .ah .account-do.btn-quiet { margin-inline-start: -10px; } .account-panel .btn { white-space: normal; }
+}
+/* Presses and fields in these screens are 44 px high. */
+.ah :is(.accounts, .slim-top) .btn, .ah .portal-manage { min-height: 44px; min-width: 44px; } .people-find .search input { min-height: 42px; }

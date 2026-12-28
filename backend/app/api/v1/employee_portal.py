@@ -50,6 +50,7 @@ from app.services.projects import (
     validate_task_dates,
 )
 from app.services.task_workflow import (
+    shown_notices,
     create_workflow_request,
     mark_task_blocked,
     notify_project_admins,
@@ -728,7 +729,7 @@ def notifications(
     sync_due_notifications_for_employee(db, current_employee)
     rows = db.scalars(
         select(TaskNotification)
-        .where(TaskNotification.employee_id == current_employee.id)
+        .where(TaskNotification.employee_id == current_employee.id, shown_notices())
         .order_by(TaskNotification.created_at.desc())
         .limit(100)
     ).all()
@@ -763,6 +764,7 @@ def read_all_notifications(
         select(TaskNotification).where(
             TaskNotification.employee_id == current_employee.id,
             TaskNotification.read_at.is_(None),
+            shown_notices(),
         )
     ).all()
     now = datetime.now(UTC)

@@ -8,19 +8,20 @@ import type { SettingsSearch } from "../model/access";
 import { explain } from "../model/messages";
 import { termsClosed } from "../model/task-form";
 import { HouseError, type HouseCard, type SettingsAt } from "../model/types";
-import { useDirectory, useHouseActions, useHouses } from "../queries/houses";
+import { useAccountLinks, useAccounts, useDirectory, useHouseActions, useHouses } from "../queries/houses";
 import { useTask } from "../queries/tasks";
 import { useCatalogue, useSaveSettings, useSettingsAt, useSettingsHistory } from "../queries/settings";
 import { Ask } from "./Ask";
 import { LanguageButton, PageFailed, useAuction } from "./AuctionLayout";
+import { AccountsView } from "./settings/AccountsView";
 import { CrestsView } from "./settings/CrestsView";
 import { HousesView } from "./settings/HousesView";
 import { RulesView, type Scope } from "./settings/RulesView";
 
-type Page = "rules" | "crests" | "houses";
+type Page = "rules" | "crests" | "houses" | "accounts";
 type Props = { search: SettingsSearch; onSearch: (next: SettingsSearch) => void };
 
-/** Rules for everyone here; team crests and houses for admins only. The address says which one is open. */
+/** Rules for everyone here; team crests, houses and accounts for admins only. The address says which one is open. */
 export function SettingsPage({ search, onSearch }: Props) {
   const { t } = useText();
   const { status } = useAuction();
@@ -35,12 +36,12 @@ export function SettingsPage({ search, onSearch }: Props) {
           ? <Link to="/auction-houses/$houseId" params={{ houseId: search.house }} search={search.task ? { task: search.task } : {}} className="btn btn-quiet back">{back}</Link>
           : <Link to="/auction-houses" className="btn btn-quiet back"><ChevronLeft size={18} /><span>{t("Houses", "الدور")}</span></Link>}>
         {status.is_admin && (
-          <Choice<Page> label={t("Settings pages", "صفحات الإعدادات")} value={page} onChange={(next) => next !== page && onSearch(next === "rules" ? {} : { view: next })}
-            options={[{ value: "rules", label: t("Rules", "القواعد") }, { value: "crests", label: t("Team crests", "شارات الفرق") }, { value: "houses", label: t("Houses", "الدور") }]} />
+          <div className="settings-tabs"><Choice<Page> label={t("Settings pages", "صفحات الإعدادات")} value={page} onChange={(next) => next !== page && onSearch(next === "rules" ? {} : { view: next })}
+            options={[{ value: "rules", label: t("Rules", "القواعد") }, { value: "crests", label: t("Team crests", "شارات الفرق") }, { value: "houses", label: t("Houses", "الدور") }, { value: "accounts", label: t("Accounts", "الحسابات") }]} /></div>
         )}
         <LanguageButton />
       </Bar>
-      {page === "rules" ? <Rules search={search} onSearch={onSearch} unsaved={unsaved} /> : page === "crests" ? <Crests /> : <Houses search={search} onSearch={onSearch} />}
+      {page === "rules" ? <Rules search={search} onSearch={onSearch} unsaved={unsaved} /> : page === "crests" ? <Crests /> : page === "accounts" ? <Accounts /> : <Houses search={search} onSearch={onSearch} />}
       {leaving.status === "blocked" && (
         <Ask title={t("Leave without saving?", "هل تغادر دون حفظ؟")} body={t("The rules you changed are not saved yet.", "لم تُحفظ القواعد التي غيّرتها بعد.")}
           confirm={t("Discard changes", "تجاهل التغييرات")} cancel={t("Keep editing", "تابع التعديل")} onConfirm={leaving.proceed} onCancel={leaving.reset} />
@@ -138,6 +139,28 @@ function Crests() {
   );
 }
 
+function Accounts() {
+  const { t, l } = useText();
+  const { notify } = useAuction();
+  const accounts = useAccounts();
+  const directory = useDirectory();
+  const links = useAccountLinks();
+  if (!accounts.data || !directory.data) return <Waiting reads={[accounts, directory]} />;
+  return (
+    <AccountsView accounts={accounts.data} directory={directory.data} saving={links.isPending} failure={links.error ? l(explain(links.error)) : null} onReset={links.reset}
+      onLink={async (account, employee) => {
+        try {
+          await links.mutateAsync({ accountId: account.id, employeeId: employee?.id ?? null });
+        } catch {
+          return false; // shown in the open row, from `failure`
+        }
+        notify(employee ? { title: t("Linked", "تم الربط"), body: t(`${account.name}'s account now belongs to ${employee.name}.`, `أصبح حساب ${account.name} تابعًا للموظف ${employee.name}.`) }
+          : { title: t("Unlinked", "أُلغي الربط"), body: t(`${account.name}'s account is now in the first list.`, `انتقل حساب ${account.name} إلى القائمة الأولى.`) });
+        return true;
+      }} />
+  );
+}
+
 function Houses({ search, onSearch }: Props) {
   const { t, l } = useText();
   const { notify } = useAuction();
@@ -158,7 +181,8 @@ function Houses({ search, onSearch }: Props) {
       onSave={(input, house) => {
         if (saving) return;
         if (house) return update.mutate({ houseId: house.id, body: input }, { onSuccess: said(t("House saved", "حُفظت الدار")) });
-        create.mutate(input, { onSuccess: (made) => { said(t("House opened", "افتُتحت الدار"))(made); pick(made.id); } });
+        const { unlinked_manager_ids: _, ...fresh } = input;
+        create.mutate(fresh, { onSuccess: (made) => { said(t("House opened", "افتُتحت الدار"))(made); pick(made.id); } });
       }}
       onArchive={(house, toArchive) => {
         if (saving) return;

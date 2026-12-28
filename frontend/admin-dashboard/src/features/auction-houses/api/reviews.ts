@@ -1,7 +1,8 @@
 import { apiFile, apiImageFile, withQuery } from "@/api/client";
-import { downloadFile } from "../../assessments/api/downloads";
 import type { Accepted, ReviewClient, ReviewDetail, ReviewQueue, ReviewShots } from "../model/types";
 import { PREFIX, get, guarded, part, send } from "./http";
+import { portalManagerToken } from "./portal-manager";
+import { saveFile } from "./save-file";
 
 const at = (taskId: string, rest = "") => `/reviews/${part(taskId)}${rest}`;
 
@@ -16,12 +17,13 @@ export const reviewCalls: ReviewClient = {
   reviewShot: (id, shotId, size) =>
     guarded(async () => {
       const path = `${PREFIX}${at(id, `/screenshots/${part(shotId)}/${size}`)}`;
+      const token = portalManagerToken() ?? undefined;
       // A page of thumbnails waits its turn; the one picture somebody opened does not.
-      return URL.createObjectURL(await (size === "thumbnail" ? apiImageFile(path) : apiFile(path)));
+      return URL.createObjectURL(await (size === "thumbnail" ? apiImageFile(path, undefined, token) : apiFile(path, undefined, token)));
     }),
   openReviewFile: (id, submissionId, fileId, fileName) =>
     guarded(async () => {
       const place = submissionId === null ? "" : `/submissions/${part(submissionId)}`;
-      await downloadFile(`${PREFIX}${at(id, `${place}/files/${part(fileId)}`)}`, fileName);
+      await saveFile(`${PREFIX}${at(id, `${place}/files/${part(fileId)}`)}`, fileName);
     }),
 };

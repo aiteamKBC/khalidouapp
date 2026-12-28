@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { useAuth } from "@/lib/auth";
 import { useText } from "../kit/i18n";
 import { BadgeCheck, Hourglass, SearchCheck, Sparkles } from "../kit/icons";
 import { Badge, Field } from "../kit/kit";
@@ -19,11 +18,10 @@ import { PanelForm, useRefusals } from "./panel-form";
  *  at the end, the points posted. `skip` is the button that passes over the person whose turn it is. */
 export function DeliverySection({ task, skip }: { task: TaskDetail; skip?: ReactNode }) {
   const { t, l } = useText();
-  const { user } = useAuth();
   const { status, notify } = useAuction();
   const { delivery } = task;
   const reasons = waitingReasons(task);
-  const turn = showsReviews(status) && myTurn(delivery, user?.id);
+  const turn = showsReviews(status) && myTurn(delivery, status.account_id);
   const open = async (submissionId: string, fileId: string, name: string) => {
     try { await saveDeliveryFile(task.id, submissionId, fileId, name); }
     catch (error) { notify({ bad: true, house: task.house, title: t("The file was not downloaded", "لم يُنزَّل الملف"), body: l(explain(error)) }); }

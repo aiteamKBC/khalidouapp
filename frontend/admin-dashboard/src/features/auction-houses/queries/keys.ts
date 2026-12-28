@@ -1,11 +1,14 @@
 import { currentAuthGeneration } from "@/api/client";
 import { useAuth } from "@/lib/auth";
+import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
+import { usePortalManager } from "../api/portal-manager";
 import type { Level } from "../model/types";
 
 /** Every key starts with who is signed in, so one account never sees another's houses. */
 export function useHouseKeys() {
   const { user } = useAuth();
-  const root = ["auction-houses", user?.id ?? "nobody", currentAuthGeneration()] as const;
+  const portal = usePortalManager();
+  const root = ["auction-houses", portal ? `portal:${jwtSubjectScopeKey(portal)}` : (user?.id ?? "nobody"), currentAuthGeneration()] as const;
   return {
     root,
     status: [...root, "status"] as const,
@@ -31,6 +34,7 @@ export function useHouseKeys() {
     personStatistics: [...root, "person-statistics"] as const,
     allBids: [...root, "bids"] as const,
     directory: [...root, "directory"] as const,
+    accounts: [...root, "accounts"] as const,
     catalogue: [...root, "catalogue"] as const,
     settings: [...root, "settings"] as const,
     settingsAt: (level: Level, ownerId: string | null) => [...root, "settings", level, ownerId] as const,

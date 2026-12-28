@@ -75,6 +75,14 @@ def read_bids(task_id: UUID, db: Database, admin: LinkedAdmin):
     return _comparison(db, admin, task_id)
 
 
+@router.post("/tasks/{task_id}/returned/open")
+def open_returned(task_id: UUID, db: Database, admin: LinkedAdmin):
+    """Give up bidding on work that came back, and see what it cost and who bid before."""
+    auction_viewers.read_bids(db, admin, task_id)
+    db.commit()
+    return success_response(manager_detail(db, admin, task_id))
+
+
 @router.get("/tasks/{task_id}/bids/{bid_id}/files/{file_id}")
 def bid_file(task_id: UUID, bid_id: UUID, file_id: UUID, db: Database, admin: LinkedAdmin):
     return _file(auction_viewers.bid_file(db, admin, task_id, bid_id, file_id))

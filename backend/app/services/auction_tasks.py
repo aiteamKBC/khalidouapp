@@ -54,6 +54,7 @@ from app.services import (
 )
 from app.services.auction_files import TASK_FILES, Upload, private_root
 from app.services.auction_labels import house_name
+from app.services.auction_manager_accounts import portal_manager
 from app.services.auction_round_common import live_round
 from app.services.auction_scope import (
     get_held_task,
@@ -165,6 +166,7 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
             "statistics": False,
             "statistics_all": False,
             "standing": None,
+            "manages": None,
         }
     house_count, pages = auction_performance_scope.status_of(
         db, employee, _employee_houses(employee)
@@ -182,6 +184,23 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
         "review_count": auction_reviews.waiting_count(db, employee),
         **pages,
         "standing": auction_strike_views.standing(db, employee),
+        "manages": _manages(db, employee),
+    }
+
+
+def _manages(db: Session, employee: Employee) -> dict[str, int] | None:
+    """For somebody who runs houses with their portal sign-in: how many, and the unread notices.
+    None for everyone else, managers with a dashboard account among them."""
+    account = portal_manager(db, employee)
+    if account is None:
+        return None
+    # Imported here because tracking itself uses ``start_if_held`` from this module.
+    from app.services.auction_tracking import unread_count
+
+    return {
+        "house_count": auction_houses.count_houses(db, account),
+        "unread_count": unread_count(db, account),
+        "review_count": auction_reviews.waiting_count(db, account),
     }
 
 

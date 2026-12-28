@@ -40,6 +40,24 @@ export function useDirectory(enabled = true) {
   return useQuery({ queryKey: keys.directory, queryFn: ({ signal }) => api.readDirectory(signal), enabled, staleTime: 5 * 60_000 });
 }
 
+export function useAccounts(enabled = true) {
+  const keys = useHouseKeys();
+  return useQuery({ queryKey: keys.accounts, queryFn: ({ signal }) => api.readAccounts(signal), enabled, staleTime: 30_000 });
+}
+/** Saying whose account it is. It decides who may bid where, so every screen here reads again. */
+export function useAccountLinks() {
+  const client = useQueryClient();
+  const keys = useHouseKeys();
+  return useMutation({
+    mutationFn: ({ accountId, employeeId }: { accountId: string; employeeId: string | null }) =>
+      employeeId ? api.linkAccount(accountId, employeeId) : api.unlinkAccount(accountId),
+    onSuccess: (list) => {
+      client.setQueryData(keys.accounts, list);
+      void client.invalidateQueries({ queryKey: keys.root, predicate: (query) => query.queryKey[keys.root.length] !== "accounts" });
+    },
+  });
+}
+
 /** Creating or changing a house, and a team's crest. All of them can change every screen here. */
 export function useHouseActions() {
   const client = useQueryClient();

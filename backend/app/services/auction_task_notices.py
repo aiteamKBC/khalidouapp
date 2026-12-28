@@ -21,7 +21,7 @@ from app.models import (
     TaskSubmission,
     TaskTicket,
 )
-from app.services.auction_scope import is_house_admin
+from app.services.auction_scope import in_use, is_house_admin
 from app.services.auction_task_common import Actor, number
 from app.services.auction_viewers import veiled_accounts
 from app.services.task_workflow import create_notification
@@ -39,7 +39,7 @@ def admins_for(
 ) -> set[UUID]:
     """The accounts behind the roles "managers" and "admins". No ``actor`` means the server acted."""
     found: set[UUID] = set()
-    active = [AdminUser.company_id == house.company_id, AdminUser.status == "active"]
+    active = [AdminUser.company_id == house.company_id, in_use()]
     # Never the person who acted, under either of their accounts.
     if isinstance(actor, Employee):
         active.append(or_(AdminUser.employee_id.is_(None), AdminUser.employee_id != actor.id))

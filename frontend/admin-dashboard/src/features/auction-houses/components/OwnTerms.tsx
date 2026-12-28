@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useText } from "../kit/i18n";
 import { Lock, TriangleAlert } from "../kit/icons";
 import { Field } from "../kit/kit";
@@ -20,7 +21,7 @@ export function WhyTerms({ value, error, onChange }: { value: string; error?: Na
 }
 
 /** Accounts the rules about own bids and own work cannot recognise. Shown above the rules until each is linked. */
-export function Unlinked({ at }: { at: SettingsAt }) {
+export function Unlinked({ at, isAdmin }: { at: SettingsAt; isAdmin: boolean }) {
   const { t } = useText();
   if (!at.unlinked.length) return null;
   const blocks = at.level !== "company" && at.unlinked.some((one) => one.role === "manager");
@@ -30,8 +31,10 @@ export function Unlinked({ at }: { at: SettingsAt }) {
       <div>
         <h2 id="unlinked-title">{t("These manager accounts are not linked to an employee record", "حسابات الإدارة هذه غير مرتبطة بسجل موظف")}</h2>
         <ul>{at.unlinked.map((one) => <li key={one.id}><strong dir="auto">{one.name}</strong> <span>{one.role === "manager" ? t("House manager", "مدير دار") : t("Company admin", "مسؤول الشركة")}</span></li>)}</ul>
-        <p>{t("The app cannot tell whether they are bidding on, or working on, a task they also manage. Ask each of them to sign in to the dashboard once: that links the account to the employee record with the same email.", "لا يستطيع النظام معرفة إن كانوا يقدمون عروضًا أو يعملون على مهام يديرونها. اطلب من كل منهم تسجيل الدخول إلى لوحة التحكم مرة واحدة، فيرتبط الحساب بسجل الموظف الذي يحمل البريد نفسه.")}
+        <p>{t("The app cannot tell whether they are bidding on, or working on, a task they also manage.", "لا يستطيع النظام معرفة إن كانوا يقدمون عروضًا أو يعملون على مهام يديرونها.")}
+          {!isAdmin && ` ${t("Ask an admin to link each account to its employee under Accounts in these settings.", "اطلب من أحد المسؤولين ربط كل حساب بصاحبه من تبويب الحسابات في هذه الإعدادات.")}`}
           {blocks && ` ${t("Until then, managers cannot be allowed to bid in this house.", "وحتى ذلك الحين لا يمكن السماح للمديرين بتقديم العروض في هذه الدار.")}`}</p>
+        {isAdmin && <Link to="/auction-houses/settings" search={{ view: "accounts" }} className="btn btn-plain unlinked-go">{t("Link the accounts", "اربط الحسابات")}</Link>}
       </div>
     </section>
   );

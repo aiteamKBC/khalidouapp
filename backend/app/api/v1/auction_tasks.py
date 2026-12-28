@@ -90,7 +90,7 @@ def _task_routes(router: APIRouter, dependency: Callable[..., Any]) -> None:
     def comment(
         task_id: UUID, body: CommentAdd, db: Database, actor: Annotated[Any, Depends(dependency)]
     ):
-        parts.add_comment(db, actor, task_id, body.body)
+        parts.add_comment(db, actor, task_id, body.body, for_worker=body.for_worker)
         return _saved(db, actor, task_id)
 
     @router.post("/tasks/{task_id}/attachments")
