@@ -75,3 +75,10 @@ Every one of the 96 settings is used. How some of them read:
 - "Show each bidder's open tasks" hides the count in the bid comparison. When a limit on open tasks is set, the room left is still shown, because the manager cannot award without it.
 - "Result" notices to managers now also cover a cancelled auction.
 - The next version of a routine follows the rules saved on the version before it, also for metrics that only that task has.
+
+## Found in the existing app, not changed
+
+- On an employee's first portal visit of the day, two requests at once can both write that day's attendance row, and
+  one of them answers 500 (`calculate_daily_attendance` in `backend/app/services/attendance.py`). It is attendance
+  code, so it was left alone. It needs its own fix.
+- `tests/test_job_descriptions.py::test_list_counts_filters_bulk_send_and_csv` fails on `main` too.
