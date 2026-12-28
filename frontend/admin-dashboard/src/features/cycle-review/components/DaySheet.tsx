@@ -1,0 +1,360 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Camera, ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ProtectedImage } from "@/components/ProtectedImage";
+import { Button } from "@/components/ui/button";
+import { useCaptures } from "../queries/useCycle";
+import {
+  columns,
+  labels,
+  clock,
+  duration,
+  includesDay,
+  windowFor,
+  type Row,
+  type Detail,
+  type Day,
+  type WindowKind,
+} from "../model/ledger";
+
+type Evidence = { day: Day; kind: WindowKind };
+const windowName = { all: "Full day", before: "Before shift", after: "After shift" };
+function Captures({
+  id,
+  scope,
+  from,
+  until,
+  zone,
+}: {
+  id: string;
+  scope: string;
+  from: string;
+  until: string;
+  zone: string;
+}) {
+  const [page, change] = useState(1);
+  const [large, zoom] = useState<number>();
+  const query = useCaptures(scope, id, from, until, page);
+  const time = (t: string) => new Date(t).toLocaleTimeString("en-GB", { timeZone: zone });
+  if (query.isPending) return <p role="status">Loading screenshots…</p>;
+  if (query.isError)
+    return (
+      <p role="alert">
+        Couldn’t load screenshots. <button onClick={() => query.refetch()}>Retry</button>
+      </p>
+    );
+  const { items, pages, total } = query.data;
+  if (!items.length)
+    return (
+      <p className="py-3">
+        No captures available for this window. This alone does not establish absence.
+      </p>
+    );
+  const selected = large == null ? null : items[large];
+  return (
+    <div>
+      <div className="flex items-center gap-2 my-2">
+        <strong className="mr-auto">{total} captures</strong>
+        <Button
+          aria-label="Previous captures"
+          size="sm"
+          variant="outline"
+          disabled={page <= 1}
+          onClick={() => change(page - 1)}
+        >
+          <ChevronLeft />
+        </Button>
+        {page} / {pages}
+        <Button
+          aria-label="Next captures"
+          size="sm"
+          variant="outline"
+          disabled={page >= pages}
+          onClick={() => change(page + 1)}
+        >
+          <ChevronRight />
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        {items.map((item, i) => (
+          <button key={item.id} onClick={() => zoom(i)} className="cursor-zoom-in text-sm">
+            <ProtectedImage
+              src={item.thumbnailUrl}
+              alt={"Capture at " + time(item.capturedAt)}
+              className="w-full aspect-video object-contain bg-muted rounded-md"
+            />
+            {time(item.capturedAt)}
+          </button>
+        ))}
+      </div>
+      {selected && large != null && (
+        <Dialog
+          open
+          onOpenChange={(v) => {
+            if (!v) zoom(undefined);
+          }}
+        >
+          <DialogContent className="sm:max-w-[94vw]">
+            <DialogTitle>
+              Capture · {time(selected.capturedAt)} · {zone}
+            </DialogTitle>
+            <ProtectedImage
+              key={selected.id}
+              src={selected.fullUrl}
+              alt="Selected capture"
+              eager
+              className="w-full max-h-[74vh] object-contain"
+            />
+            <div className="flex justify-center gap-3">
+              <Button disabled={!large} onClick={() => zoom(large - 1)}>
+                Previous
+              </Button>
+              <Button disabled={large === items.length - 1} onClick={() => zoom(large + 1)}>
+                Next
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+function EvidencePanel({
+  evidence,
+  id,
+  scope,
+  choose,
+}: {
+  evidence: Evidence;
+  id: string;
+  scope: string;
+  choose: (value?: Evidence) => void;
+}) {
+  const { day, kind } = evidence;
+  const bounds = windowFor(day, kind);
+  return (
+    <section className="km-captures">
+      <div className="flex gap-2 flex-wrap items-center">
+        <b>
+          {day.date} · {day.zone}
+        </b>
+        {(["all", "before", "after"] as const)
+          .filter((k) => k === "all" || ((day[k] ?? 0) > 0 && windowFor(day, k)))
+          .map((k) => (
+            <Button
+              key={k}
+              size="sm"
+              variant={k === kind ? "default" : "outline"}
+              onClick={() => choose({ day, kind: k })}
+            >
+              {windowName[k]}
+            </Button>
+          ))}
+        <Button size="sm" variant="ghost" onClick={() => choose(undefined)}>
+          Hide captures
+        </Button>
+      </div>
+      {bounds && day.zone ? (
+        <>
+          <small>
+            {clock(bounds.from)} – {clock(bounds.until)} · {windowName[kind]}
+          </small>
+          <Captures key={day.date + kind} id={id} scope={scope} zone={day.zone} {...bounds} />
+        </>
+      ) : (
+        <p>No matching capture window.</p>
+      )}
+    </section>
+  );
+}
+export function DaySheet({
+  row,
+  detail,
+  scope,
+  close,
+  canSee,
+  canMonitor,
+}: {
+  row: Row;
+  detail: Detail;
+  scope: string;
+  close: () => void;
+  canSee: boolean;
+  canMonitor: boolean;
+}) {
+  const [all, setAll] = useState(false);
+  const days = row.days.filter(
+    (d) => all || (detail.date ? d.date === detail.date : includesDay(d, detail.metric)),
+  );
+  const [evidence, choose] = useState<Evidence>();
+  const title =
+    detail.date ??
+    (detail.metric === "review"
+      ? "Needs review"
+      : (columns.find(([key]) => key === detail.metric)?.[1] ?? "All days"));
+  const comparison = row.comparison;
+  return (
+    <Sheet
+      open
+      onOpenChange={(value) => {
+        if (!value) close();
+      }}
+    >
+      <SheetContent className="km km-sheet w-full sm:max-w-[92vw] xl:max-w-[1180px]">
+        <SheetTitle className="pr-8">
+          {row.name} · {all ? "All days" : title}
+        </SheetTitle>
+        <SheetDescription>
+          {row.job} · {row.teams.join(", ")} · {days.length} days · Times in the employee’s time
+          zone
+        </SheetDescription>
+        <div className="flex flex-wrap gap-2 items-center my-3">
+          {(detail.metric || detail.date) && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                choose(undefined);
+                setAll(!all);
+              }}
+            >
+              {all ? "Back to selection" : "Show all days"}
+            </Button>
+          )}
+          <span>
+            Worked <b>{duration(row.totals.worked)}</b> · Before{" "}
+            <b>{duration(row.totals.before)}</b> · After <b>{duration(row.totals.after)}</b> · Rest
+            days <b>{row.totals.rest_days}</b>
+          </span>
+        </div>
+        {comparison ? (
+          <p className="km-note">
+            Saved payroll · {comparison.absent} absent · {comparison.late} min past grace ·{" "}
+            {duration(comparison.approved)} approved OT · {duration(comparison.payable)} payable
+          </p>
+        ) : (
+          <p className="km-note">No saved payroll comparison for these dates.</p>
+        )}
+        {row.review.length > 0 && <p className="km-warning">{row.review.join(" · ")}</p>}
+        {canSee && evidence && (
+          <EvidencePanel evidence={evidence} choose={choose} id={row.id} scope={scope} />
+        )}
+        <div className="km-scroll">
+          <table>
+            <thead>
+              <tr>
+                {[
+                  "Date",
+                  "Status",
+                  "Captures",
+                  "Shift",
+                  "Arrival",
+                  "Last / out",
+                  "Late",
+                  "Grace",
+                  "Past grace",
+                  "Worked",
+                  "Before",
+                  "After",
+                  "OT / approved",
+                  "Payable",
+                  "Left early",
+                  "Review",
+                ].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d) => {
+                const kind = all
+                  ? "all"
+                  : detail.metric === "before" || detail.metric === "after"
+                    ? detail.metric
+                    : detail.metric === "extra"
+                      ? d.after
+                        ? "after"
+                        : "before"
+                      : "all";
+                const show = (k: WindowKind) => choose({ day: d, kind: k });
+                return (
+                  <tr key={d.date}>
+                    <th scope="row">
+                      {canMonitor && d.from && d.status !== "future" ? (
+                        <Link
+                          to="/monitoring"
+                          search={{ employeeId: row.id, day: d.date, tab: "attendance" }}
+                        >
+                          {d.date} <ArrowUpRight size={12} />
+                        </Link>
+                      ) : (
+                        d.date
+                      )}
+                    </th>
+                    <td>
+                      <span data-status={d.status}>{labels[d.status][1]}</span>
+                      {d.leave && <small>{d.leave}</small>}
+                    </td>
+                    <td>
+                      {canSee && d.from && d.status !== "future" ? (
+                        <button className="km-action" onClick={() => show(kind)}>
+                          <Camera size={14} />
+                          {windowName[kind]}
+                        </button>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td>
+                      {d.flexible
+                        ? "Flexible"
+                        : d.start
+                          ? clock(d.start) + "–" + clock(d.end)
+                          : "—"}
+                    </td>
+                    <td>{clock(d.first)}</td>
+                    <td>
+                      {clock(d.last)} / {clock(d.checkout)}
+                    </td>
+                    <td>{duration(d.raw, true)}</td>
+                    <td>{d.start && !d.flexible && !d.leave ? d.grace + "m" : "—"}</td>
+                    <td>{duration(d.late, true)}</td>
+                    <td>
+                      {canSee && d.worked ? (
+                        <button className="km-action" onClick={() => show("all")}>
+                          {duration(d.worked)}
+                        </button>
+                      ) : (
+                        duration(d.worked)
+                      )}
+                    </td>
+                    {(["before", "after"] as const).map((k) => (
+                      <td key={k}>
+                        {canSee && d[k] ? (
+                          <button className="km-action" onClick={() => show(k)}>
+                            {duration(d[k])}
+                          </button>
+                        ) : (
+                          duration(d[k])
+                        )}
+                      </td>
+                    ))}
+                    <td>
+                      {duration(d.recorded)} / {duration(d.approved)}
+                    </td>
+                    <td>{duration(d.payable)}</td>
+                    <td>{duration(d.early)}</td>
+                    <td>{d.review.join(" · ") || "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!days.length && <p className="km-message">No matching dates in this period.</p>}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

@@ -1,0 +1,269 @@
+from datetime import UTC, date, datetime, time, timedelta
+from io import BytesIO
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from openpyxl import load_workbook
+from sqlalchemy import event, select
+
+from app.api.v1.cycle_review import get_cycle, download_cycle, CycleExport
+from app.api.v1.screenshots import list_screenshots
+from app.core.exceptions import ApiError
+from app.domain.timekeeping.cycle_review import review_day, summarize
+from app.models import (
+    AuditLog,
+    DailyAttendance,
+    Employee,
+    Device,
+    Screenshot,
+    PayrollRun,
+    WorkSession,
+)
+from app.services import activity_timeline, cycle_review
+from app.services.cycle_review import cycle_page
+from app.services.cycle_workbook import export_cycle
+from test_payroll_stale_batch import _seed, PERIOD_FIRST, PERIOD_LAST
+
+
+def project(minutes, off=False, **changes):
+    day = date(2026, 8, 7)
+    start = datetime.combine(day, time(9), UTC)
+    schedule = dict(
+        timezone="UTC",
+        scheduled_day=not off,
+        flexible=False,
+        start_at=None if off else start,
+        end_at=None if off else start + timedelta(hours=8),
+    )
+    fields = dict(
+        calculation_sources={"worked_seconds": 7200},
+        issues=[],
+        status="present",
+        actual_first_activity_at=start + timedelta(minutes=minutes),
+        actual_last_activity_at=None,
+        actual_sign_out_at=start + timedelta(hours=9),
+        raw_late_seconds=minutes * 60,
+        deductible_late_seconds=max(0, minutes - 15) * 60,
+        normal_worked_seconds=3600,
+        pre_shift_extra_seconds=600,
+        post_shift_extra_seconds=3000,
+        early_leave_seconds=0,
+        total_payable_seconds=7200,
+        approved_manual_seconds=0,
+        pending_manual_seconds=0,
+        idle_seconds=0,
+        paid_break_seconds=0,
+        unpaid_break_seconds=0,
+        recorded_overtime_seconds=3600,
+        approved_overtime_seconds=0,
+    )
+    return review_day(
+        day,
+        schedule,
+        SimpleNamespace(**(fields | changes)),
+        today=day + timedelta(days=1),
+        leave=None,
+        grace_minutes=15,
+        has_session=True,
+    )
+
+
+def test_fixed_friday_and_rest_days_do_not_double_count():
+    days = [project(0), project(15), project(35), project(0, off=True)]
+    assert [d["status"] for d in days] == ["on_time", "grace", "late", "rest_work"]
+    totals = summarize(days)["totals"]
+    assert (totals["late_days"], totals["raw"], totals["late"]) == (1, 3000, 1200)
+    assert totals["punctuality"] == 66.7
+    assert (totals["before"], totals["after"], totals["extra"], totals["rest_days"]) == (
+        1800,
+        9000,
+        10800,
+        1,
+    )
+    assert project(0, True, calculation_sources={"worked_seconds": 0})["status"] == "off"
+    assert summarize([days[-1]])["totals"]["punctuality"] is None
+
+
+def test_real_batch_scoped_read_only_and_workbook():
+    factory, company, admin = _seed()
+    with factory() as db:
+        employee = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        employee.name = "=2+2"
+        db.commit()
+        statements = []
+        event.listen(
+            db.get_bind(), "before_cursor_execute", lambda c, cu, sql, *a: statements.append(sql)
+        )
+        page = cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST)
+        assert len(page["rows"]) == 3
+        assert len(statements) < 85
+        assert all(s.lstrip().upper().startswith(("SELECT", "WITH")) for s in statements)
+        row = next(r for r in page["rows"] if r["id"] == str(employee.id))
+        assert len(row["days"]) == 31
+        assert row["days"][23]["status"] == "leave"
+        assert row["days"][27]["status"] == "off"
+        assert row["days"][26]["status"] == "absent"
+        assert row["totals"]["paid_leave"] == 2
+        assert row["totals"]["expected"] == 22 * 8 * 3600
+        assert "salary" not in str(page)
+        assert not db.dirty and not db.new
+        assert db.scalar(select(DailyAttendance)) is None and db.scalar(select(PayrollRun)) is None
+        data = export_cycle(db, admin, PERIOD_FIRST, PERIOD_LAST, [employee.id])
+        book = load_workbook(BytesIO(data))
+        assert book.sheetnames == ["Summary", "Daily Details", "Exceptions"]
+        assert book["Summary"]["A2"].data_type == "s" and book["Daily Details"].max_row == 32
+        assert book["Summary"][1][-1].value == "2026-08-31"
+        assert book["Summary"][2][-4].value == "Off"
+        assert book["Summary"][2][-5].fill.fgColor.rgb.endswith("FFDCE4")
+        assert not any("salary_amount" in sql or "bank_account_number" in sql for sql in statements)
+        with pytest.raises(ApiError):
+            export_cycle(db, admin, PERIOD_FIRST, PERIOD_LAST, [uuid4()])
+        assert cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST, selected=[uuid4()])["rows"] == []
+        with pytest.raises(ApiError):
+            cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST + timedelta(days=45))
+        admin.company_id = uuid4()
+        assert cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST)["rows"] == []
+
+
+def test_authorizations_and_bounded_captures():
+    factory, company, admin = _seed()
+    with factory() as db:
+        admin = db.merge(admin)
+        device = db.scalar(select(Device))
+        start = datetime(2026, 8, 2, 17, tzinfo=UTC)
+        for delta in (-1, 0, 60, 3600):
+            db.add(
+                Screenshot(
+                    company_id=company.id,
+                    employee_id=device.employee_id,
+                    device_id=device.id,
+                    captured_at=start + timedelta(seconds=delta),
+                    mime_type="image/png",
+                    storage_path="fixture",
+                    file_size=1,
+                    checksum=str(delta),
+                    width=1,
+                    height=1,
+                )
+            )
+        db.commit()
+        args = dict(
+            db=db,
+            current_admin=admin,
+            employee_id=device.employee_id,
+            page=1,
+            page_size=8,
+            captured_from=start,
+            captured_until=start + timedelta(hours=1),
+        )
+        assert list_screenshots(**args)["meta"]["total"] == 2
+        with pytest.raises(ApiError):
+            list_screenshots(**(args | {"captured_until": start + timedelta(days=2)}))
+        admin.data_scope = "assigned_teams"
+        assert cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST)["rows"] == []
+        with pytest.raises(ApiError):
+            list_screenshots(**args)
+        admin.role = "team_owner"
+        with pytest.raises(ApiError):
+            get_cycle(admin, db, PERIOD_FIRST, PERIOD_LAST)
+        with pytest.raises(ApiError):
+            download_cycle(
+                admin,
+                db,
+                CycleExport(start=PERIOD_FIRST, end=PERIOD_LAST, employees=[device.employee_id]),
+            )
+
+
+def test_new_hire_archive_and_unknowns_are_not_absences():
+    factory, _, admin = _seed()
+    with factory() as db:
+        person = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        person.start_date = date(2026, 8, 23)
+        person.status = "archived"
+        person.last_working_day = date(2026, 8, 26)
+        db.commit()
+        row = cycle_page(db, admin, PERIOD_FIRST, PERIOD_LAST, selected=[person.id])["rows"][0]
+        assert row["totals"]["scheduled"] == 4
+        assert row["totals"]["absent"] == 2
+        assert row["totals"]["paid_leave"] == 2
+        assert sum(d["status"] == "outside" for d in row["days"]) == 27
+        assert (
+            cycle_page(db, admin, date(2026, 8, 27), PERIOD_LAST, selected=[person.id])["rows"]
+            == []
+        )
+    day = project(0, status="absent", calculation_sources={"worked_seconds": 0})
+    assert day["status"] == "unknown"
+    result = summarize([day], {"absent": 1, "late": 0, "approved": 0, "payable": 7200})
+    assert result["totals"]["absent"] == 0
+    assert "Payroll mismatch: absence" in result["review"]
+
+
+def test_sparse_timeline_matches_individual_days_without_loading_intervening_sessions(monkeypatch):
+    factory, company, _ = _seed()
+    with factory() as db:
+        pid = db.scalar(select(Employee.id).where(Employee.employee_code == "E-0"))
+        dates = [date(2026, 8, n) for n in (2, 17)]
+        args = dict(company_id=company.id, now=datetime(2026, 9, 1, tzinfo=UTC))
+        expected = {
+            (pid, day): activity_timeline.build_workday_timeline(
+                db, employee_id=pid, timezone_name="UTC", target_date=day, **args
+            )
+            for day in dates
+        }
+        observed = []
+        original = activity_timeline.session_observation_bounds
+
+        def observe(*args, **kwargs):
+            observed.extend(s.started_at.date() for s in kwargs["sessions"])
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(activity_timeline, "session_observation_bounds", observe)
+        result = activity_timeline.build_workday_timelines(
+            db, requests=[(pid, "UTC", day) for day in dates], **args
+        )
+        assert sorted(observed) == dates
+        assert result == expected
+
+
+def test_replay_rebuilds_only_affected_day_without_writing(monkeypatch):
+    factory, company, admin = _seed()
+    with factory() as db:
+        person = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        days = [date(2026, 8, n) for n in (3, 4)]
+        rebuild = cycle_review.calculate_daily_attendance_bulk
+        rows = rebuild(db, company_id=company.id, requests=[(person, day) for day in days])
+        stamp = datetime.now(UTC)
+        for row, _ in rows.values():
+            row.calculated_at = stamp
+        db.commit()
+        rebuilt = []
+
+        def capture(*args, **kwargs):
+            assert kwargs["persist"] is False
+            rebuilt.extend(kwargs["requests"])
+            return rebuild(*args, **kwargs)
+
+        monkeypatch.setattr(cycle_review, "calculate_daily_attendance_bulk", capture)
+        cycle_page(db, admin, *days, selected=[person.id])
+        assert not rebuilt
+        sid = db.scalar(
+            select(WorkSession.id).where(
+                WorkSession.employee_id == person.id,
+                WorkSession.started_at >= datetime.combine(days[0], time.min, UTC),
+                WorkSession.started_at < datetime.combine(days[1], time.min, UTC),
+            )
+        )
+        db.add(
+            AuditLog(
+                company_id=company.id,
+                action="heartbeat_history_replayed",
+                entity_type="work_session",
+                entity_id=sid,
+                created_at=stamp + timedelta(seconds=1),
+            )
+        )
+        db.commit()
+        cycle_page(db, admin, *days, selected=[person.id])
+        assert rebuilt == [(person, days[0])]
+        assert not db.new and not db.dirty

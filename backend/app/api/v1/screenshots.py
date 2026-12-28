@@ -163,10 +163,22 @@ def list_screenshots(
     work_category: Literal["scheduled_shift", "off_shift", "unknown"] | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    captured_from: datetime | None = None,
+    captured_until: datetime | None = None,
 ):
+    if captured_from is not None or captured_until is not None:
+        require_capability(current_admin, "screenshots.view")
+        if (not employee_id or not captured_from or not captured_until
+                or not captured_from.tzinfo or not captured_until.tzinfo
+                or not timedelta(0) < captured_until - captured_from <= timedelta(hours=26)):
+            raise ApiError("INVALID_CAPTURE_WINDOW", "Choose one employee and one local day.", 400)
     statement = select(Screenshot).where(
         Screenshot.company_id == current_admin.company_id, Screenshot.deleted_at.is_(None)
     )
+    if captured_from and captured_until:
+        statement = statement.where(
+            Screenshot.captured_at >= captured_from, Screenshot.captured_at < captured_until
+        )
     statement = apply_employee_scope(statement, db, current_admin, Screenshot.employee_id, team_id)
     if team_id:
         ensure_team_access(db, current_admin, team_id)

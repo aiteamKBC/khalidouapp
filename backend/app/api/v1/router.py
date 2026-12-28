@@ -44,6 +44,7 @@ from app.api.v1 import (
     meetings,
     people,
     payroll,
+    cycle_review,
     projects,
     task_delivery,
     reports,
@@ -108,6 +109,7 @@ api_router.include_router(deductions.router)
 api_router.include_router(auth.router)
 api_router.include_router(people.router)
 api_router.include_router(payroll.router)
+api_router.include_router(cycle_review.router)
 api_router.include_router(teams.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(users.router)

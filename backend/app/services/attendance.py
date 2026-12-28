@@ -303,6 +303,7 @@ def calculate_daily_attendance_bulk(
     profiles: dict[UUID, EmployeeWorkProfile] | None = None,
     existing_by_key: dict[tuple[UUID, date], DailyAttendance] | None = None,
     persist: bool = True,
+    prepared_schedules: dict[tuple[UUID, date], dict] | None = None,
 ) -> dict[tuple[UUID, date], tuple[DailyAttendance, dict]]:
     """Compute daily attendance for many (employee, date) pairs with bulk reads.
 
@@ -324,14 +325,19 @@ def calculate_daily_attendance_bulk(
             profiles[employee.id] = get_or_create_work_profile(db, employee)
 
     # 1) Effective timezone per pair (one query).
-    tz_by_key = attendance_timezones_bulk(db, company_id=company_id, requests=requests)
+    tz_by_key = (
+        {(e.id, day): prepared_schedules[e.id, day]["timezone"] for e, day in requests}
+        if prepared_schedules is not None
+        else attendance_timezones_bulk(db, company_id=company_id, requests=requests)
+    )
 
     # 2) Schedules, grouped by work_date (effective_schedules_for_employees runs
     #    two queries per distinct date, honoring each employee's snapshot tz).
     requests_by_date: dict[date, list[Employee]] = defaultdict(list)
-    for employee, work_date in requests:
-        requests_by_date[work_date].append(employee)
-    schedule_by_key: dict[tuple[UUID, date], dict] = {}
+    schedule_by_key: dict[tuple[UUID, date], dict] = dict(prepared_schedules or {})
+    if prepared_schedules is None:
+        for employee, work_date in requests:
+            requests_by_date[work_date].append(employee)
     for work_date, day_employees in requests_by_date.items():
         tz_for_date = {
             employee.id: tz_by_key[(employee.id, work_date)] for employee in day_employees

@@ -73,6 +73,8 @@ export async function listScreenshotPage(
     startDate?: string;
     endDate?: string;
     workCategory?: string;
+    capturedFrom?: string;
+    capturedUntil?: string;
   },
   signal?: AbortSignal,
 ): Promise<{ items: Screenshot[]; page: number; pages: number; total: number }> {
@@ -87,6 +89,8 @@ export async function listScreenshotPage(
       day: options.day,
       start_time: options.startDate,
       end_time: options.endDate,
+      captured_from: options.capturedFrom,
+      captured_until: options.capturedUntil,
       work_category: options.workCategory === "all" ? undefined : options.workCategory,
     }),
     { signal },

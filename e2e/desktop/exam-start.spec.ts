@@ -11,6 +11,7 @@
 import crypto from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { asAdmin, poll, seed, type AdminApi } from "../fixtures/api.ts";
+import { API_URL } from "../lib/env.ts";
 import { launchDesktop, newDesktopProfile, signIn, swal, type Desktop } from "../fixtures/desktop.ts";
 
 const EXIT_LIMIT = 3;
@@ -144,7 +145,10 @@ async function press(app: Desktop, name: string) {
 
 /** Sign in to the tracker, Assessments > Start exam, then open the exam's details. */
 async function openDetails(exam: { email: string; title: string }) {
-  desktop = await launchDesktop(newDesktopProfile("exam-start"));
+  // The web bundle uses the direct loopback API. The exam partition sends
+  // its window key only to the tracker's exact API origin. The default
+  // chaos proxy is a different origin and never sees the page's requests.
+  desktop = await launchDesktop(newDesktopProfile("exam-start"), { VITE_API_BASE_URL: API_URL });
   const { window } = desktop;
   await signIn(window, exam.email, PASSWORD);
   await poll("enrolled", () => desktop!.status(), (status) => status.enrolled === true);
