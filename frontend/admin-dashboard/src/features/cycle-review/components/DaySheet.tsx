@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ProtectedImage } from "@/components/ProtectedImage";
 import { Button } from "@/components/ui/button";
 import { useCaptures } from "../queries/useCycle";
+import { ColumnHelp } from "./ColumnHelp";
+import { dailyNotes } from "../model/column-help";
 import {
   columns,
   labels,
@@ -252,26 +254,12 @@ export function DaySheet({
           <table>
             <thead>
               <tr>
-                {[
-                  "Date",
-                  "Status",
-                  "Deductions",
-                  "Captures",
-                  "Shift",
-                  "Arrival",
-                  "Last / out",
-                  "Late",
-                  "Grace",
-                  "Past grace",
-                  "Worked",
-                  "Before",
-                  "After",
-                  "OT / approved",
-                  "Payable",
-                  "Left early",
-                  "Review",
-                ].map((h) => (
-                  <th key={h}>{h}</th>
+                {Object.entries(dailyNotes).map(([label, note]) => (
+                  <ColumnHelp key={label} note={note}>
+                    <th scope="col" tabIndex={0}>
+                      {label}
+                    </th>
+                  </ColumnHelp>
                 ))}
               </tr>
             </thead>

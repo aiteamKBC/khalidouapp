@@ -10,6 +10,9 @@ import {
   Columns3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ColumnHelp } from "./ColumnHelp";
+import { columnNotes } from "../model/column-help";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { useAuth } from "@/lib/auth";
 import { reportingMonthBounds, reportingMonth } from "@/lib/reporting-period";
@@ -110,13 +113,15 @@ export function CyclePage({ initial }: { initial?: Range }) {
     user?.permissions?.slice().sort(),
   ]);
   return (
-    <Ledger
-      key={scope + range.start + range.end}
-      {...{ range, scope, setRange }}
-      canExport={can("reports.export")}
-      canSee={can("screenshots.view")}
-      canMonitor={can("timesheets.view")}
-    />
+    <TooltipProvider delayDuration={140}>
+      <Ledger
+        key={scope + range.start + range.end}
+        {...{ range, scope, setRange }}
+        canExport={can("reports.export")}
+        canSee={can("screenshots.view")}
+        canMonitor={can("timesheets.view")}
+      />
+    </TooltipProvider>
   );
 }
 
@@ -293,18 +298,21 @@ function Ledger({
                     Reset
                   </button>
                   {columns.map(([k, label]) => (
-                    <label key={k}>
-                      <input
-                        type="checkbox"
-                        checked={!hidden.has(k)}
-                        onChange={() => {
-                          const next = new Set(hidden);
-                          if (!next.delete(k)) next.add(k);
-                          hide(next);
-                        }}
-                      />
-                      {label}
-                    </label>
+                    <ColumnHelp key={k} note={columnNotes[k]} side="left">
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-description={columnNotes[k][1]}
+                          checked={!hidden.has(k)}
+                          onChange={() => {
+                            const next = new Set(hidden);
+                            if (!next.delete(k)) next.add(k);
+                            hide(next);
+                          }}
+                        />
+                        {label}
+                      </label>
+                    </ColumnHelp>
                   ))}
                 </div>
               </details>
