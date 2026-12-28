@@ -11,7 +11,7 @@
   --ah-accent: var(--k-pink); --ah-accent-soft: var(--k-pink-2);
   --ah-good: color-mix(in srgb, var(--k-green) 80%, var(--k-ink)); --ah-good-soft: var(--k-green-2);
   --ah-warn: color-mix(in srgb, var(--k-amber) 88%, var(--k-ink)); --ah-warn-soft: var(--k-amber-2);
-  --ah-bad: var(--k-rose); --ah-bad-soft: var(--k-rose-2);
+  --ah-bad: color-mix(in srgb, var(--k-rose) 86%, var(--k-ink)); --ah-bad-soft: var(--k-rose-2);
   --ah-rostrum: var(--k-hero-1); --ah-rostrum-2: var(--k-hero-2);
   --house-navy: #2c2356;
   /* Team colours: the first five are validated together for colour-blind separation; shapes identify teams beyond that. White text >= 4.5:1. */

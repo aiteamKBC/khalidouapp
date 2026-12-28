@@ -10,7 +10,7 @@ import { HouseError, type Comparison, type ManagedBid } from "../model/types";
 import { useAuctionActions, useComparison, useRefreshAuction } from "../queries/tasks";
 import { AuctionControls } from "./AuctionControls";
 import { BannedBadge } from "./BannedBadge";
-import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
+import { LanguageButton, PageFailed, useAuction } from "./AuctionLayout";
 import { Clock, Envelopes, RoundRange } from "./auction-parts";
 import { AwardBar } from "./AwardBar";
 import { BidLinks, PromisedDate, Proposal, Withdrawn, shown } from "./bid-parts";
@@ -42,7 +42,7 @@ export function ComparePage({ taskId }: { taskId: string }) {
           action={<Link to="/auction-houses/task/$taskId" params={{ taskId }} className="btn btn-solid">{t("Open the task", "افتح المهمة")}</Link>}>
           {t("Publish it for bids from the task, and the bids appear here.", "انشرها للعروض من داخل المهمة، وستظهر العروض هنا.")}
         </Empty>
-      ) : <FailedWith error={query.error} onRetry={() => void query.refetch()} />}
+      ) : <PageFailed error={query.error} onRetry={() => void query.refetch()} />}
     </div>
   );
 }
@@ -75,10 +75,10 @@ function Bids({ data, offset }: { data: Comparison; offset: number }) {
         <div className="outcome" role="status"><div><h2>{t("This task went to someone else", "ذهبت هذه المهمة إلى شخص آخر")}</h2></div></div>
       )}
       {phase === "cancelled" && (
-        <div className="outcome is-cancelled" role="status"><div><h2>{t("This auction was cancelled", "أُلغي هذا المزاد")}</h2>
-          {data.auction.cancel_reason && <p dir="auto">{data.auction.cancel_reason}</p>}
-          <p className="hint">{reader ? t("Nobody won. Open the task to publish it again or give it to someone.", "لم يفز أحد. افتح المهمة لنشرها من جديد أو إسنادها مباشرة.") : t("Nobody won.", "لم يفز أحد.")}</p></div>
-          <TaskLink data={data} className="btn btn-solid">{t("Open the task", "افتح المهمة")}</TaskLink></div>
+        <div role="status"><Empty art="gavel" title={t("This auction was cancelled", "أُلغي هذا المزاد")} action={<TaskLink data={data} className="btn btn-solid">{t("Open the task", "افتح المهمة")}</TaskLink>}>
+          {data.auction.cancel_reason && <span className="cancel-why"><bdi dir="auto">{data.auction.cancel_reason}</bdi></span>}
+          {reader ? t("Nobody won. Open the task to publish it again or give it to someone.", "لم يفز أحد. افتح المهمة لنشرها من جديد أو إسنادها مباشرة.") : t("Nobody won.", "لم يفز أحد.")}
+        </Empty></div>
       )}
       {live && <AuctionControls data={data} offset={offset} />}
       {data.viewer === "may_bid" ? <SealedBids data={data} open={phase === "open"} onRead={read} /> : lot && !live ? <Settled data={lot} standing={standing} live={wasLive} />

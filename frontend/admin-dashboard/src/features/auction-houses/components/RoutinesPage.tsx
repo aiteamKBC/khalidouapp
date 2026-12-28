@@ -8,7 +8,7 @@ import { HiddenValue, Standard, usePublished } from "../kit/routines";
 import { averageOf, firstMeasure, hidesPoints, isBulk, isFinished, VERSION_STATES } from "../model/routines";
 import type { Routine } from "../model/types";
 import { useRoutines } from "../queries/routines";
-import { FailedWith, LanguageButton } from "./AuctionLayout";
+import { LanguageButton, PageFailed } from "./AuctionLayout";
 
 /** Every routine task of one house, each with its latest versions side by side. */
 export function RoutinesPage({ houseId }: { houseId: string }) {
@@ -35,8 +35,7 @@ export function RoutinesPage({ houseId }: { houseId: string }) {
           {t("When the same task comes back every week or month, make it a routine: switch it on at the end of a new task, or open a task on the board. Each time you publish it again it becomes a new version, and its results stay together.", "إذا كانت المهمة تعود كل أسبوع أو شهر فاجعلها متكررة: فعّل ذلك في نهاية نموذج المهمة الجديدة، أو افتح مهمة من اللوحة. كل نشر جديد يصبح نسخة، وتبقى نتائجها معًا.")}
         </Empty>
       ) : list.isPending ? <Waiting /> : (
-        <><FailedWith error={list.error} onRetry={() => void list.refetch()} />
-          <p className="mid"><Link to="/auction-houses" className="btn btn-quiet">{t("See your houses", "عرض دورك")}</Link></p></>
+        <PageFailed error={list.error} onRetry={() => void list.refetch()} />
       )}
     </div>
   );

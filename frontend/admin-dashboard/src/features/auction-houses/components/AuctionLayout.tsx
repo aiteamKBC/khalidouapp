@@ -1,14 +1,24 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { Navigate, useLocation } from "@tanstack/react-router";
+import { Link, Navigate, useLocation } from "@tanstack/react-router";
 import { NotFoundPage } from "@/components/layout/NotFoundPage";
 import { useAdminLanguage } from "../../assessments/i18n/admin";
 import { useText } from "../kit/i18n";
-import { AuctionRoot, Button, Failed, Skeleton, Toasts, useNotices, type Notice } from "../kit/kit";
+import { AuctionRoot, Button, Empty, Failed, Skeleton, Toasts, useNotices, type Notice } from "../kit/kit";
 import { entryTo } from "../model/access";
-import { explain } from "../model/messages";
+import { explain, isMissing } from "../model/messages";
 import type { AdminStatus } from "../model/types";
 import { useAuctionStatus } from "../queries/houses";
 import { useDark } from "./use-dark";
+// Every dashboard page needs these, whichever one is opened first. The page's own part comes last, so it wins.
+import "../kit/lots.css";
+import "../kit/shares.css";
+import "../kit/auctions.css";
+import "../performance/performance.css";
+import "../kit/routines.css";
+import "../kit/strikes.css";
+import "../review/review.css";
+import "../employee/employee.css";
+import "./auction.css";
 
 type Shared = {
   status: AdminStatus;
@@ -70,6 +80,14 @@ const PageLoading = () => {
 export function FailedWith({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const { l } = useText();
   return <Failed message={l(explain(error))} onRetry={onRetry} />;
+}
+
+/** The same for a whole page. When the thing itself is gone, trying again cannot help, so the only way is on. */
+export function PageFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t, l } = useText();
+  const out = (kind: string) => <Link to="/auction-houses" className={`btn ${kind}`}>{t("See your houses", "عرض دورك")}</Link>;
+  if (isMissing(error)) return <div role="alert"><Empty art="torn" title={t("No longer available", "لم يعد متاحًا")} action={out("btn-solid")}>{l(explain(error))}</Empty></div>;
+  return <><FailedWith error={error} onRetry={onRetry} /><p className="mid">{out("btn-quiet")}</p></>;
 }
 
 /** One button that switches the language and says so in the other language. */

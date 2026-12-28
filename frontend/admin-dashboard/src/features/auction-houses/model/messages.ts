@@ -62,6 +62,9 @@ export const aboutRoutine = (error: unknown): unknown =>
   error instanceof HouseError && error.code === "KIND_OFF" ? new HouseError("ROUTINES_OFF", error.message, error.details) : error;
 
 /** What to tell the person. Codes we know are said in both languages; anything else keeps the server's words. */
+/** What was asked for is gone or was never this person's: asking again gives the same answer. */
+export const isMissing = (error: unknown) => /(^|_)NOT_FOUND$/.test((error as Partial<Failure> | null)?.code ?? "");
+
 export function explain(error: unknown): Name {
   const { code, message, details = {} } = (error ?? {}) as Partial<Failure>;
   const open = Number(details.open_tasks), limit = Number(details.limit);

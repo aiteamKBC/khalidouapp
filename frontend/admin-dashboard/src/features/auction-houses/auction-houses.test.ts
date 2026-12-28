@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { entryTo, parseBoardSearch, parseSettingsSearch, reviewsOnly, showsAuctionHouses, showsReviews } from "./model/access.ts";
 import { houseFigures, managedBy, scopeHelps, summaryFigures } from "./model/house-list.ts";
-import { explain } from "./model/messages.ts";
+import { explain, isMissing } from "./model/messages.ts";
 import {
   addItems, assignmentBody, changeRule, checkAssignment, checkFields, checkNewTask, createBody, draftFrom, emptyDraft,
   fieldMode, limitState, metricsIn, refusedField, toNumber, updateBody,
@@ -246,4 +246,9 @@ test("changing what the holder agreed to needs a written reason", () => {
   assert.equal("reason" in assignmentBody({ ...change, why: "left over" }), false);
   // Another person starts fresh, so nothing they agreed to changes.
   assert.deepEqual(checkAssignment(change, { ...held, holderId: "someone-else" }), {});
+});
+
+test("only something that is gone takes the way to try again off the page", () => {
+  for (const code of ["NOT_FOUND", "HOUSE_NOT_FOUND", "TASK_NOT_FOUND", "ROUTINE_NOT_FOUND"]) assert.equal(isMissing({ code }), true);
+  for (const error of [{ code: "NETWORK_ERROR" }, { code: "HOUSE_ARCHIVED" }, {}, null, undefined]) assert.equal(isMissing(error), false);
 });

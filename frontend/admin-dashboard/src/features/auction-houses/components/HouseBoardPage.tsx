@@ -6,7 +6,7 @@ import { Badge, Crest, Empty, Skeleton } from "../kit/kit";
 import type { HouseCard } from "../model/types";
 import { useBoard, useHouses } from "../queries/houses";
 import { useRefreshAuction } from "../queries/tasks";
-import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
+import { PageFailed, LanguageButton, useAuction } from "./AuctionLayout";
 import { ManagerBoard } from "./ManagerBoard";
 import { ReviewsLink } from "./ReviewsPage";
 import { PerformanceLinks } from "./performance-links";
@@ -52,8 +52,7 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
           </Empty>
         )
       ) : board.isPending ? <BoardWaiting /> : (
-        <><FailedWith error={board.error} onRetry={() => void board.refetch()} />
-          <p className="mid"><Link to="/auction-houses" className="btn btn-quiet">{t("See your houses", "عرض دورك")}</Link></p></>
+        <PageFailed error={board.error} onRetry={() => void board.refetch()} />
       )}
       {taskId && house && <TaskPanel key={taskId} house={house} taskId={taskId} card={cards.find((card) => card.id === taskId)} onClose={() => void show()} />}
     </div>

@@ -10,7 +10,7 @@ import { MEASURES, firstMeasure, hidesPoints, measuresOf, nameProblem, opensOn, 
 import type { Name, RoutineDetail } from "../model/types";
 import { useRoutine, useUpdateRoutine } from "../queries/routines";
 import { Ask } from "./Ask";
-import { FailedWith, LanguageButton, PanelNotices, useAuction } from "./AuctionLayout";
+import { LanguageButton, PageFailed, PanelNotices, useAuction } from "./AuctionLayout";
 import { PanelForm, useRefusals } from "./panel-form";
 import { RoutineName } from "./routine-parts";
 import { EveryVersion, OneVersion, Together } from "./routine-results";
@@ -32,7 +32,7 @@ export function RoutinePage({ routineId }: { routineId: string }) {
         {routine?.active && routine.can.publish && <Link to="/auction-houses/routines/$routineId/publish" params={{ routineId }} className="btn btn-solid"><Repeat2 size={17} />{t(`Publish version ${routine.next_number}`, `انشر النسخة ${routine.next_number}`)}</Link>}
         <LanguageButton />
       </Bar>
-      {routine ? <Results routine={routine} /> : query.isPending ? <Waiting /> : <FailedWith error={query.error} onRetry={() => void query.refetch()} />}
+      {routine ? <Results routine={routine} /> : query.isPending ? <Waiting /> : <PageFailed error={query.error} onRetry={() => void query.refetch()} />}
     </div>
   );
 }

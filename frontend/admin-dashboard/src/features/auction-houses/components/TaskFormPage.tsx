@@ -17,7 +17,7 @@ import { HouseError, type Card, type Name, type RoutineNext, type SettingValue, 
 import { useRoutine, useRoutineNext } from "../queries/routines";
 import { useCreateTask, useTaskForm } from "../queries/tasks";
 import { Ask } from "./Ask";
-import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
+import { LanguageButton, PageFailed, useAuction } from "./AuctionLayout";
 import { Group, ListInput, PickList, focusFirstError } from "./form-parts";
 import { KindPicker, OfferFields } from "./kind-fields";
 import { LotPreview } from "./LotPreview";
@@ -39,8 +39,7 @@ export function TaskFormPage({ houseId }: { houseId: string }) {
       </Bar>
       {form.data ? <Editor key={houseId} form={form.data} onStale={() => void form.refetch()} />
         : form.isPending ? <FormWaiting />
-        : <><FailedWith error={form.error} onRetry={() => void form.refetch()} />
-            <p className="mid"><Link to="/auction-houses" className="btn btn-quiet">{t("See your houses", "عرض دورك")}</Link></p></>}
+        : <PageFailed error={form.error} onRetry={() => void form.refetch()} />}
     </div>
   );
 }
@@ -68,7 +67,7 @@ export function NextVersionPage({ routineId }: { routineId: string }) {
         : stopped ? (
           <Empty art="banners" title={t("This task no longer repeats", "توقف تكرار هذه المهمة")} action={<Link {...back} className="btn btn-solid">{t("See all versions", "اعرض كل النسخ")}</Link>}>
             {t("Start it again on the page of its versions, then publish the next one.", "استأنف التكرار من صفحة النسخ، ثم انشر النسخة التالية.")}</Empty>
-        ) : failed.isError ? <FailedWith error={aboutRoutine(failed.error)} onRetry={() => void failed.refetch()} />
+        ) : failed.isError ? <PageFailed error={aboutRoutine(failed.error)} onRetry={() => void failed.refetch()} />
         : <FormWaiting />}
     </div>
   );

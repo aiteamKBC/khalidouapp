@@ -12,7 +12,7 @@ import { useDirectory, useHouseActions, useHouses } from "../queries/houses";
 import { useTask } from "../queries/tasks";
 import { useCatalogue, useSaveSettings, useSettingsAt, useSettingsHistory } from "../queries/settings";
 import { Ask } from "./Ask";
-import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
+import { LanguageButton, PageFailed, useAuction } from "./AuctionLayout";
 import { CrestsView } from "./settings/CrestsView";
 import { HousesView } from "./settings/HousesView";
 import { RulesView, type Scope } from "./settings/RulesView";
@@ -54,7 +54,7 @@ type Read = { data: unknown; error: unknown; refetch: () => unknown };
 function Waiting({ reads }: { reads: Read[] }): ReactNode {
   const { t } = useText();
   const failed = reads.find((read) => read.error && !read.data);
-  if (failed) return <FailedWith error={failed.error} onRetry={() => reads.forEach((read) => { if (!read.data) void read.refetch(); })} />;
+  if (failed) return <PageFailed error={failed.error} onRetry={() => reads.forEach((read) => { if (!read.data) void read.refetch(); })} />;
   return (
     <div className="settings-wait" role="status"><span className="sr">{t("Loading the settings", "جارٍ تحميل الإعدادات")}</span>
       <Skeleton style={{ height: 60, width: "min(620px, 100%)", justifySelf: "center" }} />
