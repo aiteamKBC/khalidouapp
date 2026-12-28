@@ -117,6 +117,8 @@ try:
                 if "--auth-refresh-only" in sys.argv
                 else [str(root / "e2e/tools/test_task_delivery_postgres.py"), "-q"]
                 if "--task-delivery-only" in sys.argv
+                else [str(root / "e2e/tools/test_auction_houses_postgres.py"), "-q"]
+                if "--auction-houses-only" in sys.argv
                 else [
                     str(root / "backend/tests/test_time_http_flow.py"),
                     str(root / "backend/tests/test_heartbeat_evidence.py"),
@@ -143,6 +145,7 @@ try:
                     str(root / "e2e/tools/test_task_delivery_postgres.py"),
                     str(root / "backend/tests/test_admin_refresh_retry.py"),
                     str(root / "e2e/tools/test_admin_refresh_postgres.py"),
+                    str(root / "e2e/tools/test_auction_houses_postgres.py"),
                 ]
             ),
             "--tb=short",

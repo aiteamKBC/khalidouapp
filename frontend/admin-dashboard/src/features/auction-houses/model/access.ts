@@ -5,6 +5,8 @@ export const showsAuctionHouses = (status: AdminStatus | undefined): boolean =>
   Boolean(status?.enabled && (status.is_admin || status.house_count > 0));
 /** The queue of work to accept. A named acceptor has it without managing any house. */
 export const showsReviews = (status: AdminStatus | undefined): boolean => Boolean(status?.enabled && status.reviews);
+/** Strikes and bans, for whoever runs a house while the company uses them. */
+export const showsStrikes = (status: AdminStatus | undefined): boolean => showsAuctionHouses(status) && Boolean(status?.strikes);
 /** This account sees the review page and nothing else of the section. */
 export const reviewsOnly = (status: AdminStatus | undefined): boolean => showsReviews(status) && !showsAuctionHouses(status);
 

@@ -6,6 +6,7 @@ import {
   type Draft, type ErrorField, type FormErrors, type FormField, type FormSettings, type Rules,
 } from "../model/task-form";
 import type { Member, Name, Priority } from "../model/types";
+import { BannedBadge } from "./BannedBadge";
 import { Group, ListInput, PickList } from "./form-parts";
 
 /** The fields a new task and an edited task share, so both ask the same way. */
@@ -76,7 +77,7 @@ export function PriorityField({ draft, set, errors, settings }: FieldsProps) {
 }
 
 /** Scores inform people about the task. One left alone stays unscored and is not sent. */
-export function MetricsField({ draft, set, errors, settings, rules, children }: FieldsProps & { children?: ReactNode }) {
+export function MetricsField({ draft, set, errors, settings, rules, closed, children }: FieldsProps & { closed?: boolean; children?: ReactNode }) {
   const { t, l } = useText();
   const { error, named } = useField(errors, settings);
   if (!shows(settings, "metrics")) return null;
@@ -97,14 +98,14 @@ export function MetricsField({ draft, set, errors, settings, rules, children }: 
             return (
               <div key={metric.id} className="score">
                 <span aria-hidden="true" dir="auto">{name}</span>
-                <input type="range" min={0} max={10} step={1} value={value ?? 0} aria-label={name} data-unset={value === undefined || undefined}
+                <input type="range" disabled={closed} min={0} max={10} step={1} value={value ?? 0} aria-label={name} data-unset={value === undefined || undefined}
                   aria-valuetext={value === undefined ? t("Not scored", "بدون تقييم") : t(`${value} out of 10`, `${value} من 10`)}
                   onChange={(e) => score(metric.id, Number(e.target.value))}
                   // Zero is where the slider rests, so pressing it there has to count as choosing zero.
                   onPointerUp={(e) => score(metric.id, Number(e.currentTarget.value))}
                   onKeyUp={(e) => { if (/^(Arrow|Home|Page)/.test(e.key)) score(metric.id, Number(e.currentTarget.value)); }} />
                 <output className="num" aria-hidden="true">{value ?? "–"}</output>
-                <Button kind="quiet" className="score-clear" disabled={value === undefined} aria-label={t(`Clear the score for ${name}`, `مسح تقييم ${name}`)} 
+                <Button kind="quiet" className="score-clear" disabled={closed || value === undefined} aria-label={t(`Clear the score for ${name}`, `مسح تقييم ${name}`)} 
                   onClick={(e) => { e.currentTarget.parentElement?.querySelector("input")?.focus(); score(metric.id, null); }}>{t("Clear", "مسح")}</Button>
               </div>
             );
@@ -116,7 +117,8 @@ export function MetricsField({ draft, set, errors, settings, rules, children }: 
   );
 }
 
-export function DatesFields({ draft, set, errors, settings }: FieldsProps) {
+/** `closed`: this reader may not move the deadline. */
+export function DatesFields({ draft, set, errors, settings, closed }: FieldsProps & { closed?: boolean }) {
   const { t, date } = useText();
   const { error, named } = useField(errors, settings);
   if (!shows(settings, "deadline")) return null;
@@ -127,7 +129,7 @@ export function DatesFields({ draft, set, errors, settings }: FieldsProps) {
         {(id, note) => <input id={id} aria-describedby={note} aria-invalid={Boolean(errors.start)} type="date" className="input" value={draft.start} onChange={(e) => set({ start: e.target.value })} />}
       </Field>
       <Field label={named("deadline", t("Deadline", "موعد التسليم"))} error={error("deadline")} hint={said(draft.deadline)}>
-        {(id, note) => <input id={id} aria-describedby={note} aria-invalid={Boolean(errors.deadline)} type="date" className="input" min={draft.start || undefined} value={draft.deadline} onChange={(e) => set({ deadline: e.target.value })} />}
+        {(id, note) => <input id={id} aria-describedby={note} aria-invalid={Boolean(errors.deadline)} type="date" disabled={closed} className="input" min={draft.start || undefined} value={draft.deadline} onChange={(e) => set({ deadline: e.target.value })} />}
       </Field>
     </div>
   );
@@ -161,9 +163,9 @@ export function PersonField({ draft, set, errors, settings, members, holderId, r
           items={members.map((member) => {
             const at = limitState(settings, member, member.id === holderId);
             return {
-              id: member.id, name: member.name, face: <Face who={member} size={34} />, disabled: at === "block",
-              sub: <>{member.open_tasks === 0 ? t("No open tasks", "لا مهام مفتوحة") : count(member.open_tasks, ["open task", "open tasks"], ["مهمة مفتوحة واحدة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"])}{member.id === holderId && t(", holds this task now", "، ينفّذ هذه المهمة الآن")}</>,
-              badge: at !== "ok" && <Badge tone={at === "block" ? "bad" : "warn"}>{at === "block" ? t("At the limit, cannot be chosen", "بلغ الحد ولا يمكن اختياره") : t("At the limit", "بلغ الحد")}</Badge>,
+              id: member.id, name: member.name, face: <Face who={member} size={34} />, disabled: at === "block" || member.is_you,
+              sub: member.is_you ? t("This is you. Nobody gives work to themselves, so another manager or an admin has to do it.", "هذا حسابك. لا يُسند أحد العمل إلى نفسه، لذلك يتولى ذلك مدير آخر أو أحد المسؤولين.") : <>{member.open_tasks === 0 ? t("No open tasks", "لا مهام مفتوحة") : count(member.open_tasks, ["open task", "open tasks"], ["مهمة مفتوحة واحدة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"])}{member.id === holderId && t(", holds this task now", "، ينفّذ هذه المهمة الآن")}{member.banned && t(". Banned from bidding, but can be given work", ". محظور من التقديم ويمكن إسناد العمل إليه")}</>,
+              badge: <>{member.banned && <BannedBadge />}{at !== "ok" && !member.is_you && <Badge tone={at === "block" ? "bad" : "warn"}>{at === "block" ? t("At the limit, cannot be chosen", "بلغ الحد ولا يمكن اختياره") : t("At the limit", "بلغ الحد")}</Badge>}</>,
             };
           })} />
       </Group>

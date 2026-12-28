@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cracksFor, strikesOf } from "../model/seal";
 import type { Strike } from "../model/types";
 import { useText } from "./i18n";
@@ -36,8 +36,9 @@ export function Seal({ count, of, size = 72, broken = count >= of }: { count: nu
   );
 }
 
-/** What each strike was for. The server decides who may read a reason; a hidden one says so. */
-export function Reasons({ own }: { own: Strike[] }) {
+/** What each strike was for. The server decides who may read a reason; a hidden one says so.
+ *  `act`: what may be done about one of them. */
+export function Reasons({ own, act }: { own: Strike[]; act?: (strike: Strike) => ReactNode }) {
   const { t, l, day } = useText();
   const comma = t(", ", "، ");
   return (
@@ -49,6 +50,7 @@ export function Reasons({ own }: { own: Strike[] }) {
             {one.reason?.trim() ? <p dir="auto">{one.reason}</p>
               : <p className="is-unsaid">{one.reason_hidden ? t("Only the house that gave this strike can read the reason.", "لا يطّلع على السبب إلا الدار التي أعطت الإنذار.") : t("No reason was written.", "لم يُكتب سبب.")}</p>}
             <small>{one.task && <>{t("For", "بخصوص")} <bdi>{one.task.title}</bdi>{comma}</>}{facts.map((fact, at) => <span key={at}>{at > 0 && comma}<bdi>{fact}</bdi></span>)}</small>
+            {act?.(one)}
           </li>
         );
       })}

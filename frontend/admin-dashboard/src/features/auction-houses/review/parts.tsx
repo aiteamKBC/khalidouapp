@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useText } from "../kit/i18n";
 import { Check, ChevronDown, FileText, Send, Sparkles } from "../kit/icons";
+import { HiddenValue } from "../kit/routines";
 import { Badge, Button, Face, Field, Who, useDraft } from "../kit/kit";
 import { STEP_STATES, TICKET_STATES, explainWork, ticketOrder } from "../model/handing-in";
 import { exact } from "../model/helper-shares";
@@ -84,7 +85,7 @@ export function PayoutList({ payouts }: { payouts: Payout[] }) {
     <ul className="payout">
       {payouts.map((one) => (
         <li key={one.person.id}><Face who={one.person} size={36} /><span><strong dir="auto">{one.person.name}</strong>
-          <span><b className="num">{exact(one.points)}</b> <small>{t(one.points === 1 ? "point" : "points", "نقطة")}{payouts.length > 1 && <>{t(", ", "، ")}<bdi>{one.percent}%</bdi></>}</small></span></span></li>
+          <span>{one.points === null ? <HiddenValue /> : <b className="num">{exact(one.points)}</b>} <small>{one.points !== null && t(one.points === 1 ? "point" : "points", "نقطة")}{payouts.length > 1 && <>{one.points !== null && t(", ", "، ")}<bdi>{one.percent}%</bdi></>}</small></span></span></li>
       ))}
     </ul>
   );

@@ -58,7 +58,8 @@ const CHECKLIST: Record<string, Name> = {
 };
 
 const SENTENCES: Record<string, (details: Details) => Name> = {
-  created: () => about("Created the task", "إنشاء المهمة"),
+  created: ({ version }) => (typeof version === "number" ? say(`Created version ${version} of a routine task`, `إنشاء النسخة ${version} من مهمة متكررة`) : about("Created the task", "إنشاء المهمة")),
+  routine_made: (details) => about("Made this a routine task", "جعلها مهمة متكررة", details.routine),
   assigned: (details) => {
     const who = text(details.employee), points = forPoints(details);
     return {
@@ -151,6 +152,10 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
   share_approved: (details) => share("Approved the share", "الموافقة على حصة", "of", "", details),
   share_refused: (details) => share("Refused the share", "عدم الموافقة على حصة", "of", "", details),
   bids_read: () => about("Read the bids, and can no longer bid on this task", "الاطلاع على العروض مع فقدان حق التقديم على هذه المهمة"),
+  work_failed: (details) => {
+    const who = text(details.employee), why = text(details.reason);
+    return about(who ? `Took the work back from ${who}` : "Took the work back", who ? `استرجاع العمل من ${who}` : "استرجاع العمل", why);
+  },
   archived: (details) => about("Archived the task", "أرشفة المهمة", details.reason),
 };
 

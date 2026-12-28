@@ -110,6 +110,9 @@ runs before `lock_task` in: the last acceptance, archiving, both awards and the 
 - `assign` on work the manager holds or has a share in: 403 `OWN_WORK`, to the same or another person; `can.assign`
   false. An admin account counts through its person like any other. Changing the agreed points of the present holder needs `Assignment.reason`:
   422 `FIELD_REQUIRED`, field `reason`; kept in the activity as `points_changed`, shown to managers only.
+- Work the manager holds or has a share in: they do not change its deadline, its metrics or its own rules (`PUT /settings` with
+  `level: task`, the acceptance steps among them): 403 `OWN_WORK`; `can.edit_terms` false. Sending the present value is no change. Title,
+  description, labels, dates of starting and the rest stay open to them. Publishing and the next version of a routine are as before.
 - `assign` and `publish` as a single step are refused on an unheld bulk or split task that is or can be cut: 409 `USE_REST`.
 - Screenshots: an employee acceptor follows `acceptance.employee_screenshots` (off), a dashboard account follows
   `acceptance.show_screenshots` (on). Count, list and each picture ask the same function.

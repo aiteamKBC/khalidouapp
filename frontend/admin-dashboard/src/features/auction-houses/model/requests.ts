@@ -1,4 +1,4 @@
-/** Request bodies for auction houses, M1 to M4. They mirror backend/app/schemas/auction_houses.py. */
+/** Request bodies for auction houses, M1 to M5. They mirror backend/app/schemas/auction_houses.py. */
 import type { Arms, Level, Name, Priority, SettingValue } from "./types";
 
 /** `reason`: why the agreed points of the present holder change. */
@@ -41,9 +41,23 @@ export type NewTaskBody = TaskFieldsBody & {
   depends_on?: string[];
   task_settings?: Record<string, SettingValue>;
   house_settings?: Record<string, SettingValue>;
+  /** Never both: this task becomes version 1 of a new routine, or the next version of one that exists. */
+  new_routine?: Name;
+  next_version?: { routine_id: string; number: number; file_ids: string[] };
 };
 /** Exactly one of the two: given to a person, or published. */
 export type CreateTaskBody = NewTaskBody & ({ assignment: AssignBody } | { auction: AuctionTermsBody });
+export type MakeRoutineBody = { name: Name };
+/** Only what changes. `active` false: no new versions. */
+export type RoutineUpdateBody = { name?: Name; active?: boolean };
+/** `confirm_closes`: the manager has read what else this closes. */
+export type ArchiveTaskBody = { reason: string; confirm_closes?: true };
+/** `reason` is null when the house lets it be left out. */
+export type FailTaskBody = { reason: string | null };
+/** `seen`: how many strikes the form showed. Another number means someone else was first. */
+export type GiveStrikeBody = { employee_id: string; house_id: string; task_id?: string; reason: string | null; seen: number };
+export type CancelStrikeBody = { reason: string };
+export type LiftBanBody = { note: string | null };
 /** Only what changes. */
 export type UpdateTaskBody = TaskFieldsBody & { title?: string };
 

@@ -7,6 +7,7 @@ import { shareOut } from "../model/award";
 import { choiceOf } from "../model/compare";
 import type { Comparison, ManagedBid, ManagedLot, Person } from "../model/types";
 import { BidLinks, Proposal } from "./bid-parts";
+import { BannedBadge } from "./BannedBadge";
 
 export type LotData = Comparison & { lot: ManagedLot };
 
@@ -24,6 +25,7 @@ export function OpenWork({ bid, limit }: { bid: ManagedBid; limit: number | null
 export function OfferWho({ bid, data, dated }: { bid: ManagedBid; data: LotData; dated?: boolean }) {
   return (
     <div className="offers-who"><strong dir="auto">{bid.person.name}</strong>
+      {data.viewer === "reader" && bid.banned && <BannedBadge />}
       {data.viewer === "reader" && <OpenWork bid={bid} limit={data.rules.max_open_tasks} />}
       {dated && <Proposed asked={data.task.deadline} wish={bid.proposed_deadline} />}
       {bid.deadline_reason && <q dir="auto">{bid.deadline_reason}</q>}
@@ -65,6 +67,7 @@ export function LotBids({ bids, data }: { bids: ManagedBid[]; data: LotData }) {
         <div className="offers-do">
           {bid.state === "won" ? <Badge tone="good" icon={<BadgeCheck size={14} />}>{bid.won_units !== null ? t(`Won ${units(bid.won_units, lot.unit)}`, `فاز بـ ${units(bid.won_units, lot.unit)}`) : t("Won", "فائز")}{bid.won_points !== null && t(`, ${points(bid.won_points)}`, `، ${points(bid.won_points)}`)}</Badge>
             : ended ? <span className="hint">{t("Not chosen", "لم يُختر")}</span>
+            : data.viewer === "reader" && choiceOf(bid, data.rules).refused === "banned" ? <Stuck>{t("Set aside until the ban is lifted", "وُضع جانبًا حتى رفع الحظر")}</Stuck>
             : data.viewer === "reader" && choiceOf(bid, data.rules).refused === "left" && <Stuck>{t("No longer takes part in this house", "لم يعد ضمن هذه الدار")}</Stuck>}
           {bid.choice_reason && <p dir="auto"><b>{t("Why this bid: ", "سبب اختيار العرض: ")}</b>{bid.choice_reason}</p>}
           {bid.over_limit_reason && <p dir="auto"><b>{t("Why over the limit: ", "سبب تجاوز الحد: ")}</b>{bid.over_limit_reason}</p>}

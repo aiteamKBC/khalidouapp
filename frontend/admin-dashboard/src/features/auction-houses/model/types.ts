@@ -106,6 +106,9 @@ export type Can = {
   /** Pass over the named person whose turn it is. */
   skip_step: boolean;
   edit: boolean;
+  /** The deadline, the metrics and the task's own rules, the acceptance steps among them. False with `edit` true:
+   *  the reader holds the task or has a share in it, so another manager does it (the words of `OWN_WORK`). */
+  edit_terms: boolean;
   assign: boolean;
   archive: boolean;
   /** Publish it for bids: nobody holds it and no round is live. */
@@ -140,7 +143,7 @@ export type TaskDetail = Card & {
   dependencies: { id: string; task_id: string; title: string; done: boolean }[];
   /** `text` is ready to read; managers get every entry, employees only their own task's plain events. */
   activity: { id: string; action: string; actor: string | null; created_at: string; details: Record<string, unknown> }[];
-  shares: Shares;
+  shares: Shares<MaybeHidden>;
   delivery: Delivery;
   /** The parts of a split task, also for the person who won it whole. */
   parts: LotPart[];
@@ -150,16 +153,18 @@ export type TaskDetail = Card & {
 /* ---------- shares, delivery, acceptance, tickets (M3) ---------- */
 /** `waiting`: the helper has not answered. `approval`: they accepted, the manager decides. */
 export type ShareState = "waiting" | "approval" | "accepted" | "declined";
-export type ShareTerms = { id: string; percent: number; points: number; job: string | null; state: ShareState; reason: string | null };
+/** Null: hidden from a manager who may still bid on related work, never 0. An employee always gets the number. */
+export type MaybeHidden = number | null;
+export type ShareTerms<P extends MaybeHidden = number> = { id: string; percent: number; points: P; job: string | null; state: ShareState; reason: string | null };
 /** One helper. `now` is the share in force, `offer` the one beside it that is not settled.
  *  At least one of the two is set. */
-export type ShareLine = { person: Person; now: ShareTerms | null; offer: ShareTerms | null };
+export type ShareLine<P extends MaybeHidden = number> = { person: Person; now: ShareTerms<P> | null; offer: ShareTerms<P> | null };
 /** `points` everywhere is exact to the cent and is what would be posted without a bonus. */
-export type Shares = {
-  total: number;
-  owner: { person: Person; percent: number; points: number } | null;
+export type Shares<P extends MaybeHidden = number> = {
+  total: P;
+  owner: { person: Person; percent: number; points: P } | null;
   /** For a helper in a house that hides the others: only their own line, and `hidden` is true. */
-  helpers: ShareLine[];
+  helpers: ShareLine<P>[];
   hidden: boolean;
 };
 /** The winner's screen. */
@@ -222,8 +227,8 @@ export type Ticket = {
 /** What must be settled before the work can be handed in, most pressing first. */
 export type WaitingFor = "blocked" | "dependencies" | "tickets" | "shares";
 export type Creativity = "off" | "optional" | "required";
-export type Payout = { person: Person; percent: number; points: number };
-export type Posted = { total: number; bonus_percent: number; bonus_reason: string | null; creative: boolean; payouts: Payout[]; posted_at: string };
+export type Payout = { person: Person; percent: number; points: MaybeHidden };
+export type Posted = { total: MaybeHidden; bonus_percent: number; bonus_reason: string | null; creative: boolean; payouts: Payout[]; posted_at: string };
 export type Delivery = {
   /** `none`: not handed in yet. `returned`: tickets have to be fixed. */
   state: "none" | "review" | "returned" | "accepted";
@@ -243,7 +248,7 @@ export type ReviewItem = {
   title: string;
   house: HouseBadge;
   by: Person;
-  points: number;
+  points: MaybeHidden;
   revision: number;
   submitted_at: string;
   /** `returned`: the person is fixing tickets this reader opened. */
@@ -251,7 +256,7 @@ export type ReviewItem = {
   open_tickets: number;
 };
 /** Work whose turn is this reader's, oldest first; `returned` work after it. */
-export type ReviewQueue = { waiting: number; points_pending: number; items: ReviewItem[] };
+export type ReviewQueue = { waiting: number; points_pending: MaybeHidden; items: ReviewItem[] };
 export type ReviewDetail = ReviewItem & {
   description: string | null;
   deadline: string | null;
@@ -261,7 +266,7 @@ export type ReviewDetail = ReviewItem & {
   submissions: Submission[];
   chain: Step[];
   tickets: Ticket[];
-  shares: Shares;
+  shares: Shares<MaybeHidden>;
   /** Null when the house does not show it to acceptors. */
   time: { total_seconds: number; people: { person: Person; seconds: number }[] } | null;
   /** Null when hidden. The pictures themselves come from `reviewShots`. */

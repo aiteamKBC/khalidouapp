@@ -9,6 +9,7 @@ import pytest
 
 from auction_world import (
     PAST,
+    add_manager,
     add_person,
     ask,
     auctions,
@@ -24,6 +25,7 @@ from auction_world import (
     send_bid,
     task_row,
     terms,
+    told,
     withdraw,
 )
 from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
@@ -34,6 +36,7 @@ from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
     rule,
 )
 from test_hci_foundation import data, hci_api  # noqa: F401
+from app.core.config import settings
 from app.models import TaskAward, TaskBidReader
 
 NOTHING = {"close": False, "extend": False, "cancel": False, "award": False, "rest": False}
@@ -252,6 +255,31 @@ def test_a_bidder_does_not_learn_who_won(h, lot):
     assert "43217" in everything(seen)
 
 
+@pytest.mark.parametrize("feature_on", [True, False])
+def test_the_audit_log_does_not_tell_an_admin_who_bid_the_winning_points(
+    h, lot, monkeypatch, feature_on
+):
+    """Also with auction houses switched off: what was sealed stays sealed."""
+    data(send_bid(h, lot, "boss", 20))
+    data(do(h, lot, "auction/close", "hr"))
+    winner = next(row["id"] for row in compare(h, lot, "hr")["bids"] if row["points"] == 43217)
+    data(do(h, lot, "award", "hr", bid_id=winner, choice_reason="Invented"))
+    monkeypatch.setattr(settings, "auction_houses_enabled", feature_on)
+
+    def awarded():
+        params = {"entity_type": "house_task", "action": "awarded"}
+        answer = h.client.get("/api/v1/audit-log", headers=h.headers["owner"], params=params)
+        (row,) = data(answer)
+        assert row["entity_id"] == lot
+        return row
+
+    assert "43217" in everything(awarded())  # an admin who did not bid reads it
+    link_account(h, "owner", "boss")
+    assert "43217" not in everything(awarded())
+    link_account(h, "owner", "ben")  # invited, but the work is given and ben never bid
+    assert "43217" not in everything(awarded())  # it can be published again, so ben may still bid
+
+
 def test_a_withdrawn_bid_is_still_a_bid(h, lot):
     data(send_bid(h, lot, "boss", 20))
     data(withdraw(h, lot, "boss"))
@@ -287,7 +315,7 @@ def test_a_bidder_decides_nothing_about_the_round(h, lot):
         ("auction/close", {}),
         ("auction/extend", {"closes_at": in_days(5)}),
         ("auction/cancel", {"reason": "Invented"}),
-        ("assign", {"employee_id": person_id(h, "boss"), "points": 5}),
+        ("assign", {"employee_id": person_id(h, "ben"), "points": 5}),
         ("publish", {"min_points": 10, "max_points": 50}),
         ("award", {"bid_id": own["id"]}),
         ("award", {"bid_id": anas["id"], "choice_reason": "Invented"}),
@@ -299,12 +327,54 @@ def test_a_bidder_decides_nothing_about_the_round(h, lot):
     data(do(h, lot, "auction/cancel", "hr", reason="Invented"))
     # Nor after the round: no assignment past the bids, and no new round of their own making.
     for action, body in (
-        ("assign", {"employee_id": person_id(h, "boss"), "points": 5}),
+        ("assign", {"employee_id": person_id(h, "ben"), "points": 5}),
         ("publish", {"min_points": 10, "max_points": 50}),
     ):
         refused(do(h, lot, action, **body), "OWN_BID", 409)
     assert [row.state for row in rounds(h, lot)] == ["cancelled"]
     assert rows(h, TaskAward) == []
+
+
+def test_a_bidder_does_not_move_the_deadline_of_the_live_auction(h, lot):
+    def move(deadline, actor="lead", **more):
+        return dash(h, "PATCH", f"/tasks/{lot}", actor, json={"deadline": deadline, **more})
+
+    def deadlines():
+        (round_,) = rounds(h, lot)
+        found = task_row(h, lot).deadline, round_.deadline
+        return [day and day.isoformat() for day in found]
+
+    data(move("2031-01-10"))  # before their own bid
+    data(send_bid(h, lot, "boss", 20))
+    refused(move("2031-02-01"), "OWN_BID", 409)
+    refused(move(None, title="Renamed"), "OWN_BID", 409)
+    assert deadlines() == ["2031-01-10", "2031-01-10"]
+    data(do(h, lot, "auction/close", "hr"))  # closed is still live: it can be opened again
+    refused(move("2031-02-01"), "OWN_BID", 409)
+    data(move("2031-01-10", title="Renamed"))  # the same day is no change
+    assert (task_row(h, lot).name, deadlines()) == ("Renamed", ["2031-01-10"] * 2)
+    data(move("2031-02-01", "hr"))
+    assert deadlines() == ["2031-02-01", "2031-02-01"]
+
+
+@pytest.mark.parametrize("how", ["auction/cancel", "archive"])
+@pytest.mark.parametrize(
+    ("roles", "hear"),
+    [
+        (["managers"], ["admin empty"]),
+        (["entrants", "managers"], ["admin empty", "ana", "boss"]),
+        (["entrants"], ["ana", "boss"]),
+        ([], []),
+    ],
+)
+def test_who_hears_that_the_auction_was_cancelled(h, lot, how, roles, hear):
+    """A manager who bid has the bidder's notice only. Whoever cancelled it knows already."""
+    add_manager(h, "hr")
+    add_manager(h, "empty")
+    rule(h, "notifications.result", roles)
+    data(send_bid(h, lot, "boss", 20))
+    data(do(h, lot, how, "hr", reason="Invented"))
+    assert told(h, "house_auction_cancelled") == hear
 
 
 def test_a_bidder_cannot_end_the_auction_by_archiving_the_task(h, lot):

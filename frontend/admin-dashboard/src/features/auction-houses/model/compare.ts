@@ -10,11 +10,14 @@ type Round = Pick<Comparison["auction"], "state" | "closes_at">;
 export const phaseOf = (auction: Round, now: number): Comparison["auction"]["state"] =>
   auction.state === "open" && Date.parse(auction.closes_at) <= now ? "closed" : auction.state;
 
+/** 1 for a bid that waits for its bidder's ban to be lifted. */
+export const aside = (bid: Pick<ManagedBid, "set_aside">): 0 | 1 => (bid.set_aside ? 1 : 0);
 /** Lowest first, then who was first. Withdrawn bids are kept apart, because they can no longer win. */
 export function sortBids(bids: ManagedBid[]): { standing: ManagedBid[]; withdrawn: ManagedBid[] } {
   // A bid on a quantity is judged by the points for one unit.
   const price = (bid: ManagedBid) => bid.unit_points ?? bid.points;
-  const byPoints = (a: ManagedBid, b: ManagedBid) => price(a) - price(b) || Date.parse(a.sent_at) - Date.parse(b.sent_at);
+  // Set aside by a ban: it stays readable, but after the ones that can win.
+  const byPoints = (a: ManagedBid, b: ManagedBid) => aside(a) - aside(b) || price(a) - price(b) || Date.parse(a.sent_at) - Date.parse(b.sent_at);
   return {
     standing: bids.filter((bid) => bid.state !== "withdrawn").sort(byPoints),
     withdrawn: bids.filter((bid) => bid.state === "withdrawn").sort(byPoints),
@@ -40,12 +43,12 @@ export function scale(standing: ManagedBid[], min: number | null, max: number | 
   return { low, high, marks, lanes: Math.max(1, last.length) };
 }
 
-export type Refused = "withdrawn" | "left" | "limit";
+export type Refused = "withdrawn" | "banned" | "left" | "limit";
 export type Choice = { refused: Refused | null; needsChoice: boolean; needsLimit: boolean };
 /** Whether a bid can win, and which written reasons it takes. */
 export function choiceOf(bid: ManagedBid, rules: Comparison["rules"]): Choice {
   const refused: Refused | null =
-    bid.state === "withdrawn" ? "withdrawn" : !bid.still_member ? "left" : bid.at_limit && rules.limit_action === "block" ? "limit" : null;
+    bid.state === "withdrawn" ? "withdrawn" : bid.set_aside ? "banned" : !bid.still_member ? "left" : bid.at_limit && rules.limit_action === "block" ? "limit" : null;
   return {
     refused,
     needsChoice: !refused && rules.reason_for_non_lowest && !bid.lowest,

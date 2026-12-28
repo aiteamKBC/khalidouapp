@@ -91,7 +91,7 @@ MANAGED_BID_KEYS = {
     "id", "state", "points", "proposed_deadline", "deadline_reason", "proposal", "link", "files",
     "sent_at", "withdrawn_at", "person", "lowest", "open_tasks", "at_limit", "still_member",
     "choice_reason", "over_limit_reason", "units", "unit_points", "take_fewer", "won_units",
-    "won_points", "parts", "room",
+    "won_points", "parts", "room", "banned", "set_aside",
 }  # fmt: skip
 
 

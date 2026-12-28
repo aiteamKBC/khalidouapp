@@ -6,8 +6,10 @@ import { ChevronLeft, Settings2 } from "../kit/icons";
 import { Choice, Empty, Skeleton } from "../kit/kit";
 import type { SettingsSearch } from "../model/access";
 import { explain } from "../model/messages";
+import { termsClosed } from "../model/task-form";
 import { HouseError, type HouseCard, type SettingsAt } from "../model/types";
 import { useDirectory, useHouseActions, useHouses } from "../queries/houses";
+import { useTask } from "../queries/tasks";
 import { useCatalogue, useSaveSettings, useSettingsAt, useSettingsHistory } from "../queries/settings";
 import { Ask } from "./Ask";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
@@ -70,6 +72,7 @@ function Rules({ search, onSearch, unsaved }: Props & { unsaved: { current: bool
   const catalogue = useCatalogue();
   const save = useSaveSettings();
   const [group, setGroup] = useState(search.group ?? "form");
+  const task = useTask(search.task ?? "", Boolean(search.task));
   const last = useRef<SettingsAt | undefined>(undefined);
   const list = houses.data?.houses ?? [];
 
@@ -99,7 +102,7 @@ function Rules({ search, onSearch, unsaved }: Props & { unsaved: { current: bool
   };
   const key = save.error instanceof HouseError && typeof save.error.details.key === "string" ? save.error.details.key : null;
   return (
-    <RulesView isAdmin={status.is_admin} catalogue={catalogue.data} houses={list} directory={directory.data} at={shown} loading={!at.data}
+    <RulesView isAdmin={status.is_admin} catalogue={catalogue.data} houses={list} directory={directory.data} at={shown} loading={!at.data} closed={Boolean(search.task) && termsClosed(task.data?.can)}
       scope={scope} onScope={go} group={group} onGroup={setGroup} onDirty={(dirty) => { unsaved.current = dirty; }}
       saving={save.isPending} failure={save.error ? { key, text: l(explain(save.error)) } : null} history={history.data ?? []}
       onSave={async (change) => {

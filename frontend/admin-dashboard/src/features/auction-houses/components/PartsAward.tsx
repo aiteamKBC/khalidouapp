@@ -44,7 +44,7 @@ export function PartsAward({ data, open }: { data: LotData; open: boolean }) {
     return (
       <button key={bid.id} type="button" className="part-bid" aria-pressed={on} disabled={refused !== null || full} onClick={act}><Face who={bid.person} size={30} />
         <span><strong dir="auto">{bid.person.name}</strong>{lowest && <small>{t("Lowest", "الأقل")}</small>}
-          {refused === "left" ? <small className="ink-warn">{t("Left the house", "لم يعد ضمن الدار")}</small> : (full || bid.at_limit) && <small className="ink-warn">{t("At the limit", "بلغ الحد")}</small>}
+          {refused === "banned" ? <small className="ink-warn">{t("Banned, set aside", "محظور، وُضع جانبًا")}</small> : refused === "left" ? <small className="ink-warn">{t("Left the house", "لم يعد ضمن الدار")}</small> : (full || bid.at_limit) && <small className="ink-warn">{t("At the limit", "بلغ الحد")}</small>}
           <Proposed asked={asked} wish={wish} /></span><b className="num">{figure(value)}</b></button>
     );
   };
@@ -61,7 +61,7 @@ export function PartsAward({ data, open }: { data: LotData; open: boolean }) {
           const others = Object.entries(picks).flatMap(([id, bid]) => (id === part.id ? [] : [bid]));
           return (
             <Panel key={part.id} part={part} who={winner?.person ?? chosen?.bid.person} points={chosen?.points}>
-              {lines.map((line) => button(line.bid, line.points, chosen === line, () => choose(part.id, line.bid.id), lines.length > 1 && line.points === lines[0]!.points, part.deadline, line.proposed, others))}
+              {lines.map((line) => button(line.bid, line.points, chosen === line, () => choose(part.id, line.bid.id), lines.length > 1 && !line.bid.set_aside && line.points === lines[0]!.points, part.deadline, line.proposed, others))}
               {!lines.length && <p className="part-none">{t("Nobody bid on this part", "لم يتقدم أحد لهذا الجزء")}</p>}
             </Panel>
           );

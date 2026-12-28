@@ -3,7 +3,7 @@ import { useText } from "../kit/i18n";
 import { Button, Badge, Face, Field, type Tone } from "../kit/kit";
 import { Pennons } from "../kit/shares";
 import { explain } from "../model/messages";
-import type { Name, ShareLine, ShareState, ShareTerms, TaskDetail } from "../model/types";
+import type { MaybeHidden, Name, ShareLine, ShareState, ShareTerms, TaskDetail } from "../model/types";
 import { useTaskActions } from "../queries/tasks";
 import { useAuction } from "./AuctionLayout";
 
@@ -29,10 +29,10 @@ export function CrewSection({ task, change }: { task: TaskDetail; change?: React
   );
 }
 
-function Helper({ line: { person, now, offer }, task }: { line: ShareLine; task: TaskDetail }) {
+function Helper({ line: { person, now, offer }, task }: { line: ShareLine<MaybeHidden>; task: TaskDetail }) {
   const { t, l, points } = useText();
   const { tone, name } = STATE[offer?.state ?? "accepted"];
-  const size = (share: ShareTerms) => t(`${share.percent}%, ${points(share.points)}`, `${share.percent}%، ${points(share.points)}`);
+  const size = (share: ShareTerms<MaybeHidden>) => share.points === null ? `${share.percent}%` : t(`${share.percent}%, ${points(share.points)}`, `${share.percent}%، ${points(share.points)}`);
   const job = offer?.job ?? now?.job;
   return (
     <li>
@@ -51,7 +51,7 @@ function Helper({ line: { person, now, offer }, task }: { line: ShareLine; task:
 }
 
 /** A manager's yes or no to a share its helper has accepted. */
-function Decide({ task, who, offer }: { task: TaskDetail; who: string; offer: ShareTerms }) {
+function Decide({ task, who, offer }: { task: TaskDetail; who: string; offer: ShareTerms<MaybeHidden> }) {
   const { t, l, points } = useText();
   const { notify } = useAuction();
   const { decideShare } = useTaskActions(task.house_id);
@@ -70,7 +70,7 @@ function Decide({ task, who, offer }: { task: TaskDetail; who: string; offer: Sh
       await decideShare.mutateAsync({ taskId: task.id, shareId: offer.id, body: { approve, reason: approve ? null : reason.trim() || null } });
       notify({
         title: approve ? t("Share approved", "تمت الموافقة على الحصة") : t("Share refused", "لم تتم الموافقة على الحصة"),
-        body: approve ? t(`${who} gets ${points(offer.points)}.`, `نصيب ${who}: ${points(offer.points)}.`) : who, house: task.house,
+        body: approve && offer.points !== null ? t(`${who} gets ${points(offer.points)}.`, `نصيب ${who}: ${points(offer.points)}.`) : who, house: task.house,
       });
     } catch (caught) { setError(l(explain(caught))); }
     finally { guard.current = false; }

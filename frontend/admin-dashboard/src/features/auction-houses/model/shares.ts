@@ -2,7 +2,7 @@
  *  The server checks again; this only answers sooner. */
 import type { SetSharesBody } from "./requests";
 import { keptPercent, keptPoints, shareOf } from "./points.ts";
-import type { Name, Person, ShareLine, Shares } from "./types";
+import type { MaybeHidden, Name, Person, ShareLine, Shares } from "./types";
 
 const say = (en: string, ar: string): Name => ({ en, ar });
 
@@ -12,10 +12,10 @@ export type ShareRules = { keep: number; most: number | null };
 
 /** Only shares in force are filled in. Offers nobody has settled end with the change, so they are not put
  *  in force by accident. */
-export const rowsFrom = (shares: Shares): ShareRow[] =>
+export const rowsFrom = (shares: Shares<MaybeHidden>): ShareRow[] =>
   shares.helpers.flatMap(({ person, now }) => (now ? [{ person, percent: String(now.percent), job: now.job ?? "" }] : []));
 /** Offers still waiting for the helper or for a manager. */
-export const unsettled = (shares: Shares): ShareLine[] =>
+export const unsettled = (shares: Shares<MaybeHidden>): ShareLine<MaybeHidden>[] =>
   shares.helpers.filter(({ offer }) => offer?.state === "waiting" || offer?.state === "approval");
 
 export function shareRules(settings: Record<string, unknown>): ShareRules {
@@ -59,11 +59,12 @@ const plain = (rows: ShareRow[]) => rows.map((row) => [row.person.id, row.percen
 export const sameRows = (a: ShareRow[], b: ShareRow[]): boolean => plain(a) === plain(b);
 
 /** The shares as they would be posted, exact to the cent. A row without a usable percent counts as nothing. */
-export function sharesNow(shares: Shares, rows: ShareRow[]): Shares {
+export function sharesNow(shares: Shares<MaybeHidden>, rows: ShareRow[]): Shares<MaybeHidden> {
   const given = rows.map((row) => percentOf(row.percent) ?? 0);
+  const kept = keptPoints(shares.total, given);
   return {
     ...shares,
-    owner: shares.owner && { person: shares.owner.person, percent: Math.max(0, keptPercent(given)), points: Math.max(0, keptPoints(shares.total, given)) },
+    owner: shares.owner && { person: shares.owner.person, percent: Math.max(0, keptPercent(given)), points: kept === null ? null : Math.max(0, kept) },
     helpers: rows.map((row, i) => ({
       person: row.person,
       now: { id: row.person.id, percent: given[i]!, points: shareOf(shares.total, given[i]!), job: row.job.trim() || null, state: "accepted", reason: null },

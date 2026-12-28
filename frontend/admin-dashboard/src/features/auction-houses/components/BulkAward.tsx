@@ -35,7 +35,8 @@ export function BulkAward({ data, open }: { data: LotData; open: boolean }) {
             <OfferWho bid={bid} data={data} dated />
             <Priced bid={bid} units={worth(on ? gets : asks, bid.unit_points ?? 0)} lot={lot} />
             <div className="offers-do">
-              {refused === "left" ? <Stuck>{t("No longer takes part in this house", "لم يعد ضمن هذه الدار")}</Stuck>
+              {refused === "banned" ? <Stuck>{t("Banned from bidding, so this bid is set aside until the ban is lifted", "محظور من التقديم، والعرض موضوع جانبًا حتى رفع الحظر")}</Stuck>
+                : refused === "left" ? <Stuck>{t("No longer takes part in this house", "لم يعد ضمن هذه الدار")}</Stuck>
                 : refused ? <Stuck>{t("At the house limit of open tasks", "بلغ عدد المهام المفتوحة حد الدار")}</Stuck>
                 : !on && gets === 0 ? <Stuck>{left === 0 ? t("Nothing left", "لم يبقَ شيء") : t(`Wants all ${figure(asks)}, only ${figure(left)} left`, `المطلوب ${figure(asks)} كاملة والمتبقي ${figure(left)}`)}</Stuck>
                 : <Button kind={on ? "solid" : "plain"} aria-pressed={on} aria-label={`${bid.person.name}: ${on ? t(`accepted ${figure(gets)}`, `مقبول ${figure(gets)}`) : t(`accept ${figure(gets)} of ${figure(asks)}`, `اقبل ${figure(gets)} من ${figure(asks)}`)}`} icon={on ? <Check size={16} /> : undefined}

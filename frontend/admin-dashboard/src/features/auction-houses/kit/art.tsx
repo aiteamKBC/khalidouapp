@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /** Small drawings from the auction hall. The podium pieces arrive with the leaderboard (M5). Flat shapes lit from the top; colours come from --art-* so
     they work on a hero, on a card, in light and in dark. All are decorative: the text beside them speaks. */
-export type ArtName = "gavel" | "scroll" | "envelope" | "lens" | "laurel" | "anvil" | "flag" | "coins" | "banners" | "keys" | "ticket" | "torn";
+export type ArtName = "gavel" | "scroll" | "envelope" | "lens" | "laurel" | "anvil" | "flag" | "coins" | "banners" | "keys" | "ticket" | "torn" | "seal";
 
 const Seal = ({ x, y, r = 11 }: { x: number; y: number; r?: number }) => (
   <g transform={`translate(${x} ${y})`}><circle r={r} fill="var(--art-pop)" /><circle r={r * 0.72} fill="none" stroke="#fff" strokeOpacity="0.5" strokeWidth="1.4" />
@@ -58,6 +58,7 @@ const DRAW: Record<ArtName, ReactNode> = {
     <g transform="rotate(-9 80 62)"><path d="M30 34 H130 V52 a10 10 0 0 0 0 20 V90 H30 V72 a10 10 0 0 0 0 -20Z" fill="var(--art-mid)" /><path d="M98 34 H130 V52 a10 10 0 0 0 0 20 V90 H98Z" fill="var(--art-gold)" /><path d="M98 40 V86" stroke="var(--art-deep)" strokeWidth="3" strokeDasharray="5 6" /><path d="M46 52 H84 M46 64 H76 M46 76 H66" stroke="#fff" strokeOpacity="0.75" strokeWidth="5" strokeLinecap="round" /></g></>,
   torn: <>
     <path d="M36 20 H72 L64 42 L76 56 L62 74 L70 100 H36Z" fill="var(--art-mid)" /><path d="M86 24 H124 V104 H82 L76 80 L90 62 L78 46Z" fill="var(--art-light)" /><path d="M96 44 H114 M100 56 H114 M98 68 H114 M46 40 H56 M46 52 H60 M46 64 H54" stroke="#fff" strokeOpacity="0.6" strokeWidth="4" strokeLinecap="round" /></>,
+  seal: <g transform="translate(20 -2)"><path d="M60 14c8 0 10 7 18 9s13-2 18 5 0 12 3 20 8 8 8 16-7 8-8 16 2 13-5 18-11 0-20 3-8 9-16 9-8-6-16-9-13 3-20-3 0-10-3-18-8-8-8-16 7-8 8-16-2-13 5-18 11 0 19-3 9-13 17-13Z" fill="var(--art-mid)" opacity=".9" /><circle cx="60" cy="62" r="29" fill="none" stroke="#fff" strokeWidth="4" /><path d="M46 63l10 10 19-21" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></g>,
 };
 export const Art = ({ name, size = 120 }: { name: ArtName; size?: number }) => (
   <svg className="art" width={size} height={size * 0.75} viewBox="0 0 160 120" aria-hidden="true"><ellipse cx="80" cy="110" rx="54" ry="7" fill="var(--art-shade)" />{DRAW[name]}</svg>

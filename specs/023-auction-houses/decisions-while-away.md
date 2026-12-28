@@ -39,6 +39,14 @@ Already centred, so not changed: the question box (`components/Ask.tsx`) and the
 | When work is taken back, helpers' shares end too and nobody gets points. | Spec section 11: no points. | Not a setting |
 | Strikes stay in the history after a lift. | They explain an earlier ban. They no longer count. | Not a setting |
 
+## M5: routine tasks and hidden points
+
+| Choice | Why | How to change it |
+|---|---|---|
+| Hidden points begin when a new version or the rest goes to auction. A manager can still read old points before that and bid afterwards. | Before the auction there is nothing to bid on, and managers need the figures to run the house. | Keep managers unable to bid in that house (the default), or say so and I add a longer hiding period |
+| The percentages of helpers stay visible while the points are hidden. | They do not give the price away. | Not a setting |
+| A manager whose view is hidden also cannot accept that work, change its points or shares, or decide about what is left. | They would be deciding about an amount they cannot see. Another manager or an admin does it. | Not a setting |
+| An archived last version never blocks the next one. | It will never be finished. | `routine.overlap` decides only about running versions |
 ## M7: points, leaderboard and statistics
 
 | Choice | Why | How to change it |
@@ -58,3 +66,12 @@ More M6 details:
 - A manager who is banned from bidding still sees sealed bids like any manager who may bid, because the ban may be lifted. They can choose to read the bids, which ends their right to bid on that task.
 - Seeing who bid before, on work that came back, counts as reading the bids: that manager cannot bid on that work later.
 - Helpers are told that their share ended when work is taken back, but not the reason. The reason is for the holder and the managers.
+
+## Settings checked against the server
+
+Every one of the 96 settings is used. How some of them read:
+
+- "Smallest" and "largest quantity per person" and the "usual unit" fill in the publish form. What the manager then publishes is what counts for that task, because these rules may be changed per task.
+- "Show each bidder's open tasks" hides the count in the bid comparison. When a limit on open tasks is set, the room left is still shown, because the manager cannot award without it.
+- "Result" notices to managers now also cover a cancelled auction.
+- The next version of a routine follows the rules saved on the version before it, also for metrics that only that task has.
