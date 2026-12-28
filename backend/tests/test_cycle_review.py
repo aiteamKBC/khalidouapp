@@ -11,7 +11,16 @@ from app.api.v1.cycle_review import get_cycle, download_cycle, CycleExport
 from app.api.v1.screenshots import list_screenshots
 from app.core.exceptions import ApiError
 from app.domain.timekeeping.cycle_review import review_day, summarize
-from app.models import DailyAttendance, Employee, Device, Screenshot, PayrollRun
+from app.models import (
+    AuditLog,
+    DailyAttendance,
+    Employee,
+    Device,
+    Screenshot,
+    PayrollRun,
+    WorkSession,
+)
+from app.services import activity_timeline, cycle_review
 from app.services.cycle_review import cycle_page
 from app.services.cycle_workbook import export_cycle
 from test_payroll_stale_batch import _seed, PERIOD_FIRST, PERIOD_LAST
@@ -188,3 +197,73 @@ def test_new_hire_archive_and_unknowns_are_not_absences():
     result = summarize([day], {"absent": 1, "late": 0, "approved": 0, "payable": 7200})
     assert result["totals"]["absent"] == 0
     assert "Payroll mismatch: absence" in result["review"]
+
+
+def test_sparse_timeline_matches_individual_days_without_loading_intervening_sessions(monkeypatch):
+    factory, company, _ = _seed()
+    with factory() as db:
+        pid = db.scalar(select(Employee.id).where(Employee.employee_code == "E-0"))
+        dates = [date(2026, 8, n) for n in (2, 17)]
+        args = dict(company_id=company.id, now=datetime(2026, 9, 1, tzinfo=UTC))
+        expected = {
+            (pid, day): activity_timeline.build_workday_timeline(
+                db, employee_id=pid, timezone_name="UTC", target_date=day, **args
+            )
+            for day in dates
+        }
+        observed = []
+        original = activity_timeline.session_observation_bounds
+
+        def observe(*args, **kwargs):
+            observed.extend(s.started_at.date() for s in kwargs["sessions"])
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(activity_timeline, "session_observation_bounds", observe)
+        result = activity_timeline.build_workday_timelines(
+            db, requests=[(pid, "UTC", day) for day in dates], **args
+        )
+        assert sorted(observed) == dates
+        assert result == expected
+
+
+def test_replay_rebuilds_only_affected_day_without_writing(monkeypatch):
+    factory, company, admin = _seed()
+    with factory() as db:
+        person = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        days = [date(2026, 8, n) for n in (3, 4)]
+        rebuild = cycle_review.calculate_daily_attendance_bulk
+        rows = rebuild(db, company_id=company.id, requests=[(person, day) for day in days])
+        stamp = datetime.now(UTC)
+        for row, _ in rows.values():
+            row.calculated_at = stamp
+        db.commit()
+        rebuilt = []
+
+        def capture(*args, **kwargs):
+            assert kwargs["persist"] is False
+            rebuilt.extend(kwargs["requests"])
+            return rebuild(*args, **kwargs)
+
+        monkeypatch.setattr(cycle_review, "calculate_daily_attendance_bulk", capture)
+        cycle_page(db, admin, *days, selected=[person.id])
+        assert not rebuilt
+        sid = db.scalar(
+            select(WorkSession.id).where(
+                WorkSession.employee_id == person.id,
+                WorkSession.started_at >= datetime.combine(days[0], time.min, UTC),
+                WorkSession.started_at < datetime.combine(days[1], time.min, UTC),
+            )
+        )
+        db.add(
+            AuditLog(
+                company_id=company.id,
+                action="heartbeat_history_replayed",
+                entity_type="work_session",
+                entity_id=sid,
+                created_at=stamp + timedelta(seconds=1),
+            )
+        )
+        db.commit()
+        cycle_page(db, admin, *days, selected=[person.id])
+        assert rebuilt == [(person, days[0])]
+        assert not db.new and not db.dirty

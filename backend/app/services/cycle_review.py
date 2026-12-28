@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, load_only
 from app.core.exceptions import ApiError
 from app.domain.timekeeping.cycle_review import instant, review_day, summarize
 from app.models import (
-    ActivityEvent,
+    AuditLog,
     AdminUser,
     AttendanceCorrection,
     DailyAttendance,
@@ -146,17 +146,21 @@ def _evidence(db, company, ids, dates, schedules, now):
             or_(WorkSession.ended_at.is_(None), WorkSession.ended_at > lower),
         )
     ).all()
-    events = (
+    # Closed session counters and end-state changes advance WorkSession.updated_at.
+    # Historical heartbeat replay deliberately leaves the session untouched,
+    # but records a transactionally coupled audit per changed session. Read
+    # those revisions instead of scanning a month's raw heartbeat payloads.
+    replays = (
         dict(
             db.execute(
-                select(ActivityEvent.session_id, func.max(ActivityEvent.created_at))
+                select(AuditLog.entity_id, func.max(AuditLog.created_at))
                 .where(
-                    ActivityEvent.company_id == company,
-                    ActivityEvent.employee_id.in_(ids),
-                    ActivityEvent.event_timestamp >= lower,
-                    ActivityEvent.event_timestamp < upper,
+                    AuditLog.company_id == company,
+                    AuditLog.action == "heartbeat_history_replayed",
+                    AuditLog.entity_type == "work_session",
+                    AuditLog.entity_id.in_([s.id for s in sessions]),
                 )
-                .group_by(ActivityEvent.session_id)
+                .group_by(AuditLog.entity_id)
             ).all()
         )
         if sessions
@@ -178,8 +182,39 @@ def _evidence(db, company, ids, dates, schedules, now):
                 day + timedelta(days=1), time.min, zone
             ) and end > datetime.combine(day, time.min, zone):
                 connected.add((pid, day))
-                touch((pid, day), max(instant(updated), instant(events.get(sid) or updated)))
+                touch((pid, day), max(instant(updated), instant(replays.get(sid) or updated)))
     return revisions, leaves, connected
+
+
+def _profile_affects_day(row, profile, schedule):
+    """A later profile edit does not by itself invalidate a historical day.
+
+    Shift bounds, overrides, leave and financial policy are checked separately.
+    Keep same-day changes and historical schedule revisions on the canonical
+    rebuild path. Grace and unsnapshotted overtime can still affect past dates.
+    """
+    changed = instant(profile.updated_at)
+    if changed <= instant(row.calculated_at):
+        return False
+    if (
+        changed.astimezone(ZoneInfo(schedule["timezone"])).date() <= row.work_date
+        or schedule["profile_history_applied"]
+        or schedule["flexible"]
+    ):
+        return True
+    if row.deductible_late_seconds != max(
+        0, row.raw_late_seconds - (profile.late_grace_minutes or 0) * 60
+    ):
+        return True
+    sources = row.calculation_sources or {}
+    if not schedule["scheduled_day"] and sources.get("adjustment_ids"):
+        return True
+    issues = {issue["code"] for issue in row.issues or []}
+    return (
+        "overtime_recorded_only" in issues
+        if profile.overtime_enabled
+        else "overtime_pending" in issues
+    )
 
 
 def _projections(db, company, profiles, pairs, dates, schedules, now):
@@ -216,11 +251,8 @@ def _projections(db, company, profiles, pairs, dates, schedules, now):
             or src.get("schedule_override_id") != schedule["override_id"]
             or row.leave_status != leaves.get(key)
             or bool(src.get("financial_policy_active")) != financial_policy_active(policies, day)
-            or instant(row.calculated_at)
-            < max(
-                instant(profiles[person.id].updated_at),
-                revisions.get(key, instant(row.calculated_at)),
-            )
+            or _profile_affects_day(row, profiles[person.id], schedule)
+            or (key in revisions and instant(row.calculated_at) < revisions[key])
         ):
             stale[(day - dates[0]).days // 7].append((person, day))
 
