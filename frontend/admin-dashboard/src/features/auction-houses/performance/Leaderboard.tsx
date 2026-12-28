@@ -105,7 +105,7 @@ function Plinth({ step: { place, points, rows }, top }: { step: Step; top: numbe
         {faces.map((row) => <Face key={row.person.id} who={row.person} size={faces.length > 2 ? 48 : faces.length > 1 ? 58 : place === 1 ? 84 : 66} />)}</span>
       <strong className="winner-names">{named.map((row) => <span key={row.person.id} dir="auto">{row.person.name}</span>)}
         {rest > 0 && <span>{t(`and ${rest} more`, `و${count(rest, ["", ""], ["شخص آخر", "شخصان آخران", "آخرين", "آخرين"])}`)}</span>}</strong>
-      <div className="plinth"><Medal place={place} size={place === 1 ? 50 : 42} /><b><Count value={points} /></b><small>{t(points === 1 ? "point" : "points", "نقطة")}{rows.length > 1 && t(" each", " لكل شخص")}</small></div>
+      <div className="plinth" style={{ "--n": figure(points).length } as CSSProperties}><Medal place={place} size={place === 1 ? 50 : 42} /><b><Count value={points} /></b><small>{t(points === 1 ? "point" : "points", "نقطة")}{rows.length > 1 && t(" each", " لكل شخص")}</small></div>
     </li>
   );
 }

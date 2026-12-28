@@ -13,8 +13,9 @@
 .ah .arena { --column: 230px; padding-top: 58px; margin-bottom: 14px; }
 .ah .podium { list-style: none; margin: 0; padding: 0; }
 .ah .podium .plinth { height: calc(var(--h, 0.6) * var(--column)); min-height: calc(var(--column) * 0.66); padding: 10px 6px 0; margin-top: 8px; align-content: start; }
-.ah .podium .plinth b { line-height: 1; } .ah .podium .plinth .count { font-size: 46px; } .ah .podium .place-1 .plinth .count { font-size: 60px; }
-.ah .podium .place-1 .winner:not(.is-shared) { margin-bottom: 42px; }
+.ah .podium .plinth b { line-height: 1; } /* The figure is as large as its length allows: 77.4 and 12,084.95 both stay inside the step. */
+.ah .podium .plinth { container-type: inline-size; --size: 46px; } .ah .podium .place-1 .plinth { --size: 60px; } .ah .podium .plinth .count { font-size: min(var(--size), calc(180cqi / var(--n, 4))); }
+.ah .podium .place-1 .winner:not(.is-shared) { margin-bottom: 52px; }
 .ah .podium .winner.is-shared { display: flex; justify-content: center; margin-bottom: 8px; } .ah .winner.is-shared .face + .face { margin-inline-start: -12px; } .ah .winner.is-shared .crown { inset-inline-start: calc(50% - 27px); }
 .ah .winner-names { display: grid; min-width: 0; max-width: 100%; line-height: 1.25; } .ah .winner-names > span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .ah .podium li { grid-template-columns: minmax(0, 1fr); min-width: 0; }
@@ -47,17 +48,17 @@
 
 /* The tracker window is 980 by 640: the stage and the first rows share one screen. */
 @media (max-height: 760px) {
-  .ah .is-stage .hero-cloth { padding-top: 10px; } .ah .is-stage .hero-body { gap: 6px; } .ah .is-stage .hero-top { margin-bottom: 6px; } .ah .hero.is-stage h1 { font-size: 28px; line-height: 1.15; } .ah .is-stage .hero-sub { font-size: 15px; }
+  .ah .is-stage .hero-cloth { padding-top: 10px; } .ah .is-stage .hero-body { gap: 8px; } .ah .is-stage .hero-top { margin-bottom: 6px; } .ah .hero.is-stage h1 { font-size: 28px; line-height: 1.15; } .ah .is-stage .hero-sub { font-size: 15px; }
   .ah .statistics-page .hero-cloth { padding-block: 12px 50px; } .ah .statistics-page .hero-top { margin-bottom: 8px; } .ah .statistics-page .hero-body { gap: 6px; } .ah .statistics-page .hero h1 { font-size: 30px; line-height: 1.2; }
   .ah .arena { --column: 128px; padding-top: 30px; margin-bottom: 14px; }
-  .ah .winner .face { scale: 0.74; margin-block: -9px; } .ah .winner .crown { scale: 0.7; bottom: calc(100% - 15px); } .ah .winner .wreath { width: 124px; top: -9px; } .ah .podium .winner { margin-bottom: 2px; } .ah .podium .place-1 .winner:not(.is-shared) { margin-bottom: 24px; }
+  .ah .winner .face { scale: 0.74; margin-block: -9px; } .ah .winner .crown { scale: 0.7; bottom: calc(100% - 15px); } .ah .winner .wreath { width: 124px; top: -9px; } .ah .podium .winner { margin-bottom: 7px; } .ah .podium .place-1 .winner:not(.is-shared) { margin-bottom: 32px; }
   .ah .podium li { font-size: 15px; } .ah .podium .place-1 > strong { font-size: 17px; }
-  .ah .podium .plinth { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: start; gap: 0 10px; margin-top: 4px; padding-top: 10px; } .ah .podium .plinth .medal { width: 34px; height: 44px; } .ah .podium .plinth .count, .ah .podium .place-1 .plinth .count { font-size: 34px; } .ah .podium .plinth small { flex-basis: 100%; text-align: center; }
+  .ah .podium .plinth { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: start; gap: 0 10px; margin-top: 4px; padding-top: 10px; } .ah .podium .plinth .medal { width: 34px; height: 44px; } .ah .podium .plinth, .ah .podium .place-1 .plinth { --size: 34px; } .ah .podium .plinth small { flex-basis: 100%; text-align: center; }
   .ah .arena.is-empty { --column: 96px; }
 }
 @container stage (max-width: 620px) {
   .ah .hero.is-stage .hero-cloth, .ah .statistics-page .hero-cloth { padding-inline: 12px; } .ah .statistics-page .hero .art { display: none; }
-  .ah .arena { --column: 190px; } .ah .podium .plinth .count { font-size: 30px; } .ah .podium .place-1 .plinth .count { font-size: 38px; }
+  .ah .arena { --column: 190px; } .ah .podium { gap: 6px; } .ah .podium .winner-names { padding-inline: 5px; font-size: 14px; line-height: 1.2; } .ah .podium .place-1 .winner-names { font-size: 16px; } .ah .podium .winner-names > span { -webkit-line-clamp: 3; } .ah .podium .plinth { --size: 30px; } .ah .podium .place-1 .plinth { --size: 38px; }
   .ah .winner.is-shared .face { scale: 0.72; } .ah .winner.is-shared .face + .face { margin-inline-start: -26px; }
   .ah .ranking li { grid-template-columns: 40px 34px minmax(0, 1fr) auto; } .ah .ranking :is(.spark, .ranking-gain) { display: none; } .ah .rank-score { font-size: 22px; }
   .ah .tiles .tile .count { font-size: 30px; } .ah .tile { padding-inline: 8px; } .ah .statistics { gap: var(--s5); }

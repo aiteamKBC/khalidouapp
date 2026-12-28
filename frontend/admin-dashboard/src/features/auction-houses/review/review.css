@@ -2,7 +2,7 @@
    tracker, on a page or inside the task panel. */
 .ah .review-page { gap: 16px 0; padding-bottom: 28px; }
 .ah :is(.review-page, .share-page, .offers-page) .ah-bar-fact { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ah .review-page .queue button { min-height: 64px; } .ah .delivery-head .who > span:last-child { justify-items: start; } .ah :is(.queue button, .ticket-row) > span:nth-child(2), .ah .task-files button > span { justify-items: start; } .ah .review-page .queue strong { overflow-wrap: anywhere; }
+.ah .review-page .queue button { min-height: 64px; } .ah .delivery-head .who > span:last-child { justify-items: start; } .ah :is(.queue button, .ticket-row) > span:nth-child(2), .ah .task-files button > span { justify-items: start; } .ah :is(.review-page, .offers-page) .queue strong { overflow-wrap: anywhere; }
 .ah .review-pane { gap: 18px; padding-top: 18px; padding-bottom: 0; }
 .ah .review-pane .pane-head { grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-items: start; text-align: start; gap: 6px var(--s4); }
 .ah .review-pane .pane-head h2 { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 23px; overflow-wrap: anywhere; }
@@ -19,7 +19,7 @@
 .ah .fold { flex: none; color: var(--ah-muted); transition: transform 160ms var(--out); } .ah :is([open] > summary, [aria-expanded="true"]) > .fold { transform: rotate(180deg); }
 .ah .said-creative { display: grid; gap: 4px; padding: 11px 14px; border-radius: 12px; background: var(--ah-accent-soft); } .ah .said-creative strong { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; } .ah .task-files button { min-height: 48px; }
 
-.ah .review-time { display: grid; gap: 10px; } .ah .review-pane .tracked { justify-content: flex-start; } .ah .review-pane .tracked .num { font-size: 32px; line-height: 1.1; } .ah .review-time ul { display: flex; flex-wrap: wrap; gap: 8px var(--s5); } .ah .review-time li { display: flex; align-items: center; gap: 8px; } .ah .review-time li .num { font-size: 17px; }
+.ah .review-time { display: grid; gap: 10px; } .ah .review-pane .tracked { justify-content: flex-start; } .ah .review-pane .tracked .num { flex: none; font-size: 32px; line-height: 1.1; } .ah .review-time ul { display: flex; flex-wrap: wrap; gap: 8px var(--s5); } .ah .review-time li { display: flex; align-items: center; gap: 8px; } .ah .review-time li .num { font-size: 17px; }
 .ah .shots figcaption { text-align: start; color: var(--ah-ink-2); } .ah .shots > .shot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
 .ah .shot-tile { display: grid; gap: 3px; align-content: start; min-width: 0; padding: 0; border-radius: 9px; text-align: center; transition: transform 160ms var(--out); } .ah .shot-tile img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; outline: 1px solid rgb(20 10 50 / 0.16); outline-offset: -1px; background: var(--ah-bg-2); } .ah.is-dark .shot-tile img { outline-color: rgb(255 255 255 / 0.16); } .ah .shot-tile small { color: var(--ah-ink-2); font-size: 14px; }
 .ah .shot-none { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 8px; font-size: 13px; color: var(--ah-ink-2); background: var(--ah-bg-2); } .ah button.shot-tile:active { transform: scale(0.98); } .ah .shot-more { justify-self: start; }
@@ -47,5 +47,12 @@
 }
 @container stage (max-width: 620px) {
   .ah .review-foot { flex-wrap: wrap; margin-inline: calc(var(--s4) * -1); padding-inline: var(--s4); } .ah .review-foot .btn { flex: 1 1 auto; white-space: normal; } .ah .review-foot p { flex-basis: 100%; }
-  .ah .review-pane .pane-head h2 { font-size: 20px; } .ah .bonus-row { grid-template-columns: 1fr 48px !important; gap: 0 var(--s3); } .ah .bonus-row > span { grid-column: 1 / -1; } .ah .ticket-row { grid-template-columns: 24px minmax(0, 1fr) 18px; } .ah .ticket-row .badge { grid-column: 2; grid-row: 2; justify-self: start; } .ah .ticket-row .fold { grid-column: 3; grid-row: 1; }
+  .ah .review-pane .pane-head { grid-template-columns: minmax(0, 1fr); } .ah .review-pane .pane-head h2 { font-size: 20px; } .ah .review-pane .review-points { display: flex; align-items: baseline; gap: 7px; } .ah .bonus-row { grid-template-columns: 1fr 48px !important; gap: 0 var(--s3); } .ah .bonus-row > span { grid-column: 1 / -1; } .ah .ticket-row { grid-template-columns: 24px minmax(0, 1fr) 18px; } .ah .ticket-row .badge { grid-column: 2; grid-row: 2; justify-self: start; } .ah .ticket-row .fold { grid-column: 3; grid-row: 1; }
 }
+/* The bar moves above the work, so it never covers a row: in a short window, such as the tracker at its smallest,
+   and wherever it only explains what has to happen first. */
+@media (max-height: 760px) {
+  .ah .review-pane > * { order: 2; } .ah .review-pane > .pane-head { order: 0; } .ah .review-pane { padding-bottom: var(--s4); }
+  .ah .review-pane > .review-foot { position: static; order: 1; padding-block: 0; border: 0; background: none; }
+}
+.ah .review-pane:has(> .review-foot):not(:has(> .review-foot .btn-solid)) { padding-bottom: var(--s4); & > * { order: 2; } & > .pane-head { order: 0; } & > .review-foot { position: static; order: 1; padding-block: 0; border: 0; background: none; } }
