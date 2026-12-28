@@ -29,6 +29,7 @@ import { Route as AppDevicesRouteImport } from './routes/_app.devices'
 import { Route as AppEmployeesRouteImport } from './routes/_app.employees'
 import { Route as AppHistoryRouteImport } from './routes/_app.history'
 import { Route as AppHolidayRequestsRouteImport } from './routes/_app.holiday-requests'
+import { Route as AppKhaliduoMonitoringRouteImport } from './routes/_app.khaliduo-monitoring'
 import { Route as AppLiveActivityRouteImport } from './routes/_app.live-activity'
 import { Route as AppMeetingsRouteImport } from './routes/_app.meetings'
 import { Route as AppMonitoringRouteImport } from './routes/_app.monitoring'
@@ -191,6 +192,11 @@ const AppHistoryRoute = AppHistoryRouteImport.update({
 const AppHolidayRequestsRoute = AppHolidayRequestsRouteImport.update({
   id: '/holiday-requests',
   path: '/holiday-requests',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppKhaliduoMonitoringRoute = AppKhaliduoMonitoringRouteImport.update({
+  id: '/khaliduo-monitoring',
+  path: '/khaliduo-monitoring',
   getParentRoute: () => AppRoute,
 } as any)
 const AppLiveActivityRoute = AppLiveActivityRouteImport.update({
@@ -555,6 +561,7 @@ export interface FileRoutesByFullPath {
   '/employees': typeof AppEmployeesRouteWithChildren
   '/history': typeof AppHistoryRoute
   '/holiday-requests': typeof AppHolidayRequestsRoute
+  '/khaliduo-monitoring': typeof AppKhaliduoMonitoringRoute
   '/live-activity': typeof AppLiveActivityRoute
   '/meetings': typeof AppMeetingsRoute
   '/monitoring': typeof AppMonitoringRoute
@@ -639,6 +646,7 @@ export interface FileRoutesByTo {
   '/employees': typeof AppEmployeesRouteWithChildren
   '/history': typeof AppHistoryRoute
   '/holiday-requests': typeof AppHolidayRequestsRoute
+  '/khaliduo-monitoring': typeof AppKhaliduoMonitoringRoute
   '/live-activity': typeof AppLiveActivityRoute
   '/meetings': typeof AppMeetingsRoute
   '/monitoring': typeof AppMonitoringRoute
@@ -724,6 +732,7 @@ export interface FileRoutesById {
   '/_app/employees': typeof AppEmployeesRouteWithChildren
   '/_app/history': typeof AppHistoryRoute
   '/_app/holiday-requests': typeof AppHolidayRequestsRoute
+  '/_app/khaliduo-monitoring': typeof AppKhaliduoMonitoringRoute
   '/_app/live-activity': typeof AppLiveActivityRoute
   '/_app/meetings': typeof AppMeetingsRoute
   '/_app/monitoring': typeof AppMonitoringRoute
@@ -811,6 +820,7 @@ export interface FileRouteTypes {
     | '/employees'
     | '/history'
     | '/holiday-requests'
+    | '/khaliduo-monitoring'
     | '/live-activity'
     | '/meetings'
     | '/monitoring'
@@ -895,6 +905,7 @@ export interface FileRouteTypes {
     | '/employees'
     | '/history'
     | '/holiday-requests'
+    | '/khaliduo-monitoring'
     | '/live-activity'
     | '/meetings'
     | '/monitoring'
@@ -979,6 +990,7 @@ export interface FileRouteTypes {
     | '/_app/employees'
     | '/_app/history'
     | '/_app/holiday-requests'
+    | '/_app/khaliduo-monitoring'
     | '/_app/live-activity'
     | '/_app/meetings'
     | '/_app/monitoring'
@@ -1199,6 +1211,13 @@ declare module '@tanstack/react-router' {
       path: '/holiday-requests'
       fullPath: '/holiday-requests'
       preLoaderRoute: typeof AppHolidayRequestsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/khaliduo-monitoring': {
+      id: '/_app/khaliduo-monitoring'
+      path: '/khaliduo-monitoring'
+      fullPath: '/khaliduo-monitoring'
+      preLoaderRoute: typeof AppKhaliduoMonitoringRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/live-activity': {
@@ -1776,6 +1795,7 @@ interface AppRouteChildren {
   AppEmployeesRoute: typeof AppEmployeesRouteWithChildren
   AppHistoryRoute: typeof AppHistoryRoute
   AppHolidayRequestsRoute: typeof AppHolidayRequestsRoute
+  AppKhaliduoMonitoringRoute: typeof AppKhaliduoMonitoringRoute
   AppLiveActivityRoute: typeof AppLiveActivityRoute
   AppMeetingsRoute: typeof AppMeetingsRoute
   AppMonitoringRoute: typeof AppMonitoringRoute
@@ -1811,6 +1831,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppEmployeesRoute: AppEmployeesRouteWithChildren,
   AppHistoryRoute: AppHistoryRoute,
   AppHolidayRequestsRoute: AppHolidayRequestsRoute,
+  AppKhaliduoMonitoringRoute: AppKhaliduoMonitoringRoute,
   AppLiveActivityRoute: AppLiveActivityRoute,
   AppMeetingsRoute: AppMeetingsRoute,
   AppMonitoringRoute: AppMonitoringRoute,

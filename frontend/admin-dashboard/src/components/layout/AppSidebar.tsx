@@ -65,6 +65,12 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         permission: permissions.timesheetsView,
       },
       {
+        to: "/khaliduo-monitoring",
+        label: "Khaliduo Monitoring",
+        icon: CalendarClock,
+        permission: permissions.payrollView,
+      },
+      {
         to: "/monitoring",
         label: "Employee monitoring",
         icon: MonitorCheck,

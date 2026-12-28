@@ -16,6 +16,7 @@ const adminRoots = new Set([
   "holiday-requests",
   "shift-reschedules",
   "payroll",
+  "khaliduo-monitoring",
   "deductions",
   "devices",
   "reports",
