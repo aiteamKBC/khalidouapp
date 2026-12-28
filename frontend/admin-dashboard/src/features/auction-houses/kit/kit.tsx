@@ -220,7 +220,7 @@ export function MetricBars({ metrics }: { metrics: { id: string; name: Name; sco
 /* ---------- states ---------- */
 
 export const Empty = ({ title, children, action, art }: { title: string; children: ReactNode; action?: ReactNode; art: ArtName }) => (
-  <div className="empty"><Art name={art} size={184} /><h3>{title}</h3><p>{children}</p>{action}</div>
+  <div className="empty"><Art name={art} size={184} /><h2>{title}</h2><p>{children}</p>{action}</div>
 );
 export const Skeleton = ({ style }: { style?: CSSProperties }) => <span className="skeleton" style={style} aria-hidden="true" />;
 /** The one failure state: what went wrong, and a way to try again. */

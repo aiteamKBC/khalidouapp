@@ -3,9 +3,9 @@
 .ah .pennons { position: relative; display: flex; gap: 5px; width: 100%; height: 196px; padding: 13px 12px 0; }
 .ah .pennons::before { content: ""; position: absolute; inset: 0 0 auto; height: 9px; border-radius: 5px; background: linear-gradient(180deg, #ffe08a, var(--art-gold) 45%, var(--art-gold-2)); box-shadow: 0 4px 7px -3px rgb(25 14 60 / 0.45); }
 .ah .pennons::after { content: ""; position: absolute; top: -4px; inset-inline: -4px; height: 17px; pointer-events: none; background: radial-gradient(circle at 8px 50%, var(--art-gold-2) 7.5px, transparent 8px), radial-gradient(circle at calc(100% - 8px) 50%, var(--art-gold-2) 7.5px, transparent 8px); }
-.ah .pennon { position: relative; flex: 1 1 0; min-width: 46px; container: pennon / inline-size; transition: flex-grow 260ms var(--out); }
+.ah .pennon { position: relative; flex: 1 1 0; min-width: 46px; container: pennon / inline-size; }
 .ah .pennon.is-rest { min-width: 0; }
-.ah .pennon-cloth { --hem: 82%; height: 100%; display: grid; align-content: start; justify-items: center; gap: 5px; padding: 15px 4px 0; text-align: center; background: var(--p); clip-path: polygon(0 0, 100% 0, 100% var(--hem), 50% calc(var(--hem) + 18%), 0 var(--hem)); transition: clip-path 620ms var(--out), background-color 300ms; }
+.ah .pennon-cloth { --hem: 82%; height: 100%; display: grid; align-content: start; justify-items: center; gap: 5px; padding: 15px 4px 0; text-align: center; background: var(--p); clip-path: polygon(0 0, 100% 0, 100% var(--hem), 50% calc(var(--hem) + 18%), 0 var(--hem)); transition: background-color 200ms; }
 .ah .pennon-cloth strong { font-size: clamp(22px, 34cqi, 50px); line-height: 0.95; font-weight: 800; letter-spacing: -0.02em; } .ah .pennon-cloth > span:last-child { font-size: 14px; line-height: 1.25; font-weight: 500; }
 .ah .pennon-cloth .face { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85); }
 .ah .pennon:not([data-state="accepted"]) .pennon-cloth { --hem: 64%; color: var(--ah-ink); background: repeating-linear-gradient(135deg, transparent 0 9px, color-mix(in srgb, var(--p) 13%, transparent) 9px 18px), color-mix(in srgb, var(--p) 17%, var(--ah-surface)); }

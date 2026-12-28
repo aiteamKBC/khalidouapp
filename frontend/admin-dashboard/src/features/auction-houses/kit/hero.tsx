@@ -55,7 +55,7 @@ export function Bar({ house, icon, title, fact, back, children }: {
       <div className="ah-bar-in">
         {back}
         {house ? <Crest house={house} size={32} rim="#fff" /> : icon && <span className="ah-bar-icon" aria-hidden="true">{icon}</span>}
-        <h1 dir="auto">{title}</h1>
+        <h1 dir="auto" title={typeof title === "string" ? title : undefined}>{title}</h1>
         {fact && <span className="ah-bar-fact">{fact}</span>}
         {children && <div className="ah-bar-actions">{children}</div>}
       </div>
@@ -72,7 +72,7 @@ export function CrestWall<V extends string>({ label, value, onChange, items }: {
     <div className="crest-wall" role="group" aria-label={label}>
       {items.map((item) => (
         <button key={item.value} type="button" aria-pressed={item.value === value} onClick={() => onChange(item.value)}>
-          {item.icon ?? <Crest house={item.house} size={42} rim="#fff" />}<strong>{item.name}</strong>{item.sub && <small>{item.sub}</small>}
+          {item.icon ?? <Crest house={item.house} size={42} rim="#fff" />}<strong title={item.name}>{item.name}</strong>{item.sub && <small>{item.sub}</small>}
         </button>
       ))}
     </div>

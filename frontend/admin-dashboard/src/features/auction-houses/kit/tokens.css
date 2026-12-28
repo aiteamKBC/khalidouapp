@@ -5,8 +5,8 @@
    the dashboard supplies its existing colours. Components only use --ah-*. */
 .ah {
   --ah-bg: var(--k-bg); --ah-bg-2: var(--k-bg-2); --ah-surface: var(--k-card);
-  --ah-ink: var(--k-ink); --ah-ink-2: var(--k-ink-2); --ah-muted: color-mix(in srgb, var(--k-muted) 90%, var(--k-ink));
-  --ah-line: var(--k-line); --ah-line-2: var(--k-line-2); --ah-field: var(--k-field); --ah-hover: var(--k-hover);
+  --ah-ink: var(--k-ink); --ah-ink-2: var(--k-ink-2); --ah-muted: color-mix(in srgb, var(--k-muted) 80%, var(--k-ink));
+  --ah-line: var(--k-line); --ah-line-2: var(--k-line-2); --ah-field: var(--k-field); --ah-control: color-mix(in srgb, var(--ah-muted) 78%, var(--ah-surface)); --ah-hover: var(--k-hover);
   --ah-solid: var(--k-solid); --ah-solid-2: var(--k-solid-2); --ah-solid-ink: #fff;
   --ah-accent: var(--k-pink); --ah-accent-soft: var(--k-pink-2);
   --ah-good: color-mix(in srgb, var(--k-green) 80%, var(--k-ink)); --ah-good-soft: var(--k-green-2);
