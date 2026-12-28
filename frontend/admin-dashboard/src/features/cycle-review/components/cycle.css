@@ -131,6 +131,22 @@
   display: flex;
   gap: 8px;
   padding: 4px;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.km-choose label:is(:hover, :focus-within) {
+  background: var(--muted);
+}
+.km thead th button {
+  height: 100%;
+}
+.km thead th[tabindex] {
+  cursor: help;
+}
+.km thead th[tabindex]:is(:hover, :focus-visible) {
+  color: var(--foreground);
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
 }
 .km-choose button {
   padding: 6px;

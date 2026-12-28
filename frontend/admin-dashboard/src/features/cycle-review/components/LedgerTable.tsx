@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { ArrowDown, ArrowUp, Info, Flag, ChevronRight } from "lucide-react";
-import { TooltipProvider, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ColumnHelp } from "./ColumnHelp";
+import { columnNotes, calendarNote } from "../model/column-help";
 import {
   labels,
   clock,
@@ -77,14 +79,16 @@ export function LedgerTable({
       scope="col"
       aria-sort={sort.key !== key ? "none" : sort.dir > 0 ? "ascending" : "descending"}
     >
-      <button onClick={() => sortBy(key)}>
-        {name}
-        {sort.key === key && (sort.dir > 0 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}
-      </button>
+      <ColumnHelp note={columnNotes[key]}>
+        <button onClick={() => sortBy(key)}>
+          {name}
+          {sort.key === key && (sort.dir > 0 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}
+        </button>
+      </ColumnHelp>
     </th>
   );
   return (
-    <TooltipProvider delayDuration={140}>
+    <>
       {calendar && (
         <div className="km-legend">
           {Object.entries(labels)
@@ -109,20 +113,26 @@ export function LedgerTable({
             <tr>
               {header("name", "Employee")}
               {visible.map(([k, name]) => header(k, name))}
-              <th>Review</th>
+              <ColumnHelp note={columnNotes.review}>
+                <th scope="col" tabIndex={0}>
+                  Review
+                </th>
+              </ColumnHelp>
               {calendar &&
                 rows[0].days.map((d, i) => (
-                  <th
-                    key={d.date}
-                    ref={i === 0 ? firstDay : undefined}
-                    className="km-date"
-                    scope="col"
-                  >
-                    {new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(
-                      new Date(d.date),
-                    )}
-                    <b>{dateLabel(d.date)}</b>
-                  </th>
+                  <ColumnHelp key={d.date} note={calendarNote(d.date)}>
+                    <th
+                      tabIndex={0}
+                      ref={i === 0 ? firstDay : undefined}
+                      className="km-date"
+                      scope="col"
+                    >
+                      {new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(
+                        new Date(d.date),
+                      )}
+                      <b>{dateLabel(d.date)}</b>
+                    </th>
+                  </ColumnHelp>
                 ))}
             </tr>
           </thead>
@@ -235,6 +245,6 @@ export function LedgerTable({
           </tbody>
         </table>
       </div>
-    </TooltipProvider>
+    </>
   );
 }
