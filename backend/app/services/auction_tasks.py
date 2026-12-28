@@ -628,7 +628,7 @@ def archive(
     Shares and a delivery still open end with it. Those of accepted work are its record and stay.
     """
     auction_lots.lock_family(db, task_id)
-    task, _house = lock_task(db, admin, task_id)
+    task, house = lock_task(db, admin, task_id)
     auction_lots.refuse_settled(db, task)
     closes = auction_lots.archive_closes(db, task)
     if closes is not None and not confirm_closes:
