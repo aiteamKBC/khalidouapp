@@ -4,6 +4,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
@@ -126,8 +127,19 @@ def get_or_create_work_profile(db: Session, employee: Employee) -> EmployeeWorkP
             salary_type="monthly",
             overtime_enabled=False,
         )
-        db.add(profile)
-        db.flush()
+        try:
+            with db.begin_nested():
+                db.add(profile)
+        except IntegrityError:
+            # Another request created this employee's profile after we looked. Use that one.
+            profile = db.scalar(
+                select(EmployeeWorkProfile).where(
+                    EmployeeWorkProfile.company_id == employee.company_id,
+                    EmployeeWorkProfile.employee_id == employee.id,
+                )
+            )
+            if profile is None:
+                raise
     return profile
 
 

@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from sqlalchemy import exists, literal, or_, select, union_all
+from sqlalchemy import exists, inspect, literal, or_, select, union_all
 from sqlalchemy.orm import Session, load_only
 
 from app.domain.timekeeping.manual_overtime import OVERTIME_RECOVERY_REQUEST, allocate_overtime_recovery, mark_overtime_recovery
@@ -31,6 +31,7 @@ from app.services.activity_timeline import (
     scope_timeline_to_schedule,
     sustained_work_start,
 )
+from app.services.attendance_rows import forget_day_inputs, insert_new_days
 from app.services.employee_archive import cap_to_employment_end
 from app.services.financial_policy import (
     LATE_ALLOWANCE_CAP_SECONDS,
@@ -463,6 +464,9 @@ def calculate_daily_attendance_bulk(
     if persist:
         # Pure calculations return independent snapshots. Apply their values to
         # the loaded rows only at the explicit batch write boundary.
+        taken = insert_new_days(
+            db, [row for key, (row, _) in results.items() if existing_by_key.get(key) is None]
+        )
         for key, (projection, timeline) in list(results.items()):
             existing = existing_by_key.get(key)
             if existing is not None:
@@ -470,8 +474,22 @@ def calculate_daily_attendance_bulk(
                     if column.key not in {"id", "company_id", "employee_id", "work_date", "created_at", "updated_at"}:
                         setattr(existing, column.key, getattr(projection, column.key))
                 results[key] = (existing, timeline)
-            db.add(results[key][0])
+                db.add(existing)
         db.flush()
+        if taken:
+            # Another request stored these days first. Continue as if it had come first.
+            forget_day_inputs(db, {employee_id for employee_id, _ in taken})
+            results.update(
+                calculate_daily_attendance_bulk(
+                    db,
+                    company_id=company_id,
+                    requests=[
+                        (employee, day) for employee, day in requests if (employee.id, day) in taken
+                    ],
+                    now=now,
+                    profiles=profiles,
+                )
+            )
     return results
 
 
@@ -1449,7 +1467,20 @@ def calculate_daily_attendance(
     }
     for key, value in values.items():
         setattr(row, key, value)
-    if persist:
+    if persist and inspect(row).transient:
+        if insert_new_days(db, [row]):
+            # Another request stored this day first. Continue as if it had come first: read its row,
+            # calculate from what is in the database now, and update it.
+            forget_day_inputs(db, {employee.id})
+            return calculate_daily_attendance(
+                db,
+                employee=employee,
+                work_date=work_date,
+                now=now,
+                timezone_name=timezone_name,
+                profile=profile,
+            )
+    elif persist:
         db.add(row)
         db.flush()
     timeline = mark_overtime_recovery(timeline, allocations,
