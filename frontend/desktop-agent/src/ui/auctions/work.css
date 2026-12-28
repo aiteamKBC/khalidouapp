@@ -6,6 +6,8 @@
 
 /* Not .app-page: its size container would trap the screens' fixed notices, and its font rules outrank the kit. */
 .work-view {
+  /* Holds the words kept for screen readers, so that nothing but this view ever scrolls and the title bar stays. */
+  position: relative;
   grid-row: 3;
   grid-column: 1 / -1;
   display: flex;

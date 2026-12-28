@@ -1,15 +1,19 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Bar, Count } from "../kit/hero";
 import { useText } from "../kit/i18n";
-import { ChevronLeft, Coins, RefreshCw } from "../kit/icons";
-import { Button, Failed, Skeleton } from "../kit/kit";
-import type { MyPoints, Name, Standing } from "../model/types";
+import { CalendarDays, ChevronLeft, Coins, Hourglass, RefreshCw, Trophy } from "../kit/icons";
+import { Button, Crest, Failed, Skeleton } from "../kit/kit";
+import { exact } from "../model/helper-shares";
+import { change, monthName, shiftMonth } from "../model/performance";
+import type { EmployeeClient, MyPoints, Name, Standing } from "../model/types";
+import { Delta, Tile } from "../performance/parts";
+import { PointHistory } from "./PointHistory";
 import { StandingNote } from "./StandingNote";
-import { PointsLine } from "./WorkDelivery";
 import "./employee.css";
 
 /** The reader's own balance and strikes. News about a strike, a ban or work taken back opens this. */
-export function PointsPage({ mine, standing, trouble, onRetry, onBack, tabs, toasts }: {
+export function PointsPage({ client, mine, standing, trouble, onRetry, onBack, tabs, toasts }: {
+  client: EmployeeClient;
   mine: MyPoints | null;
   /** Undefined until they are read. */
   standing: Standing | null | undefined;
@@ -33,8 +37,35 @@ export function PointsPage({ mine, standing, trouble, onRetry, onBack, tabs, toa
       {mine ? <p className="balance"><Count value={mine.balance} /><span>{t("points in your balance", "نقطة في رصيدك")}</span><small>{t("Recognition only. Points never change attendance, hours or pay.", "تقدير فقط. لا تؤثر النقاط في الحضور أو الساعات أو الراتب.")}</small></p>
         : !trouble && <div className="balance" role="status" aria-busy="true"><span className="sr">{t("Loading your points", "جارٍ تحميل نقاطك")}</span><Skeleton style={{ width: 190, height: 96, borderRadius: 16 }} /></div>}
       <StandingNote key={standing?.banned_since ?? "open"} standing={standing ?? null} at="page" />
-      {mine ? <PointsLine mine={mine} /> : trouble && <Failed message={l(trouble)} onRetry={onRetry} />}
+      {mine ? <><Figures mine={mine} /><Houses mine={mine} /><PointHistory client={client} version={mine} /></> : trouble && <Failed message={l(trouble)} onRetry={onRetry} />}
       {toasts}
+    </div>
+  );
+}
+
+function Figures({ mine: { month, this_month, last_month, pending, best } }: { mine: MyPoints }) {
+  const { t, lang } = useText();
+  const past = monthName(shiftMonth(month, -1), lang, true);
+  return (
+    <div className="tiles">
+      <Tile icon={<CalendarDays size={20} />} label={t("This month", "هذا الشهر")} value={this_month}>{last_month !== null && <Delta by={change(this_month, last_month)} than={t(`from ${past}`, `عن ${past}`)} />}</Tile>
+      <Tile icon={<Hourglass size={20} />} label={t("Waiting for acceptance", "بانتظار القبول")} value={pending}><small>{t("Added when the work is accepted", "تُضاف عند قبول العمل")}</small></Tile>
+      <Tile icon={<Trophy size={20} />} label={t("Best month", "أفضل شهر")} value={best ? best.points : "–"}><small>{best ? monthName(best.month, lang) : t("Appears with your first points", "يظهر مع أول نقاطك")}</small></Tile>
+    </div>
+  );
+}
+
+function Houses({ mine }: { mine: MyPoints }) {
+  const { t, l } = useText();
+  const houses = mine.houses.filter((one) => one.points || one.pending);
+  if (!houses.length) return null;
+  return (
+    <div className="raised house-points" role="group" aria-label={t("By house", "حسب الدار")}>
+      <h2 className="mid">{t("By house", "حسب الدار")}</h2>
+      <ul>{houses.map(({ house, points, pending }) => (
+        <li key={house.id}><Crest house={house} size={38} /><strong dir="auto">{l(house.name)}</strong>
+          <span><b className="num">{exact(points)}</b> {t(points === 1 ? "point" : "points", "نقطة")}</span>{pending > 0 && <small>{t(`${exact(pending)} waiting for acceptance`, `${exact(pending)} بانتظار القبول`)}</small>}</li>
+      ))}</ul>
     </div>
   );
 }
