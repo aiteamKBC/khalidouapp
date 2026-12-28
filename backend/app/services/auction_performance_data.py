@@ -12,7 +12,7 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, Select, and_, case, func, literal, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, case, exists, func, literal, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
@@ -336,8 +336,7 @@ def measures(
         sealed = _live_and_sealed(db, reader, house_ids)
         if sealed:
             readable = or_(HouseBid.auction_id.not_in(sealed), HouseBid.employee_id == me)
-    count(
-        "bids",
+    bids = (
         select(HouseBid.employee_id.label("person"), HouseBid.sent_at.label("at"))
         .join(TaskAuction, TaskAuction.id == HouseBid.auction_id)
         .where(
@@ -346,21 +345,11 @@ def measures(
             HouseBid.state != auction_viewers.WITHDRAWN,
             only(HouseBid.employee_id),
             readable,
-        ),
-    )
-    # One bid can win several parts, and counts once: when it won the first of them.
-    count(
-        "won",
-        select(TaskAward.employee_id.label("person"), func.min(TaskAward.created_at).label("at"))
-        .where(
-            TaskAward.company_id == company_id,
-            TaskAward.house_id.in_(house_ids),
-            TaskAward.source == "bid",
-            TaskAward.bid_id.is_not(None),
-            only(TaskAward.employee_id),
         )
-        .group_by(TaskAward.employee_id, TaskAward.bid_id),
     )
+    count("bids", bids)
+    # Of those bids, how many won, whenever that was. One that won several parts counts once.
+    count("won", bids.where(exists().where(TaskAward.bid_id == HouseBid.id).correlate(HouseBid)))
     count(
         "returns",
         select(TaskSubmission.employee_id.label("person"), TaskSubmission.decided_at.label("at"))

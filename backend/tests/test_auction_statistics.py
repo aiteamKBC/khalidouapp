@@ -25,7 +25,7 @@ from auction_points_world import (
     statistics,
     timeline,
 )
-from auction_routine_world import dated, statements
+from auction_routine_world import at, dated, statements
 from auction_strike_world import cancel_strike, company_rule, second_house, strike, strike_rows
 from auction_world import (
     accept,
@@ -52,6 +52,7 @@ from test_auction_lot_sealed import numbers_in
 from test_auction_scope import leave_team
 from test_auction_tasks import PERSON_KEYS, h, portal, rule  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
+from app.models import HouseBid, TaskAward
 
 NOW = timedelta(minutes=1)
 PAGE_KEYS = {
@@ -129,7 +130,7 @@ def test_every_measure_of_a_person(h, busy):
     assert set(row["person"]) == PERSON_KEYS
     assert row["measures"] == {
         "bids": 2,  # the one withdrawn is none
-        "won": 1,  # what was given straight to them was not won
+        "won": 1,  # of those two; what was given straight to them was not won
         "done": 2,
         "on_time": 1,
         "with_deadline": 2,
@@ -158,6 +159,27 @@ def test_the_person_against_the_average(h, busy):
     assert shown["before"] is None  # the first month
     assert shown["bands"] == {"far_above": 150, "above": 115, "below": 85}
     assert shown["average_of"] == "house"
+
+
+def test_a_win_belongs_to_the_month_its_bid_was_sent(h, crew):
+    """Sent on 30 April, won on 1 May: April reads "1 of 1" and May "0 of 0"."""
+    task_id = publish_new(h)["id"]
+    data(send_bid(h, task_id, "visible", 20))
+    close(h, task_id)
+    data(award(h, task_id, "visible"))
+    with h.factory() as db:
+        db.query(HouseBid).one().sent_at = at("2025-04-30 12:00")
+        db.query(TaskAward).one().created_at = at("2025-05-01 12:00")
+        db.commit()
+
+    def counted(measures):
+        return measures["won"], measures["bids"]
+
+    for period, expected in ((APRIL, (1, 1)), ("2025-05", (0, 0)), ("all", (1, 1))):
+        shown = row_of(h, statistics(h, period=period), "visible")
+        assert counted(shown["measures"]) == expected, period
+    months = data(timeline(h, "visible", period="2025-05"))["months"]
+    assert [counted(month["measures"]) for month in months[-3:]] == [(0, 0), (1, 1), (0, 0)]
 
 
 def test_time_counts_in_the_month_its_session_began(h, busy):

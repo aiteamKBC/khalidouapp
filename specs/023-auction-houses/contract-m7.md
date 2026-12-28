@@ -40,7 +40,7 @@ count, by the moment they were posted. Balances start at zero; the old feature's
   (someone with 50 in A and 5 in B is compared with 50/55 of A's average and 5/55 of B's); nobody is punished for helping a second house. Without points: the
   plain mean of the averages of the houses they take part in. `company`: the average over all chosen houses together.
 - Bands from the ratio in percent, unrounded: from `far_above`; from `above`; under `below`; else on average. One house: that house's values; else the company's. If the saved values cross (`above` over `far_above`), the higher band wins.
-- Measures of a period: bids sent and not withdrawn; awards won from a bid; work accepted as its holder; on time and with a deadline, as `performance.py` counts them; hand-ins sent back; tickets opened on their
+- Measures of a period: bids sent and not withdrawn; of the bids sent in the period, how many won, also when the award came in a later month (a bid that won several parts counts once, so `won` is never more than `bids`); work accepted as its holder; on time and with a deadline, as `performance.py` counts them; hand-ins sent back; tickets opened on their
   work; strikes given and not cancelled; active time on tasks (below). Over the chosen houses, except strikes in the company-wide view, which count everywhere.
 - `tracked_seconds` is shown as "Active time on tasks": active minus deducted time of the sessions that started in the period. It can be lower than on the task page, which adds the idle time inside the shift, because that is rebuilt day by day for one person and cannot be read for a month or a whole company.
 - The points of the ledger are exact. Averages have two decimals. Screens never round points.
