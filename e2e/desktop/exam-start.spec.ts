@@ -220,7 +220,8 @@ test("a tracker that refuses full screen without answering (2.0.24) still starts
 const coverWindows = (app: Desktop) =>
   app.app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()
-      .filter((win: any) => win.webContents.getURL().startsWith("data:text/html"))
+      .filter((win: any) => !win.isDestroyed() && !win.webContents.isDestroyed() &&
+        win.webContents.getURL().startsWith("data:text/html"))
       .map((win: any) => ({ x: win.getBounds().x, visible: win.isVisible(), focusable: win.isFocusable() })),
   ) as Promise<{ x: number; visible: boolean; focusable: boolean }[]>;
 
@@ -274,7 +275,7 @@ test("with a second screen, it is covered while the exam window is open and rele
   const count = (await app.dialogLog()).length;
   const requestClose = async (answer: 0 | 1) => {
     await app.answerNextDialog(answer);
-    await app.app.evaluate(({ BrowserWindow }, leave) => {
+    return app.app.evaluate(({ BrowserWindow }, leave) => {
       const win = BrowserWindow.getAllWindows().find((w: any) => w.webContents.getURL().includes("/exam"));
       if (!win) throw new Error("The exam window is not open");
       // Answer the page's additional Leave prompt through Electron, only
@@ -282,7 +283,9 @@ test("with a second screen, it is covered while the exam window is open and rele
       if (leave) {
         win.webContents.once("will-prevent-unload", (event: { preventDefault(): void }) => event.preventDefault());
       }
+      const id = win.id;
       win.close();
+      return id;
     }, answer === 1);
   };
   await requestClose(0); // Stay
@@ -290,11 +293,13 @@ test("with a second screen, it is covered while the exam window is open and rele
   expect((await coverWindows(app)).length).toBe(real);
   await expect.poll(() => examText(app)).toContain("Which invented number is even?");
 
-  await requestClose(1); // Close the window
+  const examId = await requestClose(1); // Close the window
   await expect.poll(async () => (await app.dialogLog()).length).toBe(count + 2);
-  await expect.poll(() => app.app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().some((w: any) => w.webContents.getURL().includes("/exam")),
-  )).toBe(false);
+  // During teardown a window can outlive its webContents. Wait for that exact
+  // window to disappear without reading a URL from a destroyed renderer.
+  await expect.poll(() => app.app.evaluate(
+    ({ BrowserWindow }, id) => BrowserWindow.fromId(id) === null, examId,
+  )).toBe(true);
   await expect.poll(async () => (await coverWindows(app)).length).toBe(0);
   expect(dialogs.filter((kind) => kind !== "beforeunload")).toEqual([]);
 });
