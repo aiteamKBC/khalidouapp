@@ -204,11 +204,27 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
         ]} />
     </div>
   );
-  // Where the row of views scrolls, the one that is open is in sight.
-  useEffect(() => { root.current?.querySelectorAll<HTMLElement>('.view-tabs [aria-pressed="true"]').forEach((one) => {
-    const row = one.parentElement!, by = one.getBoundingClientRect(), box = row.getBoundingClientRect();
-    if (by.width) row.scrollLeft += by.left + by.width / 2 - box.left - box.width / 2;
-  }); }, [view, showing, board, statistics, checks]);
+  // Where the row of views scrolls, the one that is open is in sight, and the row fades where it goes on.
+  useEffect(() => {
+    const rows = [...(root.current?.querySelectorAll<HTMLElement>(".view-tabs .choice") ?? [])];
+    const mark = (row: HTMLElement) => {
+      const hidden = row.scrollWidth - row.clientWidth;
+      // In Arabic the row starts at its right end and counts down from zero.
+      const left = getComputedStyle(row).direction === "rtl" ? hidden + row.scrollLeft : row.scrollLeft;
+      const more = hidden < 2 ? "" : [left > 1 && "left", left < hidden - 1 && "right"].filter(Boolean).join(" ");
+      if (more) row.dataset.more = more; else delete row.dataset.more;
+    };
+    const centre = (row: HTMLElement) => {
+      const one = row.querySelector('[aria-pressed="true"]');
+      const by = one?.getBoundingClientRect(), box = row.getBoundingClientRect();
+      if (by?.width) row.scrollLeft += by.left + by.width / 2 - box.left - box.width / 2;
+      mark(row);
+    };
+    const scrolled = (event: Event) => mark(event.currentTarget as HTMLElement);
+    const sizes = new ResizeObserver((entries) => entries.forEach((entry) => centre(entry.target as HTMLElement)));
+    rows.forEach((row) => { sizes.observe(row); row.addEventListener("scroll", scrolled, { passive: true }); });
+    return () => { sizes.disconnect(); rows.forEach((row) => row.removeEventListener("scroll", scrolled)); };
+  }, [view, showing, board, statistics, checks, work, reviews, bids]);
   const toasts = <Toasts items={items} onDismiss={dismiss} />;
   const atWork = view === "work" && !sub;
   return (

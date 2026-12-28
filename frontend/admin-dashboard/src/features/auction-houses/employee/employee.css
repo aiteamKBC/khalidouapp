@@ -12,8 +12,8 @@
 .ah .shares { display: grid; padding-bottom: var(--s3); } .ah .share-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 4px var(--s3); min-width: 0; padding: var(--s3) 0; border-top: 1px solid var(--ah-line-2); scroll-margin-bottom: 96px; }
 .ah .share-who { display: grid; gap: 3px; justify-items: start; min-width: 0; overflow-wrap: anywhere; } .ah .share-who strong { font-size: 16px; } .ah .share-who small { font-size: 14px; color: var(--ah-ink-2); } .ah .share-who small.ink-bad { color: var(--ah-bad); } .ah .share-who blockquote { padding-inline-start: 10px; border-inline-start: 3px solid var(--ah-bad); font-size: 14px; }
 .ah .share-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; } .ah .share-change { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 14px; font-weight: 500; } .ah .share-change .num { font-size: 17px; }
-.ah .share-edit { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) auto; gap: var(--s3) var(--s4); align-items: end; } .ah .share-edit-do { display: flex; flex-wrap: wrap; gap: 4px; } .ah .share-edit .btn, .ah .share-do .btn, .ah .share-foot .btn { min-height: 44px; }
-.ah .share-slide { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 4px; min-height: 44px; } .ah .share-slide .icon { width: 44px; height: 44px; background: var(--ah-bg-2); } .ah .share-slide input { min-width: 0; height: 44px; }
+.ah .share-edit { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--s3) var(--s4); align-items: end; } .ah .share-edit-do { display: flex; flex-wrap: wrap; gap: 4px; } .ah .share-edit .btn, .ah .share-do .btn, .ah .share-foot .btn { min-height: 44px; }
+.ah .share-edit > .field { flex: 1 1 260px; } .ah .share-slide { flex: 1 0 100%; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 4px; min-height: 44px; } .ah .share-slide .icon { width: 44px; height: 44px; background: var(--ah-bg-2); } .ah .share-slide input { min-width: 0; margin: 0; }
 .ah .share-row:not([data-state="draft"], .is-owner) { grid-template-columns: 40px minmax(0, 1fr) auto auto; } .ah .share-do { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); grid-column: 3; grid-row: 1; } .ah .share-row:not([data-state="draft"], .is-owner) .share-figure { grid-column: 4; grid-row: 1; }
 .ah .share-foot { position: sticky; bottom: 0; z-index: 1; flex-wrap: nowrap; margin: 0 calc(var(--s5) * -1); padding: var(--s3) var(--s5) var(--s4); border-radius: 0 0 20px 20px; background: var(--ah-surface); } .ah .share-foot p { flex: 0 1 auto; text-align: start; } .ah .share-foot .btn { flex: none; }
 .ah .share-add { gap: var(--s3); padding: var(--s5) var(--s4); } .ah .share-add h2 { font-size: 19px; text-align: center; } .ah .share-add .search { margin: 0; }
@@ -26,11 +26,11 @@
 .ah .offer .lead { text-align: center; text-wrap: balance; } .ah .offer .pennons { height: 172px; } .ah .offer .pennon-seal { width: 24px; height: 24px; bottom: 5px; } .ah .offer .pennon-seal svg { width: 13px; } .ah .offer .pennon:not([data-state="accepted"]) .pennon-cloth { --hem: 74%; } .ah .offer-answer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s3) var(--s6); } .ah .offer-answer .btn { min-height: 44px; }
 .ah .offer-facts { justify-content: space-evenly; text-align: center; padding-top: var(--s4); border-top: 1px solid var(--ah-line-2); }
 .ah .offer-no { display: grid; gap: var(--s3); width: min(440px, 100%); } .ah .offer-done { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; } .ah .offer-done.is-good { color: var(--ah-good); }
-.ah .offer-strip { display: flex; align-items: center; gap: var(--s4); width: min(820px, 100%); justify-self: center; padding: 8px var(--s4); border-radius: 16px; background: linear-gradient(100deg, var(--ah-accent-soft), transparent 70%), var(--card); box-shadow: var(--lift-1), var(--edge); } .ah .offer-strip p { display: grid; justify-items: start; flex: 1; min-width: 0; line-height: 1.35; } .ah .offer-strip p span { color: var(--ah-ink-2); overflow: hidden; text-overflow: ellipsis; } .ah .offer-strip .btn { min-height: 44px; } .ah .offer-strip > svg { flex: none; color: var(--ah-accent); }
+.ah .offer-strip { display: flex; align-items: center; gap: var(--s4); width: min(820px, 100%); justify-self: center; padding: 8px var(--s4); border-radius: 16px; background: linear-gradient(100deg, var(--ah-accent-soft), transparent 70%), var(--card); box-shadow: var(--lift-1), var(--edge); } .ah .offer-strip p { display: grid; justify-items: start; flex: 1; min-width: 0; line-height: 1.35; } .ah .offer-strip p span { color: var(--ah-ink-2); } .ah .offer-strip p > * { overflow-wrap: anywhere; } .ah .offer-strip .btn { min-height: 44px; } .ah .offer-strip > svg { flex: none; color: var(--ah-accent); }
 
 /* ---------- inside a task ---------- */
 .ah .crew { display: grid; gap: var(--s2); } .ah .crew li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) 10px; } .ah .crew li > span:nth-child(2) { display: grid; justify-items: start; flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; } .ah .crew small { color: var(--ah-ink-2); }
-.ah .hand-in { display: grid; gap: var(--s4); padding: var(--s4); border-radius: 16px; background: var(--ah-bg-2); } .ah .hand-in h3 { font-size: 20px; outline: 0; } .ah .hand-in .btn { min-height: 44px; } .ah .hand-in .hint { color: var(--ah-ink-2); }
+.ah .hand-in { display: grid; gap: var(--s4); padding: var(--s4); border-radius: 16px; background: var(--ah-bg-2); } .ah .hand-in h3 { font-size: 20px; } .ah .hand-in h3:focus { outline: none !important; } .ah .hand-in .btn { min-height: 44px; } .ah .hand-in .hint { color: var(--ah-ink-2); }
 .ah .settle { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; color: var(--ah-ink); background: var(--ah-warn-soft); } .ah .settle > strong { color: var(--ah-warn); } .ah .settle ul { display: grid; gap: 8px; } .ah .settle li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; } .ah .settle li p { flex: 1 1 200px; } .ah .settle small { display: grid; } .ah .settle:focus-visible { outline: 2px solid var(--ah-accent); outline-offset: 2px; }
 .ah .card-share { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-top: 5px; font-size: 14px; line-height: 1.3; color: var(--ah-ink-2); } .ah .card-share svg { flex: none; color: var(--ah-accent); }
 .ah .slip-restored { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; font-size: 14px; color: var(--ah-ink-2); }
@@ -48,7 +48,7 @@
 
 @container stage (max-width: 900px) { .ah .share-layout { grid-template-columns: minmax(0, 1fr); } .ah .pick-people { max-height: 300px; } }
 @container stage (max-width: 720px) {
-  .ah .share-edit { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); } .ah .share-row:not([data-state="draft"], .is-owner) { grid-template-columns: 40px minmax(0, 1fr) auto; } .ah .share-row:not([data-state="draft"], .is-owner) .share-figure { grid-column: 3; } .ah .share-do { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; }
+  .ah .share-edit { grid-column: 1 / -1; } .ah .share-row:not([data-state="draft"], .is-owner) { grid-template-columns: 40px minmax(0, 1fr) auto; } .ah .share-row:not([data-state="draft"], .is-owner) .share-figure { grid-column: 3; } .ah .share-do { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; }
   .ah .share-foot { flex-wrap: wrap; justify-content: center; margin-inline: calc(var(--s4) * -1); padding-inline: var(--s4); } .ah .share-foot p { text-align: center; } .ah .share-foot .btn { flex: 1 1 100%; } .ah .share-pane { padding-inline: var(--s4); }
   .ah .offer-strip { flex-wrap: wrap; } .ah .offer-strip .btn { width: 100%; } .ah .offer .pane-head h2 { font-size: 22px; } .ah .offer-facts { justify-content: center; } .ah .points-line { gap: 2px var(--s4); } .ah .points-line .is-pending + .is-house { padding-inline-start: 0; border: 0; }
 }
@@ -57,6 +57,8 @@
   .ah .offer { gap: var(--s3); padding-top: var(--s4); } .ah .offer .pennons { height: 138px; } .ah .offer .pennon-cloth { padding-top: 7px; gap: 1px; } .ah .offer .pennon-cloth .face { width: 28px !important; height: 28px !important; } .ah .offer .pennon-cloth strong { font-size: clamp(20px, 26cqi, 30px); } .ah .offer-answer { column-gap: var(--s4); } .ah .offer-sum { font-size: 15px; } .ah .offer-sum .num { font-size: 40px; }
   .ah .share-foot { position: static; order: 1; background: none; padding-block: 0 var(--s2); border-top: 0; border-radius: 0; } .ah .share-pane .shares { order: 2; padding-bottom: var(--s2); }
 }
+/* With nothing to send, the bar is only a sentence and ends the list. */
+.ah .share-foot:not(:has(.btn)) { position: static; }
 /* The name of the screen stays whole; the name of the task beside it gives way. */
 .ah :is(.share-page, .offers-page, .review-page) .ah-bar h1 { flex: none; } .ah :is(.share-page, .offers-page, .review-page) .ah-bar-fact { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ah .task-actions:empty { display: none; }
@@ -69,7 +71,7 @@
 .ah .date-step button { display: grid; place-content: center; text-align: center; transition: background-color 120ms; } .ah .date-step .date-step-day { font-size: 16px; line-height: 1.2; padding: 3px 0; } .ah .date-step button:focus-visible { outline-offset: -2px !important; border-radius: 11px; }
 .ah .date-step input[type="date"] { position: absolute; inset: auto 40px 0; width: auto; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 @media (hover: hover) { .ah .date-step button:hover:not(:disabled) { background: var(--ah-hover); } }
-.ah .part-about summary { min-height: 32px; padding: 5px 0; font-size: 14px; font-weight: 600; color: var(--ah-ink-2); cursor: pointer; text-align: center; border-radius: 8px; } .ah .part-about summary:focus-visible { outline: 2px solid var(--ah-accent); outline-offset: -2px; } .ah .part-about p { padding: 2px 4px 8px; font-size: 14px; }
+.ah .part-about summary { min-height: 44px; padding: 11px 0; font-size: 14px; font-weight: 600; color: var(--ah-ink-2); cursor: pointer; text-align: center; border-radius: 8px; } .ah .part-about summary:focus-visible { outline: 2px solid var(--ah-accent); outline-offset: -2px; } .ah .part-about p { padding: 2px 4px 8px; font-size: 14px; }
 .ah .is-wide .slip-review { width: min(640px, 100%); justify-self: center; } .ah .is-wide .kind-brief > .brief-part { grid-column: 1 / -1; } .ah .kind-brief .facts dd { justify-items: end; text-align: end; } .ah .kind-brief .hint { color: var(--ah-ink-2); }
 .ah .kind-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2) var(--s5); } .ah .is-many .kind-slip > .kind-top { order: -2; }
 .ah .whole-price { display: grid; gap: var(--s4); }
@@ -89,7 +91,7 @@
 /* ---------- versions of a routine task (approved in design/prototype/src/routines.css) ---------- */
 .ah .version-mark { display: inline-flex; align-items: center; justify-self: center; gap: 6px; font-size: 14px; line-height: 1.3; font-weight: 700; color: var(--ah-ink-2); } .ah .version-mark svg { flex: none; } .ah :is(.facts, .past-title) .version-mark { justify-self: start; }
 .ah .facts .version-mark { font-size: inherit; color: inherit; } .ah .bid-brief .facts .version-mark { justify-self: center; } .ah .kind-brief .facts .version-mark { justify-self: end; }
-.ah .my-versions { display: grid; justify-items: center; gap: var(--s3); min-width: 0; padding: var(--s4); border-radius: 14px; border-top: 5px solid var(--art-gold); background: var(--ah-bg-2); text-align: center; } .ah .my-versions h3 { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; } .ah .my-versions h3 svg { flex: none; }
+.ah .my-versions { display: grid; justify-items: center; gap: var(--s3); min-width: 0; padding: var(--s4); border-radius: 14px; border-top: 5px solid var(--art-gold); background: var(--ah-bg-2); text-align: center; } .ah .my-versions h2 { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; } .ah .my-versions h2 svg { flex: none; }
 .ah .my-versions ul { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s3) var(--s6); } .ah .my-versions li { display: grid; justify-items: center; align-content: start; } .ah .my-version-points b { font-size: 32px; line-height: 1.15; font-weight: 800; } .ah .my-version-points { font-size: 14px; color: var(--ah-ink-2); } .ah .my-version-points b { color: var(--ah-ink); }
 .ah .my-versions small { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--ah-ink-2); } .ah .my-versions .hint { color: var(--ah-ink-2); }
 
@@ -110,10 +112,18 @@
 @container stage (max-width: 620px) { .ah .balance .count { font-size: 84px; } }
 /* Three figures in two columns: the last one takes the whole row. */
 @container stage (max-width: 620px) { .ah .points-page .tile:last-child { grid-column: 1 / -1; } }
-/* With four or five views a small window has no room for the title too, and the pressed view already says it. */
+/* With four or five views a small window has no room for the title too, and the pressed view already says it. A page with a way back keeps its
+   title and leaves the views to the page it came from. */
+@container stage (max-width: 1400px) { .ah .ah-bar-in:has(.back) .view-tabs .choice:has(button:nth-child(4)) { display: none; } }
 @container stage (min-width: 721px) and (max-width: 1140px) {
   .ah .ah-bar-in:not(:has(.back)):has(.view-tabs button:nth-child(4)) { & h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } & .ah-bar-icon { display: none; } }
 }
 /* Up to five views and the bell: on a narrow window the row of views scrolls by itself, never the page. */
 .ah .ah-bar-actions { min-width: 0; max-width: 100%; } .ah .hero-top .view-tabs { min-width: 0; max-width: 100%; } .ah .hero-top .notice-bell { color: #fff; }
 @container stage (max-width: 860px) { .ah .view-tabs { max-width: 100%; min-width: 0; } .ah .view-tabs .choice { overflow-x: auto; scrollbar-width: none; min-width: 0; } .ah .view-tabs .choice button { flex: none; } }
+/* On a phone the title of an auction takes its own row under the way back. */
+@container stage (max-width: 720px) { .ah .auction-page .ah-bar h1 { flex: 1 0 100%; order: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; text-align: center; } .ah .auction-page .ah-bar :is(.ah-bar-fact, .ah-bar-actions) { order: 2; } }
+/* More views than fit: the row fades at the side where it goes on. */
+.ah .view-tabs .choice[data-more] { --before: 0px; --after: 0px; mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); }
+.ah .view-tabs .choice[data-more~="left"] { --before: 44px; } .ah .view-tabs .choice[data-more~="right"] { --after: 44px; }
+@container stage (min-width: 721px) and (max-width: 1040px) { .ah .ah-bar-in:has(.house-switch):has(.view-tabs button:nth-child(5)) .ah-bar-fact { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ah .view-tabs:has(button:nth-child(5)) .choice button { padding-inline: 10px; } }

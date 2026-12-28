@@ -52,7 +52,7 @@
 .k-app[data-theme] .work-view label.btn-solid { color: var(--ah-solid-ink); }
 .k-app[data-theme] .work-view label.btn-quiet { color: var(--ah-ink-2); }
 .k-app[data-theme] .work-view :is(input, select, textarea):not([type="checkbox"], [type="range"]) {
-  border-color: var(--ah-line);
+  border-color: var(--ah-control);
   background: var(--ah-field);
   box-shadow: none;
   color: inherit;

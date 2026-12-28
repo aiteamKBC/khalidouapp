@@ -24,11 +24,11 @@ export function LotCard({ lot, now, skew, banned, onOpen, onZero }: { lot: Aucti
   return (
     <article className="lot" data-lot={lot.task_id} onClick={onOpen}>
       <span className="lot-cloth cloth" style={{ background: houseFill(lot.house) }}>
-        <Crest house={lot.house} size={26} rim="#fff" /><span className="lot-name" dir="auto">{l(lot.house.name)}</span>
+        <Crest house={lot.house} size={26} rim="#fff" /><span className="lot-name" dir="auto" title={l(lot.house.name)}>{l(lot.house.name)}</span>
         {pressing && <span className="card-flag"><Flag size={12} />{l(PRIORITY_NAMES[pressing])}</span>}
       </span>
       <Countdown to={Date.parse(lot.closes_at)} skew={skew} soonHours={lot.closing_soon_hours} onZero={onZero} plate />
-      <h3 dir="auto" title={lot.title}>{lot.title}</h3>
+      <h2 dir="auto" title={lot.title}>{lot.title}</h2>
       <VersionMark routine={lot.routine} />
       {lot.kind !== "single" && (
         <p className="lot-kind"><KindLine lot={{ kind: lot.kind, units: lot.units, unit: lot.unit, parts: lot.part_count, from: null }} />

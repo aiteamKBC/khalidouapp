@@ -31,7 +31,7 @@ export function MyVersions({ versions }: { versions: OwnVersion[] }) {
   const list = newestVersions(versions);
   return (
     <div className="my-versions" role="group" aria-label={t("You worked on this task before", "سبق أن عملت على هذه المهمة")}>
-      <h3><Repeat2 size={18} />{t("You worked on this task before", "سبق أن عملت على هذه المهمة")}</h3>
+      <h2><Repeat2 size={18} />{t("You worked on this task before", "سبق أن عملت على هذه المهمة")}</h2>
       <ul>
         {(all ? list : list.slice(0, SHOWN)).map((one) => (
           <li key={one.number}>

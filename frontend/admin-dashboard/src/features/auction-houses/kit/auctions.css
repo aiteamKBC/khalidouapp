@@ -1,10 +1,10 @@
 /* ---------- employee: the two views, open auctions, the auction page and the bid slip ---------- */
 /* Budget for the tracker at 980 by 640: about 430px are left under the bar, 380px while a notice is up. A lot is
    about 345px, so the first row is always whole. */
-.ah .view-tabs { flex: none; } .ah .view-tabs .choice { flex-wrap: nowrap; background: rgb(12 4 36 / 0.34); } .ah .view-tabs .choice button { min-height: 38px; color: #fff; white-space: nowrap; }
+.ah .view-tabs { flex: none; } .ah .view-tabs .choice { flex-wrap: nowrap; background: rgb(12 4 36 / 0.34); } .ah .view-tabs .choice button { min-height: 44px; color: #fff; white-space: nowrap; }
 .ah .view-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; font-size: 15px; line-height: 1; color: #fff; background: #c21c5f; }
-.ah :is(.auctions-page, .auction-page, .my-work) .ah-bar-actions { min-width: 0; } .ah :is(.auctions-page, .auction-page) .house-switch { max-width: 100%; overflow-x: auto; padding: 3px; }
-.ah :is(.auctions-page, .auction-page) .house-switch button { flex: none; width: 40px; height: 40px; } .ah :is(.auctions-page, .auction-page) .house-switch .is-all { width: auto; padding-inline: 12px; font-size: 14px; font-weight: 600; color: #fff; }
+.ah :is(.auctions-page, .auction-page, .my-work) .ah-bar-actions { min-width: 0; } .ah :is(.auctions-page, .auction-page) .house-switch { max-width: 100%; overflow-x: auto; padding: 2px; }
+.ah :is(.auctions-page, .auction-page) .house-switch button { flex: none; width: 44px; height: 44px; } .ah :is(.auctions-page, .auction-page) .house-switch .is-all { width: auto; min-width: 44px; text-align: center; padding-inline: 12px; font-size: 14px; font-weight: 600; color: #fff; }
 .ah .is-open { color: var(--ah-ink); font-weight: 700; }
 .ah :is(.auctions-page, .auction-page) { gap: 14px 0; padding-bottom: 28px; scroll-margin-top: 90px; }
 /* Focused by the screen, not by the person: the change of page or the heading is what they notice. */
@@ -16,7 +16,7 @@
 .ah .auctions-page .lot-cloth { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% + 40px); min-height: 56px; padding: 6px 12px 20px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), 50% 100%, 0 calc(100% - 14px)); }
 .ah .lot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ah .lot-cloth .card-flag { flex: none; }
 .ah .auctions-page .lot > .countdown.is-plate { min-height: 60px; margin-top: -6px; padding: 5px 12px; font-size: 13px; } .ah .auctions-page .lot > .countdown.is-plate .num { font-size: 31px; }
-.ah .auctions-page .lot h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 18px; line-height: 1.3; max-width: 100%; }
+.ah .auctions-page .lot h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 18px; line-height: 1.3; max-width: 100%; }
 .ah .auctions-page .lot .range { min-height: 40px; align-items: baseline; } .ah .auctions-page .lot .range .num { font-size: 40px; } .ah .auctions-page .lot .range.is-open { align-items: center; }
 .ah .auctions-page .lot .lot-due { min-height: 21px; } .ah .auctions-page .lot .envelopes { flex-direction: row; min-height: 21px; }
 .ah .auctions-page .lot-open.btn { grid-row: auto; align-self: end; overflow: hidden; }
