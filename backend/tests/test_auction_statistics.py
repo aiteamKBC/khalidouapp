@@ -234,6 +234,16 @@ def test_each_is_compared_where_they_earned(h, two):
     assert against(h, shown, "cara") == (55, 0, "below")
 
 
+def test_the_total_of_several_houses_counts_each_person_once(h, two):
+    """200 points here and 20 there. "visible" has points in both: three people, not four."""
+    totals = statistics(h, HR)["totals"]
+    assert (totals["points"], totals["average"]) == (220, 73.33)  # not (100 + 10) / 2 either
+    # "cara" takes part in both without points: 220 over four.
+    for house in (h.house, two):
+        rule(h, "statistics.average_over", "everyone", owner_id=house)
+    assert statistics(h, HR)["totals"]["average"] == 55
+
+
 def test_with_one_house_chosen_only_its_average(h, two):
     here, there = statistics(h, HR, house=h.house), statistics(h, HR, house=two)
     assert (here["totals"]["points"], here["totals"]["average"]) == (200, 100)
@@ -416,13 +426,16 @@ def test_with_three_it_does_not(h, crew):
     assert (row["average"], row["band"]) == (30, "below")
 
 
-def test_who_counts_decides_and_not_who_got_points(h, crew):
-    """Four take part and all of them count, though only two got points."""
+def test_people_without_points_never_make_the_group_larger(h, crew):
+    """Four take part and all of them count, but 40 over four still tells what the other one got."""
     rule(h, *KEPT)
     rule(h, "statistics.average_over", "everyone")
     paid(h, "visible", 10)
     paid(h, "ana", 30)
-    assert own(h)[0]["average"] == 10
+    row, _shown = own(h)
+    assert (row["average"], row["ratio"], row["band"]) == (None, None, None)
+    paid(h, "ben", 20)
+    assert own(h)[0]["average"] == 15  # 60 over four
 
 
 def test_nor_where_the_leaderboard_shows_it_anyway(h, crew):

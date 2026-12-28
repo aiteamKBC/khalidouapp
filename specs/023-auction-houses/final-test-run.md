@@ -83,6 +83,13 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_statistics.py` | M7 | new |
 | `backend/tests/test_auction_point_history.py` | M7 | new |
 | `backend/tests/test_auction_points_not_pay.py` | M7 | new |
+| `backend/tests/test_auction_acceptance.py` | Acceptance | new, scenarios 1 to 9 of `spec.md` section 15 |
+| `backend/tests/test_auction_acceptance_work.py` | Acceptance | new, scenarios 10 to 17 |
+| `backend/tests/auction_setting_checks.py` | Acceptance | new, one check for each key of the settings catalogue, holds no tests |
+| `backend/tests/auction_setting_probes.py` | Acceptance | new, what a person does to see a rule at work, holds no tests |
+| `backend/tests/test_auction_settings_effect.py` | Acceptance | new, every rule works at every level and the nearer level wins |
+| `e2e/tools/test_auction_houses_postgres.py` | Acceptance | new, two people at the same moment, runs only on the disposable PostgreSQL |
+| `e2e/tools/postgres_contracts.py` | Acceptance | existing, changed: runs the file above, alone with `--auction-houses-only` |
 
 No end-to-end test covers this feature yet. The existing end-to-end suite still
 has to pass, with the feature off.
@@ -112,6 +119,15 @@ python -m alembic upgrade 20261220_000093:head --sql
 
 The `alembic` line only prints the SQL. The migrations also have to be applied
 to an empty local database, and taken back down on it.
+
+Two people at the same moment, on PostgreSQL. After `e2e/tools/setup.py` and with the local test cluster up
+(`e2e/README.md`), this makes a database of its own on 127.0.0.1, migrates it and drops it at the end. In the backend
+run above the same file is not collected, and without that database each of its tests skips itself:
+
+```
+cd e2e
+node lib/contracts.ts --auction-houses-only
+```
 
 Dashboard and portal:
 
@@ -162,21 +178,6 @@ Quality gate, last:
 - **Screenshots and delivered files** opened by a named employee, and refused once their turn has passed,
   against a real server.
 - **Keyboard and screen reader** on the share, hand-in and review screens.
-- **Two managers at the same moment, M4, on PostgreSQL.** The backend tests run on SQLite, so they only send
-  the second request after the first one ended. On a disposable PostgreSQL database, send together: two awards
-  of the same quantity, two awards of the same part, "back in auction" with "give to a person" for the same
-  units, and the acceptance of the last two pieces of one task. Units and parts must be given out once, no request
-  may hang, and the task above must end as done.
-- **Two managers publish the next version at the same moment, M5, on PostgreSQL.** The backend tests send the
-  second request after the first one ended. On a disposable PostgreSQL database, send version 2 twice together:
-  one succeeds, the other answers `VERSION_EXISTS`, no task is left over and no request hangs.
-- **Strikes and bans at the same moment, M6, on PostgreSQL.** On a disposable PostgreSQL database, send together: two
-  strikes for a person who has two (one ban, three strikes, the other request is refused); the third strike with a bid
-  of that person, and with an award to them; and taking work back with its last acceptance. Each pair must end as if
-  one had come after the other, and no request may hang.
-- **Month edges, M7, on PostgreSQL.** The backend tests run on SQLite, which stores times without a zone. On a
-  disposable PostgreSQL database, points posted just before and just after midnight at the end of a month, where the
-  company is, must fall in the right month on the leaderboard, in the statistics and in "My points".
 - **Bulk and split, M4, against a real server:** publish, bid, award, put the rest back in auction and accept a
   piece, on the dashboard, in the portal and in an installed tracker. The screens were seen only in a preview with
   made-up data.
