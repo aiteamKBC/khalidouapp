@@ -431,6 +431,11 @@ def save(
     ]
     if not changed:
         return
+    if task is not None:
+        # Imported here because the shares service reads the rules.
+        from app.services.auction_shares import refuse_own_terms
+
+        refuse_own_terms(db, admin, task)
     if TOGETHER & set(changed):
         now = {**layers, level: after}
         try:

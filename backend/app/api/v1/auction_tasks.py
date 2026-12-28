@@ -35,7 +35,7 @@ from app.schemas.auction_houses import (
     UnblockTask,
 )
 from app.services import auction_task_parts as parts
-from app.services import auction_failure, auction_tasks
+from app.services import auction_failure, auction_task_form, auction_tasks
 from app.services.auction_files import written_files
 from app.services.auction_scope import require_enabled
 from app.services.auction_task_common import Actor
@@ -185,7 +185,7 @@ def board(house_id: UUID, db: Database, admin: Admin):
 
 @router.get("/{house_id}/form")
 def form(house_id: UUID, db: Database, admin: Admin, task_id: Annotated[UUID | None, Query()] = None):
-    return success_response(auction_tasks.form(db, admin, house_id, task_id))
+    return success_response(auction_task_form.form(db, admin, house_id, task_id))
 
 
 @router.post("/{house_id}/tasks", status_code=201)

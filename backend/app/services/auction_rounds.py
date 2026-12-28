@@ -376,52 +376,67 @@ def extend(db: Session, admin: AdminUser, task_id: UUID, closes_at: datetime) ->
 
 
 def _cancel(
-    db: Session, admin: AdminUser, task: Task, round_: TaskAuction, reason: str
+    db: Session,
+    admin: AdminUser,
+    task: Task,
+    house: AuctionHouse,
+    round_: TaskAuction,
+    reason: str,
 ) -> None:
     round_.state = CANCELLED
     round_.ended_at = datetime.now(UTC)
     round_.ended_by_admin_id = admin.id
     round_.cancel_reason = reason
     log(db, admin, task, "auction_cancelled", {"reason": reason})
-    if "entrants" in task_values(db, task)["notifications.result"]:
-        tell_many(
-            db, task,
-            kind="house_auction_cancelled",
-            key=str(round_.id),
-            title=("Auction cancelled", "أُلغي المزاد"),
-            message=(
-                f"The auction for “{task.name}” was cancelled. No bid was chosen.",
-                f"أُلغي مزاد «{task.name}» ولم يُختر أي عرض.",
-            ),
-            employee_ids=db.scalars(
-                select(HouseBid.employee_id).where(
-                    HouseBid.auction_id == round_.id, HouseBid.state == SENT
-                )
-            ),
+    roles = task_values(db, task)["notifications.result"]
+    entrants = set(
+        db.scalars(
+            select(HouseBid.employee_id).where(
+                HouseBid.auction_id == round_.id, HouseBid.state == SENT
+            )
         )
+    )
+    told: dict[str, Any] = {
+        "kind": "house_auction_cancelled",
+        "key": str(round_.id),
+        "title": ("Auction cancelled", "أُلغي المزاد"),
+        "message": (
+            f"The auction for “{task.name}” was cancelled. No bid was chosen.",
+            f"أُلغي مزاد «{task.name}» ولم يُختر أي عرض.",
+        ),
+    }
+    if "entrants" in roles:
+        tell_many(db, task, employee_ids=entrants, **told)
+    # A manager who bid has the bidder's notice.
+    own = db.scalars(select(AdminUser.id).where(AdminUser.employee_id.in_(entrants)))
+    tell_many(db, task, admin_ids=admins_for(db, house, admin, roles) - set(own), **told)
     db.flush()
 
 
 def cancel(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
     """The task waits in the auction column until it is published again, assigned or archived."""
-    task, _house = lock_task(db, admin, task_id)
+    task, house = lock_task(db, admin, task_id)
     refuse_bidder(db, admin, task)
-    _cancel(db, admin, task, _live(db, task), reason)
+    _cancel(db, admin, task, house, _live(db, task), reason)
 
 
-def follow_deadline(db: Session, task: Task) -> None:
-    """A manager changed the deadline: bidders see the new one while the round is live."""
+def follow_deadline(db: Session, admin: AdminUser, task: Task) -> None:
+    """A manager changed the deadline: bidders see the new one while the round is live, so nobody
+    who bid may change it. The caller holds the task lock."""
     round_ = live_round(db, task.id)
     if round_ is not None:
+        refuse_bidder(db, admin, task)
         round_.deadline = task.deadline
 
 
-def cancel_for_archive(db: Session, admin: AdminUser, task: Task, reason: str) -> None:
+def cancel_for_archive(
+    db: Session, admin: AdminUser, task: Task, house: AuctionHouse, reason: str
+) -> None:
     """The caller holds the task lock and is archiving the task."""
     round_ = live_round(db, task.id)
     if round_ is not None:
         refuse_bidder(db, admin, task)
-        _cancel(db, admin, task, round_, reason)
+        _cancel(db, admin, task, house, round_, reason)
 
 
 # ---- choosing the winner -------------------------------------------------------------

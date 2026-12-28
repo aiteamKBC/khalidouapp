@@ -27,7 +27,7 @@ from app.models import (
     TaskMetricScore,
     Team,
 )
-from app.services import auction_settings, auction_viewers
+from app.services import auction_viewers
 from app.services.auction_families import routine_name
 from app.services.auction_lots import lot_of
 from app.services.auction_routines import (
@@ -40,7 +40,7 @@ from app.services.auction_routines import (
     refuse_stopped,
 )
 from app.services.auction_scope import house_members
-from app.services.auction_task_common import number
+from app.services.auction_task_common import number, task_values
 from app.services.auction_version_stats import Facts, facts
 
 MAX_FILES = 50  # as many as ``NextVersion.file_ids`` takes
@@ -64,7 +64,7 @@ def next_version(db: Session, admin: AdminUser, routine_id: UUID) -> dict[str, A
     task = db.scalars(
         select(Task).where(Task.id == last.task_id, Task.company_id == admin.company_id)
     ).one()
-    values = auction_settings.values_for(db, admin.company_id, house_id=house.id)
+    values = task_values(db, task)  # its own rules are copied, so the lists follow them too
     found = facts(db, admin, versions, with_time=False)
     hidden = bool(auction_viewers.veiled(db, admin, [last.task_id]))
     last_fact = found[last.task_id]
@@ -126,7 +126,7 @@ def _last_points(
 
 
 def _metrics(db: Session, task: Task, values: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Only those the house still uses: the form refuses the others."""
+    """Only those still used for this task: the form refuses the others."""
     used = {metric["id"] for metric in values["metrics.list"] if metric["active"]}
     return [
         {"metric_id": row.metric_id, "score": row.score}
@@ -214,7 +214,7 @@ def _terms(
     day: date,
 ) -> dict[str, Any]:
     """``published`` is the version's snapshot: it knows the length as it was chosen."""
-    if round_ is None:  # given directly, so the auction part of the form follows the house
+    if round_ is None:  # given directly, so the auction part of the form follows the rules
         return {
             "kind": SINGLE,
             "min_points": None,

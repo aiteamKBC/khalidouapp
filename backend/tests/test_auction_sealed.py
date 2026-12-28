@@ -260,6 +260,10 @@ WALK = [
     ("POST", "/tasks/{task_id}/tickets/{ticket_id}/reply", {"json": {"action": "fixed"}}, None),
     *((method, path, body, None) for method, path, body in REVIEWS),
     ("GET", "/points", None, None),
+    ("GET", "/points/history", None, None),
+    ("GET", "/leaderboard", None, None),
+    ("GET", "/statistics", None, None),
+    ("GET", "/statistics/{employee_id}", None, None),
     ("GET", "/notices/list", None, AGENT_ONLY),
     ("POST", "/notices/seen", {"json": {"all": True}}, None),
     ("POST", "/auctions/{task_id}/withdraw", None, None),
@@ -551,6 +555,9 @@ DASHBOARD = [
     ("GET", "/{house_id}/strikes/people", None),
     ("POST", "/strikes/{strike_id}/cancel", None),
     ("POST", "/bans/{employee_id}/lift", None),
+    ("GET", "/leaderboard", None),
+    ("GET", "/statistics", None),
+    ("GET", "/statistics/{employee_id}", None),
 ]
 
 
