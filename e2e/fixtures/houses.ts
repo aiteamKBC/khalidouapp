@@ -1,0 +1,145 @@
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { ApiError, asAdmin, employeeLogin, request, seed, type AdminApi, type AdminKey, type EmployeeKey } from "./api.ts";
+import { signInAs } from "./web.ts";
+import { API_URL, WEB_URL } from "../lib/env.ts";
+
+export type Lang = "en" | "ar";
+export const houses = () => seed().houses!;
+
+/**
+ * These specs belong to the stage that restarts the backend with (or without) the feature. In the ordinary web
+ * and desktop runs they are skipped; the stage's contracts in quality_report.py refuse a skipped one.
+ */
+export async function needsHouses(on = true) {
+  const status = await (await asAdmin("super")).get("/auction-houses/status");
+  test.skip(status.enabled !== on || !seed().houses, `Runs in the stage "auction houses ${on ? "on" : "off"}".`);
+}
+
+/** Collects what a visitor would not see: uncaught errors, console errors, failed requests, and movement from
+ *  the side. The design rule is that things appear in place: up, down or by fading, never from left or right. */
+export async function watch(page: Page) {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(`uncaught: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`console: ${message.text().slice(0, 400)}`);
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400 && response.url().includes("/api/v1/")) {
+      problems.push(`HTTP ${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`);
+    }
+  });
+  await page.exposeFunction("__e2eSlide", (what: string) => void problems.push(`slides in from the side: ${what}`));
+  await page.addInitScript(() => {
+    const seen = new Set<string>();
+    const pixels = (value: string, size: number) => (value.endsWith("%") ? (parseFloat(value) * size) / 100 : parseFloat(value) || 0);
+    const sideways = (transform: unknown, element: Element) => {
+      if (typeof transform !== "string" || transform === "none") return 0;
+      const width = element.getBoundingClientRect().width;
+      const moved = [...transform.matchAll(/translate(?:X|3d)?\(\s*(-?[\d.]+(?:px|%)?)/g)].reduce((sum, one) => sum + pixels(one[1]!, width), 0);
+      const matrix = /^matrix\(([^)]+)\)$/.exec(transform);
+      return matrix ? Number(matrix[1]!.split(",")[4]) : moved;
+    };
+    const look = (event: Event) => {
+      const element = event.target as Element;
+      if (!(element instanceof Element) || !element.closest(".ah")) return;
+      for (const animation of element.getAnimations({ subtree: false })) {
+        const frames = (animation.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
+        const at = frames.map((frame) => sideways(frame.transform, element) + (parseFloat(String(frame.left ?? 0)) || 0) - (parseFloat(String(frame.right ?? 0)) || 0));
+        const moved = at.length ? Math.max(...at) - Math.min(...at) : 0;
+        const name = `${element.tagName.toLowerCase()}.${element.getAttribute("class") ?? ""} by ${Math.round(moved)}px`;
+        if (moved > 8 && !seen.has(name)) {
+          seen.add(name);
+          (window as any).__e2eSlide(name);
+        }
+      }
+    };
+    addEventListener("animationstart", look, true);
+    addEventListener("transitionrun", look, true);
+  });
+  return {
+    problems,
+    assertClean(where: string) {
+      expect(problems, where).toEqual([]);
+    },
+  };
+}
+
+const LANGUAGE = { dashboard: "khaliduo.assessments.adminLanguage", portal: "khaliduo.profile.language" };
+
+/** A signed-in dashboard page in a browser of its own. */
+export async function manager(browser: Browser, key: AdminKey, lang: Lang = "en") {
+  const context = await browser.newContext({ baseURL: WEB_URL, viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const watched = await watch(page);
+  await signInAs(page, key);
+  await page.addInitScript(([name, value]) => localStorage.getItem(name!) ?? localStorage.setItem(name!, value!), [LANGUAGE.dashboard, lang]);
+  return { context, page, ...watched };
+}
+
+/** A signed-in employee portal page in a browser of its own. The caller opens an address. */
+export async function employee(browser: Browser, key: EmployeeKey, lang: Lang = "en") {
+  const context = await browser.newContext({ baseURL: WEB_URL, viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const watched = await watch(page);
+  const token = await employeeLogin(key);
+  // The first visit of a day creates that day's attendance row, and two requests at once can collide there
+  // (HTTP 500 from /employee-portal/summary, an older fault outside this feature). One quiet request first.
+  await request("GET", "/employee-portal/summary", { token });
+  await page.addInitScript(([auth, name, value]) => {
+    sessionStorage.setItem("khaliduo.employee.auth", auth!);
+    localStorage.getItem(name!) ?? localStorage.setItem(name!, value!);
+  }, [token, LANGUAGE.portal, lang]);
+  return { context, page, token, ...watched };
+}
+
+/** The houses screens inside the portal. */
+export async function openWork(page: Page, view: "My work" | "Auctions" = "My work") {
+  await page.goto("/employee");
+  // The first load of the day compiles the portal on the development server.
+  await page.getByRole("tab", { name: /^My work/ }).click({ timeout: 60_000 });
+  const work = page.locator(".ah");
+  await expect(work.getByRole("heading", { level: 1, name: "My work" })).toBeVisible({ timeout: 30_000 });
+  if (view === "Auctions") await work.getByRole("button", { name: /^Auctions/ }).click();
+  return work;
+}
+
+/* ---- setting the scene by the server's own addresses, where the scene is not what the test is about ---- */
+
+const HOUSES = "/auction-houses";
+const PORTAL = "/employee-portal/auction-houses";
+
+/** One multipart request: a part of JSON, as the screens send it. */
+async function form<T = any>(path: string, token: string, part: string, body: unknown): Promise<T> {
+  const parts = new FormData();
+  parts.set(part, JSON.stringify(body));
+  const response = await fetch(`${API_URL}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: parts });
+  const answer = await response.json();
+  if (!response.ok) throw new ApiError(response.status, answer, `POST ${path}`);
+  return answer.data;
+}
+
+export const publish = (by: AdminApi, title: string, auction: object = { min_points: 10, max_points: 50 }, more: object = {}) =>
+  form(`${HOUSES}/${houses().design.id}/tasks`, by.session.accessToken, "task", { title, auction, ...more });
+
+export async function bid(taskId: string, key: EmployeeKey, offer: object) {
+  return form(`${PORTAL}/auctions/${taskId}/bid`, await employeeLogin(key), "bid", offer);
+}
+
+export async function handIn(taskId: string, key: EmployeeKey) {
+  return form(`${PORTAL}/tasks/${taskId}/hand-in`, await employeeLogin(key), "delivery", { note: "Invented note" });
+}
+
+/** Close the round and give the task to one bidder. */
+export async function award(by: AdminApi, taskId: string, key: EmployeeKey) {
+  await by.post(`${HOUSES}/tasks/${taskId}/auction/close`);
+  const { bids } = await by.get(`${HOUSES}/tasks/${taskId}/bids`);
+  const chosen = bids.find((one: any) => one.person.id === seed().employees[key].id);
+  return by.post(`${HOUSES}/tasks/${taskId}/award`, { bid_id: chosen.id });
+}
+
+export async function accept(by: AdminApi, taskId: string) {
+  const work = await by.get(`${HOUSES}/reviews/${taskId}`);
+  const last = work.submissions.reduce((a: any, b: any) => (b.revision > a.revision ? b : a));
+  const step = work.chain.find((one: any) => one.state === "now");
+  return by.post(`${HOUSES}/reviews/${taskId}/accept`, { submission_id: last.id, step_id: step.id });
+}
