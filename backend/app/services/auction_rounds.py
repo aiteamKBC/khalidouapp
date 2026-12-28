@@ -420,10 +420,12 @@ def cancel(db: Session, admin: AdminUser, task_id: UUID, reason: str) -> None:
     _cancel(db, admin, task, house, _live(db, task), reason)
 
 
-def follow_deadline(db: Session, task: Task) -> None:
-    """A manager changed the deadline: bidders see the new one while the round is live."""
+def follow_deadline(db: Session, admin: AdminUser, task: Task) -> None:
+    """A manager changed the deadline: bidders see the new one while the round is live, so nobody
+    who bid may change it. The caller holds the task lock."""
     round_ = live_round(db, task.id)
     if round_ is not None:
+        refuse_bidder(db, admin, task)
         round_.deadline = task.deadline
 
 

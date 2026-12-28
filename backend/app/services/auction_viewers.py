@@ -279,6 +279,23 @@ def visible_details(details: Mapping[str, Any] | None, action: str) -> dict[str,
     }
 
 
+def results_sealed(db: Session, admin: AdminUser, task_ids: Collection[UUID]) -> set[UUID]:
+    """The tasks among these whose "awarded" entry, with the winner's points, is not for this
+    account: they bid on the task, or may still bid on it. No query for an account of nobody."""
+    if admin.employee_id is None or not task_ids:
+        return set()
+    last = {
+        round_.task_id: round_
+        for round_ in db.execute(
+            select(TaskAuction.id, TaskAuction.task_id)
+            .where(TaskAuction.company_id == admin.company_id, TaskAuction.task_id.in_(task_ids))
+            .order_by(TaskAuction.opens_at)
+        )
+    }
+    role = roles(db, admin, last.values())
+    return {task_id for task_id, round_ in last.items() if role[round_.id] != READER}
+
+
 # ---- refusals ------------------------------------------------------------------------
 
 
