@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session, load_only
 from app.core.exceptions import ApiError
 from app.domain.timekeeping.cycle_review import instant, review_day, summarize
 from app.models import (
-    AuditLog,
     AdminUser,
     AttendanceCorrection,
+    AuditLog,
     DailyAttendance,
     Employee,
     EmployeeWorkProfile,
@@ -186,37 +186,6 @@ def _evidence(db, company, ids, dates, schedules, now):
     return revisions, leaves, connected
 
 
-def _profile_affects_day(row, profile, schedule):
-    """A later profile edit does not by itself invalidate a historical day.
-
-    Shift bounds, overrides, leave and financial policy are checked separately.
-    Keep same-day changes and historical schedule revisions on the canonical
-    rebuild path. Grace and unsnapshotted overtime can still affect past dates.
-    """
-    changed = instant(profile.updated_at)
-    if changed <= instant(row.calculated_at):
-        return False
-    if (
-        changed.astimezone(ZoneInfo(schedule["timezone"])).date() <= row.work_date
-        or schedule["profile_history_applied"]
-        or schedule["flexible"]
-    ):
-        return True
-    if row.deductible_late_seconds != max(
-        0, row.raw_late_seconds - (profile.late_grace_minutes or 0) * 60
-    ):
-        return True
-    sources = row.calculation_sources or {}
-    if not schedule["scheduled_day"] and sources.get("adjustment_ids"):
-        return True
-    issues = {issue["code"] for issue in row.issues or []}
-    return (
-        "overtime_recorded_only" in issues
-        if profile.overtime_enabled
-        else "overtime_pending" in issues
-    )
-
-
 def _projections(db, company, profiles, pairs, dates, schedules, now):
     revisions, leaves, connected = _evidence(db, company, list(profiles), dates, schedules, now)
     stored = {
@@ -251,7 +220,10 @@ def _projections(db, company, profiles, pairs, dates, schedules, now):
             or src.get("schedule_override_id") != schedule["override_id"]
             or row.leave_status != leaves.get(key)
             or bool(src.get("financial_policy_active")) != financial_policy_active(policies, day)
-            or _profile_affects_day(row, profiles[person.id], schedule)
+            # Match payroll's invalidation even when the bounds are identical.
+            # Edits to paid breaks can change both idle and payable time.
+            or instant(row.calculated_at) < instant(profiles[person.id].updated_at)
+            or "worked_paid_break_seconds" not in src
             or (key in revisions and instant(row.calculated_at) < revisions[key])
         ):
             stale[(day - dates[0]).days // 7].append((person, day))
