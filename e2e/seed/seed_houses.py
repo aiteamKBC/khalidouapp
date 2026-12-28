@@ -46,6 +46,7 @@ from auction_world import (
     split,
 )
 from seed_e2e import ADMIN_PASSWORD, ALL_DAYS, EMPLOYEE_PASSWORD, TIMEZONE, shift_around
+from test_auction_evidence import shot
 from test_auction_tasks import dash, new, portal
 from test_hci_foundation import data
 
@@ -259,6 +260,7 @@ def ai_house(h):
     acceptors(h, "huda")  # an employee accepts before the managers
     ids["tester"] = new(h, "Data labels", "nour", points=20)["id"]
     data(hand_in(h, ids["tester"], "nour", note="Labels are done"))
+    shot(h, "nour", ids["tester"], timedelta(0))  # an invented picture, plain blue
     return ids
 
 

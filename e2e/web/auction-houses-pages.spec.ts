@@ -1,13 +1,12 @@
 // Every screen of auction houses opens in both languages without a console error, a failed request or
 // anything sliding in from the side. Seeded work only, nothing is changed.
 import { expect, test, type Page } from "@playwright/test";
-import type { AdminKey, EmployeeKey } from "../fixtures/api.ts";
+import { seed, type AdminKey, type EmployeeKey } from "../fixtures/api.ts";
 import { employee, houses, manager, needsHouses, type Lang } from "../fixtures/houses.ts";
 
 test.beforeEach(() => needsHouses());
 
-/** Name and address of each dashboard screen. The leaderboard and the statistics of M7 join this list with
- *  their screens. */
+/** Name and address of each dashboard screen. */
 function screens(): [string, string][] {
   const { design, ai } = houses();
   const T = design.tasks;
@@ -38,6 +37,10 @@ function screens(): [string, string][] {
     ["reviews", "/auction-houses/reviews"],
     ["one review", `/auction-houses/reviews?task=${T.submitted}`],
     ["strikes", "/auction-houses/strikes"],
+    ["leaderboard", "/auction-houses/leaderboard"],
+    ["leaderboard of a house, all time", `/auction-houses/leaderboard?house=${design.id}&period=all`],
+    ["statistics", "/auction-houses/statistics"],
+    ["statistics of one person, all time", `/auction-houses/statistics?house=${design.id}&period=all&who=${seed().employees.yara.id}`],
     ["rules", "/auction-houses/settings"],
     ["rules of a house", `/auction-houses/settings?house=${design.id}`],
     ["crests", "/auction-houses/settings?view=crests"],
@@ -97,7 +100,7 @@ for (const lang of ["en", "ar"] as const) {
       }
       const views = work.getByRole("group", { name: lang === "ar" ? "اختيار القسم" : "Choose a view" });
       const count = await views.getByRole("button").count();
-      expect(count, "my work, auctions, and reviews for who accepts").toBeGreaterThanOrEqual(key === "huda" ? 3 : 2);
+      expect(count, "my work, auctions, leaderboard, my statistics, and reviews for who accepts").toBe(key === "huda" ? 5 : 4);
       for (let i = 0; i < count; i += 1) {
         await work.getByRole("group", { name: lang === "ar" ? "اختيار القسم" : "Choose a view" }).getByRole("button").nth(i).click();
         await settled(page, lang);

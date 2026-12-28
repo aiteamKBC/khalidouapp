@@ -89,13 +89,17 @@ State: **nothing on this list has been run.**
 | `backend/tests/auction_setting_probes.py` | Acceptance | new, what a person does to see a rule at work, holds no tests |
 | `backend/tests/test_auction_settings_effect.py` | Acceptance | new, every rule works at every level and the nearer level wins |
 | `e2e/tools/test_auction_houses_postgres.py` | Acceptance | new, two people at the same moment, runs only on the disposable PostgreSQL |
-| `e2e/tools/postgres_contracts.py` | Acceptance | existing, changed: runs the file above, alone with `--auction-houses-only` |
+| `e2e/tools/test_auction_houses_migrations.py` | End to end | new, the six migrations over old rows: up, down, refused, up again, and the old screens with the feature off; only on the disposable PostgreSQL |
+| `e2e/tools/postgres_contracts.py` | Acceptance | existing, changed: runs the two files above, alone with `--auction-houses-only` |
 | `e2e/seed/seed_houses.py` | End to end | new, two invented houses with people and work in every state, holds no tests |
 | `e2e/lib/houses.ts` | End to end | new, restarts the local backend with or without the feature, holds no tests |
 | `e2e/lib/houses-demo.ts` | End to end | new, the same stack to look at by hand, holds no tests |
 | `e2e/fixtures/houses.ts` | End to end | new, shared helpers, holds no tests |
 | `e2e/web/auction-houses.spec.ts` | End to end | new, bid, award, quantity, parts, routine, take back, strikes, network traffic |
-| `e2e/web/auction-houses-pages.spec.ts` | End to end | new, every screen in English and Arabic; M7 screens still to be added to its list |
+| `e2e/web/auction-houses-pages.spec.ts` | End to end | new, every screen in English and Arabic |
+| `e2e/web/auction-houses-work.spec.ts` | End to end | new, a declined share, a manager who bids, screenshots by rule, files, a rule changed while publishing |
+| `e2e/web/auction-houses-points.spec.ts` | End to end | new, last month against all time, and a person against the average |
+| `e2e/lib/proxy-server.ts` | End to end | existing, changed: can keep the answers the tracker receives, holds no tests |
 | `e2e/desktop/auction-houses.spec.ts` | End to end | new, one task from publishing to posted points through the tracker |
 | `e2e/web/auction-houses-off.spec.ts` | End to end | new, runs with the feature off |
 | `e2e/desktop/auction-houses-off.spec.ts` | End to end | new, runs with the feature off |
@@ -132,9 +136,9 @@ python -m alembic upgrade 20261220_000093:head --sql
 The `alembic` line only prints the SQL. The migrations also have to be applied
 to an empty local database, and taken back down on it.
 
-Two people at the same moment, on PostgreSQL. After `e2e/tools/setup.py` and with the local test cluster up
+Two people at the same moment, and the migrations up and down, on PostgreSQL. After `e2e/tools/setup.py` and with the local test cluster up
 (`e2e/README.md`), this makes a database of its own on 127.0.0.1, migrates it and drops it at the end. In the backend
-run above the same file is not collected, and without that database each of its tests skips itself:
+run above these two files are not collected, and without that database each of their tests skips itself:
 
 ```
 cd e2e
@@ -175,7 +179,7 @@ them. To run only them, build the tracker (`e2e/README.md`), then:
 cd e2e
 node lib/up.ts
 node lib/houses.ts on
-E2E_REUSE_STACK=1 npx playwright test web/auction-houses.spec.ts web/auction-houses-pages.spec.ts desktop/auction-houses.spec.ts
+E2E_REUSE_STACK=1 npx playwright test web/auction-houses.spec.ts web/auction-houses-work.spec.ts web/auction-houses-points.spec.ts web/auction-houses-pages.spec.ts desktop/auction-houses.spec.ts
 node lib/houses.ts off
 E2E_REUSE_STACK=1 npx playwright test auction-houses-off web/task-delivery.spec.ts desktop/task-inbox.spec.ts
 node lib/down.ts

@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { ApiError, asAdmin, employeeLogin, request, seed, type AdminApi, type AdminKey, type EmployeeKey } from "./api.ts";
 import { signInAs } from "./web.ts";
-import { API_URL, WEB_URL } from "../lib/env.ts";
+import { API_URL, PROXY_PORT, WEB_URL } from "../lib/env.ts";
 
 export type Lang = "en" | "ar";
 export const houses = () => seed().houses!;
@@ -92,6 +92,23 @@ export async function employee(browser: Browser, key: EmployeeKey, lang: Lang = 
   return { context, page, token, ...watched };
 }
 
+/** Every answer of the server this page receives from now on. Read it before the page closes. */
+export function received(page: Page) {
+  const answers: Promise<string>[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/api/v1/")) answers.push(response.text().catch(() => ""));
+  });
+  return async () => (await Promise.all(answers)).join("\n");
+}
+
+/** The same for the tracker: its proxy keeps every answer that passes. */
+export async function trackerReceived() {
+  const at = `http://127.0.0.1:${PROXY_PORT}/__e2e/record`;
+  const switchTo = (on: boolean) => fetch(at, { method: "POST", body: JSON.stringify({ on }) });
+  await switchTo(true);
+  return { read: async () => (await fetch(at)).text(), stop: () => switchTo(false) };
+}
+
 /** The houses screens inside the portal. */
 export async function openWork(page: Page, view: "My work" | "Auctions" = "My work") {
   await page.goto("/employee");
@@ -118,8 +135,8 @@ async function form<T = any>(path: string, token: string, part: string, body: un
   return answer.data;
 }
 
-export const publish = (by: AdminApi, title: string, auction: object = { min_points: 10, max_points: 50 }, more: object = {}) =>
-  form(`${HOUSES}/${houses().design.id}/tasks`, by.session.accessToken, "task", { title, auction, ...more });
+export const publish = (by: AdminApi, title: string, auction: object = { min_points: 10, max_points: 50 }, more: object = {}, house: "design" | "ai" = "design") =>
+  form(`${HOUSES}/${houses()[house].id}/tasks`, by.session.accessToken, "task", { title, auction, ...more });
 
 export async function bid(taskId: string, key: EmployeeKey, offer: object) {
   return form(`${PORTAL}/auctions/${taskId}/bid`, await employeeLogin(key), "bid", offer);

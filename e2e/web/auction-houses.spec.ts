@@ -4,7 +4,7 @@
 import crypto from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { ApiError, asAdmin, employeeLogin, request, seed, type EmployeeKey } from "../fixtures/api.ts";
-import { accept, award, bid, employee, handIn, houses, manager, needsHouses, openWork, publish } from "../fixtures/houses.ts";
+import { accept, award, bid, employee, handIn, houses, manager, needsHouses, openWork, publish, received } from "../fixtures/houses.ts";
 
 test.beforeEach(() => needsHouses());
 
@@ -84,15 +84,12 @@ test("houses: a published task takes one sealed bid each, and a dearer bid wins 
 
 /** Everything the server sent to this page while `visit` ran. */
 async function traffic(browser: Browser, key: EmployeeKey, visit: (page: Page) => Promise<void>) {
-  const person = await employee(browser, key);
-  const answers: Promise<string>[] = [];
-  person.page.on("response", (response) => {
-    if (response.url().includes("/api/v1/")) answers.push(response.text().catch(() => ""));
-  });
-  await visit(person.page);
-  const received = (await Promise.all(answers)).join("\n");
-  await person.context.close();
-  return received;
+  const { context, page } = await employee(browser, key);
+  const answers = received(page);
+  await visit(page);
+  const text = await answers();
+  await context.close();
+  return text;
 }
 
 test("houses: nothing an employee's browser receives holds another person's bid", async ({ browser }) => {

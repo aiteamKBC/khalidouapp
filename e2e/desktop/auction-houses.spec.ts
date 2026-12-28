@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { asAdmin, employeeLogin, poll, request, seed } from "../fixtures/api.ts";
 import { launchDesktop, newDesktopProfile, signIn, swal, type Desktop } from "../fixtures/desktop.ts";
-import { employee, manager, needsHouses, openWork, publish } from "../fixtures/houses.ts";
+import { employee, manager, needsHouses, openWork, publish, trackerReceived } from "../fixtures/houses.ts";
 
 let desktop: Desktop | undefined;
 test.beforeEach(() => needsHouses());
@@ -62,6 +62,7 @@ test("houses: one task from the sealed bid in the tracker to its posted points",
   await portal.getByRole("button", { name: "Seal my bid of 28 points" }).click();
   await expect(portal.getByRole("heading", { name: "Your bid is sealed" })).toBeVisible();
 
+  const answers = await trackerReceived();
   const { window, work, open } = await openTracker("houses-journey");
   await open("Auctions");
   await work.getByRole("button", { name: `Prepare a bid : ${title}` }).click();
@@ -71,6 +72,14 @@ test("houses: one task from the sealed bid in the tracker to its posted points",
   await work.getByRole("button", { name: "Seal my bid of 22 points" }).click();
   await expect(work.getByRole("heading", { name: "Your bid is sealed" })).toBeVisible();
   await expect(window.locator("body")).not.toContainText(/NOUR-SEALED-PROPOSAL|Nour Nabil/);
+  // Nor did the server send it: every answer the tracker received until now.
+  const sent = await answers.read();
+  await answers.stop();
+  expect(sent, "the tracker did read this auction").toContain(title);
+  expect(sent).not.toContain("NOUR-SEALED-PROPOSAL");
+  const { bids } = await (await asAdmin("mona")).get(`/auction-houses/tasks/${id}/bids`);
+  const other = bids.find((one: any) => one.person.id === seed().employees.nour.id);
+  expect(sent).not.toContain(other.id);
 
   // Compare and award in the dashboard.
   const mona = await manager(browser, "mona");
@@ -137,12 +146,21 @@ test("houses: one task from the sealed bid in the tracker to its posted points",
 test("houses: the work screens of the tracker open in Arabic too", async () => {
   const { work, open } = await openTracker("houses-arabic");
   await open("My work");
+  const english = work.getByRole("group", { name: "Choose a view" });
+  await english.getByRole("button", { name: "Leaderboard" }).click();
+  await expect(work.getByRole("list", { name: "Full ranking" })).toBeVisible();
+  await english.getByRole("button", { name: "My statistics" }).click();
+  await expect(work.getByRole("region", { name: "Karim Kamal" })).toBeVisible();
   await expect(work.locator(".ah")).toHaveAttribute("dir", "ltr");
   await work.getByRole("group", { name: "Language" }).getByRole("button", { name: "العربية" }).click();
   await expect(work.locator(".ah")).toHaveAttribute("dir", "rtl");
   const views = work.getByRole("group", { name: "اختيار القسم" });
   await views.getByRole("button").nth(1).click();
   await expect(work).toContainText("بيت الاستوديو");
+  await views.getByRole("button", { name: "لوحة الصدارة" }).click();
+  await expect(work.getByRole("list", { name: "الترتيب الكامل" })).toBeVisible();
+  await views.getByRole("button", { name: "إحصائياتي" }).click();
+  await expect(work.getByRole("heading", { level: 1, name: "إحصائياتي" })).toBeVisible();
   await expect(work).not.toContainText(/\bNaN\b|Invalid Date|undefined/);
   expect(desktop!.pageErrors).toEqual([]);
 });
