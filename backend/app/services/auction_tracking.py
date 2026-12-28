@@ -4,10 +4,10 @@ Nothing here starts, ends or times a session.
 """
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import CursorResult, and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -355,4 +355,4 @@ def notices_seen(db: Session, employee: Employee, what: NoticesSeen) -> int:
         query = query.where(TaskNotification.id == what.notice_id)
     elif what.task_id is not None:
         query = query.where(TaskNotification.task_id == what.task_id)
-    return db.execute(query).rowcount
+    return cast(CursorResult[Any], db.execute(query)).rowcount
