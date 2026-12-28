@@ -85,7 +85,7 @@ for (const lang of ["en", "ar"] as const) {
     for (const key of ["yara", "tarek", "huda"] satisfies EmployeeKey[]) {
       const { context, page, assertClean } = await employee(browser, key, lang);
       await page.goto("/employee");
-      const tab = page.getByRole("tab").filter({ has: page.locator(".ri-award-line") });
+      const tab = page.getByRole("tab", { name: /^My work/ });
       await tab.click({ timeout: 60_000 });
       await settled(page, lang);
       const work = page.locator(".ah").first();
