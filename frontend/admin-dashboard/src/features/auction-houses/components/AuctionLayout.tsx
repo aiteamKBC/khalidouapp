@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { Navigate, notFound, useLocation } from "@tanstack/react-router";
+import { Navigate, useLocation } from "@tanstack/react-router";
+import { NotFoundPage } from "@/components/layout/NotFoundPage";
 import { useAdminLanguage } from "../../assessments/i18n/admin";
 import { useText } from "../kit/i18n";
 import { AuctionRoot, Button, Failed, Skeleton, Toasts, useNotices, type Notice } from "../kit/kit";
@@ -25,7 +26,7 @@ export function useAuction(): Shared {
 }
 
 /** The frame of the section: colours, language, access and notices. While the feature is off for this
- *  account the address does not exist, exactly like any unknown one. Someone who only accepts work has the
+ *  account the address says what any unknown one says. Someone who only accepts work has the
  *  review page and no other. */
 export function AuctionLayout({ children }: { children: ReactNode }) {
   const { language } = useAdminLanguage();
@@ -34,7 +35,8 @@ export function AuctionLayout({ children }: { children: ReactNode }) {
   const pathname = useLocation({ select: (place) => place.pathname });
   const { items, notify, dismiss } = useNotices();
   const entry = status.data && entryTo(status.data, pathname);
-  if (entry?.kind === "missing") throw notFound();
+  // Drawn, not thrown: the router reports a thrown one as an error of this component.
+  if (entry?.kind === "missing") return <NotFoundPage />;
   if (entry?.kind === "reviews") return <Navigate to="/auction-houses/reviews" search={entry.task ? { task: entry.task } : {}} replace />;
   return (
     <AuctionRoot lang={language} dark={dark} dashboard>

@@ -8,17 +8,17 @@ import { employee, houses, manager, needsHouses } from "../fixtures/houses.ts";
 test.beforeEach(() => needsHouses(false));
 
 test("houses off: the dashboard has no entry and its addresses do not exist", async ({ browser }) => {
-  const { page, problems } = await manager(browser, "super");
+  const { page, assertClean } = await manager(browser, "super");
   await page.goto("/dashboard");
   await expect(page.getByRole("link", { name: "Projects & Tasks", exact: true })).toBeVisible({ timeout: 60_000 });
   for (const name of ["Auction houses", "Strikes"]) await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
   const { design } = houses();
-  for (const address of ["", `/${design.id}`, `/${design.id}/new`, `/task/${design.tasks.waiting}/bids`, "/reviews", "/strikes", "/settings"]) {
+  for (const address of ["", `/${design.id}`, `/${design.id}/new`, `/task/${design.tasks.waiting}/bids`, "/reviews", "/strikes", "/leaderboard", "/statistics", "/settings"]) {
     await page.goto(`/auction-houses${address}`);
     await expect(page.getByRole("heading", { name: "404" }), address).toBeVisible();
     await expect(page.locator(".ah").getByRole("heading", { level: 1 })).toHaveCount(0);
   }
-  expect(problems.filter((one) => one.startsWith("uncaught"))).toEqual([]);
+  assertClean("dashboard without houses");
 });
 
 test("houses off: every route is closed to managers, employees and admins", async () => {
@@ -29,14 +29,14 @@ test("houses off: every route is closed to managers, employees and admins", asyn
     expect((await admin.get("/auction-houses/status")).enabled).toBe(false);
     for (const [method, path, body] of [
       ["GET", ""], ["GET", `/${design.id}/board`], ["GET", `/tasks/${T.held}`], ["GET", `/tasks/${T.waiting}/bids`],
-      ["GET", "/reviews"], ["GET", "/strikes"], ["GET", "/settings"], ["GET", `/routines/${T.routine}`], ["GET", "/leaderboard"],
+      ["GET", "/reviews"], ["GET", "/strikes"], ["GET", "/settings"], ["GET", `/routines/${T.routine}`], ["GET", "/leaderboard"], ["GET", "/statistics"],
       ["POST", `/tasks/${T.open}/auction/close`, {}], ["POST", `/bans/${seed().employees.tarek.id}/lift`, {}],
     ] as [string, string, unknown?][]) {
       expect(await admin.status(method, `/auction-houses${path}`, body), `${key} ${method} ${path}`).toBe(404);
     }
   }
   const token = await employeeLogin("karim");
-  for (const path of ["/auctions", `/auctions/${T.open}`, "/work", "/points", "/focus"]) {
+  for (const path of ["/auctions", `/auctions/${T.open}`, "/work", "/points", "/points/history", "/leaderboard", "/statistics", "/focus"]) {
     const answer = await request<Response>("GET", `/employee-portal/auction-houses${path}`, { token, raw: true });
     expect(answer.status, path).toBe(404);
   }
