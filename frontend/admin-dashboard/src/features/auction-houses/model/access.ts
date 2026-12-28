@@ -63,11 +63,3 @@ export function parsePageSearch(search: Record<string, unknown>): PageSearch {
   if (who) found.who = who;
   return found;
 }
-/** What to leave out of the address when the server refuses it: an old link to a house that is gone, or a month that
- *  has not come. Null: the refusal has another reason, and is shown. */
-export function withoutRefused(search: PageSearch, code: string): PageSearch | null {
-  const { period, house, ...rest } = search;
-  if (code === "HOUSE_NOT_FOUND" && house) return { ...rest, ...(period && { period }) };
-  if (code === "BAD_PERIOD" && period) return { ...rest, ...(house && { house }) };
-  return null;
-}

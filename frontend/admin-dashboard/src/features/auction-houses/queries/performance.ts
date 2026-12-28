@@ -1,27 +1,37 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/performance";
-import type { PageSearch } from "../model/access";
-import type { Period } from "../model/types";
+import type { Period, PersonStatistics } from "../model/types";
+import type { Load } from "../performance/usePerformance";
+import type { Leaderboard, Statistics } from "../model/types";
 import { useHouseKeys } from "./keys";
 
-/* Points are posted from other screens and by other people, so these ask again each time they open. */
-const FRESH = { staleTime: 0, refetchOnWindowFocus: true } as const;
-
-export function useLeaderboard({ period, house }: PageSearch) {
+/** The three calls of the leaderboard and the statistics, for `useAsked` and `usePerson`, which need them to stay the
+ *  same from one drawing to the next. Points are posted by other people and on other screens, so an answer is never
+ *  taken from an earlier visit; and a month that was left before it arrived is not waited for. */
+export function usePerformanceCalls() {
+  const client = useQueryClient();
   const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.leaderboard({ period, house }), queryFn: ({ signal }) => api.readLeaderboard({ period, house }, signal), ...FRESH });
-}
-export function useStatistics({ period, house }: PageSearch) {
-  const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.statistics({ period, house }), queryFn: ({ signal }) => api.readStatistics({ period, house }, signal), ...FRESH });
-}
-/** The months of one person, asked for only once the page knows whom it draws. */
-export function usePersonStatistics(about: { personId: string; period: Period; houseId: string | null } | null) {
-  const keys = useHouseKeys();
-  return useQuery({
-    queryKey: keys.personStatistics(about?.personId ?? "", about?.period ?? "", about?.houseId ?? null),
-    queryFn: ({ signal }) => api.readPersonStatistics(about!.personId, { period: about!.period, ...(about!.houseId && { house: about!.houseId }) }, signal),
-    enabled: about !== null,
-    ...FRESH,
-  });
+  const latest = useRef(keys);
+  latest.current = keys;
+  // Another account starts over with its own calls.
+  const who = keys.root.join("|");
+  return useMemo(() => {
+    const about = (period: Period | undefined, houseId: string | null) => ({ ...(period && { period }), ...(houseId && { house: houseId }) });
+    const leaderboard: Load<Leaderboard> = (period, houseId) => {
+      const queryKey = latest.current.leaderboard;
+      void client.cancelQueries({ queryKey });
+      return client.fetchQuery({ queryKey: [...queryKey, period ?? "now", houseId], queryFn: ({ signal }) => api.readLeaderboard(about(period, houseId), signal), staleTime: 0 });
+    };
+    const statistics: Load<Statistics> = (period, houseId) => {
+      const queryKey = latest.current.statistics;
+      void client.cancelQueries({ queryKey });
+      return client.fetchQuery({ queryKey: [...queryKey, period ?? "now", houseId], queryFn: ({ signal }) => api.readStatistics(about(period, houseId), signal), staleTime: 0 });
+    };
+    const person = (personId: string, period: Period, houseId: string | null): Promise<PersonStatistics> =>
+      client.fetchQuery({ queryKey: [...latest.current.personStatistics, personId, period, houseId], queryFn: ({ signal }) => api.readPersonStatistics(personId, about(period, houseId), signal), staleTime: 0 });
+    return { leaderboard, statistics, person };
+    // `who` stands for the keys, which are new objects each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, who]);
 }

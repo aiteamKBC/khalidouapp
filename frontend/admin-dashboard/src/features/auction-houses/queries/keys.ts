@@ -1,7 +1,6 @@
 import { currentAuthGeneration } from "@/api/client";
 import { useAuth } from "@/lib/auth";
-import type { PageSearch } from "../model/access";
-import type { Level, Period } from "../model/types";
+import type { Level } from "../model/types";
 
 /** Every key starts with who is signed in, so one account never sees another's houses. */
 export function useHouseKeys() {
@@ -27,9 +26,9 @@ export function useHouseKeys() {
     strikes: [...root, "strikes"] as const,
     strikeBoard: [...root, "strikes", "board"] as const,
     strikePeople: (houseId: string) => [...root, "strikes", "people", houseId] as const,
-    leaderboard: (search: PageSearch) => [...root, "leaderboard", search.period ?? "now", search.house ?? "all"] as const,
-    statistics: (search: PageSearch) => [...root, "statistics", search.period ?? "now", search.house ?? "all"] as const,
-    personStatistics: (personId: string, period: Period, houseId: string | null) => [...root, "statistics", "person", personId, period, houseId ?? "all"] as const,
+    leaderboard: [...root, "leaderboard"] as const,
+    statistics: [...root, "statistics"] as const,
+    personStatistics: [...root, "person-statistics"] as const,
     allBids: [...root, "bids"] as const,
     directory: [...root, "directory"] as const,
     catalogue: [...root, "catalogue"] as const,

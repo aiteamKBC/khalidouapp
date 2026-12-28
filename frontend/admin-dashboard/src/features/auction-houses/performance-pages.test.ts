@@ -2,10 +2,10 @@
 // node --experimental-strip-types --test src/features/auction-houses/performance-pages.test.ts
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parsePageSearch, withoutRefused } from "./model/access.ts";
+import { parsePageSearch } from "./model/access.ts";
 import { averageOver } from "./model/performance.ts";
-import { csvName, statisticsCsv } from "./model/statistics-csv.ts";
-import type { StatRow } from "./model/types.ts";
+import { csvName, leaderboardCsv, statisticsCsv } from "./model/statistics-csv.ts";
+import type { LeaderRow, StatRow } from "./model/types.ts";
 
 test("an address keeps the month, the house and the person, and nothing else", () => {
   assert.deepEqual(parsePageSearch({ period: "2026-12", house: "h1", who: "p1", tab: "x" }), { period: "2026-12", house: "h1", who: "p1" });
@@ -16,17 +16,6 @@ test("an address keeps the month, the house and the person, and nothing else", (
 test("a month that cannot exist is this month", () => {
   for (const period of ["2026-13", "2026-00", "2026-1", "December", "", 202612, null])
     assert.deepEqual(parsePageSearch({ period, house: " " }), {});
-});
-
-test("an old link to a house that is gone falls back to all houses, in the same month", () => {
-  assert.deepEqual(withoutRefused({ period: "2026-11", house: "h9", who: "p1" }, "HOUSE_NOT_FOUND"), { period: "2026-11", who: "p1" });
-  assert.deepEqual(withoutRefused({ period: "2031-01", house: "h1" }, "BAD_PERIOD"), { house: "h1" });
-});
-
-test("a refusal that leaving something out cannot cure is shown, never asked again without end", () => {
-  assert.equal(withoutRefused({}, "HOUSE_NOT_FOUND"), null);
-  assert.equal(withoutRefused({ house: "h1" }, "BAD_PERIOD"), null);
-  assert.equal(withoutRefused({ house: "h1", period: "2026-11" }, "NETWORK_ERROR"), null);
 });
 
 const row = (name: string, points: number, hidden = false): StatRow => ({
@@ -62,4 +51,13 @@ test("the page says whom the average counts, and nothing when it makes no differ
   assert.match(averageOver(rows, { points: 45.5, average: 15.17 })!.en, /everyone who takes part/);
   assert.equal(averageOver(rows.slice(0, 2), { points: 45.5, average: 22.75 }), null);
   assert.equal(averageOver(rows, { points: 45.5, average: null }), null);
+});
+
+test("the ranking as a file: every place, exact points, and nothing where nothing is known", () => {
+  const line = (place: number, name: string, points: number, moved: number | null, gain: number | null): LeaderRow =>
+    ({ place, person: row(name, 0).person, team: { en: "Design", ar: "" }, points, moved, gain, trend: [] });
+  const file = leaderboardCsv([line(1, "Nour", 16.5, 2, 0.15), line(1, "=1+1", 16.5, null, null), line(3, "Salma", 0.15, -1, -3.25)], "ar");
+  assert.equal(file.charCodeAt(0), 0xfeff);
+  assert.deepEqual(file.trimEnd().split("\r\n").slice(1), ["1,Nour,Design,16.5,2,0.15", "1,'=1+1,Design,16.5,,", "3,Salma,Design,0.15,-1,-3.25"]);
+  assert.equal(csvName("2026-12", null, "en", "leaderboard"), "leaderboard-2026-12.csv");
 });

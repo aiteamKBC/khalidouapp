@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Count, Hero, calm } from "../kit/hero";
 import { useText } from "../kit/i18n";
-import { ChevronDown, ChevronUp, Minus } from "../kit/icons";
+import { ChevronDown, ChevronUp, Download, Minus } from "../kit/icons";
 import { Button, Face, Failed, Skeleton, Who } from "../kit/kit";
 import { figure } from "../kit/lots";
 import { monthName, shownRows, stepsOf, type Asked, type Step } from "../model/performance";
+import { csvName, leaderboardCsv } from "../model/statistics-csv";
 import type { LeaderRow, Leaderboard as Board } from "../model/types";
+import { saveCsv } from "./save-csv";
 import { Confetti, Crown, Delta, Medal, Periods, Stale, Wreath, type Chosen, type Loaded } from "./parts";
 
 const MOST = 20;
 
 /** Who earned the most, for the dashboard, the portal and the tracker. Mount it when the page opens: the stage rises
  *  once for each time it does, and never for another month, another house or a refresh. */
-export function Leaderboard({ data: board, trouble, busy, onRetry, top, ...chosen }: Loaded<Board> & Chosen & { top?: ReactNode }) {
+export function Leaderboard({ data: board, trouble, busy, onRetry, exportable = false, top, ...chosen }: Loaded<Board> & Chosen & { exportable?: boolean; top?: ReactNode }) {
   const { t, l, lang } = useText();
   const [all, setAll] = useState(false);
   const rows = board?.rows ?? [];
@@ -27,6 +29,8 @@ export function Leaderboard({ data: board, trouble, busy, onRetry, top, ...chose
       <Hero stage top={top} title={t("Leaderboard", "لوحة الصدارة")}
         sub={leads ? <>{t(`First place, ${when}: `, `المركز الأول، ${when}: `)}<bdi>{leads}</bdi></> : board ? t(`No points yet, ${when}`, `لا نقاط بعد، ${when}`) : "\u00a0"}>
         <Periods {...chosen} info={board} houses={board?.houses ?? []} />
+        {exportable && <div className="row statistics-actions"><Button icon={<Download size={16} />} disabled={!board || busy || rows.length === 0}
+          onClick={() => board && saveCsv(leaderboardCsv(rows, lang), csvName(board.period, board.houses.find((one) => one.id === board.house_id) ?? null, lang, "leaderboard"))}>{t("Export CSV", "تصدير CSV")}</Button></div>}
         <Stage board={board} busy={busy} failed={trouble !== null} />
       </Hero>
       {trouble && (board ? <Stale trouble={trouble} onRetry={onRetry} /> : <Failed message={l(trouble)} onRetry={onRetry} />)}

@@ -1,27 +1,35 @@
+import { useQuietRefresh } from "../employee/useQuietRefresh";
 import { calm } from "../kit/hero";
 import type { PageSearch } from "../model/access";
-import { explain } from "../model/messages";
 import { pickedOf } from "../model/performance";
 import { Statistics } from "../performance/Statistics";
-import { usePersonStatistics, useStatistics } from "../queries/performance";
+import { useAsked, usePerson } from "../performance/usePerformance";
+import { LIVE_EVERY } from "../queries/houses";
+import { usePerformanceCalls } from "../queries/performance";
 import { PerformanceTop } from "./performance-links";
-import { useShown } from "./use-shown";
+import { useAddress, useOpening } from "./use-address";
 
 type Props = { search: PageSearch; onSearch: (search: PageSearch) => void };
 
 /** Everyone against the average, and the months of the person picked from the faces, the bars or the table. */
 export function StatisticsPage({ search, onSearch }: Props) {
-  const shown = useShown(useStatistics(search), search, onSearch);
-  const { data } = shown;
-  const picked = data && pickedOf(data.rows, search.who ?? null);
-  const months = usePersonStatistics(data && picked && { personId: picked.person.id, period: data.period, houseId: data.house_id });
-  const pick = (who: string) => {
-    onSearch({ ...search, who });
+  const { opening, write } = useOpening(search, onSearch);
+  return <Opened key={opening} search={search} onSearch={write} />;
+}
+
+function Opened({ search, onSearch }: Props) {
+  const calls = usePerformanceCalls();
+  const { refresh, ...asked } = useAsked(calls.statistics, true, { period: search.period ?? null, houseId: search.house ?? null, everyHouse: true });
+  useAddress(asked, search, onSearch);
+  useQuietRefresh(refresh, LIVE_EVERY, true);
+  const { data } = asked;
+  const who = search.who ?? null;
+  const picked = data && pickedOf(data.rows, who);
+  const person = usePerson(calls.person, picked?.person.id ?? null, data?.period ?? null, data?.house_id ?? null, data);
+  const pick = (id: string) => {
+    onSearch({ ...search, who: id });
     // The person is drawn between the bars and the table, so whoever presses a name is taken there.
     requestAnimationFrame(() => document.querySelector(".statistics-page .person")?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }));
   };
-  return (
-    <Statistics {...shown} exportable who={search.who ?? null} onWho={pick} top={<PerformanceTop here="statistics" search={search} />}
-      person={{ data: months.data ?? null, trouble: months.error ? explain(months.error) : null, busy: false, onRetry: () => void months.refetch() }} />
-  );
+  return <Statistics {...asked} exportable who={who} onWho={pick} person={person} top={<PerformanceTop here="statistics" search={search} />} />;
 }

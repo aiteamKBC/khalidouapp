@@ -8,6 +8,7 @@ import { duration } from "../model/work";
 import { BAND_NAMES, GROUPS, averageOver, change, groupRule, groupsOf, monthName, onTime, pickedOf, shiftMonth, type Group } from "../model/performance";
 import { csvName, statisticsCsv } from "../model/statistics-csv";
 import type { Band, Measures, Name, PersonStatistics, StatRow, Statistics as Stats } from "../model/types";
+import { saveCsv } from "./save-csv";
 import { Diverge, Gauge, Trend } from "./charts";
 import { Delta, Periods, Stale, Tile, type Chosen, type Loaded } from "./parts";
 
@@ -19,17 +20,6 @@ const LOOK: Record<Group, { name: Name; icon: typeof Equal }> = {
 };
 /** Faces in one group before the table has to say the rest. */
 const FACES = 18;
-
-function saveCsv(data: Stats, lang: "en" | "ar") {
-  const url = URL.createObjectURL(new Blob([statisticsCsv(data.rows, lang)], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = csvName(data.period, data.houses.find((one) => one.id === data.house_id) ?? null, lang);
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 /** How work and points stand against the average: for a manager about everyone, and for an employee about themselves.
  *  `own`: one person reads their own page. `person` is the timeline of `pickedOf(data, who)`. */
@@ -51,7 +41,7 @@ export function Statistics({ data, trouble, busy, onRetry, who, onWho, person, o
         {(everyone || exportable) && <div className="row statistics-actions">
           {everyone && <Choice label={t("Whose statistics", "إحصائيات من")} value={everyone.on ? "all" : "own"} onChange={(next) => everyone.onChange(next === "all")}
             options={[{ value: "own", label: t("Mine", "إحصائياتي") }, { value: "all", label: t("Everyone", "الجميع") }]} />}
-          {exportable && <Button icon={<Download size={16} />} disabled={!data || busy || data.rows.length === 0} onClick={() => data && saveCsv(data, lang)}>{t("Export CSV", "تصدير CSV")}</Button>}
+          {exportable && <Button icon={<Download size={16} />} disabled={!data || busy || data.rows.length === 0} onClick={() => data && saveCsv(statisticsCsv(data.rows, lang), csvName(data.period, data.houses.find((one) => one.id === data.house_id) ?? null, lang))}>{t("Export CSV", "تصدير CSV")}</Button>}
         </div>}
       </Hero>
       {trouble && (data ? <Stale trouble={trouble} onRetry={onRetry} /> : <Failed message={l(trouble)} onRetry={onRetry} />)}

@@ -11,13 +11,14 @@ export type Load<T> = (period: Period | "all" | undefined, houseId: string | nul
 
 /** One page about a month and a house. The title of the month and the numbers under it always belong together: when a
  *  change of month fails, the page returns to the one it shows and "Try again" asks for the failed one again.
+ *  `start`: what an address asked for; when that house or month is refused, the page opens on this month instead.
  *  Keep `load` stable; a new one starts over with the first house, in the same month. */
-export function useAsked<T extends Answer>(load: Load<T>, active: boolean): Loaded<T> & Chosen & { refresh: () => void } {
-  const first: Question = { period: null, houseId: null };
+export function useAsked<T extends Answer>(load: Load<T>, active: boolean, start?: Question & { everyHouse: boolean }): Loaded<T> & Chosen & { refresh: () => void } {
+  const [first] = useState<Question>(() => ({ period: start?.period ?? null, houseId: start?.houseId ?? null }));
   const [shown, setShown] = useState<{ data: T; question: Question } | null>(null);
   const [asking, setAsking] = useState<Question | null>(null);
   const [trouble, setTrouble] = useState<Name | null>(null);
-  const [everyHouse, setEveryHouse] = useState(false);
+  const [everyHouse, setEveryHouse] = useState(start?.everyHouse ?? false);
   const failed = useRef<Question | null>(null);
   const ticket = useRef(0);
   const read = useRef<Load<T> | null>(null);
@@ -40,6 +41,7 @@ export function useAsked<T extends Answer>(load: Load<T>, active: boolean): Load
       if (turn !== ticket.current) return;
       // The house on the page was archived or closed to this reader: go on with what is left.
       if (quiet && question.houseId !== null && toHouseError(error).code === "HOUSE_NOT_FOUND") return void ask({ ...question, houseId: null });
+      if (!current.current && (question.period !== null || question.houseId !== null) && ["HOUSE_NOT_FOUND", "BAD_PERIOD"].includes(toHouseError(error).code)) return void ask({ period: null, houseId: null });
       failed.current = question;
       setTrouble(explain(error));
       setAsking(null);
@@ -52,8 +54,8 @@ export function useAsked<T extends Answer>(load: Load<T>, active: boolean): Load
     read.current = load;
     const period = again ? current.current?.question.period ?? null : null;
     if (again) { setShown(null); setEveryHouse(false); }
-    void ask({ period, houseId: null });
-  }, [active, load, ask]);
+    void ask(again ? { period, houseId: null } : first);
+  }, [active, load, ask, first]);
 
   const question = asking ?? shown?.question ?? first;
   return {
