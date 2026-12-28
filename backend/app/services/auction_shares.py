@@ -139,6 +139,18 @@ def waiting_offers(db: Session, employee: Employee, task_id: UUID | None = None)
     return db.scalar(query) or 0
 
 
+def refuse_own_terms(db: Session, admin: AdminUser, task: Task) -> None:
+    """Whoever works on a task does not change what it is judged by: its deadline, its metrics and
+    its own rules, the acceptance steps among them. The caller holds the task lock."""
+    if own_work(db, admin, active_award(db, task.id)):
+        raise ApiError(
+            "OWN_WORK",
+            "You are part of this work, so another manager has to change its deadline, "
+            "metrics or rules.",
+            409,
+        )
+
+
 def own_work(db: Session, admin: AdminUser, award: TaskAward | None) -> bool:
     """This account's person holds the work, or has or is offered a part of its points."""
     if award is None or admin.employee_id is None:

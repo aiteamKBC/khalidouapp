@@ -786,6 +786,7 @@ def test_employee_task_answer_is_exactly_this(h):
         "edit_shares": False,
         "skip_step": False,
         "edit": False,
+        "edit_terms": False,
         "assign": False,
         "archive": False,
         "publish": False,

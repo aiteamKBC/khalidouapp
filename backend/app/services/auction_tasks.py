@@ -554,6 +554,8 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
         auction_rounds.follow_deadline(db, admin, task)
     if "metrics" in sent and _save_metrics(db, task, body.metrics, values):
         changed.append("metrics")
+    if not {"deadline", "metrics"}.isdisjoint(changed):
+        auction_shares.refuse_own_terms(db, admin, task)
     if changed:
         log(db, admin, task, "updated", {"fields": changed})
     db.flush()

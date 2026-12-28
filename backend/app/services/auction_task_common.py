@@ -187,6 +187,7 @@ def permissions(
             "edit_shares": False,
             "skip_step": False,
             "edit": False,
+            "edit_terms": False,
             "assign": False,
             "archive": False,
             "publish": False,
@@ -214,6 +215,8 @@ def permissions(
         and not veiled,
         "skip_step": unfinished and named_step and not own_work,
         "edit": unfinished,
+        # The deadline, the metrics and the task's own rules. The other fields stay open.
+        "edit_terms": unfinished and not own_work,
         # What is left of a bulk or split task is given out with ``rest``, never in one step. One
         # that a single person had whole and that came back can go to the next person whole.
         "assign": unfinished
