@@ -236,7 +236,7 @@ def routine(h):
          ("yara", {"yara": 30, "salma": 34, "nour": 38})], start=1
     ):  # fmt: skip
         if number > 1:
-            task_ids.append(again(h, routine_id, number, "Monthly newsletter"))
+            task_ids.append(again(h, routine_id, number, "Monthly newsletter", description="Eight pages"))
         bid_and_win(h, task_ids[-1], winner, **prices)
         data(hand_in(h, task_ids[-1], winner))
         data(accept(h, task_ids[-1]))
@@ -245,7 +245,7 @@ def routine(h):
             h, task_ids[-1], awarded=f"{month}-03 09:00", handed_in=[f"{month}-08 14:00"],
             posted=f"{month}-09 12:00",
         )  # fmt: skip
-    task_ids.append(again(h, routine_id, 4, "Monthly newsletter"))
+    task_ids.append(again(h, routine_id, 4, "Monthly newsletter", description="Eight pages"))
     _stopped, stopped_id = start(h, "Window display", {"en": "Window display", "ar": ""})
     data(change(h, stopped_id, active=False))
     return {"routine": routine_id, "versions": task_ids, "routine_stopped": stopped_id}
