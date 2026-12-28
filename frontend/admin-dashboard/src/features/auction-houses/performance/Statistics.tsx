@@ -5,7 +5,7 @@ import { CalendarDays, CircleCheckBig, Coins, Download, Equal, TrendingDown, Tre
 import { Badge, Button, Choice, Empty, Face, Failed, Skeleton, type Tone } from "../kit/kit";
 import { figure } from "../kit/lots";
 import { duration } from "../model/work";
-import { BAND_NAMES, GROUPS, change, groupRule, groupsOf, monthName, onTime, pickedOf, shiftMonth, type Group } from "../model/performance";
+import { BAND_NAMES, GROUPS, averageOver, change, groupRule, groupsOf, monthName, onTime, pickedOf, shiftMonth, type Group } from "../model/performance";
 import { csvName, statisticsCsv } from "../model/statistics-csv";
 import type { Band, Measures, Name, PersonStatistics, StatRow, Statistics as Stats } from "../model/types";
 import { Diverge, Gauge, Trend } from "./charts";
@@ -99,6 +99,7 @@ function Standings({ data: { rows, bands, totals }, anyone, who, onWho }: { data
   const groups = groupsOf(rows);
   const compared = rows.filter((row) => row.points > 0 && row.ratio !== null);
   const idle = rows.filter((row) => row.points === 0).length;
+  const whom = averageOver(rows, totals);
   return (
     <section className="centred standings-part"><h2>{t("Where everyone stands", "أين يقف الجميع")}</h2>
       {!groups ? <NoAverage anyone={anyone} /> : <>
@@ -115,6 +116,7 @@ function Standings({ data: { rows, bands, totals }, anyone, who, onWho }: { data
             </article>
           );
         })}</div>
+        {whom && <p className="hint">{l(whom)}</p>}
         {compared.length > 0 && <Diverge rows={compared} average={totals.average} who={who} onPick={onWho} />}
         {idle > 0 && <p className="hint">{t(`${idle} ${idle === 1 ? "person has" : "people have"} no points in this period and no bar here.`, `${count(idle, ["", ""], ["شخص واحد", "شخصان", "أشخاص", "شخصًا"])} بلا نقاط في هذه الفترة، ولا يظهر لهم شريط هنا.`)}</p>}
       </>}
@@ -131,7 +133,7 @@ function Panel({ row, data, person, own, anyone }: { row: StatRow; data: Stats; 
         {ratio !== null && <Gauge key={row.person.id} ratio={ratio} bands={data.bands} />}
         <p className="person-score"><b><Count value={points} /></b>{average === null ? t(points === 1 ? "point" : "points", "نقطة") : t(`points, average ${figure(average)}`, `نقطة، والمتوسط ${figure(average)}`)}</p>
         {band && <Badge tone={TONES[band]}>{l(BAND_NAMES[band])}</Badge>}
-        {average === null ? <NoAverage anyone={own || anyone} />
+        {average === null ? (own || anyone) && <NoAverage anyone={own || anyone} />
           : data.house_id === null && data.average_of === "house" && data.houses.length > 1 && <p className="hint">{t("This average follows the houses the points came from.", "يتبع هذا المتوسط الدور التي جاءت منها النقاط.")}</p>}
       </div>
       {person.data ? <Trend key={row.person.id} name={row.person.name} months={person.data.months} />

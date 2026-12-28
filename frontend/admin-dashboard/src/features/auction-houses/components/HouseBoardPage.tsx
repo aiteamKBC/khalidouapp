@@ -9,6 +9,7 @@ import { useRefreshAuction } from "../queries/tasks";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { ManagerBoard } from "./ManagerBoard";
 import { ReviewsLink } from "./ReviewsPage";
+import { PerformanceLinks } from "./performance-links";
 import { useTeamsLine } from "./teams-line";
 import { TaskPanel } from "./TaskPanel";
 
@@ -33,9 +34,10 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
         fact={house && <HouseFact house={house} />}>
         {house?.status === "archived" && <Badge>{t("Archived", "مؤرشفة")}</Badge>}
         {usable && newTask}
-        {house?.can_manage && <Link to="/auction-houses/$houseId/routines" params={{ houseId }} className="btn btn-plain"><Repeat2 size={16} />{t("Routine tasks", "المهام المتكررة")}</Link>}
+        {house?.can_manage && <Link to="/auction-houses/$houseId/routines" params={{ houseId }} className="btn btn-plain bar-short" title={t("Routine tasks", "المهام المتكررة")}><Repeat2 size={16} /><span>{t("Routine tasks", "المهام المتكررة")}</span></Link>}
         <ReviewsLink />
-        {house?.can_manage && <Link to="/auction-houses/settings" search={{ house: houseId }} className="btn btn-plain"><Settings2 size={16} />{t("Settings", "الإعدادات")}</Link>}
+        <PerformanceLinks house={houseId} />
+        {house?.can_manage && <Link to="/auction-houses/settings" search={{ house: houseId }} className="btn btn-plain bar-short" title={t("Settings", "الإعدادات")}><Settings2 size={16} /><span>{t("Settings", "الإعدادات")}</span></Link>}
         <LanguageButton />
       </Bar>
       {board.data && house ? (

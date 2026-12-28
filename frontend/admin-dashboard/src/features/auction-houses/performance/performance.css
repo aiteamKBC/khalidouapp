@@ -2,8 +2,9 @@
    themselves are in kit/screens.css; this file fits them to real data and to the small tracker window. */
 .ah .hero-top { position: relative; display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .ah .is-stage .hero-cloth { padding-top: 22px; }
+/* No stage: the numbers could not be read. The month and the house still need room above the floor. */ .ah .is-stage .hero-body:not(:has(.arena)) { padding-bottom: 24px; }
 .ah .house-pick { width: auto; max-width: 240px; min-height: 40px; font-weight: 600; }
-.ah .hero .house-pick option { color: #22163f; background: #fff; }
+.ah .hero .house-pick { min-height: 44px; border-color: rgb(255 255 255 / 0.3); background: rgb(12 4 36 / 0.42) !important; color: #fff; } .ah .hero .house-pick option { color: #22163f; background: #fff; }
 .ah .month button { width: 44px; height: 44px; } .ah .month button:disabled { color: color-mix(in srgb, currentcolor 40%, transparent); background: none; opacity: 1; }
 .ah :is(.arena, .ranking, .statistics).is-waiting { opacity: 0.55; transition: opacity 160ms 120ms; }
 .ah .performance-stale { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; padding: 8px 16px; border-radius: 12px; background: var(--ah-warn-soft); color: var(--ah-ink); }
@@ -38,7 +39,7 @@
 .ah .standing > ul { list-style: none; margin: 0; } .ah .standing > b .count { font-size: 60px; }
 .ah .diverge ol { list-style: none; margin: 0; padding: 0; } .ah .diverge li button, .ah .diverge-average { grid-template-columns: 210px minmax(0, 1fr) 82px; } .ah .diverge li button > strong { font-size: 21px; } .ah .diverge li { --reach: calc(var(--k, 0) * (50% - 72px)); } .ah .diverge-track i { width: var(--reach); } .ah .diverge-track .off.is-ahead { inset-inline-start: calc(50% + var(--reach) + 8px); } .ah .diverge-track .off.is-behind { inset-inline-end: calc(50% + var(--reach) + 8px); } .ah .diverge .who { min-width: 0; } .ah .diverge-track .off { font-size: 16px; white-space: nowrap; }
 .ah .no-average { justify-self: center; max-width: 56ch; padding: 12px 18px; border-radius: 12px; background: var(--ah-bg-2); color: var(--ah-ink-2); text-align: center; text-wrap: pretty; }
-.ah .statistics .ah-table thead th { white-space: normal; vertical-align: bottom; }
+.ah .statistics .ah-table thead th { white-space: normal; vertical-align: bottom; } .ah .statistics .ah-table :is(th, td) { padding-inline: 8px; } .ah .statistics .ah-table tbody th { min-width: 150px; white-space: normal; } .ah .statistics .table-pick th button { text-align: start; }
 .ah .person { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
 .ah .measures { margin: 0; } .ah .measures > div { justify-content: flex-end; } .ah .measures dd { margin: 0; font-size: 26px; }
 .ah .trend-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); } .ah .trend-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 20px; }

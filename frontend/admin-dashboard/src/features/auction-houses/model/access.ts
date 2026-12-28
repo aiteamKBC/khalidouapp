@@ -52,3 +52,22 @@ export const parseBoardSearch = (search: Record<string, unknown>): BoardSearch =
   const task = text(search.task);
   return task ? { task } : {};
 };
+/** The leaderboard and the statistics: the month (`yyyy-mm` or `all`; none is this month), the house (none is all of
+ *  them) and, on the statistics, whose months are drawn. In the address, so a view can be sent to someone. */
+export type PageSearch = { period?: string; house?: string; who?: string };
+export function parsePageSearch(search: Record<string, unknown>): PageSearch {
+  const found: PageSearch = {};
+  const period = text(search.period), house = text(search.house), who = text(search.who);
+  if (period && /^(all|\d{4}-(0[1-9]|1[0-2]))$/.test(period)) found.period = period;
+  if (house) found.house = house;
+  if (who) found.who = who;
+  return found;
+}
+/** What to leave out of the address when the server refuses it: an old link to a house that is gone, or a month that
+ *  has not come. Null: the refusal has another reason, and is shown. */
+export function withoutRefused(search: PageSearch, code: string): PageSearch | null {
+  const { period, house, ...rest } = search;
+  if (code === "HOUSE_NOT_FOUND" && house) return { ...rest, ...(period && { period }) };
+  if (code === "BAD_PERIOD" && period) return { ...rest, ...(house && { house }) };
+  return null;
+}

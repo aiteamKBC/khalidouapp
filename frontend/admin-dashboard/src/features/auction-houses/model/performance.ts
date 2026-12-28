@@ -73,6 +73,15 @@ export function groupsOf(rows: StatRow[]): Record<Group, StatRow[]> | null {
   }
   return groups;
 }
+/** Whom the average counts, read from the numbers themselves: a rule decides it, and the page shows only its result.
+ *  Null when the two ways cannot be told apart or there is no average. */
+export function averageOver(rows: StatRow[], { points, average }: Pick<StatTotals, "points" | "average">): Name | null {
+  const earned = rows.filter((row) => row.points > 0).length;
+  if (average === null || !earned || earned === rows.length) return null;
+  return Math.abs(points / earned - average) < 0.006
+    ? { en: "The average is over the people who have points in this period.", ar: "يُحسب المتوسط على من لديهم نقاط في هذه الفترة." }
+    : { en: "The average is over everyone who takes part, also those without points.", ar: "يُحسب المتوسط على كل المشاركين، ومنهم من ليس لديهم نقاط." };
+}
 /** 1.1525 is "115.2%". One decimal at most, cut and not rounded, so 114.99% never reads as the 115% of the next band. */
 export const percentOf = (ratio: number) => Math.floor(ratio * 1000 + 1e-6) / 10;
 export const percent = (ratio: number) => `${percentOf(ratio).toLocaleString("en-GB", { maximumFractionDigits: 1 })}%`;
@@ -97,7 +106,7 @@ export function tidyTop(values: number[]): number {
   const most = Math.max(0, ...values);
   if (most <= 0) return 10;
   const unit = 10 ** Math.floor(Math.log10(most));
-  return [1, 2, 4, 5, 8, 10].map((k) => k * unit).find((top) => top >= most)!;
+  return [1, 2, 3, 4, 5, 6, 8, 10].map((k) => k * unit).find((top) => top >= most)!;
 }
 /** The average has no line where the server gave none: runs of neighbours, by index. */
 export function runsOf(values: (number | null)[]): number[][] {

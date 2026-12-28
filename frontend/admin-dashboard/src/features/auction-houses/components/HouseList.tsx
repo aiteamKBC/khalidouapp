@@ -12,6 +12,7 @@ import { useHouses } from "../queries/houses";
 import { Clock } from "./auction-parts";
 import { FailedWith, LanguageButton, useAuction } from "./AuctionLayout";
 import { ReviewsLink } from "./ReviewsPage";
+import { PerformanceLinks } from "./performance-links";
 import { useTeamsLine } from "./teams-line";
 
 const SUMMARY: Record<SummaryId, Name> = {
@@ -61,6 +62,7 @@ export function HouseList() {
             options={[{ value: "all", label: t("All houses", "كل الدور") }, { value: "mine", label: t("I manage", "التي أديرها") }]} />}
           {status.is_admin && all.length > 0 && newHouse}
           <ReviewsLink />
+          <PerformanceLinks />
           <Link to="/auction-houses/settings" className="btn btn-plain"><Settings2 size={16} />{t("Settings", "الإعدادات")}</Link>
           <LanguageButton />
         </div>

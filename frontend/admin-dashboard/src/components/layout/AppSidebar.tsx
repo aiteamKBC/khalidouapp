@@ -27,6 +27,8 @@ import {
   FileText,
   Gavel,
   ShieldAlert,
+  ChartNoAxesColumn,
+  Trophy,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -112,6 +114,18 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         permission: permissions.projectsView,
       },
       { to: "/auction-houses", label: "Auction houses", icon: Gavel, auctionHouses: true },
+      {
+        to: "/auction-houses/leaderboard",
+        label: "Leaderboard",
+        icon: Trophy,
+        auctionHouses: true,
+      },
+      {
+        to: "/auction-houses/statistics",
+        label: "Statistics",
+        icon: ChartNoAxesColumn,
+        auctionHouses: true,
+      },
       { to: "/auction-houses/strikes", label: "Strikes", icon: ShieldAlert, auctionStrikes: true },
       { to: "/auction-houses/reviews", label: "Work to review", icon: Gavel, auctionReviews: true },
     ],
@@ -273,10 +287,10 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                       (pathname.startsWith("/people/job-descriptions") ||
                         pathname.startsWith("/people/queue"))
                     ) &&
-                    // So does Auction houses on the strikes page.
+                    // So does Auction houses on its own three.
                     !(
                       item.to === "/auction-houses" &&
-                      pathname.startsWith("/auction-houses/strikes")
+                      /^\/auction-houses\/(leaderboard|statistics|strikes)/.test(pathname)
                     )) ||
                   (item.to === "/people" &&
                     (pathname.startsWith("/employees") || pathname.startsWith("/live-activity")));

@@ -160,3 +160,7 @@
 .ah .own-terms { display: flex; gap: 9px; padding: 11px 13px; border-radius: 11px; background: var(--ah-bg-2); color: var(--ah-ink-2); font-size: 14.5px; } .ah .own-terms svg { flex: none; margin-top: 3px; }
 .ah .panel-actions .own-terms { flex: 1 0 100%; padding: 4px 2px 0; } .ah .settings-rows { display: contents; } .ah .settings-rows:disabled .setting-control { opacity: 0.65; }
 .ah .panel-form .input:disabled { background: var(--ah-bg-2); color: var(--ah-ink-2); cursor: not-allowed; } .ah .settings-body > .own-terms { margin-bottom: 18px; }
+
+/* The board's bar holds seven controls. What is less in use turns into icons first, so that the name of the house stays. */
+@container stage (max-width: 1420px) { .ah.ah-dashboard .page-board .performance-link { width: 44px; padding: 0 !important; } .ah.ah-dashboard .page-board .performance-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container stage (max-width: 1180px) { .ah.ah-dashboard .page-board .bar-short { width: 44px; padding: 0 !important; } .ah.ah-dashboard .page-board .bar-short span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
