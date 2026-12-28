@@ -266,10 +266,35 @@ test("with a second screen, it is covered while the exam window is open and rele
   });
   await expect.poll(async () => (await coverWindows(app)).length).toBe(real);
 
-  // Closing the exam window gives every screen back.
-  await app.answerNextDialog(1); // "Close the window"
-  await app.app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows().find((win: any) => win.webContents.getURL().includes("/exam"))?.close();
-  });
+  // The page also registers a beforeunload warning. Electron owns that
+  // decision, and Chromium reports the dialog to CDP after it has already
+  // gone. Observe it here so Playwright won't send a second answer via CDP.
+  const dialogs: string[] = [];
+  app.app.context().on("dialog", (dialog) => dialogs.push(dialog.type()));
+  const count = (await app.dialogLog()).length;
+  const requestClose = async (answer: 0 | 1) => {
+    await app.answerNextDialog(answer);
+    await app.app.evaluate(({ BrowserWindow }, leave) => {
+      const win = BrowserWindow.getAllWindows().find((w: any) => w.webContents.getURL().includes("/exam"));
+      if (!win) throw new Error("The exam window is not open");
+      // Answer the page's additional Leave prompt through Electron, only
+      // for the explicit Close choice. The app's own confirmation still runs.
+      if (leave) {
+        win.webContents.once("will-prevent-unload", (event: { preventDefault(): void }) => event.preventDefault());
+      }
+      win.close();
+    }, answer === 1);
+  };
+  await requestClose(0); // Stay
+  await expect.poll(async () => (await app.dialogLog()).length).toBe(count + 1);
+  expect((await coverWindows(app)).length).toBe(real);
+  await expect.poll(() => examText(app)).toContain("Which invented number is even?");
+
+  await requestClose(1); // Close the window
+  await expect.poll(async () => (await app.dialogLog()).length).toBe(count + 2);
+  await expect.poll(() => app.app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().some((w: any) => w.webContents.getURL().includes("/exam")),
+  )).toBe(false);
   await expect.poll(async () => (await coverWindows(app)).length).toBe(0);
+  expect(dialogs.filter((kind) => kind !== "beforeunload")).toEqual([]);
 });
