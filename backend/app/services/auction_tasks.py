@@ -612,7 +612,7 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
             changed.append(field)
     check_dates(task)
     if "deadline" in changed:
-        auction_rounds.follow_deadline(db, task)
+        auction_rounds.follow_deadline(db, admin, task)
     if "metrics" in sent and _save_metrics(db, task, body.metrics, values):
         changed.append("metrics")
     if changed:
