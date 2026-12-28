@@ -376,3 +376,12 @@ Original questions:
 - Nobody gives work to themselves: assigning, creating with a person, giving out what is left, and helpers' shares.
 - Archiving a partly given-out task names what is closed and which tasks stop waiting, and the server asks for the confirmation.
 - Contract: `contract-m5.md`.
+
+### M6 as built
+
+- Tables `house_strikes` and `bidding_bans`; `task_awards` has `failed_at` and `fail_reason` (migration `20270101_000099`).
+- Taking work back, giving a strike and lifting a ban are three separate actions. No server job gives a strike.
+- A ban counts in every house and is checked in every way of bidding, again after the lock. Open bids of a banned person are set aside, never deleted (`strikes.open_bids`).
+- Only admins cancel a strike or lift a ban; lifting starts the count again. Work already held continues.
+- Contract: `contract-m6.md`. Drawing: a wax seal that cracks with each strike and breaks with a ban.
+- Added after the review: whoever holds or helps on a task cannot change its deadline, metrics or rules (`can.edit_terms`).
