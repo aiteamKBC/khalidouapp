@@ -394,3 +394,9 @@ Original questions:
 - "Active time on tasks" is a sum of the active seconds of sessions; it is read, never written, and feeds no attendance or payroll figure.
 - CSV export for managers and admins, safe to open in a spreadsheet.
 - Contract: `contract-m7.md`.
+
+### M9 as built
+
+- Every screen of the feature was gone through on the dashboard, the portal and the tracker window: light and dark, English and Arabic, 1500, 1280, 980 and 390 wide, by script and by eye, then again on the real server with invented data.
+- The rules that became clearer are in DESIGN.md: the header with many views, press areas of 44 px, field edges, long names, headings, motion.
+- M8 was not started. Nothing of the old projects, tasks or points was removed or hidden.
