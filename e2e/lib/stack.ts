@@ -150,6 +150,15 @@ export function seed(secrets: Secrets) {
   runPython([path.join(E2E_DIR, "seed", "seed_e2e.py")], secrets, { E2E_SEED_OUT: SEED_FILE });
 }
 
+/** Spec 023: two houses and their work, added to the seed above. Uses the steps of the backend tests. */
+export function seedHouses(secrets: Secrets) {
+  log("adding auction houses");
+  runPython([path.join(E2E_DIR, "seed", "seed_houses.py")], secrets, {
+    E2E_SEED_OUT: SEED_FILE,
+    PYTHONPATH: [BACKEND_DIR, path.join(BACKEND_DIR, "tests")].join(path.delimiter),
+  });
+}
+
 function spawnLogged(name: string, command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcess {
   const out = fs.openSync(path.join(LOG_DIR, `${name}.log`), "a");
   // Detached + unref: the servers outlive the launcher (lib/up.ts) and are
