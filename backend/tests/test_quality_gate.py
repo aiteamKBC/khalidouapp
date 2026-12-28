@@ -20,7 +20,7 @@ def gate(tmp_path):
     report = tmp_path.parent / f"{tmp_path.name}.json"
     data = {"status": "passed", "suite": "all", "source_fingerprint": module.fingerprint(),
             "steps": [{"name": name, "status": "passed"} for name in
-                      ["protected-rules", "e2e-harness", "architecture", "backend-static", "backend", "desktop", "desktop-lint", "dashboard-types", "dashboard", "web-asset-build", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle", "business-contracts", "task-delivery-enable", "task-delivery-browser", "task-delivery-contracts"]]}
+                      ["protected-rules", "e2e-harness", "architecture", "backend-static", "backend", "desktop", "desktop-lint", "dashboard-types", "dashboard", "web-asset-build", "postgres-contract", "playwright", "load", "stack-stop", "process-lifecycle", "business-contracts", "task-delivery-enable", "task-delivery-browser", "task-delivery-contracts", "auction-houses-on", "auction-houses-on-browser", "auction-houses-off", "auction-houses-off-browser", "auction-houses-contracts"]]}
     import xml.etree.ElementTree as ET
     documents = {}
     for _, filename, prefix, minimum in module.CONTRACTS:
@@ -46,7 +46,7 @@ def test_deployment_rejects_source_changed_since_test(gate):
         module.validate(report)
 
 
-@pytest.mark.parametrize("missing", ["protected-rules", "e2e-harness", "architecture", "load", "playwright", "backend-static", "backend", "dashboard-types", "web-asset-build", "postgres-contract", "process-lifecycle", "task-delivery-enable", "task-delivery-browser", "task-delivery-contracts"])
+@pytest.mark.parametrize("missing", ["protected-rules", "e2e-harness", "architecture", "load", "playwright", "backend-static", "backend", "dashboard-types", "web-asset-build", "postgres-contract", "process-lifecycle", "task-delivery-enable", "task-delivery-browser", "task-delivery-contracts", "auction-houses-on", "auction-houses-on-browser", "auction-houses-off", "auction-houses-off-browser", "auction-houses-contracts"])
 def test_deployment_rejects_partial_quality_reports(gate, missing):
     module, _, report, data = gate
     data["steps"] = [step for step in data["steps"] if step["name"] != missing]
@@ -56,7 +56,7 @@ def test_deployment_rejects_partial_quality_reports(gate, missing):
 
 
 @pytest.mark.parametrize("problem", ["skipped", "failure", "error", "missing"])
-@pytest.mark.parametrize("filename", ["backend.xml", "task-delivery-browser.xml"])
+@pytest.mark.parametrize("filename", ["backend.xml", "task-delivery-browser.xml", "auction-houses-on-browser.xml", "auction-houses-off-browser.xml"])
 def test_deployment_requires_executed_business_scenarios_even_when_stages_are_green(gate, problem, filename):
     import xml.etree.ElementTree as ET
     module, _, report, _ = gate

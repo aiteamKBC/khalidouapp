@@ -32,6 +32,25 @@ CONTRACTS = [
     ("task-points-auction-winner", "task-delivery-browser.xml", "closed team auction respects", 1),
     ("task-points-auction-recovery", "task-delivery-browser.xml", "empty selected auctions can reopen", 1),
     ("task-points-desktop-handoff", "task-delivery-browser.xml", "desktop light default, task badge", 1),
+    # Spec 023: auction houses on, then off again on the same data.
+    ("auction-houses-sealed-bid-and-reasoned-award", "auction-houses-on-browser.xml", "houses: a published task takes one sealed bid each", 1),
+    ("auction-houses-no-other-bid-in-traffic", "auction-houses-on-browser.xml", "houses: nothing an employee's browser receives holds", 1),
+    ("auction-houses-bulk-award", "auction-houses-on-browser.xml", "houses: a quantity is divided between bidders", 1),
+    ("auction-houses-split-award", "auction-houses-on-browser.xml", "houses: a task in parts is awarded part by part", 1),
+    ("auction-houses-routine-next-version", "auction-houses-on-browser.xml", "houses: the next version of a routine is published", 1),
+    ("auction-houses-work-taken-back", "auction-houses-on-browser.xml", "houses: work taken back shows who bid before", 1),
+    ("auction-houses-strikes-and-ban", "auction-houses-on-browser.xml", "houses: an admin lifts a ban", 1),
+    ("auction-houses-dashboard-screens", "auction-houses-on-browser.xml", "houses: every dashboard screen opens clean in", 2),
+    ("auction-houses-portal-screens", "auction-houses-on-browser.xml", "houses: every portal screen opens clean in", 2),
+    ("auction-houses-tracker-journey", "auction-houses-on-browser.xml", "houses: one task from the sealed bid in the tracker", 1),
+    ("auction-houses-tracker-arabic", "auction-houses-on-browser.xml", "houses: the work screens of the tracker open in Arabic", 1),
+    ("auction-houses-off-dashboard", "auction-houses-off-browser.xml", "houses off: the dashboard has no entry", 1),
+    ("auction-houses-off-routes", "auction-houses-off-browser.xml", "houses off: every route is closed", 1),
+    ("auction-houses-off-portal", "auction-houses-off-browser.xml", "houses off: the portal has its old tasks tab", 1),
+    ("auction-houses-off-tracker", "auction-houses-off-browser.xml", "houses off: the tracker has no Work screen", 1),
+    ("auction-houses-off-points-as-before", "auction-houses-off-browser.xml", "Kanban points, employee testing", 1),
+    ("auction-houses-off-offers-as-before", "auction-houses-off-browser.xml", "an invited employee can see the delivery deadline", 1),
+    ("auction-houses-off-inbox-as-before", "auction-houses-off-browser.xml", "desktop light default, task badge", 1),
     ("retention-postgres-migration", "postgres-http.xml", "test_postgres_retention_migration_normalizes_90_days_and_enforces_30", 1),
     # Spec 013 review fixes.
     (
@@ -1233,6 +1252,11 @@ def validate(path):
         "task-delivery-enable",
         "task-delivery-browser",
         "task-delivery-contracts",
+        "auction-houses-on",
+        "auction-houses-on-browser",
+        "auction-houses-off",
+        "auction-houses-off-browser",
+        "auction-houses-contracts",
     }
     passed = {
         step["name"]
