@@ -6,24 +6,26 @@ from uuid import uuid4
 import pytest
 from openpyxl import load_workbook
 from sqlalchemy import event, select
+from test_payroll_stale_batch import PERIOD_FIRST, PERIOD_LAST, _seed
 
-from app.api.v1.cycle_review import get_cycle, download_cycle, CycleExport
+from app.api.v1.cycle_review import CycleExport, download_cycle, get_cycle
 from app.api.v1.screenshots import list_screenshots
 from app.core.exceptions import ApiError
 from app.domain.timekeeping.cycle_review import review_day, summarize
 from app.models import (
     AuditLog,
     DailyAttendance,
-    Employee,
     Device,
-    Screenshot,
+    Employee,
+    EmployeeWorkProfile,
     PayrollRun,
+    Screenshot,
     WorkSession,
 )
 from app.services import activity_timeline, cycle_review
+from app.services.attendance import calculate_daily_attendance
 from app.services.cycle_review import cycle_page
 from app.services.cycle_workbook import export_cycle
-from test_payroll_stale_batch import _seed, PERIOD_FIRST, PERIOD_LAST
 
 
 def project(minutes, off=False, **changes):
@@ -267,3 +269,43 @@ def test_replay_rebuilds_only_affected_day_without_writing(monkeypatch):
         cycle_page(db, admin, *days, selected=[person.id])
         assert rebuilt == [(person, days[0])]
         assert not db.new and not db.dirty
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_break_change_without_shift_change_matches_single_day_and_keeps_old_row(legacy):
+    factory, company, admin = _seed()
+    with factory() as db:
+        person = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        day = date(2026, 8, 3)
+        profile = db.scalar(
+            select(EmployeeWorkProfile).where(EmployeeWorkProfile.employee_id == person.id)
+        )
+        previous, _ = calculate_daily_attendance(db, employee=person, work_date=day)
+        db.commit()
+        profile.break_rules = [
+            {
+                "name": "Lunch",
+                "start_time": "13:00",
+                "end_time": "13:55",
+                "minutes": 55,
+                "paid": True,
+            }
+        ]
+        profile.updated_at = datetime.now(UTC) + timedelta(seconds=1)
+        if legacy:
+            previous.calculated_at = profile.updated_at + timedelta(seconds=1)
+            previous.calculation_sources = {
+                k: v
+                for k, v in previous.calculation_sources.items()
+                if k != "worked_paid_break_seconds"
+            }
+        db.commit()
+        expected, _ = calculate_daily_attendance(db, employee=person, work_date=day, persist=False)
+        assert expected.scheduled_start_at == previous.scheduled_start_at
+        assert expected.scheduled_end_at == previous.scheduled_end_at
+        assert expected.paid_break_seconds != previous.paid_break_seconds
+        result = cycle_page(db, admin, day, day, selected=[person.id])["rows"][0]["days"][0]
+        assert result["payable"] == expected.total_payable_seconds
+        assert result["paid_break"] == expected.paid_break_seconds
+        assert result["idle"] == expected.idle_seconds
+        assert not db.dirty and not db.new
