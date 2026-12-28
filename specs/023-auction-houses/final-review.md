@@ -171,15 +171,10 @@ The audit entry still says who won. The board shows that to every manager as wel
 
 ## 6. What is left
 
-1. **Medium, needs a decision. A manager who bid and lost sees the winner's points.** They are on the card, the
-   task, the shares and the review. A script confirmed it for the task and the shares. Only the history entry is
-   hidden. The contracts hide points only from somebody who may *still* bid, but the rule "who bid never sees the
-   others" says otherwise. Hiding them everywhere is simple for reading. The open question is whether that person
-   may still accept the winner's work, because acceptance shows the points and sets the bonus.
-2. **Medium, needs a decision. A tracker change is mixed into this branch.** Commit dc4c53bb changes how long
-   the server waits before it refuses a busy tracker (0.25 to 0.7 seconds, and 0.2 seconds for uploads) and reads
-   less history for late heartbeats. It is not part of auction houses and works with the switch off. It touches
-   tracking, so release it knowingly or on its own.
+1. **Decided by the owner (27 Dec 2026). A manager who bid and lost sees the winner's points** on the card, the
+   task, the shares and the review. It stays so. Only the history and the audit log keep the entry closed.
+2. **Not from this feature. Commit dc4c53bb** (how long the server waits for a busy tracker) is a colleague's change
+   that is already on `main`; this branch only started after it.
 3. **Low. A manager account without a linked employee is nobody.** The rules about own bids and own work follow
    `admin_users.employee_id`. If a person has both accounts and they are not linked, they can bid and also read,
    award and accept. Check the links of all managers before the switch goes on.
