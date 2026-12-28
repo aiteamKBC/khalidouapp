@@ -395,6 +395,29 @@ class HouseTaskUpdate(TaskFields):
     title: str | None = Field(default=None, min_length=1, max_length=255)
 
 
+class FailTask(Strict):
+    """The work did not work out and comes back to the manager. The reason follows the house's rule."""
+
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+class GiveStrike(Strict):
+    employee_id: UUID
+    house_id: UUID
+    task_id: UUID | None = None
+    reason: str | None = Field(default=None, max_length=2000)
+    # How many active strikes the form showed. Another number means someone else was first.
+    seen: int = Field(ge=0, le=1000)
+
+
+class CancelStrike(Strict):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class LiftBan(Strict):
+    note: str | None = Field(default=None, max_length=2000)
+
+
 class MoveTask(Strict):
     column_id: str = Field(min_length=1, max_length=40)
 

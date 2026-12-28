@@ -47,3 +47,22 @@ Already centred, so not changed: the question box (`components/Ask.tsx`) and the
 | The percentages of helpers stay visible while the points are hidden. | They do not give the price away. | Not a setting |
 | A manager whose view is hidden also cannot accept that work, change its points or shares, or decide about what is left. | They would be deciding about an amount they cannot see. Another manager or an admin does it. | Not a setting |
 | An archived last version never blocks the next one. | It will never be finished. | `routine.overlap` decides only about running versions |
+## M7: points, leaderboard and statistics
+
+| Choice | Why | How to change it |
+|---|---|---|
+| The approved round 2 screens are the design. Added: the exact band on every line, people without points, empty stage, private houses. | You had already approved them. | |
+| The average counts people who got points in the period. People without points are still listed, as below average. | In the General house everyone takes part, so counting all would push the average to almost nothing and everybody would look ahead. | `statistics.average_over`: with points (default) or everyone; company or house |
+| Across several houses a person is compared with the averages of their own houses, weighted by where they earned. | A plain sum would punish someone who helps a second house. | `statistics.average`: house (default) or company |
+| An employee sees an average only when at least 3 people count in it, unless the leaderboard of that house is open to them anyway. | With two people the average gives away the other one. | Fixed privacy rule, not a setting |
+| If statistics are opened to everyone, colleagues do not see each other's strikes or tracked time. | Those are private matters between a person and their managers. | Fixed privacy rule, not a setting |
+| A house that hides its leaderboard is left out of the company board for those who may not see it, and the board says so. | Otherwise its points could be worked out from the total. | `leaderboard.visible_to` |
+| The manager who may still bid still sees the monthly leaderboard. | It shows monthly totals and names no task. | `leaderboard.visible_to` does not cover this; it would need a new rule |
+| Equal points share a place. | Neither person earned a lower one. | Not a setting |
+| Only managers and admins can export, as a CSV file for Excel. | The file holds everyone's numbers. | Not a setting |
+
+More M6 details:
+
+- A manager who is banned from bidding still sees sealed bids like any manager who may bid, because the ban may be lifted. They can choose to read the bids, which ends their right to bid on that task.
+- Seeing who bid before, on work that came back, counts as reading the bids: that manager cannot bid on that work later.
+- Helpers are told that their share ended when work is taken back, but not the reason. The reason is for the holder and the managers.

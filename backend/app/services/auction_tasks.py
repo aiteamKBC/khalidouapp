@@ -41,13 +41,16 @@ from app.schemas.auction_houses import (
 from app.services import (
     auction_bids,
     auction_delivery,
+    auction_failure,
     auction_houses,
     auction_lots,
+    auction_performance_scope,
     auction_reviews,
     auction_rounds,
     auction_routines,
     auction_settings,
     auction_shares,
+    auction_strike_views,
     auction_viewers,
 )
 from app.services.auction_files import TASK_FILES, Upload, private_root
@@ -63,6 +66,7 @@ from app.services.auction_scope import (
     works_on,
 )
 from app.services.auction_share_notices import tell_ended
+from app.services.auction_bans import banned
 from app.services.auction_task_awards import (
     active_award,
     award as award_work,
@@ -162,6 +166,7 @@ def form(
     ).all()
     people = auction_houses.people(db, admin.company_id, employee_ids=member_ids)
     counts = open_counts(db, house.id, except_task=task_id)
+    out = banned(db, member_ids)
     limit = values["work.max_open_tasks"]
     # A task cannot depend on itself or on anything that already waits for it.
     waiting_for_it = (
@@ -187,6 +192,7 @@ def form(
                 "open_tasks": counts.get(member_id, 0),
                 "at_limit": limit is not None and counts.get(member_id, 0) >= limit,
                 "is_you": member_id == admin.employee_id,
+                "banned": member_id in out,
             }
             for member_id in member_ids
             if ("employee", member_id) in people
@@ -216,12 +222,17 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
             "auction_count": 0,
             "offer_count": 0,
             "review_count": 0,
+            "leaderboard": False,
+            "statistics": False,
+            "statistics_all": False,
+            "standing": None,
         }
+    house_count, pages = auction_performance_scope.status_of(
+        db, employee, _employee_houses(employee)
+    )
     return {
         "enabled": True,
-        "house_count": db.scalar(
-            select(func.count()).select_from(AuctionHouse).where(_employee_houses(employee))
-        ),
+        "house_count": house_count,
         "work_count": db.scalar(
             select(func.count())
             .select_from(Task)
@@ -230,6 +241,8 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
         "auction_count": auction_bids.waiting_count(db, employee),
         "offer_count": auction_shares.waiting_offers(db, employee),
         "review_count": auction_reviews.waiting_count(db, employee),
+        **pages,
+        "standing": auction_strike_views.standing(db, employee),
     }
 
 
@@ -500,7 +513,11 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             "This task is open for bids. Cancel the auction or choose a bid first.",
             409,
         )
-    if current is None and auction_lots.cutting(db, task) is not None:
+    if (
+        current is None
+        and auction_lots.cutting(db, task) is not None
+        and auction_failure.came_back(db, task) is None
+    ):
         raise ApiError(
             "USE_REST",
             "This task is given out in units or parts. Decide about what is left of it instead.",
