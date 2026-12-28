@@ -18,6 +18,8 @@ from app.models import (
     Device,
     Employee,
     EmployeeWorkProfile,
+    LatenessDeductionPolicy,
+    PayrollEntry,
     PayrollRun,
     Screenshot,
     WorkSession,
@@ -26,6 +28,7 @@ from app.services import activity_timeline, cycle_review
 from app.services.attendance import calculate_daily_attendance
 from app.services.cycle_review import cycle_page
 from app.services.cycle_workbook import export_cycle
+from app.services.payroll import refresh_run_entries
 
 
 def project(minutes, off=False, **changes):
@@ -309,3 +312,118 @@ def test_break_change_without_shift_change_matches_single_day_and_keeps_old_row(
         assert result["paid_break"] == expected.paid_break_seconds
         assert result["idle"] == expected.idle_seconds
         assert not db.dirty and not db.new
+
+
+def test_cycle_deductions_are_scoped_frozen_and_exported_as_numbers():
+    factory, company, admin = _seed()
+    first, last = date(2026, 8, 9), date(2026, 8, 10)
+    with factory() as db:
+        person = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        policy = LatenessDeductionPolicy(
+            company_id=company.id,
+            created_by_admin_user_id=admin.id,
+            starts_on=first,
+            enabled=True,
+            brackets=[
+                {"after_minutes": 30, "deduct_days": "0.5", "note": "=Late arrival"},
+                {"after_minutes": 45, "deduct_days": "1", "note": "Long delay"},
+            ],
+        )
+        db.add(policy)
+        db.commit()
+        db.expunge_all()
+
+        def read():
+            result = cycle_page(db, admin, first, last, selected=[person.id])["rows"][0]
+            assert "salary" not in str(result) and "calculation_snapshot" not in str(result)
+            assert not db.dirty and not db.new
+            return result
+
+        row = read()
+        assert row["totals"]["deductions"] == 1.5
+        assert row["deduction_amounts"] == {"EGP": 450}
+        assert [d["deduction"]["amount"] for d in row["days"]] == [150, 300]
+        assert row["days"][0]["deduction"]["frozen"] is False
+        assert db.scalar(select(PayrollRun)) is None
+        book = load_workbook(BytesIO(export_cycle(db, admin, first, last, [person.id])))
+        summary, daily = book["Summary"], book["Daily Details"]
+
+        def field(sheet, title):
+            return sheet.cell(2, next(c.column for c in sheet[1] if c.value == title))
+
+        assert field(summary, "Deductions (days)").value == 1.5
+        assert field(summary, "Deduction amount").value == 450
+        assert field(daily, "Deduction amount").value == 150
+        assert field(daily, "Deduction reason").data_type == "s"
+
+        run = PayrollRun(
+            company_id=company.id,
+            month=PERIOD_FIRST,
+            period_start=first,
+            period_end=last,
+            status="draft",
+            created_by_admin_user_id=admin.id,
+        )
+        db.add(run)
+        db.flush()
+        entries = refresh_run_entries(db, run)
+        saved = next(e for e in entries if e.employee_id == person.id)
+        assert saved.total_deductions == 450
+        run.status = "approved"
+        db.commit()
+        profile = db.scalar(
+            select(EmployeeWorkProfile).where(EmployeeWorkProfile.employee_id == person.id)
+        )
+        profile.salary_amount = 18000
+        db.commit()
+        assert read()["deduction_amounts"] == {"EGP": 450}
+        assert all(d["deduction"]["frozen"] for d in read()["days"])
+        assert (
+            db.scalar(select(PayrollEntry.total_deductions).where(PayrollEntry.id == saved.id))
+            == 450
+        )
+
+
+def test_cycle_grace_and_frozen_zero_do_not_become_new_penalties():
+    factory, company, admin = _seed()
+    with factory() as db:
+        person = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        first, last = date(2026, 8, 4), date(2026, 8, 5)
+
+        def read():
+            return cycle_page(db, admin, first, last, selected=[person.id])["rows"][0]
+
+        assert read()["totals"]["deductions"] == 0
+        db.add(
+            LatenessDeductionPolicy(
+                company_id=company.id,
+                created_by_admin_user_id=admin.id,
+                starts_on=first,
+                enabled=True,
+                brackets=[{"after_minutes": 10, "deduct_days": "0.5", "note": "Late"}],
+            )
+        )
+        db.commit()
+        assert "deduction" not in read()["days"][0]
+        assert read()["totals"]["deductions"] == 0.5
+        run = PayrollRun(
+            company_id=company.id,
+            month=PERIOD_FIRST,
+            period_start=last,
+            period_end=last,
+            status="paid",
+            created_by_admin_user_id=admin.id,
+        )
+        db.add(run)
+        db.flush()
+        db.add(
+            PayrollEntry(
+                company_id=company.id,
+                payroll_run_id=run.id,
+                employee_id=person.id,
+                calculation_snapshot={"automatic_lateness_deductions": []},
+            )
+        )
+        db.commit()
+        assert read()["deduction_amounts"] == {}
+        assert read()["totals"]["deductions"] == 0

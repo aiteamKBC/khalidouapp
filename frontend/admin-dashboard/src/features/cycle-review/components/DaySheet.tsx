@@ -12,6 +12,7 @@ import {
   clock,
   duration,
   includesDay,
+  formatDeductions,
   windowFor,
   type Row,
   type Detail,
@@ -227,6 +228,12 @@ export function DaySheet({
             Worked <b>{duration(row.totals.worked)}</b> · Before{" "}
             <b>{duration(row.totals.before)}</b> · After <b>{duration(row.totals.after)}</b> · Rest
             days <b>{row.totals.rest_days}</b>
+            {row.totals.deductions > 0 && (
+              <>
+                {" "}
+                · Deductions <b>{formatDeductions(row.totals.deductions, row.deduction_amounts)}</b>
+              </>
+            )}
           </span>
         </div>
         {comparison ? (
@@ -248,6 +255,7 @@ export function DaySheet({
                 {[
                   "Date",
                   "Status",
+                  "Deductions",
                   "Captures",
                   "Shift",
                   "Arrival",
@@ -296,6 +304,25 @@ export function DaySheet({
                     <td>
                       <span data-status={d.status}>{labels[d.status][1]}</span>
                       {d.leave && <small>{d.leave}</small>}
+                    </td>
+                    <td>
+                      {d.deduction ? (
+                        <div className="grid gap-1 text-left max-w-64 whitespace-normal">
+                          <b>
+                            {formatDeductions(d.deduction.deduct_days, {
+                              [d.deduction.currency]: d.deduction.amount,
+                            })}
+                          </b>
+                          <span>{d.deduction.reason}</span>
+                          <small>
+                            {d.deduction.late_minutes} min late · Rule ≥{" "}
+                            {d.deduction.threshold_minutes} min
+                          </small>
+                          {d.deduction.frozen && <small>Approved payroll</small>}
+                        </div>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td>
                       {canSee && d.from && d.status !== "future" ? (
@@ -352,7 +379,13 @@ export function DaySheet({
               })}
             </tbody>
           </table>
-          {!days.length && <p className="km-message">No matching dates in this period.</p>}
+          {!days.length && (
+            <p className="km-message">
+              {detail.metric === "deductions"
+                ? "No automatic lateness deductions in this period."
+                : "No matching dates in this period."}
+            </p>
+          )}
         </div>
       </SheetContent>
     </Sheet>

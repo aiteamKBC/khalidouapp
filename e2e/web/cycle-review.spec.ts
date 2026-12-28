@@ -19,9 +19,14 @@ test("HR opens one cycle, drills down without day requests and downloads the fil
   await page.getByPlaceholder("Find employee").fill(seed().employees.day.name);
   const first = page.locator(".km-person").first();
   await expect(first).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole("columnheader", {name: "Deductions"})).toBeVisible();
   const initial = calls.length;
   expect(initial).toBeGreaterThan(0);
   expect(calls.every((p) => p === "/api/v1/cycle-review")).toBeTruthy();
+  await page.getByRole("button", {name: /· Deductions 0 days/}).first().click();
+  await expect(page.getByText("No automatic lateness deductions in this period.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".km-sheet")).toHaveCount(0);
   await page.getByRole("button", { name: "Show days" }).click();
   const days = page.locator(".km-date");
   await expect(days.first()).toContainText("26/");

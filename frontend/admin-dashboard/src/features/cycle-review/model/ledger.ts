@@ -14,7 +14,17 @@ export const labels = {
   outside: ["", "Outside employment"],
 } as const;
 export type Status = keyof typeof labels;
+export type Deduction = {
+  deduct_days: number;
+  amount: number;
+  currency: string;
+  threshold_minutes: number;
+  late_minutes: number;
+  reason: string;
+  frozen: boolean;
+};
 export type Day = {
+  deduction?: Deduction;
   date: string;
   status: Status;
   review: string[];
@@ -62,6 +72,7 @@ export type CountKey =
   | "on_time"
   | "grace"
   | "late_days"
+  | "deductions"
   | "early_days"
   | "rest_days"
   | "unknown";
@@ -72,6 +83,7 @@ export type Row = {
   job: string | null;
   teams: string[];
   days: Day[];
+  deduction_amounts: Record<string, number>;
   review: string[];
   totals: Record<TimeKey | CountKey, number> & { punctuality: number | null };
   comparison: null | { absent: number; payable: number; approved: number; late: number };
@@ -90,6 +102,7 @@ export const columns: [Metric, string][] = [
   ["late_days", "Late days"],
   ["raw", "Raw late"],
   ["late", "Past grace"],
+  ["deductions", "Deductions"],
   ["worked", "Worked"],
   ["payable", "Payable"],
   ["extra", "Shift OT"],
@@ -116,6 +129,7 @@ export const filters = {
   all: "All employees",
   review: "Needs review",
   late: "Late",
+  deductions: "With deductions",
   absent: "Absent",
   short: "Short hours",
   overtime: "Overtime",
@@ -129,6 +143,8 @@ export function matches(row: Row, filter: Filter) {
       return row.review.length > 0;
     case "late":
       return t.late_days > 0;
+    case "deductions":
+      return t.deductions > 0;
     case "absent":
       return t.absent > 0;
     case "short":
@@ -149,6 +165,8 @@ export function includesDay(d: Day, metric?: Detail["metric"]) {
       return d.review.length > 0;
     case "late_days":
       return d.status === "late";
+    case "deductions":
+      return !!d.deduction;
     case "rest_days":
       return d.status === "rest_work";
     case "early_days":
@@ -186,10 +204,21 @@ export function duration(value?: number | null, precise = false) {
 }
 export const clock = (value?: string | null) => value?.slice(11, 16) ?? "—";
 export const dateLabel = (day: string) => day.slice(8) + "/" + day.slice(5, 7);
+export function formatDeductions(days: number, amounts: Record<string, number>) {
+  const money = Object.entries(amounts).map(
+    ([currency, amount]) =>
+      amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+      " " +
+      currency,
+  );
+  return [days + (days === 1 ? " day" : " days"), ...money].join(" · ");
+}
 export function formatMetric(row: Row, key: Metric) {
   const value = row.totals[key];
+  if (key === "deductions" && value) return formatDeductions(value, row.deduction_amounts);
   if (value == null || (row.days.every((d) => !d.from) && key !== "unknown")) return "—";
   if (key === "punctuality") return value + "%";
+  if (key === "deductions") return "0 days";
   return durations.some((k) => k === key) ? duration(value) : String(value);
 }
 export function windowFor(day: Day, kind: WindowKind) {
