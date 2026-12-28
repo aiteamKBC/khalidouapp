@@ -71,9 +71,9 @@ def takes_part(h, work, part):
 def test_nobody_changes_the_deadline_or_the_metrics_of_their_own_work(h, work, part, account):
     link_account(h, account, takes_part(h, work, part))
     for change in TERMS:
-        refused(edit(h, work, account, **change), "OWN_WORK", 409)
+        refused(edit(h, work, account, **change), "OWN_WORK", 403)
         # Not hidden behind a field they may change, which is then not saved either.
-        refused(edit(h, work, account, title="Renamed", **change), "OWN_WORK", 409)
+        refused(edit(h, work, account, title="Renamed", **change), "OWN_WORK", 403)
     assert judged_by(h, work) == (DEADLINE, [("m1", 5)])
     assert task_row(h, work).name != "Renamed"
 
@@ -102,7 +102,7 @@ def test_nobody_changes_the_rules_of_their_own_work(h, work, part):
         set_rules(h, work, "hr", clear=["acceptance.steps"]),
         set_rules(h, work, "hr", **{"tickets.enabled": False}),
     ):
-        refused(response, "OWN_WORK", 409)
+        refused(response, "OWN_WORK", 403)
     assert [(row.key, row.value) for row in rows(h, AuctionSettingValue)] == saved
     assert len(rows(h, AuctionSettingChange)) == changes
     # A task they have no part in is as open as before.
@@ -133,7 +133,7 @@ def test_the_screens_know_it_before(h, work):
 
 def test_it_ends_with_their_part_in_the_work(h, work):
     link_account(h, "lead", "visible")
-    refused(edit(h, work, deadline=None), "OWN_WORK", 409)
+    refused(edit(h, work, deadline=None), "OWN_WORK", 403)
     data(run(h, work, "assign", "hr", employee_id=person_id(h, "ben"), points=55))
     assert task_of(h, work)["can"]["edit_terms"] is True
     data(edit(h, work, deadline=None))

@@ -147,7 +147,7 @@ def refuse_own_terms(db: Session, admin: AdminUser, task: Task) -> None:
             "OWN_WORK",
             "You are part of this work, so another manager has to change its deadline, "
             "metrics or rules.",
-            409,
+            403,
         )
 
 
