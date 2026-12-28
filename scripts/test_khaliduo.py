@@ -38,7 +38,8 @@ def main():
     initial_source = fingerprint()
     result = {"profile": args.profile, "suite": args.suite, "seed": args.seed, "status": "running", "steps": [], "source_fingerprint": initial_source, "e2e_port_offset": ports["offset"]}
     env = dict(os.environ, KHALIDUO_TEST_PROFILE=args.profile, FC_SEED=str(args.seed), PYTHONUTF8="1",
-               KHALIDUO_TEST_PYTHON=sys.executable, E2E_WEB_MODE="production", KHALIDUO_E2E_TASK_POINTS="false")
+               KHALIDUO_TEST_PYTHON=sys.executable, E2E_WEB_MODE="production", KHALIDUO_E2E_TASK_POINTS="false",
+               KHALIDUO_E2E_AUCTION_HOUSES="false")
     node = shutil.which("node")
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
     npx = shutil.which("npx.cmd" if WINDOWS else "npx")
@@ -96,6 +97,7 @@ def main():
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
             files.append(str(dashboard / "src/features/task-delivery/allocations.test.ts"))
             files.extend(sorted(glob.glob(str(dashboard / "src/features/assessments/*.test.ts"))))
+            files.extend(sorted(glob.glob(str(dashboard / "src/features/auction-houses/*.test.ts"))))
             files.extend(sorted(glob.glob(str(dashboard / "scripts/*.test.mjs"))))
             step("dashboard", [node, "--test", "--test-reporter=spec", "--test-reporter=junit",
                                "--test-reporter-destination=stdout", f"--test-reporter-destination={report / 'dashboard.xml'}", *files], dashboard)
@@ -144,6 +146,20 @@ def main():
                 # opt-in cases cannot satisfy this stage.
                 points_coverage = business_contracts(report, filenames={"task-delivery-browser.xml"})
                 result["steps"].append({"name": "task-delivery-contracts", "status": "passed", "contracts": points_coverage})
+                save()
+                # Spec 023: with auction houses on, then off again over what the first run left behind.
+                # The off run repeats the older points specs, which have to pass as they did before.
+                for state, specs in (
+                    ("on", ["web/auction-houses.spec.ts", "web/auction-houses-pages.spec.ts", "desktop/auction-houses.spec.ts"]),
+                    ("off", ["web/auction-houses-off.spec.ts", "desktop/auction-houses-off.spec.ts",
+                             "web/task-delivery.spec.ts", "desktop/task-inbox.spec.ts"]),
+                ):
+                    step(f"auction-houses-{state}", [node, str(ROOT / "e2e/lib/houses.ts"), state])
+                    step(f"auction-houses-{state}-browser", [npx, "playwright", "test", *specs], ROOT / "e2e",
+                         {"E2E_REUSE_STACK": "1"}, timeout=2700)
+                    shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / f"auction-houses-{state}-browser.xml")
+                houses_coverage = business_contracts(report, filenames={"auction-houses-on-browser.xml", "auction-houses-off-browser.xml"})
+                result["steps"].append({"name": "auction-houses-contracts", "status": "passed", "contracts": houses_coverage})
                 save()
         if args.suite == "all":
             coverage = business_contracts(report)

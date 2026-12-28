@@ -90,9 +90,21 @@ State: **nothing on this list has been run.**
 | `backend/tests/test_auction_settings_effect.py` | Acceptance | new, every rule works at every level and the nearer level wins |
 | `e2e/tools/test_auction_houses_postgres.py` | Acceptance | new, two people at the same moment, runs only on the disposable PostgreSQL |
 | `e2e/tools/postgres_contracts.py` | Acceptance | existing, changed: runs the file above, alone with `--auction-houses-only` |
+| `e2e/seed/seed_houses.py` | End to end | new, two invented houses with people and work in every state, holds no tests |
+| `e2e/lib/houses.ts` | End to end | new, restarts the local backend with or without the feature, holds no tests |
+| `e2e/lib/houses-demo.ts` | End to end | new, the same stack to look at by hand, holds no tests |
+| `e2e/fixtures/houses.ts` | End to end | new, shared helpers, holds no tests |
+| `e2e/web/auction-houses.spec.ts` | End to end | new, bid, award, quantity, parts, routine, take back, strikes, network traffic |
+| `e2e/web/auction-houses-pages.spec.ts` | End to end | new, every screen in English and Arabic; M7 screens still to be added to its list |
+| `e2e/desktop/auction-houses.spec.ts` | End to end | new, one task from publishing to posted points through the tracker |
+| `e2e/web/auction-houses-off.spec.ts` | End to end | new, runs with the feature off |
+| `e2e/desktop/auction-houses-off.spec.ts` | End to end | new, runs with the feature off |
+| `scripts/quality_report.py` | End to end | existing, changed: names the scenarios that must have run |
+| `scripts/test_khaliduo.py` | End to end | existing, changed: the stage, and the unit tests of the feature in the dashboard step |
+| `backend/tests/test_quality_gate.py` | End to end | existing, changed: the new steps and result files |
 
-No end-to-end test covers this feature yet. The existing end-to-end suite still
-has to pass, with the feature off.
+The end-to-end specs were written and listed, but **not run yet**. The existing
+end-to-end suite still has to pass, with the feature off.
 
 ## Commands
 
@@ -154,6 +166,19 @@ End to end (starts its own disposable database):
 ```
 cd e2e
 npm run e2e
+```
+
+In that run the auction-house specs skip themselves. The quality gate below runs
+them. To run only them, build the tracker (`e2e/README.md`), then:
+
+```
+cd e2e
+node lib/up.ts
+node lib/houses.ts on
+E2E_REUSE_STACK=1 npx playwright test web/auction-houses.spec.ts web/auction-houses-pages.spec.ts desktop/auction-houses.spec.ts
+node lib/houses.ts off
+E2E_REUSE_STACK=1 npx playwright test auction-houses-off web/task-delivery.spec.ts desktop/task-inbox.spec.ts
+node lib/down.ts
 ```
 
 Quality gate, last:

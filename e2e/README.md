@@ -72,6 +72,23 @@ enabled, and `task-delivery-browser.xml` must contain the named passing browser
 and desktop contracts. Skipped points scenarios cannot satisfy the release gate.
 The dashboard stage also executes the fractional allocation regression.
 
+Auction houses (spec 023) follow in the same way, twice. `lib/houses.ts on` adds an
+invented seed of two houses (`seed/seed_houses.py`) and restarts the disposable
+backend with the feature; `lib/houses.ts off` restarts it without, on the same data.
+The off run also repeats the older points and task-inbox specs. The contracts in
+`scripts/quality_report.py` name each scenario, so a skipped one fails the stage.
+In the ordinary `playwright` stage these specs skip themselves.
+
+To look at the houses by hand, with work in every state:
+
+```
+node lib/houses-demo.ts     # starts the stack and prints the addresses and the invented sign-ins
+node lib/down.ts            # stops it
+```
+
+`KHALIDUO_E2E_PORT_OFFSET=1000` keeps it beside another local stack; set it for both
+commands. For the tracker window, build the desktop against the printed proxy port.
+
 ## Generated sequences and replay
 
 `backend/tests/test_time_state_machine.py` uses Hypothesis to generate starts,
