@@ -21,7 +21,7 @@ test("a month that cannot exist is this month", () => {
 const row = (name: string, points: number, hidden = false): StatRow => ({
   person: { id: name, kind: "employee", name, avatar_url: null, team_id: null, arms: null }, team: null, points,
   average: hidden ? null : 20.25, ratio: hidden ? null : points / 20.25, band: hidden ? null : "on",
-  measures: { bids: 3, won: 1, done: 2, on_time: 1, with_deadline: 2, returns: 0, tickets: 0, strikes: hidden ? null : 1, tracked_seconds: hidden ? null : 3661 },
+  measures: { bids: 3, won: 1, done: 2, requested: 1, on_time: 1, with_deadline: 2, returns: 0, tickets: 0, strikes: hidden ? null : 1, tracked_seconds: hidden ? null : 3661 },
 });
 
 test("the file has every row, exact points, Arabic names, and no cell that a spreadsheet would run", () => {
@@ -38,7 +38,7 @@ test("the file has every row, exact points, Arabic names, and no cell that a spr
 });
 
 test("a number nobody may see is an empty cell, never 0", () => {
-  assert.ok(statisticsCsv([row("Lina", 12, true)], "en").includes("Lina,,12,,,,3,1,2,1,2,0,0,,\r\n"));
+  assert.ok(statisticsCsv([row("Lina", 12, true)], "en").includes("Lina,,12,,,,3,1,2,1,1,2,0,0,,\r\n"));
 });
 
 test("a colleague's number of bids is not shown and not exported", () => {
@@ -46,7 +46,7 @@ test("a colleague's number of bids is not shown and not exported", () => {
   assert.equal(bidsWon(one.measures).en, "1 of 3");
   one.measures.bids = null;
   assert.equal(bidsWon(one.measures).en, "1");
-  assert.ok(statisticsCsv([one], "en").includes(",,1,2,1,2,0,0,"));
+  assert.ok(statisticsCsv([one], "en").includes(",,1,2,1,1,2,0,0,"));
 });
 
 test("the name of the file holds the period and the house, and no person", () => {

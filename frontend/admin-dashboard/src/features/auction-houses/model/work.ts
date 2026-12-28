@@ -129,6 +129,6 @@ export const cardFrom = (task: TaskDetail): Card => ({
   position: task.position, priority: task.priority, labels: task.labels, blocked: task.blocked,
   deadline: task.deadline, points: task.points, checklist: task.checklist, holder: task.holder, can_move: task.can_move,
   auction: task.auction, mine: task.mine, helpers: task.helpers, open_tickets: task.open_tickets, lot: task.lot,
-  routine: task.routine, points_hidden: task.points_hidden, came_back: task.came_back,
+  routine: task.routine, points_hidden: task.points_hidden, came_back: task.came_back, requested: task.requested,
 });
 export const replaceCard = (cards: Card[], fresh: Card) => cards.map((card) => (card.id === fresh.id ? fresh : card));

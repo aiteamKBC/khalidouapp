@@ -9,7 +9,7 @@ import { managerNotices } from "../api/houses";
 import { usePortalPerson } from "../queries/portal";
 import { NoticeBell, NoticePanel, useHouseNotices } from "../employee/Notices";
 import { useText } from "../kit/i18n";
-import { ArrowLeft, ChartBar, Landmark, SearchCheck, Settings2, ShieldAlert, Trophy } from "../kit/icons";
+import { ArrowLeft, ChartBar, Landmark, SearchCheck, Send, Settings2, ShieldAlert, Trophy } from "../kit/icons";
 import { Empty, Face } from "../kit/kit";
 import { showsReviews, showsStrikes } from "../model/access";
 import type { AdminStatus, HouseNotice } from "../model/types";
@@ -42,6 +42,7 @@ export function PortalFrame({ status, children }: { status: AdminStatus | undefi
       {status && (
         <nav ref={views} className="tabs slim-views" aria-label={t("Manage houses", "إدارة الدور")}>
           <Link to="/auction-houses" activeOptions={{ exact: true }}><Landmark size={18} />{t("Houses", "الدور")}</Link>
+          <Link to="/auction-houses/requests"><Send size={18} />{t("Requests", "الطلبات")}{status.request_count > 0 && <span className="view-count num">{status.request_count}</span>}</Link>
           {showsReviews(status) && <Link to="/auction-houses/reviews"><SearchCheck size={18} />{t("Work to review", "أعمال للمراجعة")}{waiting > 0 && <span className="view-count num">{waiting}</span>}</Link>}
           {showsStrikes(status) && <Link to="/auction-houses/strikes"><ShieldAlert size={18} />{t("Strikes", "الإنذارات")}</Link>}
           <Link to="/auction-houses/leaderboard"><Trophy size={18} />{t("Leaderboard", "لوحة الصدارة")}</Link>
@@ -64,6 +65,7 @@ function Bell() {
     const opens = noticeOpens(notice.type);
     if (opens === "strikes" || !notice.task_id) return void navigate({ to: "/auction-houses/strikes" });
     if (opens === "review") return void navigate({ to: "/auction-houses/reviews", search: { task: notice.task_id } });
+    if (opens === "request") return void navigate({ to: "/auction-houses/requests", search: { task: notice.task_id } });
     void navigate({ to: opens === "bids" ? "/auction-houses/task/$taskId/bids" : "/auction-houses/task/$taskId", params: { taskId: notice.task_id } });
   };
   return <><NoticeBell unread={notices.list?.unread_count ?? 0} onOpen={() => setOpen(true)} />{open && <NoticePanel notices={notices} onClose={() => setOpen(false)} onOpen={show} />}</>;

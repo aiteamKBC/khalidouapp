@@ -8,7 +8,7 @@ const person = (id: string, name = id): Person => ({ id, kind: "employee", name,
 const leader = (id: string, place: number, points: number): LeaderRow => ({ place, person: person(id), team: null, points, moved: null, gain: null, trend: [] });
 const stat = (id: string, points: number, ratio: number | null, band: StatRow["band"], change: Partial<StatRow> = {}): StatRow => ({
   person: person(id), team: null, points, average: ratio === null ? null : 20, ratio, band,
-  measures: { bids: 4, won: 2, done: 3, on_time: 2, with_deadline: 3, returns: 1, tickets: 0, strikes: null, tracked_seconds: null }, ...change,
+  measures: { bids: 4, won: 2, done: 3, requested: 1, on_time: 2, with_deadline: 3, returns: 1, tickets: 0, strikes: null, tracked_seconds: null }, ...change,
 });
 
 test("months cross the year in both directions, and the arrows stop at both ends", () => {

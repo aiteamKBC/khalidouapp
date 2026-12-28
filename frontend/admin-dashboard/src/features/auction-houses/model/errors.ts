@@ -86,6 +86,11 @@ const SAY: Record<string, Name> = {
   AWARD_CHANGED: { en: "The bids changed while you were choosing. Look at them again.", ar: "تغيّرت العروض أثناء الاختيار. راجعها مرة أخرى." },
   REST_CHANGED: { en: "What is left has changed. Look at it again.", ar: "تغيّر المتبقي. راجعه مرة أخرى." },
   TOO_MANY_LOTS: { en: "This makes more than 50 lots. Choose a larger lot.", ar: "ينتج عن هذا أكثر من 50 حصة. اختر حجمًا أكبر للحصة." },
+  // Work asked for without an auction.
+  REQUESTS_OFF: { en: "This house does not take requests at the moment. Choose another house, or ask its manager.", ar: "لا تستقبل هذه الدار طلبات حاليًا. اختر دارًا أخرى أو راجع مديرها." },
+  REQUEST_CHANGED: { en: "A manager answered this request in the meantime. Read it as it is now, then decide.", ar: "وصل رد مدير على هذا الطلب في هذه الأثناء. راجعه كما هو الآن ثم قرر." },
+  REQUEST_CLOSED: { en: "This request is already settled, so it can no longer change.", ar: "انتهى هذا الطلب بالفعل، فلا يمكن تعديله." },
+  REQUEST_NOT_FOUND: { en: "This request is no longer available to you.", ar: "لم يعد هذا الطلب متاحًا لك." },
   POINTS_TOO_LARGE: { en: "The total comes to more than 1,000,000 points. Lower the points or the quantity.", ar: "يتجاوز الإجمالي 1,000,000 نقطة. قلّل النقاط أو الكمية." },
 };
 const UNKNOWN: Name = { en: "The change could not be completed. Try again in a moment.", ar: "تعذّر إتمام العملية. حاول مرة أخرى بعد قليل." };

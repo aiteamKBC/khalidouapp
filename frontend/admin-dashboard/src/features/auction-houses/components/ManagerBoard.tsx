@@ -5,6 +5,7 @@ import { Art } from "../kit/art";
 import { useText } from "../kit/i18n";
 import { Flag, Undo2 } from "../kit/icons";
 import { KindLine } from "../kit/lots";
+import { RequestedMark } from "../employee/Versions";
 import { VersionMark } from "../kit/routines";
 import type { Card, Column } from "../model/types";
 import { PRIORITY_NAMES, columnOf, dropOn } from "../model/work";
@@ -83,6 +84,7 @@ function AuctionCard({ card, soonHours, onOpen, onEnded }: { card: Card; soonHou
       {pressing && <span className="card-flags"><span className="card-flag is-priority"><Flag size={12} />{l(PRIORITY_NAMES[pressing])}</span></span>}
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
       <VersionMark routine={card.routine} />
+      <RequestedMark requested={card.requested} />
       <KindLine lot={card.lot} />
       {!auction && card.came_back ? <span className="card-back"><Undo2 size={15} />{t("Came back to you", "عادت إليك")}</span>
         : !auction && card.lot?.left ? (

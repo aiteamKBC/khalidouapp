@@ -26,6 +26,7 @@ from app.services.auction_request_common import (
     own_request,
     read_request,
     visible,
+    workable,
 )
 from app.services.auction_requests import own_rules, terms_of
 from app.services.auction_scope import get_managed_house
@@ -149,8 +150,12 @@ def mine(db: Session, employee: Employee, before: str | None) -> dict[str, Any]:
     settled = _page(
         db, employee, _query(employee).where(HouseTaskRequest.state.in_(CLOSED)), before
     )
+    trackable = {task.id for task, _house in workable(db, employee)} if still_open else set()
+    open_lines = _lines(db, employee, still_open)
+    for line, (_request, task, _house) in zip(open_lines, still_open, strict=True):
+        line["track"] = task.id in trackable
     return {
-        "open": _lines(db, employee, still_open),
+        "open": open_lines,
         "closed": settled["items"],
         "next": settled["next"],
         "can_ask": bool(houses_to_ask(db, employee)),

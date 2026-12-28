@@ -32,7 +32,13 @@ from app.models import (
     TaskChecklistItem,
 )
 from app.schemas.auction_houses import SendBid
-from app.services import auction_houses, auction_reviews, auction_settings, auction_shares
+from app.services import (
+    auction_houses,
+    auction_request_common,
+    auction_reviews,
+    auction_settings,
+    auction_shares,
+)
 from app.services.activity_timeline import local_today
 from app.services.auction_bans import banned
 from app.services.auction_families import routines_of
@@ -397,6 +403,8 @@ def place(db: Session, employee: Employee, task_id: UUID) -> dict[str, str | Non
         return {"view": "review"}
     if db.scalar(select(Task.id).where(Task.id == task_id, works_on(employee))) is not None:
         return {"view": "work"}
+    if auction_request_common.own_unagreed(db, employee, task_id):
+        return {"view": "request"}
     now = datetime.now(UTC)
     found = _find(db, employee, task_id, _may_see(db, employee, now))
     if (found is None or shown_state(found[0], now) != OPEN) and _went_wrong(db, employee, task_id):

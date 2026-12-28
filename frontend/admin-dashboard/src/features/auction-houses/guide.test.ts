@@ -27,12 +27,12 @@ test("both guides cover everything the owner asked for", () => {
     employee: [
       ["finding auctions", "find", /Auctions/], ["sealed bids", "bid", /sealed/], ["a quantity", "lots", /Points for each one/], ["parts", "lots", /each part/],
       ["helpers and shares", "helpers", /Share this work/], ["handing in", "handin", /Hand in the work/], ["tickets", "tickets", /Mark fixed/],
-      ["points", "points", /My points/], ["strikes", "strikes", /Strikes/], ["bans", "strikes", /ban/],
+      ["points", "points", /My points/], ["asking for work", "requests", /Ask to do a task/], ["strikes", "strikes", /Strikes/], ["bans", "strikes", /ban/],
     ],
     manager: [
       ["houses", "houses", /New house/], ["publishing", "publish", /New task/], ["awarding", "award", /Award the task/], ["bulk tasks", "lots", /Many of the same/],
       ["split tasks", "lots", /In parts/], ["routine tasks", "routines", /Make it a routine/], ["acceptance", "accept", /Work to review/],
-      ["taking work back", "takeback", /Take the work back/], ["strikes", "strikes", /Give a strike/], ["settings", "settings", /Save changes/],
+      ["taking work back", "takeback", /Take the work back/], ["strikes", "strikes", /Give a strike/], ["requests", "requests", /Agree as asked/], ["settings", "settings", /Save changes/],
     ],
   };
   for (const [guide, chapters] of guides) {
@@ -77,6 +77,7 @@ test("the guide opens at the chapter of the screen", () => {
   assert.equal(manager("/routines/r1/publish"), "routines");
   assert.equal(manager("/task/t1/bids"), "award");
   assert.equal(manager("/reviews"), "accept");
+  assert.equal(manager("/requests"), "requests");
   assert.equal(manager("/leaderboard"), "results");
   assert.equal(manager("/statistics"), "results");
   assert.equal(manager("/strikes"), "strikes");
@@ -86,6 +87,8 @@ test("the guide opens at the chapter of the screen", () => {
   assert.equal(employeeChapter("work", "share"), "helpers");
   assert.equal(employeeChapter("work", "offers"), "helpers");
   assert.equal(employeeChapter("work", "points"), "points");
+  assert.equal(employeeChapter("work", "requests"), "requests");
+  assert.equal(employeeChapter("work", "ask"), "requests");
   // The page in place of My work stays behind when another view is open.
   assert.equal(employeeChapter("auctions", "share"), "find");
   assert.equal(employeeChapter("review", undefined), "review");

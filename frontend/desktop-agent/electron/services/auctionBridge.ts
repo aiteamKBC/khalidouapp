@@ -5,8 +5,8 @@
 export type AuctionCall = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: string; body?: Record<string, unknown> };
 export type AuctionUpload = { taskId: string; name: string; type: string; bytes: Uint8Array };
 /** Where a file belongs: work the person holds, a task open for bids, their own bid, delivered work, or
- *  work they check (the task's own file, or a delivered one when `submissionId` is set). */
-export type AuctionFileSource = "task" | "auction" | "bid" | "delivery" | "review";
+ *  work they check (the task's own file, or a delivered one when `submissionId` is set), or work they asked for. */
+export type AuctionFileSource = "task" | "auction" | "bid" | "delivery" | "review" | "request";
 export type AuctionFile = { source: AuctionFileSource; taskId: string; submissionId?: string; attachmentId: string; name: string };
 /** The body the server calls `SendBid`: one price for everything, a quantity, or parts. The rest is null. */
 export type AuctionBidFields = {
@@ -24,6 +24,21 @@ export type AuctionBidFile = { name: string; type: string; bytes: Uint8Array };
 export type AuctionBid = { taskId: string; bid: AuctionBidFields; files: AuctionBidFile[] };
 /** Finished work with its files. The body the server calls `HandIn`. */
 export type AuctionHandIn = { taskId: string; delivery: { note: string | null; creativity: string | null }; files: AuctionBidFile[] };
+/** Work the person asks for. The body the server calls `AskForTask`; what they left out is not sent. */
+export type AuctionAskFields = {
+  house_id: string;
+  title: string;
+  points?: number;
+  description?: string;
+  start_date?: string;
+  deadline?: string;
+  estimated_minutes?: number;
+  labels?: string[];
+  priority?: "low" | "medium" | "high" | "urgent";
+  metrics?: { metric_id: string; score: number }[];
+  checklist?: string[];
+};
+export type AuctionAsk = { request: AuctionAskFields; files: AuctionBidFile[] };
 /** A picture of work the person checks. */
 export type AuctionShot = { taskId: string; shotId: string; size: "thumbnail" | "file" };
 export type AuctionResult =
@@ -67,6 +82,10 @@ const ROUTES: [AuctionCall["method"], RegExp][] = (
     ["GET", "/offers"],
     ["POST", `/offers/${ID}/(accept|decline)`],
     ["POST", `${TASK}/tickets/${ID}/reply`],
+    ["GET", `/requests(\\?before=${MARK})?`],
+    ["GET", "/requests/form"],
+    ["GET", `/requests/${ID}`],
+    ["POST", `/requests/${ID}/(withdraw|accept|refuse)`],
     ["GET", "/points"],
     ["GET", `/points/history(\\?before=${MARK})?`],
     ["GET", `/leaderboard${OVER}`],
@@ -91,6 +110,8 @@ const words = (value: unknown, max: number) =>
   value === null ? null : typeof value === "string" && value.length <= max ? value : undefined;
 const within = (value: unknown, low: number, high: number): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= low && value <= high;
+
+const isVersion = (value: unknown): value is number => within(value, 1, 1_000_000) && Number.isInteger(value);
 
 type Body = Record<string, unknown>;
 /** Answers about points and acceptance are rebuilt field by field: nothing else leaves here. */
@@ -125,6 +146,12 @@ const BODIES: [RegExp, (body: Body) => Body | null][] = [
   [new RegExp(`^${REVIEW}/tickets$`), ({ submission_id, title, body }) => {
     const name = words(title, 200), text = words(body, 4000);
     return isId(submission_id) && name && text ? { submission_id, title: name, body: text } : null;
+  }],
+  [new RegExp(`^/requests/${ID}/withdraw$`), () => ({})],
+  [new RegExp(`^/requests/${ID}/accept$`), ({ version }) => (isVersion(version) ? { version } : null)],
+  [new RegExp(`^/requests/${ID}/refuse$`), ({ version, reason }) => {
+    const why = words(reason, 2000);
+    return isVersion(version) && why !== undefined ? { version, reason: why } : null;
   }],
   // Exactly one of the three.
   [/^\/notices\/seen$/, (body) => {
@@ -242,11 +269,68 @@ export function checkAuctionBid(input: unknown): AuctionBid | null {
   return files && { taskId: input.taskId, bid: { ...price, proposed_deadline: day, deadline_reason: reason, proposal, link }, files };
 }
 
+const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+/** At most `count` texts of `max` characters, none of them empty. */
+const isList = (value: unknown, count: number, max: number): value is string[] =>
+  Array.isArray(value) && value.length <= count && value.every((one) => typeof one === "string" && one.length > 0 && one.length <= max);
+
+/** Work asked for, rebuilt field by field. A field that is absent stays absent; one that is wrong stops the request. */
+export function checkAuctionAsk(input: unknown): AuctionAsk | null {
+  if (!isRecord(input) || !isRecord(input.request)) return null;
+  const asked = input.request;
+  if (!isId(asked.house_id) || typeof asked.title !== "string" || !asked.title.trim() || asked.title.length > 255) return null;
+  const request: AuctionAskFields = { house_id: asked.house_id, title: asked.title };
+  const given = (key: keyof AuctionAskFields) => asked[key] !== undefined && asked[key] !== null;
+  if (given("points")) {
+    if (!isPrice(asked.points)) return null;
+    request.points = asked.points;
+  }
+  if (given("description")) {
+    const text = words(asked.description, 1000);
+    if (typeof text !== "string") return null;
+    request.description = text;
+  }
+  for (const key of ["start_date", "deadline"] as const) {
+    if (!given(key)) continue;
+    const day = asked[key];
+    if (!isDate(day) || day === null) return null;
+    request[key] = day;
+  }
+  if (given("estimated_minutes")) {
+    if (!within(asked.estimated_minutes, 1, 100_000) || !Number.isInteger(asked.estimated_minutes)) return null;
+    request.estimated_minutes = asked.estimated_minutes;
+  }
+  if (given("priority")) {
+    const priority = PRIORITIES.find((one) => one === asked.priority);
+    if (!priority) return null;
+    request.priority = priority;
+  }
+  if (given("labels")) {
+    if (!isList(asked.labels, 20, 40)) return null;
+    request.labels = [...asked.labels];
+  }
+  if (given("checklist")) {
+    if (!isList(asked.checklist, 100, 500)) return null;
+    request.checklist = [...asked.checklist];
+  }
+  if (given("metrics")) {
+    if (!Array.isArray(asked.metrics) || asked.metrics.length > 20) return null;
+    request.metrics = [];
+    for (const one of asked.metrics as unknown[]) {
+      if (!isRecord(one) || typeof one.metric_id !== "string" || !one.metric_id || one.metric_id.length > 40 || !within(one.score, 0, 10) || !Number.isInteger(one.score)) return null;
+      request.metrics.push({ metric_id: one.metric_id, score: one.score });
+    }
+  }
+  const files = checkFiles(input.files);
+  return files && { request, files };
+}
+
 const FILE_PATHS: Record<AuctionFileSource, (file: AuctionFile) => string> = {
   task: (file) => `/tasks/${file.taskId}/attachments/${file.attachmentId}/file`,
   auction: (file) => `/auctions/${file.taskId}/attachments/${file.attachmentId}/file`,
   bid: (file) => `/auctions/${file.taskId}/bid/files/${file.attachmentId}`,
   delivery: (file) => `/tasks/${file.taskId}/submissions/${file.submissionId}/files/${file.attachmentId}`,
+  request: (file) => `/requests/${file.taskId}/files/${file.attachmentId}`,
   review: (file) => `/reviews/${file.taskId}${file.submissionId ? `/submissions/${file.submissionId}` : ""}/files/${file.attachmentId}`,
 };
 export const auctionFilePath = (file: AuctionFile) => FILE_PATHS[file.source](file);

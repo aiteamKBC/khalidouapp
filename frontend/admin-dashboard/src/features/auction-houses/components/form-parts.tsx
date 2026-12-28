@@ -103,13 +103,13 @@ export function ListInput({ id, describedBy, invalid, items, text, onChange, add
 }
 
 /** Appears only when a rule differs from the house's own (spec 1.2). */
-export function Layer({ scope, onScope, onUndo }: { scope: Scope; onScope: (scope: Scope) => void; onUndo: () => void }) {
+export function Layer({ scope, onScope, onUndo }: { scope: Scope; /** None: the change can only be for this task. */ onScope?: (scope: Scope) => void; onUndo: () => void }) {
   const { t } = useText();
   return (
     <div className="layer">
-      <span>{t("Changed from the house default. Use it for:", "يختلف عن إعداد الدار. طبّقه على:")}</span>
-      <Choice small label={t("Apply the change to", "تطبيق التغيير على")} value={scope} onChange={onScope}
-        options={[{ value: "task", label: t("This task only", "هذه المهمة فقط") }, { value: "house", label: t("House default", "إعداد الدار") }]} />
+      <span>{onScope ? t("Changed from the house default. Use it for:", "يختلف عن إعداد الدار. طبّقه على:") : t("Changed from the house default, for this task only.", "يختلف عن إعداد الدار لهذه المهمة فقط.")}</span>
+      {onScope && <Choice small label={t("Apply the change to", "تطبيق التغيير على")} value={scope} onChange={onScope}
+        options={[{ value: "task", label: t("This task only", "هذه المهمة فقط") }, { value: "house", label: t("House default", "إعداد الدار") }]} />}
       <Button kind="quiet" onClick={onUndo}>{t("Undo", "تراجع")}</Button>
     </div>
   );

@@ -264,6 +264,15 @@ WALK = [
     ("GET", "/leaderboard", None, None),
     ("GET", "/statistics", None, None),
     ("GET", "/statistics/{employee_id}", None, None),
+    # Work asked for without an auction. This task is none, and the refusals are read as well.
+    ("GET", "/requests", None, None),
+    ("GET", "/requests/form", None, None),
+    ("POST", "/requests", {"files": [("request", (None, "{}"))]}, None),
+    ("GET", "/requests/{task_id}", None, None),
+    ("POST", "/requests/{task_id}/withdraw", None, None),
+    ("POST", "/requests/{task_id}/accept", {"json": {"version": 1}}, None),
+    ("POST", "/requests/{task_id}/refuse", {"json": {"version": 1}}, None),
+    ("GET", "/requests/{task_id}/files/{file_id}", None, None),
     ("GET", "/notices/list", None, AGENT_ONLY),
     ("POST", "/notices/seen", {"json": {"all": True}}, None),
     ("POST", "/auctions/{task_id}/withdraw", None, None),
@@ -338,7 +347,7 @@ def test_every_route_is_listed_here():
     for side, prefix in SIDES.items():
         listed = {(method, plain(path)) for method, path, _body, only in WALK if only in (None, side)}
         assert app_routes(prefix) == listed, side
-    listed = {(method, plain(path)) for method, path, _body in [*DASHBOARD, *MANAGED, *REVIEWS]}
+    listed = {(method, plain(path)) for method, path, _body in [*DASHBOARD, *MANAGED, *REQUESTS, *REVIEWS]}
     assert app_routes(API) == listed
 
 
@@ -532,6 +541,14 @@ MANAGED = [
     ("POST", "/tasks/{task_id}/fail", {"json": {"reason": "Taken"}}),
     ("POST", "/tasks/{task_id}/returned/open", None),
 ]
+TERMS = {"version": 1, "title": "Taken", "points": 5}
+# Work somebody asked for: a manager of another house finds no request there.
+REQUESTS = [
+    ("GET", "/requests/{task_id}", None),
+    ("POST", "/requests/{task_id}/answer", {"json": TERMS}),
+    ("POST", "/requests/{task_id}/decline", {"json": {"version": 1, "reason": "Taken"}}),
+    ("GET", "/requests/{task_id}/files/{file_id}", None),
+]
 # The other dashboard routes. Their own scope is tested with houses, settings and boards.
 DASHBOARD = [
     ("GET", "/status", None),
@@ -542,6 +559,7 @@ DASHBOARD = [
     ("PUT", "/accounts/{account_id}/employee", None),
     ("DELETE", "/accounts/{account_id}/employee", None),
     ("GET", "/notices", None),
+    ("GET", "/requests", None),
     ("POST", "/notices/seen", None),
     ("PUT", "/teams/{team_id}/arms", None),
     ("GET", "/settings/catalogue", None),
@@ -614,7 +632,7 @@ def test_an_employee_token_opens_no_dashboard_route(world, side):
         ),
         *(
             (method, address, body or {})
-            for method, path, body in REVIEWS
+            for method, path, body in [*REQUESTS, *REVIEWS]
             for address in addresses(world, path)
         ),
     ]

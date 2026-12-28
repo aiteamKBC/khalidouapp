@@ -80,7 +80,8 @@ def test_flag_off_hides_every_route_except_status(h, monkeypatch):
     monkeypatch.setattr(settings, "auction_houses_enabled", False)
     off = data(call(h, "GET", "/status"))
     assert off == {
-        "enabled": False, "is_admin": True, "house_count": 0, "review_count": 0, "reviews": False,
+        "enabled": False, "is_admin": True, "house_count": 0, "review_count": 0, "request_count": 0,
+        "reviews": False,
         "strikes": False, "account_id": str(h.admins["owner"].id),
     }  # fmt: skip
     for method, path in (
@@ -91,6 +92,7 @@ def test_flag_off_hides_every_route_except_status(h, monkeypatch):
         ("PUT", f"/accounts/{h.admins['lead'].id}/employee"),
         ("DELETE", f"/accounts/{h.admins['lead'].id}/employee"),
         ("GET", "/notices"),
+        ("GET", "/requests"),
         ("POST", "/notices/seen"),
         ("PUT", f"/teams/{h.team_id}/arms"),
         ("GET", "/settings/catalogue"),
@@ -108,11 +110,13 @@ def test_status_counts_only_the_houses_the_account_runs(h):
     house(h)
     house(h, managers=("hr",))
     assert data(call(h, "GET", "/status")) == {
-        "enabled": True, "is_admin": True, "house_count": 2, "review_count": 0, "reviews": True,
+        "enabled": True, "is_admin": True, "house_count": 2, "review_count": 0, "request_count": 0,
+        "reviews": True,
         "strikes": True, "account_id": str(h.admins["owner"].id),
     }  # fmt: skip
     assert data(call(h, "GET", "/status", "lead")) == {
-        "enabled": True, "is_admin": False, "house_count": 1, "review_count": 0, "reviews": True,
+        "enabled": True, "is_admin": False, "house_count": 1, "review_count": 0, "request_count": 0,
+        "reviews": True,
         "strikes": True, "account_id": str(h.admins["lead"].id),
     }  # fmt: skip
     assert data(call(h, "GET", "/status", "foreign"))["house_count"] == 0

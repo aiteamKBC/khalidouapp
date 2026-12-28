@@ -8,7 +8,7 @@ import { KindLine } from "../kit/lots";
 import type { Card, Column, HouseBadge, Meaning, Name } from "../model/types";
 import { MEANING_NAMES, PRIORITY_NAMES, columnOf, dropOn, due, sharedPart, type Drop } from "../model/work";
 import { exact } from "../model/helper-shares";
-import { VersionMark } from "./Versions";
+import { RequestedMark, VersionMark } from "./Versions";
 import "./employee.css";
 
 /** What a column means gives it a colour (tokens.css), an icon and a drawing for when it is empty. */
@@ -122,6 +122,7 @@ export function TaskCard({ card, house, onOpen, draggable }: {
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
       {house && <span className="card-stage" data-meaning={card.meaning}><Mark size={13} />{l(MEANING_NAMES[card.meaning])}</span>}
       <VersionMark routine={card.routine} />
+      <RequestedMark requested={card.requested} />
       <KindLine lot={card.lot} />
       {worth !== null && (
         <span className="card-points"><b className="num">{exact(worth)}</b><small>{t(worth === 1 ? "point" : "points", "نقطة")}</small>

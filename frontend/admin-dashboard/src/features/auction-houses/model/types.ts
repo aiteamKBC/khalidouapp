@@ -3,11 +3,13 @@
  *  contract-m7.md. Four parts have their own files; everything is imported from here. */
 import type { Delivery, HandInDraft, MaybeHidden, Offers, ReviewClient, ShareBoard, ShareOfferDraft, Shares, TicketReplyDraft } from "./types-delivery.ts";
 import type { Leaderboard, MyPoints, Period, PersonStatistics, PointHistory, Statistics } from "./types-performance.ts";
+import type { AskBody, OwnRequest, OwnRequests, RequestForm } from "./types-requests.ts";
 import type { OwnVersion, RoutineRef } from "./types-routines.ts";
 import type { SettingValue } from "./types-settings.ts";
 
 export type * from "./types-delivery.ts";
 export type * from "./types-performance.ts";
+export type * from "./types-requests.ts";
 export type * from "./types-routines.ts";
 export type * from "./types-settings.ts";
 
@@ -95,6 +97,8 @@ export type Card = {
   routine: RoutineRef | null;
   /** Managers: the last person did not finish it and nobody has it now. */
   came_back: boolean;
+  /** Its first holder asked for it and a manager agreed. There was no auction. */
+  requested: boolean;
   /** A manager who may still bid on related work: `points` is null until they bid or give up bidding. */
   points_hidden: boolean;
 };
@@ -239,6 +243,16 @@ export type EmployeeClient = SharedTaskCalls & ReviewClient & {
   /** Only the tracker has these two. */
   notices?(before?: string): Promise<HouseNotices>;
   noticesSeen?(what: { notice_id: string } | { all: true }): Promise<void>;
+  requests(before?: string): Promise<OwnRequests>;
+  /** The houses that take requests, each with the rules of its form. */
+  requestForm(): Promise<RequestForm>;
+  /** The files travel with it, so a request is never half sent. */
+  askForTask(body: AskBody, files: File[]): Promise<OwnRequest>;
+  request(taskId: string): Promise<OwnRequest>;
+  withdrawRequest(taskId: string): Promise<OwnRequest>;
+  acceptRequest(taskId: string, version: number): Promise<OwnRequest>;
+  refuseRequest(taskId: string, version: number, reason: string | null): Promise<OwnRequest>;
+  openRequestFile(taskId: string, fileId: string, fileName: string): Promise<void>;
   /** Which screen shows this task to this person now. A notification may be older than the answer. */
   place(taskId: string): Promise<Place>;
   work(houseId?: string): Promise<MyWork>;
@@ -263,9 +277,12 @@ export type EmployeeStatus = {
   /** Null without a strike and without a ban. */
   standing: Standing | null;
   /** For somebody who runs houses with this sign-in. Null for everyone else. */
-  manages: { house_count: number; unread_count: number; review_count: number } | null;
+  manages: { house_count: number; unread_count: number; review_count: number; request_count: number } | null;
+  /** They may ask for work somewhere, or they asked before. `request_count`: how many need their answer. */
+  requests: boolean;
+  request_count: number;
 };
-export type Place = { view: "work" | "auction" | "offer" | "review" | "points" | null };
+export type Place = { view: "work" | "auction" | "offer" | "review" | "points" | "request" | null };
 export type BidState = "sent" | "withdrawn" | "won" | "lost";
 /** One auction as the people who may bid see it. Nothing here comes from another person's bid
  *  except the number of bidders. */
@@ -388,7 +405,7 @@ export type MyWork = {
 /* ---------- dashboard ---------- */
 /** `review_count`: work whose acceptance is this account's turn, also for a named acceptor who
  *  manages no house. `reviews`: they manage a house, or are or were named, so the queue is shown. */
-export type AdminStatus = { enabled: boolean; account_id: string; is_admin: boolean; house_count: number; review_count: number; reviews: boolean; strikes: boolean };
+export type AdminStatus = { enabled: boolean; account_id: string; is_admin: boolean; house_count: number; review_count: number; reviews: boolean; strikes: boolean; /** Requests for work that wait for this reader's decision. */ request_count: number };
 /** `id` is the account they manage with. `employee_id` is null for an older account that is linked to nobody.
  *  Without `has_account` they manage from the employee portal. */
 export type Manager = Person & { employee_id: string | null; has_account: boolean };

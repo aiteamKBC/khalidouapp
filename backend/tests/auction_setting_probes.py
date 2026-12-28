@@ -16,6 +16,7 @@ from typing import Any
 from uuid import UUID
 
 from auction_points_world import HR, MARCH, page, paid, row_of, statistics
+from auction_request_world import answered, asked, chooses, says_yes, wish
 from auction_routine_world import dated, follows, make_routine, start
 from auction_strike_world import ban, bans, fail, heard, on_strikes, second_house, strike
 from auction_world import (
@@ -451,6 +452,34 @@ def reason_from_another_house(h, own):
     data(strike(h, "visible", "empty", house=second_house(h)))
     (line,) = on_strikes(h, "visible")[1]["strikes"]
     return line["reason_hidden"]
+
+
+# ---- requests for work ------------------------------------------------------------------
+
+
+def request_sent(h, own):
+    return code(asked(h))
+
+
+def agreed_as_asked(h, own):
+    return data(answered(h, wish(h)))["state"]
+
+
+def worked_on_while_waiting(h, own):
+    return code(chooses(h, wish(h)))
+
+
+def request_heard(h, own):
+    wish(h)
+    return told(h, "house_requested")
+
+
+def request_answers_heard(h, own):
+    """The answer, by "hr", and then the employee's yes to it."""
+    task_id = wish(h)
+    data(answered(h, task_id, "hr", points=30))
+    data(says_yes(h, task_id))
+    return sorted(told(h, "house_request_offered") + told(h, "house_request_accepted"))
 
 
 # ---- notices: "hr" or a colleague acts, so that the manager hears it -----------------------

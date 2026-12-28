@@ -5,14 +5,16 @@ import { useText } from "../kit/i18n";
 import { AuctionRoot, Choice, Toasts, useNotices } from "../kit/kit";
 import { explain } from "../model/errors";
 import { opensPoints } from "../model/house-notices";
-import type { EmployeeClient, EmployeeStatus, Lang, MyPoints, MyWork as Work, Name, Offers as OfferList, Standing } from "../model/types";
+import type { EmployeeClient, EmployeeStatus, Focus, Lang, MyPoints, MyWork as Work, Name, Offers as OfferList, OwnRequests, Standing } from "../model/types";
 import { ReviewScreen } from "../review/ReviewScreen";
+import { AskForm, emptyAsk, type AskDraft } from "./AskForm";
 import { AuctionsView } from "./AuctionsView";
 import { MyWork } from "./MyWork";
 import { NoticeBell, NoticePanel, useHouseNotices } from "./Notices";
 import { OfferStrip, Offers } from "./Offers";
 import { LeaderboardView, StatisticsView } from "./PerformancePages";
 import { PointsPage } from "./PointsPage";
+import { RequestLinks, RequestStrip, Requests } from "./Requests";
 import { ShareWork, noShareDraft, type ShareDraft } from "./ShareWork";
 import { useQuietRefresh } from "./useQuietRefresh";
 import { PointsLine } from "./WorkDelivery";
@@ -29,8 +31,10 @@ export function EmployeeAuctions({ client, lang, dark, open = null }: {
 }
 
 type View = "work" | "review" | "auctions" | "leaderboard" | "statistics";
-/** Three screens that belong to My work and stand in its place. */
-type Sub = { kind: "share" | "offers" | "points"; taskId: string | null };
+/** Screens that belong to My work and stand in its place. */
+type Sub = { kind: "share" | "offers" | "points" | "requests" | "ask"; taskId: string | null };
+/** How many settled requests the server sends at once. */
+const REQUESTS_ON_A_PAGE = 30;
 const OFFERS_EVERY = 30_000, POINTS_EVERY = 300_000, STANDING_EVERY = 60_000;
 /** The host keeps its last request while these screens come and go; each one is followed once. */
 let followed = 0;
@@ -103,7 +107,9 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
   useEffect(() => { if (showing === "offers") void loadOffers(); }, [showing, loadOffers]);
   useQuietRefresh(() => void loadOffers(), OFFERS_EVERY, view === "work" && showing === "offers");
   const putOffers = (fresh: OfferList) => { offerTicket.current++; setOffers(fresh); setOfferCount(fresh.waiting); setOfferTrouble(null); setChanged((n) => n + 1); };
+  const [focus, setFocus] = useState<Focus | null>(null);
   const onWork = useCallback((fresh: Work) => {
+    setFocus(fresh.focus);
     setOfferCount(fresh.offer_count);
     setReviews(fresh.review_count);
     if (fresh.review_count > 0) setChecks(true);
@@ -132,6 +138,38 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
   useEffect(() => loadStrikes(), [loadStrikes]);
   useQuietRefresh(loadStrikes, STANDING_EVERY, view !== "work" || showing === "points");
   const board = status?.leaderboard ?? false, statistics = Boolean(status?.statistics || status?.statistics_all);
+
+  /* ---------- work asked for without an auction ---------- */
+  const [requests, setRequests] = useState<OwnRequests | null>(null);
+  const [requestTrouble, setRequestTrouble] = useState<Name | null>(null);
+  const [older, setOlder] = useState(false);
+  const [ask, setAsk] = useState<AskDraft>(emptyAsk);
+  const requestTicket = useRef(0);
+  const loadRequests = useCallback(async () => {
+    const mine = ++requestTicket.current;
+    try {
+      const fresh = await client.requests();
+      if (mine === requestTicket.current) { setRequests(fresh); setRequestTrouble(null); }
+    } catch (error) {
+      if (mine === requestTicket.current) setRequestTrouble(explain(error));
+    }
+  }, [client]);
+  const olderRequests = async () => {
+    if (!requests?.next || older) return;
+    const mine = ++requestTicket.current;
+    setOlder(true);
+    try {
+      const page = await client.requests(requests.next);
+      if (mine === requestTicket.current) setRequests((now) => now && { ...now, closed: [...now.closed, ...page.closed], next: page.next });
+    } catch (error) { notify({ title: t("Older requests were not loaded", "تعذّر تحميل الطلبات الأقدم"), body: l(explain(error)), bad: true }); }
+    setOlder(false);
+  };
+  const asks = status?.requests ?? false;
+  useEffect(() => { if (asks) void loadRequests(); }, [asks, loadRequests]);
+  // Reading again would fold the older pages away under somebody who is reading them.
+  const deep = (requests?.closed.length ?? 0) > REQUESTS_ON_A_PAGE;
+  useQuietRefresh(() => { if (!older && !deep) void loadRequests(); }, OFFERS_EVERY, asks && view === "work" && (!sub || showing === "requests"));
+  const answered = requests ? requests.open.filter((one) => one.state === "offered").length : (status?.request_count ?? 0);
   // An admin closed the page while it was open.
   const closed = status !== null && ((view === "leaderboard" && !board) || (view === "statistics" && !statistics));
   useEffect(() => { if (closed) { setSub(null); setView("work"); } }, [closed]);
@@ -140,6 +178,11 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
   const showWork = (taskId: string) => { setSub(null); setWanted({ taskId }); setView("work"); };
   const showSub = (next: Sub) => { setSub(next); setView("work"); };
   const showPoints = () => { loadPoints(); loadStrikes(); showSub({ kind: "points", taskId: null }); };
+  const trackRequest = async (taskId: string) => {
+    await client.setFocus(taskId);
+    setChanged((n) => n + 1);
+    notify({ title: t("Task chosen", "اختيرت المهمة"), body: t("Your time is linked to this request while you wait for the answer.", "يرتبط وقتك بهذا الطلب أثناء انتظار الرد.") });
+  };
   const sharing = sub?.kind === "share" ? sub.taskId : null;
   useEffect(() => { if (sharing) void client.seen(sharing); }, [sharing, client]);
   // A notification may be older than the answer, so the server says where the task is now.
@@ -156,6 +199,7 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
         void client.seen(taskId);
         showPoints();
       } else if (place.view === "offer") showSub({ kind: "offers", taskId });
+      else if (place.view === "request") { void loadRequests(); showSub({ kind: "requests", taskId }); }
       else if (place.view === "review") {
         setChecks(true);
         setReviewing({ taskId });
@@ -236,8 +280,12 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
       <div data-view="work" hidden={!atWork}>
         <MyWork client={client} active={atWork} wanted={wanted} changed={changed} tabs={tabs} toasts={atWork && toasts} notify={notify}
           onCount={setWork} onWork={onWork} onShare={(taskId) => showSub({ kind: "share", taskId })}
+          requests={requests?.open} onRequest={(taskId) => showSub({ kind: "requests", taskId })}
           above={<>
-            <PointsLine mine={mine} onOpen={showPoints} />
+            <PointsLine mine={mine} onOpen={showPoints}>
+              {asks && <RequestLinks list={requests} waiting={answered} onAsk={() => showSub({ kind: "ask", taskId: null })} onOpen={() => showSub({ kind: "requests", taskId: null })} />}
+            </PointsLine>
+            <RequestStrip list={requests} onOpen={(taskId) => showSub({ kind: "requests", taskId })} />
             <OfferStrip offers={offers} waiting={offerCount} onOpen={(taskId) => showSub({ kind: "offers", taskId })} />
           </>} />
       </div>
@@ -248,6 +296,14 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
           ) : sub.kind === "offers" ? (
             <Offers client={client} offers={offers} trouble={offerTrouble} taskId={sub.taskId} onPick={(taskId) => setSub({ kind: "offers", taskId })} onRetry={() => void loadOffers()}
               onAnswered={putOffers} onBack={back} onWork={showWork} tabs={tabs} toasts={view === "work" && toasts} notify={notify} />
+          ) : sub.kind === "requests" ? (
+            <Requests client={client} active={view === "work"} list={requests} older={older} trouble={requestTrouble} taskId={sub.taskId} focus={focus}
+              onPick={(taskId) => setSub({ kind: "requests", taskId })} onRetry={() => void loadRequests()} onOlder={() => void olderRequests()}
+              onChanged={() => { void loadRequests(); setChanged((n) => n + 1); }} onTrack={trackRequest} onAsk={() => showSub({ kind: "ask", taskId: null })}
+              onBack={back} onWork={showWork} tabs={tabs} toasts={view === "work" && toasts} notify={notify} />
+          ) : sub.kind === "ask" ? (
+            <AskForm client={client} ask={ask} onAsk={setAsk} onBack={back} tabs={tabs} toasts={view === "work" && toasts} notify={notify}
+              onSent={(sent) => { setAsk(emptyAsk()); void loadRequests(); showSub({ kind: "requests", taskId: sent.task_id }); }} />
           ) : sub.taskId && (
             <ShareWork key={sub.taskId} client={client} taskId={sub.taskId} active={view === "work"} draft={shareDrafts[sub.taskId] ?? noShareDraft}
               onDraft={(draft) => setShareDrafts((all) => ({ ...all, [sub.taskId!]: draft }))}

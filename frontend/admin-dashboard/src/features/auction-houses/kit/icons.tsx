@@ -95,5 +95,5 @@ export const ArrowLeft = icon(<><path d="m12 19-7-7 7-7" /><path d="M19 12H5" />
 export const GROUP_ICONS: Record<string, Icon> = {
   file: FileText, gauge: Gauge, coins: Coins, gavel: Gavel, mail: Mail, award: Award,
   handshake: HeartHandshake, accept: BadgeCheck, sparkles: Sparkles, boxes: Boxes,
-  shield: ShieldAlert, bell: Bell, columns: Columns3, trophy: Trophy,
+  shield: ShieldAlert, bell: Bell, columns: Columns3, trophy: Trophy, send: Send,
 };

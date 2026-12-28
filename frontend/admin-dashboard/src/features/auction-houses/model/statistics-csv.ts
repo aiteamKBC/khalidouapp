@@ -30,12 +30,12 @@ export function statisticsCsv(rows: StatRow[], lang: Lang): string {
   const t = (en: string, ar: string) => (lang === "ar" ? ar : en);
   const head = [
     t("Employee", "الموظف"), t("Team", "الفريق"), t("Points", "النقاط"), t("Average", "المتوسط"), t("Percent of the average", "النسبة من المتوسط"), t("Against the average", "مقابل المتوسط"),
-    t("Bids", "العروض"), t("Bids won", "العروض الفائزة"), t("Tasks completed", "المهام المكتملة"), t("On time", "في الموعد"), t("With a deadline", "لها موعد تسليم"),
+    t("Bids", "العروض"), t("Bids won", "العروض الفائزة"), t("Tasks completed", "المهام المكتملة"), t("From requests", "من الطلبات"), t("On time", "في الموعد"), t("With a deadline", "لها موعد تسليم"),
     t("Sent back", "أُعيدت"), t("Tickets", "التذاكر"), t("Strikes", "الإنذارات"), t("Active time on tasks", "الوقت النشط على المهام"),
   ];
   const lines = rows.map(({ person, team, points, average, ratio, band, measures: m }) => [
     person.name, teamOf(team, lang), points, average, ratio === null ? null : percent(ratio), band && BAND_NAMES[band][lang],
-    m.bids, m.won, m.done, m.on_time, m.with_deadline, m.returns, m.tickets, m.strikes, m.tracked_seconds === null ? null : hours(m.tracked_seconds),
+    m.bids, m.won, m.done, m.requested, m.on_time, m.with_deadline, m.returns, m.tickets, m.strikes, m.tracked_seconds === null ? null : hours(m.tracked_seconds),
   ]);
   return file([head, ...lines]);
 }

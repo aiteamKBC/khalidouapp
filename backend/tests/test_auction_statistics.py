@@ -61,8 +61,8 @@ PAGE_KEYS = {
 }  # fmt: skip
 TOTAL_KEYS = {"points", "average", "done", "on_time", "with_deadline"}
 ZERO = {
-    "bids": 0, "won": 0, "done": 0, "on_time": 0, "with_deadline": 0, "returns": 0, "tickets": 0,
-    "strikes": 0, "tracked_seconds": 0,
+    "bids": 0, "won": 0, "done": 0, "requested": 0, "on_time": 0, "with_deadline": 0, "returns": 0,
+    "tickets": 0, "strikes": 0, "tracked_seconds": 0,
 }  # fmt: skip
 # A house that keeps its leaderboard, and so the average behind it, from employees.
 KEPT = ("leaderboard.visible_to", "managers")
@@ -133,6 +133,7 @@ def test_every_measure_of_a_person(h, busy):
         "bids": 2,  # the one withdrawn is none
         "won": 1,  # of those two; what was given straight to them was not won
         "done": 2,
+        "requested": 0,
         "on_time": 1,
         "with_deadline": 2,
         "returns": 1,

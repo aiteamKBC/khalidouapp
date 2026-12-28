@@ -65,6 +65,11 @@ const KNOWN: Record<string, Name> = {
   STRIKE_NOT_FOUND: say("This strike is no longer available to you.", "لم يعد هذا الإنذار متاحًا لك."),
   STRIKE_ENDED: say("This strike no longer counts. The page now shows the latest state.", "لم يعد هذا الإنذار محسوبًا. تعرض الصفحة الآن آخر حالة."),
   NO_HOLDER: say("Nobody holds this task any more. It now shows its latest state.", "لم يعد أحد ينفّذ هذه المهمة. تعرض المهمة الآن آخر حالة لها."),
+  OWN_REQUEST: say("This is your own request, so another manager of the house or an admin decides about it.", "هذا طلبك أنت، لذلك يقرر بشأنه مدير آخر للدار أو أحد المسؤولين."),
+  SELF_ACCEPTOR: say("The person who asked cannot accept their own work. Choose someone else.", "لا يقبل صاحب الطلب عمله بنفسه. اختر شخصًا آخر."),
+  REQUEST_CHANGED: say("Someone answered this request in the meantime. Read it as it is now, then decide.", "ردّ شخص آخر على هذا الطلب في هذه الأثناء. راجعه كما هو الآن ثم قرر."),
+  REQUEST_CLOSED: say("This request is already settled. The page now shows its latest state.", "انتهى هذا الطلب بالفعل. تعرض الصفحة الآن آخر حالة له."),
+  REQUEST_NOT_FOUND: say("This request is no longer available to you.", "لم يعد هذا الطلب متاحًا لك."),
   DEPENDENCY_CYCLE: say("That task already waits for this one, directly or through others, so this one cannot wait for it.", "تلك المهمة تنتظر هذه المهمة، مباشرة أو عبر مهام أخرى، فلا يمكن أن تنتظرها هذه."),
 };
 

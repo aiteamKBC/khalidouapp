@@ -4,7 +4,7 @@ import { apiFetch, apiFile, apiImageFile, withQuery } from "@/api/client";
 import { save } from "./save-file";
 import { toHouseError } from "../model/errors";
 import type {
-  Accepted, AuctionDetail, Auctions, EmployeeClient, EmployeeStatus, Focus, Leaderboard, MyPoints, MyWork, Offers, PersonStatistics, Place, PointHistory, ReviewDetail, ReviewQueue, ReviewShots, ShareBoard,
+  Accepted, AuctionDetail, Auctions, EmployeeClient, EmployeeStatus, Focus, Leaderboard, MyPoints, MyWork, Offers, OwnRequest, OwnRequests, PersonStatistics, Place, PointHistory, RequestForm, ReviewDetail, ReviewQueue, ReviewShots, ShareBoard,
   Statistics, TaskDetail,
 } from "../model/types";
 
@@ -39,6 +39,7 @@ export function portalClient(token: string): EmployeeClient {
   const auction = (id: string, rest = "") => `/auctions/${part(id)}${rest}`;
   const review = (id: string, rest = "") => `/reviews/${part(id)}${rest}`;
   const shares = (id: string, rest = "") => `/shares/${part(id)}${rest}`;
+  const request = (id: string, rest = "") => `/requests/${part(id)}${rest}`;
   const offer = (id: string, rest: string) => `/offers/${part(id)}${rest}`;
   return {
     auctions: () => call<Auctions>("/auctions"),
@@ -79,6 +80,19 @@ export function portalClient(token: string): EmployeeClient {
     offers: () => call<Offers>("/offers"),
     acceptShare: (id, share) => call<Offers>(offer(id, "/accept"), "POST", share),
     declineShare: (id, share) => call<Offers>(offer(id, "/decline"), "POST", share),
+    requests: (before) => call<OwnRequests>(withQuery("/requests", { before })),
+    requestForm: () => call<RequestForm>("/requests/form"),
+    askForTask: (asked, files) => {
+      const body = new FormData();
+      body.append("request", JSON.stringify(asked));
+      for (const file of files) body.append("files", file);
+      return call<OwnRequest>("/requests", "POST", body, 600_000);
+    },
+    request: (id) => call<OwnRequest>(request(id)),
+    withdrawRequest: (id) => call<OwnRequest>(request(id, "/withdraw"), "POST"),
+    acceptRequest: (id, version) => call<OwnRequest>(request(id, "/accept"), "POST", { version }),
+    refuseRequest: (id, version, reason) => call<OwnRequest>(request(id, "/refuse"), "POST", { version, reason }),
+    openRequestFile: (id, fileId, fileName) => download(request(id, `/files/${part(fileId)}`), fileName),
     handIn: (id, delivery, files) => {
       const body = new FormData();
       body.append("delivery", JSON.stringify(delivery));

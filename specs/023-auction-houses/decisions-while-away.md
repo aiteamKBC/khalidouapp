@@ -112,9 +112,36 @@ an account that cannot sign in anywhere stands for the person, so history, bids 
 | A comment is private from the moment the work comes back until someone has it again. Comments from before the first award stay visible. | Those are the task's own questions and answers. |
 | The tick box to show a comment starts empty each time. | Forgetting it then keeps a secret instead of telling one. |
 
+## Task requests from employees, 28 Dec 2026
+
+Your message was cut off in section 5, after "requests.employee_accepts,". What comes after `requests.allowed`,
+`requests.employee_accepts` and `requests.track_while_waiting` is my choice: `notifications.requested` (who hears about
+a new request; house managers) and `notifications.request_answered` (who hears about the answer; the person who asked
+and the house managers). If the missing part said something else, tell me.
+
+| Choice | Why |
+|---|---|
+| Points may be left empty. The manager then sets them, so the request goes back for a yes. | You asked that only the title is required. |
+| Agreeing "as it is" means every term and every rule is the same. A note, or a reason for passing the open-task limit, is not a change. | Neither changes what the employee gets or has to do. |
+| A manager may answer again while the employee has not said yes. The employee can only accept the latest answer. | Otherwise a mistake could not be corrected. |
+| An employee can take a request back only while it waits. After an answer they accept it or say no. | You wrote "while it waits". |
+| Managers see an employee's own request in their list, with the reason why they cannot decide. | A missing request would look like a fault. |
+| When the only manager of a house asks, the company admins are told. | Nobody else could answer. |
+| A person banned from bidding can still ask. The manager sees that they are banned. | A ban is from bidding. The manager decides here. |
+| The open-task limit holds as in an award: a warning with a reason, or a block, as the house set it. | The same rule for the same result. |
+| Requests that wait do not count as open tasks and are not on the board. | Nobody holds them yet. |
+| Notices never name the points. | Where managers may bid, one could read a price before bidding on related work. |
+| After a decline, a no or taking it back, sessions, screenshots and meetings lose only their link to the task. | Your rule. No time, date or state changes, and nothing is deleted. |
+| If the person is working on it at the moment it is agreed, the card starts as "in progress", where the house follows the tracker. | The same as for other tasks. |
+| Tasks to wait for, and the manager's own files, are added on the board after the agreement. | They would make the answer form much longer. |
+| Turning requests off stops new ones. Those already sent can still be answered. | Nobody is left without an answer. |
+
+Known and accepted: a screenshot stored in the same instant as a decline could keep its link to the declined request.
+Closing that gap means changing the screenshot code, which you asked not to touch.
+
 ## Settings checked against the server
 
-Every one of the 96 settings is used. How some of them read:
+Every one of the 101 settings is used. How some of them read:
 
 - "Smallest" and "largest quantity per person" and the "usual unit" fill in the publish form. What the manager then publishes is what counts for that task, because these rules may be changed per task.
 - "Show each bidder's open tasks" hides the count in the bid comparison. When a limit on open tasks is set, the room left is still shown, because the manager cannot award without it.

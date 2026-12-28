@@ -22,7 +22,7 @@ import type { TaskBoardPage, TaskNoticeFeed } from "./taskDeliveryTypes.js";
 import type { LastTask } from "./taskMemory.js";
 import {
   MAX_SHOT_BYTES, auctionFilePath, auctionShotPath, pictureType,
-  type AuctionBid, type AuctionCall, type AuctionFile, type AuctionHandIn, type AuctionShot, type AuctionUpload,
+  type AuctionAsk, type AuctionBid, type AuctionCall, type AuctionFile, type AuctionHandIn, type AuctionShot, type AuctionUpload,
 } from "./auctionBridge.js";
 import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
 import { activeSyncOwner, syncContextIsCurrent, syncOwnerKey, type SyncContext, type SyncOwner } from "./syncIdentity.js";
@@ -1638,6 +1638,25 @@ export async function sendAuctionBid(context: SyncContext, { taskId, bid, files 
   }
   const response = await axios.post<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}${AUCTIONS_PATH}/auctions/${taskId}/bid`,
+    form,
+    { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 600_000 },
+  );
+  return response.data.data;
+}
+
+/** Work the person asks for, with its files, so a request is never half sent. */
+export async function askForAuctionTask(context: SyncContext, { request, files }: AuctionAsk): Promise<unknown> {
+  const form = new FormData();
+  form.append("request", JSON.stringify(request));
+  for (const file of files) {
+    form.append("files", Buffer.from(file.bytes), {
+      filename: file.name,
+      contentType: file.type,
+      knownLength: file.bytes.byteLength,
+    });
+  }
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/requests`,
     form,
     { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 600_000 },
   );

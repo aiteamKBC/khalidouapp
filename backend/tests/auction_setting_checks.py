@@ -15,6 +15,7 @@ from auction_setting_probes import (
     accepted,
     accepted_by_hr,
     after_a_ticket,
+    agreed_as_asked,
     agreed,
     ana_first,
     ana_is_asked,
@@ -86,6 +87,10 @@ from auction_setting_probes import (
     waits_for_ana,
     withdrawn,
     work,
+    request_answers_heard,
+    request_heard,
+    request_sent,
+    worked_on_while_waiting,
 )
 from auction_world import auction, bulk, offer, split
 from test_auction_tasks import new, payload, send_task
@@ -262,6 +267,17 @@ CHECKS: dict[str, Check] = {
         hears("house_blocked", blocked_by_hr),
         holder=["visible"], managers=LEAD, admins=["admin owner"],
     ),  # fmt: skip
+    "notifications.requested": notice(request_heard, managers=LEAD, admins=ADMINS),
+    "notifications.request_answered": notice(
+        request_answers_heard, holder=["visible"], managers=LEAD
+    ),
+    "requests.allowed": Check(request_sent, ((True, "ok"), (False, "REQUESTS_OFF"))),
+    "requests.employee_accepts": Check(
+        agreed_as_asked, (("changed", "agreed"), ("always", "offered"))
+    ),
+    "requests.track_while_waiting": Check(
+        worked_on_while_waiting, ((True, "ok"), (False, "TASK_NOT_FOUND"))
+    ),
     "board.columns": Check(
         moved_to("testing"), ((columns(), "COLUMN_NOT_FOUND"), (columns("testing"), "ok"))
     ),

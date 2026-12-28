@@ -511,6 +511,7 @@ declare global {
       auctionUpload: AuctionHost["auctionUpload"];
       auctionSendBid: AuctionHost["auctionSendBid"];
       auctionSaveFile: AuctionHost["auctionSaveFile"];
+      auctionAsk: AuctionHost["auctionAsk"];
       auctionHandIn: AuctionHost["auctionHandIn"];
       auctionScreenshot: AuctionHost["auctionScreenshot"];
       /** Something asked to open Work; `takeOpenWork` says what, once. */

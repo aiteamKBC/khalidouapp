@@ -16,6 +16,7 @@ from uuid import UUID
 import pytest
 
 from auction_manager_world import account_of, from_portal, house_only, set_managers
+from auction_request_world import request_of, wish
 from auction_routine_world import NAME, start
 from auction_strike_world import company_rule, second_house
 from auction_world import (
@@ -38,7 +39,7 @@ from auction_world import (
 from test_assessment_station import _api_routes
 from test_assessment_survey import employee_headers
 from test_auction_evidence import shot
-from test_auction_sealed import MANAGED, app_routes, plain
+from test_auction_sealed import MANAGED, REQUESTS, app_routes, plain
 from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
     API,
     dash,
@@ -67,6 +68,9 @@ SCOPED = [
     "/settings?level=task&owner_id={task_id}",
     "/settings/history?level=house&owner_id={house_id}",
     "/leaderboard?house_id={house_id}",
+    "/requests?house_id={house_id}",
+    "/requests/{request_id}",
+    "/requests/{request_id}/files/{request_file}",
     "/statistics?house_id={house_id}",
     "/statistics/{employee_id}?house_id={house_id}",
     "/routines/{routine_id}",
@@ -84,7 +88,7 @@ SCOPED = [
     "/reviews/{task_id}/screenshots/{shot_id}/file",
 ]
 LISTS = [
-    "/status", "", "/directory", "/notices", "/settings/catalogue", "/reviews", "/strikes",
+    "/status", "", "/directory", "/notices", "/requests", "/settings/catalogue", "/reviews", "/strikes",
     "/leaderboard", "/statistics", "/statistics/{employee_id}",
 ]  # fmt: skip
 ADMINS_ONLY = ["/accounts", "/settings?level=company", "/settings/history?level=company"]
@@ -109,9 +113,12 @@ def fill(h, house, runs, title):
     (result,) = rows(
         h, TaskSubmissionFile, TaskSubmissionFile.submission_id == UUID(submission_id)
     )
+    request_id = wish(h, title=f"{title}: asked", house=house, files=[("photo.txt", b"invented", TEXT)])
+    (photo,) = request_of(h, request_id, "visible")["files"]
     return {
         "house_id": str(house), "task_id": task_id, "routine_id": routine_id, "bid_id": bid_id,
         "bid_file": sent["bid"]["files"][0]["id"], "brief": str(brief.id),
+        "request_id": request_id, "request_file": photo["id"],
         "submission_id": submission_id, "delivered": str(result.id),
         "shot_id": shot(h, "visible", task_id, timedelta(0)),
         "employee_id": person_id(h, "visible"),
@@ -210,6 +217,17 @@ def test_nothing_is_done_to_the_work_of_another_house(h, two, method, path, requ
     refused(from_portal(h, method, path.format(**ids), **request), "TASK_NOT_FOUND", 404)
     after = task_of(h, two.other["task_id"], "admin empty")
     assert after == before
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "request_"), REQUESTS, ids=[f"{one[0]} {one[1]}" for one in REQUESTS]
+)
+def test_nor_to_what_was_asked_of_another_house(h, two, method, path, request_):
+    ids = {"task_id": two.other["request_id"], "file_id": two.other["request_file"]}
+    refused(
+        from_portal(h, method, path.format(**ids), **(request_ or {})), "REQUEST_NOT_FOUND", 404
+    )
+    assert request_of(h, two.other["request_id"], "admin empty")["state"] == "waiting"
 
 
 def test_nor_to_that_house_itself(h, two):

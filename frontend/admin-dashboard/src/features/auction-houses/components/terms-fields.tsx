@@ -13,13 +13,13 @@ import { Steps } from "./settings/controls";
 import type { FieldsProps } from "./task-fields";
 
 /** Changing a house rule while filling a form: for this task, or as the new house default. */
-export type RuleEditing = { rules: Rules; setRule: (key: RuleKey, value: SettingValue) => void; setScope: (key: RuleKey, scope: Scope) => void };
+export type RuleEditing = { rules: Rules; setRule: (key: RuleKey, value: SettingValue) => void; /** None where a change can only be for this task. */ setScope?: (key: RuleKey, scope: Scope) => void };
 export type TermsProps = Omit<FieldsProps, "rules"> & RuleEditing;
 
 export function RuleLayer({ of: key, rules, settings, setRule, setScope, onUndo }: RuleEditing & { of: RuleKey; settings: FormSettings; onUndo?: () => void }) {
   const changed = rules[key];
   if (!changed) return null;
-  return <Layer scope={changed.scope} onScope={(scope) => setScope(key, scope)} onUndo={() => { setRule(key, settings[key] ?? null); onUndo?.(); }} />;
+  return <Layer scope={changed.scope} onScope={setScope && ((scope) => setScope(key, scope))} onUndo={() => { setRule(key, settings[key] ?? null); onUndo?.(); }} />;
 }
 
 /** The limits a bid has to stay inside. A house may turn either one off. */

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useText } from "../kit/i18n";
-import { CalendarDays, Repeat2 } from "../kit/icons";
+import { CalendarDays, Repeat2, Send } from "../kit/icons";
 import { Button } from "../kit/kit";
 import { figure } from "../kit/lots";
 import type { OwnVersion, RoutineRef } from "../model/types";
@@ -13,6 +13,12 @@ const SHOWN = 4;
 export function VersionMark({ routine }: { routine: RoutineRef | null }) {
   const { l } = useText();
   return routine && <span className="version-mark"><Repeat2 size={15} />{l(versionName(routine.number))}</span>;
+}
+
+/** Work somebody asked for, told apart from what an auction or a manager handed out. */
+export function RequestedMark({ requested }: { requested: boolean }) {
+  const { t } = useText();
+  return requested && <span className="version-mark"><Send size={14} />{t("Requested", "بطلب من الموظف")}</span>;
 }
 
 /** The same as one of a task's facts. The routine's own name only where the task is called something else. */

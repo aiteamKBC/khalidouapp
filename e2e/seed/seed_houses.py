@@ -21,6 +21,7 @@ from app.database.session import get_sessionmaker
 from app.main import app
 from app.models import AdminUser, Company, Employee, EmployeeWorkProfile, Team, TeamMember
 from auction_points_world import back
+from auction_request_world import answered, asked, declined
 from auction_routine_world import again, bid_and_win, change, dated, start
 from auction_strike_world import fail, strike
 from auction_world import (
@@ -201,7 +202,19 @@ def design_house(h):
     data(fail(h, ids["returned"], reason="Not started in time"))
     ids["archived"] = new(h, "Old flyer", "yara", points=10)["id"]
     data(run(h, ids["archived"], "archive", "lead", reason="No longer needed", confirm_closes=True))
+    # Work asked for without an auction, in the states the lists show.
+    ids["asked"] = wished(h, "Sign for the lift", "karim", points=18, deadline="2031-01-10", files=[PLAN])
+    ids["offered"] = wished(h, "Photos of the entrance", "karim", points=60)
+    data(answered(h, ids["offered"], points=45, note="Two photos are enough"))
+    ids["declined"] = wished(h, "New chairs", "karim", points=12)
+    data(declined(h, ids["declined"], reason="The office buys these"))
+    ids["agreed"] = wished(h, "Urgent price list", "karim", points=25)
+    data(answered(h, ids["agreed"]))
     return ids
+
+
+def wished(h, title, key, **fields):
+    return data(asked(h, key, title, **fields), 201)["task_id"]
 
 
 def lots(h):

@@ -5,7 +5,7 @@ import { ArrowRight, Hammer, Landmark, Monitor, Play, RefreshCw, Send } from "..
 import { Bar } from "../kit/hero";
 import { Badge, Button, Crest, Empty, Failed, Popup, Skeleton, type Notice } from "../kit/kit";
 import { explain } from "../model/errors";
-import type { Card, Column, EmployeeClient, Focus, HouseBadge, MyWork as Work, Name, TaskDetail } from "../model/types";
+import type { Card, Column, EmployeeClient, Focus, HouseBadge, MyWork as Work, Name, OwnRequests, TaskDetail } from "../model/types";
 import { emptyHandIn, type HandIn } from "../model/handing-in";
 import { cardFrom, columnOf, groupByHouse, isOwnMove, replaceCard } from "../model/work";
 import { HouseBoard, TaskCard } from "./HouseBoard";
@@ -21,7 +21,7 @@ const UNKNOWN_HOUSE: HouseBadge = { id: "", name: { en: "", ar: "" }, everyone: 
 type Shown = { id: string; title: string; house: HouseBadge };
 
 /** What the person holds. It stays mounted behind the auctions, so switching back finds it as it was. */
-export function MyWork({ client, active, wanted, changed, above, tabs, toasts, notify, onCount, onWork, onShare }: {
+export function MyWork({ client, active, wanted, changed, requests = [], onRequest, above, tabs, toasts, notify, onCount, onWork, onShare }: {
   client: EmployeeClient;
   /** This view is the one on screen. */
   active: boolean;
@@ -29,6 +29,9 @@ export function MyWork({ client, active, wanted, changed, above, tabs, toasts, n
   wanted: { taskId: string } | null;
   /** Goes up when another screen changed this work, so it is read again. */
   changed: number;
+  /** What they asked for and is not settled yet. Time may be linked to it meanwhile. */
+  requests?: OwnRequests["open"];
+  onRequest: (taskId: string) => void;
   /** The points and an offered share, shown under the bar. */
   above: ReactNode;
   tabs: ReactNode;
@@ -261,7 +264,7 @@ export function MyWork({ client, active, wanted, changed, above, tabs, toasts, n
         {tabs}
       </Bar>
       {above}
-      {every && (every.houses.length + every.cards.length > 0 || every.focus.last_task) && <Now work={every} busy={switching} onChoose={(id) => void choose(id)} onOpen={show} />}
+      {every && (every.houses.length + every.cards.length > 0 || every.focus.last_task) && <Now work={every} requests={requests} onRequest={onRequest} busy={switching} onChoose={(id) => void choose(id)} onOpen={show} />}
       {view && failure && (
         <p className="work-stale" role="status">{t("This could not be refreshed. You are seeing the last copy.", "تعذّر التحديث. ما تراه هو آخر نسخة.")}
           <Button kind="quiet" icon={<RefreshCw size={15} />} onClick={() => void refresh()}>{t("Try again", "حاول مرة أخرى")}</Button></p>
@@ -297,7 +300,7 @@ export function MyWork({ client, active, wanted, changed, above, tabs, toasts, n
 }
 
 /** What the tracker is linked to, and the one control that changes it. */
-function Now({ work, busy, onChoose, onOpen }: { work: Work; busy: boolean; onChoose: (id: string | null) => void; onOpen: (card: Card) => void }) {
+function Now({ work, requests, busy, onChoose, onOpen, onRequest }: { work: Work; requests: OwnRequests["open"]; busy: boolean; onRequest: (taskId: string) => void; onChoose: (id: string | null) => void; onOpen: (card: Card) => void }) {
   const { t, l } = useText();
   const { focus } = work;
   const value = focus.pending ? focus.pending.task_id : focus.current_task_id;
@@ -307,7 +310,9 @@ function Now({ work, busy, onChoose, onOpen }: { work: Work; busy: boolean; onCh
   // Offered, never chosen for them: only this click selects it. It may be a task from the old projects.
   const last = focus.last_task;
   const offered = value === null && !elsewhere && !focus.pending ? last : null;
-  const listed = value === null || groups.some((group) => group.cards.some((one) => one.id === value));
+  const request = requests.find((one) => one.task_id === value);
+  const asked = requests.filter((one) => one.track || one === request);
+  const listed = value === null || Boolean(request) || groups.some((group) => group.cards.some((one) => one.id === value));
   const note = !focus.tracker_running
     ? focus.pending
       ? t("Your choice is saved, but the tracker is not running. Start it in the desktop app.", "حُفظ اختيارك، لكن المتتبّع لا يعمل. شغّله من تطبيق الكمبيوتر.")
@@ -315,6 +320,7 @@ function Now({ work, busy, onChoose, onOpen }: { work: Work; busy: boolean; onCh
     : focus.pending
       ? t("Your tracker will switch shortly.", "سيتحول المتتبّع خلال لحظات.")
       : elsewhere ? t("Your tracker is on a task from your projects. Choose one here to switch.", "المتتبّع على مهمة من مشاريعك. اختر مهمة من هنا للتبديل.")
+      : request ? t("Your time is linked to this request while you wait.", "يرتبط وقتك بهذا الطلب أثناء الانتظار.")
       : value ? t("Your time is linked to this task.", "وقتك مرتبط بهذه المهمة.")
       : t("Your time is counted with or without a task.", "يُحتسب وقتك بمهمة أو دون مهمة.");
   return (
@@ -328,8 +334,10 @@ function Now({ work, busy, onChoose, onOpen }: { work: Work; busy: boolean; onCh
         {groups.map((group) => (
           <optgroup key={group.house.id} label={l(group.house.name)}>{group.cards.map((one) => <option key={one.id} value={one.id}>{one.title}</option>)}</optgroup>
         ))}
+        {asked.length > 0 && <optgroup label={t("Requests not agreed yet", "طلبات لم يُتفق عليها بعد")}>{asked.map((one) => <option key={one.task_id} value={one.task_id}>{one.title}</option>)}</optgroup>}
       </select>
       {card && <Button kind="quiet" aria-label={t(`Open the task: ${card.title}`, `افتح المهمة: ${card.title}`)} onClick={() => onOpen(card)}>{t("Open", "افتح")}<ArrowRight size={15} className="flip" /></Button>}
+      {request && <Button kind="quiet" aria-label={t(`Open the request: ${request.title}`, `افتح الطلب: ${request.title}`)} onClick={() => onRequest(request.task_id)}>{t("Open", "افتح")}<ArrowRight size={15} className="flip" /></Button>}
       {offered && (
         <Button kind="solid" className="now-last" icon={<Play size={15} />} aria-disabled={busy} title={offered.title} onClick={() => { if (!busy) onChoose(offered.id); }}>
           <span><span className="now-last-name">{t("Continue on ", "متابعة العمل على ")}<bdi>{offered.title}</bdi></span>

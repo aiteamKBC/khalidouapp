@@ -3,6 +3,7 @@ import { daysUntil, useText } from "../kit/i18n";
 import { CalendarDays, CheckSquare, Flag, Lock, Ticket, Users } from "../kit/icons";
 import { Badge, Face } from "../kit/kit";
 import { KindLine } from "../kit/lots";
+import { RequestedMark } from "../employee/Versions";
 import { HiddenValue, VersionMark } from "../kit/routines";
 import type { Card } from "../model/types";
 import { PRIORITY_NAMES, due } from "../model/work";
@@ -30,6 +31,7 @@ export function WorkCard({ card, onOpen }: { card: Card; onOpen: () => void }) {
       )}
       <button ref={title} type="button" className="card-title card-open" dir="auto" title={card.title}>{card.title}</button>
       <VersionMark routine={card.routine} />
+      <RequestedMark requested={card.requested} />
       <KindLine lot={card.lot} />
       {card.points_hidden && <HiddenValue points />}
       {card.points !== null && <span className="card-points"><b className="num">{card.points.toLocaleString("en-GB")}</b><small>{t(card.points === 1 ? "point" : "points", "نقطة")}</small></span>}

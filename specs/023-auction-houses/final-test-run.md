@@ -21,6 +21,13 @@ files with a failure were corrected and pass on their own; the full suites have 
   fails on `main` too, and an employee's first portal visit of the day can answer 500 in the attendance code.
 - **Still to run:** every full suite, the end-to-end run, and the checks by hand below.
 
+**Changed on 28 Dec 2026 for task requests, and not run since:** `backend/tests/` `test_auction_settings.py`,
+`test_auction_settings_effect.py`, `auction_setting_checks.py`, `auction_setting_probes.py`, `test_auction_sealed.py`,
+`test_auction_flag_off.py`, `test_auction_portal_managers.py`, `test_auction_houses.py`, `test_auction_statistics.py`;
+`frontend/admin-dashboard/src/features/auction-houses/` `guide`, `activity`, `auction-houses`, `strikes`, `performance`,
+`performance-pages` and `work.test.ts`; `frontend/desktop-agent/tests/auctionBridge.test.ts`; `e2e/seed/seed_houses.py`,
+`e2e/web/auction-houses-pages.spec.ts` and `e2e/tools/test_auction_houses_migrations.py`.
+
 ## Test files
 
 | File | Milestone | |
@@ -95,6 +102,9 @@ files with a failure were corrected and pass on their own; the full suites have 
 | `frontend/admin-dashboard/src/features/auction-houses/managers.test.ts` | after M9 | new: finding people, team leaders, saving managers |
 | `frontend/admin-dashboard/src/features/auction-houses/guide.test.ts` | after M9 | new: the guide is complete in both languages and uses real screen names |
 | `backend/tests/test_auction_accounts.py` | after M9 | new: accounts linked to no employee |
+| `backend/tests/auction_request_world.py` | Requests | new, shared helpers for task requests, holds no tests |
+| `backend/tests/test_auction_requests.py` | Requests | new: asking, answering, own request, chain, points, time while it waits; never run |
+| `frontend/admin-dashboard/src/features/auction-houses/task-requests.test.ts` | Requests | new: what is checked and sent, and when it goes back; never run |
 | `backend/tests/conftest.py` | after M9 | existing, changed: one event loop for the test client |
 | `backend/tests/test_auction_routine_employees.py` | M5 | new |
 | `backend/tests/test_auction_routine_next.py` | M5 | new |
@@ -116,7 +126,7 @@ files with a failure were corrected and pass on their own; the full suites have 
 | `backend/tests/auction_setting_probes.py` | Acceptance | new, what a person does to see a rule at work, holds no tests |
 | `backend/tests/test_auction_settings_effect.py` | Acceptance | new, every rule works at every level and the nearer level wins |
 | `e2e/tools/test_auction_houses_postgres.py` | Acceptance | new, two people at the same moment, runs only on the disposable PostgreSQL |
-| `e2e/tools/test_auction_houses_migrations.py` | End to end | new, the eight migrations over old rows: up, down, refused, up again, and the old screens with the feature off; only on the disposable PostgreSQL |
+| `e2e/tools/test_auction_houses_migrations.py` | End to end | new, the nine migrations over old rows: up, down, refused, up again, and the old screens with the feature off; only on the disposable PostgreSQL |
 | `e2e/tools/postgres_contracts.py` | Acceptance | existing, changed: runs the two files above, alone with `--auction-houses-only` |
 | `e2e/seed/seed_houses.py` | End to end | new, two invented houses with people and work in every state, holds no tests |
 | `e2e/lib/houses.ts` | End to end | new, restarts the local backend with or without the feature, holds no tests |
@@ -248,6 +258,9 @@ Quality gate, last:
 - **Manage houses from the portal:** a manager without a dashboard account, on a computer and a phone: open it, publish,
   award, accept, read notices, download a file, go back, sign out. Then type `/employees` in the address bar while in
   Manage houses: the dashboard asks for a sign-in.
+- **Task requests:** ask with a photo from the portal and from an installed tracker, choose the request as "working on this
+  now", then agree, change and decline as a manager, in the dashboard and in Manage houses. English and Arabic, light
+  and dark, and the tracker at its smallest size. None of these screens has been opened in a browser yet.
 - **Accounts:** link and unlink an account, then sign in with it.
 - **The guide** in both languages: open it from the board, the bid form and the tracker at its smallest size.
 - **Bulk and split, M4, against a real server:** publish, bid, award, put the rest back in auction and accept a

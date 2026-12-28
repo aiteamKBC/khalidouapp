@@ -10,9 +10,12 @@ import type {
   MyPoints,
   MyWork,
   Offers,
+  OwnRequest,
+  OwnRequests,
   PersonStatistics,
   Place,
   PointHistory,
+  RequestForm,
   ReviewDetail,
   ReviewQueue,
   ReviewShots,
@@ -24,6 +27,7 @@ import {
   MAX_BID_FILES,
   MAX_UPLOAD_BYTES,
   pictureType,
+  type AuctionAsk,
   type AuctionBid,
   type AuctionCall,
   type AuctionFile,
@@ -38,6 +42,7 @@ export type AuctionHost = {
   auctionCall: (call: AuctionCall) => Promise<AuctionResult>;
   auctionUpload: (file: AuctionUpload) => Promise<AuctionResult>;
   auctionSendBid: (bid: AuctionBid) => Promise<AuctionResult>;
+  auctionAsk: (asked: AuctionAsk) => Promise<AuctionResult>;
   auctionSaveFile: (file: AuctionFile) => Promise<AuctionResult>;
   auctionHandIn: (work: AuctionHandIn) => Promise<AuctionResult>;
   /** The picture's bytes. */
@@ -115,6 +120,17 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     },
     openDeliveryFile: (id, submissionId, fileId, name) => save("delivery", id, fileId, name, submissionId),
     replyToTicket: (id, ticketId, body) => change("POST", id, `tickets/${ticketId}/reply`, body),
+    requests: (before) => call<OwnRequests>("GET", `/requests${older(before)}`),
+    requestForm: () => call<RequestForm>("GET", "/requests/form"),
+    async askForTask({ estimated_minutes, ...body }, files) {
+      const request = { ...body, ...(typeof estimated_minutes === "number" && { estimated_minutes }) };
+      return open(await host.auctionAsk({ request, files: await readAll(files) })) as OwnRequest;
+    },
+    request: (id) => call<OwnRequest>("GET", `/requests/${id}`),
+    withdrawRequest: (id) => call<OwnRequest>("POST", `/requests/${id}/withdraw`, {}),
+    acceptRequest: (id, version) => call<OwnRequest>("POST", `/requests/${id}/accept`, { version }),
+    refuseRequest: (id, version, reason) => call<OwnRequest>("POST", `/requests/${id}/refuse`, { version, reason }),
+    openRequestFile: (id, fileId, name) => save("request", id, fileId, name),
     status: () => call<EmployeeStatus>("GET", "/status"),
     points: () => call<MyPoints>("GET", "/points"),
     pointHistory: (before) => call<PointHistory>("GET", `/points/history${older(before)}`),

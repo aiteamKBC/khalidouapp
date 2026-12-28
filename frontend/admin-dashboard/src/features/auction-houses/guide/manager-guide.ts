@@ -92,6 +92,25 @@ export const MANAGER_GUIDE: Chapter<ManagerChapterId>[] = [
     ],
   },
   {
+    id: "requests", art: "envelope",
+    title: say("Answer requests for work", "الرد على طلبات العمل"),
+    lead: say("Employees can ask to do a task without an auction. Their requests wait in [[Requests]].", "يمكن للموظفين طلب تنفيذ مهمة دون مزاد. تنتظر طلباتهم في [[الطلبات]]."),
+    blocks: [
+      { kind: "steps", items: [
+        say("Open a request and read what is asked, the points and how many open tasks the person holds.", "افتح الطلب واقرأ المطلوب والنقاط وعدد المهام المفتوحة لدى الموظف."),
+        say("Press [[Agree as asked]] and the work can start at once.", "اضغط [[وافق كما هو]] ليبدأ العمل فورًا."),
+        say("Or press [[Change something]] to set the points, the dates, [[Who accepts the work]] or [[Rules for this task]].", "أو اضغط [[عدّل شيئًا]] لتحدد النقاط أو المواعيد أو [[من يقبل العمل]] أو [[قواعد هذه المهمة]]."),
+        say("Or press [[Decline]] and write the reason. The employee sees it.", "أو اضغط [[ارفض]] واكتب السبب. يظهر السبب للموظف."),
+      ] },
+      { kind: "facts", items: [
+        say("If you change anything, the employee has to say yes before the work is theirs. A house can ask for that yes every time.", "إذا غيّرت أي شيء فلا يصبح العمل للموظف إلا بعد موافقته. ويمكن للدار طلب هذه الموافقة في كل مرة."),
+        say("The person who asked can never be one of the people who accept the work.", "لا يمكن أن يكون صاحب الطلب أحد من يقبلون العمل."),
+        say("Your own request is decided by another manager or an admin.", "طلبك أنت يقرر بشأنه مدير آخر أو أحد المسؤولين."),
+        say("Agreed work is on the board marked [[Requested]], and statistics count it under [[From requests]].", "يظهر العمل المتفق عليه على اللوحة بعلامة [[بطلب من الموظف]]، وتحسبه الإحصائيات ضمن [[من الطلبات]]."),
+      ] },
+    ],
+  },
+  {
     id: "follow", art: "anvil",
     title: say("While the work is on", "أثناء تنفيذ العمل"),
     lead: say("Open a card to see the files, steps, shares, comments and [[What happened so far]].", "افتح البطاقة لترى الملفات والخطوات والحصص والتعليقات و[[ما حدث حتى الآن]]."),

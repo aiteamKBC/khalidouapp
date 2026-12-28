@@ -39,7 +39,7 @@ const house = (id: string, managers: Manager[], change: Partial<HouseCard> = {})
   counts: { auction: 0, held: 2, working: 3, submitted: 1, review: 1, done: 9 }, open_auctions: 0, waiting_decisions: 0, next_close: null, closing_soon_hours: 6, ...change,
 });
 
-const account = (change: Partial<AdminStatus> = {}): AdminStatus => ({ enabled: true, account_id: "me", is_admin: false, house_count: 0, review_count: 0, reviews: false, strikes: false, ...change });
+const account = (change: Partial<AdminStatus> = {}): AdminStatus => ({ enabled: true, account_id: "me", is_admin: false, house_count: 0, review_count: 0, request_count: 0, reviews: false, strikes: false, ...change });
 test("the section exists only while the flag is on and the account runs a house", () => {
   assert.equal(showsAuctionHouses(undefined), false);
   assert.equal(showsAuctionHouses(account({ enabled: false, is_admin: true, house_count: 3 })), false);
@@ -187,7 +187,7 @@ test("a changed rule goes to this task or to the house, and undoing it sends not
 const task: TaskDetail = {
   id: "t1", house_id: "h1", title: "Shelf label", meaning: "held", column_id: "c2", position: 0, priority: "high", labels: ["print"], blocked: false,
   deadline: "2027-01-10", points: 40, checklist: { done: 0, total: 0 }, holder: members[0]!, can_move: false, auction: null, mine: null, helpers: 0, open_tickets: 0, lot: null, parts: [],
-  routine: null, points_hidden: false, archive_closes: null, came_back: false, returned: null,
+  routine: null, requested: false, points_hidden: false, archive_closes: null, came_back: false, returned: null,
   shares: { total: 40, owner: null, helpers: [], hidden: false },
   delivery: { state: "none", form: { documentation: "off", creativity: "off", max_files: 1, max_file_mb: 1 }, waiting_for: [], submissions: [], chain: [], tickets: [], posted: null },
   house: { id: "h1", name: { en: "Design", ar: "" }, everyone: false, teams: [] }, columns: [], description: "Text", start_date: null, estimated_minutes: 100,

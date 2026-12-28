@@ -160,6 +160,14 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
     const who = text(details.employee), why = text(details.reason);
     return about(who ? `Took the work back from ${who}` : "Took the work back", who ? `استرجاع العمل من ${who}` : "استرجاع العمل", why);
   },
+  // Work somebody asked for, before it became a task.
+  requested: () => about("Asked to do this task", "طلب تنفيذ هذه المهمة"),
+  request_withdrawn: () => about("Took the request back", "سحب الطلب"),
+  request_offered: (details) => { const points = forPoints(details); return about(`Answered the request${points.en}, and waits for a yes`, `الرد على الطلب${points.ar} بانتظار الموافقة`); },
+  request_accepted: () => about("Accepted the manager's terms", "قبول شروط المدير"),
+  request_refused: (details) => about("Said no to the manager's terms", "رفض شروط المدير", details.reason),
+  request_agreed: (details) => { const points = forPoints(details); return about(`Agreed to the request${points.en}`, `الموافقة على الطلب${points.ar}`); },
+  request_declined: (details) => about("Declined the request", "رفض الطلب", details.reason),
   archived: (details) => about("Archived the task", "أرشفة المهمة", details.reason),
 };
 

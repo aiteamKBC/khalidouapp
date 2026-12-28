@@ -111,8 +111,8 @@ function NotificationsPage() {
     }
     if (taskId && notice && isHouseNotice(notice.type)) {
       const opens = noticeOpens(notice.type);
-      if (opens === "review") {
-        void navigate({ to: "/auction-houses/reviews", search: { task: taskId } });
+      if (opens === "review" || opens === "request") {
+        void navigate({ to: opens === "review" ? "/auction-houses/reviews" : "/auction-houses/requests", search: { task: taskId } });
         return;
       }
       void navigate({

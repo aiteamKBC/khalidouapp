@@ -14,7 +14,7 @@ import { exact } from "../model/helper-shares";
 import { FileList } from "./FileList";
 import { MEANING_LOOK } from "./HouseBoard";
 import { PartsList } from "./PartsList";
-import { VersionFact } from "./Versions";
+import { RequestedMark, VersionFact } from "./Versions";
 
 type Notify = (notice: Omit<Notice, "id">) => void;
 type Item = TaskDetail["checklist_items"][number];
@@ -99,6 +99,7 @@ function Facts({ task }: { task: TaskDetail }) {
       <div><dt>{t("Status", "الحالة")}</dt><dd><span className="card-stage" data-meaning={task.meaning}><Mark size={13} />{l(column?.name ?? MEANING_NAMES[task.meaning])}</span></dd></div>
       <div><dt>{t("House", "الدار")}</dt><dd><span dir="auto">{l(task.house.name)}</span></dd></div>
       <VersionFact routine={task.routine} title={task.title} />
+      {task.requested && <div><dt>{t("Came from", "المصدر")}</dt><dd><RequestedMark requested /></dd></div>}
       {task.lot && <div><dt>{task.lot.units !== null ? t("Quantity", "الكمية") : task.lot.from ? t("Part", "الجزء") : t("Parts", "الأجزاء")}</dt><dd><KindLine lot={task.lot} /></dd></div>}
       {task.points_hidden && <div><dt>{t("Points", "النقاط")}</dt><dd>{t("Hidden while you can still bid", "مخفية ما دام بإمكانك تقديم عرض")}</dd></div>}
       {task.points !== null && (

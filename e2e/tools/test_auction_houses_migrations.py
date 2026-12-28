@@ -58,6 +58,7 @@ REVISIONS = [
     "20270101_000099",  # strikes
     "20270102_000100",  # managers
     "20270103_000101",  # own sign-in
+    "20270104_000102",  # requests for work
 ]
 HEAD = REVISIONS[-1]
 

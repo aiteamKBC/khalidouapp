@@ -368,7 +368,7 @@ function previewCard(draft: Draft, form: TaskForm, placeholder: string): Card {
     priority: shows(form.settings, "priority") ? draft.priority : null, labels: draft.labels, blocked: false,
     deadline: shows(form.settings, "deadline") ? draft.deadline || null : null, points: toNumber(draft.points),
     checklist: { done: 0, total: draft.checklist.length }, mine: null, helpers: 0, open_tickets: 0, holder: form.members.find((member) => member.id === draft.personId) ?? null, can_move: false, auction: null, lot: null,
-    routine: null, points_hidden: false, came_back: false,
+    routine: null, requested: false, points_hidden: false, came_back: false,
   };
 }
 

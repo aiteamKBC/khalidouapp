@@ -119,6 +119,20 @@ def shows_requests(db: Session, employee: Employee) -> bool:
     return asked is not None or bool(houses_to_ask(db, employee))
 
 
+def own_unagreed(db: Session, employee: Employee, task_id: UUID) -> bool:
+    """This person asked for the task and it never became one: it waits, or it was turned down."""
+    return (
+        db.scalar(
+            select(HouseTaskRequest.id).where(
+                HouseTaskRequest.task_id == task_id,
+                visible(employee),
+                HouseTaskRequest.state != AGREED,
+            )
+        )
+        is not None
+    )
+
+
 # ---- working on it while it waits ----------------------------------------------------
 
 

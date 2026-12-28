@@ -3,7 +3,7 @@ import { MEANING_LOOK } from "../employee/HouseBoard";
 import { Art } from "../kit/art";
 import { useText } from "../kit/i18n";
 import {
-  ArrowRight, BookOpen, Boxes, ChartBar, CheckCheck, CircleHelp, Coins, Gavel, Hammer, HeartHandshake, Landmark, Mail, Pencil,
+  ArrowRight, BookOpen, Boxes, ChartBar, CheckCheck, CircleHelp, Coins, Gavel, Hammer, HeartHandshake, Landmark, Mail, Pencil, Plus,
   Repeat2, Search, SearchCheck, Send, Settings2, ShieldAlert, Ticket, Undo2, type Icon,
 } from "../kit/icons";
 import { Button, Choice, Popup } from "../kit/kit";
@@ -19,7 +19,7 @@ const GUIDES: Record<Audience, Chapter[]> = { employee: EMPLOYEE_GUIDE, manager:
 const ICONS: Record<ChapterId, Icon> = {
   start: Landmark, find: Search, bid: Mail, lots: Boxes, work: Hammer, helpers: HeartHandshake, handin: Send, tickets: Ticket,
   points: Coins, strikes: ShieldAlert, review: SearchCheck,
-  houses: Landmark, publish: Pencil, award: Gavel, routines: Repeat2, follow: Hammer, accept: CheckCheck, takeback: Undo2,
+  requests: Plus, houses: Landmark, publish: Pencil, award: Gavel, routines: Repeat2, follow: Hammer, accept: CheckCheck, takeback: Undo2,
   results: ChartBar, settings: Settings2,
 };
 

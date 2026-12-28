@@ -3,10 +3,10 @@ import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } fro
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { TaskNotificationMonitor } from "./services/taskNotifications.js";
 import { getTaskNoticeFeed, getTaskBoard } from "./services/agentApi.js";
-import { callAuctions, downloadAuctionFile, downloadAuctionShot, getAuctionsEnabled, getHouseNotices, getTrackerFocus, handInAuctionWork, sendAuctionBid, uploadAuctionFile } from "./services/agentApi.js";
+import { askForAuctionTask, callAuctions, downloadAuctionFile, downloadAuctionShot, getAuctionsEnabled, getHouseNotices, getTrackerFocus, handInAuctionWork, sendAuctionBid, uploadAuctionFile } from "./services/agentApi.js";
 import { TaskMemory, type LastTask, type TaskMoment } from "./services/taskMemory.js";
 import { LiveNotices, OpenWorkRequest, isHouseNotice, noticeText, pickHouseNotices, seenBody, type NoticeLanguage } from "./services/houseNotices.js";
-import { auctionFailure, checkAuctionBid, checkAuctionCall, checkAuctionFile, checkAuctionHandIn, checkAuctionShot, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
+import { auctionFailure, checkAuctionAsk, checkAuctionBid, checkAuctionCall, checkAuctionFile, checkAuctionHandIn, checkAuctionShot, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
 import type { TaskNotice } from "./services/taskDeliveryTypes.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
 import { reconcileLegacySyncOwnership } from "./services/legacySyncOwnership.js";
@@ -8711,8 +8711,8 @@ ipcMain.handle("agent:auction-call", async (event, input: unknown) => {
   const call = checkAuctionCall(input);
   const result = await auctionCall(event, "Auction houses", "The request could not be completed.",
     call && ((context) => callAuctions(context, call)));
-  // A moved card, or a share just accepted, may have become or stopped being a task the timer can name.
-  if (result.success && call?.method === "POST" && /\/move$|^\/offers\//.test(call.path)) void refreshTasks();
+  // A moved card, a share just accepted or an answered request may have become or stopped being a task the timer can name.
+  if (result.success && call?.method === "POST" && /\/move$|^\/(offers|requests)\//.test(call.path)) void refreshTasks();
   return result;
 });
 
@@ -8726,6 +8726,15 @@ ipcMain.handle("agent:auction-send-bid", (event, input: unknown) => {
   const bid = checkAuctionBid(input);
   return auctionCall(event, "Auction bid", "The bid could not be sent.",
     bid && ((context) => sendAuctionBid(context, bid)));
+});
+
+ipcMain.handle("agent:auction-ask", async (event, input: unknown) => {
+  const asked = checkAuctionAsk(input);
+  const result = await auctionCall(event, "Task request", "The request could not be sent.",
+    asked && ((context) => askForAuctionTask(context, asked)));
+  // The house may let them track time on it while it waits.
+  if (result.success) void refreshTasks();
+  return result;
 });
 
 ipcMain.handle("agent:auction-hand-in", async (event, input: unknown) => {

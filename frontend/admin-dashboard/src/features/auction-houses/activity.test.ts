@@ -47,6 +47,14 @@ test("delivery and tickets read as sentences with exact figures", () => {
   assert.equal(say("share_offered", { employee: "Example Person", percent: 25 }).ar, "عرض حصة على Example Person: 25%");
 });
 
+test("a request for work reads as sentences", () => {
+  assert.equal(say("requested").en, "Asked to do this task");
+  assert.match(say("request_agreed", { points: 40 }).en, /^Agreed to the request.*40/);
+  assert.match(say("request_offered", { points: 30 }).en, /^Answered the request.*30.*waits for a yes$/);
+  assert.equal(say("request_declined", { reason: "Not now" }).en, "Declined the request: Not now");
+  assert.match(say("request_refused", { reason: "Too few" }).ar, /Too few/);
+});
+
 test("unknown actions and wrong details still read as words", () => {
   for (const sentence of [say("some_new_code", { x: 1 }), say("toString"), say("checklist_added", { title: 7 }), say("moved")]) {
     assert.match(sentence.en, /^[A-Z]/);

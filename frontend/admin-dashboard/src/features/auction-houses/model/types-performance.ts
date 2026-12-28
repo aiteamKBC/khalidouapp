@@ -22,7 +22,7 @@ export type Leaderboard = PeriodInfo & {
 };
 export type Band = "far_above" | "above" | "on" | "below";
 export type Measures = {
-  /** Null for a colleague: only managers and the person read how many bids were sent. */ bids: number | null; won: number; done: number; on_time: number; with_deadline: number; returns: number; tickets: number;
+  /** Null for a colleague: only managers and the person read how many bids were sent. */ bids: number | null; won: number; done: number; /** Of the work completed, how much they had asked for. */ requested: number; on_time: number; with_deadline: number; returns: number; tickets: number;
   /** Null when this reader may not see them. */ strikes: number | null; tracked_seconds: number | null;
 };
 export type StatRow = {

@@ -6,7 +6,7 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 
 - [ ] The full test run has passed (`final-test-run.md`). It has not been run in full yet.
 - [ ] You have a fresh backup of the production database, and you know how to restore it.
-- [ ] Run the eight migrations **before** the new backend starts, even if the feature stays off. The new code reads
+- [ ] Run the nine migrations **before** the new backend starts, even if the feature stays off. The new code reads
       the new columns either way. The new columns do not disturb the old backend.
 
 | Order | Migration | Adds |
@@ -19,14 +19,15 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 | 6 | `20270101_000099` | Work taken back, strikes and bans |
 | 7 | `20270102_000100` | Comments a manager shows to the person doing the work |
 | 8 | `20270103_000101` | A mark on dashboard accounts that keep their own sign-in beside the linked employee's |
+| 9 | `20270104_000102` | Task requests from employees |
 
 From `backend`, with the production settings:
 
 ```
 python -m alembic current            # expect 20261220_000093
 python -m alembic upgrade 20261220_000093:head --sql   # prints the SQL, changes nothing
-python -m alembic upgrade head       # runs all eight, in order
-python -m alembic current            # expect 20270103_000101
+python -m alembic upgrade head       # runs all nine, in order
+python -m alembic current            # expect 20270104_000102
 ```
 
 If the first line shows another number, stop and ask: `main` has moved, and the order has to be checked again.
@@ -60,6 +61,9 @@ If the first line shows another number, stop and ask: `main` has moved, and the 
 | Award and workload | Ask why when the lowest bid does not win | On |
 | Award and workload | Open tasks one person may hold | No limit |
 | Award and workload | When a bidder is at the limit | Warn; the manager can go on with a reason |
+| Task requests | Employees can ask to do a task | On |
+| Task requests | The employee confirms the terms | Only when the manager changed something |
+| Task requests | Work on it while the request waits | On |
 | Helpers | Least the winner keeps | 10% |
 | Acceptance and tickets | Who accepts, in order | Empty: the managers of the house accept |
 | Acceptance and tickets | Documentation when submitting | Required |
@@ -108,6 +112,9 @@ Use one small real task, two employees and one manager.
 - [ ] Publish it. Both employees see it and send a bid. Neither sees the other's points, only how many people bid.
 - [ ] Award it. The winner hears about it, works on it, adds a helper, and the helper accepts the share.
 - [ ] Hand it in, open a ticket, answer it, accept the work. The points in **My points** are exactly the ones agreed.
+- [ ] **A task request.** An employee asks for a task from **My work** and works on it while it waits. The manager opens
+      **Requests**, changes the points, and the employee accepts. The task is on the board, marked "Requested". Then
+      decline another one: the time stays in the person's hours, without a task.
 - [ ] **A manager without a dashboard account** opens Manage houses from the portal, sees only their own house, and
       goes back. If they type another dashboard address, they are asked to sign in.
 - [ ] **Windows notification.** Hide the tracker to the tray and give that person a task. A Windows notification

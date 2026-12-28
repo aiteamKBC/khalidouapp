@@ -133,6 +133,13 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
   "Opens Manage houses from their employee portal". A chosen leader's card stays in place with a tick, so nothing
   jumps. With no team ticked, or no leader set, a sentence says so. For a house open to every team the leaders of
   all teams are in a list that scrolls.
+- **Ask to do a task.** A full page from My work. The house comes first as cards with crests, then the points in the
+  middle, then the fields the house's form shows. After sending, the request opens in My requests.
+- **My requests, and Requests for the managers.** A list with one request open beside it, like the reviews. What a
+  manager changed stands on a warm ground: the old value struck out, the new one in bold, the points largest.
+- **Answering a request.** "Agree as asked" is one press. "Change something" opens the full form in the same place,
+  and its button says whether the work starts at once or goes back first.
+- **Requested.** Cards and tasks that came from a request carry this mark.
 - **Accounts.** Accounts not linked to an employee come first, each with its role and houses. Linking and unlinking
   open inside the row. The employee with the same email is suggested first; the button names the person. Unlinking
   says what stops until the account is linked again: bidding and taking on work in the houses it can manage.
@@ -158,6 +165,8 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
 | Statistics | everyone | own only | own only |
 | Settings: rules | yes | | |
 | Settings: team crests, houses, accounts | admins | | |
+| Ask to do a task, My requests | | yes | yes |
+| Requests: answer, change, decline | yes | in Manage houses | |
 | Manage houses: the manager's dashboard screens in the slim frame | | house managers without a dashboard account | |
 | Components | yes | yes | yes |
 

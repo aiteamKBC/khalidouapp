@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useText } from "../kit/i18n";
 import { ArrowRight, BadgeCheck, FileText, HeartHandshake, Paperclip, RefreshCw, SearchCheck, Send, Ticket as TicketIcon, X } from "../kit/icons";
 import { Badge, Button, Face, Field, type Notice } from "../kit/kit";
@@ -177,9 +177,10 @@ export function HandInForm({ task, client, draft, onDraft, onDone, onStale, onSh
 }
 
 /** The balance, what is still being checked, and where the points come from. */
-export function PointsLine({ mine, onOpen }: { mine: MyPoints | null; onOpen?: () => void }) {
+/** `children`: more ways in, beside the points. */
+export function PointsLine({ mine, onOpen, children }: { mine: MyPoints | null; onOpen?: () => void; children?: ReactNode }) {
   const { t, l } = useText();
-  if (!mine) return null;
+  if (!mine) return children ? <div className="points-row">{children}</div> : null;
   const houses = mine.houses.filter((one) => one.points || one.pending);
   const line = (
     <dl className="points-line" aria-label={t("Your points", "نقاطك")}>
@@ -190,5 +191,5 @@ export function PointsLine({ mine, onOpen }: { mine: MyPoints | null; onOpen?: (
       ))}
     </dl>
   );
-  return onOpen ? <div className="points-row">{line}<Button kind="quiet" onClick={onOpen}>{t("My points", "نقاطي")}<ArrowRight size={16} className="flip" /></Button></div> : line;
+  return onOpen ? <div className="points-row">{line}<Button kind="quiet" onClick={onOpen}>{t("My points", "نقاطي")}<ArrowRight size={16} className="flip" /></Button>{children}</div> : line;
 }

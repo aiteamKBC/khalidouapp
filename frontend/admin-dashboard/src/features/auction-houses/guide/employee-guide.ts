@@ -113,6 +113,25 @@ export const EMPLOYEE_GUIDE: Chapter<EmployeeChapterId>[] = [
     ],
   },
   {
+    id: "requests", art: "envelope",
+    title: say("Ask for work yourself", "اطلب عملًا بنفسك"),
+    lead: say("For work you were told about directly, or work that cannot wait for an auction. A manager of the house answers.",
+      "للعمل الذي كُلّفت به مباشرة أو الذي لا يحتمل انتظار مزاد. يرد عليك أحد مديري الدار."),
+    blocks: [
+      { kind: "steps", items: [
+        say("In [[My work]] press [[Ask to do a task]]. If you are in several houses, choose the one the work belongs to.", "في [[أعمالي]] اضغط [[اطلب تنفيذ مهمة]]. إذا كنت في أكثر من دار، اختر الدار التي يتبعها العمل."),
+        say("Write the title. Add the deadline, files and [[Points you ask for]] if you want, then press [[Send the request]].", "اكتب العنوان. أضف الموعد والملفات و[[النقاط التي تطلبها]] إن أردت، ثم اضغط [[أرسل الطلب]]."),
+        say("Follow the answer in [[My requests]]. If the manager changed something, press [[Accept the changes]] or [[Say no]].", "تابع الرد في [[طلباتي]]. إذا غيّر المدير شيئًا، اضغط [[اقبل التغييرات]] أو [[ارفض]]."),
+      ] },
+      { kind: "facts", items: [
+        say("If the work is urgent, choose it in [[Working on this now]] while you wait, unless your house turned that off.", "إذا كان العمل عاجلًا، اختره في [[أعمل على هذا الآن]] أثناء الانتظار، ما لم توقف دارك ذلك."),
+        say("There are no points until the request is agreed. After that they are posted when the work is accepted, as on any task.", "لا نقاط قبل الاتفاق على الطلب. بعد ذلك تُسجَّل عند قبول العمل كأي مهمة."),
+        say("If it is declined, you see the reason and your time stays in your hours without a task.", "إذا رُفض الطلب فسترى السبب، ويبقى وقتك ضمن ساعاتك دون مهمة."),
+        say("While it waits you can press [[Take the request back]].", "أثناء الانتظار يمكنك الضغط على [[اسحب الطلب]]."),
+      ] },
+    ],
+  },
+  {
     id: "handin", art: "flag",
     title: say("Hand in the work", "سلّم العمل"),
     lead: say("When you finish, send the work to the people who check it.", "عندما تنتهي، أرسل العمل إلى من يراجعه."),

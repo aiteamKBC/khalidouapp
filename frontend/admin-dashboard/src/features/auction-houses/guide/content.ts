@@ -5,9 +5,9 @@ import type { ArtName } from "../kit/art";
 import type { Name } from "../model/types";
 
 export type EmployeeChapterId =
-  | "start" | "find" | "bid" | "lots" | "work" | "helpers" | "handin" | "tickets" | "points" | "strikes" | "review";
+  | "start" | "find" | "bid" | "lots" | "work" | "helpers" | "handin" | "tickets" | "requests" | "points" | "strikes" | "review";
 export type ManagerChapterId =
-  | "houses" | "publish" | "award" | "lots" | "routines" | "follow" | "accept" | "takeback" | "strikes" | "results" | "settings";
+  | "houses" | "publish" | "award" | "lots" | "routines" | "requests" | "follow" | "accept" | "takeback" | "strikes" | "results" | "settings";
 export type ChapterId = EmployeeChapterId | ManagerChapterId;
 export type Audience = "employee" | "manager";
 
@@ -44,7 +44,7 @@ export function managerChapter(pathname: string): ManagerChapterId | undefined {
   const parts = pathname.split("/auction-houses").at(-1)!.split("/").filter(Boolean);
   const [first, second] = parts;
   if (!first) return "houses";
-  if (first === "settings" || first === "strikes" || first === "routines") return first;
+  if (first === "settings" || first === "strikes" || first === "routines" || first === "requests") return first;
   if (first === "reviews") return "accept";
   if (first === "leaderboard" || first === "statistics") return "results";
   if (first === "task") return parts[2] === "bids" ? "award" : "follow";
@@ -53,10 +53,11 @@ export function managerChapter(pathname: string): ManagerChapterId | undefined {
 
 /** The employee chapter for the view that is open, and for the page that stands in the place of My work. */
 export function employeeChapter(
-  view: "work" | "review" | "auctions" | "leaderboard" | "statistics", sub: "share" | "offers" | "points" | undefined,
+  view: "work" | "review" | "auctions" | "leaderboard" | "statistics", sub: "share" | "offers" | "points" | "requests" | "ask" | undefined,
 ): EmployeeChapterId {
   if (view === "auctions") return "find";
   if (view === "review") return "review";
   if (view !== "work" || sub === "points") return "points";
+  if (sub === "requests" || sub === "ask") return "requests";
   return sub ? "helpers" : "work";
 }
