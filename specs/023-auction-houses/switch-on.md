@@ -6,7 +6,7 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 
 - [ ] The full test run has passed (`final-test-run.md`). It has not been run in full yet.
 - [ ] You have a fresh backup of the production database, and you know how to restore it.
-- [ ] Run the seven migrations **before** the new backend starts, even if the feature stays off. The new code reads
+- [ ] Run the eight migrations **before** the new backend starts, even if the feature stays off. The new code reads
       the new columns either way. The new columns do not disturb the old backend.
 
 | Order | Migration | Adds |
@@ -18,14 +18,15 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 | 5 | `20261231_000098` | Routine tasks |
 | 6 | `20270101_000099` | Work taken back, strikes and bans |
 | 7 | `20270102_000100` | Comments a manager shows to the person doing the work |
+| 8 | `20270103_000101` | A mark on dashboard accounts that keep their own sign-in beside the linked employee's |
 
 From `backend`, with the production settings:
 
 ```
 python -m alembic current            # expect 20261220_000093
 python -m alembic upgrade 20261220_000093:head --sql   # prints the SQL, changes nothing
-python -m alembic upgrade head       # runs all seven, in order
-python -m alembic current            # expect 20270102_000100
+python -m alembic upgrade head       # runs all eight, in order
+python -m alembic current            # expect 20270103_000101
 ```
 
 If the first line shows another number, stop and ask: `main` has moved, and the order has to be checked again.
@@ -79,8 +80,8 @@ If the first line shows another number, stop and ask: `main` has moved, and the 
 
 - [ ] Open **Settings, Accounts**. Under "Not linked to an employee", link each account to the person who uses it.
       An outside admin who is nobody's employee can stay unlinked.
-- [ ] If the two emails differ, read the note before linking. At that person's next dashboard sign-in, the employee
-      record takes the account's name, email and password, for the portal and the tracker too.
+- [ ] Linking and unlinking change no sign-in. The account keeps its name, email and password for the dashboard, and
+      the employee keeps theirs for the portal and the tracker, also when the two emails differ.
 
 ## 6. The General house
 

@@ -32,7 +32,7 @@ from app.schemas.admin import PersonArchiveRequest, PersonInvitationCreate, Pers
 from app.schemas.employee_portal import EmployeeInvitationAccept
 from app.services.employee_archive import staff_clause
 from app.models.admin_user import HOUSE_ONLY
-from app.services.auction_manager_accounts import new_account, take_over
+from app.services.auction_manager_accounts import new_account, only_for_houses, take_over
 from app.services.audit import record_audit_log
 from app.services.admin_auth import lock_admin_for_token_change
 from app.services.email import (
@@ -611,7 +611,9 @@ def update_person_role(
         employee.archive_reason = None
         employee.last_working_day = None
         employee.archived_by_admin_user_id = None
-        employee.portal_password_hash = password_hash
+        # Spec 023: an account that keeps its own sign-in never hands its password on.
+        if payload.password or admin is None or not admin.keeps_own_sign_in:
+            employee.portal_password_hash = password_hash
         db.add(employee)
         next_admin = admin
     else:
@@ -629,6 +631,7 @@ def update_person_role(
                 require_can_manage_admin(current_admin, earlier)
                 if earlier.employee_id is None:
                     take_over(db, employee, earlier)
+                earlier.keeps_own_sign_in = False
                 admin = earlier
         if admin is None:
             admin = db.scalar(
@@ -659,9 +662,12 @@ def update_person_role(
                     409,
                 )
             admin.employee_id = employee.id
-            admin.name = employee.name
-            admin.email = employee.email.lower()
-            admin.password_hash = password_hash
+            if not admin.keeps_own_sign_in:
+                admin.name = employee.name
+                admin.email = employee.email.lower()
+                admin.password_hash = password_hash
+            elif payload.password:
+                admin.password_hash = password_hash
             admin.role = payload.role
             admin.status = "active"
             admin.archived_at = None
@@ -671,7 +677,8 @@ def update_person_role(
             db.add(admin)
 
         employee.status = "active"
-        employee.portal_password_hash = password_hash
+        if not admin.keeps_own_sign_in:
+            employee.portal_password_hash = password_hash
         if not employee.job_title or employee.job_title == "Management":
             employee.job_title = default_admin_job_title(admin)
         db.add(employee)
@@ -757,10 +764,7 @@ def list_archived_employees(
                 AdminUser.employee_id.in_([employee.id for employee in employees]),
                 AdminUser.status == "archived",
                 # Spec 023: whoever only managed houses never had a dashboard account to show.
-                or_(
-                    AdminUser.status_before_archive.is_(None),
-                    AdminUser.status_before_archive != HOUSE_ONLY,
-                ),
+                ~only_for_houses(),
             )
         ).all()
     } if employees else {}

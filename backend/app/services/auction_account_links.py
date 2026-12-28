@@ -123,6 +123,7 @@ def link(
     )
     if person is None:
         raise ApiError("EMPLOYEE_NOT_FOUND", "This employee was not found.", 404)
+    _refuse_a_second_account(db, person, account)
     take_over(db, person, account)
     held = db.scalar(select(AdminUser).where(AdminUser.employee_id == person.id))
     if held is not None:
@@ -134,7 +135,7 @@ def link(
             )
         held.employee_id = None  # an account nobody can use any more
         db.flush()
-    account.employee_id = person.id
+    account.employee_id, account.keeps_own_sign_in = person.id, True
     db.flush()
     _close_open_bidding(db, account, person)
     record_audit_log(
@@ -143,6 +144,26 @@ def link(
         details={"employee_id": str(person.id), "employee": person.name}, request=request,
     )
     db.flush()
+
+
+def _refuse_a_second_account(db: Session, person: Employee, account: AdminUser) -> None:
+    """An account with the employee's own email looks for them at its next sign-in, and is refused
+    there when somebody else's account has them. So that one is linked, or changed, first."""
+    other = db.scalar(
+        select(AdminUser.name).where(
+            AdminUser.company_id == person.company_id,
+            AdminUser.id != account.id,
+            AdminUser.employee_id.is_(None),
+            AdminUser.status == "active",
+            func.lower(AdminUser.email) == person.email.lower(),
+        )
+    )
+    if other is not None:
+        raise ApiError(
+            "EMPLOYEE_HAS_OWN_ACCOUNT",
+            f"Another dashboard account has {person.name}'s email address. Link that one instead.",
+            409,
+        )
 
 
 def _close_open_bidding(db: Session, account: AdminUser, person: Employee) -> None:
@@ -180,7 +201,8 @@ def unlink(
     ):
         raise managers_not_linked([account], "accounts")
     person = db.get(Employee, account.employee_id)
-    account.employee_id = None
+    # Signing in may find the employee with the same email again, and must not copy anything then.
+    account.employee_id, account.keeps_own_sign_in = None, True
     record_audit_log(
         db, admin, "account_unlinked", "admin_user",
         entity_id=account.id, entity_name=account.email,

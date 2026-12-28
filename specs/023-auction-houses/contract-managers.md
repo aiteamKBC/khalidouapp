@@ -24,6 +24,17 @@ People brings that one back and it takes over from the house-only one; an invita
 `ADMIN_EMAIL_EXISTS`, as it always did. The Users routes do not know a house-only account (404).
 Taking over moves houses, waiting steps and notices, and the rules that name the account.
 
+## Sign-in
+
+A link made or taken back in Accounts, or by choosing an employee whose account has the same email, sets
+`admin_users.keeps_own_sign_in`. From then on neither side's name, email or password is copied to the other:
+not at sign-in, on the Users page, after a password change or reset, or with a new role in People. The
+account's password does not open the portal, nor the employee's the dashboard. A password typed with a new
+role goes to the side that role is about. Accounts without the mark work as they always did
+(`person_access.ensure_tracked_employee`). The mark goes when an account is given a sign-in anew.
+409 `EMPLOYEE_HAS_OWN_ACCOUNT`: another unlinked account has the employee's email; it would be refused at its
+next sign-in, so that one is linked instead.
+
 ## Shapes
 
 - `POST /auction-houses`: `manager_ids` are **employee** ids, 1 to 50.

@@ -252,8 +252,24 @@ def test_the_users_screen_cannot_change_it(h, mia, left):
         data(archive(h))
     for method, tail, body in (("GET", "/access", {}), ("PATCH", "", {"name": "Changed"})):
         refused(owner(h, method, f"/users/{mia.id}{tail}", **body), "ADMIN_NOT_FOUND", 404)
+    assert str(mia.id) not in {one["id"] for one in data(owner(h, "GET", "/users"))}
     (person,) = rows(h, Employee, Employee.id == h.employees["mia"].id)
     assert person.email == EMAIL and verify_password(PASSWORD, person.portal_password_hash)
+
+
+@pytest.mark.parametrize("left", [False, True])
+def test_nor_one_that_was_a_dashboard_account_before(h, mia, left):
+    """It still has the real email address, and no password to hand on."""
+    data(owner(h, "PATCH", person_path(h, "/role"), role="hr", team_ids=[]))
+    data(owner(h, "PATCH", person_path(h, "/role"), role="employee"))
+    house_only(h, "mia")
+    assert account_of(h, "mia").email == EMAIL
+    if left:
+        data(archive(h))
+    refused(owner(h, "PATCH", f"/users/{mia.id}", name="Changed"), "ADMIN_NOT_FOUND", 404)
+    assert str(mia.id) not in {one["id"] for one in data(owner(h, "GET", "/users"))}
+    (person,) = rows(h, Employee, Employee.id == h.employees["mia"].id)
+    assert person.name != "Changed" and verify_password(PASSWORD, person.portal_password_hash)
 
 
 def test_a_new_role_brings_back_an_earlier_account_with_the_same_email(h, mia):

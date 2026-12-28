@@ -14,8 +14,7 @@ from app.core.security import hash_password
 from app.database.session import get_db
 from app.models import AdminUser, Employee, Team, TeamOwner
 from app.schemas.admin import AdminAccessUpdate, AdminUserCreate, AdminUserUpdate
-from app.models.admin_user import HOUSE_ONLY
-from app.services.auction_manager_accounts import never_dashboard, new_account
+from app.services.auction_manager_accounts import new_account, only_for_houses
 from app.services.audit import record_audit_log
 from app.services.email import enqueue_admin_credentials_email, ensure_email_allowed
 from app.services.permissions import (
@@ -268,8 +267,7 @@ def get_general_admin_or_404(
             AdminUser.id == admin_user_id,
             AdminUser.company_id == current_admin.company_id,
             # Spec 023: not a user. Saving one here would replace the employee's own sign-in.
-            AdminUser.status != HOUSE_ONLY,
-            ~never_dashboard(),
+            ~only_for_houses(),
         )
     )
     if admin is None:
@@ -287,7 +285,8 @@ def list_users(
         select(AdminUser)
         .where(
             AdminUser.company_id == current_admin.company_id,
-            AdminUser.status.not_in(["deleted", HOUSE_ONLY]),
+            AdminUser.status != "deleted",
+            ~only_for_houses(),
         )
         .order_by(AdminUser.name)
     ).all()

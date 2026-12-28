@@ -34,7 +34,7 @@ def default_admin_job_title(admin: AdminUser) -> str:
 
 
 def sync_linked_employee_password(admin: AdminUser) -> None:
-    if admin.employee is not None:
+    if admin.employee is not None and not admin.keeps_own_sign_in:
         admin.employee.portal_password_hash = admin.password_hash
 
 
@@ -68,7 +68,13 @@ def ensure_tracked_employee(db: Session, admin: AdminUser) -> Employee:
                 "This employee identity is already linked to another admin account.",
                 409,
             )
+        if admin.keeps_own_sign_in:
+            # Spec 023: the two are the same person, and each keeps its own sign-in.
+            admin.employee_id = employee.id
+            db.add(admin)
+            return employee
     else:
+        admin.keeps_own_sign_in = False  # a record of its own, made from this account
         employee = Employee(
             company_id=admin.company_id,
             name=admin.name,

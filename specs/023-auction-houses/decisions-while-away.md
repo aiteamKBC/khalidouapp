@@ -94,7 +94,9 @@ an account that cannot sign in anywhere stands for the person, so history, bids 
 | Whoever later gets a real dashboard account keeps their houses and history. | The same internal account becomes the real one. |
 | A manager taken off their last house loses the button at once. | No house, nothing to open. |
 | An older manager whose account is linked to nobody stays, marked "not linked", until an admin links or removes them. | You asked that houses keep their managers. New managers are always employees. |
-| Linking a different email asks nothing more, but warns: at the next dashboard sign-in the employee record takes the account's name, email and password. | The app already does this at sign-in. Changing it would touch sign-in for everybody. |
+| Linking and unlinking change no sign-in. The account keeps its own name, email and password, and so does the employee. | You asked for it. The older copying still holds for accounts that were not linked or unlinked by this feature. |
+| The same holds when choosing a house manager links an account with the same email. | That link is made by this feature too. |
+| An employee cannot be linked to an account while another active, unlinked account has their email. | That other account would be refused at its next sign-in. |
 | An account cannot be unlinked while it manages a house where managers may bid. | The rules on own bids would stop working there. |
 | After linking, the person cannot start a bid in auctions whose bids their account could read. A bid already sent stays. | The account may have read the bids. Taking away an honest bid would be unfair. |
 | Nobody links or unlinks their own account, the owner's, or a higher role's. | The same limits as on the Users page. |

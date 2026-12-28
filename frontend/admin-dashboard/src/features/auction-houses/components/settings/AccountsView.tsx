@@ -92,7 +92,6 @@ function LinkForm({ one, directory, linked, saving, failure, onCancel, onLink }:
         );
       })}</ul> : <p className="hint">{t("No employee has this email address. Search for the person who uses the account.", "لا يوجد موظف بهذا البريد. ابحث عن الشخص الذي يستخدم الحساب.")}</p>}
       <EmployeeSearch label={same ? t("Find another employee", "ابحث عن موظف آخر") : t("Find an employee", "ابحث عن موظف")} directory={directory} taken={taken} onPick={setChosen} />
-      {chosen && chosen.id !== same?.id && <p>{t(`The emails differ. At the next sign-in to the dashboard, ${chosen.name}'s employee record takes the name, email and password of this account, for the portal and the tracker too.`, `البريدان مختلفان. عند الدخول التالي إلى لوحة التحكم، يأخذ سجل ${chosen.name} اسم هذا الحساب وبريده وكلمة مروره، في البوابة وبرنامج التتبع أيضًا.`)}</p>}
       {failure && <p className="field-error" role="alert">{failure}</p>}
       <div className="row">{chosen && <Button kind="solid" aria-busy={saving} onClick={() => onLink(chosen)}>{t(`Link to ${chosen.name}`, `اربط بـ ${chosen.name}`)}</Button>}<Button kind="quiet" onClick={onCancel}>{t("Cancel", "إلغاء")}</Button></div>
     </InPlace>

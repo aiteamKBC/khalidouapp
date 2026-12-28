@@ -32,9 +32,14 @@ NO_PASSWORD = "!"
 _DOMAIN = "accounts.invalid"
 
 
-def never_dashboard() -> ColumnElement[bool]:
-    """SQL condition on ``AdminUser``: made for the houses only, also after its person left."""
-    return AdminUser.email.endswith(f"@{_DOMAIN}", autoescape=True)
+def only_for_houses() -> ColumnElement[bool]:
+    """SQL condition on ``AdminUser``: no dashboard account, also after its person left. Some were
+    one once and still have their old email address."""
+    return or_(
+        AdminUser.status == HOUSE_ONLY,
+        func.coalesce(AdminUser.status_before_archive, "") == HOUSE_ONLY,
+        AdminUser.email.endswith(f"@{_DOMAIN}", autoescape=True),
+    )
 
 
 def portal_manager(db: Session, employee: Employee) -> AdminUser | None:
@@ -99,8 +104,8 @@ def _account(
     if linked is not None and linked.status in ("active", HOUSE_ONLY):
         return linked
     if linked is None and same_email is not None and same_email.status == "active":
-        # What their next sign-in to the dashboard would do.
-        same_email.employee_id = person.id
+        # What their next sign-in to the dashboard would do, without copying one sign-in to the other.
+        same_email.employee_id, same_email.keeps_own_sign_in = person.id, True
         db.flush()
         return same_email
     if linked is not None and linked.is_super_admin:
@@ -118,6 +123,7 @@ def _account(
     account.permission_mode, account.permission_overrides = "role", []
     account.password_hash, account.status = NO_PASSWORD, HOUSE_ONLY
     account.archived_at = account.status_before_archive = None
+    account.keeps_own_sign_in = False
     db.add(account)
     db.flush()
     return account
@@ -131,13 +137,22 @@ def new_account(db: Session, employee: Employee | None, fields: Mapping[str, Any
             select(AdminUser).where(
                 AdminUser.employee_id == employee.id,
                 # Also one that was archived with its person, who now comes back.
-                or_(AdminUser.status == HOUSE_ONLY, never_dashboard()),
+                only_for_houses(),
             )
         )
         if employee is not None
         else None
     )
     if account is None:
+        if employee is not None and db.scalar(
+            select(AdminUser.id).where(AdminUser.employee_id == employee.id)
+        ):
+            # Their account has another email address, so the search by email did not find it.
+            raise ApiError(
+                "EMPLOYEE_ALREADY_LINKED",
+                f"{employee.name} already has a dashboard account with another email address.",
+                409,
+            )
         return AdminUser(**fields)
     for name, value in fields.items():
         setattr(account, name, value)

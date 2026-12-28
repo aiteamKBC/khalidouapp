@@ -88,6 +88,7 @@ files with a failure were corrected and pass on their own; the full suites have 
 | `backend/tests/test_auction_portal_managers.py` | after M9 | new: what the portal sign-in opens, and that it opens nothing else in the dashboard |
 | `backend/tests/test_auction_manager_people.py` | after M9 | new: sign-in, archive, restore, delete, a new role, Users |
 | `backend/tests/test_auction_account_links.py` | after M9 | new: linking and unlinking an account |
+| `backend/tests/test_auction_own_sign_in.py` | after M9 | new: linking, unlinking and everything after it leave both sign-ins alone; migration `20270103_000101` |
 | `backend/tests/test_auction_after_return.py` | after M9 | new: the earlier price and managers' comments after work came back |
 | `backend/tests/test_house_notices_off.py` | after M9 | new: the old notice lists with the feature on and off |
 | `backend/tests/test_auction_managers_migration.py` | after M9 | new: migration `20270102_000100` up and down |
@@ -115,7 +116,7 @@ files with a failure were corrected and pass on their own; the full suites have 
 | `backend/tests/auction_setting_probes.py` | Acceptance | new, what a person does to see a rule at work, holds no tests |
 | `backend/tests/test_auction_settings_effect.py` | Acceptance | new, every rule works at every level and the nearer level wins |
 | `e2e/tools/test_auction_houses_postgres.py` | Acceptance | new, two people at the same moment, runs only on the disposable PostgreSQL |
-| `e2e/tools/test_auction_houses_migrations.py` | End to end | new, the seven migrations over old rows: up, down, refused, up again, and the old screens with the feature off; only on the disposable PostgreSQL |
+| `e2e/tools/test_auction_houses_migrations.py` | End to end | new, the eight migrations over old rows: up, down, refused, up again, and the old screens with the feature off; only on the disposable PostgreSQL |
 | `e2e/tools/postgres_contracts.py` | Acceptance | existing, changed: runs the two files above, alone with `--auction-houses-only` |
 | `e2e/seed/seed_houses.py` | End to end | new, two invented houses with people and work in every state, holds no tests |
 | `e2e/lib/houses.ts` | End to end | new, restarts the local backend with or without the feature, holds no tests |

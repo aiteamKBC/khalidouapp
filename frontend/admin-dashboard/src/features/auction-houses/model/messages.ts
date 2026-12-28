@@ -23,6 +23,7 @@ const KNOWN: Record<string, Name> = {
   NOT_A_HOUSE_MANAGER: say("You do not manage a house with this sign-in. If you have a dashboard account, sign in to the dashboard.", "لا تدير أي دار بهذا الدخول. إن كان لديك حساب في لوحة التحكم، فسجّل الدخول إليها."),
   INVALID_MANAGER: say("One of these people can no longer manage a house. Choose again.", "لم يعد بإمكان أحد هؤلاء إدارة دار. اختر من جديد."),
   EMPLOYEE_ALREADY_LINKED: say("This employee already has a linked dashboard account. Unlink that one first.", "لهذا الموظف حساب مرتبط بالفعل في لوحة التحكم. ألغِ ربطه أولًا."),
+  EMPLOYEE_HAS_OWN_ACCOUNT: say("Another dashboard account has this employee's email address. Link that account instead.", "يوجد حساب آخر في لوحة التحكم ببريد هذا الموظف. اربط ذلك الحساب بدلًا من هذا."),
   ACCOUNT_ALREADY_LINKED: say("This account was linked by someone else meanwhile. Open the list again.", "ربط شخص آخر هذا الحساب في هذه الأثناء. افتح القائمة من جديد."),
   ACCOUNT_PROTECTED: say("You cannot change this account.", "لا يمكنك تغيير هذا الحساب."),
   ACCOUNT_NOT_FOUND: say("This account was removed or deactivated.", "حُذف هذا الحساب أو أُوقف."),
