@@ -89,9 +89,10 @@ function Rules({ search, onSearch, unsaved }: Props & { unsaved: { current: bool
   if (!scope && houses.data)
     return <Empty art="keys" title={t("You do not manage a house", "لا تدير أي دار")}>{t("An admin names the managers of each house. The rules of yours will appear here.", "يعيّن المسؤولون مديري كل دار، وستظهر قواعد دارك هنا.")}</Empty>;
   const shown = at.data ?? (at.error ? undefined : last.current);
-  if (!scope || !shown || !catalogue.data || !houses.data)
+  // Whoever works on the task may only read its rules. Until that is known, nothing here looks open to change.
+  if (!scope || !shown || !catalogue.data || !houses.data || (search.task && !task.data))
     return (
-      <><Waiting reads={[catalogue, houses, at]} />
+      <><Waiting reads={[catalogue, houses, at, ...(search.task ? [task] : [])]} />
         {at.error && status.is_admin && level !== "company" && <p className="mid"><Link to="/auction-houses/settings" search={{}} className="btn btn-quiet">{t("Open the company rules", "افتح قواعد الشركة")}</Link></p>}</>
     );
 

@@ -30,6 +30,8 @@
 :where(.ah) .choice button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 13px; border-radius: 9px; color: var(--ah-ink-2); font-weight: 500; transition: background-color 140ms, transform 140ms var(--out); } :where(.ah) .choice button:active { transform: scale(0.96); }
 :where(.ah) .choice button[aria-pressed="true"] { background: var(--ah-surface); color: var(--ah-ink); box-shadow: 0 1px 3px rgb(20 12 50 / 0.18); }
 .ah.is-dark .choice button[aria-pressed="true"] { background: color-mix(in srgb, var(--ah-ink) 17%, var(--ah-surface)); }
+/* Buttons lower than 44px answer a finger over 44px. The extra reach lies under the buttons, so in a wrapped row it takes nothing from the ones above. */
+:where(.ah) .choice { isolation: isolate; } :where(.ah) .choice button { position: relative; } :where(.ah) .choice button::before { content: ""; position: absolute; z-index: -1; inset-inline: 0; inset-block: min(0px, (100% - 44px) / 2); }
 :where(.ah) .choice-small button { min-height: 32px; font-size: 14px; padding: 0 10px; }
 :where(.ah) .switch, :where(.ah) .check { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; min-height: 40px; }
 :where(.ah) .switch input { position: absolute; opacity: 0; }
