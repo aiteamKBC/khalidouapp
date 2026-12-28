@@ -143,7 +143,7 @@ function Ledger({
   const [filter, setFilter] = useState<Filter>("all");
   const [calendar, setCalendar] = useState(false);
   const [hidden, hide] = useState<Set<Metric>>(
-    () => new Set(columns.slice(15).map(([key]) => key)),
+    () => new Set(columns.slice(16).map(([key]) => key)),
   );
   const [sort, order] = useState<{ key: "name" | Metric; dir: number }>({ key: "name", dir: 1 });
   const rows = useMemo(() => {
@@ -289,7 +289,7 @@ function Ledger({
                 </summary>
                 <div>
                   <button onClick={() => hide(new Set())}>Show all</button>
-                  <button onClick={() => hide(new Set(columns.slice(15).map(([k]) => k)))}>
+                  <button onClick={() => hide(new Set(columns.slice(16).map(([k]) => k)))}>
                     Reset
                   </button>
                   {columns.map(([k, label]) => (
@@ -336,6 +336,7 @@ function Ledger({
             )}
           </section>
           <p className="km-note">
+            Deductions show automatic lateness penalties only. Approved payroll amounts stay fixed.
             Hours are shown as h:mm. Shift OT combines work before and after shifts. Each worked
             rest date counts once. All OT includes rest days. Only approved time enters payable
             hours. Punctuality includes grace and excludes flexible or unverified arrivals.

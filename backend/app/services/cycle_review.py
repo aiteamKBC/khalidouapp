@@ -29,6 +29,7 @@ from app.models import (
     WorkSession,
 )
 from app.services.attendance import attendance_timezones_bulk, calculate_daily_attendance_bulk
+from app.services.cycle_deductions import attach_deductions, cycle_deductions
 from app.services.employee_archive import cap_to_employment_end, staff_clause
 from app.services.financial_policy import company_financial_policy_periods, financial_policy_active
 from app.services.schedules import (
@@ -365,6 +366,7 @@ def cycle_page(
     schedules = _schedules(db, company, people, profiles, teams, dates, pairs)
     stored, leaves, connected = _projections(db, company, profiles, pairs, dates, schedules, now)
     comparisons = _comparisons(db, company, ids, first, last)
+    deductions = cycle_deductions(db, company, people, pairs, stored, first, last)
     for person in people:
         pid = person.id
         days = []
@@ -393,6 +395,8 @@ def cycle_page(
                         has_session=key in connected,
                     )
                 )
+        summary = summarize(days, comparisons.get(pid))
+        attach_deductions(summary, days, pid, deductions)
         result["rows"].append(
             {
                 "id": str(pid),
@@ -401,7 +405,7 @@ def cycle_page(
                 "teams": list(teams[pid].values()),
                 "days": days,
                 "comparison": comparisons.get(pid),
-                **summarize(days, comparisons.get(pid)),
+                **summary,
             }
         )
     return result

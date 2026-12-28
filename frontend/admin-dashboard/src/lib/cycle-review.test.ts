@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   includesDay,
+  formatDeductions,
   duration,
   validRange,
   windowFor,
@@ -54,4 +55,27 @@ test("drilldowns, evidence bounds, real zero and unavailable times", () => {
 test("only payroll viewers can open the monthly monitoring route", () => {
   assert.equal(requiredPermissionForPath("/khaliduo-monitoring"), "payroll.view");
   assert.equal(adminLoginDestination("/khaliduo-monitoring"), "/khaliduo-monitoring");
+});
+test("deductions isolate charged dates and keep each currency separate", () => {
+  assert.equal(includesDay(friday, "deductions"), false);
+  assert.equal(
+    includesDay(
+      {
+        ...friday,
+        deduction: {
+          deduct_days: 0.5,
+          amount: 150,
+          currency: "EGP",
+          threshold_minutes: 30,
+          late_minutes: 45,
+          reason: "Late",
+          frozen: true,
+        },
+      },
+      "deductions",
+    ),
+    true,
+  );
+  assert.equal(formatDeductions(0.5, { EGP: 150 }), "0.5 days · 150.00 EGP");
+  assert.equal(formatDeductions(1, { EGP: 0, USD: 20 }), "1 day · 0.00 EGP · 20.00 USD");
 });

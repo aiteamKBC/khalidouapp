@@ -42,6 +42,7 @@ COUNTS = {
     "on_time": "On time",
     "grace": "Within grace",
     "late_days": "Late days",
+    "deductions": "Deductions (days)",
     "early_days": "Left early days",
     "rest_days": "Rest days worked",
     "punctuality": "Punctual %",
@@ -122,6 +123,8 @@ def _write_book(book, db, admin, start, end, employees):
             "To",
             "Review",
             *COUNTS.values(),
+            "Deduction amount",
+            "Currency",
             *DURATIONS.values(),
             *dates,
         ],
@@ -142,6 +145,12 @@ def _write_book(book, db, admin, start, end, employees):
             "Sign-out",
             "Grace (min)",
             "Review",
+            "Deductions (days)",
+            "Deduction amount",
+            "Currency",
+            "Rule (min)",
+            "Deduction reason",
+            "Deduction source",
             *DURATIONS.values(),
         ],
         header=True,
@@ -159,7 +168,17 @@ def _write_book(book, db, admin, start, end, employees):
             row = by_id[str(pid)]
             name = row["name"]
             totals = row["totals"]
+            amounts = row["deduction_amounts"]
+            # A custom range can span a currency change. Never add unlike currencies.
+            if len(amounts) > 1:
+                amount = " / ".join(
+                    f"{value:.2f} {currency}" for currency, value in amounts.items()
+                )
+                currency = "Mixed"
+            else:
+                currency, amount = next(iter(amounts.items()), (None, 0))
             if not any(d.get("from") for d in row["days"]):
+                amount = None
                 totals = {key: None for key in totals} | {"unknown": totals["unknown"]}
             _append(
                 summary,
@@ -171,6 +190,8 @@ def _write_book(book, db, admin, start, end, employees):
                     end,
                     ", ".join(row["review"]),
                     *(totals[k] for k in COUNTS),
+                    amount,
+                    currency,
                 ],
                 totals,
                 days=row["days"],
@@ -180,6 +201,7 @@ def _write_book(book, db, admin, start, end, employees):
                     _append(exceptions, [name, "Cycle", reason])
                     exception_count += 1
             for day in row["days"]:
+                charge = day.get("deduction", {})
                 _append(
                     daily,
                     [
@@ -193,6 +215,14 @@ def _write_book(book, db, admin, start, end, employees):
                             for k in ("start", "end", "first", "last", "checkout", "grace")
                         ),
                         ", ".join(day["review"]),
+                        charge.get("deduct_days"),
+                        charge.get("amount"),
+                        charge.get("currency"),
+                        charge.get("threshold_minutes"),
+                        charge.get("reason"),
+                        ("Approved payroll" if charge["frozen"] else "Automatic")
+                        if charge
+                        else None,
                     ],
                     day,
                 )
@@ -200,9 +230,9 @@ def _write_book(book, db, admin, start, end, employees):
                     _append(exceptions, [name, day["date"], ", ".join(day["review"])])
                     exception_count += 1
     summary.auto_filter.ref = (
-        f"A1:{get_column_letter(6 + len(COUNTS) + len(DURATIONS) + len(dates))}{1 + len(ids)}"
+        f"A1:{get_column_letter(8 + len(COUNTS) + len(DURATIONS) + len(dates))}{1 + len(ids)}"
     )
     daily.auto_filter.ref = (
-        f"A1:{get_column_letter(12 + len(DURATIONS))}{1 + len(ids) * len(dates)}"
+        f"A1:{get_column_letter(18 + len(DURATIONS))}{1 + len(ids) * len(dates)}"
     )
     exceptions.auto_filter.ref = f"A1:C{1 + exception_count}"

@@ -157,7 +157,14 @@ export function LedgerTable({
                         key={metric}
                         data-alert={
                           !!row.totals[metric] &&
-                          ["absent", "late_days", "late", "short", "unknown"].includes(metric)
+                          [
+                            "absent",
+                            "late_days",
+                            "late",
+                            "short",
+                            "unknown",
+                            "deductions",
+                          ].includes(metric)
                         }
                         data-ot={["extra", "rest_days"].includes(metric)}
                       >
@@ -166,7 +173,11 @@ export function LedgerTable({
                         ) : (
                           <button
                             disabled={value === "—"}
-                            title={hint}
+                            title={
+                              metric === "deductions"
+                                ? "Automatic lateness deductions · See dates and rules"
+                                : hint
+                            }
                             aria-label={row.name + " · " + title + " " + value}
                             onClick={go}
                           >
