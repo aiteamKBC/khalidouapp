@@ -26,6 +26,7 @@ export function Brief({ lot, now, skew, client, notify, onZero, writing }: Readi
   const from = Date.parse(lot.opens_at) - skew, to = Date.parse(lot.closes_at) - skew;
   return (
     <div className="bid-brief raised">
+      <h2 className="sr">{t("About the task", "عن المهمة")}</h2>
       <div className="lot-stage cloth" style={{ background: houseFill(lot.house) }}>
         {running
           ? <Countdown to={Date.parse(lot.closes_at)} skew={skew} soonHours={lot.closing_soon_hours} onZero={onZero} big />
@@ -64,6 +65,7 @@ export function KindBrief({ lot, now, client, notify, writing }: Reading & {
   const free = asksDeadline(lot) || lot.parts.some((part) => asksDate(lot, part.deadline));
   return (
     <aside className="kind-brief raised" aria-label={t("About the task", "عن المهمة")}>
+      <h2 className="sr">{t("About the task", "عن المهمة")}</h2>
       <div className="lead">{lot.description ? <p className="task-text" dir="auto">{lot.description}</p> : <p>{t("The manager gave no description.", "لا يوجد وصف لهذه المهمة.")}</p>}</div>
       <dl className="facts">
         {lot.kind === "bulk" ? (
