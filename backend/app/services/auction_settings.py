@@ -203,7 +203,8 @@ def values_for_tasks(
 
 
 def _owner(
-    db: Session, admin: AdminUser, level: str, owner_id: UUID | None, *, lock: bool = False
+    db: Session, admin: AdminUser, level: str, owner_id: UUID | None,
+    *, lock: bool = False, asked_for: bool = False,
 ) -> tuple[AuctionHouse | None, Task | None]:
     """The house and task a level belongs to, once this account may use them."""
     if level == COMPANY:
@@ -219,7 +220,7 @@ def _owner(
     if owner_id is None:
         raise ApiError("OWNER_REQUIRED", "Say which house or task these settings are for.", 422)
     if level == TASK:
-        task, house = get_managed_task(db, admin, owner_id, lock=lock)
+        task, house = get_managed_task(db, admin, owner_id, lock=lock, asked_for=asked_for)
         return house, task
     house = get_managed_house(db, admin, owner_id)
     if lock:
@@ -460,12 +461,14 @@ def save(
     clear: Collection[str],
     reason: str | None = None,
     request: RequestMetadata | None = None,
+    asked_for: bool = False,
 ) -> None:
     """Save and clear rules at one level, with their history. A value equal to the inherited
-    one is still saved: it is a choice that no longer follows the level above."""
+    one is still saved: it is a choice that no longer follows the level above. ``asked_for``: the
+    task is still an employee's request."""
     # Taking the locks reloads the task, which would drop a caller's unflushed changes.
     db.flush()
-    house, task = _owner(db, admin, level, owner_id, lock=True)
+    house, task = _owner(db, admin, level, owner_id, lock=True, asked_for=asked_for)
     company_id = admin.company_id
     owner = task or house
     saved_for = owner.id if owner else company_id

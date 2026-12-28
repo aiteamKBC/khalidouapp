@@ -120,11 +120,19 @@ def get_managed_house(db: Session, admin: AdminUser, house_id: UUID) -> AuctionH
     return house
 
 
+# The status of a task an employee asked for, until both sides agree. Its own service reads it.
+REQUESTED = "requested"
+
+
 def get_managed_task(
-    db: Session, admin: AdminUser, task_id: UUID, *, lock: bool = False
+    db: Session, admin: AdminUser, task_id: UUID, *, lock: bool = False, asked_for: bool = False
 ) -> tuple[Task, AuctionHouse]:
-    """A house task this admin account may run. ``lock`` takes the task row, then the house row."""
-    return _task(db, task_id, managed_house(admin), Task.company_id == admin.company_id, lock)
+    """A house task this admin account may run. ``lock`` takes the task row, then the house row.
+    ``asked_for``: one that is still a request, which no other screen may open or change."""
+    state = Task.status == REQUESTED if asked_for else Task.status != REQUESTED
+    return _task(
+        db, task_id, managed_house(admin), and_(Task.company_id == admin.company_id, state), lock
+    )
 
 
 def holds_task(employee: Employee) -> ColumnElement[bool]:

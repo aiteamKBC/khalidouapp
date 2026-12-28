@@ -72,6 +72,7 @@ from app.models.house_delivery import (
     TaskTicketMessage,
 )
 from app.models.house_lot import AuctionPart, HouseBidPart, TaskLot
+from app.models.house_request import HouseTaskRequest
 from app.models.house_routine import RoutineTask, RoutineVersion
 from app.models.house_strike import BiddingBan, HouseStrike
 from app.models.task_notification import TaskNotification
@@ -95,6 +96,7 @@ __all__ = [
     "HouseBidFile",
     "AuctionPart",
     "HouseBidPart",
+    "HouseTaskRequest",
     "RoutineTask",
     "RoutineVersion",
     "BiddingBan",

@@ -50,6 +50,7 @@ from app.services.auction_comments import (
 )
 from app.services.auction_families import routines_of
 from app.services.auction_lots import archive_closes, cutting
+from app.services.auction_request_common import from_request
 from app.services.auction_scope import get_managed_task, get_own_work
 from app.services.auction_share_views import Held
 from app.services.auction_task_awards import active_award
@@ -69,6 +70,10 @@ MAX_ACTIVITY = 100
 # What the holder and helpers may read in the history, and which details of each entry.
 EMPLOYEE_ACTIVITY: dict[str, tuple[str, ...]] = {
     "created": (),
+    "requested": (),
+    "request_offered": (),
+    "request_accepted": (),
+    "request_agreed": (),
     "assigned": (),
     "updated": ("fields",),
     "moved": ("from", "to"),
@@ -159,6 +164,7 @@ def card_rows(db: Session, *scope: ColumnElement[bool], by_deadline: bool = Fals
             TaskAward.agreed_points,
             TaskAward.bonus_percent,
             _came_back().label("came_back"),
+            from_request().label("requested"),
         )
         .outerjoin(TaskAward, _own_award())
         .where(Task.house_id.is_not(None), Task.status == "active", *scope)
@@ -196,6 +202,7 @@ def card(
     lot: Mapping[str, Any] | None = None,
     routine: Mapping[str, Any] | None = None,
     came_back: bool = False,
+    requested: bool = False,
     veiled: bool = False,
 ) -> dict[str, Any]:
     """``task`` is a Task or a row from ``card_rows``. ``parts`` comes from
@@ -226,6 +233,8 @@ def card(
         "lot": dict(lot) if lot else None,
         "routine": dict(routine) if routine else None,
         "came_back": came_back,
+        # Its first holder asked for it; there was no auction.
+        "requested": requested,
         "points_hidden": veiled,
     }
 
@@ -276,6 +285,7 @@ def cards(
             lot=lots.get(row.id),
             routine=routines.get(row.id),
             came_back=viewer is None and bool(row.came_back),
+            requested=bool(row.requested),
             veiled=row.id in veiled,
         )
         for row in rows
@@ -374,6 +384,9 @@ def _shared_parts(
             lot=lot,
             routine=routines_of(db, task.company_id, [task.id]).get(task.id),
             came_back=came_back,
+            requested=bool(
+                db.scalar(select(Task.id).where(Task.id == task.id, from_request()))
+            ),
             veiled=veiled,
         ),
         "parts": auction_lot_views.task_parts(db, task) if lot and lot["parts"] else [],

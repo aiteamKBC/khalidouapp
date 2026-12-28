@@ -27,7 +27,8 @@ from app.schemas.auction_houses import NoticesSeen
 from app.services.auction_bans import STRIKE_NOTICES
 from app.services.auction_labels import house_name
 from app.services.auction_paging import before_mark, page_mark
-from app.services.auction_scope import get_held_task, works_on
+from app.services.auction_request_common import open_or_named, workable
+from app.services.auction_scope import REQUESTED, get_held_task, works_on
 from app.services.projects import get_employee_task_context, serialize_task
 from app.services.session_tracking import ACTIVE_SESSION_STATUSES, utc
 from app.services.task_workflow import notification_arabic
@@ -52,15 +53,21 @@ def _selectable(employee: Employee):
 
 
 def selectable_task(
-    db: Session, employee: Employee, task_id: UUID
+    db: Session, employee: Employee, task_id: UUID, *, lock: bool = False
 ) -> tuple[Task, AuctionHouse] | None:
     row = db.execute(_selectable(employee).where(Task.id == task_id)).unique().one_or_none()
-    return (row[0], row[1]) if row else None
+    if row:
+        return (row[0], row[1])
+    # Work they asked for and that is not agreed yet, where the house lets them start.
+    asked = workable(db, employee, task_id, lock=lock)
+    return asked[0] if asked else None
 
 
 def tracker_tasks(db: Session, employee: Employee) -> list[dict[str, Any]]:
     """House work this person does, in the shape the tracker already reads."""
-    rows = db.execute(_selectable(employee).order_by(Task.name, Task.id)).unique().all()
+    held = db.execute(_selectable(employee).order_by(Task.name, Task.id)).unique().all()
+    asked = workable(db, employee)
+    rows = [*((task, house) for task, house in held), *asked]
     totals = employee_task_time_totals(
         db,
         company_id=employee.company_id,
@@ -77,6 +84,8 @@ def tracker_tasks(db: Session, employee: Employee) -> list[dict[str, Any]]:
             "house_id": str(house.id),
             # Its stage and checklist change on the house screens, under the house's rules.
             "can_update_stage": False,
+            # A request that nobody agreed to yet. It has no points.
+            "requested": task.status == REQUESTED,
             **totals.get(task.id, {"active_seconds": 0, "idle_seconds": 0, "tracked_seconds": 0}),
         }
         for task, house in rows
@@ -86,7 +95,7 @@ def tracker_tasks(db: Session, employee: Employee) -> list[dict[str, Any]]:
 def session_context(db: Session, device: Device, task_id: UUID) -> dict[str, Any] | None:
     """What a session's event records about a house task, or None when it is not one to select."""
     employee = db.get(Employee, device.employee_id)
-    found = selectable_task(db, employee, task_id) if employee else None
+    found = selectable_task(db, employee, task_id, lock=True) if employee else None
     if found is None:
         return None
     task, house = found
@@ -114,7 +123,9 @@ def carried_task(db: Session, device: Device, task_id: UUID | None) -> UUID | No
 
 def holds(db: Session, employee: Employee, task_id: UUID) -> bool:
     """Whether a meeting may name this task: they hold it or help with it."""
-    return db.scalar(select(Task.id).where(Task.id == task_id, works_on(employee))) is not None
+    if db.scalar(select(Task.id).where(Task.id == task_id, works_on(employee))) is not None:
+        return True
+    return bool(workable(db, employee, task_id, lock=True))
 
 
 def _pending(db: Session, employee: Employee) -> WorkFocusRequest | None:
@@ -266,7 +277,7 @@ def notices(db: Session, employee: Employee) -> dict[str, Any]:
                     Task.house_id.is_not(None),
                     # Archiving a task cancels its auction, and its bidders still hear about that.
                     or_(
-                        Task.status == "active",
+                        open_or_named(Task.status, TaskNotification.notification_type),
                         TaskNotification.notification_type == "house_auction_cancelled",
                     ),
                 ),

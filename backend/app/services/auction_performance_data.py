@@ -37,6 +37,7 @@ from app.models import (
 )
 from app.services import auction_viewers
 from app.services.auction_points import company_zone
+from app.services.auction_request_common import won_by_request
 from app.services.auction_round_common import LIVE_STATES, in_utc
 from app.services.auction_task_common import Actor
 
@@ -252,6 +253,8 @@ class Measures:
     bids: int = 0
     won: int = 0
     done: int = 0
+    # Of the work done, how much they had asked for themselves.
+    requested: int = 0
     on_time: int = 0
     with_deadline: int = 0
     returns: int = 0
@@ -402,12 +405,13 @@ def _accepted(
         .group_by(TaskSubmission.award_id)
         .subquery()
     )
-    for person_id, deadline, submitted_at, bucket in db.execute(
+    for person_id, deadline, submitted_at, bucket, asked_for in db.execute(
         select(
             TaskAward.employee_id,
             Task.deadline,
             first.c.submitted_at,
             months.bucket(TaskAward.posted_at),
+            won_by_request(),
         )
         .join(Task, Task.id == TaskAward.task_id)
         .outerjoin(first, first.c.award_id == TaskAward.id)
@@ -425,6 +429,7 @@ def _accepted(
         )
         own = counted.at(person_id, bucket)
         own.done += 1
+        own.requested += bool(asked_for)
         if late is not None:
             own.with_deadline += 1
             own.on_time += late == 0

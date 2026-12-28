@@ -44,6 +44,7 @@ from app.services import (
     auction_houses,
     auction_lots,
     auction_performance_scope,
+    auction_request_common,
     auction_reviews,
     auction_rounds,
     auction_routines,
@@ -162,6 +163,8 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
             "auction_count": 0,
             "offer_count": 0,
             "review_count": 0,
+            "request_count": 0,
+            "requests": False,
             "leaderboard": False,
             "statistics": False,
             "statistics_all": False,
@@ -182,6 +185,8 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
         "auction_count": auction_bids.waiting_count(db, employee),
         "offer_count": auction_shares.waiting_offers(db, employee),
         "review_count": auction_reviews.waiting_count(db, employee),
+        "request_count": auction_request_common.waiting_count(db, employee),
+        "requests": auction_request_common.shows_requests(db, employee),
         **pages,
         "standing": auction_strike_views.standing(db, employee),
         "manages": _manages(db, employee),
@@ -201,6 +206,7 @@ def _manages(db: Session, employee: Employee) -> dict[str, int] | None:
         "house_count": auction_houses.count_houses(db, account),
         "unread_count": unread_count(db, account),
         "review_count": auction_reviews.waiting_count(db, account),
+        "request_count": auction_request_common.waiting_count(db, account),
     }
 
 
@@ -259,7 +265,7 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
 # ---- giving work ---------------------------------------------------------------------
 
 
-def _save_metrics(
+def save_metrics(
     db: Session, task: Task, scores: Sequence[MetricScore], values: Mapping[str, Any]
 ) -> bool:
     """Replace the scores of the metrics in use. A score for one switched off later is kept."""
@@ -328,15 +334,19 @@ def tell_assigned(
     )
 
 
-def _attach(
-    db: Session, admin: AdminUser, task: Task, uploads: Sequence[Upload], written: list[Path]
+def attach_files(
+    db: Session,
+    uploader: AdminUser | Employee,
+    task: Task,
+    uploads: Sequence[Upload],
+    written: list[Path],
 ) -> None:
     """The files sent with a new task. ``written`` collects what to remove if a later step fails."""
     for upload in uploads:
         saved = stage_task_attachment(
             db,
             task,
-            uploader=admin,
+            uploader=uploader,
             filename=upload.filename,
             content_type=upload.content_type,
             content=upload.read(MAX_TASK_ATTACHMENT_BYTES),
@@ -426,7 +436,7 @@ def create(
         check_direct(values)
     check_form(body, values, creating=True)
     check_new_files(values, len(uploads) + kept_files)
-    _save_metrics(db, task, body.metrics, values)
+    save_metrics(db, task, body.metrics, values)
     db.add_all(
         TaskChecklistItem(task_id=task.id, title=title, completed=False, position=position)
         for position, title in enumerate(body.checklist)
@@ -444,7 +454,7 @@ def create(
     if version is not None and body.next_version is not None:
         auction_routines.copy_files(db, task, version, body.next_version)
     # Last, so a refusal above costs no writing.
-    _attach(db, admin, task, uploads, written)
+    attach_files(db, admin, task, uploads, written)
     db.flush()
     return task.id
 
@@ -571,7 +581,7 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
     check_dates(task)
     if "deadline" in changed:
         auction_rounds.follow_deadline(db, admin, task)
-    if "metrics" in sent and _save_metrics(db, task, body.metrics, values):
+    if "metrics" in sent and save_metrics(db, task, body.metrics, values):
         changed.append("metrics")
     if not {"deadline", "metrics"}.isdisjoint(changed):
         auction_shares.refuse_own_terms(db, admin, task)

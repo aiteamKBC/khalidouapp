@@ -6,7 +6,15 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 
 class Strict(BaseModel):
@@ -404,6 +412,53 @@ class HouseTaskCreate(TaskFields):
         if any(len(item) > 500 for item in items):
             raise ValueError("A checklist item can be up to 500 letters.")
         return items
+
+
+def _steps(value: list[str]) -> list[str]:
+    items = [item.strip() for item in value if item.strip()]
+    if any(len(item) > 500 for item in items):
+        raise ValueError("A checklist item can be up to 500 letters.")
+    return items
+
+
+Steps = Annotated[list[str], Field(max_length=100), AfterValidator(_steps)]
+
+
+class AskForTask(TaskFields):
+    """An employee asks to do a task. Without points, the manager decides how many."""
+
+    house_id: UUID
+    title: str = Field(min_length=1, max_length=255)
+    points: Points | None = None
+    checklist: Steps = Field(default_factory=list)
+
+
+class AnswerRequest(TaskFields):
+    """The complete terms a manager agrees to. What differs from the request goes back to the
+    employee."""
+
+    version: int = Field(ge=1)
+    title: str = Field(min_length=1, max_length=255)
+    points: Points
+    checklist: Steps = Field(default_factory=list)
+    # Every rule of this task alone. One that is left out follows the house.
+    task_settings: dict[str, Any] = Field(default_factory=dict, max_length=100)
+    over_limit_reason: str | None = Field(default=None, max_length=1000)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class DeclineRequest(Strict):
+    version: int = Field(ge=1)
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class AcceptTerms(Strict):
+    version: int = Field(ge=1)
+
+
+class RefuseTerms(Strict):
+    version: int = Field(ge=1)
+    reason: str | None = Field(default=None, max_length=2000)
 
 
 class HouseTaskUpdate(TaskFields):

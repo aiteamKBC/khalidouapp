@@ -26,6 +26,7 @@ from app.schemas.auction_houses import (
 from app.services import (
     auction_account_links,
     auction_houses,
+    auction_request_common,
     auction_reviews,
     auction_settings,
     auction_strike_views,
@@ -58,6 +59,7 @@ def status(db: Database, admin: HouseAccount):
             "is_admin": is_house_admin(admin),
             "house_count": auction_houses.count_houses(db, admin) if enabled else 0,
             "review_count": auction_reviews.waiting_count(db, admin) if enabled else 0,
+            "request_count": auction_request_common.waiting_count(db, admin) if enabled else 0,
             "reviews": auction_houses.sees_reviews(db, admin) if enabled else False,
             "strikes": auction_strike_views.sees_strikes(db, admin) if enabled else False,
             # Whose houses "yours" are: the portal sign-in has no other way to know its account.

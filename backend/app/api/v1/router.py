@@ -24,6 +24,7 @@ from app.api.v1 import (
     auction_focus,
     auction_lots,
     auction_performance,
+    auction_requests,
     auction_reviews,
     auction_routines,
     auction_rounds,
@@ -110,6 +111,9 @@ api_router.include_router(job_descriptions.router)
 api_router.include_router(job_descriptions.portal_router)
 api_router.include_router(job_descriptions.agent_router)
 # Spec 023: auction houses (AUCTION_HOUSES_ENABLED).
+api_router.include_router(auction_requests.router)
+api_router.include_router(auction_requests.portal_router)
+api_router.include_router(auction_requests.agent_router)
 api_router.include_router(auction_reviews.router)
 api_router.include_router(auction_reviews.portal_router)
 api_router.include_router(auction_reviews.agent_router)
