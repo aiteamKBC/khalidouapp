@@ -11,11 +11,10 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_admin
 from app.api.v1.admin_utils import apply_pagination, count_for, pagination_meta
 from app.api.v1.team_auth import require_general_admin
-from app.core.config import settings
 from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import AdminUser, AuditLog
-from app.services.auction_viewers import veiled, visible_details
+from app.services.auction_viewers import results_sealed, veiled, visible_details
 
 router = APIRouter(prefix="/audit-log", tags=["audit-log"])
 
@@ -109,16 +108,18 @@ def list_audit_log(
     meta = pagination_meta(total, page, page_size)
     meta["available_actions"] = available_actions
     meta["available_entity_types"] = available_entity_types
-    sealed: set[UUID] = set()
-    if settings.auction_houses_enabled:
-        house_tasks = {row.entity_id for row in rows if row.entity_type == "house_task"}
-        sealed = veiled(db, current_admin, house_tasks - {None})
+    # Also while auction houses are off: what was sealed stays sealed. No house task, no query.
+    house_rows = [row for row in rows if row.entity_type == "house_task" and row.entity_id]
+    sealed = veiled(db, current_admin, {row.entity_id for row in house_rows})
+    won = results_sealed(
+        db, current_admin, {row.entity_id for row in house_rows if row.action == "awarded"}
+    )
+    hidden = {
+        row.id
+        for row in house_rows
+        if row.entity_id in sealed or (row.action == "awarded" and row.entity_id in won)
+    }
     return success_response(
-        data=[
-            serialize_audit_log(
-                row, sealed=row.entity_type == "house_task" and row.entity_id in sealed
-            )
-            for row in rows
-        ],
+        data=[serialize_audit_log(row, sealed=row.id in hidden) for row in rows],
         meta=meta,
     )
