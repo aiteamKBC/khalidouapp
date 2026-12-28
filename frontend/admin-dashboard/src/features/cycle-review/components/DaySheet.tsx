@@ -208,8 +208,8 @@ export function DaySheet({
           {row.name} · {all ? "All days" : title}
         </SheetTitle>
         <SheetDescription>
-          {row.job} · {row.teams.join(", ")} · {days.length} days · Times in the employee’s time
-          zone
+          {row.job} · {row.teams.join(", ")} · {days.length} {days.length === 1 ? "day" : "days"} ·
+          Times in the employee’s time zone
         </SheetDescription>
         <div className="flex flex-wrap gap-2 items-center my-3">
           {(detail.metric || detail.date) && (
@@ -307,8 +307,8 @@ export function DaySheet({
                     </td>
                     <td>
                       {d.deduction ? (
-                        <div className="grid gap-1 text-left max-w-64 whitespace-normal">
-                          <b>
+                        <div className="grid gap-1 text-left min-w-52 max-w-64 whitespace-normal break-words px-2 py-2">
+                          <b className="whitespace-nowrap">
                             {formatDeductions(d.deduction.deduct_days, {
                               [d.deduction.currency]: d.deduction.amount,
                             })}
