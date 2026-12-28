@@ -49,6 +49,7 @@
 /* The tracker window is 980 by 640: the stage and the first rows share one screen. */
 @media (max-height: 760px) {
   .ah .is-stage .hero-cloth { padding-top: 10px; } .ah .is-stage .hero-body { gap: 6px; } .ah .is-stage .hero-top { margin-bottom: 6px; } .ah .hero.is-stage h1 { font-size: 28px; line-height: 1.15; } .ah .is-stage .hero-sub { font-size: 15px; }
+  .ah .statistics-page .hero-cloth { padding-block: 12px 50px; } .ah .statistics-page .hero-top { margin-bottom: 8px; } .ah .statistics-page .hero-body { gap: 6px; } .ah .statistics-page .hero h1 { font-size: 30px; line-height: 1.2; }
   .ah .arena { --column: 128px; padding-top: 30px; margin-bottom: 14px; }
   .ah .winner .face { scale: 0.74; margin-block: -9px; } .ah .winner .crown { scale: 0.7; bottom: calc(100% - 15px); } .ah .winner .wreath { width: 124px; top: -9px; } .ah .podium .winner { margin-bottom: 2px; } .ah .podium .place-1 .winner:not(.is-shared) { margin-bottom: 24px; }
   .ah .podium li { font-size: 15px; } .ah .podium .place-1 > strong { font-size: 17px; }

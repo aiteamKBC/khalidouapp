@@ -100,8 +100,20 @@
 .ah .standing-note .standing-kept { display: flex; align-items: flex-start; gap: 8px; } .ah .standing-kept svg { flex: none; margin-top: 3px; } .ah .standing-note .standing-since { font-size: 14px; color: #f0cfc4; }
 .ah .standing-note.is-ban .btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); } .ah .standing-note.is-ban .btn:focus-visible { outline-color: #fff3ec; }
 .ah .balance small { margin-top: 6px; font-size: 14px; color: var(--ah-ink-2); text-align: center; }
-.ah .points-page .points-line > div:first-child { display: none; } /* The balance above says it. */
+.ah .house-points ul { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s4) var(--s7); } .ah .house-points li { display: grid; justify-items: center; gap: 2px; min-width: 120px; max-width: 220px; text-align: center; } .ah .house-points strong { margin-top: 6px; overflow-wrap: anywhere; } .ah .house-points b { font-size: 26px; font-weight: 800; } .ah .house-points small { color: var(--ah-ink-2); }
+.ah :is(.house-points, .point-history) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); } .ah .history-more { justify-self: center; min-height: 44px; }
+.ah .point-history li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s4); padding: 11px 4px; border-bottom: 1px solid var(--ah-line-2); outline-offset: -2px; } .ah .point-history li > div { display: grid; justify-items: start; gap: 2px; min-width: 0; } .ah .point-history strong { font-weight: 600; overflow-wrap: anywhere; } .ah .point-history li > b { font-size: 22px; font-weight: 800; }
+.ah .point-history small { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 14px; color: var(--ah-ink-2); } .ah .point-history .is-bonus { font-weight: 600; color: var(--ah-good); }
 /* In place of the bid form, which is a narrow column: the seal stands above the words. */
 .ah .standing-note.is-slip { grid-template-columns: minmax(0, 1fr); justify-items: center; align-self: start; gap: var(--s4); text-align: center; } .ah .is-slip h2 { text-align: center; } .ah .standing-note.is-slip > div { display: grid; justify-items: center; } .ah .standing-note.is-slip .btn { margin: 0; } .ah .is-slip :is(.standing-kept, .reasons) { text-align: start; }
 @container stage (max-width: 760px) { .ah .standing-note { padding: 18px 16px; } .ah .standing-note > div { display: grid; justify-items: center; } .ah .standing-note .btn { margin: 0; } .ah .standing-note .standing-kept { text-align: start; } }
 @container stage (max-width: 620px) { .ah .balance .count { font-size: 84px; } }
+/* Three figures in two columns: the last one takes the whole row. */
+@container stage (max-width: 620px) { .ah .points-page .tile:last-child { grid-column: 1 / -1; } }
+/* With four or five views a small window has no room for the title too, and the pressed view already says it. */
+@container stage (min-width: 721px) and (max-width: 1140px) {
+  .ah .ah-bar-in:not(:has(.back)):has(.view-tabs button:nth-child(4)) { & h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } & .ah-bar-icon { display: none; } }
+}
+/* Up to five views and the bell: on a narrow window the row of views scrolls by itself, never the page. */
+.ah .ah-bar-actions { min-width: 0; max-width: 100%; } .ah .hero-top .view-tabs { min-width: 0; max-width: 100%; } .ah .hero-top .notice-bell { color: #fff; }
+@container stage (max-width: 860px) { .ah .view-tabs { max-width: 100%; min-width: 0; } .ah .view-tabs .choice { overflow-x: auto; scrollbar-width: none; min-width: 0; } .ah .view-tabs .choice button { flex: none; } }

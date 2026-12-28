@@ -8,18 +8,19 @@ export const noticeSays = (notice: Pick<HouseNotice, "title" | "message" | "titl
     : { title: notice.title, message: notice.message, lang: "en" as const };
 
 /** The newest page read again, with the older ones already on the screen kept under it. */
-export function withNewest(old: HouseNotices | null, fresh: HouseNotices): HouseNotices {
+type Page = { items: { id: string }[]; next: string | null };
+export function withNewest<T extends Page>(old: T | null, fresh: T): T {
   if (!old) return fresh;
   const known = new Set(fresh.items.map((one) => one.id));
   const last = fresh.items.at(-1);
   // Nothing in common: a whole page arrived meanwhile, and keeping both would hide the gap between them.
   if (!last || !old.items.some((one) => known.has(one.id))) return fresh;
   const older = old.items.slice(old.items.findIndex((one) => one.id === last.id) + 1).filter((one) => !known.has(one.id));
-  return older.length ? { unread_count: fresh.unread_count, items: [...fresh.items, ...older], next: old.next } : fresh;
+  return older.length ? { ...fresh, items: [...fresh.items, ...older], next: old.next } : fresh;
 }
-export function withOlder(old: HouseNotices, page: HouseNotices): HouseNotices {
+export function withOlder<T extends Page>(old: T, page: T): T {
   const known = new Set(old.items.map((one) => one.id));
-  return { unread_count: page.unread_count, items: [...old.items, ...page.items.filter((one) => !known.has(one.id))], next: page.next };
+  return { ...page, items: [...old.items, ...page.items.filter((one) => !known.has(one.id))] };
 }
 
 export type Read = { notice_id: string } | { task_id: string } | { all: true };
