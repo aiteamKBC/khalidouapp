@@ -385,3 +385,12 @@ Original questions:
 - Only admins cancel a strike or lift a ban; lifting starts the count again. Work already held continues.
 - Contract: `contract-m6.md`. Drawing: a wax seal that cracks with each strike and breaks with a ban.
 - Added after the review: whoever holds or helps on a task cannot change its deadline, metrics or rules (`can.edit_terms`).
+
+### M7 as built
+
+- No migration: every figure is read from the points ledger, and only entries that belong to a house count.
+- Leaderboard by month and all time, per house and for the company; podium for three, shared places, trend and movement, confetti once per opening.
+- Statistics place each person against the average (`statistics.average_over` says who counts). Colleagues never see each other's strikes or time. An average that rests on fewer than three people is not shown to an employee.
+- "Active time on tasks" is a sum of the active seconds of sessions; it is read, never written, and feeds no attendance or payroll figure.
+- CSV export for managers and admins, safe to open in a spreadsheet.
+- Contract: `contract-m7.md`.
