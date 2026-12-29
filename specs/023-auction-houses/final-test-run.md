@@ -5,34 +5,41 @@ After the last milestone, when the owner asks, every suite below is run and what
 fails is fixed. Until then this file lists every test file the feature adds or
 changes. Update it in the same commit as the test.
 
-State on 28 Dec 2026: **the final run is not complete.** The first run stopped on failures and a test that hung. The
-files with a failure were corrected and pass on their own; the full suites have not been run since.
+State on 29 Dec 2026: **the final run is complete.** Every suite passed on the last run, on this computer, with a local
+server and a local PostgreSQL. The branch was compared with `dc4c53bb`, where it left `main`.
 
-- **Backend files that pass** (28 Dec): `test_auction_` accounts, acceptance_work, bidder_managers, clock, failure,
-  flag_off, houses, lot_sealed, own_terms, own_work, point_history, points_not_pay, routine_employees, routine_stats,
-  settings_effect, statistics, tasks, tracking and veil.
-- **Dashboard:** `npm run test:auction-houses` passes. **Tracker:** `timeStateMachine.test.ts` passes, once `npm ci`
-  has installed `fast-check`.
-- **Time limit:** every backend test stops after 300 seconds (`backend/pyproject.toml`, `pytest-timeout` in
-  `requirements-test.txt`).
-- **The hang:** the test client started an event loop for every request, and on Windows one of its local sockets
-  sometimes never connected. `tests/conftest.py` now keeps one loop for the whole process.
-- **Known, not from this feature, left alone:** `test_job_descriptions.py::test_list_counts_filters_bulk_send_and_csv`
-  fails on `main` too, and an employee's first portal visit of the day can answer 500 in the attendance code.
-- **Still to run:** every full suite, the end-to-end run, and the checks by hand below.
+| Suite | Passed | Failed | Skipped |
+|---|---|---|---|
+| Backend, whole | 4,355 | 0 | 28 |
+| PostgreSQL, with the migrations up, down and refused | 320 | 0 | 0 |
+| Dashboard and portal | 830 | 0 | 0 |
+| Tracker | 634 | 0 | 0 |
+| End to end, feature off: tracker | 7 | 0 | 4 |
+| End to end, feature off: network faults and website | 166 | 0 | 30 |
+| End to end: the full workday | 22 | 0 | 0 |
+| End to end: task points on | 9 | 0 | 0 |
+| End to end: auction houses on | 21 | 0 | 0 |
+| End to end: switched off again | 7 | 0 | 0 |
 
-**Changed on 28 Dec 2026 for task requests, and not run since:** `backend/tests/` `test_auction_settings.py`,
-`test_auction_settings_effect.py`, `auction_setting_checks.py`, `auction_setting_probes.py`, `test_auction_sealed.py`,
-`test_auction_flag_off.py`, `test_auction_portal_managers.py`, `test_auction_houses.py`, `test_auction_statistics.py`;
-`frontend/admin-dashboard/src/features/auction-houses/` `guide`, `activity`, `auction-houses`, `strikes`, `performance`,
-`performance-pages` and `work.test.ts`; `frontend/desktop-agent/tests/auctionBridge.test.ts`; `e2e/seed/seed_houses.py`,
-`e2e/web/auction-houses-pages.spec.ts` and `e2e/tools/test_auction_houses_migrations.py`.
+The 34 end-to-end specs skipped with the feature off need points or auction houses, and ran in the last three stages.
 
-**Changed on 29 Dec 2026 for the rest of the request settings, and not run:** `backend/tests/` `test_auction_requests.py`
-(waiting limit, ban, limit when accepting), `auction_setting_checks.py`, `auction_setting_probes.py`,
-`test_auction_settings.py`, `test_auction_settings_effect.py` (103 settings);
-`frontend/admin-dashboard/src/features/auction-houses/` `task-requests.test.ts` and `errors.test.ts`;
-`e2e/web/auction-houses-pages.spec.ts` (the old address opens the request form).
+- **The feature switched off:** the backend runs with it off unless a test turns it on. The older test files are the ones
+  on `main`; four of them only gained cases or a helper (`conftest.py`, `test_quality_gate.py`, `adapters.test.ts`,
+  `admin-navigation.test.ts`). The end-to-end projects ran with the feature off first, and the switched-off specs again
+  after it had been on.
+- **The 17 scenarios of spec section 15:** `test_auction_acceptance.py` 1 to 9 and `test_auction_acceptance_work.py` 10
+  to 17. **The 103 settings:** `test_auction_settings.py` and `test_auction_settings_effect.py`.
+- **Do the guards guard?** In a throwaway copy, another person's bid points were added to an employee's auction answer: 52
+  cases of `test_auction_lot_sealed.py` failed. In another, `/attendance/daily` took the portal sign-in of a house
+  manager: 2 cases of `test_auction_portal_managers.py` failed. The untouched copy passed all 191.
+- **Not PostgreSQL in the backend run:** 28 tests skip there and run with the PostgreSQL tests.
+- **Fault found in the feature:** migrations 101 and 102 could be undone over linked accounts and task requests, and would
+  have lost them without a word. They now refuse, like the ones before them.
+- **Year end:** `workday.spec.ts` asked for leave a week ahead and read this year's balance. It now reads the year of the leave.
+- **Time limit:** every backend test stops after 300 seconds.
+- **Left alone, not from this feature:** the 500 on an employee's first portal visit of the day (fixed on
+  `fix/attendance-first-visit`), the 540 older type errors, and the formatting that `npm run lint` reports in the
+  dashboard. `test_job_descriptions.py`, listed here before as failing on `main` too, passed.
 
 ## Test files
 
@@ -155,12 +162,11 @@ Also changed for managers chosen from employees (28 December 2026), and to run a
 `test_auction_flag_off.py`, `test_auction_houses.py`, `test_auction_sealed.py`, `test_auction_tasks.py`,
 `test_auction_settings.py` (unchanged, uses a changed helper), the dashboard's `auction-houses.test.ts` and
 `strikes.test.ts`, `e2e/seed/seed_houses.py`, `e2e/lib/houses-demo.ts`, `e2e/web/auction-houses-off.spec.ts`
-and `e2e/tools/test_auction_houses_migrations.py`. None of these tests, new or changed, has been run.
+and `e2e/tools/test_auction_houses_migrations.py`.
 Not covered by a test: a routine keeping a house-only manager among its acceptors, two people linking or bidding at the same moment on PostgreSQL, and a browser test of
 Manage houses opened from the portal (opened by hand in the local demo only).
 
-The end-to-end specs were written and listed, but **not run yet**. The existing
-end-to-end suite still has to pass, with the feature off.
+The end-to-end specs were written with the milestones and run on 29 Dec 2026, on and off.
 
 ## Commands
 
@@ -261,14 +267,12 @@ Quality gate, last:
 - **Screenshots and delivered files** opened by a named employee, and refused once their turn has passed,
   against a real server.
 - **Keyboard and screen reader** on the share, hand-in and review screens.
-- **Manage houses from the portal:** a manager without a dashboard account, on a computer and a phone: open it, publish,
-  award, accept, read notices, download a file, go back, sign out. Then type `/employees` in the address bar while in
-  Manage houses: the dashboard asks for a sign-in.
-- **Task requests:** ask with a photo from the portal and from an installed tracker, choose the request as "working on this
-  now", then agree, change and decline as a manager, in the dashboard and in Manage houses. English and Arabic, light
-  and dark, and the tracker at its smallest size. The screens were opened on 29 Dec 2026 on
-  the local demo and in a locally built tracker at 980 px, to look at them. One request was sent, changed and
-  accepted between the portal and the dashboard. Files, declining, and sending from the tracker were not tried.
+- **Manage houses from the portal:** walked on 29 Dec 2026 in the local demo by an employee without a dashboard account:
+  open, publish, close, award, accept, go back, sign out. Another house was not found, and `/attendance`, `/payroll` and
+  `/people` asked for a sign-in. Still to do: on a phone, reading notices and downloading a file there.
+- **Task requests:** walked on 29 Dec 2026: sent with a file from a locally built tracker, the file downloaded by the manager,
+  declined with a reason, and the reason read in the tracker. Still to do in an installed tracker: choose a waiting request
+  as "working on this now" with the timer running, then agree and decline it.
 - **Accounts:** link and unlink an account, then sign in with it.
 - **The guide** in both languages: open it from the board, the bid form and the tracker at its smallest size.
 - **Bulk and split, M4, against a real server:** publish, bid, award, put the rest back in auction and accept a

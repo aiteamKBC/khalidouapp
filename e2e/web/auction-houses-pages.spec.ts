@@ -60,7 +60,8 @@ async function settled(page: Page, lang: Lang) {
   await expect(root).toBeVisible({ timeout: 60_000 });
   await expect(root).toHaveAttribute("dir", direction(lang));
   await expect(root.getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
-  await expect(root.locator('[aria-busy="true"]')).toHaveCount(0);
+  // A view that has not been opened yet waits, hidden, until it is.
+  await expect(root.locator('[aria-busy="true"]:visible')).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(/\bNaN\b|Invalid Date|undefined|\[object Object\]/);
   // Everything a screen lets in when it opens has finished by then.
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter((one) => {

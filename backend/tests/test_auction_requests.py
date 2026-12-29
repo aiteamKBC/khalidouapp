@@ -29,6 +29,7 @@ from auction_strike_world import ban, second_house
 from auction_world import (
     accept,
     add_person,
+    change_rule,
     entry,
     give,
     hand_in,
@@ -47,9 +48,9 @@ from test_auction_evidence import shot, tracked
 from test_auction_tasks import dash, h, portal, rows, rule  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.models import (
-    HouseAuction,
     HouseTaskRequest,
     Screenshot,
+    TaskAuction,
     TaskAward,
     WorkSession,
 )
@@ -208,7 +209,7 @@ def test_agreed_as_asked_starts_at_once(h):
         person_id(h, "visible"), 40, "2031-01-10",
     )  # fmt: skip
     assert (card["requested"], card["meaning"], card["auction"]) == (True, "held", None)
-    assert rows(h, HouseAuction) == []
+    assert rows(h, TaskAuction) == []
     assert ledger(h, task_id) == {}  # agreed is not paid
     assert told(h, "house_request_agreed") == ["visible"]
     assert entry(h, task_id, "request_agreed") is not None
@@ -329,7 +330,7 @@ def test_accepting_changes_keeps_to_a_block(h):
     data(says_yes(h, first))
     refused(says_yes(h, second), "OWN_TASK_LIMIT")
     assert request_row(h, second).state == "offered"
-    rule(h, "work.max_open_tasks", 2)
+    change_rule(h, "work.max_open_tasks", 2)
     assert data(says_yes(h, second))["state"] == "agreed"
 
 

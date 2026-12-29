@@ -41,6 +41,7 @@ CARD_KEYS = {
     "id", "house_id", "title", "meaning", "column_id", "position", "priority", "labels", "blocked",
     "deadline", "points", "mine", "helpers", "open_tickets", "checklist", "holder", "can_move",
     "auction", "lot", "routine", "points_hidden", "came_back",
+    "requested",
 }  # fmt: skip
 DETAIL_KEYS = CARD_KEYS | {
     "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
@@ -181,7 +182,7 @@ def test_while_off_only_status_answers(h, monkeypatch):
             "enabled": False, "house_count": 0, "work_count": 0, "auction_count": 0,
             "offer_count": 0, "review_count": 0, "standing": None,
             "leaderboard": False, "statistics": False, "statistics_all": False,
-            "manages": None,
+            "manages": None, "requests": False, "request_count": 0,
         }  # fmt: skip
         refused(h.client.get(f"{base}/work", headers=headers), 404, "NOT_FOUND")
         refused(h.client.get(f"{base}/tasks/{task['id']}", headers=headers), 404, "NOT_FOUND")
@@ -851,6 +852,8 @@ def test_employee_work_answer_is_exactly_this(h):
         "statistics": True,
         "statistics_all": False,
         "manages": None,
+        "requests": True,
+        "request_count": 0,
     }
 
 

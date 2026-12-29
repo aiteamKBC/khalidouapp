@@ -109,13 +109,17 @@ test("the file keeps exact numbers and runs no formula", () => {
   const text = statisticsCsv([stat("a", 1234.75, 1.155, "above", { person: person("a", "=HYPERLINK(1)") })], "en");
   assert.ok(text.startsWith("\ufeffEmployee,"));
   const line = text.split("\r\n")[1]!.split(",");
-  assert.equal(line[0], "'=HYPERLINK(1)");
-  assert.equal(line[2], "1234.75");
-  assert.equal(line[4], "115.5%");
+  const head = text.slice(1).split("\r\n")[0]!.split(",");
+  // By name, so a new column cannot move the check onto its neighbour.
+  const under = (name: string) => { assert.ok(head.includes(name), name); return line[head.indexOf(name)]; };
+  assert.equal(under("Employee"), "'=HYPERLINK(1)");
+  assert.equal(under("Points"), "1234.75");
+  assert.equal(under("Percent of the average"), "115.5%");
+  assert.equal(under("From requests"), "1");
   // Hidden from this reader: empty, not zero.
-  assert.equal(line[13], "");
-  assert.equal(line[14], "");
-  assert.equal(line.length, text.split("\r\n")[0]!.split(",").length);
+  assert.equal(under("Strikes"), "");
+  assert.equal(under("Active time on tasks"), "");
+  assert.equal(line.length, head.length);
   assert.match(statisticsCsv([], "ar"), /الموظف/);
 });
 

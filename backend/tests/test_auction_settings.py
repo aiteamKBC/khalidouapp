@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
+from auction_world import link_account
 from test_auction_houses import call, h, house, refused  # noqa: F401
 from test_hci_foundation import data, hci_api  # noqa: F401
 from app.domain.auction_houses.catalogue import (
@@ -324,8 +325,10 @@ def test_company_only_rules(h):  # noqa: F811
 
 
 def test_settings_stay_inside_the_callers_houses(h):  # noqa: F811
-    other = house(h, managers=("hr",))["id"]
+    house(h)  # the lead manages this one, and no other
+    other = house(h, name={"en": "Other house", "ar": ""}, managers=("hr",))["id"]
     task_id = add_task(h, other)
+    link_account(h, "foreign", "foreign")  # as signing in does
     for actor in ("lead", "foreign"):
         for level, owner_id, code in (
             ("house", other, "HOUSE_NOT_FOUND"),

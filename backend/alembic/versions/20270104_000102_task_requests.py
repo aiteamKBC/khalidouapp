@@ -52,4 +52,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().scalar(sa.text("SELECT count(*) FROM house_task_requests")):
+        raise RuntimeError("Task requests exist. Export or remove them first.")
     op.drop_table("house_task_requests")

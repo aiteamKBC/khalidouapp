@@ -532,10 +532,12 @@ test("18 · HR reviews everything Dina sent", async ({ browser }) => {
   await hr.patch(`/time-adjustment-requests/${early.id}`, { status: "rejected", admin_note: "Busy release evening." });
 
   // Annual leave: approved, and the balance drops by one day.
-  const balanceBefore = await hr.get(`/leave-requests/balances/${dina().id}`);
   const leave = listOf(await hr.get(`/leave-requests?employee_id=${dina().id}`)).find((r) => r.status === "pending");
+  // The balance of the year of the leave: in the last week of December that is next year's.
+  const balance = `/leave-requests/balances/${dina().id}?year=${leave.start_date.slice(0, 4)}`;
+  const balanceBefore = await hr.get(balance);
   await hr.patch(`/leave-requests/${leave.id}`, { status: "approved" });
-  const balanceAfter = await hr.get(`/leave-requests/balances/${dina().id}`);
+  const balanceAfter = await hr.get(balance);
   expect(JSON.stringify(balanceAfter)).not.toEqual(JSON.stringify(balanceBefore));
 
   // Shift reschedule and meeting: approved.

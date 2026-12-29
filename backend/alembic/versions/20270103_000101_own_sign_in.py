@@ -20,4 +20,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    linked = "SELECT count(*) FROM admin_users WHERE keeps_own_sign_in AND employee_id IS NOT NULL"
+    if op.get_bind().scalar(sa.text(linked)):
+        # Without the mark, their next sign-in would copy it onto the employee.
+        raise RuntimeError("Linked accounts that keep their own sign-in exist. Unlink them first.")
     op.drop_column("admin_users", "keeps_own_sign_in")

@@ -227,13 +227,22 @@ def test_the_migration_leaves_every_account_as_it_was():
     assert migration.down_revision == "20270102_000100"
     engine = sa.create_engine("sqlite+pysqlite:///:memory:")
     with engine.begin() as connection:
-        connection.execute(sa.text("CREATE TABLE admin_users (id INTEGER PRIMARY KEY)"))
+        connection.execute(sa.text("CREATE TABLE admin_users (id INTEGER PRIMARY KEY, employee_id INTEGER)"))
         connection.execute(sa.text("INSERT INTO admin_users (id) VALUES (1)"))
         migration.op = Operations(MigrationContext.configure(connection))
         migration.upgrade()
         connection.execute(sa.text("INSERT INTO admin_users (id) VALUES (2)"))
         found = connection.execute(sa.text("SELECT keeps_own_sign_in FROM admin_users"))
         assert [row[0] for row in found] == [0, 0]
+        # The mark is what keeps the two sign-ins apart, so it is not dropped under a linked account.
+        linked = "UPDATE admin_users SET keeps_own_sign_in = 1, employee_id = :employee WHERE id = 1"
+        connection.execute(sa.text(linked), {"employee": 7})
+        with pytest.raises(RuntimeError, match="Unlink them first"):
+            migration.downgrade()
+        connection.execute(sa.text(linked), {"employee": None})
         migration.downgrade()
-        assert [one["name"] for one in sa.inspect(connection).get_columns("admin_users")] == ["id"]
+        assert [one["name"] for one in sa.inspect(connection).get_columns("admin_users")] == [
+            "id",
+            "employee_id",
+        ]
     engine.dispose()

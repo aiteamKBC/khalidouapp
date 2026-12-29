@@ -149,7 +149,7 @@ test("houses: a quantity is divided between bidders and what is left goes back t
   await work.getByRole("button", { name: `Prepare a bid : ${title}` }).click();
   await work.getByRole("textbox", { name: "How many photos" }).fill("200");
   await work.getByRole("textbox", { name: "Points for each one" }).fill("0.4");
-  await expect(work).toContainText("80 points for 200 photos");
+  await expect(work).toContainText(/80\s*points for 200 photos/);
   await work.getByRole("button", { name: "Review and seal" }).click();
   await work.getByRole("button", { name: /^Seal my bid of / }).click();
   await expect(work.getByRole("heading", { name: "Your bid is sealed" })).toBeVisible();
@@ -190,7 +190,7 @@ test("houses: a task in parts is awarded part by part", async ({ browser }) => {
 
   await mona.page.goto(bidsPage(id));
   await closeRound(mona.page);
-  await mona.page.getByRole("button", { name: "Nour Nabil 20" }).click();
+  await mona.page.getByRole("button", { name: /^Nour Nabil\s*Lowest\s*20$/ }).click();
   await mona.page.getByRole("button", { name: "Nour Nabil 25" }).click();
   await mona.page.getByRole("button", { name: "Karim Kamal 40" }).click();
   // 20 + 25 + 40 = 85

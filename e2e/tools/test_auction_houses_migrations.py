@@ -28,9 +28,11 @@ from app.database.base import Base
 from app.database.session import get_db
 from app.main import app
 from app.models import (
+    AdminUser,
     AuctionHouse,
     HouseBid,
     HouseStrike,
+    HouseTaskRequest,
     RoutineTask,
     Task,
     TaskAuction,
@@ -156,7 +158,9 @@ def old_rows(engine):
             if column.name not in present.columns or column.default is None:
                 continue
             default = column.default
-            row[column.name] = default.arg(None) if default.is_callable else default.arg
+            # Some defaults read the other values of their row, as when the row is really written.
+            seen = SimpleNamespace(get_current_parameters=lambda: values)
+            row[column.name] = default.arg(seen) if default.is_callable else default.arg
         row |= values
         connection.execute(present.insert().values(**row))
         return row.get("id")
@@ -283,7 +287,9 @@ def test_auction_migrations_go_down_step_by_step_and_up_again(base):
 
 
 def house_with_task(db, ids):
-    house = AuctionHouse(company_id=ids.company, created_by_admin_id=ids.admin)
+    house = AuctionHouse(
+        company_id=ids.company, name_en="Invented house", created_by_admin_id=ids.admin
+    )  # fmt: skip
     db.add(house)
     db.flush()
     task = Task(company_id=ids.company, house_id=house.id, name="House task")
@@ -357,7 +363,12 @@ def a_quantity(db, ids, house, task):
 
 
 def a_routine(db, ids, house, task):
-    db.add(RoutineTask(company_id=ids.company, house_id=house.id, created_by_admin_id=ids.admin))
+    db.add(
+        RoutineTask(
+            company_id=ids.company, house_id=house.id, name_en="Invented routine",
+            created_by_admin_id=ids.admin,
+        )
+    )  # fmt: skip
 
 
 def a_strike(db, ids, house, task):
@@ -373,6 +384,21 @@ def returned_work(db, ids, house, task):
     awarded(db, ids, house, task, failed_at=datetime.now(UTC), fail_reason="Too late")
 
 
+def a_request(db, ids, house, task):
+    db.add(
+        HouseTaskRequest(
+            company_id=ids.company, house_id=house.id, task_id=task.id, employee_id=ids.employee,
+            asked={"title": "House task"},
+        )
+    )  # fmt: skip
+
+
+def an_own_sign_in(db, ids, house, task):
+    """An account linked by hand. Without its mark the next sign-in would change the employee's."""
+    account = db.get(AdminUser, ids.admin)
+    account.employee_id, account.keeps_own_sign_in = ids.employee, True
+
+
 @pytest.mark.parametrize(
     ("put", "says"),
     [
@@ -385,6 +411,8 @@ def returned_work(db, ids, house, task):
         (a_routine, "Routine tasks exist."),
         (a_strike, "Strikes or returned work exist."),
         (returned_work, "Strikes or returned work exist."),
+        (a_request, "Task requests exist."),
+        (an_own_sign_in, "Linked accounts that keep their own sign-in exist."),
     ],
 )
 def test_auction_migrations_refuse_to_go_down_over_house_work(base, put, says):
