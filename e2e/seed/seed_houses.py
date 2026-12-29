@@ -19,7 +19,7 @@ from app.core.config import settings
 from app.core.security import create_jwt_token, hash_password
 from app.database.session import get_sessionmaker
 from app.main import app
-from app.models import AdminUser, Company, Employee, EmployeeWorkProfile, Team, TeamMember
+from app.models import AdminUser, Company, Employee, EmployeeWorkProfile, Team, TeamArms, TeamMember
 from auction_points_world import back
 from auction_request_world import answered, asked, declined
 from auction_routine_world import again, bid_and_win, change, dated, start
@@ -89,6 +89,13 @@ def people(db, company_id):
         for key, (name, _color, _shape) in TEAMS.items()
     }
     db.add_all(teams.values())
+    db.flush()
+    # All three crests at once. Chosen one by one, a crest can still be the automatic one of the next team,
+    # which depends on how many teams the runs before this left behind.
+    db.add_all(
+        TeamArms(company_id=company_id, team_id=teams[key].id, color=color, shape=shape)
+        for key, (_name, color, shape) in TEAMS.items()
+    )
     db.flush()
     employees = {}
     for key, name, code, team in PEOPLE:
