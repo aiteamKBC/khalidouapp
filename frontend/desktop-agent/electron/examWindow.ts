@@ -19,9 +19,11 @@ import {
   examLoadErrorForLog,
   examPartitionName,
   isAllowedExamNavigation,
+  isAllowedExamPermission,
   isBlockedExamInput,
   shouldAttachWindowKey,
 } from "./services/examWindowPolicy.js";
+import { coverOtherScreens, type ExamCovers } from "./examCovers.js";
 
 const { BrowserWindow, dialog, session } = electronMain;
 
@@ -108,7 +110,12 @@ export async function openExamWindow(options: ExamWindowOptions): Promise<OpenEx
     const partition = examPartitionName(randomBytes(16).toString("hex"));
     // No persist prefix: the partition lives in memory only.
     const examSession = session.fromPartition(partition, { cache: false });
-    examSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    // Full screen for the exam page only. A refused full screen request never
+    // settles in Electron, so the page's Start waited for ever (2.0.24).
+    examSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
+      callback(isAllowedExamPermission(permission, details, options.examOrigin)),
+    );
+    // Full screen from a click does not need this check; it stays closed.
     examSession.setPermissionCheckHandler(() => false);
     examSession.on("will-download", (event) => event.preventDefault());
     if (options.apiOrigin) {
@@ -189,7 +196,14 @@ export async function openExamWindow(options: ExamWindowOptions): Promise<OpenEx
       });
     });
 
+    // More than one screen: the others stay blank while this window is open.
+    let covers: ExamCovers | null = null;
+    window.once("show", () => {
+      covers = coverOtherScreens(window, options.language, options.log);
+    });
+
     window.on("closed", () => {
+      covers?.dispose();
       windowKey = null;
       if (current?.window === window) current = null;
       examSession.webRequest.onBeforeSendHeaders(null);

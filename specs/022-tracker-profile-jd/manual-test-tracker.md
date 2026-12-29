@@ -103,6 +103,19 @@ must be deployed to the environment the installer points at.
      is the exam device again; with two or more left, "Ask HR to confirm
      your exam device" returns.
 
+## More than one screen (tracker after 2.0.24)
+
+On a computer with two real screens, better with different scaling:
+
+- M1. Open the exam window: the other screen is fully covered, with its message.
+- M2. Start the exam and click the covered screen: no "You left the exam page"
+  dialog appears and the answers still take the keyboard.
+- M3. Move the exam to the other screen (Win+Shift+arrow, also in full screen):
+  the cover changes places and never sits over the exam.
+- M4. Unplug the second screen and plug it in again: the exam stays visible and
+  the screen is covered again.
+- M5. Close the exam window: both screens are back.
+
 ## Refusal on an old or other device
 
 18. On a computer that is not the employee's exam device (or with HR's

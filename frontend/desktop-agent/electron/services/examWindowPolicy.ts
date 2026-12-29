@@ -43,6 +43,54 @@ export function isAllowedExamNavigation(target: string, examOrigin: string | nul
   return origin !== null && origin === examOrigin;
 }
 
+/**
+ * Permissions of the exam window: full screen for the exam page itself, asked
+ * by its main frame on the exam origin. Everything else is refused (camera,
+ * microphone, clipboard, notifications, location, other origins, frames).
+ */
+export function isAllowedExamPermission(
+  permission: string,
+  request: { requestingUrl?: string; isMainFrame?: boolean } | null | undefined,
+  examOrigin: string | null,
+): boolean {
+  if (permission !== "fullscreen" || request?.isMainFrame !== true) return false;
+  return isAllowedExamNavigation(request.requestingUrl ?? "", examOrigin);
+}
+
+/**
+ * The screens to cover during an exam: all but the one showing the exam. When
+ * the exam's own screen is not known nothing is covered, so the exam itself
+ * can never end up behind a cover.
+ */
+export function displaysToCover<T extends { id: number }>(displays: readonly T[], examDisplayId: number | null): T[] {
+  if (!displays.some((display) => display.id === examDisplayId)) return [];
+  return displays.filter((display) => display.id !== examDisplayId);
+}
+
+/** What a covered screen says and how to get it back (no script, no remote content). */
+export function coverText(language: "en" | "ar") {
+  return language === "ar"
+    ? {
+        title: "هذه الشاشة مغطاة أثناء الاختبار",
+        body: "أكمل الاختبار على الشاشة الأخرى. تعود هذه الشاشة عند إغلاق نافذة الاختبار.",
+      }
+    : {
+        title: "This screen is covered during the exam",
+        body: "Continue the exam on your other screen. This screen comes back when you close the exam window.",
+      };
+}
+
+export function coverPageUrl(language: "en" | "ar"): string {
+  const { title, body } = coverText(language);
+  const html =
+    `<!doctype html><html lang="${language}" dir="${language === "ar" ? "rtl" : "ltr"}"><meta charset="utf-8">` +
+    `<title>Khaliduo exam</title><style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;` +
+    `align-items:center;justify-content:center;text-align:center;background:#111827;color:#e5e7eb;` +
+    `font-family:"Segoe UI",sans-serif;cursor:default;user-select:none}h1{font-size:24px;margin:0 24px 12px}` +
+    `p{font-size:16px;margin:0 24px;max-width:36em;line-height:1.5}</style><h1>${title}</h1><p>${body}</p></html>`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
 /** The window key header goes only to requests whose origin is the API origin. */
 export function shouldAttachWindowKey(requestUrl: string, apiOrigin: string | null): boolean {
   if (!apiOrigin) return false;

@@ -1,4 +1,5 @@
 import { reportingMonth, reportingMonthBounds } from "@/lib/reporting-period";
+import { validRange } from "@/features/cycle-review/model/ledger";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -107,7 +108,17 @@ import {
 } from "@/components/admin/dialog";
 
 export const Route = createFileRoute("/_app/payroll")({
-  validateSearch: (search: Record<string, unknown>): { employeeId?: string; month?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { employeeId?: string; month?: string; start?: string; end?: string } => ({
+    start:
+      typeof search.start === "string" && /^\d{4}-\d\d-\d\d$/.test(search.start)
+        ? search.start
+        : undefined,
+    end:
+      typeof search.end === "string" && /^\d{4}-\d\d-\d\d$/.test(search.end)
+        ? search.end
+        : undefined,
     employeeId:
       typeof search.employeeId === "string" && search.employeeId ? search.employeeId : undefined,
     month:
@@ -134,9 +145,11 @@ function PayrollPage() {
   const [attendanceEmployeeId, setAttendanceEmployeeId] = useState<string | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [customRange, setCustomRange] = useState(false);
-  const [customStart, setCustomStart] = useState("");
-  const [customEnd, setCustomEnd] = useState("");
+  const [customRange, setCustomRange] = useState(
+    Boolean(search.start && search.end && validRange({ start: search.start, end: search.end })),
+  );
+  const [customStart, setCustomStart] = useState(search.start ?? "");
+  const [customEnd, setCustomEnd] = useState(search.end ?? "");
   const [showAmounts, setShowAmounts] = useState(false);
 
   useEffect(() => {
@@ -241,6 +254,11 @@ function PayrollPage() {
             <Button variant="outline" onClick={() => setSettingsOpen(true)} disabled={!canManage}>
               <Settings2 className="mr-2 h-4 w-4" />
               Cycle settings
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/khaliduo-monitoring" search={{ start: periodStart, end: periodEnd }}>
+                Khaliduo Monitoring
+              </Link>
             </Button>
             <ExportMenu filters={filters} />
           </>

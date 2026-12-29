@@ -1545,7 +1545,19 @@ def build_workday_timelines(
     sessions_by_employee: dict[UUID, list[WorkSession]] = defaultdict(list)
     session_context: dict[UUID, dict] = {}
     all_sessions: list[WorkSession] = []
+    # Sparse payroll requests can span a week while asking for only one
+    # employee-day per person. Apply the exact day_sessions predicate before
+    # loading events, so intervening shifts never pull in unrelated heartbeats.
+    requested_windows: dict[UUID, list[tuple[datetime, datetime]]] = defaultdict(list)
+    for (owner, _), (start, end, _) in bounds.items():
+        requested_windows[owner].append((start, end))
     for session, project_name, task_name in session_rows:
+        if not any(
+            _utc(session.started_at) < end
+            and (session.ended_at is None or _utc(session.ended_at) > start)
+            for start, end in requested_windows[session.employee_id]
+        ):
+            continue
         sessions_by_employee[session.employee_id].append(session)
         all_sessions.append(session)
         session_context[session.id] = {

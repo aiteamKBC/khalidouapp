@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Language } from "../../model/contracts";
 import { initialLanguage, languageName } from "../../model/employeeLanguage";
 import { IDLE_SIGN_OUT_MS } from "../../model/stationMachine";
+import { askFullscreen } from "../../model/stationStart";
 import { clockText, type StationIntroView } from "../../model/stationView";
 import {
   loadStationIntro,
@@ -18,15 +19,6 @@ import { stationMessage, useStationLanguage } from "./useStationLanguage";
 /** Attributes for server text: English shown on an Arabic screen is marked as such. */
 const textAttrs = (shown: ReturnType<typeof pick>) =>
   shown.lang === "en" ? { lang: "en", dir: "ltr" as const } : { lang: "ar", dir: "rtl" as const };
-
-async function enterFullscreen() {
-  try {
-    if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** Check details: identity, exam, level, time, rules and language, then Start. */
 export function StationConfirm({
@@ -72,7 +64,16 @@ export function StationConfirm({
   const [tickMissing, setTickMissing] = useState(false);
   const acknowledged = useRef(intro.exit_rule?.acknowledged === true);
   const tickRef = useRef<HTMLInputElement | null>(null);
-  const busy = start.isPending || acknowledge.isPending;
+  // From the press until the exam opens or a message shows, full screen included.
+  const [working, setWorking] = useState(false);
+  const busy = working || start.isPending || acknowledge.isPending;
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   const needTick = () => {
     setTickMissing(true);
@@ -83,20 +84,28 @@ export function StationConfirm({
     if (!language || busy) return;
     if (exitLimit !== null && !understood) return needTick();
     setError(null);
+    setWorking(true);
     // Must run inside the click: browsers only allow full screen from a gesture.
-    await enterFullscreen();
+    // Never waits long: some windows refuse full screen without answering.
+    if (!document.fullscreenElement)
+      await askFullscreen(() => document.documentElement.requestFullscreen?.());
+    // Back or sign out pressed meanwhile: the exam must not start behind the list.
+    if (!shown.current) return;
     if (exitLimit !== null && !acknowledged.current) {
       try {
         await acknowledge.mutateAsync();
         acknowledged.current = true;
       } catch (failure) {
+        if (!shown.current) return;
+        setWorking(false);
         failed(failure);
         return;
       }
+      if (!shown.current) return;
     }
     start.mutate(
       { language, revision: intro.revision, exitRuleAcknowledged: exitLimit !== null },
-      { onSuccess: onStarted, onError: failed },
+      { onSuccess: onStarted, onError: failed, onSettled: () => setWorking(false) },
     );
   };
 
@@ -266,6 +275,7 @@ export function StationConfirm({
           type="button"
           className="xs-primary xs-start"
           disabled={!language || busy}
+          aria-busy={busy || undefined}
           onClick={() => void begin()}
         >
           {busy ? t.station.starting : t.station.startExam}
