@@ -543,6 +543,55 @@ def test_timesheet_and_report_show_the_same_day_with_and_without_a_task(world, h
     assert totals("none") == totals("old") and totals("house") == totals("old")
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_monitoring_shows_the_same_day_with_and_without_a_task(world, http, houses, monkeypatch, enabled):
+    """The month sheet of Khaliduo Monitoring, and the screenshots its day opens."""
+    kinds = {
+        "old": lambda employee: world.old_task(employee),
+        "none": lambda _employee: None,
+        "house": lambda employee: world.house_task(employee),
+    }
+    for key, make_task in kinds.items():
+        _day(world, key, make_task)
+        session = world.db.scalars(select(WorkSession).join(Employee).where(Employee.name == key)).one()
+        world.add(
+            Screenshot(
+                company_id=session.company_id, employee_id=session.employee_id, device_id=session.device_id,
+                session_id=session.id, task_id=session.task_id, project_id=session.project_id,
+                captured_at=START + timedelta(minutes=5), mime_type="image/png", storage_path="invented",
+                file_size=1, checksum=key, width=1, height=1,
+            )
+        )
+    world.db.commit()
+    monkeypatch.setattr(settings, "auction_houses_enabled", enabled)
+
+    day = START.date()
+    sheet = answer_of(http, f"/api/v1/cycle-review?start={day}&end={day}")
+    rows = {row["name"]: row for row in sheet["rows"]}
+    shown = {key: {name: rows[key][name] for name in ("days", "totals")} for key in kinds}
+    assert shown["old"]["totals"]["scheduled"] == 1
+    assert "absent" != shown["old"]["days"][0]["status"]
+    assert shown["none"] == shown["old"] and shown["house"] == shown["old"]
+
+    names = {}
+    for key in kinds:
+        (one,) = answer_of(
+            http,
+            f"/api/v1/screenshots?employee_id={rows[key]['id']}&page_size=8"
+            "&captured_from=2026-09-10T00:00:00Z&captured_until=2026-09-11T00:00:00Z",
+        )
+        names[key] = (one.get("task_name"), one.get("house_name"))
+    # Switched off, no name of the feature is left anywhere.
+    assert names["house"] == (("House task", "Design house") if enabled else (None, None))
+    assert names["none"] == (("No task", None) if enabled else (None, None))
+
+
+def answer_of(http, path):
+    answer = http.get(path, headers=http.admin)
+    assert answer.status_code == 200, answer.text
+    return answer.json()["data"]
+
+
 # ---- the last task is offered, never selected ----
 
 
