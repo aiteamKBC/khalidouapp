@@ -6,22 +6,24 @@ fails is fixed. Until then this file lists every test file the feature adds or
 changes. Update it in the same commit as the test.
 
 State on 29 Dec 2026: **the final run is complete.** Every suite passed on the last run, on this computer, with a local
-server and a local PostgreSQL. The branch was compared with `dc4c53bb`, where it left `main`.
+server and a local PostgreSQL. It ran after `main` was merged in (`e228fc92`, with Khaliduo Monitoring and the exam window fixes), and
+the branch was compared with that `main`.
 
 | Suite | Passed | Failed | Skipped |
 |---|---|---|---|
-| Backend, whole | 4,355 | 0 | 28 |
+| Backend, whole | 4,367 | 0 | 28 |
 | PostgreSQL, with the migrations up, down and refused | 320 | 0 | 0 |
-| Dashboard and portal | 830 | 0 | 0 |
-| Tracker | 634 | 0 | 0 |
-| End to end, feature off: tracker | 7 | 0 | 4 |
-| End to end, feature off: network faults and website | 166 | 0 | 30 |
+| Dashboard and portal | 840 | 0 | 0 |
+| Tracker | 637 | 0 | 0 |
+| End to end, feature off: tracker | 10 | 0 | 4 |
+| End to end, feature off: network faults and website | 168 | 0 | 30 |
 | End to end: the full workday | 22 | 0 | 0 |
 | End to end: task points on | 9 | 0 | 0 |
 | End to end: auction houses on | 21 | 0 | 0 |
+| End to end: Monitoring and permissions with auction houses on | 51 | 0 | 0 |
 | End to end: switched off again | 7 | 0 | 0 |
 
-The 34 end-to-end specs skipped with the feature off need points or auction houses, and ran in the last three stages.
+The 34 end-to-end specs skipped with the feature off need points or auction houses, and ran in the later stages.
 
 - **The feature switched off:** the backend runs with it off unless a test turns it on. The older test files are the ones
   on `main`; four of them only gained cases or a helper (`conftest.py`, `test_quality_gate.py`, `adapters.test.ts`,
@@ -36,10 +38,14 @@ The 34 end-to-end specs skipped with the feature off need points or auction hous
 - **Fault found in the feature:** migrations 101 and 102 could be undone over linked accounts and task requests, and would
   have lost them without a word. They now refuse, like the ones before them.
 - **Year end:** `workday.spec.ts` asked for leave a week ahead and read this year's balance. It now reads the year of the leave.
+- **Monitoring:** `test_auction_tracking.py` shows the same day counted the same on its sheet for an old task, a house task
+  and no task, with the feature on and off, and its screenshots named after the house task.
+- **Two tests that depended on the ones before them:** `devices.spec.ts` now finds a computer by its own name cell, and
+  `seed_houses.py` saves the three crests together.
 - **Time limit:** every backend test stops after 300 seconds.
 - **Left alone, not from this feature:** the 500 on an employee's first portal visit of the day (fixed on
-  `fix/attendance-first-visit`), the 540 older type errors, and the formatting that `npm run lint` reports in the
-  dashboard. `test_job_descriptions.py`, listed here before as failing on `main` too, passed.
+  `fix/attendance-first-visit`), the 549 type errors outside this feature (9 came with Monitoring), and the formatting that
+  `npm run lint` still reports in 26 dashboard files this feature did not touch. The files it added or changed are clean. `test_job_descriptions.py`, listed here before as failing on `main` too, passed.
 
 ## Test files
 
@@ -183,7 +189,7 @@ cd backend
 python -m mypy app
 ```
 
-On 28 Dec 2026 it reported 540 errors, none in the auction house files; all are in older code.
+On 29 Dec 2026, with `main` merged in, it reported 549 errors, none in the auction house files; all are in older code.
 
 Backend:
 
