@@ -139,9 +139,9 @@ export function ReviewScreen({
           leave(id);
         } else setTrouble({ id, text: explainWork(error) });
       }
-      // The words follow the language on screen; a new one needs no new read.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     },
+    // The words follow the language on screen; a new one needs no new read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [client, put, leave],
   );
   const refresh = useCallback(() => {

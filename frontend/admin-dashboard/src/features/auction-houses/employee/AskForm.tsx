@@ -59,7 +59,6 @@ export function AskForm({
     setTrouble(null);
     client.requestForm().then(setForm, (error) => setTrouble(explain(error)));
   };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [client]);
   useEffect(() => {
     if (attempt) focusFirstError(page.current);

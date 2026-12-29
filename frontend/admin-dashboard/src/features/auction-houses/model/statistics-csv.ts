@@ -93,8 +93,8 @@ export function csvName(
   what = "statistics",
 ): string {
   const name = house && (house.name[lang].trim() || house.name[lang === "ar" ? "en" : "ar"].trim());
-  // eslint-disable-next-line no-control-regex
   const tidy = name
+    // eslint-disable-next-line no-control-regex
     ?.replace(/[<>:"/\\|?*\u0000-\u001f]+/g, " ")
     .trim()
     .replace(/\s+/g, "-");
