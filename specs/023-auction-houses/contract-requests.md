@@ -36,6 +36,11 @@ its house. Nothing different and `requests.employee_accepts = changed`: agreed a
 Other refusals: `HOUSE_NOT_FOUND` (not in that house), `REQUESTS_OFF`, `OWN_REQUEST` (403), `SELF_ACCEPTOR`,
 `LIMIT_REASON_REQUIRED`, `REQUEST_NOT_FOUND` (404: somebody else's, or another house's), and those of the task form.
 
+Also: `REQUEST_LIMIT` (409, `limit`) and `BANNED_FROM_ASKING` (403) when sending; `OWN_TASK_LIMIT` (409) when the
+employee accepts an answer after reaching a house limit that blocks. `GET /requests/form` gives each house `blocked`:
+null, `{reason: "limit", waiting, limit}` or `{reason: "banned"}`, about the reader only. The managers' `answer` checks the
+open-task limit with the same function as an award: `LIMIT_REASON_REQUIRED` under `warn`, `OPEN_TASK_LIMIT` under `block`.
+
 ## Time
 
 While a request is open and `requests.track_while_waiting` is on, the employee can select it like a task. When it ends
@@ -49,5 +54,7 @@ rows changes. No attendance, payroll, idle or capture code is involved.
 | `requests.allowed` | on |
 | `requests.employee_accepts` | `changed` (or `always`) |
 | `requests.track_while_waiting` | on |
-| `notifications.requested` | house managers (or admins) |
-| `notifications.request_answered` | the person who asked and the house managers |
+| `requests.max_waiting` | no limit; counts `waiting` requests in this house only |
+| `requests.banned_may_request` | on |
+| `notifications.requested`: sent, taken back | house managers (or admins) |
+| `notifications.request_answered`: agreed, sent back, declined (to the person); accepted, refused (to managers) | the person who asked and the house managers |

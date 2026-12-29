@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useText } from "../kit/i18n";
-import { CheckSquare, FileText } from "../kit/icons";
+import { ArrowRight, CheckSquare, FileText } from "../kit/icons";
 import { Badge, MetricBars } from "../kit/kit";
 import { TERM_NAMES, scoredOf, termInWords, type Words } from "../model/task-requests";
 import type { Name, RequestDetail, RequestTerms as Terms, TermName } from "../model/types";
@@ -29,9 +29,10 @@ export function Changes({ request, mine }: { request: Pick<RequestDetail, "asked
       <h3>{t("What changed", "ما الذي تغيّر")}</h3>
       <dl>
         {rows.map((row) => (
-          <div key={row.key} data-points={row.key === "points" || undefined}>
+          <div key={row.key} data-points={row.key === "points" || undefined} data-long={Math.max(row.from?.length ?? 0, row.to?.length ?? 0) > 60 || undefined}>
             <dt>{row.name}</dt>
             <dd><span className="sr">{mine ? t("You asked for: ", "ما طلبته: ") : t("Asked for: ", "المطلوب: ")}</span><del dir="auto">{row.from ?? none}</del></dd>
+            <ArrowRight size={18} className="flip" />
             <dd><span className="sr">{t("Now: ", "الآن: ")}</span><ins dir="auto">{row.to ?? none}</ins></dd>
           </div>
         ))}

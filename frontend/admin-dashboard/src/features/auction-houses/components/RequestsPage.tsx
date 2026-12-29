@@ -31,8 +31,17 @@ export function RequestsPage({ taskId }: { taskId?: string }) {
   const counts = list.data?.pages[0]?.counts;
   // One opened from a notice, or answered a moment ago, may be in another list than the one on screen.
   const shown = taskId ?? lines[0]?.task_id ?? null;
-  const pick = (id: string | undefined) => void navigate({ to: "/auction-houses/requests", search: id ? { task: id } : {}, replace: true, resetScroll: false });
-  const named = (name: string, n: number | undefined) => <>{name}{Boolean(n) && <span className="view-count num">{n}</span>}</>;
+  // A link opens the list its request is in. After an answer the manager stays in the list they were working through.
+  const linked = useRequest(taskId ?? null).data;
+  const own = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!linked || linked.task_id !== taskId || own.current === taskId) return;
+    own.current = taskId;
+    setTab(linked.state === "waiting" || linked.state === "offered" ? linked.state : "closed");
+  }, [linked, taskId]);
+  const pick = (id: string | undefined) => { own.current = id; open(id); };
+  const open = (id: string | undefined) => void navigate({ to: "/auction-houses/requests", search: id ? { task: id } : {}, replace: true, resetScroll: false });
+  const named = (name: string, n: number | undefined, theirs = false) => <>{name}{Boolean(n) && <span className={`view-count num${theirs ? " is-theirs" : ""}`}>{n}</span>}</>;
   const many = (houses.data?.houses.length ?? 0) > 1;
   return (
     <div className="page offers-page requests-page" aria-busy={list.isPending}>
@@ -44,7 +53,7 @@ export function RequestsPage({ taskId }: { taskId?: string }) {
       <div className="request-filter">
         <Choice label={t("Requests to show", "الطلبات المعروضة")} value={tab} onChange={(next) => { setTab(next); pick(undefined); }} options={[
           { value: "waiting", label: named(t("Waiting for you", "بانتظارك"), counts?.waiting) },
-          { value: "offered", label: named(t("Waiting for the employee", "بانتظار الموظف"), counts?.offered) },
+          { value: "offered", label: named(t("Waiting for the employee", "بانتظار الموظف"), counts?.offered, true) },
           { value: "closed", label: t("Settled", "المنتهية") },
         ]} />
         {many && (
@@ -173,7 +182,7 @@ function Decide({ request, onAnswered, stale }: { request: ManagedRequest; onAns
           {request.note && <blockquote className="request-note" dir="auto">{request.note}</blockquote>}
           {isOpen(state) && <Changes request={request} mine={false} />}
           <div className="offer-answer">
-            <Worth points={request.terms.points} state={state} />
+            {!(state === "offered" && request.changes.includes("points")) && <Worth points={request.terms.points} state={state} />}
             {isOpen(state) && (
               <p className="request-asker" data-full={asker.at_limit || undefined}>{asker.at_limit && <TriangleAlert size={15} />}{t(`${name} holds ${count(asker.open_tasks, ["open task", "open tasks"], ["", "", "", ""])} in this house${asker.at_limit ? ", which is the limit" : ""}.`, `لدى ${name} في هذه الدار: ${count(asker.open_tasks, ["", ""], ["مهمة مفتوحة واحدة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"])}${asker.at_limit ? "، وهو الحد" : ""}.`)}</p>
             )}

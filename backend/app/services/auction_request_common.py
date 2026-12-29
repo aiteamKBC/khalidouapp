@@ -5,7 +5,7 @@ A request's task has the status "requested" and nobody holds it, so no board, li
 "my work" list finds it by itself.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -25,6 +25,7 @@ from app.models import (
     WorkSession,
 )
 from app.services import auction_settings
+from app.services.auction_bans import banned
 from app.services.auction_scope import REQUESTED, managed_house, member_house
 from app.services.auction_task_common import Actor
 
@@ -35,6 +36,8 @@ CLOSED = (AGREED, DECLINED, REFUSED, WITHDRAWN)
 ALLOWED = "requests.allowed"
 CONFIRM = "requests.employee_accepts"
 TRACK = "requests.track_while_waiting"
+MAX_WAITING = "requests.max_waiting"
+BANNED_MAY = "requests.banned_may_request"
 # Notices that open the request. The one that says "agreed" opens the task instead.
 NOTICES = (
     "house_requested",
@@ -109,6 +112,41 @@ def houses_to_ask(
         db, employee.company_id, [house.id for house in houses]
     )
     return [(house, values[house.id]) for house in houses if values[house.id][ALLOWED]]
+
+
+def why_not_ask(
+    db: Session, employee: Employee, houses: Sequence[tuple[AuctionHouse, Mapping[str, Any]]]
+) -> dict[UUID, dict[str, Any]]:
+    """The houses that take requests, but not from this person now, each with the reason.
+
+    A ban comes first: taking a request back would not help there.
+    """
+    limits = {house.id: values[MAX_WAITING] for house, values in houses if values[MAX_WAITING]}
+    waiting: dict[UUID, int] = {}
+    if limits:
+        waiting = {
+            house_id: count
+            for house_id, count in db.execute(
+                select(HouseTaskRequest.house_id, func.count())
+                .where(
+                    HouseTaskRequest.company_id == employee.company_id,
+                    HouseTaskRequest.employee_id == employee.id,
+                    HouseTaskRequest.house_id.in_(limits),
+                    HouseTaskRequest.state == WAITING,
+                )
+                .group_by(HouseTaskRequest.house_id)
+            )
+        }
+    refuses_banned = [house.id for house, values in houses if not values[BANNED_MAY]]
+    is_banned = bool(refuses_banned) and bool(banned(db, [employee.id]))
+    found: dict[UUID, dict[str, Any]] = {
+        house_id: {"reason": "limit", "waiting": waiting.get(house_id, 0), "limit": limit}
+        for house_id, limit in limits.items()
+        if waiting.get(house_id, 0) >= limit
+    }
+    if is_banned:
+        found.update({house_id: {"reason": "banned"} for house_id in refuses_banned})
+    return found
 
 
 def shows_requests(db: Session, employee: Employee) -> bool:

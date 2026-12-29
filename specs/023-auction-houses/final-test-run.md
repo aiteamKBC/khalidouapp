@@ -28,6 +28,12 @@ files with a failure were corrected and pass on their own; the full suites have 
 `performance-pages` and `work.test.ts`; `frontend/desktop-agent/tests/auctionBridge.test.ts`; `e2e/seed/seed_houses.py`,
 `e2e/web/auction-houses-pages.spec.ts` and `e2e/tools/test_auction_houses_migrations.py`.
 
+**Changed on 29 Dec 2026 for the rest of the request settings, and not run:** `backend/tests/` `test_auction_requests.py`
+(waiting limit, ban, limit when accepting), `auction_setting_checks.py`, `auction_setting_probes.py`,
+`test_auction_settings.py`, `test_auction_settings_effect.py` (103 settings);
+`frontend/admin-dashboard/src/features/auction-houses/` `task-requests.test.ts` and `errors.test.ts`;
+`e2e/web/auction-houses-pages.spec.ts` (the old address opens the request form).
+
 ## Test files
 
 | File | Milestone | |
@@ -260,7 +266,9 @@ Quality gate, last:
   Manage houses: the dashboard asks for a sign-in.
 - **Task requests:** ask with a photo from the portal and from an installed tracker, choose the request as "working on this
   now", then agree, change and decline as a manager, in the dashboard and in Manage houses. English and Arabic, light
-  and dark, and the tracker at its smallest size. None of these screens has been opened in a browser yet.
+  and dark, and the tracker at its smallest size. The screens were opened on 29 Dec 2026 on
+  the local demo and in a locally built tracker at 980 px, to look at them. One request was sent, changed and
+  accepted between the portal and the dashboard. Files, declining, and sending from the tracker were not tried.
 - **Accounts:** link and unlink an account, then sign in with it.
 - **The guide** in both languages: open it from the board, the bid form and the tracker at its smallest size.
 - **Bulk and split, M4, against a real server:** publish, bid, award, put the rest back in auction and accept a

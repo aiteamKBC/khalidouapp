@@ -26,6 +26,7 @@ from app.services.auction_request_common import (
     own_request,
     read_request,
     visible,
+    why_not_ask,
     workable,
 )
 from app.services.auction_requests import own_rules, terms_of
@@ -191,12 +192,14 @@ def listed(
 def form(db: Session, employee: Employee) -> dict[str, Any]:
     houses = houses_to_ask(db, employee)
     badges = auction_houses.badges(db, [house for house, _values in houses])
+    blocked = why_not_ask(db, employee, houses)
     return {
         "houses": sorted(
             (
                 {
                     "house": badge(badges[house.id]),
                     "settings": {key: values[key] for key in FORM_KEYS},
+                    "blocked": blocked.get(house.id),
                 }
                 for house, values in houses
             ),

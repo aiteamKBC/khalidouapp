@@ -114,3 +114,15 @@ for (const lang of ["en", "ar"] as const) {
     }
   });
 }
+
+test("houses: the old request-a-task address opens the request form", async ({ browser }) => {
+  const { context, page, assertClean } = await employee(browser, "karim", "en");
+  await page.goto("/employee?view=request-task");
+  await expect(page.locator(".ask-form")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Choose a project for this task")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Send the request/ }).click();
+  await expect(page.getByText("Choose the house this work belongs to.")).toBeVisible();
+  await expect(page.getByText("Give the task a title.")).toBeVisible();
+  assertClean("the old request-a-task address");
+  await context.close();
+});

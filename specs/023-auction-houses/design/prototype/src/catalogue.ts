@@ -1,4 +1,4 @@
-import { Award, Bell, BadgeCheck, Boxes, Coins, Columns3, FileText, Gauge, Gavel, HeartHandshake, Mail, ShieldAlert, Sparkles, Trophy, type LucideIcon } from "lucide-react";
+import { Award, Bell, BadgeCheck, Boxes, Coins, Columns3, FileText, Gauge, Gavel, HeartHandshake, Mail, Send, ShieldAlert, Sparkles, Trophy, type LucideIcon } from "lucide-react";
 import type { Text } from "./i18n";
 import type { Name } from "./kit";
 
@@ -46,6 +46,7 @@ export const GROUPS: { id: string; icon: LucideIcon; name: Text; about: Text }[]
   { id: "auction", icon: Gavel, name: T("Auction", "المزاد"), about: T("How long bidding stays open and who takes part.", "مدة المزاد ومن يشارك فيه.") },
   { id: "bid", icon: Mail, name: T("Bid form", "نموذج العرض"), about: T("What a bidder can send to convince the manager.", "ما يرسله المتقدم لإقناع المدير.") },
   { id: "award", icon: Award, name: T("Award and workload", "الترسية وحجم العمل"), about: T("Choosing a winner and giving work directly.", "اختيار الفائز وإسناد العمل مباشرة.") },
+  { id: "requests", icon: Send, name: T("Requests from employees", "طلبات الموظفين"), about: T("Work an employee asks to do without an auction, for something urgent or agreed in person.", "عمل يطلب الموظف تنفيذه دون مزاد، لأمر عاجل أو متفق عليه مباشرة.") },
   { id: "helpers", icon: HeartHandshake, name: T("Helpers", "المساعدون"), about: T("Sharing work and points with others in the house.", "تقاسم العمل والنقاط مع آخرين في الدار.") },
   { id: "acceptance", icon: BadgeCheck, name: T("Acceptance and tickets", "القبول والتذاكر"), about: T("Who checks the work before points are posted.", "من يراجع العمل قبل إضافة النقاط.") },
   { id: "bonus", icon: Sparkles, name: T("Bonus and creativity", "المكافأة والإبداع"), about: T("Extra points at final acceptance.", "نقاط إضافية عند القبول النهائي.") },
@@ -114,6 +115,11 @@ export const CATALOGUE: Setting[] = [
   pick("work.limit_action", "award", T("When a bidder is at the limit", "عندما يبلغ المتقدم الحد"), "warn", [{ value: "warn", label: T("Warn, manager can override", "تحذير، ويمكن للمدير التجاوز") }, { value: "block", label: T("Block", "منع") }], HOUSE, { needs: "work.max_open_tasks", help: T("To override, the manager writes a reason. It is kept with the award.", "للتجاوز يكتب المدير سببًا يُحفظ مع قرار الترسية.") }),
   on("assignment.direct", "award", T("Managers may assign without an auction", "يمكن للمدير الإسناد دون مزاد"), true, HOUSE),
 
+  on("requests.allowed", "requests", T("Employees can ask to do a task", "يمكن للموظفين طلب تنفيذ مهمة"), true, HOUSE, { help: T("A manager of the house agrees, changes or declines each request.", "يوافق مدير الدار على كل طلب أو يعدّله أو يرفضه.") }),
+  pick("requests.employee_accepts", "requests", T("The employee confirms the terms", "تأكيد الموظف للشروط"), "changed", [{ value: "changed", label: T("Only when the manager changed something", "فقط عندما يغيّر المدير شيئًا") }, { value: "always", label: T("Always", "دائمًا") }], HOUSE, { needs: "requests.allowed" }),
+  on("requests.track_while_waiting", "requests", T("Work on it while the request waits", "العمل على المهمة أثناء انتظار الطلب"), true, HOUSE, { needs: "requests.allowed" }),
+  num("requests.max_waiting", "requests", T("Requests one person may have waiting", "الطلبات المنتظرة للشخص الواحد"), null, T("requests", "طلبات"), 1, 50, HOUSE, { needs: "requests.allowed", none: T("No limit", "بدون حد"), help: T("Counts the requests in this house that no manager has answered yet.", "تُحتسب طلبات هذه الدار التي لم يرد عليها أي مدير بعد.") }),
+  on("requests.banned_may_request", "requests", T("Someone banned from bidding can still ask", "يمكن للمحظور من التقديم أن يطلب مهمة"), true, HOUSE, { needs: "requests.allowed", help: T("The manager who answers sees that they are banned.", "يظهر الحظر للمدير الذي يرد على الطلب.") }),
   on("helpers.allowed", "helpers", T("The winner may add helpers", "يمكن للفائز إضافة مساعدين"), true, ALL),
   on("helpers.must_accept", "helpers", T("A helper must accept the share", "يجب أن يقبل المساعد حصته"), true, HOUSE, { needs: "helpers.allowed" }),
   num("helpers.max_people", "helpers", T("Helpers on one task", "عدد المساعدين في المهمة"), null, T("people", "أشخاص"), 1, 50, ALL, { needs: "helpers.allowed", none: T("No limit", "بدون حد") }),

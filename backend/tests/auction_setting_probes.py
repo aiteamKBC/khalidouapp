@@ -461,6 +461,16 @@ def request_sent(h, own):
     return code(asked(h))
 
 
+def asks_twice(h, own):
+    wish(h)
+    return code(asked(h, title="Second invented wish"))
+
+
+def asks_while_banned(h, own):
+    ban(h, "visible")
+    return code(asked(h))
+
+
 def agreed_as_asked(h, own):
     return data(answered(h, wish(h)))["state"]
 

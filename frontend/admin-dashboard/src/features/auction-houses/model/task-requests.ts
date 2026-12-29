@@ -4,6 +4,7 @@ import {
   type Draft, type FormErrors, type FormSettings,
 } from "./task-form.ts";
 import type {
+  AskBlock,
   AnswerBody, AskBody, Catalogue, ManagedRequest, Name, RequestDetail, RequestState, RequestTerms, Setting, SettingsAt, SettingValue, TermName,
 } from "./types.ts";
 
@@ -11,6 +12,11 @@ const say = (en: string, ar: string): Name => ({ en, ar });
 type Tone = "good" | "warn" | "bad" | "info" | "quiet";
 
 /** The same state, said to the person who asked and to the manager who decides. */
+/** What the form says instead of a refusal after everything was typed. */
+export const whyNotAsk = (blocked: AskBlock): Name => blocked.reason === "banned"
+  ? { en: "You are banned from bidding, and this house takes no requests during a ban.", ar: "أنت محظور من التقديم، ولا تستقبل هذه الدار طلبات أثناء الحظر." }
+  : { en: `This house lets you have ${blocked.limit} ${blocked.limit === 1 ? "request" : "requests"} waiting at once. Wait for an answer, or take one back.`, ar: `الحد الأقصى لطلباتك المنتظرة في هذه الدار: ${blocked.limit}. انتظر الرد أو اسحب طلبًا.` };
+
 export const REQUEST_STATES: Record<RequestState, { tone: Tone; mine: Name; manager: Name }> = {
   waiting: { tone: "info", mine: say("Waiting for a manager", "بانتظار المدير"), manager: say("Waiting for you", "بانتظارك") },
   offered: { tone: "warn", mine: say("Needs your answer", "بانتظار ردك"), manager: say("Waiting for the employee", "بانتظار الموظف") },

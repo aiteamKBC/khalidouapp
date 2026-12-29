@@ -88,6 +88,9 @@ const SAY: Record<string, Name> = {
   TOO_MANY_LOTS: { en: "This makes more than 50 lots. Choose a larger lot.", ar: "ينتج عن هذا أكثر من 50 حصة. اختر حجمًا أكبر للحصة." },
   // Work asked for without an auction.
   REQUESTS_OFF: { en: "This house does not take requests at the moment. Choose another house, or ask its manager.", ar: "لا تستقبل هذه الدار طلبات حاليًا. اختر دارًا أخرى أو راجع مديرها." },
+  REQUEST_LIMIT: { en: "You have as many requests waiting as this house allows. Wait for an answer, or take one back.", ar: "بلغت الحد الأقصى للطلبات المنتظرة في هذه الدار. انتظر الرد أو اسحب طلبًا." },
+  BANNED_FROM_ASKING: { en: "You are banned from bidding, and this house takes no requests during a ban.", ar: "أنت محظور من التقديم، ولا تستقبل هذه الدار طلبات أثناء الحظر." },
+  OWN_TASK_LIMIT: { en: "You hold as many open tasks as this house allows. Finish one, then accept this.", ar: "بلغت حد المهام المفتوحة في هذه الدار. أنهِ إحداها ثم اقبل هذا الطلب." },
   REQUEST_CHANGED: { en: "A manager answered this request in the meantime. Read it as it is now, then decide.", ar: "وصل رد مدير على هذا الطلب في هذه الأثناء. راجعه كما هو الآن ثم قرر." },
   REQUEST_CLOSED: { en: "This request is already settled, so it can no longer change.", ar: "انتهى هذا الطلب بالفعل، فلا يمكن تعديله." },
   REQUEST_NOT_FOUND: { en: "This request is no longer available to you.", ar: "لم يعد هذا الطلب متاحًا لك." },

@@ -390,11 +390,12 @@ const AppAuctionHousesLeaderboardRoute =
     path: '/leaderboard',
     getParentRoute: () => AppAuctionHousesRoute,
   } as any)
-const AppAuctionHousesRequestsRoute = AppAuctionHousesRequestsRouteImport.update({
-  id: '/requests',
-  path: '/requests',
-  getParentRoute: () => AppAuctionHousesRoute,
-} as any)
+const AppAuctionHousesRequestsRoute =
+  AppAuctionHousesRequestsRouteImport.update({
+    id: '/requests',
+    path: '/requests',
+    getParentRoute: () => AppAuctionHousesRoute,
+  } as any)
 const AppAuctionHousesReviewsRoute = AppAuctionHousesReviewsRouteImport.update({
   id: '/reviews',
   path: '/reviews',

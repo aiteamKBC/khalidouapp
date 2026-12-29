@@ -601,6 +601,10 @@ function App() {
   useEffect(() => {
     if (activeView !== "work") setOpenTask(null);
   }, [activeView]);
+  // New work is asked for in a house, not added to a project.
+  const askForTask = auctionHouses
+    ? () => { setOpenTask({ taskId: null, at: Date.now(), type: "ask" }); setActiveView("work"); }
+    : undefined;
   useEffect(() => window.khaliduo?.setNoticeLanguage?.(language022), [language022]);
   const [projectFilterId, setProjectFilterId] = useState("");
   const [sessionNote, setSessionNote] = useState("");
@@ -2115,6 +2119,7 @@ function App() {
               identity={taskNoticeFeed.ownerKey ?? `${status.deviceId}:${status.employeeEmail}`}
               onOpen={(section, id) => void handleOpenDashboard(section, id)}
               onTrack={(id) => { void handleTaskChange(id); setActiveView("home"); }}
+              onAsk={askForTask}
             /> : <TasksView
               status={status}
               taskTeams={taskTeams}
@@ -2150,6 +2155,7 @@ function App() {
               onNewTaskStartDateChange={setNewTaskStartDate}
               onNewTaskDeadlineChange={setNewTaskDeadline}
               onCreateTask={() => void handleCreateTask()}
+              onAsk={askForTask}
             />
           )}
           {activeView === "requests" && (
@@ -3051,6 +3057,7 @@ function TasksView({
   onNewTaskStartDateChange,
   onNewTaskDeadlineChange,
   onCreateTask,
+  onAsk,
 }: {
   status: AgentStatus;
   taskTeams: Array<[string, string]>;
@@ -3084,6 +3091,8 @@ function TasksView({
   onNewTaskStartDateChange: (value: string) => void;
   onNewTaskDeadlineChange: (value: string) => void;
   onCreateTask: () => void;
+  /** With auction houses on, this replaces the project form. */
+  onAsk?: () => void;
 }) {
   const selectedTask = status.selectedTask;
   const checklist = useMemo(
@@ -3422,98 +3431,112 @@ function TasksView({
         </section>
       )}
 
-      <section className="tp-card pg-card" aria-label="Create task request">
-        <div className="pg-card-head">
-          <div>
-            <h2>Create task request</h2>
-            <p className="pg-muted">Ask for a new task to be added to your list.</p>
+      {onAsk ? (
+        <section className="tp-card pg-card" aria-label="Ask to do a task">
+          <div className="pg-card-head">
+            <div>
+              <h2>Ask to do a task</h2>
+              <p className="pg-muted">Send a request to one of your houses. A manager answers, without an auction.</p>
+            </div>
+            <button type="button" className="pg-btn pg-btn-primary" onClick={onAsk}>
+              Ask to do a task
+            </button>
           </div>
-        </div>
-        <div className="pg-grid">
-          <label className="pg-wide">
-            Task name
-            <input
-              value={newTaskName}
-              maxLength={255}
-              placeholder="What are you working on?"
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskNameChange(event.target.value)}
-            />
-          </label>
-          <label className="pg-wide">
-            Description
-            <input
-              value={newTaskDescription}
-              maxLength={1000}
-              placeholder="Expected outcome or useful context"
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskDescriptionChange(event.target.value)}
-            />
-          </label>
-          <label>
-            Team
-            <select
-              value={newTaskTeamId}
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskTeamChange(event.target.value)}
-            >
-              <option value="">Select team</option>
-              {taskTeams.map(([teamId, teamName]) => (
-                <option key={teamId} value={teamId}>
-                  {teamName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Project
-            <select
-              value={newTaskProjectId}
-              disabled={isSubmittingTask || !newTaskTeamId}
-              onChange={(event) => onNewTaskProjectChange(event.target.value)}
-            >
-              <option value="">Select project</option>
-              {status.projects
-                .filter((project) => project.team_id === newTaskTeamId)
-                .map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
+        </section>
+      ) : (
+        <section className="tp-card pg-card" aria-label="Create task request">
+          <div className="pg-card-head">
+            <div>
+              <h2>Create task request</h2>
+              <p className="pg-muted">Ask for a new task to be added to your list.</p>
+            </div>
+          </div>
+          <div className="pg-grid">
+            <label className="pg-wide">
+              Task name
+              <input
+                value={newTaskName}
+                maxLength={255}
+                placeholder="What are you working on?"
+                disabled={isSubmittingTask}
+                onChange={(event) => onNewTaskNameChange(event.target.value)}
+              />
+            </label>
+            <label className="pg-wide">
+              Description
+              <input
+                value={newTaskDescription}
+                maxLength={1000}
+                placeholder="Expected outcome or useful context"
+                disabled={isSubmittingTask}
+                onChange={(event) => onNewTaskDescriptionChange(event.target.value)}
+              />
+            </label>
+            <label>
+              Team
+              <select
+                value={newTaskTeamId}
+                disabled={isSubmittingTask}
+                onChange={(event) => onNewTaskTeamChange(event.target.value)}
+              >
+                <option value="">Select team</option>
+                {taskTeams.map(([teamId, teamName]) => (
+                  <option key={teamId} value={teamId}>
+                    {teamName}
                   </option>
                 ))}
-            </select>
-          </label>
-          <label>
-            Start date
-            <input
-              type="date"
-              value={newTaskStartDate}
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskStartDateChange(event.target.value)}
-            />
-          </label>
-          <label>
-            Deadline
-            <input
-              type="date"
-              min={newTaskStartDate || undefined}
-              value={newTaskDeadline}
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskDeadlineChange(event.target.value)}
-            />
-          </label>
-        </div>
-        <div className="pg-form-foot">
-          <span />
-          <button
-            type="button"
-            className="pg-btn pg-btn-primary"
-            disabled={!newTaskName.trim() || isSubmittingTask}
-            onClick={onCreateTask}
-          >
-            {isSubmittingTask ? "Submitting..." : "Submit request"}
-          </button>
-        </div>
-      </section>
+              </select>
+            </label>
+            <label>
+              Project
+              <select
+                value={newTaskProjectId}
+                disabled={isSubmittingTask || !newTaskTeamId}
+                onChange={(event) => onNewTaskProjectChange(event.target.value)}
+              >
+                <option value="">Select project</option>
+                {status.projects
+                  .filter((project) => project.team_id === newTaskTeamId)
+                  .map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Start date
+              <input
+                type="date"
+                value={newTaskStartDate}
+                disabled={isSubmittingTask}
+                onChange={(event) => onNewTaskStartDateChange(event.target.value)}
+              />
+            </label>
+            <label>
+              Deadline
+              <input
+                type="date"
+                min={newTaskStartDate || undefined}
+                value={newTaskDeadline}
+                disabled={isSubmittingTask}
+                onChange={(event) => onNewTaskDeadlineChange(event.target.value)}
+              />
+            </label>
+          </div>
+          <div className="pg-form-foot">
+            <span />
+            <button
+              type="button"
+              className="pg-btn pg-btn-primary"
+              disabled={!newTaskName.trim() || isSubmittingTask}
+              onClick={onCreateTask}
+            >
+              {isSubmittingTask ? "Submitting..." : "Submit request"}
+            </button>
+          </div>
+        </section>
+      )}
     </section>
   );
 }

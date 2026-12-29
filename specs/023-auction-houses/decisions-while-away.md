@@ -114,10 +114,8 @@ an account that cannot sign in anywhere stands for the person, so history, bids 
 
 ## Task requests from employees, 28 Dec 2026
 
-Your message was cut off in section 5, after "requests.employee_accepts,". What comes after `requests.allowed`,
-`requests.employee_accepts` and `requests.track_while_waiting` is my choice: `notifications.requested` (who hears about
-a new request; house managers) and `notifications.request_answered` (who hears about the answer; the person who asked
-and the house managers). If the missing part said something else, tell me.
+The first message was cut off in section 5. The rest came on 28 Dec 2026 and is built: `requests.max_waiting` and
+`requests.banned_may_request` are settings, and agreeing follows the house's open-task limit.
 
 | Choice | Why |
 |---|---|
@@ -127,7 +125,12 @@ and the house managers). If the missing part said something else, tell me.
 | An employee can take a request back only while it waits. After an answer they accept it or say no. | You wrote "while it waits". |
 | Managers see an employee's own request in their list, with the reason why they cannot decide. | A missing request would look like a fault. |
 | When the only manager of a house asks, the company admins are told. | Nobody else could answer. |
-| A person banned from bidding can still ask. The manager sees that they are banned. | A ban is from bidding. The manager decides here. |
+| A house that refuses requests during a ban, or a full waiting list, stops new requests only. Those already sent stay. | Nobody loses a request they already made. |
+| The waiting limit counts per house, and only requests no manager has answered. | It is a house setting, and an answered one no longer waits for the manager. |
+| Two notice settings cover the five steps: "Someone asks to do a task" (sent, taken back) and "A request is answered" (agreed, sent back, declined, accepted, refused). | Five separate rows would say nearly the same thing. |
+| Where the limit blocks, it is checked again when the employee accepts changed terms. Under "warn" it is not, because the manager already gave a reason. | Several answered requests could otherwise all be accepted past the limit. |
+| With the feature on, "Request a task" in the portal and tracker opens the request form. A quick task typed with a project chosen is still made the old way. | The old system stays usable until M8. |
+| In the form, everything beyond title, description, files, points and dates is closed under "More about the work". | Only the title is required, and the full form was very long. |
 | The open-task limit holds as in an award: a warning with a reason, or a block, as the house set it. | The same rule for the same result. |
 | Requests that wait do not count as open tasks and are not on the board. | Nobody holds them yet. |
 | Notices never name the points. | Where managers may bid, one could read a price before bidding on related work. |
@@ -141,7 +144,7 @@ Closing that gap means changing the screenshot code, which you asked not to touc
 
 ## Settings checked against the server
 
-Every one of the 101 settings is used. How some of them read:
+Every one of the 103 settings is used. How some of them read:
 
 - "Smallest" and "largest quantity per person" and the "usual unit" fill in the publish form. What the manager then publishes is what counts for that task, because these rules may be changed per task.
 - "Show each bidder's open tasks" hides the count in the bid comparison. When a limit on open tasks is set, the room left is still shown, because the manager cannot award without it.

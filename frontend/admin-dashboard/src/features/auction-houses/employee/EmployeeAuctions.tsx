@@ -21,7 +21,8 @@ import { PointsLine } from "./WorkDelivery";
 
 /** What to open, from a notification. `at` makes the same one open again; `type` is the notice's kind. A strike, a
  *  ban or a lifted ban may name no task. */
-export type OpenRequest = { taskId: string | null; at: number; type?: string };
+/** `type` is the kind of a notice, or "ask" for a new request, which may bring the title already typed elsewhere. */
+export type OpenRequest = { taskId: string | null; at: number; type?: string; title?: string };
 
 /** The employee's auction-house screens, the same in the portal and in the desktop window. */
 export function EmployeeAuctions({ client, lang, dark, open = null }: {
@@ -187,8 +188,12 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
   useEffect(() => { if (sharing) void client.seen(sharing); }, [sharing, client]);
   // A notification may be older than the answer, so the server says where the task is now.
   const asked = useRef(0);
-  const go = async (taskId: string | null, type?: string) => {
+  const go = async (taskId: string | null, type?: string, title?: string) => {
     const turn = ++asked.current;
+    if (type === "ask") {
+      if (title) setAsk((now) => ({ ...now, draft: { ...now.draft, title } }));
+      return showSub({ kind: "ask", taskId: null });
+    }
     // News about one's own strikes or lost work, wherever the task is now.
     if (opensPoints(type)) return showPoints();
     if (!taskId) return;
@@ -220,7 +225,7 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
   useEffect(() => {
     if (!open || open.at === followed) return;
     followed = open.at;
-    void go(open.taskId, open.type);
+    void go(open.taskId, open.type, open.title);
     // Only a new request opens something.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open?.at, open?.taskId]);

@@ -3,12 +3,13 @@ import { FilePicker } from "../components/FilePicker";
 import { ListInput, focusFirstError } from "../components/form-parts";
 import { DatesFields, DescriptionField, EstimateField, LabelsField, MetricsField, PriorityField, TitleField, shows } from "../components/task-fields";
 import { Bar } from "../kit/hero";
+import { houseFill } from "../kit/arms";
 import { useText } from "../kit/i18n";
-import { CalendarDays, ChevronLeft, FileText, ListChecks, Send } from "../kit/icons";
+import { ChevronLeft, Plus, Send, TriangleAlert } from "../kit/icons";
 import { Button, Crest, Empty, Failed, Field, Skeleton, type Notice } from "../kit/kit";
 import { explain, toHouseError } from "../model/errors";
-import { emptyDraft, fieldMode, type Draft, type FormErrors } from "../model/task-form";
-import { askBody, checkAsk } from "../model/task-requests";
+import { emptyDraft, fieldMode, metricsIn, type Draft, type FormErrors } from "../model/task-form";
+import { askBody, checkAsk, whyNotAsk } from "../model/task-requests";
 import type { EmployeeClient, Name, OwnRequest, RequestForm } from "../model/types";
 import "./employee.css";
 
@@ -28,6 +29,7 @@ export function AskForm({ client, ask, onAsk, onBack, onSent, tabs, toasts, noti
   const [attempt, setAttempt] = useState(0);
   const [refused, setRefused] = useState<Name | null>(null);
   const [sending, setSending] = useState(false);
+  const [opened, setOpened] = useState(false);
   const busy = useRef(false);
   const load = () => { setTrouble(null); client.requestForm().then(setForm, (error) => setTrouble(explain(error))); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -40,15 +42,17 @@ export function AskForm({ client, ask, onAsk, onBack, onSent, tabs, toasts, noti
   const settings = chosen?.settings ?? {};
   const set = (change: Partial<Draft>) => onAsk((now) => ({ ...now, draft: { ...now.draft, ...change } }));
   const withFiles = shows(settings, "attachments");
-  const problems = (): FormErrors => (chosen ? checkAsk(draft, settings, files.length) : {});
+  const problems = (): FormErrors => checkAsk(draft, settings, files.length);
   // Nothing is marked wrong before the first attempt, and each mark goes as soon as it is put right.
   const errors = attempt ? problems() : {};
   const noHouse = attempt > 0 && !chosen;
+  const closed = chosen?.blocked ?? null;
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (busy.current) return;
     setRefused(null);
+    if (closed) return document.getElementById("ask-closed")?.scrollIntoView({ block: "center" });
     if (!chosen || Object.keys(problems()).length) return setAttempt((n) => n + 1);
     busy.current = true;
     setSending(true);
@@ -72,7 +76,12 @@ export function AskForm({ client, ask, onAsk, onBack, onSent, tabs, toasts, noti
   const shared = { draft, set, errors, settings };
   const need = (field: Parameters<typeof fieldMode>[1], name: string) => (fieldMode(settings, field) === "required" ? t(`${name} (required)`, `${name} (إلزامي)`) : name);
   const back = <Button kind="quiet" className="back" aria-label={t("Back to my work", "العودة إلى أعمالي")} icon={<ChevronLeft size={18} className="flip" />} onClick={onBack}><span>{t("My work", "أعمالي")}</span></Button>;
-  const more = shows(settings, "metrics") || shows(settings, "priority") || shows(settings, "labels") || shows(settings, "estimate");
+  // Which fields there are is the house's choice, so they wait until one is chosen.
+  const scores = shows(settings, "metrics") && metricsIn(settings).some((metric) => metric.active);
+  const extra = chosen ? ([["priority", t("Priority", "الأولوية")], ["estimate", t("Expected hours", "الساعات المتوقعة")], ["labels", t("Labels", "التصنيفات")],
+    ["metrics", t("Scores", "التقييم")], ["checklist", t("Steps", "الخطوات")]] as const).filter(([field]) => (field === "metrics" ? scores : shows(settings, field))) : [];
+  const more = extra.map(([, name]) => name);
+  const needed = extra.some(([field]) => fieldMode(settings, field) === "required" || errors[field]);
   return (
     <div className="page ask-page">
       <Bar icon={<Send size={24} />} title={t("Ask to do a task", "اطلب تنفيذ مهمة")} fact={t("A manager answers, without an auction", "يرد عليك مدير دون مزاد")} back={back}>{tabs}</Bar>
@@ -90,27 +99,33 @@ export function AskForm({ client, ask, onAsk, onBack, onSent, tabs, toasts, noti
                   <Crest house={house} size={36} rim="transparent" /><strong dir="auto">{l(house.name)}</strong></label>
               ))}</div>
               {noHouse && <p id="ask-house-error" className="field-error" role="alert">{t("Choose the house this work belongs to.", "اختر الدار التي يتبعها هذا العمل.")}</p>}
+              {closed && <p id="ask-closed" className="limit-note ask-closed" role="status"><TriangleAlert size={16} />{l(whyNotAsk(closed))}</p>}
             </fieldset>
-            <section className="form-card"><h2 className="section-title"><span className="section-icon"><FileText size={19} /></span>{t("What you want to do", "ما تريد تنفيذه")}</h2>
+            <section className="form-card ask-letter">
+              <span className="ask-cloth cloth" style={chosen && { background: houseFill(chosen.house) }}>{chosen ? <Crest house={chosen.house} size={46} rim="#fff" /> : <Send size={30} />}</span>
+              <h2 className="section-title">{t("What you want to do", "ما تريد تنفيذه")}</h2>
               <TitleField {...shared} />
               <DescriptionField {...shared} />
               {withFiles && <FilePicker label={need("attachments", t("Photos and files", "الصور والملفات"))} error={errors.attachments && l(errors.attachments)} files={files} onChange={(next) => onAsk((now) => ({ ...now, files: next }))} />}
-            </section>
-            <section className="form-card"><h2 className="section-title"><span className="section-icon"><CalendarDays size={19} /></span>{t("When, and for how many points", "الموعد وعدد النقاط")}</h2>
-              <DatesFields {...shared} />
+              <div className="ask-price">
               <Field label={t("Points you ask for", "النقاط التي تطلبها")} error={errors.points && l(errors.points)} hint={t("Leave it empty and the manager sets the points. You then say yes or no.", "اتركها فارغة ليحددها المدير، ثم توافق أو ترفض.")}>
                 {(id, note) => <input id={id} aria-describedby={note} aria-invalid={Boolean(errors.points)} className="input num ask-points" autoComplete="off" inputMode={settings["points.precision"] === "half" ? "decimal" : "numeric"} value={draft.points} onChange={(event) => set({ points: event.target.value })} />}
               </Field>
+              <DatesFields {...shared} />
+              </div>
             </section>
-            {(more || shows(settings, "checklist")) && (
-              <section className="form-card"><h2 className="section-title"><span className="section-icon"><ListChecks size={19} /></span>{t("More about the work", "المزيد عن العمل")}</h2>
-                <PriorityField {...shared} /><EstimateField {...shared} /><LabelsField {...shared} /><MetricsField {...shared} />
+            {more.length > 0 && (
+              <details className="form-card ask-more" open={opened || needed} onToggle={(event) => setOpened(event.currentTarget.open)}>
+                <summary><Plus size={18} />{t("More about the work", "المزيد عن العمل")}<small>{more.join(t(", ", "، "))}</small></summary>
+                <div className="ask-fields">
+                <PriorityField {...shared} /><EstimateField {...shared} /><LabelsField {...shared} />{scores && <MetricsField {...shared} />}
                 {shows(settings, "checklist") && (
                   <Field label={need("checklist", t("Steps to tick off", "خطوات تُعلَّم عند إنجازها"))} error={errors.checklist && l(errors.checklist)} hint={t("Press Enter to add the next one.", "اضغط Enter لإضافة الخطوة التالية.")}>
                     {(id, note) => <ListInput id={id} describedBy={note} invalid={Boolean(errors.checklist)} limit={500} add={t("Add step", "أضف خطوة")} items={draft.checklist} text={draft.checkText} onChange={(checklist, checkText) => set({ checklist, checkText })} />}
                   </Field>
                 )}
-              </section>
+                </div>
+              </details>
             )}
             {refused && <p className="form-refused" role="alert">{l(refused)}</p>}
             <div className="ask-send">

@@ -39,7 +39,10 @@ export default function EmployeeTracker({
   refreshError,
   view,
   onViewChange,
+  onAsk,
 }: {
+  /** With auction houses on: a task without a project is asked for in a house. */
+  onAsk?: (title: string) => void;
   token: string;
   profile: Employee;
   summary: PortalSummary;
@@ -109,6 +112,7 @@ export default function EmployeeTracker({
     if (!name || name.length > 255 || creatingTask.current) return;
     setTaskError(null);
     setTaskMessage(null);
+    if (!projectId && onAsk) return onAsk(name);
     if (!projectId) {
       setTaskError("Choose a project for the new task.");
       return;

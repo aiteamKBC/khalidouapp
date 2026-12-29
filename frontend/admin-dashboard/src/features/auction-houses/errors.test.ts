@@ -21,6 +21,14 @@ test("anything else becomes a plain failure, not a crash", () => {
   }
 });
 
+test("a refused request says why in both languages", () => {
+  for (const code of ["REQUEST_LIMIT", "BANNED_FROM_ASKING", "OWN_TASK_LIMIT"]) {
+    const said = explain(new HouseError(code, "raw words"));
+    assert.doesNotMatch(said.en, /raw words/, code);
+    assert.match(said.ar, /[\u0600-\u06ff]/, code);
+  }
+});
+
 test("known codes read naturally in both languages", () => {
   const said = explain(new HouseError("TASK_BLOCKED", "raw"));
   assert.match(said.en, /blocked/);

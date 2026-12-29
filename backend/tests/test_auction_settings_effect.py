@@ -59,7 +59,7 @@ def save(h, level, key, value):
 
 def test_every_rule_has_a_check_and_every_check_a_rule():
     assert set(CHECKS) == set(BY_KEY)
-    assert len(CHECKS) == 101
+    assert len(CHECKS) == 103
 
 
 def test_every_check_tells_its_values_apart():

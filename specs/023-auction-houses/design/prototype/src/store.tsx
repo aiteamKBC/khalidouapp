@@ -12,7 +12,7 @@ export type Surface = "dashboard" | "portal" | "desktop";
 export type Screen =
   | "houses" | "board" | "publish" | "compare" | "auctions" | "bid"
   | "review" | "ticket" | "balance" | "leaderboard" | "statistics" | "components"
-  | "settings" | "teams" | "house" | "accounts" | "helpers" | "offers" | "bulkaward" | "partsaward" | "routines" | "routine" | "strikes";
+  | "settings" | "teams" | "house" | "accounts" | "helpers" | "offers" | "bulkaward" | "partsaward" | "routines" | "routine" | "strikes" | "ask" | "requests" | "answer";
 export type Scope = "company" | HouseId | "task";
 type Change = { who: string; where: Scope; key: string; from: string; to: string; when: number };
 const SAVED: Partial<Record<Scope, Record<string, Value>>> = {

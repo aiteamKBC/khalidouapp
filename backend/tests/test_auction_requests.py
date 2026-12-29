@@ -141,6 +141,48 @@ def test_a_ban_is_from_bidding_only(h):
     assert data(answered(h, task_id))["state"] == "agreed"
 
 
+def form_of(h, key="visible"):
+    (house,) = data(portal(h, "GET", "/requests/form", key=key))["houses"]
+    return house
+
+
+def test_a_house_can_refuse_requests_during_a_ban(h):
+    before = wish(h, title="Sent before the ban")
+    rule(h, "requests.banned_may_request", False)
+    assert form_of(h)["blocked"] is None
+    ban(h, "visible")
+    assert form_of(h)["blocked"] == {"reason": "banned"}
+    refused(asked(h), "BANNED_FROM_ASKING")
+    # The one already sent can still be answered, and a colleague can still ask.
+    assert data(answered(h, before))["state"] == "agreed"
+    add_person(h, "ana")
+    wish(h, "ana")
+
+
+def test_only_so_many_may_wait(h):
+    rule(h, "requests.max_waiting", 1)
+    first = wish(h)
+    assert form_of(h)["blocked"] == {"reason": "limit", "waiting": 1, "limit": 1}
+    refused(asked(h), "REQUEST_LIMIT")
+    # Somebody else has a count of their own.
+    add_person(h, "ana")
+    wish(h, "ana")
+    # An answer frees the place, also one that goes back to the employee.
+    data(answered(h, first, points=30))
+    assert form_of(h)["blocked"] is None
+    second = wish(h)
+    refused(asked(h), "REQUEST_LIMIT")
+    data(takes_back(h, second))
+    wish(h)
+
+
+def test_the_number_is_counted_in_each_house(h):
+    rule(h, "requests.max_waiting", 1)
+    wish(h)
+    other = second_house(h)
+    data(asked(h, house=other), 201)
+
+
 # ---- taking it back --------------------------------------------------------------------
 
 
@@ -275,6 +317,28 @@ def test_a_limit_warns_or_blocks_here_too(h):
     # A reason for the limit is no change of the terms.
     assert data(answered(h, task_id, over_limit_reason=WHY))["state"] == "agreed"
     assert WHY not in portal(h, "GET", f"/requests/{task_id}").text
+
+
+def test_accepting_changes_keeps_to_a_block(h):
+    """Two answers sent back while there was room for one: the second waits until one is finished."""
+    rule(h, "work.max_open_tasks", 1)
+    rule(h, "work.limit_action", "block")
+    first, second = wish(h), wish(h, title="Second invented wish")
+    for task_id in (first, second):
+        data(answered(h, task_id, points=30))
+    data(says_yes(h, first))
+    refused(says_yes(h, second), "OWN_TASK_LIMIT")
+    assert request_row(h, second).state == "offered"
+    rule(h, "work.max_open_tasks", 2)
+    assert data(says_yes(h, second))["state"] == "agreed"
+
+
+def test_accepting_changes_passes_a_warning(h):
+    rule(h, "work.max_open_tasks", 1)
+    task_id = wish(h)
+    data(answered(h, task_id, points=30))
+    give(h)
+    assert data(says_yes(h, task_id))["state"] == "agreed"
 
 
 # ---- a manager's own request, and who accepts --------------------------------------------

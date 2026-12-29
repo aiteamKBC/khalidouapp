@@ -58,7 +58,9 @@ export type RequestDetail = RequestLine & {
 export type OwnRequest = RequestDetail & { can: { withdraw: boolean; answer: boolean; track: boolean } };
 /** `track`: their time may be linked to it while it waits. Only on open requests. */
 export type OwnRequests = { open: (RequestLine & { track: boolean })[]; closed: RequestLine[]; next: string | null; can_ask: boolean };
-export type RequestHouse = { house: HouseBadge; settings: Record<string, SettingValue> };
+/** Why this house takes no request from the reader right now. */
+export type AskBlock = { reason: "limit"; waiting: number; limit: number } | { reason: "banned" };
+export type RequestHouse = { house: HouseBadge; settings: Record<string, SettingValue>; blocked: AskBlock | null };
 export type RequestForm = { houses: RequestHouse[] };
 
 export type RequestFields = {

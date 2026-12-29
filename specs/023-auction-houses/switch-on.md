@@ -64,6 +64,8 @@ If the first line shows another number, stop and ask: `main` has moved, and the 
 | Task requests | Employees can ask to do a task | On |
 | Task requests | The employee confirms the terms | Only when the manager changed something |
 | Task requests | Work on it while the request waits | On |
+| Task requests | Requests one person may have waiting | No limit |
+| Task requests | Someone banned from bidding can still ask | On |
 | Helpers | Least the winner keeps | 10% |
 | Acceptance and tickets | Who accepts, in order | Empty: the managers of the house accept |
 | Acceptance and tickets | Documentation when submitting | Required |
@@ -115,6 +117,8 @@ Use one small real task, two employees and one manager.
 - [ ] **A task request.** An employee asks for a task from **My work** and works on it while it waits. The manager opens
       **Requests**, changes the points, and the employee accepts. The task is on the board, marked "Requested". Then
       decline another one: the time stays in the person's hours, without a task.
+- [ ] **The old "Request a task" buttons**, in the portal's My tasks and in the tracker's Tasks, open the same form. A
+      tracker that was not updated still shows its old form and answers "Choose a project for this task".
 - [ ] **A manager without a dashboard account** opens Manage houses from the portal, sees only their own house, and
       goes back. If they type another dashboard address, they are asked to sign in.
 - [ ] **Windows notification.** Hide the tracker to the tray and give that person a task. A Windows notification

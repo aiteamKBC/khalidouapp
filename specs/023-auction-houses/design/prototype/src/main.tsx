@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ArrowLeft, BarChart3, CalendarCheck2, ClipboardCheck, Clock, Coins, Gavel, Landmark, LayoutDashboard, LayoutGrid, Moon, ShieldAlert, SlidersHorizontal, Sun, Trophy, UserRound, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BarChart3, CalendarCheck2, ClipboardCheck, Clock, Coins, Gavel, Landmark, LayoutDashboard, LayoutGrid, Moon, Send, ShieldAlert, SlidersHorizontal, Sun, Trophy, UserRound, Users, type LucideIcon } from "lucide-react";
 import { appearanceVariables } from "../../../../../frontend/shared/appearance-palettes";
 import { Auctions, BidScreen, Compare } from "./auction";
 import { Components } from "./components";
@@ -13,6 +13,7 @@ import { Button, Face, Toasts } from "./kit";
 import { Accounts } from "./people";
 import { person } from "./data";
 import { Balance, Leaderboard, Statistics } from "./points";
+import { AskScreen, ManageRequests, MyRequests } from "./requests";
 import { RoutinePage, Routines } from "./routines";
 import { HouseEditor, Settings, TeamArms } from "./settings";
 import { Strikes } from "./strikes";
@@ -35,6 +36,9 @@ const SCREENS: Record<Screen, { name: Text; on: Surface[]; view: () => React.Rea
   ticket: { name: T("Ticket thread", "محادثة التذكرة"), on: ["dashboard", "portal", "desktop"], view: () => <TicketScreen /> },
   helpers: { name: T("Share the work with helpers", "تقاسم العمل مع مساعدين"), on: ["portal", "desktop"], view: () => <ShareWork /> },
   offers: { name: T("A share offered to me", "حصة معروضة عليّ"), on: ["portal", "desktop"], view: () => <Offers /> },
+  ask: { name: T("Ask to do a task", "اطلب تنفيذ مهمة"), on: ["portal", "desktop"], view: () => <AskScreen /> },
+  requests: { name: T("My requests", "طلباتي"), on: ["portal", "desktop"], view: () => <MyRequests /> },
+  answer: { name: T("Requests from employees", "طلبات الموظفين"), on: ["dashboard"], view: () => <ManageRequests /> },
   balance: { name: T("My points", "نقاطي"), on: ["portal", "desktop"], view: () => <Balance /> },
   leaderboard: { name: T("Leaderboard", "لوحة الصدارة"), on: ["dashboard", "portal", "desktop"], view: () => <Leaderboard /> },
   settings: { name: T("Settings: rules", "الإعدادات: القواعد"), on: ["dashboard"], view: () => <Settings /> },
@@ -108,7 +112,7 @@ function App({ lang, setLang }: { lang: Lang; setLang: (lang: Lang) => void }) {
 const GROUP: Partial<Record<Screen, Screen>> = { bid: "auctions", publish: "houses", compare: "houses", bulkaward: "houses", partsaward: "houses", routines: "houses", routine: "houses", ticket: "review", teams: "settings", house: "settings", accounts: "settings" };
 /** An employee reaches tickets from the work he holds; a manager from the review queue. */
 const activeTab = (surface: Surface, screen: Screen): Screen =>
-  surface === "dashboard" ? (screen === "board" ? "houses" : GROUP[screen] ?? screen) : screen === "ticket" || screen === "helpers" || screen === "offers" ? "board" : GROUP[screen] ?? screen;
+  surface === "dashboard" ? (screen === "board" ? "houses" : GROUP[screen] ?? screen) : screen === "ticket" || screen === "helpers" || screen === "offers" || screen === "ask" || screen === "requests" ? "board" : GROUP[screen] ?? screen;
 function Shell({ children }: { children: React.ReactNode }) {
   const { t, l } = useText();
   const { surface, screen, go, reviews, viewer, admin, slim, leads, manage } = useStore();
@@ -118,7 +122,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <button key={id} type="button" aria-current={activeTab(surface, screen) === id ? "page" : undefined} onClick={() => go(id)}>
       <Icon size={18} />{l(name)}{id === "review" && waiting > 0 && <span className="nav-count num">{waiting}</span>}{id === "board" && surface !== "dashboard" && offers > 0 && <span className="nav-count num">{offers}</span>}</button>
   );
-  const views = <>{link("houses", T("Houses", "الدور"), Landmark)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("strikes", T("Strikes", "الإنذارات"), ShieldAlert)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}{link("statistics", T("Statistics", "الإحصائيات"), BarChart3)}{link("settings", T("Settings", "الإعدادات"), SlidersHorizontal)}</>;
+  const views = <>{link("houses", T("Houses", "الدور"), Landmark)}{link("answer", T("Requests", "الطلبات"), Send)}{link("review", T("To review", "للمراجعة"), ClipboardCheck)}{link("strikes", T("Strikes", "الإنذارات"), ShieldAlert)}{link("leaderboard", T("Leaderboard", "لوحة الصدارة"), Trophy)}{link("statistics", T("Statistics", "الإحصائيات"), BarChart3)}{link("settings", T("Settings", "الإعدادات"), SlidersHorizontal)}</>;
   useEffect(() => { document.querySelector(".slim-views [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [slim, screen]);
   if (slim) return (
     <div className="slim">

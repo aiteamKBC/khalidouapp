@@ -47,6 +47,7 @@ from app.services.auction_request_common import (
     ALLOWED,
     CONFIRM,
     DECLINED,
+    MAX_WAITING,
     OFFERED,
     OPEN,
     REFUSED,
@@ -55,9 +56,17 @@ from app.services.auction_request_common import (
     own_request,
     read_request,
     unlink_time,
+    why_not_ask,
 )
 from app.services.auction_scope import REQUESTED, member_house
-from app.services.auction_task_awards import award, check_house, check_person, member, place
+from app.services.auction_task_awards import (
+    at_limit,
+    award,
+    check_house,
+    check_person,
+    member,
+    place,
+)
 from app.services.auction_task_common import Actor, log, number, task_values
 from app.services.auction_task_rules import (
     check_dates,
@@ -192,6 +201,12 @@ def ask(
         raise ApiError(
             "REQUESTS_OFF", "This house does not take requests. Choose another house.", 409
         )
+    if values[MAX_WAITING]:
+        # Two sent in the same moment are counted one after the other.
+        db.execute(select(AuctionHouse.id).where(AuctionHouse.id == house.id).with_for_update())
+    refusal = why_not_ask(db, employee, [(house, values)]).get(house.id)
+    if refusal is not None:
+        raise _may_not_ask(refusal)
     check_form(body, values, creating=True)
     check_new_files(values, len(uploads))
     if body.points is not None:
@@ -230,6 +245,22 @@ def ask(
     return task.id
 
 
+def _may_not_ask(refusal: Mapping[str, Any]) -> ApiError:
+    if refusal["reason"] == "banned":
+        return ApiError(
+            "BANNED_FROM_ASKING",
+            "You are banned from bidding, and this house takes no requests during a ban.",
+            409,
+        )
+    return ApiError(
+        "REQUEST_LIMIT",
+        "You have as many requests waiting as this house allows. "
+        "Wait for an answer, or take one back.",
+        409,
+        {"waiting": refusal["waiting"], "limit": refusal["limit"]},
+    )
+
+
 def withdraw(db: Session, employee: Employee, task_id: UUID) -> None:
     """Taken back before anybody answered."""
     request, task, house = read_request(db, employee, task_id, lock=True)
@@ -253,6 +284,16 @@ def accept(db: Session, employee: Employee, task_id: UUID, body: AcceptTerms) ->
     refuse_unlinked_people(db, house, [employee.id])
     admin = db.get_one(AdminUser, request.decided_by_admin_id)
     values = task_values(db, task)
+    # They may have taken on other work since the manager answered. Where the house only warns, the
+    # manager has decided already.
+    full = at_limit(db, house, task, employee.id, values)
+    if full is not None and values["work.limit_action"] == "block":
+        raise ApiError(
+            "OWN_TASK_LIMIT",
+            "You hold as many open tasks as this house allows. Finish one, then accept this.",
+            409,
+            full,
+        )
     log(db, employee, task, "request_accepted")
     _agree(db, admin, request, task, house, employee, values)
     notices.accepted(db, task, house, request, employee, values)

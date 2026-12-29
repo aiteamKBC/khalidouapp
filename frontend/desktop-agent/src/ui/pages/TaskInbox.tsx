@@ -8,10 +8,13 @@ export function TaskInbox({
   identity,
   onOpen,
   onTrack,
+  onAsk,
 }: {
   identity: string;
   onOpen: (section: EmployeePortalSection, taskId?: string) => void;
   onTrack: (id: string) => void;
+  /** With auction houses on: ask here, in the tracker, instead of in the portal. */
+  onAsk?: () => void;
 }) {
   const [view, setView] = useState<"tasks" | "auctions">("tasks");
   const [page, setPage] = useState(1);
@@ -58,7 +61,7 @@ export function TaskInbox({
           <p>Your assignments, offers and delivery points.</p>
         </div>
         <div className="task-inbox-actions">
-          <button className="pg-btn" onClick={() => onOpen("request-task")}>
+          <button className="pg-btn" onClick={() => (onAsk ? onAsk() : onOpen("request-task"))}>
             Request a task
           </button>
           <button className="pg-btn" onClick={() => onOpen("task-history")}>

@@ -19,6 +19,8 @@ from auction_setting_probes import (
     agreed,
     ana_first,
     ana_is_asked,
+    asks_twice,
+    asks_while_banned,
     ana_may_bid,
     answered_by_ana,
     average_of_three,
@@ -277,6 +279,10 @@ CHECKS: dict[str, Check] = {
     ),
     "requests.track_while_waiting": Check(
         worked_on_while_waiting, ((True, "ok"), (False, "TASK_NOT_FOUND"))
+    ),
+    "requests.max_waiting": Check(asks_twice, ((None, "ok"), (1, "REQUEST_LIMIT"), (2, "ok"))),
+    "requests.banned_may_request": Check(
+        asks_while_banned, ((True, "ok"), (False, "BANNED_FROM_ASKING"))
     ),
     "board.columns": Check(
         moved_to("testing"), ((columns(), "COLUMN_NOT_FOUND"), (columns("testing"), "ok"))

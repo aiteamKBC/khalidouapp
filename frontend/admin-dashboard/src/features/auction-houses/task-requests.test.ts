@@ -6,7 +6,7 @@ import { noticeOpens } from "./model/notices.ts";
 import { emptyDraft, type Draft, type FormSettings } from "./model/task-form.ts";
 import {
   ACCEPTORS, answerBody, answerOf, askBody, changedRules, changedTerms, checkAnswer, checkAsk, goesBack, lostMetrics, requestRules, scoredOf, setRule,
-  termInWords, termsOf,
+  termInWords, termsOf, whyNotAsk,
 } from "./model/task-requests.ts";
 import type { Catalogue, ManagedRequest, RequestTerms, Setting } from "./model/types.ts";
 
@@ -36,6 +36,13 @@ test("only the title is needed, and points are checked when they are there", () 
   assert.ok(checkAsk(filled({ points: "-3" }), SETTINGS, 0).points);
   assert.equal(checkAsk(filled({ points: "12.5" }), SETTINGS, 0).points, undefined);
   assert.ok(checkAsk(filled({ points: "12.5" }), { ...SETTINGS, "points.precision": "whole" }, 0).points);
+});
+
+test("a house that takes no request from this person says why, in both languages", () => {
+  assert.match(whyNotAsk({ reason: "limit", waiting: 1, limit: 1 }).en, /1 request waiting/);
+  assert.match(whyNotAsk({ reason: "limit", waiting: 3, limit: 3 }).en, /3 requests waiting/);
+  assert.match(whyNotAsk({ reason: "limit", waiting: 3, limit: 3 }).ar, /3/);
+  assert.match(whyNotAsk({ reason: "banned" }).en, /banned/);
 });
 
 test("the house's form rules hold, but never the tasks to wait for", () => {

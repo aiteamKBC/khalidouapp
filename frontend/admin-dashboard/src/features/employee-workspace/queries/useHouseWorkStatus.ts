@@ -18,6 +18,8 @@ export function useHouseWorkStatus(token: string) {
     /** Null for everyone who does not open the manager screens from here. */
     manages: manages && { waiting: managing },
     enabled: status.data?.enabled === true,
+    /** The answer is in, or it failed. */
+    settled: !status.isPending,
     // Held work, open auctions, shares to answer and work to accept. An older server leaves some out.
     count: status.data?.enabled
       ? status.data.work_count + (status.data.auction_count ?? 0) + (status.data.offer_count ?? 0) + (status.data.review_count ?? 0) + (status.data.request_count ?? 0) + managing

@@ -151,7 +151,8 @@ function Pane({ client, active, taskId, focus, onChanged, onTrack, onWork, notif
       {request.note && <blockquote className="request-note" dir="auto">{request.note}</blockquote>}
       {isOpen(state) && <Changes request={request} mine />}
       <div className="offer-answer">
-        <Worth points={terms.points} state={state} />
+        {/* Changed points stand large in the changes above. Once is enough. */}
+        {!(state === "offered" && request.changes.includes("points")) && <Worth points={terms.points} state={state} />}
         {state === "offered" && !saying && (
           <div className="row">
             <Button kind="solid" icon={<Check size={17} />} aria-disabled={busy !== null} onClick={() => void run("accept", () => client.acceptRequest(request.task_id, request.version), t("The task is yours", "المهمة لك الآن"))}>{busy === "accept" ? t("Saving…", "جارٍ الحفظ…") : changed ? t("Accept the changes", "اقبل التغييرات") : t("Accept and start", "اقبل وابدأ")}</Button>

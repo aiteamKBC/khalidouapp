@@ -133,10 +133,15 @@ The Khaliduo logo is a shield, so each auction house is a real house with arms.
   "Opens Manage houses from their employee portal". A chosen leader's card stays in place with a tick, so nothing
   jumps. With no team ticked, or no leader set, a sentence says so. For a house open to every team the leaders of
   all teams are in a list that scrolls.
-- **Ask to do a task.** A full page from My work. The house comes first as cards with crests, then the points in the
-  middle, then the fields the house's form shows. After sending, the request opens in My requests.
+- **Ask to do a task.** A full page from My work. The house comes first as centred cards with crests, then one card
+  under the chosen house's cloth: title, description, files, the points large in the middle, and the dates. Everything
+  else the house's form shows is closed under "More about the work", which names what is inside and opens by itself
+  when one of its fields is required or wrong. A house that takes no request from this person now says why under the
+  crests. After sending, the request opens in My requests. The old "Request a task" buttons open this form too.
 - **My requests, and Requests for the managers.** A list with one request open beside it, like the reviews. What a
-  manager changed stands on a warm ground: the old value struck out, the new one in bold, the points largest.
+  manager changed stands on a warm ground, centred: the old value struck out, an arrow that follows the reading direction, the new
+  one in bold. Points are the largest, and are not repeated under it. Long texts stand under each other. A link opens
+  the list its request is in. Only the count of what waits for the reader is red.
 - **Answering a request.** "Agree as asked" is one press. "Change something" opens the full form in the same place,
   and its button says whether the work starts at once or goes back first.
 - **Requested.** Cards and tasks that came from a request carry this mark.

@@ -148,20 +148,31 @@ export default function EmployeeWorkspace({
   // Spec 023: off, missing or unreachable all mean the portal looks exactly as it did before.
   const houseWork = useHouseWorkStatus(token);
   const { language } = useProfileLanguage();
-  const [openWork, setOpenWork] = useState<{ taskId: string | null; at: number; type?: string } | null>(null);
+  const [openWork, setOpenWork] = useState<{ taskId: string | null; at: number; type?: string; title?: string } | null>(null);
+  // With auction houses on, new work is asked for in a house, not added to a project.
+  const newTask = (title?: string) => {
+    if (!houseWork.enabled) return setDrawer("add-task");
+    setDrawer("none");
+    setOpenWork({ taskId: null, at: Date.now(), type: "ask", title });
+    setTab("house-work");
+    setTrackerMode(false);
+  };
+  const newTaskLabel = houseWork.enabled ? "Request a task" : "Add task";
   // Leaving the tab forgets it, or coming back would open the same task again.
   useEffect(() => {
     if (tab !== "house-work" || trackerMode) setOpenWork(null);
   }, [tab, trackerMode]);
   // A link to a house task: ?view=house-work&task_id=…, or a task_id alone. It waits for the status.
   const entryWork = useRef(
-    entryView === "house-work" || (!entryView && entryTask) ? { taskId: entryTask } : null,
+    entryView === "request-task" ? { taskId: null, type: "ask" }
+      : entryView === "house-work" || (!entryView && entryTask) ? { taskId: entryTask, type: undefined } : null,
   );
   useEffect(() => {
     if (!houseWork.enabled || !entryWork.current) return;
-    const { taskId } = entryWork.current;
+    const { taskId, type } = entryWork.current;
     entryWork.current = null;
-    setOpenWork(taskId ? { taskId, at: Date.now() } : null);
+    setOpenWork(taskId || type ? { taskId, at: Date.now(), type } : null);
+    if (type) setDrawer("none");
     setTab("house-work");
     setTrackerMode(false);
   }, [houseWork.enabled]);
@@ -445,6 +456,7 @@ export default function EmployeeWorkspace({
       {trackerMode ? (
         <Suspense fallback={<SectionLoading />}>
           <EmployeeTracker
+            onAsk={houseWork.enabled ? newTask : undefined}
             view={trackerView}
             onViewChange={setTrackerView}
             refreshError={sectionErrors.length > 0}
@@ -486,9 +498,9 @@ export default function EmployeeWorkspace({
                     <button
                       type="button"
                       className="rounded-md bg-ew-solid px-3 py-2 text-white"
-                      onClick={() => setDrawer("add-task")}
+                      onClick={() => newTask()}
                     >
-                      Add task
+                      {newTaskLabel}
                     </button>
                   </div>
                   <TaskTable tasks={tasks} onOpen={openTask} />
@@ -746,11 +758,11 @@ export default function EmployeeWorkspace({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setDrawer("add-task")}
+                            onClick={() => newTask()}
                             className="flex cursor-pointer items-center gap-1 rounded-md border border-ew-line bg-white px-2 py-1 text-[11.5px] font-semibold text-ew-ink-2 transition-colors hover:border-ew-plum-2 hover:text-ew-plum"
                           >
                             <WorkspaceIcon className="ri-add-line text-[13px]" aria-hidden="true" />
-                            Add task
+                            {newTaskLabel}
                           </button>
                           <button
                             type="button"
@@ -871,11 +883,11 @@ export default function EmployeeWorkspace({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setDrawer("add-task")}
+                      onClick={() => newTask()}
                       className="flex cursor-pointer items-center gap-1.5 rounded-md bg-ew-solid px-3 py-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-ew-solid-2"
                     >
                       <WorkspaceIcon className="ri-add-line text-[14px]" aria-hidden="true" />
-                      Add task
+                      {newTaskLabel}
                     </button>
                   </section>
 
@@ -909,7 +921,7 @@ export default function EmployeeWorkspace({
                         emptyBody={
                           query || statusFilter !== "all"
                             ? "Try a different search or clear the status filter."
-                            : "Use Add task to start your first task."
+                            : `Use ${newTaskLabel} to start your first task.`
                         }
                         pagination={{
                           page: currentPage,
@@ -1075,7 +1087,7 @@ export default function EmployeeWorkspace({
       )}
 
       {((!trackerMode && tab === "tasks") || (trackerMode && trackerView === "tasks")) && <Suspense fallback={<SectionLoading />}>
-        <EmployeeAuctions key={auctionTaskId ?? "auctions"} token={token} initialTaskId={auctionTaskId} onRequestTask={() => setDrawer("add-task")} />
+        <EmployeeAuctions key={auctionTaskId ?? "auctions"} token={token} initialTaskId={auctionTaskId} onRequestTask={() => newTask()} />
       </Suspense>}
       <Suspense fallback={<SectionLoading />}>
         {drawer === "breakdown" && (
@@ -1104,7 +1116,7 @@ export default function EmployeeWorkspace({
           />
         )}
 
-        {drawer === "add-task" && (
+        {drawer === "add-task" && !houseWork.enabled && (houseWork.settled || entryView !== "request-task") && (
           <AddTaskDrawer
             projects={projectsQuery.data ?? []}
             busy={write.isPending || projectsQuery.isPending}

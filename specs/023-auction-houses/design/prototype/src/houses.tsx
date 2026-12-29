@@ -8,6 +8,7 @@ import { useText, type Text } from "./i18n";
 import { Badge, Button, Choice, Countdown, Crest, Empty, Envelopes, Face, Field, PointsRange, Popup, Switch, TeamNames, Who, said, useHouseFill } from "./kit";
 import { CATALOGUE, OWN_MOVES, type Column, type Meaning } from "./catalogue";
 import { LotCard } from "./auction";
+import { RequestLinks } from "./requests";
 import { CrewCard, OfferStrip, joined, useRule } from "./helpers";
 import { BulkFields, KindLine, KindPicker, Panel, Panels, PartsFields, Roll, badBulk, badPart, type BulkDraft, type Kind, type PartDraft } from "./kinds";
 import { Copied, LastTimes, MakeRoutine, RoutineName, VersionMark, newest, type Edited } from "./routines";
@@ -141,7 +142,7 @@ export function Board() {
           : <Button kind="solid" onClick={() => go("auctions")}>{t("See open auctions", "المزادات المفتوحة")}</Button>}
         {manager && <Button icon={<Repeat2 size={17} />} onClick={() => go("routines")}>{t("Routine tasks", "المهام المتكررة")}</Button>}
       </HouseHead>
-      {!manager && <OfferStrip />}
+      {!manager && <><RequestLinks /><OfferStrip /></>}
       {visible.length === 0 ? (
         <Empty art={manager ? "scroll" : "flag"} title={manager ? t("Nothing on this board yet", "لا توجد مهام على هذه اللوحة بعد") : t("You hold no work in this house", "ليس لديك عمل في هذه الدار")}
           action={<Button kind="solid" onClick={() => go(manager ? "publish" : "auctions")}>{manager ? t("Publish the first task", "انشر أول مهمة") : t("See open auctions", "المزادات المفتوحة")}</Button>}>
