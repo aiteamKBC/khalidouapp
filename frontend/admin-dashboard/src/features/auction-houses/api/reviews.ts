@@ -1,5 +1,11 @@
 import { apiFile, apiImageFile, withQuery } from "@/api/client";
-import type { Accepted, ReviewClient, ReviewDetail, ReviewQueue, ReviewShots } from "../model/types";
+import type {
+  Accepted,
+  ReviewClient,
+  ReviewDetail,
+  ReviewQueue,
+  ReviewShots,
+} from "../model/types";
 import { PREFIX, get, guarded, part, send } from "./http";
 import { portalManagerToken } from "./portal-manager";
 import { saveFile } from "./save-file";
@@ -12,14 +18,19 @@ export const reviewCalls: ReviewClient = {
   review: (id) => get<ReviewDetail>(at(id)),
   acceptWork: (id, body) => send<Accepted>("POST", at(id, "/accept"), body),
   openTicket: (id, body) => send<ReviewDetail>("POST", at(id, "/tickets"), body),
-  replyAsReviewer: (id, ticketId, body) => send<ReviewDetail>("POST", at(id, `/tickets/${part(ticketId)}/reply`), body),
+  replyAsReviewer: (id, ticketId, body) =>
+    send<ReviewDetail>("POST", at(id, `/tickets/${part(ticketId)}/reply`), body),
   reviewShots: (id, before) => get<ReviewShots>(withQuery(at(id, "/screenshots"), { before })),
   reviewShot: (id, shotId, size) =>
     guarded(async () => {
       const path = `${PREFIX}${at(id, `/screenshots/${part(shotId)}/${size}`)}`;
       const token = portalManagerToken() ?? undefined;
       // A page of thumbnails waits its turn; the one picture somebody opened does not.
-      return URL.createObjectURL(await (size === "thumbnail" ? apiImageFile(path, undefined, token) : apiFile(path, undefined, token)));
+      return URL.createObjectURL(
+        await (size === "thumbnail"
+          ? apiImageFile(path, undefined, token)
+          : apiFile(path, undefined, token)),
+      );
     }),
   openReviewFile: (id, submissionId, fileId, fileName) =>
     guarded(async () => {

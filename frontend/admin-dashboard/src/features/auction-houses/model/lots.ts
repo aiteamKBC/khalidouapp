@@ -11,10 +11,16 @@ export const MAX_TOTAL = 1_000_000;
 
 export const worth = (units: number, price: number) => (units * cents(price)) / 100;
 export const addPoints = (values: number[]) => total(values.map(cents)) / 100;
-export const takesFewer = (offer: Offer, rule: FewerRule) => rule === "always" || (rule === "asked" && offer.take_fewer);
+export const takesFewer = (offer: Offer, rule: FewerRule) =>
+  rule === "always" || (rule === "asked" && offer.take_fewer);
 
 /** How many units each accepted bid gets, in the order they were accepted. 0: it does not fit. */
-export function measure(units: number, offers: Record<string, Offer>, order: string[], rule: FewerRule): Record<string, number> {
+export function measure(
+  units: number,
+  offers: Record<string, Offer>,
+  order: string[],
+  rule: FewerRule,
+): Record<string, number> {
   let left = units;
   const given: Record<string, number> = {};
   for (const id of order) {
@@ -31,12 +37,15 @@ export function measure(units: number, offers: Record<string, Offer>, order: str
 /** Bids cheaper for one unit than the dearest accepted one, and not accepted. */
 export function passedOver(prices: Record<string, number>, chosen: string[]): string[] {
   const dearest = Math.max(0, ...chosen.map((id) => cents(prices[id] ?? 0)));
-  return Object.keys(prices).filter((id) => !chosen.includes(id) && cents(prices[id] ?? 0) < dearest);
+  return Object.keys(prices).filter(
+    (id) => !chosen.includes(id) && cents(prices[id] ?? 0) < dearest,
+  );
 }
 
 export function lowestByPart(lines: { part_id: string; points: number }[]): Record<string, number> {
   const lowest: Record<string, number> = {};
-  for (const line of lines) lowest[line.part_id] = Math.min(line.points, lowest[line.part_id] ?? line.points);
+  for (const line of lines)
+    lowest[line.part_id] = Math.min(line.points, lowest[line.part_id] ?? line.points);
   return lowest;
 }
 
@@ -48,15 +57,28 @@ export function cheapestParts(parts: string[], lowest: Record<string, number>): 
 
 /** A lower bid for the whole task was sent, or the parts together cost less. */
 export const wholeNeedsReason = (points: number, wholes: number[], cheapest: number | null) =>
-  cents(points) > Math.min(...wholes.map(cents)) || (cheapest !== null && cents(cheapest) < cents(points));
+  cents(points) > Math.min(...wholes.map(cents)) ||
+  (cheapest !== null && cents(cheapest) < cents(points));
 
 /** A part goes to a dearer bid, or the full set costs more than a bid for the whole task. */
-export function partsNeedReason(chosen: Record<string, number>, parts: string[], lowest: Record<string, number>, wholes: number[]): boolean {
-  if (Object.entries(chosen).some(([id, points]) => cents(points) > cents(lowest[id] ?? points))) return true;
+export function partsNeedReason(
+  chosen: Record<string, number>,
+  parts: string[],
+  lowest: Record<string, number>,
+  wholes: number[],
+): boolean {
+  if (Object.entries(chosen).some(([id, points]) => cents(points) > cents(lowest[id] ?? points)))
+    return true;
   const full = parts.every((id) => id in chosen);
-  return full && wholes.length > 0 && cents(addPoints(Object.values(chosen))) > Math.min(...wholes.map(cents));
+  return (
+    full &&
+    wholes.length > 0 &&
+    cents(addPoints(Object.values(chosen))) > Math.min(...wholes.map(cents))
+  );
 }
 
 /** Equal lots; the last takes what is over. */
 export const cutLots = (units: number, size: number): number[] =>
-  units > 0 && size > 0 ? Array.from({ length: Math.ceil(units / size) }, (_, i) => Math.min(size, units - i * size)) : [];
+  units > 0 && size > 0
+    ? Array.from({ length: Math.ceil(units / size) }, (_, i) => Math.min(size, units - i * size))
+    : [];

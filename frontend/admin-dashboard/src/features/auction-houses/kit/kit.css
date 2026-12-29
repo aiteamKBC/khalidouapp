@@ -1,134 +1,919 @@
 /* Shared controls and the auction vocabulary. */
-:where(.ah) .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
-:where(.ah) .hint { color: var(--ah-muted); font-size: 14px; max-width: 65ch; }
-:where(.ah) .lead { font-size: 16px; color: var(--ah-ink-2); max-width: 65ch; text-wrap: pretty; }
-:where(.ah) .crest { flex: none; display: block; }
-:where(.ah) .crest-horse { width: 100%; height: 100%; background: url("./horse.png") center / contain no-repeat; }
-:where(.ah) .face { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: #fff; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--ah-surface); }
-:where(.ah) .who { display: inline-flex; align-items: center; gap: var(--s3); min-width: 0; }
-:where(.ah) .who > span:last-child { display: grid; line-height: 1.35; min-width: 0; }
-
-:where(.ah) .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 16px !important; border-radius: var(--r-control); font-weight: 600 !important; white-space: nowrap; transition: background-color 140ms, box-shadow 160ms, transform 160ms var(--out); }
-:where(.ah) .btn:active:not(:disabled) { transform: scale(0.97); }
-.ah .btn-solid { background: linear-gradient(180deg, color-mix(in srgb, var(--ah-solid) 94%, #000), color-mix(in srgb, var(--ah-solid) 82%, #000)); color: var(--ah-solid-ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 8px 18px -8px color-mix(in srgb, var(--ah-solid) 75%, transparent); }
-.ah .btn-plain { background: var(--ah-surface); box-shadow: inset 0 0 0 1px var(--ah-line), 0 2px 5px -2px rgb(25 14 60 / 0.2); }
-.ah .btn-quiet { color: var(--ah-ink-2); padding: 0 10px !important; }
-.ah .btn-danger { background: var(--ah-bad-soft); color: var(--ah-bad); }
-.ah .btn:disabled { background: var(--ah-bg-2); color: var(--ah-muted); box-shadow: none; }
-:where(.ah) .btn-wide { width: 100%; }
-:where(.ah) .file { position: relative; cursor: pointer; overflow: hidden; }
-:where(.ah) .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-@media (hover: hover) {
-  .ah .btn:hover:not(:disabled) { transform: translateY(-1px); } .ah .btn:active:not(:disabled) { transform: scale(0.97); }
-  .ah .btn-solid:hover:not(:disabled) { background: color-mix(in srgb, var(--ah-solid) 74%, #000); }
-  :where(.ah) .choice button:hover:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--ah-ink) 8%, transparent); }
-  :where(.ah) .switch:hover > span { box-shadow: 0 0 0 4px var(--ah-accent-soft); }
-  :where(.ah) .input:hover:not(:focus) { border-color: var(--ah-muted); }
-  .ah :is(.btn-plain, .btn-quiet):hover:not(:disabled) { background: var(--ah-hover); }
+:where(.ah) .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
 }
-:where(.ah) .choice { display: flex; flex-wrap: wrap; gap: 8px 3px; padding: 3px; border-radius: 12px; background: var(--ah-bg-2); width: fit-content; max-width: 100%; }
-:where(.ah) .choice button { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; min-height: 36px; padding: 0 13px; border-radius: 9px; color: var(--ah-ink-2); font-weight: 500; transition: background-color 140ms, transform 140ms var(--out); } :where(.ah) .choice button:active { transform: scale(0.96); }
-:where(.ah) .choice button[aria-pressed="true"] { background: var(--ah-surface); color: var(--ah-ink); box-shadow: 0 1px 3px rgb(20 12 50 / 0.18); }
-.ah.is-dark .choice button[aria-pressed="true"] { background: color-mix(in srgb, var(--ah-ink) 17%, var(--ah-surface)); }
-/* Buttons lower than 44px answer a finger over 44px. The extra reach lies under the buttons, so in a wrapped row it takes nothing from the ones above. */
-:where(.ah) .choice { isolation: isolate; } :where(.ah) .choice button { position: relative; } :where(.ah) .choice button::before { content: ""; position: absolute; z-index: -1; inset-inline: 0; inset-block: min(0px, (100% - 44px) / 2); }
-:where(.ah) .choice-small button { min-height: 32px; font-size: 14px; padding: 0 10px; }
-/* Small to look at, 44px to press. Where a row of them wraps, the buttons themselves are 44px. */
-:where(.ah) :is(.choice, .table-pick th) button { position: relative; } :where(.ah) :is(.choice, .table-pick th) button::after { content: ""; position: absolute; inset-inline: 0; top: 50%; height: max(100%, 44px); translate: 0 -50%; }
-@container stage (max-width: 620px) { :where(.ah) .choice button { min-height: 44px; } }
-:where(.ah) .switch, :where(.ah) .check { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
-:where(.ah) .switch input { position: absolute; opacity: 0; }
-:where(.ah) .switch > span { width: 40px; height: 24px; flex: none; border-radius: 12px; background: var(--ah-muted); position: relative; transition: background-color 140ms; }
-:where(.ah) .switch > span::after { content: ""; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: translate 180ms var(--out); }
-:where(.ah) .switch input:checked + span { background: var(--ah-solid); }
-:where(.ah) .switch input:checked + span::after { translate: 16px 0; } .ah[dir="rtl"] .switch input:checked + span::after { translate: -16px 0; }
-:where(.ah) .switch input:focus-visible + span { outline: 2px solid var(--ah-accent); outline-offset: 2px; }
-:where(.ah) .check input { width: 18px; height: 18px; accent-color: var(--ah-solid); }
-:where(.ah) .field { display: grid; gap: 6px; align-content: start; min-width: 0; }
-:where(.ah) .field > label { font-weight: 600; }
-:where(.ah) .field-hint, :where(.ah) .field-error { font-size: 14px; color: var(--ah-muted); }
-:where(.ah) .field-error { color: var(--ah-bad); }
-:where(.ah) .label-gap { height: 1.5em; }
-:where(.ah) .input { width: 100%; min-height: 44px; padding: 10px 12px; font-size: 16px !important; border: 1px solid var(--ah-control); border-radius: var(--r-control); background: var(--ah-field); transition: border-color 140ms; }
-:where(.ah) textarea.input { resize: vertical; }
-:where(.ah) .input-title { font-size: 20px !important; font-weight: 600 !important; min-height: 52px; }
-:where(.ah) .input[aria-invalid="true"] { border-color: var(--ah-bad); }
-.ah input[type="range"] { width: 100%; accent-color: var(--ah-solid); height: 44px; margin-block: -8px; }
-.ah.is-dark input[type="range"], .ah.is-dark .check input { accent-color: var(--ah-accent); }
+:where(.ah) .hint {
+  color: var(--ah-muted);
+  font-size: 14px;
+  max-width: 65ch;
+}
+:where(.ah) .lead {
+  font-size: 16px;
+  color: var(--ah-ink-2);
+  max-width: 65ch;
+  text-wrap: pretty;
+}
+:where(.ah) .crest {
+  flex: none;
+  display: block;
+}
+:where(.ah) .crest-horse {
+  width: 100%;
+  height: 100%;
+  background: url("./horse.png") center / contain no-repeat;
+}
+:where(.ah) .face {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--ah-surface);
+}
+:where(.ah) .who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+:where(.ah) .who > span:last-child {
+  display: grid;
+  line-height: 1.35;
+  min-width: 0;
+}
 
-:where(.ah) .countdown { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; font-size: 14px; color: var(--ah-muted); }
-:where(.ah) .countdown .num { font-size: 17px; color: var(--ah-ink); }
-:where(.ah) .countdown.is-soon .num { color: var(--ah-warn); }
-:where(.ah) .countdown.is-last, :where(.ah) .countdown.is-last .num { color: var(--ah-bad); }
-:where(.ah) .ticker { display: inline-flex; } :where(.ah) .ticker > span { display: inline-block; animation: tick 220ms var(--out); } @keyframes tick { from { opacity: 0.45; transform: translateY(-22%); } }
+:where(.ah) .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding: 0 16px !important;
+  border-radius: var(--r-control);
+  font-weight: 600 !important;
+  white-space: nowrap;
+  transition:
+    background-color 140ms,
+    box-shadow 160ms,
+    transform 160ms var(--out);
+}
+:where(.ah) .btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ah .btn-solid {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ah-solid) 94%, #000),
+    color-mix(in srgb, var(--ah-solid) 82%, #000)
+  );
+  color: var(--ah-solid-ink);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 8px 18px -8px color-mix(in srgb, var(--ah-solid) 75%, transparent);
+}
+.ah .btn-plain {
+  background: var(--ah-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--ah-line),
+    0 2px 5px -2px rgb(25 14 60 / 0.2);
+}
+.ah .btn-quiet {
+  color: var(--ah-ink-2);
+  padding: 0 10px !important;
+}
+.ah .btn-danger {
+  background: var(--ah-bad-soft);
+  color: var(--ah-bad);
+}
+.ah .btn:disabled {
+  background: var(--ah-bg-2);
+  color: var(--ah-muted);
+  box-shadow: none;
+}
+:where(.ah) .btn-wide {
+  width: 100%;
+}
+:where(.ah) .file {
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+}
+:where(.ah) .file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .ah .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .ah .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .ah .btn-solid:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ah-solid) 74%, #000);
+  }
+  :where(.ah) .choice button:hover:not([aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--ah-ink) 8%, transparent);
+  }
+  :where(.ah) .switch:hover > span {
+    box-shadow: 0 0 0 4px var(--ah-accent-soft);
+  }
+  :where(.ah) .input:hover:not(:focus) {
+    border-color: var(--ah-muted);
+  }
+  .ah :is(.btn-plain, .btn-quiet):hover:not(:disabled) {
+    background: var(--ah-hover);
+  }
+}
+:where(.ah) .choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--ah-bg-2);
+  width: fit-content;
+  max-width: 100%;
+}
+:where(.ah) .choice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 9px;
+  color: var(--ah-ink-2);
+  font-weight: 500;
+  transition:
+    background-color 140ms,
+    transform 140ms var(--out);
+}
+:where(.ah) .choice button:active {
+  transform: scale(0.96);
+}
+:where(.ah) .choice button[aria-pressed="true"] {
+  background: var(--ah-surface);
+  color: var(--ah-ink);
+  box-shadow: 0 1px 3px rgb(20 12 50 / 0.18);
+}
+.ah.is-dark .choice button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ah-ink) 17%, var(--ah-surface));
+}
+/* Buttons lower than 44px answer a finger over 44px. The extra reach lies under the buttons, so in a wrapped row it takes nothing from the ones above. */
+:where(.ah) .choice {
+  isolation: isolate;
+}
+:where(.ah) .choice button {
+  position: relative;
+}
+:where(.ah) .choice button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline: 0;
+  inset-block: min(0px, (100% - 44px) / 2);
+}
+:where(.ah) .choice-small button {
+  min-height: 32px;
+  font-size: 14px;
+  padding: 0 10px;
+}
+/* Small to look at, 44px to press. Where a row of them wraps, the buttons themselves are 44px. */
+:where(.ah) :is(.choice, .table-pick th) button {
+  position: relative;
+}
+:where(.ah) :is(.choice, .table-pick th) button::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: max(100%, 44px);
+  translate: 0 -50%;
+}
+@container stage (max-width: 620px) {
+  :where(.ah) .choice button {
+    min-height: 44px;
+  }
+}
+:where(.ah) .switch,
+:where(.ah) .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 44px;
+}
+:where(.ah) .switch input {
+  position: absolute;
+  opacity: 0;
+}
+:where(.ah) .switch > span {
+  width: 40px;
+  height: 24px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--ah-muted);
+  position: relative;
+  transition: background-color 140ms;
+}
+:where(.ah) .switch > span::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 180ms var(--out);
+}
+:where(.ah) .switch input:checked + span {
+  background: var(--ah-solid);
+}
+:where(.ah) .switch input:checked + span::after {
+  translate: 16px 0;
+}
+.ah[dir="rtl"] .switch input:checked + span::after {
+  translate: -16px 0;
+}
+:where(.ah) .switch input:focus-visible + span {
+  outline: 2px solid var(--ah-accent);
+  outline-offset: 2px;
+}
+:where(.ah) .check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ah-solid);
+}
+:where(.ah) .field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+:where(.ah) .field > label {
+  font-weight: 600;
+}
+:where(.ah) .field-hint,
+:where(.ah) .field-error {
+  font-size: 14px;
+  color: var(--ah-muted);
+}
+:where(.ah) .field-error {
+  color: var(--ah-bad);
+}
+:where(.ah) .label-gap {
+  height: 1.5em;
+}
+:where(.ah) .input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 16px !important;
+  border: 1px solid var(--ah-control);
+  border-radius: var(--r-control);
+  background: var(--ah-field);
+  transition: border-color 140ms;
+}
+:where(.ah) textarea.input {
+  resize: vertical;
+}
+:where(.ah) .input-title {
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  min-height: 52px;
+}
+:where(.ah) .input[aria-invalid="true"] {
+  border-color: var(--ah-bad);
+}
+.ah input[type="range"] {
+  width: 100%;
+  accent-color: var(--ah-solid);
+  height: 44px;
+  margin-block: -8px;
+}
+.ah.is-dark input[type="range"],
+.ah.is-dark .check input {
+  accent-color: var(--ah-accent);
+}
+
+:where(.ah) .countdown {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--ah-muted);
+}
+:where(.ah) .countdown .num {
+  font-size: 17px;
+  color: var(--ah-ink);
+}
+:where(.ah) .countdown.is-soon .num {
+  color: var(--ah-warn);
+}
+:where(.ah) .countdown.is-last,
+:where(.ah) .countdown.is-last .num {
+  color: var(--ah-bad);
+}
+:where(.ah) .ticker {
+  display: inline-flex;
+}
+:where(.ah) .ticker > span {
+  display: inline-block;
+  animation: tick 220ms var(--out);
+}
+@keyframes tick {
+  from {
+    opacity: 0.45;
+    transform: translateY(-22%);
+  }
+}
 /* A clock plate: dark in both themes, so a running clock is always the lit thing on the card. */
-.ah .countdown.is-plate { position: relative; flex-direction: column; align-items: center; justify-content: center; gap: 0; width: 100%; min-height: 76px; padding: 9px 12px; border-radius: 12px; color: #d9d2f2; background: radial-gradient(120% 130% at 50% 0, #3b2f77, #17102f 78%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 10px 22px -14px #17102f; }
-.ah .countdown.is-plate .num { font-size: 36px; line-height: 1.05; font-weight: 800; color: #fff; }
-.ah .countdown.is-plate:is(.is-soon, .is-last) .num { color: #ffd166; } .ah .countdown.is-plate.is-last { background: radial-gradient(120% 130% at 50% 0, #7c1c4a, #260b22 78%); } :where(.ah) .countdown.is-plate.is-quiet { background: var(--ah-bg-2); color: var(--ah-ink-2); box-shadow: none; }
-:where(.ah) .countdown.is-plate:is(.is-soon, .is-last)::after, :where(.ah) .is-big:is(.is-soon, .is-last)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 2px rgb(240 178 60 / 0.9), 0 0 30px 5px rgb(255 178 50 / 0.6); animation: glow 1.6s ease-in-out infinite alternate; } @keyframes glow { from { opacity: 0.35; } }
-:where(.ah) .countdown.is-big { position: relative; flex-direction: column; gap: 2px; align-items: center; padding: 10px 26px 12px; border-radius: 18px; background: rgb(10 4 34 / 0.34); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
-.ah .countdown.is-big { color: #e6e0fa; } .ah .countdown.is-big .num { font-size: 78px; line-height: 0.95; font-weight: 800; letter-spacing: -0.02em; color: #fff; } .ah .countdown.is-big:is(.is-soon, .is-last) .num { color: #ffd166; }
-:where(.ah) .countdown.is-big.is-closed .countdown-label { font-size: 30px; font-weight: 700; color: inherit; }
-:where(.ah) .timeline { display: block; height: 5px; background: var(--ah-line); overflow: hidden; }
-:where(.ah) .timeline > span { display: block; height: 100%; }
-:where(.ah) .envelopes { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; color: var(--ah-ink-2); }
-:where(.ah) .envelope-row { display: inline-flex; gap: 3px; }
-:where(.ah) .envelope { display: inline-block; width: 28px; height: 20px; border-radius: 3px; background: var(--ah-bg-2); box-shadow: inset 0 0 0 1.4px var(--ah-muted); }
-:where(.ah) .envelope svg { display: block; width: 100%; height: 100%; }
-:where(.ah) .envelope path { fill: none; stroke: var(--ah-muted); stroke-width: 1.5; }
-:where(.ah) .envelope circle { fill: var(--ah-muted); }
-:where(.ah) .envelope.is-mine { background: var(--ah-accent-soft); box-shadow: inset 0 0 0 1.4px var(--ah-accent); }
-:where(.ah) .envelope.is-mine path { stroke: var(--ah-accent); } :where(.ah) .envelope.is-mine circle { fill: var(--ah-accent); }
-:where(.ah) .envelope.is-ghost { background: none; box-shadow: none; border: 1.4px dashed var(--ah-muted); }
-:where(.ah) .envelopes.on-rostrum { color: #fff; font-size: 16px; }
-:where(.ah) .on-rostrum .envelope { background: rgb(255 255 255 / 0.14); box-shadow: inset 0 0 0 1.4px #fff; }
-:where(.ah) .on-rostrum .envelope path { stroke: #fff; } :where(.ah) .on-rostrum .envelope circle { fill: #fff; }
-:where(.ah) .on-rostrum .envelope.is-mine { background: #fff; } :where(.ah) .on-rostrum .is-mine path { stroke: var(--ah-rostrum); } :where(.ah) .on-rostrum .is-mine circle { fill: #c21c5f; }
-:where(.ah) .range { display: inline-flex; align-items: baseline; gap: 6px; }
-:where(.ah) .range .num { font-size: 32px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
-:where(.ah) .range i { font-style: normal; font-weight: 400; color: var(--ah-muted); margin: 0 2px; }
-:where(.ah) .badge { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--ah-bg-2); color: var(--ah-ink-2); }
-:where(.ah) .badge.is-good { background: var(--ah-good-soft); color: var(--ah-good); } :where(.ah) .badge.is-warn { background: var(--ah-warn-soft); color: var(--ah-warn); }
-:where(.ah) .badge.is-bad { background: var(--ah-bad-soft); color: var(--ah-bad); } :where(.ah) .badge.is-info { background: none; color: var(--ah-ink); box-shadow: inset 0 0 0 1.5px var(--ah-muted); }
-:where(.ah) .metrics { display: grid; gap: 10px; max-width: 420px; }
-:where(.ah) .metrics > div { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: var(--s3); }
-:where(.ah) .metrics dd { display: flex; align-items: center; gap: 10px; } :where(.ah) .metrics .num { min-width: 20px; }
-:where(.ah) .pips { display: flex; gap: 3px; flex: 1; } :where(.ah) .pips i { flex: 1; height: 9px; border-radius: 2px; background: var(--ah-line-2); } :where(.ah) .pips i[data-on] { background: var(--ah-solid); }
-.ah.is-dark .pips i[data-on] { background: var(--ah-accent); }
-:where(.ah) .facts { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
-:where(.ah) .facts dt { font-size: 14px; color: var(--ah-muted); } :where(.ah) .facts dd { font-weight: 600; font-size: 16px; display: grid; }
-:where(.ah) .empty { display: grid; justify-items: center; gap: var(--s3); padding: var(--s6) var(--s5) var(--s7); border-radius: 20px; text-align: center; background: radial-gradient(60% 70% at 50% 24%, var(--ah-accent-soft), transparent), var(--card); box-shadow: var(--lift-1), var(--edge); }
-:where(.ah) .empty h2 { font-size: 21px; } :where(.ah) .empty p { color: var(--ah-muted); max-width: 46ch; text-wrap: balance; } :where(.ah) .empty .btn { margin-top: var(--s2); }
-:where(.ah) .art { display: block; flex: none; max-width: 100%; }
-:where(.ah) .skeleton { display: block; height: 14px; border-radius: 5px; background: var(--ah-line); animation: pulse 1.4s ease-in-out infinite alternate; }
-@keyframes pulse { to { opacity: 0.45; } }
-:where(.ah) .toasts { position: fixed; z-index: 40; inset-block-end: 20px; inset-inline-end: 20px; display: grid; gap: var(--s3); width: min(400px, calc(100vw - 40px)); }
-:where(.ah) .toast { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s3); padding: var(--s4); border-radius: 14px; background: var(--ah-surface); box-shadow: 0 1px 2px rgb(10 5 30 / 0.2), 0 16px 40px -12px rgb(10 5 30 / 0.45); animation: toast 260ms var(--out); }
-.ah.is-dark .toast { background: var(--ah-bg-2); box-shadow: inset 0 0 0 1px var(--ah-line), 0 16px 40px rgb(0 0 0 / 0.5); }
-:where(.ah) .toast p { font-size: 14px; color: var(--ah-ink-2); } :where(.ah) .toast-actions { grid-column: 2; display: flex; gap: var(--s2); margin-inline-start: -10px; }
-@keyframes toast { from { opacity: 0; transform: translateY(14px); } }
+.ah .countdown.is-plate {
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 100%;
+  min-height: 76px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  color: #d9d2f2;
+  background: radial-gradient(120% 130% at 50% 0, #3b2f77, #17102f 78%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 10px 22px -14px #17102f;
+}
+.ah .countdown.is-plate .num {
+  font-size: 36px;
+  line-height: 1.05;
+  font-weight: 800;
+  color: #fff;
+}
+.ah .countdown.is-plate:is(.is-soon, .is-last) .num {
+  color: #ffd166;
+}
+.ah .countdown.is-plate.is-last {
+  background: radial-gradient(120% 130% at 50% 0, #7c1c4a, #260b22 78%);
+}
+:where(.ah) .countdown.is-plate.is-quiet {
+  background: var(--ah-bg-2);
+  color: var(--ah-ink-2);
+  box-shadow: none;
+}
+:where(.ah) .countdown.is-plate:is(.is-soon, .is-last)::after,
+:where(.ah) .is-big:is(.is-soon, .is-last)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 2px rgb(240 178 60 / 0.9),
+    0 0 30px 5px rgb(255 178 50 / 0.6);
+  animation: glow 1.6s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  from {
+    opacity: 0.35;
+  }
+}
+:where(.ah) .countdown.is-big {
+  position: relative;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  padding: 10px 26px 12px;
+  border-radius: 18px;
+  background: rgb(10 4 34 / 0.34);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+.ah .countdown.is-big {
+  color: #e6e0fa;
+}
+.ah .countdown.is-big .num {
+  font-size: 78px;
+  line-height: 0.95;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.ah .countdown.is-big:is(.is-soon, .is-last) .num {
+  color: #ffd166;
+}
+:where(.ah) .countdown.is-big.is-closed .countdown-label {
+  font-size: 30px;
+  font-weight: 700;
+  color: inherit;
+}
+:where(.ah) .timeline {
+  display: block;
+  height: 5px;
+  background: var(--ah-line);
+  overflow: hidden;
+}
+:where(.ah) .timeline > span {
+  display: block;
+  height: 100%;
+}
+:where(.ah) .envelopes {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--ah-ink-2);
+}
+:where(.ah) .envelope-row {
+  display: inline-flex;
+  gap: 3px;
+}
+:where(.ah) .envelope {
+  display: inline-block;
+  width: 28px;
+  height: 20px;
+  border-radius: 3px;
+  background: var(--ah-bg-2);
+  box-shadow: inset 0 0 0 1.4px var(--ah-muted);
+}
+:where(.ah) .envelope svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:where(.ah) .envelope path {
+  fill: none;
+  stroke: var(--ah-muted);
+  stroke-width: 1.5;
+}
+:where(.ah) .envelope circle {
+  fill: var(--ah-muted);
+}
+:where(.ah) .envelope.is-mine {
+  background: var(--ah-accent-soft);
+  box-shadow: inset 0 0 0 1.4px var(--ah-accent);
+}
+:where(.ah) .envelope.is-mine path {
+  stroke: var(--ah-accent);
+}
+:where(.ah) .envelope.is-mine circle {
+  fill: var(--ah-accent);
+}
+:where(.ah) .envelope.is-ghost {
+  background: none;
+  box-shadow: none;
+  border: 1.4px dashed var(--ah-muted);
+}
+:where(.ah) .envelopes.on-rostrum {
+  color: #fff;
+  font-size: 16px;
+}
+:where(.ah) .on-rostrum .envelope {
+  background: rgb(255 255 255 / 0.14);
+  box-shadow: inset 0 0 0 1.4px #fff;
+}
+:where(.ah) .on-rostrum .envelope path {
+  stroke: #fff;
+}
+:where(.ah) .on-rostrum .envelope circle {
+  fill: #fff;
+}
+:where(.ah) .on-rostrum .envelope.is-mine {
+  background: #fff;
+}
+:where(.ah) .on-rostrum .is-mine path {
+  stroke: var(--ah-rostrum);
+}
+:where(.ah) .on-rostrum .is-mine circle {
+  fill: #c21c5f;
+}
+:where(.ah) .range {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+:where(.ah) .range .num {
+  font-size: 32px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+:where(.ah) .range i {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--ah-muted);
+  margin: 0 2px;
+}
+:where(.ah) .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--ah-bg-2);
+  color: var(--ah-ink-2);
+}
+:where(.ah) .badge.is-good {
+  background: var(--ah-good-soft);
+  color: var(--ah-good);
+}
+:where(.ah) .badge.is-warn {
+  background: var(--ah-warn-soft);
+  color: var(--ah-warn);
+}
+:where(.ah) .badge.is-bad {
+  background: var(--ah-bad-soft);
+  color: var(--ah-bad);
+}
+:where(.ah) .badge.is-info {
+  background: none;
+  color: var(--ah-ink);
+  box-shadow: inset 0 0 0 1.5px var(--ah-muted);
+}
+:where(.ah) .metrics {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+}
+:where(.ah) .metrics > div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: var(--s3);
+}
+:where(.ah) .metrics dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+:where(.ah) .metrics .num {
+  min-width: 20px;
+}
+:where(.ah) .pips {
+  display: flex;
+  gap: 3px;
+  flex: 1;
+}
+:where(.ah) .pips i {
+  flex: 1;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--ah-line-2);
+}
+:where(.ah) .pips i[data-on] {
+  background: var(--ah-solid);
+}
+.ah.is-dark .pips i[data-on] {
+  background: var(--ah-accent);
+}
+:where(.ah) .facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4) var(--s6);
+}
+:where(.ah) .facts dt {
+  font-size: 14px;
+  color: var(--ah-muted);
+}
+:where(.ah) .facts dd {
+  font-weight: 600;
+  font-size: 16px;
+  display: grid;
+}
+:where(.ah) .empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+  padding: var(--s6) var(--s5) var(--s7);
+  border-radius: 20px;
+  text-align: center;
+  background: radial-gradient(60% 70% at 50% 24%, var(--ah-accent-soft), transparent), var(--card);
+  box-shadow: var(--lift-1), var(--edge);
+}
+:where(.ah) .empty h2 {
+  font-size: 21px;
+}
+:where(.ah) .empty p {
+  color: var(--ah-muted);
+  max-width: 46ch;
+  text-wrap: balance;
+}
+:where(.ah) .empty .btn {
+  margin-top: var(--s2);
+}
+:where(.ah) .art {
+  display: block;
+  flex: none;
+  max-width: 100%;
+}
+:where(.ah) .skeleton {
+  display: block;
+  height: 14px;
+  border-radius: 5px;
+  background: var(--ah-line);
+  animation: pulse 1.4s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+:where(.ah) .toasts {
+  position: fixed;
+  z-index: 40;
+  inset-block-end: 20px;
+  inset-inline-end: 20px;
+  display: grid;
+  gap: var(--s3);
+  width: min(400px, calc(100vw - 40px));
+}
+:where(.ah) .toast {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s2) var(--s3);
+  padding: var(--s4);
+  border-radius: 14px;
+  background: var(--ah-surface);
+  box-shadow:
+    0 1px 2px rgb(10 5 30 / 0.2),
+    0 16px 40px -12px rgb(10 5 30 / 0.45);
+  animation: toast 260ms var(--out);
+}
+.ah.is-dark .toast {
+  background: var(--ah-bg-2);
+  box-shadow:
+    inset 0 0 0 1px var(--ah-line),
+    0 16px 40px rgb(0 0 0 / 0.5);
+}
+:where(.ah) .toast p {
+  font-size: 14px;
+  color: var(--ah-ink-2);
+}
+:where(.ah) .toast-actions {
+  grid-column: 2;
+  display: flex;
+  gap: var(--s2);
+  margin-inline-start: -10px;
+}
+@keyframes toast {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
 /* A pop-up: centred, its own scrolling, never from a side. The head is a small banner with a gold hem. */
-:where(.ah) .popup { border: 0; padding: 0; margin: auto; width: min(760px, calc(100vw - 48px)); max-width: none; height: fit-content; max-height: min(900px, calc(100dvh - 48px)); overflow: clip; border-radius: 22px; background: var(--ah-surface); color: var(--ah-ink); box-shadow: 0 0 0 1px var(--ah-line), 0 40px 90px -20px rgb(8 2 28 / 0.75); }
-:where(.ah) .popup.is-narrow { width: min(560px, calc(100vw - 48px)); }
-:where(.ah) .popup::backdrop { background: rgb(14 8 34 / 0.62); animation: popup-dim 200ms ease-out; }
-:where(.ah) .popup[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: popup 220ms var(--out); }
-@keyframes popup { from { opacity: 0; transform: translateY(12px) scale(0.98); } } @keyframes popup-dim { from { opacity: 0; } }
-:where(.ah) .popup-head { position: relative; padding-bottom: 5px; background: linear-gradient(90deg, var(--art-gold-2), var(--art-gold) 30% 70%, var(--art-gold-2)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), 50% 100%, 0 calc(100% - 20px)); }
-:where(.ah) .popup-head > .cloth { display: grid; justify-items: center; gap: var(--s2); padding: 18px 68px 32px; text-align: center; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), 50% 100%, 0 calc(100% - 20px)); }
-.ah .popup-head h2 { font-size: 24px; line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; outline: 0; } :where(.ah) .popup-head .crest { filter: drop-shadow(0 6px 8px rgb(8 2 28 / 0.45)); }
-.ah .popup-x { position: absolute; z-index: 1; top: 12px; inset-inline-end: 12px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: #fff; background: rgb(12 4 36 / 0.42); transition: background-color 140ms, scale 140ms; } .ah .popup-x:active { scale: 0.95; } .ah .popup-x:focus-visible { outline: 3px solid #fff; outline-offset: -4px; } @media (hover: hover) { .ah .popup-x:hover { background: rgb(12 4 36 / 0.66); } }
-:where(.ah) .popup-head > .is-rostrum { background: radial-gradient(60% 160% at 50% 0, color-mix(in srgb, var(--ah-rostrum) 80%, #a996ff), transparent), linear-gradient(180deg, var(--ah-rostrum), var(--ah-rostrum-2)); }
+:where(.ah) .popup {
+  border: 0;
+  padding: 0;
+  margin: auto;
+  width: min(760px, calc(100vw - 48px));
+  max-width: none;
+  height: fit-content;
+  max-height: min(900px, calc(100dvh - 48px));
+  overflow: clip;
+  border-radius: 22px;
+  background: var(--ah-surface);
+  color: var(--ah-ink);
+  box-shadow:
+    0 0 0 1px var(--ah-line),
+    0 40px 90px -20px rgb(8 2 28 / 0.75);
+}
+:where(.ah) .popup.is-narrow {
+  width: min(560px, calc(100vw - 48px));
+}
+:where(.ah) .popup::backdrop {
+  background: rgb(14 8 34 / 0.62);
+  animation: popup-dim 200ms ease-out;
+}
+:where(.ah) .popup[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  animation: popup 220ms var(--out);
+}
+@keyframes popup {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes popup-dim {
+  from {
+    opacity: 0;
+  }
+}
+:where(.ah) .popup-head {
+  position: relative;
+  padding-bottom: 5px;
+  background: linear-gradient(90deg, var(--art-gold-2), var(--art-gold) 30% 70%, var(--art-gold-2));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), 50% 100%, 0 calc(100% - 20px));
+}
+:where(.ah) .popup-head > .cloth {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  padding: 18px 68px 32px;
+  text-align: center;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), 50% 100%, 0 calc(100% - 20px));
+}
+.ah .popup-head h2 {
+  font-size: 24px;
+  line-height: 1.25;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  outline: 0;
+}
+:where(.ah) .popup-head .crest {
+  filter: drop-shadow(0 6px 8px rgb(8 2 28 / 0.45));
+}
+.ah .popup-x {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  inset-inline-end: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #fff;
+  background: rgb(12 4 36 / 0.42);
+  transition:
+    background-color 140ms,
+    scale 140ms;
+}
+.ah .popup-x:active {
+  scale: 0.95;
+}
+.ah .popup-x:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -4px;
+}
+@media (hover: hover) {
+  .ah .popup-x:hover {
+    background: rgb(12 4 36 / 0.66);
+  }
+}
+:where(.ah) .popup-head > .is-rostrum {
+  background:
+    radial-gradient(
+      60% 160% at 50% 0,
+      color-mix(in srgb, var(--ah-rostrum) 80%, #a996ff),
+      transparent
+    ),
+    linear-gradient(180deg, var(--ah-rostrum), var(--ah-rostrum-2));
+}
 /* Only the body scrolls. Clip, not hidden, and a positioned body: focus moving inside must never push the banner and its X away. */
-:where(.ah) .popup-body { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: var(--s4) var(--s5) var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-content: start; }
-@media (max-height: 760px) { :where(.ah) .popup-head > .cloth { grid-auto-flow: column; justify-content: center; align-items: center; gap: var(--s3); padding-block: 12px 28px; } .ah .popup-head h2 { font-size: 20px; } :where(.ah) .popup-head .crest { width: 34px; height: 40px; } }
-@media (max-width: 620px) { :where(.ah) .popup, :where(.ah) .popup.is-narrow { width: 100%; height: 100dvh; max-height: none; border-radius: 0; } :where(.ah) .popup-body { padding-inline: var(--s4); } }
+:where(.ah) .popup-body {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: var(--s4) var(--s5) var(--s5);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s5);
+  align-content: start;
+}
+@media (max-height: 760px) {
+  :where(.ah) .popup-head > .cloth {
+    grid-auto-flow: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--s3);
+    padding-block: 12px 28px;
+  }
+  .ah .popup-head h2 {
+    font-size: 20px;
+  }
+  :where(.ah) .popup-head .crest {
+    width: 34px;
+    height: 40px;
+  }
+}
+@media (max-width: 620px) {
+  :where(.ah) .popup,
+  :where(.ah) .popup.is-narrow {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  :where(.ah) .popup-body {
+    padding-inline: var(--s4);
+  }
+}
 /* Positioned, so the words kept for screen readers inside a wide table cannot widen the page. */
-:where(.ah) .table-wrap { position: relative; overflow-x: auto; max-width: 100%; }
-:where(.ah) .ah-table { border-collapse: collapse; width: 100%; font-size: 15px; }
-:where(.ah) .ah-table :is(th, td) { text-align: start; padding: 11px 12px; border-bottom: 1px solid var(--ah-line-2); white-space: nowrap; }
-:where(.ah) .ah-table thead th { font-weight: 500; font-size: 14px; color: var(--ah-muted); border-color: var(--ah-line); }
-:where(.ah) .ah-table tbody th { font-weight: 600; } :where(.ah) .ah-table tbody tr { transition: background-color 120ms; } @media (hover: hover) { :where(.ah) .ah-table tbody tr:hover { background: var(--ah-hover); } } :where(.ah) .ah-table .n { text-align: end; } :where(.ah) .ah-table td.num { font-size: 16px; font-weight: 600; }
-:where(.ah) .table-pick th button::before { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, (100% - 44px) / 2); } :where(.ah) .table-pick th button { position: relative; display: inline-flex; align-items: center; gap: 10px; min-height: 32px; } :where(.ah) .table-pick tr[data-picked] { background: var(--ah-hover); }
-:where(.ah) .ah-inline { display: inline-flex; align-items: center; gap: 7px; }
-:where(.ah) .names { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); min-width: 0; width: 100%; } :where(.ah) .names label { display: grid; gap: 2px; min-width: 0; } :where(.ah) .names label > span { font-size: 13px; color: var(--ah-muted); } :where(.ah) .names .input { min-width: 0; } :where(.ah) .names .input::placeholder { color: var(--ah-muted); opacity: 1; }
-:where(.ah) .cloth { position: relative; isolation: isolate; color: #fff; } :where(.ah) .cloth::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(255 255 255 / 0.08), transparent 40%, rgb(12 4 36 / 0.3)), linear-gradient(90deg, rgb(12 4 36 / 0.2), transparent 16% 84%, rgb(12 4 36 / 0.2)); }
+:where(.ah) .table-wrap {
+  position: relative;
+  overflow-x: auto;
+  max-width: 100%;
+}
+:where(.ah) .ah-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 15px;
+}
+:where(.ah) .ah-table :is(th, td) {
+  text-align: start;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--ah-line-2);
+  white-space: nowrap;
+}
+:where(.ah) .ah-table thead th {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--ah-muted);
+  border-color: var(--ah-line);
+}
+:where(.ah) .ah-table tbody th {
+  font-weight: 600;
+}
+:where(.ah) .ah-table tbody tr {
+  transition: background-color 120ms;
+}
+@media (hover: hover) {
+  :where(.ah) .ah-table tbody tr:hover {
+    background: var(--ah-hover);
+  }
+}
+:where(.ah) .ah-table .n {
+  text-align: end;
+}
+:where(.ah) .ah-table td.num {
+  font-size: 16px;
+  font-weight: 600;
+}
+:where(.ah) .table-pick th button::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block: min(0px, (100% - 44px) / 2);
+}
+:where(.ah) .table-pick th button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+:where(.ah) .table-pick tr[data-picked] {
+  background: var(--ah-hover);
+}
+:where(.ah) .ah-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+:where(.ah) .names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+  min-width: 0;
+  width: 100%;
+}
+:where(.ah) .names label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+:where(.ah) .names label > span {
+  font-size: 13px;
+  color: var(--ah-muted);
+}
+:where(.ah) .names .input {
+  min-width: 0;
+}
+:where(.ah) .names .input::placeholder {
+  color: var(--ah-muted);
+  opacity: 1;
+}
+:where(.ah) .cloth {
+  position: relative;
+  isolation: isolate;
+  color: #fff;
+}
+:where(.ah) .cloth::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), transparent 40%, rgb(12 4 36 / 0.3)),
+    linear-gradient(90deg, rgb(12 4 36 / 0.2), transparent 16% 84%, rgb(12 4 36 / 0.2));
+}

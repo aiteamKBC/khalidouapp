@@ -6,6 +6,11 @@ export const Route = createFileRoute("/_app/auction-houses/statistics")({
   validateSearch: parsePageSearch,
   component: function StatisticsRoute() {
     const navigate = Route.useNavigate();
-    return <StatisticsPage search={Route.useSearch()} onSearch={(search) => void navigate({ search, replace: true, resetScroll: false })} />;
+    return (
+      <StatisticsPage
+        search={Route.useSearch()}
+        onSearch={(search) => void navigate({ search, replace: true, resetScroll: false })}
+      />
+    );
   },
 });

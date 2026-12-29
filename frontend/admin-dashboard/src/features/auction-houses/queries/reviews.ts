@@ -14,7 +14,8 @@ export function useReviewClient(lang: "en" | "ar"): ReviewClient {
   return useMemo(() => {
     const spoken = spokenIn(lang);
     const changed = (taskId: string) => {
-      for (const queryKey of [keys.task(taskId), keys.boards, keys.lists, keys.status]) void client.invalidateQueries({ queryKey });
+      for (const queryKey of [keys.task(taskId), keys.boards, keys.lists, keys.status])
+        void client.invalidateQueries({ queryKey });
     };
     const deciding = <A extends unknown[], R>(run: (taskId: string, ...rest: A) => Promise<R>) => {
       const say = spoken(run);
@@ -49,7 +50,9 @@ export function useReviewCount() {
   const scope = JSON.stringify(keys.root);
   return useCallback(
     (waiting: number) =>
-      client.setQueryData<AdminStatus>(keys.status, (now) => (now && now.review_count !== waiting ? { ...now, review_count: waiting } : now)),
+      client.setQueryData<AdminStatus>(keys.status, (now) =>
+        now && now.review_count !== waiting ? { ...now, review_count: waiting } : now,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [client, scope],
   );

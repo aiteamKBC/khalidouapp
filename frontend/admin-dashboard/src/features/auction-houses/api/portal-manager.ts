@@ -32,7 +32,8 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-export const usePortalManager = () => useSyncExternalStore(subscribe, portalManagerToken, () => null);
+export const usePortalManager = () =>
+  useSyncExternalStore(subscribe, portalManagerToken, () => null);
 
 /** The language of these screens: the portal's own choice for whoever came from there. */
 export function useSectionLanguage() {

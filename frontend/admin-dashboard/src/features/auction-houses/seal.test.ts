@@ -16,7 +16,10 @@ test("the seal gets worse with every strike and never runs out of cracks, for ev
     for (let count = 1; count < of; count++) {
       const cracks = cracksFor(count, of);
       assert.ok(cracks.length <= MOST_CRACKS, `${count} of ${of}`);
-      assert.ok(cracks.every((one) => one > 0 && one <= 1), `${count} of ${of}`);
+      assert.ok(
+        cracks.every((one) => one > 0 && one <= 1),
+        `${count} of ${of}`,
+      );
       assert.ok(sum(cracks) > before, `${count} of ${of} shows more than one strike less`);
       before = sum(cracks);
     }

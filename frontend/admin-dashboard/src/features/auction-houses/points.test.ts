@@ -5,7 +5,14 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { keptPercent, keptPoints, shareOf, withBonus } from "./model/points.ts";
 
-type Case = { agreed: number; bonus: number; helpers: number[]; total: number; kept: number; parts: number[] };
+type Case = {
+  agreed: number;
+  bonus: number;
+  helpers: number[];
+  total: number;
+  kept: number;
+  parts: number[];
+};
 const file = new URL("../../../../../backend/tests/data/auction_points.json", import.meta.url);
 const cases = JSON.parse(readFileSync(file, "utf8")) as Case[];
 const cents = (points: number) => Math.round(points * 100);
@@ -15,7 +22,11 @@ test("the shared cases", () => {
   for (const { agreed, bonus, helpers, total, kept, parts } of cases) {
     const label = `${agreed} + ${bonus}% for ${helpers.join(", ")}`;
     assert.equal(withBonus(agreed, bonus), total, label);
-    assert.deepEqual(helpers.map((percent) => shareOf(total, percent)), parts, label);
+    assert.deepEqual(
+      helpers.map((percent) => shareOf(total, percent)),
+      parts,
+      label,
+    );
     assert.equal(keptPoints(total, helpers), kept, label);
   }
 });
@@ -38,7 +49,11 @@ test("the parts always add up to the total", () => {
       for (const helpers of [[], [1], [33, 33], [15, 28], [45, 45], [1, 2, 3, 5, 7, 11, 13]]) {
         const parts = helpers.map((percent) => shareOf(total, percent));
         const kept = keptPoints(total, helpers);
-        assert.equal(cents(kept) + parts.reduce((sum, part) => sum + cents(part), 0), cents(total), `${agreed} + ${bonus}%`);
+        assert.equal(
+          cents(kept) + parts.reduce((sum, part) => sum + cents(part), 0),
+          cents(total),
+          `${agreed} + ${bonus}%`,
+        );
         assert.ok(kept * 100 >= total * keptPercent(helpers) - 1e-6);
       }
     }

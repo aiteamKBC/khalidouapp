@@ -4,11 +4,14 @@ import type { AdminStatus } from "./types";
 export const showsAuctionHouses = (status: AdminStatus | undefined): boolean =>
   Boolean(status?.enabled && (status.is_admin || status.house_count > 0));
 /** The queue of work to accept. A named acceptor has it without managing any house. */
-export const showsReviews = (status: AdminStatus | undefined): boolean => Boolean(status?.enabled && status.reviews);
+export const showsReviews = (status: AdminStatus | undefined): boolean =>
+  Boolean(status?.enabled && status.reviews);
 /** Strikes and bans, for whoever runs a house while the company uses them. */
-export const showsStrikes = (status: AdminStatus | undefined): boolean => showsAuctionHouses(status) && Boolean(status?.strikes);
+export const showsStrikes = (status: AdminStatus | undefined): boolean =>
+  showsAuctionHouses(status) && Boolean(status?.strikes);
 /** This account sees the review page and nothing else of the section. */
-export const reviewsOnly = (status: AdminStatus | undefined): boolean => showsReviews(status) && !showsAuctionHouses(status);
+export const reviewsOnly = (status: AdminStatus | undefined): boolean =>
+  showsReviews(status) && !showsAuctionHouses(status);
 
 export type Entry = { kind: "open" } | { kind: "reviews"; task?: string } | { kind: "missing" };
 /** What an address inside the section leads to. An account that only accepts work is taken to the review page
@@ -38,12 +41,15 @@ const text = (value: unknown) => (typeof value === "string" && value.trim() ? va
 /** Reads the settings address and drops anything it does not know. */
 export function parseSettingsSearch(search: Record<string, unknown>): SettingsSearch {
   const found: SettingsSearch = {};
-  const house = text(search.house), task = text(search.task), group = text(search.group);
+  const house = text(search.house),
+    task = text(search.task),
+    group = text(search.group);
   if (house) found.house = house;
   if (task) found.task = task;
   if (group) found.group = group;
   if (search.new === true || search.new === "true") found.new = true;
-  if (search.view === "crests" || search.view === "houses" || search.view === "accounts") found.view = search.view;
+  if (search.view === "crests" || search.view === "houses" || search.view === "accounts")
+    found.view = search.view;
   return found;
 }
 /** The board and the review page both open one task from their address. */
@@ -57,7 +63,9 @@ export const parseBoardSearch = (search: Record<string, unknown>): BoardSearch =
 export type PageSearch = { period?: string; house?: string; who?: string };
 export function parsePageSearch(search: Record<string, unknown>): PageSearch {
   const found: PageSearch = {};
-  const period = text(search.period), house = text(search.house), who = text(search.who);
+  const period = text(search.period),
+    house = text(search.house),
+    who = text(search.who);
   if (period && /^(all|\d{4}-(0[1-9]|1[0-2]))$/.test(period)) found.period = period;
   if (house) found.house = house;
   if (who) found.who = who;

@@ -447,20 +447,27 @@ export async function employeeScreenshots(
   }));
 }
 
-
 export async function employeeScreenshotPage(
   token: string,
   filters: { day?: string; month?: string; page: number },
   signal?: AbortSignal,
 ) {
-  const { data, meta } = await apiFetchWithMeta<Array<{
-    id: string; captured_at: string; tracked_seconds: number;
-    thumbnail_url: string; temporary_url: string;
-  }>>(withQuery("/employee-portal/screenshots", { ...filters, page_size: 24 }), { signal }, token);
+  const { data, meta } = await apiFetchWithMeta<
+    Array<{
+      id: string;
+      captured_at: string;
+      tracked_seconds: number;
+      thumbnail_url: string;
+      temporary_url: string;
+    }>
+  >(withQuery("/employee-portal/screenshots", { ...filters, page_size: 24 }), { signal }, token);
   return {
     items: data.map((row): PortalScreenshot => ({
-      id: row.id, captured_at: row.captured_at, tracked_seconds: row.tracked_seconds,
-      thumbnailUrl: row.thumbnail_url, fullUrl: row.temporary_url,
+      id: row.id,
+      captured_at: row.captured_at,
+      tracked_seconds: row.tracked_seconds,
+      thumbnailUrl: row.thumbnail_url,
+      fullUrl: row.temporary_url,
     })),
     total: Number(meta.total ?? data.length),
     pages: Number(meta.total_pages ?? 1),

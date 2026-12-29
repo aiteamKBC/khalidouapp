@@ -5,5 +5,9 @@ import { Badge } from "../kit/kit";
 /** Beside a name: they cannot bid until an admin lifts the ban. They may still be given work. */
 export const BannedBadge = () => {
   const { t } = useText();
-  return <Badge tone="warn" icon={<ShieldAlert size={13} />}>{t("Banned", "محظور")}</Badge>;
+  return (
+    <Badge tone="warn" icon={<ShieldAlert size={13} />}>
+      {t("Banned", "محظور")}
+    </Badge>
+  );
 };

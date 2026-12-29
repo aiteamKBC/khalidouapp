@@ -35,14 +35,32 @@ export function useRequestActions(taskId: string) {
   const onSuccess = (fresh: ManagedRequest) => {
     void client.cancelQueries({ queryKey: keys.request(taskId) });
     client.setQueryData(keys.request(taskId), fresh);
-    for (const queryKey of [[...keys.requests, "list"], keys.status, keys.board(fresh.house.id), keys.lists, keys.forms, keys.task(taskId)])
+    for (const queryKey of [
+      [...keys.requests, "list"],
+      keys.status,
+      keys.board(fresh.house.id),
+      keys.lists,
+      keys.forms,
+      keys.task(taskId),
+    ])
       void client.invalidateQueries({ queryKey });
   };
   // A refusal usually means somebody else answered meanwhile.
-  const onError = () => { for (const queryKey of [keys.requests, keys.status]) void client.invalidateQueries({ queryKey }); };
+  const onError = () => {
+    for (const queryKey of [keys.requests, keys.status])
+      void client.invalidateQueries({ queryKey });
+  };
   return {
-    answer: useMutation({ mutationFn: (body: AnswerBody) => api.answerRequest(taskId, body), onSuccess, onError }),
-    decline: useMutation({ mutationFn: (body: { version: number; reason: string }) => api.declineRequest(taskId, body), onSuccess, onError }),
+    answer: useMutation({
+      mutationFn: (body: AnswerBody) => api.answerRequest(taskId, body),
+      onSuccess,
+      onError,
+    }),
+    decline: useMutation({
+      mutationFn: (body: { version: number; reason: string }) => api.declineRequest(taskId, body),
+      onSuccess,
+      onError,
+    }),
   };
 }
 export const saveRequestFile = api.saveRequestFile;

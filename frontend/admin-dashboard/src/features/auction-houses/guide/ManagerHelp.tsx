@@ -12,7 +12,16 @@ export function ManagerHelp() {
   return (
     <>
       <HelpButton onOpen={(button) => setRoot(button.closest(".ah"))} />
-      {root && createPortal(<Guide audience="manager" both chapter={managerChapter(pathname)} onClose={() => setRoot(null)} />, root)}
+      {root &&
+        createPortal(
+          <Guide
+            audience="manager"
+            both
+            chapter={managerChapter(pathname)}
+            onClose={() => setRoot(null)}
+          />,
+          root,
+        )}
     </>
   );
 }

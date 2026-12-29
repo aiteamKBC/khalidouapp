@@ -9,8 +9,22 @@ export function PartsList({ parts }: { parts: LotPart[] }) {
       {parts.map((part) => (
         <li key={part.id}>
           <span className="num">{part.n}</span>
-          <div><strong><bdi>{part.title}</bdi></strong>{part.deadline && <small>{t("Due ", "التسليم ")}{date(part.deadline)}</small>}
-            {part.description && <p className="task-text" dir="auto">{part.description}</p>}</div>
+          <div>
+            <strong>
+              <bdi>{part.title}</bdi>
+            </strong>
+            {part.deadline && (
+              <small>
+                {t("Due ", "التسليم ")}
+                {date(part.deadline)}
+              </small>
+            )}
+            {part.description && (
+              <p className="task-text" dir="auto">
+                {part.description}
+              </p>
+            )}
+          </div>
         </li>
       ))}
     </ol>

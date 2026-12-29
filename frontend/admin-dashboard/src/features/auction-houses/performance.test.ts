@@ -1,14 +1,69 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { around, away, change, dialOf, farthest, groupRule, groupsOf, mayJoin, onTime, percent, pickedOf, runsOf, shiftMonth, shownRows, stepsOf, tidyTop } from "./model/performance.ts";
+import {
+  around,
+  away,
+  change,
+  dialOf,
+  farthest,
+  groupRule,
+  groupsOf,
+  mayJoin,
+  onTime,
+  percent,
+  pickedOf,
+  runsOf,
+  shiftMonth,
+  shownRows,
+  stepsOf,
+  tidyTop,
+} from "./model/performance.ts";
 import { cell, csvName, hours, statisticsCsv } from "./model/statistics-csv.ts";
 import type { LeaderRow, Person, StatRow } from "./model/types.ts";
 
-const person = (id: string, name = id): Person => ({ id, kind: "employee", name, avatar_url: null, team_id: null, arms: null });
-const leader = (id: string, place: number, points: number): LeaderRow => ({ place, person: person(id), team: null, points, moved: null, gain: null, trend: [] });
-const stat = (id: string, points: number, ratio: number | null, band: StatRow["band"], change: Partial<StatRow> = {}): StatRow => ({
-  person: person(id), team: null, points, average: ratio === null ? null : 20, ratio, band,
-  measures: { bids: 4, won: 2, done: 3, requested: 1, on_time: 2, with_deadline: 3, returns: 1, tickets: 0, strikes: null, tracked_seconds: null }, ...change,
+const person = (id: string, name = id): Person => ({
+  id,
+  kind: "employee",
+  name,
+  avatar_url: null,
+  team_id: null,
+  arms: null,
+});
+const leader = (id: string, place: number, points: number): LeaderRow => ({
+  place,
+  person: person(id),
+  team: null,
+  points,
+  moved: null,
+  gain: null,
+  trend: [],
+});
+const stat = (
+  id: string,
+  points: number,
+  ratio: number | null,
+  band: StatRow["band"],
+  change: Partial<StatRow> = {},
+): StatRow => ({
+  person: person(id),
+  team: null,
+  points,
+  average: ratio === null ? null : 20,
+  ratio,
+  band,
+  measures: {
+    bids: 4,
+    won: 2,
+    done: 3,
+    requested: 1,
+    on_time: 2,
+    with_deadline: 3,
+    returns: 1,
+    tickets: 0,
+    strikes: null,
+    tracked_seconds: null,
+  },
+  ...change,
 });
 
 test("months cross the year in both directions, and the arrows stop at both ends", () => {
@@ -28,9 +83,23 @@ test("all houses together are offered only when the server gave them together", 
 });
 
 test("people who share a place share a step", () => {
-  const steps = stepsOf([leader("a", 1, 30), leader("b", 2, 16.5), leader("c", 2, 16.5), leader("d", 4, 10)]);
-  assert.deepEqual(steps.map((step) => [step.place, step.points, step.rows.map((row) => row.person.id)]), [[1, 30, ["a"]], [2, 16.5, ["b", "c"]]]);
-  assert.deepEqual(stepsOf([leader("a", 1, 5), leader("b", 1, 5), leader("c", 3, 4)]).map((step) => step.place), [1, 3]);
+  const steps = stepsOf([
+    leader("a", 1, 30),
+    leader("b", 2, 16.5),
+    leader("c", 2, 16.5),
+    leader("d", 4, 10),
+  ]);
+  assert.deepEqual(
+    steps.map((step) => [step.place, step.points, step.rows.map((row) => row.person.id)]),
+    [
+      [1, 30, ["a"]],
+      [2, 16.5, ["b", "c"]],
+    ],
+  );
+  assert.deepEqual(
+    stepsOf([leader("a", 1, 5), leader("b", 1, 5), leader("c", 3, 4)]).map((step) => step.place),
+    [1, 3],
+  );
   assert.deepEqual(stepsOf([]), []);
   assert.equal(stepsOf([leader("a", 1, 5)]).length, 1);
 });
@@ -44,8 +113,18 @@ test("the reader's own line is never lost below the fold of a long list", () => 
 });
 
 test("three groups from four bands, and people without points last under behind", () => {
-  const groups = groupsOf([stat("a", 40, 2, "far_above"), stat("b", 24, 1.2, "above"), stat("c", 20, 1, "on"), stat("d", 5, 0.25, "below"), stat("e", 0, 0, "below"), stat("f", 0, null, null)])!;
-  assert.deepEqual([groups.ahead, groups.track, groups.behind].map((all) => all.map((row) => row.person.id)), [["a", "b"], ["c"], ["d", "e", "f"]]);
+  const groups = groupsOf([
+    stat("a", 40, 2, "far_above"),
+    stat("b", 24, 1.2, "above"),
+    stat("c", 20, 1, "on"),
+    stat("d", 5, 0.25, "below"),
+    stat("e", 0, 0, "below"),
+    stat("f", 0, null, null),
+  ])!;
+  assert.deepEqual(
+    [groups.ahead, groups.track, groups.behind].map((all) => all.map((row) => row.person.id)),
+    [["a", "b"], ["c"], ["d", "e", "f"]],
+  );
   // Without any average nobody is ahead or behind.
   assert.equal(groupsOf([stat("a", 0, null, null)]), null);
   assert.match(groupRule("ahead", { far_above: 150, above: 115, below: 85 }).en, /115%/);
@@ -70,7 +149,11 @@ test("distances from the average", () => {
 });
 
 test("the dial covers itself once, for any bands", () => {
-  for (const bands of [{ far_above: 150, above: 115, below: 85 }, { far_above: 400, above: 300, below: 20 }, { far_above: 100, above: 100, below: 100 }]) {
+  for (const bands of [
+    { far_above: 150, above: 115, below: 85 },
+    { far_above: 400, above: 300, below: 20 },
+    { far_above: 100, above: 100, below: 100 },
+  ]) {
     const { most, arcs } = dialOf(bands);
     assert.ok(most >= 2);
     assert.equal(arcs[0]!.from, 0);
@@ -104,14 +187,20 @@ test("the file keeps exact numbers and runs no formula", () => {
   assert.equal(cell(-3), "-3");
   assert.equal(cell(null), "");
   for (const start of ["=", "+", "-", "@", "\t"]) assert.ok(cell(`${start}1`).startsWith("'"));
-  assert.equal(cell("\r1"), "\"'\r1\"");
+  assert.equal(cell("\r1"), '"\'\r1"');
   assert.equal(cell('Nour, "N"'), '"Nour, ""N"""');
-  const text = statisticsCsv([stat("a", 1234.75, 1.155, "above", { person: person("a", "=HYPERLINK(1)") })], "en");
+  const text = statisticsCsv(
+    [stat("a", 1234.75, 1.155, "above", { person: person("a", "=HYPERLINK(1)") })],
+    "en",
+  );
   assert.ok(text.startsWith("\ufeffEmployee,"));
   const line = text.split("\r\n")[1]!.split(",");
   const head = text.slice(1).split("\r\n")[0]!.split(",");
   // By name, so a new column cannot move the check onto its neighbour.
-  const under = (name: string) => { assert.ok(head.includes(name), name); return line[head.indexOf(name)]; };
+  const under = (name: string) => {
+    assert.ok(head.includes(name), name);
+    return line[head.indexOf(name)];
+  };
   assert.equal(under("Employee"), "'=HYPERLINK(1)");
   assert.equal(under("Points"), "1234.75");
   assert.equal(under("Percent of the average"), "115.5%");
@@ -126,6 +215,9 @@ test("the file keeps exact numbers and runs no formula", () => {
 test("time and file names", () => {
   assert.equal(hours(100 * 3600 + 61), "100:01:01");
   assert.equal(hours(0), "00:00:00");
-  assert.equal(csvName("2026-12", { name: { en: "Media / House", ar: "" } }, "ar"), "statistics-2026-12-Media-House.csv");
+  assert.equal(
+    csvName("2026-12", { name: { en: "Media / House", ar: "" } }, "ar"),
+    "statistics-2026-12-Media-House.csv",
+  );
   assert.equal(csvName("all", null, "en"), "statistics-all-time.csv");
 });

@@ -1,84 +1,550 @@
 /* ---------- employee: the two views, open auctions, the auction page and the bid slip ---------- */
 /* Budget for the tracker at 980 by 640: about 430px are left under the bar, 380px while a notice is up. A lot is
    about 345px, so the first row is always whole. */
-.ah .view-tabs { flex: none; } .ah .view-tabs .choice { flex-wrap: nowrap; background: rgb(12 4 36 / 0.34); } .ah .view-tabs .choice button { min-height: 44px; color: #fff; white-space: nowrap; }
-.ah .view-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; font-size: 15px; line-height: 1; color: #fff; background: #c21c5f; }
-.ah :is(.auctions-page, .auction-page, .my-work) .ah-bar-actions { min-width: 0; } .ah :is(.auctions-page, .auction-page) .house-switch { max-width: 100%; overflow-x: auto; padding: 2px; }
-.ah :is(.auctions-page, .auction-page) .house-switch button { flex: none; width: 44px; height: 44px; } .ah :is(.auctions-page, .auction-page) .house-switch .is-all { width: auto; min-width: 44px; text-align: center; padding-inline: 12px; font-size: 14px; font-weight: 600; color: #fff; }
-.ah .is-open { color: var(--ah-ink); font-weight: 700; }
-.ah :is(.auctions-page, .auction-page) { gap: 14px 0; padding-bottom: 28px; scroll-margin-top: 90px; }
+.ah .view-tabs {
+  flex: none;
+}
+.ah .view-tabs .choice {
+  flex-wrap: nowrap;
+  background: rgb(12 4 36 / 0.34);
+}
+.ah .view-tabs .choice button {
+  min-height: 44px;
+  color: #fff;
+  white-space: nowrap;
+}
+.ah .view-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 15px;
+  line-height: 1;
+  color: #fff;
+  background: #c21c5f;
+}
+.ah :is(.auctions-page, .auction-page, .my-work) .ah-bar-actions {
+  min-width: 0;
+}
+.ah :is(.auctions-page, .auction-page) .house-switch {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 2px;
+}
+.ah :is(.auctions-page, .auction-page) .house-switch button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.ah :is(.auctions-page, .auction-page) .house-switch .is-all {
+  width: auto;
+  min-width: 44px;
+  text-align: center;
+  padding-inline: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+}
+.ah .is-open {
+  color: var(--ah-ink);
+  font-weight: 700;
+}
+.ah :is(.auctions-page, .auction-page) {
+  gap: 14px 0;
+  padding-bottom: 28px;
+  scroll-margin-top: 90px;
+}
 /* Focused by the screen, not by the person: the change of page or the heading is what they notice. */
-.ah :is(.auctions-page, .auction-page, .slip h2):focus { outline: none !important; }
+.ah :is(.auctions-page, .auction-page, .slip h2):focus {
+  outline: none !important;
+}
 
 /* Lots: small banners in the house's own cloth. */
-.ah .auctions-page .lots { gap: 16px; }
-.ah .auctions-page .lots > .lot { flex: 0 1 calc((100% - 32px) / 3); min-width: 0; max-width: 340px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(48px, 1fr); gap: 7px; padding: 0 20px 18px; cursor: pointer; }
-.ah .auctions-page .lot-cloth { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% + 40px); min-height: 56px; padding: 6px 12px 20px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), 50% 100%, 0 calc(100% - 14px)); }
-.ah .lot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ah .lot-cloth .card-flag { flex: none; }
-.ah .auctions-page .lot > .countdown.is-plate { min-height: 60px; margin-top: -6px; padding: 5px 12px; font-size: 13px; } .ah .auctions-page .lot > .countdown.is-plate .num { font-size: 31px; }
-.ah .auctions-page .lot h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 18px; line-height: 1.3; max-width: 100%; }
-.ah .auctions-page .lot .range { min-height: 40px; align-items: baseline; } .ah .auctions-page .lot .range .num { font-size: 40px; } .ah .auctions-page .lot .range.is-open { align-items: center; }
-.ah .auctions-page .lot .lot-due { min-height: 21px; } .ah .auctions-page .lot .envelopes { flex-direction: row; min-height: 21px; }
-.ah .auctions-page .lot-open.btn { grid-row: auto; align-self: end; overflow: hidden; }
-.ah .auctions-page .lot-wait { cursor: default; }
+.ah .auctions-page .lots {
+  gap: 16px;
+}
+.ah .auctions-page .lots > .lot {
+  flex: 0 1 calc((100% - 32px) / 3);
+  min-width: 0;
+  max-width: 340px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(48px, 1fr);
+  gap: 7px;
+  padding: 0 20px 18px;
+  cursor: pointer;
+}
+.ah .auctions-page .lot-cloth {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% + 40px);
+  min-height: 56px;
+  padding: 6px 12px 20px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), 50% 100%, 0 calc(100% - 14px));
+}
+.ah .lot-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ah .lot-cloth .card-flag {
+  flex: none;
+}
+.ah .auctions-page .lot > .countdown.is-plate {
+  min-height: 60px;
+  margin-top: -6px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.ah .auctions-page .lot > .countdown.is-plate .num {
+  font-size: 31px;
+}
+.ah .auctions-page .lot h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 18px;
+  line-height: 1.3;
+  max-width: 100%;
+}
+.ah .auctions-page .lot .range {
+  min-height: 40px;
+  align-items: baseline;
+}
+.ah .auctions-page .lot .range .num {
+  font-size: 40px;
+}
+.ah .auctions-page .lot .range.is-open {
+  align-items: center;
+}
+.ah .auctions-page .lot .lot-due {
+  min-height: 21px;
+}
+.ah .auctions-page .lot .envelopes {
+  flex-direction: row;
+  min-height: 21px;
+}
+.ah .auctions-page .lot-open.btn {
+  grid-row: auto;
+  align-self: end;
+  overflow: hidden;
+}
+.ah .auctions-page .lot-wait {
+  cursor: default;
+}
 
 /* The ledger of past bids. */
-.ah .past { display: grid; gap: 10px; justify-items: center; margin-top: 18px; } .ah .past > h2 { font-size: 20px; }
-.ah .past-bids { display: grid; gap: 6px; width: min(860px, 100%); }
-.ah .past-bids button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(150px, auto) auto; align-items: center; gap: 14px; width: 100%; min-height: 58px; padding: 8px 16px; border-radius: 14px; background: var(--card); box-shadow: var(--lift-1), var(--edge); transition: transform 180ms var(--out), box-shadow 180ms; }
-.ah .past-title { display: grid; min-width: 0; line-height: 1.35; } .ah .past-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ah .past-title small { overflow-wrap: anywhere; }
-.ah .past-points { display: inline-flex; align-items: baseline; gap: 5px; } .ah .past-points b { font-size: 26px; line-height: 1; font-weight: 800; }
-.ah .past-bids .badge { justify-self: start; } .ah .past-bids button > svg { color: var(--ah-muted); }
-@media (hover: hover) { .ah .past-bids button:hover { transform: translateY(-2px); box-shadow: var(--lift-2), var(--edge); } }
+.ah .past {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  margin-top: 18px;
+}
+.ah .past > h2 {
+  font-size: 20px;
+}
+.ah .past-bids {
+  display: grid;
+  gap: 6px;
+  width: min(860px, 100%);
+}
+.ah .past-bids button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(150px, auto) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 16px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--lift-1), var(--edge);
+  transition:
+    transform 180ms var(--out),
+    box-shadow 180ms;
+}
+.ah .past-title {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.ah .past-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ah .past-title small {
+  overflow-wrap: anywhere;
+}
+.ah .past-points {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.ah .past-points b {
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 800;
+}
+.ah .past-bids .badge {
+  justify-self: start;
+}
+.ah .past-bids button > svg {
+  color: var(--ah-muted);
+}
+@media (hover: hover) {
+  .ah .past-bids button:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--lift-2), var(--edge);
+  }
+}
 
 /* One auction: the banner with its clock is the lit thing on the page; everything around it is quiet. */
-.ah .auction-page .bid-layout { gap: 20px; padding-top: 6px; }
-.ah .auction-page .bid-brief { overflow: hidden; align-content: start; }
-.ah .lot-stage { display: grid; justify-items: center; gap: 12px; margin: calc(var(--s5) * -1) calc(var(--s5) * -1) 0; padding: 18px 20px 42px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 24px), 50% 100%, 0 calc(100% - 24px)); }
-.ah .lot-stage .countdown.is-big .num { font-size: 62px; } .ah .lot-stage .countdown.is-big .countdown-label { color: #fff; }
-.ah .auction-page .bid-brief .facts { gap: 14px 28px; } .ah .auction-page .bid-brief .facts dd { overflow-wrap: anywhere; } .ah .auction-page .bid-brief .range .num { font-size: 40px; } .ah .auction-page .bid-brief .task-text { justify-self: start; }
-.ah .brief-part { display: grid; gap: 10px; } .ah .auction-page .brief-part h3 { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; } .ah .brief-part h3 svg { color: var(--ah-accent); }
-.ah .brief-steps { display: grid; gap: 7px; } .ah .brief-steps li { display: flex; gap: 9px; overflow-wrap: anywhere; } .ah .brief-steps svg { flex: none; margin-top: 4px; color: var(--ah-muted); }
+.ah .auction-page .bid-layout {
+  gap: 20px;
+  padding-top: 6px;
+}
+.ah .auction-page .bid-brief {
+  overflow: hidden;
+  align-content: start;
+}
+.ah .lot-stage {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: calc(var(--s5) * -1) calc(var(--s5) * -1) 0;
+  padding: 18px 20px 42px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 24px), 50% 100%, 0 calc(100% - 24px));
+}
+.ah .lot-stage .countdown.is-big .num {
+  font-size: 62px;
+}
+.ah .lot-stage .countdown.is-big .countdown-label {
+  color: #fff;
+}
+.ah .auction-page .bid-brief .facts {
+  gap: 14px 28px;
+}
+.ah .auction-page .bid-brief .facts dd {
+  overflow-wrap: anywhere;
+}
+.ah .auction-page .bid-brief .range .num {
+  font-size: 40px;
+}
+.ah .auction-page .bid-brief .task-text {
+  justify-self: start;
+}
+.ah .brief-part {
+  display: grid;
+  gap: 10px;
+}
+.ah .auction-page .brief-part h3 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 17px;
+}
+.ah .brief-part h3 svg {
+  color: var(--ah-accent);
+}
+.ah .brief-steps {
+  display: grid;
+  gap: 7px;
+}
+.ah .brief-steps li {
+  display: flex;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.ah .brief-steps svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--ah-muted);
+}
 
 /* The slip. */
-.ah .slip .btn { max-width: 100%; white-space: normal; text-align: center; }
-.ah .slip .stepper input { min-height: 0; padding: 0 4px; border-radius: 0; } .ah .slip .stepper:has(input:focus-visible) { outline: 2px solid var(--ah-accent); outline-offset: 2px; } .ah .slip .stepper input:focus-visible { outline: none !important; }
-.ah .slip .stepper-small input { height: 48px; font-size: 17px; font-weight: 600; letter-spacing: 0; } .ah .slip .stepper-small input[aria-invalid="true"] { color: var(--ah-bad); }
-.ah .slip .files > strong { flex-basis: 100%; font-weight: 600; } .ah .slip .files li { min-height: 40px; } .ah .slip .files li .icon { margin-inline-start: auto; }
-.ah .slip .files .file:has(input[aria-invalid="true"]) { box-shadow: inset 0 0 0 2px var(--ah-bad); }
-.ah .slip-foot { text-align: center; justify-self: center; }
-.ah .slip-review .review-points { display: grid; justify-items: center; line-height: 1; } .ah .review-points b { font-size: 84px; line-height: 0.95; font-weight: 800; letter-spacing: -0.03em; } .ah .review-points small { font-size: 15px; }
-.ah .bid-contents { display: grid; gap: var(--s4); min-width: 0; } .ah .bid-contents .facts { justify-content: center; text-align: center; } .ah .bid-contents .facts dd { justify-items: center; }
-.ah .bid-said { display: grid; gap: 4px; padding: 11px 14px; border-radius: 12px; background: var(--ah-bg-2); } .ah .bid-said strong { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; } .ah .bid-said blockquote { margin: 0; }
-.ah .bid-link { display: flex; align-items: center; gap: 8px; min-width: 0; } .ah .slip .bid-link { text-align: start; } .ah .bid-link bdi { overflow-wrap: anywhere; user-select: text; } .ah .bid-link svg { flex: none; color: var(--ah-accent); }
-.ah .bid-files { display: grid; gap: 6px; } .ah .bid-files li { display: flex; align-items: center; gap: 8px; font-size: 14px; } .ah .bid-files bdi { overflow-wrap: anywhere; } .ah .bid-files svg { flex: none; }
-.ah .slip .confirm .hint:empty { display: none; }
-.ah .slip-art { justify-self: center; } .ah .slip-sealed .confirm { text-align: center; } .ah .slip-sealed .confirm .row { justify-content: center; } .ah .slip-sealed > .btn-wide { justify-self: stretch; }
-.ah .slip-sealed .task-files { text-align: start; }
-.ah .slip-sealed.is-won { box-shadow: 0 0 0 2px var(--ah-good), var(--lift-2); }
+.ah .slip .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+.ah .slip .stepper input {
+  min-height: 0;
+  padding: 0 4px;
+  border-radius: 0;
+}
+.ah .slip .stepper:has(input:focus-visible) {
+  outline: 2px solid var(--ah-accent);
+  outline-offset: 2px;
+}
+.ah .slip .stepper input:focus-visible {
+  outline: none !important;
+}
+.ah .slip .stepper-small input {
+  height: 48px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ah .slip .stepper-small input[aria-invalid="true"] {
+  color: var(--ah-bad);
+}
+.ah .slip .files > strong {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+.ah .slip .files li {
+  min-height: 40px;
+}
+.ah .slip .files li .icon {
+  margin-inline-start: auto;
+}
+.ah .slip .files .file:has(input[aria-invalid="true"]) {
+  box-shadow: inset 0 0 0 2px var(--ah-bad);
+}
+.ah .slip-foot {
+  text-align: center;
+  justify-self: center;
+}
+.ah .slip-review .review-points {
+  display: grid;
+  justify-items: center;
+  line-height: 1;
+}
+.ah .review-points b {
+  font-size: 84px;
+  line-height: 0.95;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.ah .review-points small {
+  font-size: 15px;
+}
+.ah .bid-contents {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+.ah .bid-contents .facts {
+  justify-content: center;
+  text-align: center;
+}
+.ah .bid-contents .facts dd {
+  justify-items: center;
+}
+.ah .bid-said {
+  display: grid;
+  gap: 4px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--ah-bg-2);
+}
+.ah .bid-said strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.ah .bid-said blockquote {
+  margin: 0;
+}
+.ah .bid-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ah .slip .bid-link {
+  text-align: start;
+}
+.ah .bid-link bdi {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ah .bid-link svg {
+  flex: none;
+  color: var(--ah-accent);
+}
+.ah .bid-files {
+  display: grid;
+  gap: 6px;
+}
+.ah .bid-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.ah .bid-files bdi {
+  overflow-wrap: anywhere;
+}
+.ah .bid-files svg {
+  flex: none;
+}
+.ah .slip .confirm .hint:empty {
+  display: none;
+}
+.ah .slip-art {
+  justify-self: center;
+}
+.ah .slip-sealed .confirm {
+  text-align: center;
+}
+.ah .slip-sealed .confirm .row {
+  justify-content: center;
+}
+.ah .slip-sealed > .btn-wide {
+  justify-self: stretch;
+}
+.ah .slip-sealed .task-files {
+  text-align: start;
+}
+.ah .slip-sealed.is-won {
+  box-shadow:
+    0 0 0 2px var(--ah-good),
+    var(--lift-2);
+}
 /* A bid sealed earlier is shown sealed; only a new one is seen closing. */
-.ah .seal-scene.is-still :is(.seal-paper, .seal-envelope, .seal-envelope circle) { animation: none; } .ah .seal-scene.is-still .seal-paper { transform: translateY(16px) scale(0.92); }
+.ah .seal-scene.is-still :is(.seal-paper, .seal-envelope, .seal-envelope circle) {
+  animation: none;
+}
+.ah .seal-scene.is-still .seal-paper {
+  transform: translateY(16px) scale(0.92);
+}
 
 /* "Continue on ..." in the strip of My work, and the steps only a manager may change. */
-.ah .now-last { flex: 0 1 auto; min-width: 0; max-width: 330px; } .ah .now-last > svg { flex: none; } .ah .now-last > span { display: grid; min-width: 0; line-height: 1.25; text-align: start; }
-.ah .now-last-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ah .now-last small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-size: 12px; }
-.ah .now-strip:has(.now-last) .input { max-width: 240px; } .ah .now-strip:has(.now-last) > p { flex: 1 1 0; min-width: 0; }
-.ah .task-step-lock { display: flex; align-items: center; gap: 6px; } .ah .task-steps .task-step-lock { padding-inline-start: 28px; margin-top: -6px; padding-bottom: 6px; } .ah .task-step-lock svg { flex: none; }
+.ah .now-last {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 330px;
+}
+.ah .now-last > svg {
+  flex: none;
+}
+.ah .now-last > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+  text-align: start;
+}
+.ah .now-last-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ah .now-last small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  font-size: 12px;
+}
+.ah .now-strip:has(.now-last) .input {
+  max-width: 240px;
+}
+.ah .now-strip:has(.now-last) > p {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ah .task-step-lock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ah .task-steps .task-step-lock {
+  padding-inline-start: 28px;
+  margin-top: -6px;
+  padding-bottom: 6px;
+}
+.ah .task-step-lock svg {
+  flex: none;
+}
 
 /* No room for the sentence beside the button; the tracker's state keeps its words. */
-@container stage (min-width: 900.02px) and (max-width: 1180px) { .ah .now-strip:has(.now-last) > p { position: relative; flex: 0 0 auto; } .ah .now-last ~ p > span:not(.badge) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
-@container stage (max-width: 900px) { .ah .now-strip:has(.now-last) > p { flex-basis: 100%; } }
-@container stage (max-width: 880px) { .ah .auctions-page .lots > .lot { flex-basis: calc((100% - 16px) / 2); } }
-@container stage (max-width: 860px) { .ah .auction-page .bid-layout { grid-template-columns: minmax(0, 1fr); } }
+@container stage (min-width: 900.02px) and (max-width: 1180px) {
+  .ah .now-strip:has(.now-last) > p {
+    position: relative;
+    flex: 0 0 auto;
+  }
+  .ah .now-last ~ p > span:not(.badge) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container stage (max-width: 900px) {
+  .ah .now-strip:has(.now-last) > p {
+    flex-basis: 100%;
+  }
+}
+@container stage (max-width: 880px) {
+  .ah .auctions-page .lots > .lot {
+    flex-basis: calc((100% - 16px) / 2);
+  }
+}
+@container stage (max-width: 860px) {
+  .ah .auction-page .bid-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @container stage (max-width: 720px) {
-  .ah :is(.auctions-page, .auction-page, .my-work) .ah-bar-actions { flex-wrap: wrap; }
-  .ah .auction-page .ah-bar h1 { flex: 1 1 40%; } .ah .auction-page .ah-bar-fact { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ah .past-bids button { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 12px; } .ah .past-bids .badge { grid-column: 2; } .ah .past-bids button > svg { display: none; } .ah .past-title strong { white-space: normal; }
-  .ah .now-last { max-width: none; flex: 1 1 100%; } .ah .now-strip:has(.now-last) .input { max-width: none; }
+  .ah :is(.auctions-page, .auction-page, .my-work) .ah-bar-actions {
+    flex-wrap: wrap;
+  }
+  .ah .auction-page .ah-bar h1 {
+    flex: 1 1 40%;
+  }
+  .ah .auction-page .ah-bar-fact {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ah .past-bids button {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+  .ah .past-bids .badge {
+    grid-column: 2;
+  }
+  .ah .past-bids button > svg {
+    display: none;
+  }
+  .ah .past-title strong {
+    white-space: normal;
+  }
+  .ah .now-last {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+  .ah .now-strip:has(.now-last) .input {
+    max-width: none;
+  }
 }
 @container stage (max-width: 620px) {
-  .ah :is(.auctions-page, .auction-page) { grid-template-columns: [full-start] 12px [main-start] minmax(0, 1fr) [main-end] 12px [full-end]; }
-  .ah .auctions-page .lots > .lot { flex-basis: 100%; }
-  .ah .lot-stage { margin-inline: calc(var(--s4) * -1); } .ah .lot-stage .countdown.is-big .num { font-size: 50px; }
-  .ah .bid-brief { padding-inline: var(--s4) !important; }
+  .ah :is(.auctions-page, .auction-page) {
+    grid-template-columns: [full-start] 12px [main-start] minmax(0, 1fr) [main-end] 12px [full-end];
+  }
+  .ah .auctions-page .lots > .lot {
+    flex-basis: 100%;
+  }
+  .ah .lot-stage {
+    margin-inline: calc(var(--s4) * -1);
+  }
+  .ah .lot-stage .countdown.is-big .num {
+    font-size: 50px;
+  }
+  .ah .bid-brief {
+    padding-inline: var(--s4) !important;
+  }
 }

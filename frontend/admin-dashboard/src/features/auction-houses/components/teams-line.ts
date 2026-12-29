@@ -6,6 +6,7 @@ import type { HouseBadge } from "../model/types";
 export function useTeamsLine(house: HouseBadge): string {
   const { t, count } = useText();
   if (house.everyone) return t("Every team", "كل الفرق");
-  if (house.teams.length > 4) return count(house.teams.length, ["team", "teams"], ["فريق واحد", "فريقان", "فرق", "فريقًا"]);
+  if (house.teams.length > 4)
+    return count(house.teams.length, ["team", "teams"], ["فريق واحد", "فريقان", "فرق", "فريقًا"]);
   return house.teams.map((team) => team.name).join(t(", ", "، "));
 }

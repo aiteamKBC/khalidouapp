@@ -4,7 +4,7 @@ import type { Column, HouseBadge, Level, Meaning, Name } from "./types.ts";
 export type Metric = { id: string; name: Name; active: boolean };
 export type SettingValue = boolean | number | null | string | string[] | Name | Metric[] | Column[];
 export type SettingKind =
-  | "switch" | "field" | "choice" | "number" | "name" | "people" | "event" | "metrics" | "columns";
+  "switch" | "field" | "choice" | "number" | "name" | "people" | "event" | "metrics" | "columns";
 export type Setting = {
   key: string;
   group: string;

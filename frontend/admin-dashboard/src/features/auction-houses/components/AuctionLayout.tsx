@@ -4,7 +4,16 @@ import { NotFoundPage } from "@/components/layout/NotFoundPage";
 import { usePortalManager, useSectionLanguage } from "../api/portal-manager";
 import { useText } from "../kit/i18n";
 import { ManagerHelp } from "../guide/ManagerHelp";
-import { AuctionRoot, Button, Empty, Failed, Skeleton, Toasts, useNotices, type Notice } from "../kit/kit";
+import {
+  AuctionRoot,
+  Button,
+  Empty,
+  Failed,
+  Skeleton,
+  Toasts,
+  useNotices,
+  type Notice,
+} from "../kit/kit";
 import { entryTo } from "../model/access";
 import { explain, isMissing } from "../model/messages";
 import type { AdminStatus } from "../model/types";
@@ -43,13 +52,33 @@ export function useAuction(): Shared {
  *  review page and no other. */
 export function AuctionLayout({ children }: { children: ReactNode }) {
   const token = usePortalManager();
-  return token ? <FromPortal token={token}>{children}</FromPortal> : <InDashboard>{children}</InDashboard>;
+  return token ? (
+    <FromPortal token={token}>{children}</FromPortal>
+  ) : (
+    <InDashboard>{children}</InDashboard>
+  );
 }
-const InDashboard = ({ children }: { children: ReactNode }) => <Section dark={useDark()}>{children}</Section>;
+const InDashboard = ({ children }: { children: ReactNode }) => (
+  <Section dark={useDark()}>{children}</Section>
+);
 /** The same screens for a house manager who came from the employee portal, in the portal's colours. */
-const FromPortal = ({ token, children }: { token: string; children: ReactNode }) => <Section {...usePortalLook(token)} portal>{children}</Section>;
+const FromPortal = ({ token, children }: { token: string; children: ReactNode }) => (
+  <Section {...usePortalLook(token)} portal>
+    {children}
+  </Section>
+);
 
-function Section({ dark, style, portal = false, children }: { dark: boolean; style?: CSSProperties; portal?: boolean; children: ReactNode }) {
+function Section({
+  dark,
+  style,
+  portal = false,
+  children,
+}: {
+  dark: boolean;
+  style?: CSSProperties;
+  portal?: boolean;
+  children: ReactNode;
+}) {
   const { language } = useSectionLanguage();
   const status = useAuctionStatus(true, true);
   const pathname = useLocation({ select: (place) => place.pathname });
@@ -57,17 +86,32 @@ function Section({ dark, style, portal = false, children }: { dark: boolean; sty
   const entry = status.data && entryTo(status.data, pathname);
   // Drawn, not thrown: the router reports a thrown one as an error of this component.
   if (entry?.kind === "missing" && !portal) return <NotFoundPage />;
-  if (entry?.kind === "reviews") return <Navigate to="/auction-houses/reviews" search={entry.task ? { task: entry.task } : {}} replace />;
+  if (entry?.kind === "reviews")
+    return (
+      <Navigate
+        to="/auction-houses/reviews"
+        search={entry.task ? { task: entry.task } : {}}
+        replace
+      />
+    );
   const page = (
     <>
-      {entry?.kind === "missing" ? <PortalMissing /> : status.data ? (
+      {entry?.kind === "missing" ? (
+        <PortalMissing />
+      ) : status.data ? (
         <Context.Provider value={{ status: status.data, notices: items, notify, dismiss }}>
           {children}
         </Context.Provider>
       ) : (
         <div className="page" aria-busy={status.isPending}>
           <PageName />
-          {status.isPending ? <PageLoading /> : <div className="page-alone"><FailedWith error={status.error} onRetry={() => void status.refetch()} /></div>}
+          {status.isPending ? (
+            <PageLoading />
+          ) : (
+            <div className="page-alone">
+              <FailedWith error={status.error} onRetry={() => void status.refetch()} />
+            </div>
+          )}
         </div>
       )}
     </>
@@ -88,7 +132,12 @@ const PageName = () => {
 
 const PageLoading = () => {
   const { t } = useText();
-  return <p className="page-alone hint mid" role="status"><Skeleton style={{ width: 220, marginBottom: 12 }} />{t("Opening auction houses", "جارٍ فتح دور المزادات")}</p>;
+  return (
+    <p className="page-alone hint mid" role="status">
+      <Skeleton style={{ width: 220, marginBottom: 12 }} />
+      {t("Opening auction houses", "جارٍ فتح دور المزادات")}
+    </p>
+  );
 };
 
 /** The failure state, in words this person can act on. */
@@ -100,16 +149,43 @@ export function FailedWith({ error, onRetry }: { error: unknown; onRetry: () => 
 /** The same for a whole page. When the thing itself is gone, trying again cannot help, so the only way is on. */
 export function PageFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const { t, l } = useText();
-  const out = (kind: string) => <Link to="/auction-houses" className={`btn ${kind}`}>{t("See your houses", "عرض دورك")}</Link>;
-  if (isMissing(error)) return <div role="alert"><Empty art="torn" title={t("No longer available", "لم يعد متاحًا")} action={out("btn-solid")}>{l(explain(error))}</Empty></div>;
-  return <><FailedWith error={error} onRetry={onRetry} /><p className="mid">{out("btn-quiet")}</p></>;
+  const out = (kind: string) => (
+    <Link to="/auction-houses" className={`btn ${kind}`}>
+      {t("See your houses", "عرض دورك")}
+    </Link>
+  );
+  if (isMissing(error))
+    return (
+      <div role="alert">
+        <Empty
+          art="torn"
+          title={t("No longer available", "لم يعد متاحًا")}
+          action={out("btn-solid")}
+        >
+          {l(explain(error))}
+        </Empty>
+      </div>
+    );
+  return (
+    <>
+      <FailedWith error={error} onRetry={onRetry} />
+      <p className="mid">{out("btn-quiet")}</p>
+    </>
+  );
 }
 
 /** One button that switches the language and says so in the other language. Help stands beside it on every screen. */
 export function LanguageButton() {
   const { language, setLanguage } = useSectionLanguage();
   const next = language === "ar" ? "en" : "ar";
-  return <><ManagerHelp /><Button kind="quiet" lang={next} onClick={() => setLanguage(next)}>{next === "ar" ? "العربية" : "English"}</Button></>;
+  return (
+    <>
+      <ManagerHelp />
+      <Button kind="quiet" lang={next} onClick={() => setLanguage(next)}>
+        {next === "ar" ? "العربية" : "English"}
+      </Button>
+    </>
+  );
 }
 
 /** Notices inside an open panel. The panel covers the page, so the page's own notices sit behind it. */

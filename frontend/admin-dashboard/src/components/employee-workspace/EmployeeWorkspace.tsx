@@ -69,7 +69,9 @@ const BreakdownDrawer = lazy(() => import("./BreakdownDrawer"));
 const TaskDrawer = lazy(() => import("./TaskDrawer"));
 const AddTaskDrawer = lazy(() => import("./AddTaskDrawer"));
 const ProfileDrawer = lazy(() => import("./ProfileDrawer"));
-const EmployeeDeliveryPanel = lazy(() => import("@/features/task-delivery/components/EmployeeDeliveryPanel"));
+const EmployeeDeliveryPanel = lazy(
+  () => import("@/features/task-delivery/components/EmployeeDeliveryPanel"),
+);
 const EmployeeAuctions = lazy(() => import("@/features/task-delivery/components/EmployeeAuctions"));
 const TaskHistory = lazy(() => import("@/features/task-delivery/components/TaskHistory"));
 const HolidayDrawer = lazy(() =>
@@ -114,17 +116,40 @@ export default function EmployeeWorkspace({
     setTrackerView("tracker");
     setTrackerMode(true);
   };
-  const entry = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
+  const entry =
+    typeof window === "undefined"
+      ? new URLSearchParams()
+      : new URLSearchParams(window.location.search);
   const entryView = entry.get("view");
-  const entryTask = /^[0-9a-f-]{36}$/i.test(entry.get("task_id") ?? "") ? entry.get("task_id") : null;
+  const entryTask = /^[0-9a-f-]{36}$/i.test(entry.get("task_id") ?? "")
+    ? entry.get("task_id")
+    : null;
   // The desktop app opens ?view=assessments from an assessment notification;
   // spec 022 links to ?view=profile.
-  const [tab, setTab] = useState<TabKey>(() => entryView === "screenshots" || entryView === "assessments" || entryView === "profile" ? entryView : ["tasks", "auctions", "request-task"].includes(entryView ?? "") ? "tasks" : "overview");
-  const [drawer, setDrawer] = useState<WorkspaceDrawer>(() => entryView === "task-history" ? "profile" : entryView === "request-task" ? "add-task" : entryView === "tasks" && entryTask ? "task" : "none");
-  const [auctionTaskId, setAuctionTaskId] = useState<string | undefined>(() => entryView === "auctions" ? entryTask ?? undefined : undefined);
+  const [tab, setTab] = useState<TabKey>(() =>
+    entryView === "screenshots" || entryView === "assessments" || entryView === "profile"
+      ? entryView
+      : ["tasks", "auctions", "request-task"].includes(entryView ?? "")
+        ? "tasks"
+        : "overview",
+  );
+  const [drawer, setDrawer] = useState<WorkspaceDrawer>(() =>
+    entryView === "task-history"
+      ? "profile"
+      : entryView === "request-task"
+        ? "add-task"
+        : entryView === "tasks" && entryTask
+          ? "task"
+          : "none",
+  );
+  const [auctionTaskId, setAuctionTaskId] = useState<string | undefined>(() =>
+    entryView === "auctions" ? (entryTask ?? undefined) : undefined,
+  );
   const [quotesOpen, setQuotesOpen] = useState(false);
   const [breakdownScope, setBreakdownScope] = useState<SummaryKey>("today");
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(() => entryView === "tasks" ? entryTask : null);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(() =>
+    entryView === "tasks" ? entryTask : null,
+  );
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -148,7 +173,12 @@ export default function EmployeeWorkspace({
   // Spec 023: off, missing or unreachable all mean the portal looks exactly as it did before.
   const houseWork = useHouseWorkStatus(token);
   const { language } = useProfileLanguage();
-  const [openWork, setOpenWork] = useState<{ taskId: string | null; at: number; type?: string; title?: string } | null>(null);
+  const [openWork, setOpenWork] = useState<{
+    taskId: string | null;
+    at: number;
+    type?: string;
+    title?: string;
+  } | null>(null);
   // With auction houses on, new work is asked for in a house, not added to a project.
   const newTask = (title?: string) => {
     if (!houseWork.enabled) return setDrawer("add-task");
@@ -164,8 +194,11 @@ export default function EmployeeWorkspace({
   }, [tab, trackerMode]);
   // A link to a house task: ?view=house-work&task_id=…, or a task_id alone. It waits for the status.
   const entryWork = useRef(
-    entryView === "request-task" ? { taskId: null, type: "ask" }
-      : entryView === "house-work" || (!entryView && entryTask) ? { taskId: entryTask, type: undefined } : null,
+    entryView === "request-task"
+      ? { taskId: null, type: "ask" }
+      : entryView === "house-work" || (!entryView && entryTask)
+        ? { taskId: entryTask, type: undefined }
+        : null,
   );
   useEffect(() => {
     if (!houseWork.enabled || !entryWork.current) return;
@@ -180,10 +213,17 @@ export default function EmployeeWorkspace({
   useEffect(() => {
     if (!entryNotification || !/^[0-9a-f-]{36}$/i.test(entryNotification)) return;
     let cancelled = false;
-    void readEmployeeNotification(token, entryNotification).then(() => {
-      if (!cancelled) void client.invalidateQueries({ queryKey: ["employee-portal", jwtSubjectScopeKey(token), "notifications"] });
-    }).catch(() => {});
-    return () => { cancelled = true; };
+    void readEmployeeNotification(token, entryNotification)
+      .then(() => {
+        if (!cancelled)
+          void client.invalidateQueries({
+            queryKey: ["employee-portal", jwtSubjectScopeKey(token), "notifications"],
+          });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [token, entryNotification, client]);
   const write = useMutation({
     mutationFn: (operation: () => Promise<unknown>) => operation(),
@@ -331,12 +371,19 @@ export default function EmployeeWorkspace({
     const notification = notificationsQuery.data?.find((item) => item.id === id);
     if (houseWork.enabled && notification?.type.startsWith("house_")) {
       // A strike, a ban or a lifted ban may name no task: its kind says what to open.
-      setOpenWork({ taskId: notification.task_id ?? null, at: Date.now(), type: notification.type });
+      setOpenWork({
+        taskId: notification.task_id ?? null,
+        at: Date.now(),
+        type: notification.type,
+      });
       setTab("house-work");
       setTrackerMode(false);
     } else if (notification?.task_id) {
-      if (notification.type === "auction_invited") { setAuctionTaskId(notification.task_id); setTab("tasks"); setTrackerMode(false); }
-      else openTask(notification.task_id);
+      if (notification.type === "auction_invited") {
+        setAuctionTaskId(notification.task_id);
+        setTab("tasks");
+        setTrackerMode(false);
+      } else openTask(notification.task_id);
     }
   };
 
@@ -1086,9 +1133,16 @@ export default function EmployeeWorkspace({
         </>
       )}
 
-      {((!trackerMode && tab === "tasks") || (trackerMode && trackerView === "tasks")) && <Suspense fallback={<SectionLoading />}>
-        <EmployeeAuctions key={auctionTaskId ?? "auctions"} token={token} initialTaskId={auctionTaskId} onRequestTask={() => newTask()} />
-      </Suspense>}
+      {((!trackerMode && tab === "tasks") || (trackerMode && trackerView === "tasks")) && (
+        <Suspense fallback={<SectionLoading />}>
+          <EmployeeAuctions
+            key={auctionTaskId ?? "auctions"}
+            token={token}
+            initialTaskId={auctionTaskId}
+            onRequestTask={() => newTask()}
+          />
+        </Suspense>
+      )}
       <Suspense fallback={<SectionLoading />}>
         {drawer === "breakdown" && (
           <BreakdownDrawer
@@ -1102,7 +1156,11 @@ export default function EmployeeWorkspace({
 
         {drawer === "task" && (
           <TaskDrawer
-            deliveryPanel={activeTaskId ? <EmployeeDeliveryPanel key={activeTaskId} token={token} taskId={activeTaskId} /> : undefined}
+            deliveryPanel={
+              activeTaskId ? (
+                <EmployeeDeliveryPanel key={activeTaskId} token={token} taskId={activeTaskId} />
+              ) : undefined
+            }
             busy={write.isPending}
             workspaceLoading={workspace.isPending && Boolean(activeTaskId)}
             open={drawer === "task"}
@@ -1116,15 +1174,17 @@ export default function EmployeeWorkspace({
           />
         )}
 
-        {drawer === "add-task" && !houseWork.enabled && (houseWork.settled || entryView !== "request-task") && (
-          <AddTaskDrawer
-            projects={projectsQuery.data ?? []}
-            busy={write.isPending || projectsQuery.isPending}
-            open={drawer === "add-task"}
-            onClose={() => setDrawer("none")}
-            onSubmit={handleAddTask}
-          />
-        )}
+        {drawer === "add-task" &&
+          !houseWork.enabled &&
+          (houseWork.settled || entryView !== "request-task") && (
+            <AddTaskDrawer
+              projects={projectsQuery.data ?? []}
+              busy={write.isPending || projectsQuery.isPending}
+              open={drawer === "add-task"}
+              onClose={() => setDrawer("none")}
+              onSubmit={handleAddTask}
+            />
+          )}
 
         {drawer === "manual" && (
           <ManualTimeDrawer
@@ -1157,7 +1217,9 @@ export default function EmployeeWorkspace({
 
         {drawer === "profile" && (
           <ProfileDrawer
-            historyPanel={<TaskHistory token={token} initiallyOpen={entryView === "task-history"} />}
+            historyPanel={
+              <TaskHistory token={token} initiallyOpen={entryView === "task-history"} />
+            }
             busy={write.isPending}
             open={drawer === "profile"}
             employee={profile}

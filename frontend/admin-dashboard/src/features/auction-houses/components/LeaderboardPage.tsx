@@ -16,8 +16,18 @@ export function LeaderboardPage({ search, onSearch }: Props) {
 
 function Opened({ search, onSearch }: Props) {
   // Whoever has this page in the dashboard may always see their houses together.
-  const { refresh, ...asked } = useAsked(usePerformanceCalls().leaderboard, true, { period: search.period ?? null, houseId: search.house ?? null, everyHouse: true });
+  const { refresh, ...asked } = useAsked(usePerformanceCalls().leaderboard, true, {
+    period: search.period ?? null,
+    houseId: search.house ?? null,
+    everyHouse: true,
+  });
   useAddress(asked, search, onSearch);
   useQuietRefresh(refresh, LIVE_EVERY, true);
-  return <Leaderboard {...asked} exportable top={<PerformanceTop here="leaderboard" search={search} />} />;
+  return (
+    <Leaderboard
+      {...asked}
+      exportable
+      top={<PerformanceTop here="leaderboard" search={search} />}
+    />
+  );
 }

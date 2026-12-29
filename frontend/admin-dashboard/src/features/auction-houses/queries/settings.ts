@@ -7,7 +7,12 @@ import { useHouseKeys } from "./keys";
 /** The list of rules. It changes only with a release. */
 export function useCatalogue(enabled = true) {
   const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.catalogue, queryFn: ({ signal }) => api.readCatalogue(signal), enabled, staleTime: 60 * 60_000 });
+  return useQuery({
+    queryKey: keys.catalogue,
+    queryFn: ({ signal }) => api.readCatalogue(signal),
+    enabled,
+    staleTime: 60 * 60_000,
+  });
 }
 /** `ownerId` is the house or the task, and null for the company. Nothing is asked until it is known. */
 export function useSettingsAt(level: Level, ownerId: string | null, enabled = true) {
@@ -19,7 +24,12 @@ export function useSettingsAt(level: Level, ownerId: string | null, enabled = tr
     staleTime: 15_000,
   });
 }
-export function useSettingsHistory(level: Level, ownerId: string | null, limit = 30, enabled = true) {
+export function useSettingsHistory(
+  level: Level,
+  ownerId: string | null,
+  limit = 30,
+  enabled = true,
+) {
   const keys = useHouseKeys();
   return useQuery({
     queryKey: keys.historyAt(level, ownerId, limit),
@@ -37,8 +47,19 @@ export function useSaveSettings() {
       client.setQueryData(keys.settingsAt(body.level, body.owner_id), saved);
       // A rule reaches the levels under it, the boards (columns) and the forms.
       // The company's strikes decide what the menu shows and which bids count.
-      const strikes = Object.keys(body.set).concat(body.clear).some((key) => key.startsWith("strikes.")) ? [keys.status, keys.strikes, keys.allBids] : [];
-      for (const queryKey of [keys.settings, keys.history, keys.boards, keys.forms, keys.tasks, ...strikes])
+      const strikes = Object.keys(body.set)
+        .concat(body.clear)
+        .some((key) => key.startsWith("strikes."))
+        ? [keys.status, keys.strikes, keys.allBids]
+        : [];
+      for (const queryKey of [
+        keys.settings,
+        keys.history,
+        keys.boards,
+        keys.forms,
+        keys.tasks,
+        ...strikes,
+      ])
         void client.invalidateQueries({ queryKey });
     },
   });

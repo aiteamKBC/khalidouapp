@@ -5,7 +5,9 @@ import { useEffect, useRef } from "react";
 export function useQuietRefresh(refresh: () => void, every: number, active: boolean) {
   const latest = useRef(refresh);
   const last = useRef<number | null>(null);
-  useEffect(() => { latest.current = refresh; });
+  useEffect(() => {
+    latest.current = refresh;
+  });
   useEffect(() => {
     // The screen has just read once by itself.
     last.current ??= Date.now();

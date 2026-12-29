@@ -7,4 +7,8 @@ function watch(changed: () => void) {
 }
 /** The dashboard marks dark mode with a class on the page itself. */
 export const useDark = () =>
-  useSyncExternalStore(watch, () => document.documentElement.classList.contains("dark"), () => false);
+  useSyncExternalStore(
+    watch,
+    () => document.documentElement.classList.contains("dark"),
+    () => false,
+  );

@@ -5,7 +5,18 @@ import { useText } from "../kit/i18n";
 import { AuctionRoot, Choice, Toasts, useNotices } from "../kit/kit";
 import { explain } from "../model/errors";
 import { opensPoints } from "../model/house-notices";
-import type { EmployeeClient, EmployeeStatus, Focus, Lang, MyPoints, MyWork as Work, Name, Offers as OfferList, OwnRequests, Standing } from "../model/types";
+import type {
+  EmployeeClient,
+  EmployeeStatus,
+  Focus,
+  Lang,
+  MyPoints,
+  MyWork as Work,
+  Name,
+  Offers as OfferList,
+  OwnRequests,
+  Standing,
+} from "../model/types";
 import { ReviewScreen } from "../review/ReviewScreen";
 import { AskForm, emptyAsk, type AskDraft } from "./AskForm";
 import { AuctionsView } from "./AuctionsView";
@@ -25,10 +36,22 @@ import { PointsLine } from "./WorkDelivery";
 export type OpenRequest = { taskId: string | null; at: number; type?: string; title?: string };
 
 /** The employee's auction-house screens, the same in the portal and in the desktop window. */
-export function EmployeeAuctions({ client, lang, dark, open = null }: {
-  client: EmployeeClient; lang: Lang; dark: boolean; open?: OpenRequest | null;
+export function EmployeeAuctions({
+  client,
+  lang,
+  dark,
+  open = null,
+}: {
+  client: EmployeeClient;
+  lang: Lang;
+  dark: boolean;
+  open?: OpenRequest | null;
 }) {
-  return <AuctionRoot lang={lang} dark={dark}><Screens client={client} open={open} /></AuctionRoot>;
+  return (
+    <AuctionRoot lang={lang} dark={dark}>
+      <Screens client={client} open={open} />
+    </AuctionRoot>
+  );
 }
 
 type View = "work" | "review" | "auctions" | "leaderboard" | "statistics";
@@ -36,7 +59,9 @@ type View = "work" | "review" | "auctions" | "leaderboard" | "statistics";
 type Sub = { kind: "share" | "offers" | "points" | "requests" | "ask"; taskId: string | null };
 /** How many settled requests the server sends at once. */
 const REQUESTS_ON_A_PAGE = 30;
-const OFFERS_EVERY = 30_000, POINTS_EVERY = 300_000, STANDING_EVERY = 60_000;
+const OFFERS_EVERY = 30_000,
+  POINTS_EVERY = 300_000,
+  STANDING_EVERY = 60_000;
 /** The host keeps its last request while these screens come and go; each one is followed once. */
 let followed = 0;
 
@@ -68,7 +93,11 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
     const seen = async (taskId: string) => {
       taskSeen(taskId);
       // Harmless when it fails: the notice only stays unread.
-      try { await host.seen(taskId); } catch { /* not shown */ }
+      try {
+        await host.seen(taskId);
+      } catch {
+        /* not shown */
+      }
     };
     const opened = new Set<string>();
     return {
@@ -83,13 +112,18 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
         const detail = await host.review(taskId);
         // Once for each state of the work, not at every quiet refresh.
         const state = `${taskId}:${detail.revision}:${detail.state}:${detail.tickets.reduce((sum, one) => sum + one.messages.length, 0)}`;
-        if (!opened.has(state)) { opened.add(state); void seen(taskId); }
+        if (!opened.has(state)) {
+          opened.add(state);
+          void seen(taskId);
+        }
         return detail;
       },
     };
   }, [host, taskSeen]);
   // Returned work waits for nobody, so only the list itself says that there is something to follow.
-  useEffect(() => { client.reviews().catch(() => {}); }, [client]);
+  useEffect(() => {
+    client.reviews().catch(() => {});
+  }, [client]);
 
   /* ---------- offers and points, beside My work ---------- */
   const [offers, setOffers] = useState<OfferList | null>(null);
@@ -99,28 +133,48 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
     const mine = ++offerTicket.current;
     try {
       const fresh = await client.offers();
-      if (mine === offerTicket.current) { setOffers(fresh); setOfferTrouble(null); }
+      if (mine === offerTicket.current) {
+        setOffers(fresh);
+        setOfferTrouble(null);
+      }
     } catch (error) {
       if (mine === offerTicket.current) setOfferTrouble(explain(error));
     }
   }, [client]);
   const showing = sub?.kind;
-  useEffect(() => { if (showing === "offers") void loadOffers(); }, [showing, loadOffers]);
+  useEffect(() => {
+    if (showing === "offers") void loadOffers();
+  }, [showing, loadOffers]);
   useQuietRefresh(() => void loadOffers(), OFFERS_EVERY, view === "work" && showing === "offers");
-  const putOffers = (fresh: OfferList) => { offerTicket.current++; setOffers(fresh); setOfferCount(fresh.waiting); setOfferTrouble(null); setChanged((n) => n + 1); };
+  const putOffers = (fresh: OfferList) => {
+    offerTicket.current++;
+    setOffers(fresh);
+    setOfferCount(fresh.waiting);
+    setOfferTrouble(null);
+    setChanged((n) => n + 1);
+  };
   const [focus, setFocus] = useState<Focus | null>(null);
-  const onWork = useCallback((fresh: Work) => {
-    setFocus(fresh.focus);
-    setOfferCount(fresh.offer_count);
-    setReviews(fresh.review_count);
-    if (fresh.review_count > 0) setChecks(true);
-    if (fresh.offer_count > 0) void loadOffers();
-  }, [loadOffers]);
+  const onWork = useCallback(
+    (fresh: Work) => {
+      setFocus(fresh.focus);
+      setOfferCount(fresh.offer_count);
+      setReviews(fresh.review_count);
+      if (fresh.review_count > 0) setChecks(true);
+      if (fresh.offer_count > 0) void loadOffers();
+    },
+    [loadOffers],
+  );
 
   const [mine, setMine] = useState<MyPoints | null>(null);
   const [pointsTrouble, setPointsTrouble] = useState<Name | null>(null);
   const loadPoints = useCallback(() => {
-    client.points().then((fresh) => { setMine(fresh); setPointsTrouble(null); }, (error) => setPointsTrouble(explain(error)));
+    client.points().then(
+      (fresh) => {
+        setMine(fresh);
+        setPointsTrouble(null);
+      },
+      (error) => setPointsTrouble(explain(error)),
+    );
   }, [client]);
   useEffect(() => loadPoints(), [loadPoints]);
   useQuietRefresh(loadPoints, POINTS_EVERY, view === "work" && (!sub || showing === "points"));
@@ -133,12 +187,23 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
   const loadStrikes = useCallback(() => {
     const mine = ++strikeTicket.current;
     // Only My points says when this fails. A bid is refused by the server whatever is shown here.
-    client.status().then((fresh) => { if (mine === strikeTicket.current) { setStatus(fresh); setStrikes(fresh.standing ?? null); setStrikeTrouble(null); } },
-      (error) => { if (mine === strikeTicket.current) setStrikeTrouble(explain(error)); });
+    client.status().then(
+      (fresh) => {
+        if (mine === strikeTicket.current) {
+          setStatus(fresh);
+          setStrikes(fresh.standing ?? null);
+          setStrikeTrouble(null);
+        }
+      },
+      (error) => {
+        if (mine === strikeTicket.current) setStrikeTrouble(explain(error));
+      },
+    );
   }, [client]);
   useEffect(() => loadStrikes(), [loadStrikes]);
   useQuietRefresh(loadStrikes, STANDING_EVERY, view !== "work" || showing === "points");
-  const board = status?.leaderboard ?? false, statistics = Boolean(status?.statistics || status?.statistics_all);
+  const board = status?.leaderboard ?? false,
+    statistics = Boolean(status?.statistics || status?.statistics_all);
 
   /* ---------- work asked for without an auction ---------- */
   const [requests, setRequests] = useState<OwnRequests | null>(null);
@@ -150,7 +215,10 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
     const mine = ++requestTicket.current;
     try {
       const fresh = await client.requests();
-      if (mine === requestTicket.current) { setRequests(fresh); setRequestTrouble(null); }
+      if (mine === requestTicket.current) {
+        setRequests(fresh);
+        setRequestTrouble(null);
+      }
     } catch (error) {
       if (mine === requestTicket.current) setRequestTrouble(explain(error));
     }
@@ -161,31 +229,76 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
     setOlder(true);
     try {
       const page = await client.requests(requests.next);
-      if (mine === requestTicket.current) setRequests((now) => now && { ...now, closed: [...now.closed, ...page.closed], next: page.next });
-    } catch (error) { notify({ title: t("Older requests were not loaded", "تعذّر تحميل الطلبات الأقدم"), body: l(explain(error)), bad: true }); }
+      if (mine === requestTicket.current)
+        setRequests(
+          (now) => now && { ...now, closed: [...now.closed, ...page.closed], next: page.next },
+        );
+    } catch (error) {
+      notify({
+        title: t("Older requests were not loaded", "تعذّر تحميل الطلبات الأقدم"),
+        body: l(explain(error)),
+        bad: true,
+      });
+    }
     setOlder(false);
   };
   const asks = status?.requests ?? false;
-  useEffect(() => { if (asks) void loadRequests(); }, [asks, loadRequests]);
+  useEffect(() => {
+    if (asks) void loadRequests();
+  }, [asks, loadRequests]);
   // Reading again would fold the older pages away under somebody who is reading them.
   const deep = (requests?.closed.length ?? 0) > REQUESTS_ON_A_PAGE;
-  useQuietRefresh(() => { if (!older && !deep) void loadRequests(); }, OFFERS_EVERY, asks && view === "work" && (!sub || showing === "requests"));
-  const answered = requests ? requests.open.filter((one) => one.state === "offered").length : (status?.request_count ?? 0);
+  useQuietRefresh(
+    () => {
+      if (!older && !deep) void loadRequests();
+    },
+    OFFERS_EVERY,
+    asks && view === "work" && (!sub || showing === "requests"),
+  );
+  const answered = requests
+    ? requests.open.filter((one) => one.state === "offered").length
+    : (status?.request_count ?? 0);
   // An admin closed the page while it was open.
-  const closed = status !== null && ((view === "leaderboard" && !board) || (view === "statistics" && !statistics));
-  useEffect(() => { if (closed) { setSub(null); setView("work"); } }, [closed]);
+  const closed =
+    status !== null &&
+    ((view === "leaderboard" && !board) || (view === "statistics" && !statistics));
+  useEffect(() => {
+    if (closed) {
+      setSub(null);
+      setView("work");
+    }
+  }, [closed]);
 
   /* ---------- going somewhere ---------- */
-  const showWork = (taskId: string) => { setSub(null); setWanted({ taskId }); setView("work"); };
-  const showSub = (next: Sub) => { setSub(next); setView("work"); };
-  const showPoints = () => { loadPoints(); loadStrikes(); showSub({ kind: "points", taskId: null }); };
+  const showWork = (taskId: string) => {
+    setSub(null);
+    setWanted({ taskId });
+    setView("work");
+  };
+  const showSub = (next: Sub) => {
+    setSub(next);
+    setView("work");
+  };
+  const showPoints = () => {
+    loadPoints();
+    loadStrikes();
+    showSub({ kind: "points", taskId: null });
+  };
   const trackRequest = async (taskId: string) => {
     await client.setFocus(taskId);
     setChanged((n) => n + 1);
-    notify({ title: t("Task chosen", "اختيرت المهمة"), body: t("Your time is linked to this request while you wait for the answer.", "يرتبط وقتك بهذا الطلب أثناء انتظار الرد.") });
+    notify({
+      title: t("Task chosen", "اختيرت المهمة"),
+      body: t(
+        "Your time is linked to this request while you wait for the answer.",
+        "يرتبط وقتك بهذا الطلب أثناء انتظار الرد.",
+      ),
+    });
   };
   const sharing = sub?.kind === "share" ? sub.taskId : null;
-  useEffect(() => { if (sharing) void client.seen(sharing); }, [sharing, client]);
+  useEffect(() => {
+    if (sharing) void client.seen(sharing);
+  }, [sharing, client]);
   // A notification may be older than the answer, so the server says where the task is now.
   const asked = useRef(0);
   const go = async (taskId: string | null, type?: string, title?: string) => {
@@ -204,8 +317,10 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
         void client.seen(taskId);
         showPoints();
       } else if (place.view === "offer") showSub({ kind: "offers", taskId });
-      else if (place.view === "request") { void loadRequests(); showSub({ kind: "requests", taskId }); }
-      else if (place.view === "review") {
+      else if (place.view === "request") {
+        void loadRequests();
+        showSub({ kind: "requests", taskId });
+      } else if (place.view === "review") {
         setChecks(true);
         setReviewing({ taskId });
         setView("review");
@@ -216,10 +331,21 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
         setAuctionId(taskId);
         setView("auctions");
       } else {
-        notify({ title: t("This is no longer available to you", "لم يعد هذا متاحًا لك"), body: t("It may have gone to someone else, been archived, or closed.", "ربما أُسندت المهمة إلى شخص آخر أو أُرشفت أو أُغلق مزادها.") });
+        notify({
+          title: t("This is no longer available to you", "لم يعد هذا متاحًا لك"),
+          body: t(
+            "It may have gone to someone else, been archived, or closed.",
+            "ربما أُسندت المهمة إلى شخص آخر أو أُرشفت أو أُغلق مزادها.",
+          ),
+        });
       }
     } catch (error) {
-      if (turn === asked.current) notify({ title: t("The task was not opened", "تعذّر فتح المهمة"), body: l(explain(error)), bad: true });
+      if (turn === asked.current)
+        notify({
+          title: t("The task was not opened", "تعذّر فتح المهمة"),
+          body: l(explain(error)),
+          bad: true,
+        });
     }
   };
   useEffect(() => {
@@ -234,26 +360,58 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
     setView(next);
     if (next === "work") setSub(null);
     // The tabs sit in each view's own bar, so the one just pressed is now hidden.
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-view="${next}"] .view-tabs [aria-pressed="true"]`)?.focus());
+    requestAnimationFrame(() =>
+      root.current
+        ?.querySelector<HTMLElement>(`[data-view="${next}"] .view-tabs [aria-pressed="true"]`)
+        ?.focus(),
+    );
   }, []);
   const back = () => {
     setSub(null);
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-view="work"] .view-tabs [aria-pressed="true"]')?.focus());
+    requestAnimationFrame(() =>
+      root.current
+        ?.querySelector<HTMLElement>('[data-view="work"] .view-tabs [aria-pressed="true"]')
+        ?.focus(),
+    );
   };
 
   /* ---------- drawing ---------- */
-  const tab = (name: string, count: number | null) => <>{name}{count !== null && count > 0 && <span className="view-count num">{count}</span>}</>;
+  const tab = (name: string, count: number | null) => (
+    <>
+      {name}
+      {count !== null && count > 0 && <span className="view-count num">{count}</span>}
+    </>
+  );
   const tabs = (
     <div className="view-tabs">
-      {notices.has && <NoticeBell unread={notices.list?.unread_count ?? 0} onOpen={() => setPanel(true)} />}
-      <Choice label={t("Choose a view", "اختيار القسم")} value={view} onChange={choose}
+      {notices.has && (
+        <NoticeBell unread={notices.list?.unread_count ?? 0} onOpen={() => setPanel(true)} />
+      )}
+      <Choice
+        label={t("Choose a view", "اختيار القسم")}
+        value={view}
+        onChange={choose}
         options={[
           { value: "work", label: tab(t("My work", "أعمالي"), work) },
-          ...(checks ? [{ value: "review" as const, label: tab(t("To review", "للمراجعة"), reviews) }] : []),
+          ...(checks
+            ? [{ value: "review" as const, label: tab(t("To review", "للمراجعة"), reviews) }]
+            : []),
           { value: "auctions", label: tab(t("Auctions", "المزادات"), bids) },
-          ...(board ? [{ value: "leaderboard" as const, label: t("Leaderboard", "لوحة الصدارة") }] : []),
-          ...(statistics ? [{ value: "statistics" as const, label: status?.statistics_all ? t("Statistics", "الإحصائيات") : t("My statistics", "إحصائياتي") }] : []),
-        ]} />
+          ...(board
+            ? [{ value: "leaderboard" as const, label: t("Leaderboard", "لوحة الصدارة") }]
+            : []),
+          ...(statistics
+            ? [
+                {
+                  value: "statistics" as const,
+                  label: status?.statistics_all
+                    ? t("Statistics", "الإحصائيات")
+                    : t("My statistics", "إحصائياتي"),
+                },
+              ]
+            : []),
+        ]}
+      />
       <HelpButton onOpen={() => setHelp(true)} />
     </div>
   );
@@ -263,73 +421,237 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
     const mark = (row: HTMLElement) => {
       const hidden = row.scrollWidth - row.clientWidth;
       // In Arabic the row starts at its right end and counts down from zero.
-      const left = getComputedStyle(row).direction === "rtl" ? hidden + row.scrollLeft : row.scrollLeft;
-      const more = hidden < 2 ? "" : [left > 1 && "left", left < hidden - 1 && "right"].filter(Boolean).join(" ");
-      if (more) row.dataset.more = more; else delete row.dataset.more;
+      const left =
+        getComputedStyle(row).direction === "rtl" ? hidden + row.scrollLeft : row.scrollLeft;
+      const more =
+        hidden < 2
+          ? ""
+          : [left > 1 && "left", left < hidden - 1 && "right"].filter(Boolean).join(" ");
+      if (more) row.dataset.more = more;
+      else delete row.dataset.more;
     };
     const centre = (row: HTMLElement) => {
       const one = row.querySelector('[aria-pressed="true"]');
-      const by = one?.getBoundingClientRect(), box = row.getBoundingClientRect();
+      const by = one?.getBoundingClientRect(),
+        box = row.getBoundingClientRect();
       if (by?.width) row.scrollLeft += by.left + by.width / 2 - box.left - box.width / 2;
       mark(row);
     };
     const scrolled = (event: Event) => mark(event.currentTarget as HTMLElement);
-    const sizes = new ResizeObserver((entries) => entries.forEach((entry) => centre(entry.target as HTMLElement)));
-    rows.forEach((row) => { sizes.observe(row); row.addEventListener("scroll", scrolled, { passive: true }); });
-    return () => { sizes.disconnect(); rows.forEach((row) => row.removeEventListener("scroll", scrolled)); };
+    const sizes = new ResizeObserver((entries) =>
+      entries.forEach((entry) => centre(entry.target as HTMLElement)),
+    );
+    rows.forEach((row) => {
+      sizes.observe(row);
+      row.addEventListener("scroll", scrolled, { passive: true });
+    });
+    return () => {
+      sizes.disconnect();
+      rows.forEach((row) => row.removeEventListener("scroll", scrolled));
+    };
   }, [view, showing, board, statistics, checks, work, reviews, bids]);
   const toasts = <Toasts items={items} onDismiss={dismiss} />;
   const atWork = view === "work" && !sub;
   return (
     <div ref={root}>
       <div data-view="work" hidden={!atWork}>
-        <MyWork client={client} active={atWork} wanted={wanted} changed={changed} tabs={tabs} toasts={atWork && toasts} notify={notify}
-          onCount={setWork} onWork={onWork} onShare={(taskId) => showSub({ kind: "share", taskId })}
-          requests={requests?.open} onRequest={(taskId) => showSub({ kind: "requests", taskId })}
-          above={<>
-            <PointsLine mine={mine} onOpen={showPoints}>
-              {asks && <RequestLinks list={requests} waiting={answered} onAsk={() => showSub({ kind: "ask", taskId: null })} onOpen={() => showSub({ kind: "requests", taskId: null })} />}
-            </PointsLine>
-            <RequestStrip list={requests} onOpen={(taskId) => showSub({ kind: "requests", taskId })} />
-            <OfferStrip offers={offers} waiting={offerCount} onOpen={(taskId) => showSub({ kind: "offers", taskId })} />
-          </>} />
+        <MyWork
+          client={client}
+          active={atWork}
+          wanted={wanted}
+          changed={changed}
+          tabs={tabs}
+          toasts={atWork && toasts}
+          notify={notify}
+          onCount={setWork}
+          onWork={onWork}
+          onShare={(taskId) => showSub({ kind: "share", taskId })}
+          requests={requests?.open}
+          onRequest={(taskId) => showSub({ kind: "requests", taskId })}
+          above={
+            <>
+              <PointsLine mine={mine} onOpen={showPoints}>
+                {asks && (
+                  <RequestLinks
+                    list={requests}
+                    waiting={answered}
+                    onAsk={() => showSub({ kind: "ask", taskId: null })}
+                    onOpen={() => showSub({ kind: "requests", taskId: null })}
+                  />
+                )}
+              </PointsLine>
+              <RequestStrip
+                list={requests}
+                onOpen={(taskId) => showSub({ kind: "requests", taskId })}
+              />
+              <OfferStrip
+                offers={offers}
+                waiting={offerCount}
+                onOpen={(taskId) => showSub({ kind: "offers", taskId })}
+              />
+            </>
+          }
+        />
       </div>
       {sub && (
         <div data-view="sub" hidden={view !== "work"}>
           {sub.kind === "points" ? (
-            <PointsPage client={client} mine={mine} standing={strikes} trouble={pointsTrouble ?? strikeTrouble} onRetry={() => { loadPoints(); loadStrikes(); }} onBack={back} tabs={tabs} toasts={view === "work" && toasts} />
+            <PointsPage
+              client={client}
+              mine={mine}
+              standing={strikes}
+              trouble={pointsTrouble ?? strikeTrouble}
+              onRetry={() => {
+                loadPoints();
+                loadStrikes();
+              }}
+              onBack={back}
+              tabs={tabs}
+              toasts={view === "work" && toasts}
+            />
           ) : sub.kind === "offers" ? (
-            <Offers client={client} offers={offers} trouble={offerTrouble} taskId={sub.taskId} onPick={(taskId) => setSub({ kind: "offers", taskId })} onRetry={() => void loadOffers()}
-              onAnswered={putOffers} onBack={back} onWork={showWork} tabs={tabs} toasts={view === "work" && toasts} notify={notify} />
+            <Offers
+              client={client}
+              offers={offers}
+              trouble={offerTrouble}
+              taskId={sub.taskId}
+              onPick={(taskId) => setSub({ kind: "offers", taskId })}
+              onRetry={() => void loadOffers()}
+              onAnswered={putOffers}
+              onBack={back}
+              onWork={showWork}
+              tabs={tabs}
+              toasts={view === "work" && toasts}
+              notify={notify}
+            />
           ) : sub.kind === "requests" ? (
-            <Requests client={client} active={view === "work"} list={requests} older={older} trouble={requestTrouble} taskId={sub.taskId} focus={focus}
-              onPick={(taskId) => setSub({ kind: "requests", taskId })} onRetry={() => void loadRequests()} onOlder={() => void olderRequests()}
-              onChanged={() => { void loadRequests(); setChanged((n) => n + 1); }} onTrack={trackRequest} onAsk={() => showSub({ kind: "ask", taskId: null })}
-              onBack={back} onWork={showWork} tabs={tabs} toasts={view === "work" && toasts} notify={notify} />
+            <Requests
+              client={client}
+              active={view === "work"}
+              list={requests}
+              older={older}
+              trouble={requestTrouble}
+              taskId={sub.taskId}
+              focus={focus}
+              onPick={(taskId) => setSub({ kind: "requests", taskId })}
+              onRetry={() => void loadRequests()}
+              onOlder={() => void olderRequests()}
+              onChanged={() => {
+                void loadRequests();
+                setChanged((n) => n + 1);
+              }}
+              onTrack={trackRequest}
+              onAsk={() => showSub({ kind: "ask", taskId: null })}
+              onBack={back}
+              onWork={showWork}
+              tabs={tabs}
+              toasts={view === "work" && toasts}
+              notify={notify}
+            />
           ) : sub.kind === "ask" ? (
-            <AskForm client={client} ask={ask} onAsk={setAsk} onBack={back} tabs={tabs} toasts={view === "work" && toasts} notify={notify}
-              onSent={(sent) => { setAsk(emptyAsk()); void loadRequests(); showSub({ kind: "requests", taskId: sent.task_id }); }} />
-          ) : sub.taskId && (
-            <ShareWork key={sub.taskId} client={client} taskId={sub.taskId} active={view === "work"} draft={shareDrafts[sub.taskId] ?? noShareDraft}
-              onDraft={(draft) => setShareDrafts((all) => ({ ...all, [sub.taskId!]: draft }))}
-              onBack={() => showWork(sub.taskId!)} onChanged={() => setChanged((n) => n + 1)} tabs={tabs} toasts={view === "work" && toasts} notify={notify} />
+            <AskForm
+              client={client}
+              ask={ask}
+              onAsk={setAsk}
+              onBack={back}
+              tabs={tabs}
+              toasts={view === "work" && toasts}
+              notify={notify}
+              onSent={(sent) => {
+                setAsk(emptyAsk());
+                void loadRequests();
+                showSub({ kind: "requests", taskId: sent.task_id });
+              }}
+            />
+          ) : (
+            sub.taskId && (
+              <ShareWork
+                key={sub.taskId}
+                client={client}
+                taskId={sub.taskId}
+                active={view === "work"}
+                draft={shareDrafts[sub.taskId] ?? noShareDraft}
+                onDraft={(draft) => setShareDrafts((all) => ({ ...all, [sub.taskId!]: draft }))}
+                onBack={() => showWork(sub.taskId!)}
+                onChanged={() => setChanged((n) => n + 1)}
+                tabs={tabs}
+                toasts={view === "work" && toasts}
+                notify={notify}
+              />
+            )
           )}
         </div>
       )}
       {checks && (
         <div data-view="review" hidden={view !== "review"}>
-          <ReviewScreen client={client} active={view === "review"} wanted={reviewing} tabs={tabs} notify={notify} onCount={setReviews} />
+          <ReviewScreen
+            client={client}
+            active={view === "review"}
+            wanted={reviewing}
+            tabs={tabs}
+            notify={notify}
+            onCount={setReviews}
+          />
           {view === "review" && toasts}
         </div>
       )}
       <div data-view="auctions" hidden={view !== "auctions"}>
-        <AuctionsView client={client} active={view === "auctions"} auctionId={auctionId} strikes={strikes} onBanned={loadStrikes} onAuction={setAuctionId} onWork={(taskId) => { if (taskId) return void go(taskId); setChanged((n) => n + 1); choose("work"); }}
-          tabs={tabs} toasts={view === "auctions" && toasts} notify={notify} onCount={setBids} />
+        <AuctionsView
+          client={client}
+          active={view === "auctions"}
+          auctionId={auctionId}
+          strikes={strikes}
+          onBanned={loadStrikes}
+          onAuction={setAuctionId}
+          onWork={(taskId) => {
+            if (taskId) return void go(taskId);
+            setChanged((n) => n + 1);
+            choose("work");
+          }}
+          tabs={tabs}
+          toasts={view === "auctions" && toasts}
+          notify={notify}
+          onCount={setBids}
+        />
       </div>
-      {board && <div data-view="leaderboard" hidden={view !== "leaderboard"}><LeaderboardView client={client} active={view === "leaderboard"} tabs={tabs} toasts={toasts} /></div>}
-      {statistics && <div data-view="statistics" hidden={view !== "statistics"}><StatisticsView client={client} active={view === "statistics"} all={status?.statistics_all ?? false} tabs={tabs} toasts={toasts} /></div>}
-      {help && <Guide audience="employee" chapter={employeeChapter(view, sub?.kind)} onClose={() => setHelp(false)} />}
-      {panel && <NoticePanel notices={notices} onClose={() => setPanel(false)} onOpen={(notice) => { void notices.read({ notice_id: notice.id }); void go(notice.task_id, notice.type); }} />}
+      {board && (
+        <div data-view="leaderboard" hidden={view !== "leaderboard"}>
+          <LeaderboardView
+            client={client}
+            active={view === "leaderboard"}
+            tabs={tabs}
+            toasts={toasts}
+          />
+        </div>
+      )}
+      {statistics && (
+        <div data-view="statistics" hidden={view !== "statistics"}>
+          <StatisticsView
+            client={client}
+            active={view === "statistics"}
+            all={status?.statistics_all ?? false}
+            tabs={tabs}
+            toasts={toasts}
+          />
+        </div>
+      )}
+      {help && (
+        <Guide
+          audience="employee"
+          chapter={employeeChapter(view, sub?.kind)}
+          onClose={() => setHelp(false)}
+        />
+      )}
+      {panel && (
+        <NoticePanel
+          notices={notices}
+          onClose={() => setPanel(false)}
+          onOpen={(notice) => {
+            void notices.read({ notice_id: notice.id });
+            void go(notice.task_id, notice.type);
+          }}
+        />
+      )}
     </div>
   );
 }

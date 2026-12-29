@@ -21,9 +21,14 @@ export function useAuctionStatus(enabled = true, live = false) {
 }
 export function useHouses(status: "active" | "archived" = "active", enabled = true) {
   const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.list(status), queryFn: ({ signal }) => api.listHouses(status, signal), enabled, staleTime: 30_000,
+  return useQuery({
+    queryKey: keys.list(status),
+    queryFn: ({ signal }) => api.listHouses(status, signal),
+    enabled,
+    staleTime: 30_000,
     // Envelopes and clocks move without anyone here touching them, but only while an auction is open.
-    refetchInterval: (query) => (query.state.data?.summary.open_auctions ? LIVE_EVERY : false) });
+    refetchInterval: (query) => (query.state.data?.summary.open_auctions ? LIVE_EVERY : false),
+  });
 }
 export function useBoard(houseId: string) {
   const keys = useHouseKeys();
@@ -32,17 +37,28 @@ export function useBoard(houseId: string) {
     queryFn: ({ signal }) => api.readBoard(houseId, signal),
     staleTime: 15_000,
     refetchOnWindowFocus: true,
-    refetchInterval: (query) => (query.state.data?.cards.some((card) => card.auction?.state === "open") ? LIVE_EVERY : false),
+    refetchInterval: (query) =>
+      query.state.data?.cards.some((card) => card.auction?.state === "open") ? LIVE_EVERY : false,
   });
 }
 export function useDirectory(enabled = true) {
   const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.directory, queryFn: ({ signal }) => api.readDirectory(signal), enabled, staleTime: 5 * 60_000 });
+  return useQuery({
+    queryKey: keys.directory,
+    queryFn: ({ signal }) => api.readDirectory(signal),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
 }
 
 export function useAccounts(enabled = true) {
   const keys = useHouseKeys();
-  return useQuery({ queryKey: keys.accounts, queryFn: ({ signal }) => api.readAccounts(signal), enabled, staleTime: 30_000 });
+  return useQuery({
+    queryKey: keys.accounts,
+    queryFn: ({ signal }) => api.readAccounts(signal),
+    enabled,
+    staleTime: 30_000,
+  });
 }
 /** Saying whose account it is. It decides who may bid where, so every screen here reads again. */
 export function useAccountLinks() {
@@ -53,7 +69,10 @@ export function useAccountLinks() {
       employeeId ? api.linkAccount(accountId, employeeId) : api.unlinkAccount(accountId),
     onSuccess: (list) => {
       client.setQueryData(keys.accounts, list);
-      void client.invalidateQueries({ queryKey: keys.root, predicate: (query) => query.queryKey[keys.root.length] !== "accounts" });
+      void client.invalidateQueries({
+        queryKey: keys.root,
+        predicate: (query) => query.queryKey[keys.root.length] !== "accounts",
+      });
     },
   });
 }
@@ -64,8 +83,19 @@ export function useHouseActions() {
   const keys = useHouseKeys();
   const onSuccess = () => void client.invalidateQueries({ queryKey: keys.root });
   return {
-    create: useMutation({ mutationFn: (body: HouseCreateBody) => api.createHouse(body), onSuccess }),
-    update: useMutation({ mutationFn: (input: { houseId: string; body: HouseUpdateBody }) => api.updateHouse(input.houseId, input.body), onSuccess }),
-    saveArms: useMutation({ mutationFn: (input: { teamId: string; arms: ArmsBody }) => api.saveArms(input.teamId, input.arms), onSuccess }),
+    create: useMutation({
+      mutationFn: (body: HouseCreateBody) => api.createHouse(body),
+      onSuccess,
+    }),
+    update: useMutation({
+      mutationFn: (input: { houseId: string; body: HouseUpdateBody }) =>
+        api.updateHouse(input.houseId, input.body),
+      onSuccess,
+    }),
+    saveArms: useMutation({
+      mutationFn: (input: { teamId: string; arms: ArmsBody }) =>
+        api.saveArms(input.teamId, input.arms),
+      onSuccess,
+    }),
   };
 }

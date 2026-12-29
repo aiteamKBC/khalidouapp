@@ -5,10 +5,21 @@ import type { FieldRule, HouseBadge, Name, Person } from "./types.ts";
 export type ShareState = "waiting" | "approval" | "accepted" | "declined";
 /** Null: hidden from a manager who may still bid on related work, never 0. An employee always gets the number. */
 export type MaybeHidden = number | null;
-export type ShareTerms<P extends MaybeHidden = number> = { id: string; percent: number; points: P; job: string | null; state: ShareState; reason: string | null };
+export type ShareTerms<P extends MaybeHidden = number> = {
+  id: string;
+  percent: number;
+  points: P;
+  job: string | null;
+  state: ShareState;
+  reason: string | null;
+};
 /** One helper. `now` is the share in force, `offer` the one beside it that is not settled.
  *  At least one of the two is set. */
-export type ShareLine<P extends MaybeHidden = number> = { person: Person; now: ShareTerms<P> | null; offer: ShareTerms<P> | null };
+export type ShareLine<P extends MaybeHidden = number> = {
+  person: Person;
+  now: ShareTerms<P> | null;
+  offer: ShareTerms<P> | null;
+};
 /** `points` everywhere is exact to the cent and is what would be posted without a bonus. */
 export type Shares<P extends MaybeHidden = number> = {
   total: P;
@@ -22,7 +33,12 @@ export type ShareBoard = {
   task: { id: string; title: string; deadline: string | null };
   house: HouseBadge;
   shares: Shares;
-  rules: { max_people: number | null; keep_percent: number; must_accept: boolean; manager_approves: boolean };
+  rules: {
+    max_people: number | null;
+    keep_percent: number;
+    must_accept: boolean;
+    manager_approves: boolean;
+  };
   /** Members of the house who can still be asked. */
   people: Person[];
   /** False once the work is handed in, or when the house does not allow helpers. */
@@ -43,7 +59,12 @@ export type Offer = {
 /** Offers waiting for an answer first, then those answered on work not finished yet. */
 export type Offers = { waiting: number; items: Offer[] };
 
-export type DeliveryFile = { id: string; file_name: string; content_type: string | null; size_bytes: number };
+export type DeliveryFile = {
+  id: string;
+  file_name: string;
+  content_type: string | null;
+  size_bytes: number;
+};
 export type Submission = {
   id: string;
   revision: number;
@@ -78,11 +99,23 @@ export type Ticket = {
 export type WaitingFor = "blocked" | "dependencies" | "tickets" | "shares";
 export type Creativity = "off" | "optional" | "required";
 export type Payout = { person: Person; percent: number; points: MaybeHidden };
-export type Posted = { total: MaybeHidden; bonus_percent: number; bonus_reason: string | null; creative: boolean; payouts: Payout[]; posted_at: string };
+export type Posted = {
+  total: MaybeHidden;
+  bonus_percent: number;
+  bonus_reason: string | null;
+  creative: boolean;
+  payouts: Payout[];
+  posted_at: string;
+};
 export type Delivery = {
   /** `none`: not handed in yet. `returned`: tickets have to be fixed. */
   state: "none" | "review" | "returned" | "accepted";
-  form: { documentation: FieldRule; creativity: Creativity; max_files: number; max_file_mb: number };
+  form: {
+    documentation: FieldRule;
+    creativity: Creativity;
+    max_files: number;
+    max_file_mb: number;
+  };
   waiting_for: WaitingFor[];
   /** Newest first. */
   submissions: Submission[];
@@ -129,7 +162,13 @@ export type ReviewDetail = ReviewItem & {
 export type ReviewShot = { id: string; person: Person; captured_at: string };
 export type ReviewShots = { items: ReviewShot[]; next: string | null };
 /** `step_id` is the `now` step of `chain`. */
-export type AcceptDraft = { submission_id: string; step_id: string; bonus_percent: number; bonus_reason: string | null; creative: boolean };
+export type AcceptDraft = {
+  submission_id: string;
+  step_id: string;
+  bonus_percent: number;
+  bonus_reason: string | null;
+  creative: boolean;
+};
 export type Accepted = { posted: Posted | null; next: Person | null };
 export type TicketDraft = { submission_id: string; title: string; body: string };
 export type TicketReplyDraft = { body: string | null; action: "fixed" | "close" | "reopen" | null };
@@ -144,5 +183,10 @@ export type ReviewClient = {
   /** An object URL the caller releases with `URL.revokeObjectURL`. */
   reviewShot(taskId: string, shotId: string, size: "thumbnail" | "file"): Promise<string>;
   /** `submissionId` null: a file of the task itself. */
-  openReviewFile(taskId: string, submissionId: string | null, fileId: string, fileName: string): Promise<void>;
+  openReviewFile(
+    taskId: string,
+    submissionId: string | null,
+    fileId: string,
+    fileName: string,
+  ): Promise<void>;
 };

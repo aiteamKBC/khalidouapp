@@ -1,8 +1,25 @@
 /** Response shapes for auction houses, M1 to M7. The same file serves the dashboard, the portal and the
  *  desktop app, and mirrors specs/023-auction-houses/contract-m1.md to
  *  contract-m7.md. Four parts have their own files; everything is imported from here. */
-import type { Delivery, HandInDraft, MaybeHidden, Offers, ReviewClient, ShareBoard, ShareOfferDraft, Shares, TicketReplyDraft } from "./types-delivery.ts";
-import type { Leaderboard, MyPoints, Period, PersonStatistics, PointHistory, Statistics } from "./types-performance.ts";
+import type {
+  Delivery,
+  HandInDraft,
+  MaybeHidden,
+  Offers,
+  ReviewClient,
+  ShareBoard,
+  ShareOfferDraft,
+  Shares,
+  TicketReplyDraft,
+} from "./types-delivery.ts";
+import type {
+  Leaderboard,
+  MyPoints,
+  Period,
+  PersonStatistics,
+  PointHistory,
+  Statistics,
+} from "./types-performance.ts";
 import type { AskBody, OwnRequest, OwnRequests, RequestForm } from "./types-requests.ts";
 import type { OwnVersion, RoutineRef } from "./types-routines.ts";
 import type { SettingValue } from "./types-settings.ts";
@@ -19,9 +36,18 @@ export type Meaning = "auction" | "held" | "working" | "submitted" | "review" | 
 export type Level = "company" | "house" | "task";
 
 export type ColorId =
-  | "violet" | "magenta" | "green" | "amber" | "blue" | "crimson" | "plum" | "graphite";
+  "violet" | "magenta" | "green" | "amber" | "blue" | "crimson" | "plum" | "graphite";
 export type ShapeId =
-  | "chevron" | "bend" | "pale" | "fess" | "lozenge" | "saltire" | "cross" | "chief" | "pile" | "roundel";
+  | "chevron"
+  | "bend"
+  | "pale"
+  | "fess"
+  | "lozenge"
+  | "saltire"
+  | "cross"
+  | "chief"
+  | "pile"
+  | "roundel";
 export type Arms = { color: ColorId; shape: ShapeId };
 export type Team = { id: string; name: string; arms: Arms; member_count: number };
 /** `kind` is "admin" for a dashboard account and "employee" for a tracked person. */
@@ -41,9 +67,13 @@ export type Column = { id: string; name: Name; meaning: Meaning };
 export type Priority = "low" | "medium" | "high" | "urgent";
 
 /** A board card's auction, for managers. Null when no round is open or waiting for a decision. */
-export type CardAuction = { state: "open" | "closed"; opens_at: string; closes_at: string;
+export type CardAuction = {
+  state: "open" | "closed";
+  opens_at: string;
+  closes_at: string;
   /** Null for a manager who bid or may still bid, when the house hides the count. */
-  bid_count: number | null };
+  bid_count: number | null;
+};
 
 /** `bulk`: many of the same. `split`: parts. `single`: everything else, also one person's piece. */
 export type Kind = "single" | "bulk" | "split";
@@ -59,10 +89,22 @@ export type CardLot = {
   parts: number | null;
   /** The task this was cut from. `n` of `of` for a part, `units` in total for a quantity.
    *  `task_id` is null for employees, who cannot open that task. */
-  from: { task_id: string | null; title: string; n: number | null; of: number | null; units: number | null } | null;
+  from: {
+    task_id: string | null;
+    title: string;
+    n: number | null;
+    of: number | null;
+    units: number | null;
+  } | null;
 };
 /** A part as the people doing the work read it. */
-export type LotPart = { id: string; n: number; title: string; description: string | null; deadline: string | null };
+export type LotPart = {
+  id: string;
+  n: number;
+  title: string;
+  description: string | null;
+  deadline: string | null;
+};
 /** A part with its range, for bidders and managers. */
 export type OpenPart = LotPart & { min_points: number | null; max_points: number | null };
 
@@ -141,7 +183,11 @@ export type Can = {
 export type TaskDetail = Card & {
   returned: Returned | null;
   /** Managers: what archiving also closes. Null when nothing. The server then asks for `confirm_closes`. */
-  archive_closes: { units: number | null; parts: number; waiting: { id: string; title: string }[] } | null;
+  archive_closes: {
+    units: number | null;
+    parts: number;
+    waiting: { id: string; title: string }[];
+  } | null;
   house: HouseBadge;
   columns: Column[];
   description: string | null;
@@ -150,16 +196,40 @@ export type TaskDetail = Card & {
   blocked_reason: string | null;
   tracked_seconds: number;
   metrics: { id: string; name: Name; score: number }[];
-  checklist_items: { id: string; title: string; completed: boolean; position: number; can_change: boolean }[];
+  checklist_items: {
+    id: string;
+    title: string;
+    completed: boolean;
+    position: number;
+    can_change: boolean;
+  }[];
   /** `private`: only managers see it. */
-  comments: { id: string; body: string; author: Person | null; created_at: string; private: boolean }[];
+  comments: {
+    id: string;
+    body: string;
+    author: Person | null;
+    created_at: string;
+    private: boolean;
+  }[];
   /** A comment written now is kept from the people on the work unless its writer shows it to them. */
   comment_private: boolean;
-  attachments: { id: string; file_name: string; content_type: string | null; size_bytes: number; created_at: string }[];
+  attachments: {
+    id: string;
+    file_name: string;
+    content_type: string | null;
+    size_bytes: number;
+    created_at: string;
+  }[];
   /** Employees see only the title and whether it is finished, never who holds it. */
   dependencies: { id: string; task_id: string; title: string; done: boolean }[];
   /** `text` is ready to read; managers get every entry, employees only their own task's plain events. */
-  activity: { id: string; action: string; actor: string | null; created_at: string; details: Record<string, unknown> }[];
+  activity: {
+    id: string;
+    action: string;
+    actor: string | null;
+    created_at: string;
+    details: Record<string, unknown>;
+  }[];
   shares: Shares<MaybeHidden>;
   delivery: Delivery;
   /** The parts of a split task, also for the person who won it whole. */
@@ -170,8 +240,15 @@ export type TaskDetail = Card & {
 /** The tracker's own list; the portal has its bell. */
 export type HouseNotice = {
   /** `task_id` is null for a strike without a task, a ban and a lifted ban: open by `type`. */
-  id: string; task_id: string | null; type: string; title: string; message: string;
-  title_ar: string | null; message_ar: string | null; created_at: string; read: boolean;
+  id: string;
+  task_id: string | null;
+  type: string;
+  title: string;
+  message: string;
+  title_ar: string | null;
+  message_ar: string | null;
+  created_at: string;
+  read: boolean;
 };
 export type HouseNotices = { unread_count: number; items: HouseNotice[]; next: string | null };
 /** Everything an employee screen needs from its host. The portal and the desktop app each supply one;
@@ -188,7 +265,11 @@ export class HouseError extends Error {
 export type SharedTaskCalls = {
   task(id: string): Promise<TaskDetail>;
   addItem(id: string, title: string): Promise<TaskDetail>;
-  changeItem(id: string, itemId: string, change: { title?: string; completed?: boolean; position?: number }): Promise<TaskDetail>;
+  changeItem(
+    id: string,
+    itemId: string,
+    change: { title?: string; completed?: boolean; position?: number },
+  ): Promise<TaskDetail>;
   removeItem(id: string, itemId: string): Promise<TaskDetail>;
   comment(id: string, body: string, forWorker?: boolean): Promise<TaskDetail>;
   attach(id: string, file: File): Promise<TaskDetail>;
@@ -210,56 +291,73 @@ export type BidDraft = {
   proposal: string | null;
   link: string | null;
 };
-export type EmployeeClient = SharedTaskCalls & ReviewClient & {
-  /** What this person may open, and their own strikes. */
-  status(): Promise<EmployeeStatus>;
-  auctions(): Promise<Auctions>;
-  auction(taskId: string): Promise<AuctionDetail>;
-  /** Final once sent. The files travel with the bid, so a bid is never half sent. */
-  sendBid(taskId: string, bid: BidDraft, files: File[]): Promise<AuctionDetail>;
-  withdrawBid(taskId: string): Promise<AuctionDetail>;
-  /** A file on the task, for someone who may bid on it. */
-  openAuctionFile(taskId: string, attachmentId: string, fileName: string): Promise<void>;
-  /** A file of the reader's own bid. */
-  openBidFile(taskId: string, fileId: string, fileName: string): Promise<void>;
-  shareBoard(taskId: string): Promise<ShareBoard>;
-  offerShares(taskId: string, offers: ShareOfferDraft[]): Promise<ShareBoard>;
-  /** Take back an offer, or drop a declined one. A share in force stays. */
-  dropOffer(taskId: string, employeeId: string): Promise<ShareBoard>;
-  offers(): Promise<Offers>;
-  acceptShare(taskId: string, share: { share_id: string; points: number }): Promise<Offers>;
-  declineShare(taskId: string, share: { share_id: string; reason: string | null }): Promise<Offers>;
-  handIn(taskId: string, body: HandInDraft, files: File[]): Promise<TaskDetail>;
-  openDeliveryFile(taskId: string, submissionId: string, fileId: string, fileName: string): Promise<void>;
-  replyToTicket(taskId: string, ticketId: string, body: TicketReplyDraft): Promise<TaskDetail>;
-  points(): Promise<MyPoints>;
-  pointHistory(before?: string): Promise<PointHistory>;
-  leaderboard(period: Period | "all" | null, houseId: string | null): Promise<Leaderboard>;
-  /** Own numbers only, unless the house shows statistics to everyone: `everyone` then asks for all rows. */
-  statistics(period: Period | "all" | null, houseId: string | null, everyone: boolean): Promise<Statistics>;
-  personStatistics(personId: string, period: Period | "all" | null, houseId: string | null): Promise<PersonStatistics>;
-  /** Marks this person's notices about the task as read. Failing is harmless and is not shown. */
-  seen(taskId: string): Promise<void>;
-  /** Only the tracker has these two. */
-  notices?(before?: string): Promise<HouseNotices>;
-  noticesSeen?(what: { notice_id: string } | { all: true }): Promise<void>;
-  requests(before?: string): Promise<OwnRequests>;
-  /** The houses that take requests, each with the rules of its form. */
-  requestForm(): Promise<RequestForm>;
-  /** The files travel with it, so a request is never half sent. */
-  askForTask(body: AskBody, files: File[]): Promise<OwnRequest>;
-  request(taskId: string): Promise<OwnRequest>;
-  withdrawRequest(taskId: string): Promise<OwnRequest>;
-  acceptRequest(taskId: string, version: number): Promise<OwnRequest>;
-  refuseRequest(taskId: string, version: number, reason: string | null): Promise<OwnRequest>;
-  openRequestFile(taskId: string, fileId: string, fileName: string): Promise<void>;
-  /** Which screen shows this task to this person now. A notification may be older than the answer. */
-  place(taskId: string): Promise<Place>;
-  work(houseId?: string): Promise<MyWork>;
-  move(id: string, columnId: string): Promise<TaskDetail>;
-  /** Portal: leaves a request for the tracker. Desktop: switches the running session. */
-  setFocus(taskId: string | null): Promise<void>;
-};
+export type EmployeeClient = SharedTaskCalls &
+  ReviewClient & {
+    /** What this person may open, and their own strikes. */
+    status(): Promise<EmployeeStatus>;
+    auctions(): Promise<Auctions>;
+    auction(taskId: string): Promise<AuctionDetail>;
+    /** Final once sent. The files travel with the bid, so a bid is never half sent. */
+    sendBid(taskId: string, bid: BidDraft, files: File[]): Promise<AuctionDetail>;
+    withdrawBid(taskId: string): Promise<AuctionDetail>;
+    /** A file on the task, for someone who may bid on it. */
+    openAuctionFile(taskId: string, attachmentId: string, fileName: string): Promise<void>;
+    /** A file of the reader's own bid. */
+    openBidFile(taskId: string, fileId: string, fileName: string): Promise<void>;
+    shareBoard(taskId: string): Promise<ShareBoard>;
+    offerShares(taskId: string, offers: ShareOfferDraft[]): Promise<ShareBoard>;
+    /** Take back an offer, or drop a declined one. A share in force stays. */
+    dropOffer(taskId: string, employeeId: string): Promise<ShareBoard>;
+    offers(): Promise<Offers>;
+    acceptShare(taskId: string, share: { share_id: string; points: number }): Promise<Offers>;
+    declineShare(
+      taskId: string,
+      share: { share_id: string; reason: string | null },
+    ): Promise<Offers>;
+    handIn(taskId: string, body: HandInDraft, files: File[]): Promise<TaskDetail>;
+    openDeliveryFile(
+      taskId: string,
+      submissionId: string,
+      fileId: string,
+      fileName: string,
+    ): Promise<void>;
+    replyToTicket(taskId: string, ticketId: string, body: TicketReplyDraft): Promise<TaskDetail>;
+    points(): Promise<MyPoints>;
+    pointHistory(before?: string): Promise<PointHistory>;
+    leaderboard(period: Period | "all" | null, houseId: string | null): Promise<Leaderboard>;
+    /** Own numbers only, unless the house shows statistics to everyone: `everyone` then asks for all rows. */
+    statistics(
+      period: Period | "all" | null,
+      houseId: string | null,
+      everyone: boolean,
+    ): Promise<Statistics>;
+    personStatistics(
+      personId: string,
+      period: Period | "all" | null,
+      houseId: string | null,
+    ): Promise<PersonStatistics>;
+    /** Marks this person's notices about the task as read. Failing is harmless and is not shown. */
+    seen(taskId: string): Promise<void>;
+    /** Only the tracker has these two. */
+    notices?(before?: string): Promise<HouseNotices>;
+    noticesSeen?(what: { notice_id: string } | { all: true }): Promise<void>;
+    requests(before?: string): Promise<OwnRequests>;
+    /** The houses that take requests, each with the rules of its form. */
+    requestForm(): Promise<RequestForm>;
+    /** The files travel with it, so a request is never half sent. */
+    askForTask(body: AskBody, files: File[]): Promise<OwnRequest>;
+    request(taskId: string): Promise<OwnRequest>;
+    withdrawRequest(taskId: string): Promise<OwnRequest>;
+    acceptRequest(taskId: string, version: number): Promise<OwnRequest>;
+    refuseRequest(taskId: string, version: number, reason: string | null): Promise<OwnRequest>;
+    openRequestFile(taskId: string, fileId: string, fileName: string): Promise<void>;
+    /** Which screen shows this task to this person now. A notification may be older than the answer. */
+    place(taskId: string): Promise<Place>;
+    work(houseId?: string): Promise<MyWork>;
+    move(id: string, columnId: string): Promise<TaskDetail>;
+    /** Portal: leaves a request for the tracker. Desktop: switches the running session. */
+    setFocus(taskId: string | null): Promise<void>;
+  };
 
 /* ---------- employee surfaces ---------- */
 export type EmployeeStatus = {
@@ -273,11 +371,18 @@ export type EmployeeStatus = {
   /** Work whose acceptance is this person's turn. */
   review_count: number;
   /** Which of these pages this person may open. `statistics_all`: everyone's, not only their own. */
-  leaderboard: boolean; statistics: boolean; statistics_all: boolean;
+  leaderboard: boolean;
+  statistics: boolean;
+  statistics_all: boolean;
   /** Null without a strike and without a ban. */
   standing: Standing | null;
   /** For somebody who runs houses with this sign-in. Null for everyone else. */
-  manages: { house_count: number; unread_count: number; review_count: number; request_count: number } | null;
+  manages: {
+    house_count: number;
+    unread_count: number;
+    review_count: number;
+    request_count: number;
+  } | null;
   /** They may ask for work somewhere, or they asked before. `request_count`: how many need their answer. */
   requests: boolean;
   request_count: number;
@@ -360,7 +465,12 @@ export type AuctionDetail = AuctionLot & {
   me: Person;
   server_time: string;
 };
-export type BidFile = { id: string; file_name: string; content_type: string | null; size_bytes: number };
+export type BidFile = {
+  id: string;
+  file_name: string;
+  content_type: string | null;
+  size_bytes: number;
+};
 export type OwnBid = {
   state: BidState;
   /** The whole bid: units times their price, or all its parts. */
@@ -372,7 +482,8 @@ export type OwnBid = {
   won_units: number | null;
   won_points: number | null;
   /** Null unless they priced parts one by one. */
-  parts: { part_id: string; points: number; proposed_deadline: string | null; won: boolean }[] | null;
+  parts:
+    { part_id: string; points: number; proposed_deadline: string | null; won: boolean }[] | null;
   proposed_deadline: string | null;
   deadline_reason: string | null;
   proposal: string | null;
@@ -405,7 +516,16 @@ export type MyWork = {
 /* ---------- dashboard ---------- */
 /** `review_count`: work whose acceptance is this account's turn, also for a named acceptor who
  *  manages no house. `reviews`: they manage a house, or are or were named, so the queue is shown. */
-export type AdminStatus = { enabled: boolean; account_id: string; is_admin: boolean; house_count: number; review_count: number; reviews: boolean; strikes: boolean; /** Requests for work that wait for this reader's decision. */ request_count: number };
+export type AdminStatus = {
+  enabled: boolean;
+  account_id: string;
+  is_admin: boolean;
+  house_count: number;
+  review_count: number;
+  reviews: boolean;
+  strikes: boolean;
+  /** Requests for work that wait for this reader's decision. */ request_count: number;
+};
 /** `id` is the account they manage with. `employee_id` is null for an older account that is linked to nobody.
  *  Without `has_account` they manage from the employee portal. */
 export type Manager = Person & { employee_id: string | null; has_account: boolean };
@@ -452,7 +572,11 @@ export type Comparison = {
     invited_count: number;
     cancel_reason: string | null;
   };
-  rules: { reason_for_non_lowest: boolean; limit_action: "warn" | "block"; max_open_tasks: number | null };
+  rules: {
+    reason_for_non_lowest: boolean;
+    limit_action: "warn" | "block";
+    max_open_tasks: number | null;
+  };
   /** Lowest points first (for one unit in a bulk task); withdrawn bids last. */
   bids: ManagedBid[];
   can: { close: boolean; extend: boolean; cancel: boolean; award: boolean; rest: boolean };
@@ -484,7 +608,12 @@ export type ManagedLot = {
   /** For the form that puts the rest back in auction: the range of the round before. */
   min_points: number | null;
   max_points: number | null;
-  rules: { award_fewer: "asked" | "always" | "never"; relist_lot: number | null; points_step: 1 | 0.5; assign: boolean };
+  rules: {
+    award_fewer: "asked" | "always" | "never";
+    relist_lot: number | null;
+    points_step: 1 | 0.5;
+    assign: boolean;
+  };
 };
 export type ManagedBid = Omit<OwnBid, "state"> & {
   id: string;
@@ -507,46 +636,96 @@ export type ManagedBid = Omit<OwnBid, "state"> & {
   choice_reason: string | null;
   over_limit_reason: string | null;
 };
-export type AwardUnitsDraft = { picks: { bid_id: string; units: number }[]; choice_reason: string | null; over_limit_reason: string | null };
-export type AwardPartsDraft = { picks: { part_id: string; bid_id: string }[]; choice_reason: string | null; over_limit_reason: string | null };
+export type AwardUnitsDraft = {
+  picks: { bid_id: string; units: number }[];
+  choice_reason: string | null;
+  over_limit_reason: string | null;
+};
+export type AwardPartsDraft = {
+  picks: { part_id: string; bid_id: string }[];
+  choice_reason: string | null;
+  over_limit_reason: string | null;
+};
 /** One part, or units with the number the screen showed as left. */
 export type RestOf = { part_id: string; left?: null } | { part_id?: null; left: number };
-export type RelistDraft = RestOf & { lot_size: number | null; min_points: number | null; max_points: number | null; length_hours: number | null };
+export type RelistDraft = RestOf & {
+  lot_size: number | null;
+  min_points: number | null;
+  max_points: number | null;
+  length_hours: number | null;
+};
 export type AssignRestDraft = RestOf & {
-  employee_id: string; points: number | null; units: number | null; unit_points: number | null; over_limit_reason: string | null;
+  employee_id: string;
+  points: number | null;
+  units: number | null;
+  unit_points: number | null;
+  over_limit_reason: string | null;
 };
 /* ---------- failure, strikes and bans (M6) ---------- */
 /** Work that came back and that nobody has taken since. Managers only. */
 export type Returned = {
-  person: Person; reason: string | null; at: string; by: string;
-  strikes: number | null; banned: boolean;
+  person: Person;
+  reason: string | null;
+  at: string;
+  by: string;
+  strikes: number | null;
+  banned: boolean;
   /** This manager may still bid on it, so what it cost before stays closed until they choose to read it. */
   sealed: boolean;
   /** Everyone who bid on it before, cheapest first, one line a person: their last standing bid. Empty while bids are sealed for the reader. */
-  earlier: { person: Person; points: number; units: number | null; unit_points: number | null; deadline: string | null;
-    /** They held it and it came back. */ had_it: boolean; banned: boolean; still_member: boolean; open_tasks: number | null; at_limit: boolean }[];
+  earlier: {
+    person: Person;
+    points: number;
+    units: number | null;
+    unit_points: number | null;
+    deadline: string | null;
+    /** They held it and it came back. */ had_it: boolean;
+    banned: boolean;
+    still_member: boolean;
+    open_tasks: number | null;
+    at_limit: boolean;
+  }[];
 };
 /** `reason` is null when none was written; `reason_hidden` when it is another house's business. */
 export type Strike = {
-  id: string; house: HouseBadge | null; task: { id: string; title: string } | null; reason: string | null; reason_hidden: boolean;
-  by: string | null; at: string;
+  id: string;
+  house: HouseBadge | null;
+  task: { id: string; title: string } | null;
+  reason: string | null;
+  reason_hidden: boolean;
+  by: string | null;
+  at: string;
 };
 export type PersonStrikes = {
-  person: Person; count: number; banned_since: string | null; strikes: Strike[];
+  person: Person;
+  count: number;
+  banned_since: string | null;
+  strikes: Strike[];
   can: { strike: boolean; lift: boolean; cancel: boolean };
 };
 export type StrikeBoard = {
   rules: { ban_at: number; reason_required: boolean };
   /** The houses in which the reader may give a strike. Empty: they may not. */
   give_in: HouseBadge[];
-  banned: PersonStrikes[]; marked: PersonStrikes[];
+  banned: PersonStrikes[];
+  marked: PersonStrikes[];
 };
 export type StrikePeople = { person: Person; count: number; banned: boolean }[];
 /** The employee's own. Always with the reasons. */
-export type Standing = { count: number; ban_at: number; banned_since: string | null; strikes: Strike[] };
+export type Standing = {
+  count: number;
+  ban_at: number;
+  banned_since: string | null;
+  strikes: Strike[];
+};
 export type Board = { house: HouseCard; columns: Column[]; cards: Card[] };
 /** `is_you`: nobody gives work to themselves. `banned`: cannot bid, but may be given work. */
-export type Member = Person & { open_tasks: number; at_limit: boolean; is_you: boolean; banned: boolean };
+export type Member = Person & {
+  open_tasks: number;
+  at_limit: boolean;
+  is_you: boolean;
+  banned: boolean;
+};
 export type TaskForm = {
   house: HouseCard;
   /** Resolved for this house (or for the task being edited). */
@@ -557,7 +736,21 @@ export type TaskForm = {
 };
 export type Colleague = Person & { job_title: string | null; has_account: boolean };
 /** `leaders`: the team leaders already set in Khaliduo. */
-export type Directory = { teams: Team[]; admins: Person[]; employees: Colleague[]; leaders: { team_id: string; employee_id: string }[] };
+export type Directory = {
+  teams: Team[];
+  admins: Person[];
+  employees: Colleague[];
+  leaders: { team_id: string; employee_id: string }[];
+};
 /** In the unlinked list `employee` is the one with the same email, as a suggestion. */
-export type Account = { id: string; name: string; email: string; role: string; is_admin: boolean; houses: Name[]; employee: Person | null; can_change: boolean };
+export type Account = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  is_admin: boolean;
+  houses: Name[];
+  employee: Person | null;
+  can_change: boolean;
+};
 export type AccountList = { unlinked: Account[]; linked: Account[] };

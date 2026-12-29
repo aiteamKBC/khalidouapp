@@ -39,7 +39,11 @@ import type { Role } from "@/types";
 import type { LucideIcon } from "lucide-react";
 import { hasHrAuthority, permissions, type PermissionKey } from "@/lib/permissions";
 import { showsAssessments, useAssessmentAccess } from "@/features/assessments/queries/access";
-import { reviewsOnly, showsAuctionHouses, showsStrikes } from "@/features/auction-houses/model/access";
+import {
+  reviewsOnly,
+  showsAuctionHouses,
+  showsStrikes,
+} from "@/features/auction-houses/model/access";
 import { useAuctionStatus } from "@/features/auction-houses/queries/houses";
 
 interface NavItem {

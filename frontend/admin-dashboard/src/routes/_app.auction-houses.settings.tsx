@@ -7,6 +7,11 @@ export const Route = createFileRoute("/_app/auction-houses/settings")({
   component: function SettingsRoute() {
     const search = Route.useSearch();
     const navigate = useNavigate({ from: "/auction-houses/settings" });
-    return <SettingsPage search={search} onSearch={(next) => void navigate({ search: next, replace: true })} />;
+    return (
+      <SettingsPage
+        search={search}
+        onSearch={(next) => void navigate({ search: next, replace: true })}
+      />
+    );
   },
 });

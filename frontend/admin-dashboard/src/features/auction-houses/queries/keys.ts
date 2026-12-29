@@ -8,7 +8,11 @@ import type { Level } from "../model/types";
 export function useHouseKeys() {
   const { user } = useAuth();
   const portal = usePortalManager();
-  const root = ["auction-houses", portal ? `portal:${jwtSubjectScopeKey(portal)}` : (user?.id ?? "nobody"), currentAuthGeneration()] as const;
+  const root = [
+    "auction-houses",
+    portal ? `portal:${jwtSubjectScopeKey(portal)}` : (user?.id ?? "nobody"),
+    currentAuthGeneration(),
+  ] as const;
   return {
     root,
     status: [...root, "status"] as const,
@@ -17,7 +21,8 @@ export function useHouseKeys() {
     boards: [...root, "board"] as const,
     board: (houseId: string) => [...root, "board", houseId] as const,
     forms: [...root, "form"] as const,
-    form: (houseId: string, taskId?: string) => [...root, "form", houseId, taskId ?? "new"] as const,
+    form: (houseId: string, taskId?: string) =>
+      [...root, "form", houseId, taskId ?? "new"] as const,
     tasks: [...root, "task"] as const,
     task: (taskId: string) => [...root, "task", taskId] as const,
     bids: (taskId: string) => [...root, "bids", taskId] as const,
@@ -30,7 +35,8 @@ export function useHouseKeys() {
     strikeBoard: [...root, "strikes", "board"] as const,
     strikePeople: (houseId: string) => [...root, "strikes", "people", houseId] as const,
     requests: [...root, "requests"] as const,
-    requestList: (tab: string, houseId: string | null) => [...root, "requests", "list", tab, houseId] as const,
+    requestList: (tab: string, houseId: string | null) =>
+      [...root, "requests", "list", tab, houseId] as const,
     request: (taskId: string) => [...root, "requests", "one", taskId] as const,
     leaderboard: [...root, "leaderboard"] as const,
     statistics: [...root, "statistics"] as const,
@@ -40,8 +46,10 @@ export function useHouseKeys() {
     accounts: [...root, "accounts"] as const,
     catalogue: [...root, "catalogue"] as const,
     settings: [...root, "settings"] as const,
-    settingsAt: (level: Level, ownerId: string | null) => [...root, "settings", level, ownerId] as const,
+    settingsAt: (level: Level, ownerId: string | null) =>
+      [...root, "settings", level, ownerId] as const,
     history: [...root, "history"] as const,
-    historyAt: (level: Level, ownerId: string | null, limit: number) => [...root, "history", level, ownerId, limit] as const,
+    historyAt: (level: Level, ownerId: string | null, limit: number) =>
+      [...root, "history", level, ownerId, limit] as const,
   };
 }

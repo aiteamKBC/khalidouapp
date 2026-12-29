@@ -1,19 +1,53 @@
 // Spec 023: what the rules screen shows, counts as a change, refuses and sends. Invented data only.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { current, describe, edit, findProblem, isOwn, matching, toRequest, visible } from "./model/settings.ts";
+import {
+  current,
+  describe,
+  edit,
+  findProblem,
+  isOwn,
+  matching,
+  toRequest,
+  visible,
+} from "./model/settings.ts";
 import type { Catalogue, Setting, SettingsAt } from "./model/types.ts";
 
 const en = (one: string) => one;
-const setting = (key: string, change: Partial<Setting> = {}): Setting => ({
-  key, group: "award", label: { en: key, ar: "" }, help: null, kind: "number", options: [], unit: null, none: null,
-  minimum: 0, maximum: 10, levels: ["company", "house"], needs: null, ...change,
-} as Setting);
+const setting = (key: string, change: Partial<Setting> = {}): Setting =>
+  ({
+    key,
+    group: "award",
+    label: { en: key, ar: "" },
+    help: null,
+    kind: "number",
+    options: [],
+    unit: null,
+    none: null,
+    minimum: 0,
+    maximum: 10,
+    levels: ["company", "house"],
+    needs: null,
+    ...change,
+  }) as Setting;
 const LIMIT = setting("limit", { none: { en: "No limit", ar: "" } });
-const ACTION = setting("action", { kind: "choice", needs: "limit", options: [{ value: "warn", label: { en: "Warn", ar: "" } }] });
+const ACTION = setting("action", {
+  kind: "choice",
+  needs: "limit",
+  options: [{ value: "warn", label: { en: "Warn", ar: "" } }],
+});
 const at = (own: SettingsAt["own"] = {}): SettingsAt => ({
-  level: "house", owner_id: "h", house: null, task: null, own, differs: {}, unlinked: [],
-  inherited: { limit: { value: null, source: "default" }, action: { value: "warn", source: "company" } },
+  level: "house",
+  owner_id: "h",
+  house: null,
+  task: null,
+  own,
+  differs: {},
+  unlinked: [],
+  inherited: {
+    limit: { value: null, source: "default" },
+    action: { value: "warn", source: "company" },
+  },
 });
 const catalogue = { settings: [LIMIT, ACTION], groups: [] } as unknown as Catalogue;
 

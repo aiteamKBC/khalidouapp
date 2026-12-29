@@ -279,12 +279,15 @@ export async function listTaskMetrics(
 ): Promise<TaskTimeMetric[]> {
   const rows = await apiFetch<
     Array<{ task_id: string; active_seconds: number; idle_seconds: number }>
-  >(withQuery("/task-metrics", {
-    team_id: teamId,
-    task_id: taskId,
-    project_id: projectId,
-    include_system_defaults: false,
-  }), { signal });
+  >(
+    withQuery("/task-metrics", {
+      team_id: teamId,
+      task_id: taskId,
+      project_id: projectId,
+      include_system_defaults: false,
+    }),
+    { signal },
+  );
   return mapTaskTimeMetrics(rows);
 }
 

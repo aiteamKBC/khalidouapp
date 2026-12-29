@@ -17,19 +17,38 @@ export function usePerformanceCalls() {
   // Another account starts over with its own calls.
   const who = keys.root.join("|");
   return useMemo(() => {
-    const about = (period: Period | undefined, houseId: string | null) => ({ ...(period && { period }), ...(houseId && { house: houseId }) });
+    const about = (period: Period | undefined, houseId: string | null) => ({
+      ...(period && { period }),
+      ...(houseId && { house: houseId }),
+    });
     const leaderboard: Load<Leaderboard> = (period, houseId) => {
       const queryKey = latest.current.leaderboard;
       void client.cancelQueries({ queryKey });
-      return client.fetchQuery({ queryKey: [...queryKey, period ?? "now", houseId], queryFn: ({ signal }) => api.readLeaderboard(about(period, houseId), signal), staleTime: 0 });
+      return client.fetchQuery({
+        queryKey: [...queryKey, period ?? "now", houseId],
+        queryFn: ({ signal }) => api.readLeaderboard(about(period, houseId), signal),
+        staleTime: 0,
+      });
     };
     const statistics: Load<Statistics> = (period, houseId) => {
       const queryKey = latest.current.statistics;
       void client.cancelQueries({ queryKey });
-      return client.fetchQuery({ queryKey: [...queryKey, period ?? "now", houseId], queryFn: ({ signal }) => api.readStatistics(about(period, houseId), signal), staleTime: 0 });
+      return client.fetchQuery({
+        queryKey: [...queryKey, period ?? "now", houseId],
+        queryFn: ({ signal }) => api.readStatistics(about(period, houseId), signal),
+        staleTime: 0,
+      });
     };
-    const person = (personId: string, period: Period, houseId: string | null): Promise<PersonStatistics> =>
-      client.fetchQuery({ queryKey: [...latest.current.personStatistics, personId, period, houseId], queryFn: ({ signal }) => api.readPersonStatistics(personId, about(period, houseId), signal), staleTime: 0 });
+    const person = (
+      personId: string,
+      period: Period,
+      houseId: string | null,
+    ): Promise<PersonStatistics> =>
+      client.fetchQuery({
+        queryKey: [...latest.current.personStatistics, personId, period, houseId],
+        queryFn: ({ signal }) => api.readPersonStatistics(personId, about(period, houseId), signal),
+        staleTime: 0,
+      });
     return { leaderboard, statistics, person };
     // `who` stands for the keys, which are new objects each time.
     // eslint-disable-next-line react-hooks/exhaustive-deps

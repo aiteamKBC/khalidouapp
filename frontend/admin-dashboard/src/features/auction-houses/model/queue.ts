@@ -11,7 +11,12 @@ export function queue(limit: number) {
       waiting.push(() => {
         if (!wanted()) return resolve(null);
         running++;
-        job().then(resolve, reject).finally(() => { running--; next(); });
+        job()
+          .then(resolve, reject)
+          .finally(() => {
+            running--;
+            next();
+          });
       });
       next();
     });

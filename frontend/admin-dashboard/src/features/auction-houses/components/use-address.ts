@@ -8,22 +8,40 @@ const placeOf = ({ period, house }: PageSearch) => `${period ?? ""}|${house ?? "
  *  the page's own changes of the address do not. */
 export function useOpening(search: PageSearch, onSearch: (search: PageSearch) => void) {
   const place = placeOf(search);
-  const seen = useRef(place), written = useRef(place), opening = useRef(0);
+  const seen = useRef(place),
+    written = useRef(place),
+    opening = useRef(0);
   if (seen.current !== place) {
     seen.current = place;
-    if (written.current !== place) { written.current = place; opening.current += 1; }
+    if (written.current !== place) {
+      written.current = place;
+      opening.current += 1;
+    }
   }
-  return { opening: opening.current, write: (next: PageSearch) => { written.current = placeOf(next); onSearch(next); } };
+  return {
+    opening: opening.current,
+    write: (next: PageSearch) => {
+      written.current = placeOf(next);
+      onSearch(next);
+    },
+  };
 }
 
 /** Writes the month and the house that are on the page into its address, once they have arrived. */
-export function useAddress({ data, busy, period, houseId }: Loaded<unknown> & Chosen, search: PageSearch, write: (search: PageSearch) => void) {
+export function useAddress(
+  { data, busy, period, houseId }: Loaded<unknown> & Chosen,
+  search: PageSearch,
+  write: (search: PageSearch) => void,
+) {
   const latest = useRef({ search, write });
   latest.current = { search, write };
   const settled = data !== null && !busy;
   useEffect(() => {
     if (!settled) return;
-    const { search: { who, ...old }, write: put } = latest.current;
+    const {
+      search: { who, ...old },
+      write: put,
+    } = latest.current;
     const next = { ...(period && { period }), ...(houseId && { house: houseId }) };
     if (placeOf(old) !== placeOf(next)) put({ ...next, ...(who && { who }) });
   }, [settled, period, houseId]);

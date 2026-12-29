@@ -36,7 +36,13 @@ export type RequestTerms = {
   checklist: string[];
 };
 export type TermName = keyof RequestTerms;
-export type RequestFile = { id: string; file_name: string; content_type: string; size_bytes: number; created_at: string };
+export type RequestFile = {
+  id: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  created_at: string;
+};
 export type RequestDetail = RequestLine & {
   asked: RequestTerms;
   /** As they stand now. For an agreed request: what was agreed. */
@@ -55,12 +61,23 @@ export type RequestDetail = RequestLine & {
   decided_by: Person | null;
   tracked_seconds: number;
 };
-export type OwnRequest = RequestDetail & { can: { withdraw: boolean; answer: boolean; track: boolean } };
+export type OwnRequest = RequestDetail & {
+  can: { withdraw: boolean; answer: boolean; track: boolean };
+};
 /** `track`: their time may be linked to it while it waits. Only on open requests. */
-export type OwnRequests = { open: (RequestLine & { track: boolean })[]; closed: RequestLine[]; next: string | null; can_ask: boolean };
+export type OwnRequests = {
+  open: (RequestLine & { track: boolean })[];
+  closed: RequestLine[];
+  next: string | null;
+  can_ask: boolean;
+};
 /** Why this house takes no request from the reader right now. */
 export type AskBlock = { reason: "limit"; waiting: number; limit: number } | { reason: "banned" };
-export type RequestHouse = { house: HouseBadge; settings: Record<string, SettingValue>; blocked: AskBlock | null };
+export type RequestHouse = {
+  house: HouseBadge;
+  settings: Record<string, SettingValue>;
+  blocked: AskBlock | null;
+};
 export type RequestForm = { houses: RequestHouse[] };
 
 export type RequestFields = {

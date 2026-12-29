@@ -4,7 +4,14 @@
 import type { Draft } from "./auctions.ts";
 import type { AuctionDetail } from "./types.ts";
 
-export type SavedBid = { key: string; me: string; task_id: string; saved_at: number; closes_at: string; draft: Draft };
+export type SavedBid = {
+  key: string;
+  me: string;
+  task_id: string;
+  saved_at: number;
+  closes_at: string;
+  draft: Draft;
+};
 export type BidStore = {
   get(key: string): Promise<SavedBid | undefined>;
   put(record: SavedBid): Promise<void>;
@@ -42,12 +49,21 @@ export function bidKeeper(store: BidStore, now: () => number = Date.now) {
     /** The draft of an earlier visit, or null. */
     async load(lot: Lot): Promise<Draft | null> {
       const record = await then(() => store.get(draftKey(lot.me.id, lot.task_id)), undefined);
-      return record && record.me === lot.me.id && record.task_id === lot.task_id ? record.draft : null;
+      return record && record.me === lot.me.id && record.task_id === lot.task_id
+        ? record.draft
+        : null;
     },
     save(lot: Lot, draft: Draft) {
       const key = draftKey(lot.me.id, lot.task_id);
       clearTimeout(waiting.get(key)?.timer);
-      const record = { key, me: lot.me.id, task_id: lot.task_id, saved_at: now(), closes_at: lot.closes_at, draft };
+      const record = {
+        key,
+        me: lot.me.id,
+        task_id: lot.task_id,
+        saved_at: now(),
+        closes_at: lot.closes_at,
+        draft,
+      };
       waiting.set(key, { record, timer: setTimeout(() => write(key), SAVE_AFTER) });
     },
     drop(me: string, taskId: string) {
@@ -67,11 +83,13 @@ export function bidKeeper(store: BidStore, now: () => number = Date.now) {
 export type BidKeeper = ReturnType<typeof bidKeeper>;
 
 /* ---------- IndexedDB, which also holds the chosen files ---------- */
-const DATABASE = "khaliduo-bid-drafts", TABLE = "drafts";
-const answer = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error);
-});
+const DATABASE = "khaliduo-bid-drafts",
+  TABLE = "drafts";
+const answer = <T>(request: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1);
@@ -81,7 +99,10 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onblocked = () => reject(new Error("blocked"));
   });
 }
-async function inTable<T>(mode: IDBTransactionMode, job: (table: IDBObjectStore) => Promise<T>): Promise<T> {
+async function inTable<T>(
+  mode: IDBTransactionMode,
+  job: (table: IDBObjectStore) => Promise<T>,
+): Promise<T> {
   // Opened for each use: a long-lived connection would be closed by the browser at some point anyway.
   const database = await openDatabase();
   try {
@@ -92,21 +113,28 @@ async function inTable<T>(mode: IDBTransactionMode, job: (table: IDBObjectStore)
     });
     const [result] = await Promise.all([job(transaction.objectStore(TABLE)), done]);
     return result;
-  } finally { database.close(); }
+  } finally {
+    database.close();
+  }
 }
 export const indexedBidStore: BidStore = {
-  get: (key) => inTable("readonly", (table) => answer(table.get(key) as IDBRequest<SavedBid | undefined>)),
+  get: (key) =>
+    inTable("readonly", (table) => answer(table.get(key) as IDBRequest<SavedBid | undefined>)),
   put: async (record) => {
-    try { await inTable("readwrite", (table) => answer(table.put(record))); }
-    // Too large for the space left: the words matter most, and files can be chosen again.
-    catch (error) {
+    try {
+      await inTable("readwrite", (table) => answer(table.put(record)));
+    } catch (error) {
+      // Too large for the space left: the words matter most, and files can be chosen again.
       if (!record.draft.files.length) throw error;
-      await inTable("readwrite", (table) => answer(table.put({ ...record, draft: { ...record.draft, files: [] } })));
+      await inTable("readwrite", (table) =>
+        answer(table.put({ ...record, draft: { ...record.draft, files: [] } })),
+      );
     }
   },
   remove: (key) => inTable("readwrite", (table) => answer(table.delete(key))),
-  sweep: (gone) => inTable("readwrite", async (table) => {
-    const all = await answer(table.getAll() as IDBRequest<SavedBid[]>);
-    for (const record of all) if (gone(record)) table.delete(record.key);
-  }),
+  sweep: (gone) =>
+    inTable("readwrite", async (table) => {
+      const all = await answer(table.getAll() as IDBRequest<SavedBid[]>);
+      for (const record of all) if (gone(record)) table.delete(record.key);
+    }),
 };

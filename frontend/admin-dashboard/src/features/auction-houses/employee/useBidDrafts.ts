@@ -19,10 +19,14 @@ export function useBidDrafts() {
     void keeper.sweep();
     const flush = () => void keeper.flush();
     window.addEventListener("pagehide", flush);
-    return () => { window.removeEventListener("pagehide", flush); flush(); };
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
   }, []);
 
-  const unrestore = (id: string) => setRestored((all) => (all.has(id) ? new Set([...all].filter((one) => one !== id)) : all));
+  const unrestore = (id: string) =>
+    setRestored((all) => (all.has(id) ? new Set([...all].filter((one) => one !== id)) : all));
   const change = useCallback((lot: AuctionDetail, draft: Draft) => {
     touched.current.add(lot.task_id);
     setDrafts((all) => ({ ...all, [lot.task_id]: draft }));
@@ -37,19 +41,22 @@ export function useBidDrafts() {
   }, []);
   /** Called with every answer about an auction: brings a draft back once, and drops it when no bid can follow.
    *  A ban may be lifted, so it keeps the draft. */
-  const follow = useCallback((lot: AuctionDetail) => {
-    const id = lot.task_id;
-    readers.current.set(id, lot.me.id);
-    if (draftIsOver(lot)) return forget(id);
-    if (asked.current.has(id)) return;
-    asked.current.add(id);
-    void keeper.load(lot).then((kept) => {
-      const draft = kept && fitDraft(kept, lot);
-      // Whatever was typed meanwhile is newer.
-      if (!draft || touched.current.has(id)) return;
-      setDrafts((all) => ({ ...all, [id]: draft }));
-      setRestored((all) => new Set(all).add(id));
-    });
-  }, [forget]);
+  const follow = useCallback(
+    (lot: AuctionDetail) => {
+      const id = lot.task_id;
+      readers.current.set(id, lot.me.id);
+      if (draftIsOver(lot)) return forget(id);
+      if (asked.current.has(id)) return;
+      asked.current.add(id);
+      void keeper.load(lot).then((kept) => {
+        const draft = kept && fitDraft(kept, lot);
+        // Whatever was typed meanwhile is newer.
+        if (!draft || touched.current.has(id)) return;
+        setDrafts((all) => ({ ...all, [id]: draft }));
+        setRestored((all) => new Set(all).add(id));
+      });
+    },
+    [forget],
+  );
   return { drafts, restored, change, forget, follow };
 }

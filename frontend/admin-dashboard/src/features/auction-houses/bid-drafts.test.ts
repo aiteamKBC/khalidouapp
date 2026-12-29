@@ -3,17 +3,44 @@ import assert from "node:assert/strict";
 import type { Draft } from "./model/auctions.ts";
 import { bidKeeper, isOld, type BidStore, type SavedBid } from "./model/bid-drafts.ts";
 
-const person = (id: string) => ({ kind: "employee" as const, id, name: id, avatar_url: null, team_id: null, arms: null });
+const person = (id: string) => ({
+  kind: "employee" as const,
+  id,
+  name: id,
+  avatar_url: null,
+  team_id: null,
+  arms: null,
+});
 const lot = { me: person("ann"), task_id: "t1", closes_at: "2027-01-01T00:00:00Z" };
-const draft = (points: string): Draft => ({ kind: "single", units: null, unit_points: null, take_fewer: true, whole: false, parts: {}, points, deadline: "", reason: "", proposal: "", link: "", files: [] });
+const draft = (points: string): Draft => ({
+  kind: "single",
+  units: null,
+  unit_points: null,
+  take_fewer: true,
+  whole: false,
+  parts: {},
+  points,
+  deadline: "",
+  reason: "",
+  proposal: "",
+  link: "",
+  files: [],
+});
 function memory() {
   const rows = new Map<string, SavedBid>();
   const writes: string[] = [];
   const store: BidStore = {
     get: async (key) => rows.get(key),
-    put: async (record) => { writes.push(record.draft.points); rows.set(record.key, record); },
-    remove: async (key) => { rows.delete(key); },
-    sweep: async (gone) => { for (const row of [...rows.values()]) if (gone(row)) rows.delete(row.key); },
+    put: async (record) => {
+      writes.push(record.draft.points);
+      rows.set(record.key, record);
+    },
+    remove: async (key) => {
+      rows.delete(key);
+    },
+    sweep: async (gone) => {
+      for (const row of [...rows.values()]) if (gone(row)) rows.delete(row.key);
+    },
   };
   return { rows, writes, store };
 }
@@ -58,7 +85,8 @@ test("a store that fails never disturbs the form", async () => {
 });
 
 test("old drafts are swept two weeks after the auction closed or they were written", async () => {
-  const now = Date.parse("2027-01-10T00:00:00Z"), day = 86_400_000;
+  const now = Date.parse("2027-01-10T00:00:00Z"),
+    day = 86_400_000;
   assert.equal(isOld({ saved_at: now - 30 * day, closes_at: "2027-01-01T00:00:00Z" }, now), false);
   assert.equal(isOld({ saved_at: now - 30 * day, closes_at: "2026-12-20T00:00:00Z" }, now), true);
   assert.equal(isOld({ saved_at: now - day, closes_at: "2026-12-01T00:00:00Z" }, now), false);

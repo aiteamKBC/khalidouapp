@@ -17,7 +17,10 @@ function AppRoute() {
   const portal = usePortalManager() !== null;
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // On the way back to the portal its address is already here while this layout is still drawn.
-  const houses = pathname === "/employee" || pathname === "/auction-houses" || pathname.startsWith("/auction-houses/");
+  const houses =
+    pathname === "/employee" ||
+    pathname === "/auction-houses" ||
+    pathname.startsWith("/auction-houses/");
   useEffect(() => {
     if (portal && !houses) managePortalHouses(false);
   }, [portal, houses]);

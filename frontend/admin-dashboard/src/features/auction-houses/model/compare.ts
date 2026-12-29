@@ -17,7 +17,8 @@ export function sortBids(bids: ManagedBid[]): { standing: ManagedBid[]; withdraw
   // A bid on a quantity is judged by the points for one unit.
   const price = (bid: ManagedBid) => bid.unit_points ?? bid.points;
   // Set aside by a ban: it stays readable, but after the ones that can win.
-  const byPoints = (a: ManagedBid, b: ManagedBid) => aside(a) - aside(b) || price(a) - price(b) || Date.parse(a.sent_at) - Date.parse(b.sent_at);
+  const byPoints = (a: ManagedBid, b: ManagedBid) =>
+    aside(a) - aside(b) || price(a) - price(b) || Date.parse(a.sent_at) - Date.parse(b.sent_at);
   return {
     standing: bids.filter((bid) => bid.state !== "withdrawn").sort(byPoints),
     withdrawn: bids.filter((bid) => bid.state === "withdrawn").sort(byPoints),
@@ -27,10 +28,17 @@ export function sortBids(bids: ManagedBid[]): { standing: ManagedBid[]; withdraw
 export type Mark = { points: number; bids: ManagedBid[]; at: number; lane: number };
 /** Every bid on one line. Equal bids share a mark; marks too close to read are raised to another lane.
  *  `at` is a percentage from the reading side. Without limits the line runs from the lowest to the highest bid. */
-export function scale(standing: ManagedBid[], min: number | null, max: number | null, gap = 9): { low: number; high: number; marks: Mark[]; lanes: number } {
+export function scale(
+  standing: ManagedBid[],
+  min: number | null,
+  max: number | null,
+  gap = 9,
+): { low: number; high: number; marks: Mark[]; lanes: number } {
   const all = standing.map((bid) => bid.points);
-  const low = Math.min(min ?? Infinity, ...all), high = Math.max(max ?? -Infinity, ...all);
-  if (!Number.isFinite(low) || !Number.isFinite(high)) return { low: min ?? max ?? 0, high: max ?? min ?? 0, marks: [], lanes: 1 };
+  const low = Math.min(min ?? Infinity, ...all),
+    high = Math.max(max ?? -Infinity, ...all);
+  if (!Number.isFinite(low) || !Number.isFinite(high))
+    return { low: min ?? max ?? 0, high: max ?? min ?? 0, marks: [], lanes: 1 };
   const marks: Mark[] = [];
   const last: number[] = [];
   for (const points of [...new Set(all)].sort((a, b) => a - b)) {
@@ -48,7 +56,15 @@ export type Choice = { refused: Refused | null; needsChoice: boolean; needsLimit
 /** Whether a bid can win, and which written reasons it takes. */
 export function choiceOf(bid: ManagedBid, rules: Comparison["rules"]): Choice {
   const refused: Refused | null =
-    bid.state === "withdrawn" ? "withdrawn" : bid.set_aside ? "banned" : !bid.still_member ? "left" : bid.at_limit && rules.limit_action === "block" ? "limit" : null;
+    bid.state === "withdrawn"
+      ? "withdrawn"
+      : bid.set_aside
+        ? "banned"
+        : !bid.still_member
+          ? "left"
+          : bid.at_limit && rules.limit_action === "block"
+            ? "limit"
+            : null;
   return {
     refused,
     needsChoice: !refused && rules.reason_for_non_lowest && !bid.lowest,
@@ -70,9 +86,21 @@ export type AwardErrors = { choice?: Name; limit?: Name };
 export function checkReasons(needs: Asked, reasons: Reasons): AwardErrors {
   const errors: AwardErrors = {};
   const problem = (text: string, missing: Name) =>
-    !text.trim() ? missing : text.trim().length > 1000 ? say("Keep the reason under 1,000 letters.", "اجعل السبب أقل من 1000 حرف.") : undefined;
-  if (needs.choice) errors.choice = problem(reasons.choice, say("Write why the lowest bid is not the one you want.", "اكتب سبب عدم اختيار أقل عرض."));
-  if (needs.limit) errors.limit = problem(reasons.limit, say("Write why this task should go to them anyway.", "اكتب سبب إسناد المهمة رغم بلوغ الحد."));
+    !text.trim()
+      ? missing
+      : text.trim().length > 1000
+        ? say("Keep the reason under 1,000 letters.", "اجعل السبب أقل من 1000 حرف.")
+        : undefined;
+  if (needs.choice)
+    errors.choice = problem(
+      reasons.choice,
+      say("Write why the lowest bid is not the one you want.", "اكتب سبب عدم اختيار أقل عرض."),
+    );
+  if (needs.limit)
+    errors.limit = problem(
+      reasons.limit,
+      say("Write why this task should go to them anyway.", "اكتب سبب إسناد المهمة رغم بلوغ الحد."),
+    );
   if (!errors.choice) delete errors.choice;
   if (!errors.limit) delete errors.limit;
   return errors;
@@ -107,14 +135,22 @@ export function safeLink(text: string | null): { href: string; host: string } | 
 /* ---------- a later closing time ---------- */
 
 /** Time is added to what is left; on a closed auction it runs from now. */
-export const later = (closesAt: string, now: number, hours: number): number => Math.max(Date.parse(closesAt), now) + hours * HOUR;
+export const later = (closesAt: string, now: number, hours: number): number =>
+  Math.max(Date.parse(closesAt), now) + hours * HOUR;
 /** Which ready choices still fit under the 720-hour limit. */
 export const extensions = (closesAt: string, now: number): number[] =>
   [1, 6, 24, 48].filter((hours) => later(closesAt, now, hours) <= now + 720 * HOUR);
 export function checkClosing(to: number, closesAt: string, now: number): Name | null {
   if (!Number.isFinite(to)) return say("Choose a date and a time.", "اختر التاريخ والوقت.");
   if (to <= Math.max(now, Date.parse(closesAt)))
-    return say("Choose a time after the present closing time.", "اختر وقتًا بعد موعد الإغلاق الحالي.");
-  if (to > now + 720 * HOUR) return say("An auction can stay open for up to 30 days from now.", "يمكن أن يبقى المزاد مفتوحًا حتى 30 يومًا من الآن.");
+    return say(
+      "Choose a time after the present closing time.",
+      "اختر وقتًا بعد موعد الإغلاق الحالي.",
+    );
+  if (to > now + 720 * HOUR)
+    return say(
+      "An auction can stay open for up to 30 days from now.",
+      "يمكن أن يبقى المزاد مفتوحًا حتى 30 يومًا من الآن.",
+    );
   return null;
 }

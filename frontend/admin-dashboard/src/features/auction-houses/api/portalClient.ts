@@ -4,8 +4,28 @@ import { apiFetch, apiFile, apiImageFile, withQuery } from "@/api/client";
 import { save } from "./save-file";
 import { toHouseError } from "../model/errors";
 import type {
-  Accepted, AuctionDetail, Auctions, EmployeeClient, EmployeeStatus, Focus, Leaderboard, MyPoints, MyWork, Offers, OwnRequest, OwnRequests, PersonStatistics, Place, PointHistory, RequestForm, ReviewDetail, ReviewQueue, ReviewShots, ShareBoard,
-  Statistics, TaskDetail,
+  Accepted,
+  AuctionDetail,
+  Auctions,
+  EmployeeClient,
+  EmployeeStatus,
+  Focus,
+  Leaderboard,
+  MyPoints,
+  MyWork,
+  Offers,
+  OwnRequest,
+  OwnRequests,
+  PersonStatistics,
+  Place,
+  PointHistory,
+  RequestForm,
+  ReviewDetail,
+  ReviewQueue,
+  ReviewShots,
+  ShareBoard,
+  Statistics,
+  TaskDetail,
 } from "../model/types";
 
 const BASE = "/employee-portal/auction-houses";
@@ -15,11 +35,19 @@ export const houseWorkStatus = (token: string, signal?: AbortSignal) =>
 
 export function portalClient(token: string): EmployeeClient {
   // A 20 MB file on a slow line needs longer than the usual 30 seconds.
-  async function call<T>(path: string, method = "GET", body?: unknown, uploadMs = 180_000): Promise<T> {
+  async function call<T>(
+    path: string,
+    method = "GET",
+    body?: unknown,
+    uploadMs = 180_000,
+  ): Promise<T> {
     try {
       return await apiFetch<T>(
         BASE + path,
-        { method, body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) },
+        {
+          method,
+          body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
+        },
         token,
         body instanceof FormData ? { timeoutMs: uploadMs } : undefined,
       );
@@ -51,8 +79,10 @@ export function portalClient(token: string): EmployeeClient {
       return call<AuctionDetail>(auction(id, "/bid"), "POST", body, 600_000);
     },
     withdrawBid: (id) => call<AuctionDetail>(auction(id, "/withdraw"), "POST"),
-    openAuctionFile: (id, attachmentId, fileName) => download(auction(id, `/attachments/${part(attachmentId)}/file`), fileName),
-    openBidFile: (id, fileId, fileName) => download(auction(id, `/bid/files/${part(fileId)}`), fileName),
+    openAuctionFile: (id, attachmentId, fileName) =>
+      download(auction(id, `/attachments/${part(attachmentId)}/file`), fileName),
+    openBidFile: (id, fileId, fileName) =>
+      download(auction(id, `/bid/files/${part(fileId)}`), fileName),
     place: (id) => call<Place>(`/place/${part(id)}`),
     work: (houseId) => call<MyWork>(withQuery("/work", { house_id: houseId })),
     task: (id) => call<TaskDetail>(task(id)),
@@ -63,20 +93,21 @@ export function portalClient(token: string): EmployeeClient {
     addItem: (id, title) => call<TaskDetail>(task(id, "/checklist"), "POST", { title }),
     changeItem: (id, itemId, change) =>
       call<TaskDetail>(task(id, `/checklist/${part(itemId)}`), "PATCH", change),
-    removeItem: (id, itemId) =>
-      call<TaskDetail>(task(id, `/checklist/${part(itemId)}`), "DELETE"),
+    removeItem: (id, itemId) => call<TaskDetail>(task(id, `/checklist/${part(itemId)}`), "DELETE"),
     comment: (id, body) => call<TaskDetail>(task(id, "/comments"), "POST", { body }),
     attach: (id, file) => {
       const body = new FormData();
       body.append("file", file);
       return call<TaskDetail>(task(id, "/attachments"), "POST", body);
     },
-    openFile: (id, attachmentId, fileName) => download(task(id, `/attachments/${part(attachmentId)}/file`), fileName),
+    openFile: (id, attachmentId, fileName) =>
+      download(task(id, `/attachments/${part(attachmentId)}/file`), fileName),
     block: (id, reason) => call<TaskDetail>(task(id, "/block"), "POST", { reason }),
     unblock: (id, note) => call<TaskDetail>(task(id, "/unblock"), "POST", { note: note ?? null }),
     shareBoard: (id) => call<ShareBoard>(shares(id)),
     offerShares: (id, offers) => call<ShareBoard>(shares(id, "/offers"), "POST", { offers }),
-    dropOffer: (id, employeeId) => call<ShareBoard>(shares(id, `/offers/${part(employeeId)}`), "DELETE"),
+    dropOffer: (id, employeeId) =>
+      call<ShareBoard>(shares(id, `/offers/${part(employeeId)}`), "DELETE"),
     offers: () => call<Offers>("/offers"),
     acceptShare: (id, share) => call<Offers>(offer(id, "/accept"), "POST", share),
     declineShare: (id, share) => call<Offers>(offer(id, "/decline"), "POST", share),
@@ -91,24 +122,33 @@ export function portalClient(token: string): EmployeeClient {
     request: (id) => call<OwnRequest>(request(id)),
     withdrawRequest: (id) => call<OwnRequest>(request(id, "/withdraw"), "POST"),
     acceptRequest: (id, version) => call<OwnRequest>(request(id, "/accept"), "POST", { version }),
-    refuseRequest: (id, version, reason) => call<OwnRequest>(request(id, "/refuse"), "POST", { version, reason }),
-    openRequestFile: (id, fileId, fileName) => download(request(id, `/files/${part(fileId)}`), fileName),
+    refuseRequest: (id, version, reason) =>
+      call<OwnRequest>(request(id, "/refuse"), "POST", { version, reason }),
+    openRequestFile: (id, fileId, fileName) =>
+      download(request(id, `/files/${part(fileId)}`), fileName),
     handIn: (id, delivery, files) => {
       const body = new FormData();
       body.append("delivery", JSON.stringify(delivery));
       for (const file of files) body.append("files", file);
       return call<TaskDetail>(task(id, "/hand-in"), "POST", body, 600_000);
     },
-    openDeliveryFile: (id, submissionId, fileId, fileName) => download(task(id, `/submissions/${part(submissionId)}/files/${part(fileId)}`), fileName),
-    replyToTicket: (id, ticketId, body) => call<TaskDetail>(task(id, `/tickets/${part(ticketId)}/reply`), "POST", body),
+    openDeliveryFile: (id, submissionId, fileId, fileName) =>
+      download(task(id, `/submissions/${part(submissionId)}/files/${part(fileId)}`), fileName),
+    replyToTicket: (id, ticketId, body) =>
+      call<TaskDetail>(task(id, `/tickets/${part(ticketId)}/reply`), "POST", body),
     status: () => call<EmployeeStatus>("/status"),
     points: () => call<MyPoints>("/points"),
     pointHistory: (before) => call<PointHistory>(withQuery("/points/history", { before })),
-    leaderboard: (period, houseId) => call<Leaderboard>(withQuery("/leaderboard", { period, house_id: houseId })),
+    leaderboard: (period, houseId) =>
+      call<Leaderboard>(withQuery("/leaderboard", { period, house_id: houseId })),
     statistics: (period, houseId, everyone) =>
-      call<Statistics>(withQuery("/statistics", { period, house_id: houseId, everyone: everyone || undefined })),
+      call<Statistics>(
+        withQuery("/statistics", { period, house_id: houseId, everyone: everyone || undefined }),
+      ),
     personStatistics: (personId, period, houseId) =>
-      call<PersonStatistics>(withQuery(`/statistics/${part(personId)}`, { period, house_id: houseId })),
+      call<PersonStatistics>(
+        withQuery(`/statistics/${part(personId)}`, { period, house_id: houseId }),
+      ),
     seen: async (id) => {
       await call("/notices/seen", "POST", { task_id: id });
     },
@@ -116,16 +156,32 @@ export function portalClient(token: string): EmployeeClient {
     review: (id) => call<ReviewDetail>(review(id)),
     acceptWork: (id, body) => call<Accepted>(review(id, "/accept"), "POST", body),
     openTicket: (id, body) => call<ReviewDetail>(review(id, "/tickets"), "POST", body),
-    replyAsReviewer: (id, ticketId, body) => call<ReviewDetail>(review(id, `/tickets/${part(ticketId)}/reply`), "POST", body),
-    reviewShots: (id, before) => call<ReviewShots>(withQuery(review(id, "/screenshots"), { before })),
+    replyAsReviewer: (id, ticketId, body) =>
+      call<ReviewDetail>(review(id, `/tickets/${part(ticketId)}/reply`), "POST", body),
+    reviewShots: (id, before) =>
+      call<ReviewShots>(withQuery(review(id, "/screenshots"), { before })),
     reviewShot: async (id, shotId, size) => {
       try {
-        return URL.createObjectURL(await apiImageFile(`${BASE}${review(id, `/screenshots/${part(shotId)}/${size}`)}`, undefined, token));
+        return URL.createObjectURL(
+          await apiImageFile(
+            `${BASE}${review(id, `/screenshots/${part(shotId)}/${size}`)}`,
+            undefined,
+            token,
+          ),
+        );
       } catch (error) {
         throw toHouseError(error);
       }
     },
     openReviewFile: (id, submissionId, fileId, fileName) =>
-      download(review(id, submissionId === null ? `/files/${part(fileId)}` : `/submissions/${part(submissionId)}/files/${part(fileId)}`), fileName),
+      download(
+        review(
+          id,
+          submissionId === null
+            ? `/files/${part(fileId)}`
+            : `/submissions/${part(submissionId)}/files/${part(fileId)}`,
+        ),
+        fileName,
+      ),
   };
 }
