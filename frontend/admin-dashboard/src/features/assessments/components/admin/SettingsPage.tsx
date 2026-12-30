@@ -7,6 +7,7 @@ import { settingsEn } from "../../i18n/questionnaires-settings-en";
 import { SETTINGS_TABS, type SettingsTab } from "../../model/questionnaire-settings";
 import { useAssignStrings } from "../questionnaires/assign/strings";
 import { AccessTable } from "../questionnaires/settings/AccessTable";
+import { AiStatusCard } from "../questionnaires/settings/AiStatusCard";
 import { CareCard } from "../questionnaires/settings/CareCard";
 import { CriteriaCard } from "../questionnaires/settings/CriteriaCard";
 import { QualityCard } from "../questionnaires/settings/QualityCard";
@@ -48,6 +49,7 @@ export function SettingsPage({
         </TabsContent>
         <TabsContent value="ai">
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+            <AiStatusCard s={s} />
             <CriteriaCard s={s} />
           </div>
         </TabsContent>

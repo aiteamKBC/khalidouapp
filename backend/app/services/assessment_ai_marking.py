@@ -324,7 +324,7 @@ def _mark_one(
         None,
     )
     answers, _ = results.answers_of(attempt)
-    model = settings.openai_marking_model.strip()
+    model = assessment_openai.marking_model()
     body = step = None
     outcome: object
     if target is None:
@@ -508,7 +508,7 @@ def _log_outcomes(
 def after_submit(bind: Engine, company_id: UUID, attempt_id: UUID) -> None:
     """Background task after a submit. Never raises; logs only the error type."""
     if not settings.assessments_enabled or not assessment_openai.configured(
-        settings.openai_marking_model
+        assessment_openai.marking_model()
     ):
         return
     try:
@@ -539,7 +539,7 @@ def after_submit(bind: Engine, company_id: UUID, attempt_id: UUID) -> None:
 
 
 def _require_set_up() -> None:
-    if not assessment_openai.configured(settings.openai_marking_model):
+    if not assessment_openai.configured(assessment_openai.marking_model()):
         raise ApiError("ASSESSMENT_AI_NOT_SET_UP", "AI marking is not set up.", 409)
 
 
@@ -584,7 +584,7 @@ def _run_for_hr(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dict
         "assessment_ai_marking_requested",
         "hci_assignment",
         entity_id=attempt_id,
-        details={"model": settings.openai_marking_model.strip()[:80]},
+        details={"model": assessment_openai.marking_model()[:80]},
     )
     commit(db)
     return mark_attempt(db, access.admin, company, attempt_id, retry=True)

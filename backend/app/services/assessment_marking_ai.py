@@ -16,7 +16,6 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
 
-from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal
 from app.domain.assessments import marking_ai
@@ -89,7 +88,7 @@ def suggest_mark(db: Session, access: AssessmentAccess, attempt_id: UUID, item_i
             "Only written answers waiting for a mark can get a suggestion.",
             422,
         )
-    model = settings.openai_marking_model.strip()
+    model = assessment_openai.marking_model()
     if not assessment_openai.configured(model):
         raise ApiError(
             "ASSESSMENT_AI_NOT_SET_UP",

@@ -20,7 +20,7 @@ from app.schemas.questionnaires import (
     ScheduleStatus,
     ScheduleUpdate,
 )
-from app.services import assessment_care, assessment_schedules
+from app.services import assessment_ai_status, assessment_care, assessment_schedules
 from app.services.assessment_access import require_assessments_enabled
 
 router = APIRouter(
@@ -84,3 +84,8 @@ def read_care(db: Database, access: Access):
 @router.put("/settings/care")
 def save_care(payload: CareSettings, db: Database, access: Access):
     return success_response(assessment_care.save(db, access, payload))
+
+
+@router.get("/settings/ai-status")
+def ai_status(access: Access):
+    return success_response(assessment_ai_status.read(access))

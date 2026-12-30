@@ -1069,10 +1069,9 @@ def marking_queue(
 
 
 def marking_ai_configured() -> bool:
-    from app.core.config import settings
     from app.services import assessment_openai
 
-    return assessment_openai.configured(settings.openai_marking_model)
+    return assessment_openai.configured(assessment_openai.marking_model())
 
 
 def _suggestions(db: Session, company, attempt_ids: list) -> dict:

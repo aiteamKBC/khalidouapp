@@ -49,6 +49,11 @@ def _model(model: str | None) -> str:
     return (settings.openai_plan_model if model is None else model).strip()
 
 
+def marking_model() -> str:
+    """Written marking: ``OPENAI_MARKING_MODEL``, else the plan model (spec 024)."""
+    return (settings.openai_marking_model.strip() or settings.openai_plan_model).strip()
+
+
 def configured(model: str | None = None) -> bool:
     """A key and a model are set. Plans check ``OPENAI_PLAN_MODEL``; the survey
     reading passes ``settings.openai_survey_model``."""
