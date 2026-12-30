@@ -4,6 +4,7 @@ import type { AssessmentsSummary, Catalogue, CatalogueExam, ExamRequestRow, Summ
 import { EXAM_NOTE_MAX, textLength } from "../../../electron/services/agentInputValidation";
 import { examDeviceNotice, readExamDevice } from "../../examDevice";
 import { InlineMessage, LanguageToggle, Section, StatePill } from "./Spec022Common";
+import { OwnResultsSection } from "./OwnResultsSection";
 import { spec022ErrorText } from "./spec022Errors";
 import "./spec022.css";
 
@@ -596,6 +597,8 @@ export function AssessmentsPage({ identity, onChanged }: { identity: string; onC
           </Section>
         </>
       )}
+
+      <OwnResultsSection identity={identity} zone={zone} />
     </section>
   );
 }

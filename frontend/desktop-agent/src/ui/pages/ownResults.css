@@ -1,0 +1,398 @@
+/* Spec 024: the employee's own questionnaire results. One data colour, the
+   skin's --k-plum-2 (4.0:1 or more on the card in every skin and mode); all
+   text stays in the ink tokens. The dot on a scale is the one repeated figure. */
+
+.s24-own {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.s24-own .s22-section {
+  gap: 14px;
+}
+
+/* ---------- this month ---------- */
+.s24-counts,
+.s24-facts {
+  display: grid;
+  gap: 14px 24px;
+  margin: 0;
+}
+
+.s24-counts {
+  grid-template-columns: repeat(3, minmax(0, max-content));
+  column-gap: 40px;
+}
+
+.s24-facts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 14px;
+  border-top: 1px solid var(--k-line-2);
+}
+
+.s24-own dt {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--k-muted);
+}
+
+.s24-own dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--k-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.s24-counts dd {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--k-ink);
+}
+
+.s24-own dd strong {
+  font-size: 13px;
+  color: var(--k-ink);
+}
+
+/* ---------- figures ---------- */
+.s24-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+}
+
+.s24-figure figcaption {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.s24-figure h3,
+.s24-analysis h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--k-ink);
+}
+
+.s24-figure .pg-chips {
+  flex: none;
+}
+
+.s24-profile {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 32px;
+}
+
+/* ---------- a dot on the topic's own scale ---------- */
+.s24-scales {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.s24-scales li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(110px, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.s24-scale-name {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--k-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.s24-scales strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  color: var(--k-ink);
+}
+
+.s24-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--k-muted);
+}
+
+.s24-rail {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--k-line);
+}
+
+.s24-dot {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin-inline-start: -5.5px;
+  border-radius: 999px;
+  background: var(--k-plum-2);
+  box-shadow: 0 0 0 2px var(--k-card);
+  transform: translateY(-50%);
+}
+
+/* ---------- trends ---------- */
+/* Each test takes as many columns as it has topics (up to three), so tests
+   with one topic share a row. A table takes the whole row. */
+.s24-trends {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px 28px;
+}
+
+.s24-trends > .s24-figure {
+  grid-column: span var(--s24-columns, 3);
+}
+
+.s24-trends > .s24-figure.is-table {
+  grid-column: 1 / -1;
+}
+
+.s24-plots {
+  display: grid;
+  grid-template-columns: repeat(var(--s24-columns, 3), minmax(0, 1fr));
+  gap: 20px 28px;
+}
+
+.s24-plot {
+  min-width: 0;
+}
+
+.s24-plot h4 {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--k-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.s24-change {
+  font-size: 11.5px;
+  color: var(--k-muted);
+}
+
+.s24-change bdi {
+  font-weight: 700;
+  color: var(--k-ink);
+}
+
+.s24-readout {
+  font-size: 11.5px;
+  color: var(--k-muted);
+}
+
+.s24-readout strong {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--k-ink);
+}
+
+.s24-plot-area {
+  border-radius: 6px;
+}
+
+.s24-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.s24-plot svg text {
+  font-size: 11px;
+  fill: var(--k-muted);
+}
+
+.s24-grid,
+.s24-cross {
+  stroke: var(--k-line);
+  stroke-width: 1;
+}
+
+.s24-cross {
+  stroke: var(--k-muted);
+}
+
+.s24-line {
+  fill: none;
+  stroke: var(--k-plum-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.s24-point {
+  fill: var(--k-plum-2);
+  stroke: var(--k-card);
+  stroke-width: 2;
+}
+
+.s24-ends {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 9%;
+  font-size: 11px;
+  color: var(--k-muted);
+}
+
+/* ---------- tables ---------- */
+.s24-scroll {
+  overflow-x: auto;
+}
+
+.s24-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  color: var(--k-ink);
+}
+
+.s24-table :is(th, td) {
+  padding: 7px 10px;
+  border-top: 1px solid var(--k-line-2);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.s24-table thead th {
+  border-top: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--k-muted);
+}
+
+.s24-table tbody th {
+  font-weight: 600;
+}
+
+/* ---------- analysis ---------- */
+.s24-analysis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 32px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--k-ink-2);
+}
+
+.s24-analysis > .s24-overview {
+  grid-column: 1 / -1;
+  max-width: 72ch;
+  font-size: 15px;
+  color: var(--k-ink);
+}
+
+.s24-analysis ul {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+  list-style: disc;
+}
+
+.s24-analysis[dir="rtl"] {
+  font-family: "IBM Plex Sans Arabic", "Inter Variable", "Inter", system-ui, sans-serif;
+}
+
+/* ---------- all results ---------- */
+.s24-results details + details {
+  border-top: 1px solid var(--k-line-2);
+}
+
+.s24-results summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 2px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--k-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.s24-results summary::-webkit-details-marker {
+  display: none;
+}
+
+.s24-results summary strong {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--k-ink);
+  overflow-wrap: anywhere;
+}
+
+.s24-results summary i {
+  font-size: 18px;
+  transition: transform 0.15s ease-out;
+}
+
+.s24-results details:not([open]) summary i {
+  transform: rotate(-90deg);
+}
+
+.s22-page[dir="rtl"] .s24-results details:not([open]) summary i {
+  transform: rotate(90deg);
+}
+
+.k-app.app-shell .s24-more {
+  align-self: flex-start;
+}
+
+.s24-results details > .s24-scales {
+  padding: 0 28px 12px;
+}
+
+.k-app.app-shell .s24-results summary:focus-visible {
+  outline: 2px solid var(--k-plum-2);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .s24-profile,
+  .s24-analysis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .s24-trends > .s24-figure {
+    grid-column: 1 / -1;
+  }
+
+  .s24-plots {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+
+  .s24-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (forced-colors: active) {
+  .s24-dot {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

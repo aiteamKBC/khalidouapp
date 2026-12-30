@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,6 +26,12 @@ import { canExempt } from "../../model/exit-rule";
 import { PersonRulesCard } from "./PersonRulesCard";
 import { ReportLink } from "./ReportLink";
 import "./assessments-admin.css";
+
+const PersonQuestionnaires = lazy(() =>
+  import("../questionnaires/own/OwnQuestionnaires").then((module) => ({
+    default: module.PersonQuestionnaires,
+  })),
+);
 
 /**
  * Employee profile tab (H9). Mounted only while the tab is open. One table for
@@ -127,6 +133,13 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
               </div>
             )}
           </Card>
+
+          {/* Spec 024: HR and General Admin only. A leader's view never asks for it. */}
+          {access?.is_hr ? (
+            <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+              <PersonQuestionnaires employeeId={employeeId} />
+            </Suspense>
+          ) : null}
 
           <PersonRulesCard employeeId={employeeId} name={detail.employee.name} />
 

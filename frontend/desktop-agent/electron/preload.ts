@@ -100,6 +100,7 @@ contextBridge.exposeInMainWorld("khaliduo", {
     ipcRenderer.invoke("agent:cancel-shift-reschedule", requestId),
   // Spec 022: Assessments, exam window, Profile and job description.
   assessmentsSummary: () => ipcRenderer.invoke("agent:assessments-summary"),
+  questionnaireResults: () => ipcRenderer.invoke("agent:assessments-questionnaires"),
   assessmentsCatalogue: () => ipcRenderer.invoke("agent:assessments-catalogue"),
   requestExam: (input: { instrumentId: string; note: string; requestKey: string }) =>
     ipcRenderer.invoke("agent:assessments-request-exam", input),

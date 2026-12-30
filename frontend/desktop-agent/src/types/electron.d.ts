@@ -625,6 +625,8 @@ declare global {
       checkForUpdates: () => Promise<{ success: boolean; message?: string }>;
       // Spec 022
       assessmentsSummary: () => Promise<IpcResult<AssessmentsSummary>>;
+      /** Spec 024. data null = the server is older and has no such answer. */
+      questionnaireResults: () => Promise<IpcResult<unknown>>;
       assessmentsCatalogue: () => Promise<IpcResult<Catalogue>>;
       requestExam: (input: { instrumentId: string; note: string; requestKey: string }) => Promise<IpcResult<unknown>>;
       cancelExamRequest: (input: { requestId: string; expectedRevision: number }) => Promise<IpcResult<unknown>>;

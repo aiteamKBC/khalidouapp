@@ -58,7 +58,7 @@ test("every spec 022 API call has an explicit 20 s bound", () => {
   assert.match(section, /export const SPEC022_TIMEOUT_MS = 20_000;/);
   const calls = section.match(/axios\.(get|post|patch)/g) ?? [];
   const bounded = section.match(/timeout: SPEC022_TIMEOUT_MS/g) ?? [];
-  assert.equal(calls.length, 14);
+  assert.equal(calls.length, 15); // 14 of spec 022, 1 of spec 024 (own questionnaire results)
   assert.equal(bounded.length, calls.length);
 });
 

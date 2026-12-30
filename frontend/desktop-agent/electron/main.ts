@@ -60,6 +60,7 @@ import {
   getCapturePause,
   getAssessmentNotifications,
   getMyAssessmentsSummary,
+  getMyQuestionnaireResults,
   getMyAssessmentCatalogue,
   createMyExamRequest,
   cancelMyExamRequest,
@@ -8514,6 +8515,10 @@ const invalidInput = (code: string): Spec022Result => ({ success: false, code, m
 
 ipcMain.handle("agent:assessments-summary", (event) =>
   spec022Call(event, "Assessments summary", "Could not load your assessments.", getMyAssessmentsSummary),
+);
+// Spec 024: read only; asked for by the Assessments page, never by tracking.
+ipcMain.handle("agent:assessments-questionnaires", (event) =>
+  spec022Call(event, "Questionnaire results", "Could not load your questionnaire results.", getMyQuestionnaireResults),
 );
 ipcMain.handle("agent:assessments-catalogue", (event) =>
   spec022Call(event, "Exam catalogue", "Could not load the exam list.", getMyAssessmentCatalogue),

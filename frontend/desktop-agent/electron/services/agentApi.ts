@@ -1446,6 +1446,20 @@ export async function getMyAssessmentsSummary() {
   return response.data.data;
 }
 
+/** Spec 024: the bound employee's own questionnaire results. Null = an older server without this route. */
+export async function getMyQuestionnaireResults() {
+  try {
+    const response = await axios.get<ApiSuccess<unknown>>(
+      `${getApiBaseUrl()}/agent/me/assessments/questionnaires`,
+      { headers: getAuthHeaders(), timeout: SPEC022_TIMEOUT_MS },
+    );
+    return response.data.data;
+  } catch (error) {
+    if ((error as { response?: { status?: number } }).response?.status === 404) return null;
+    throw error;
+  }
+}
+
 export async function getMyAssessmentCatalogue() {
   const response = await axios.get<ApiSuccess<unknown>>(
     `${getApiBaseUrl()}/agent/me/assessments/catalogue`,

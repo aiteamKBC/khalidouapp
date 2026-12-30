@@ -15,10 +15,12 @@ import "./employee.css";
 const EmployeePlayer = lazy(() => import("./EmployeePlayer"));
 const EmployeeSurvey = lazy(() => import("./EmployeeSurvey"));
 const EmployeePlan = lazy(() => import("./EmployeePlan"));
+const OwnQuestionnaires = lazy(() => import("../questionnaires/own/OwnQuestionnaires"));
 // While spec 013 is switched off on the server, the tab keeps the existing view.
 const LegacyAssessments = lazy(() => import("@/features/hci/components/ParticipantAssessments"));
 
-export type Section = "overview" | "catalogue" | "requests" | "results" | "plan" | "support";
+export type Section =
+  "overview" | "catalogue" | "requests" | "results" | "questionnaires" | "plan" | "support";
 export type OpenTarget =
   | {
       kind: "assignment";
@@ -33,6 +35,7 @@ const SECTIONS: { key: Section; label: string }[] = [
   { key: "catalogue", label: "Exams" },
   { key: "requests", label: "My requests" },
   { key: "results", label: "Results" },
+  { key: "questionnaires", label: "My questionnaires" },
   { key: "plan", label: "Development plan" },
   { key: "support", label: "Support" },
 ];
@@ -97,6 +100,11 @@ export default function EmployeeAssessments({ token }: { token: string }) {
       {section === "catalogue" && <EmployeeCatalogue token={token} onSection={setSection} />}
       {section === "requests" && <EmployeeRequests token={token} />}
       {section === "results" && <EmployeeResults token={token} />}
+      {section === "questionnaires" && (
+        <Suspense fallback={<Pending label="Loading your questionnaire results…" />}>
+          <OwnQuestionnaires token={token} />
+        </Suspense>
+      )}
       {section === "plan" && (
         <Suspense fallback={<Pending label="Loading your plan…" />}>
           <EmployeePlan token={token} />

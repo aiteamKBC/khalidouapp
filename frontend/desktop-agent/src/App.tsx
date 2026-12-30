@@ -76,6 +76,7 @@ import { TaskInbox } from "./ui/pages/TaskInbox";
 import type { EmployeePortalSection, TaskNoticeFeed } from "../electron/services/taskDeliveryTypes";
 import "./ui/pages/task-inbox.css";
 import { AssessmentsPage } from "./ui/pages/AssessmentsPage";
+import { forgetResultsExcept } from "./ownResults";
 import { ProfilePage } from "./ui/pages/ProfilePage";
 import { useSpec022Badges } from "./ui/pages/useSpec022Badges";
 import { useT } from "./i18n";
@@ -570,6 +571,7 @@ function App() {
   useEffect(() => {
     if (previousSpec022Identity.current === spec022Identity) return;
     previousSpec022Identity.current = spec022Identity;
+    forgetResultsExcept(spec022Identity);
     setActiveView((view) => (view === "assessments" || view === "profile" ? "home" : view));
   }, [spec022Identity]);
   const [projectFilterId, setProjectFilterId] = useState("");

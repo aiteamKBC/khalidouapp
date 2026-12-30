@@ -1,0 +1,106 @@
+// Spec 024 phase 4: a person's own questionnaire results (English). The portal
+// and the HR tab share every string except the few under `reader`.
+export const ownEn = {
+  lang: "en" as "en" | "ar",
+  dir: "ltr" as "ltr" | "rtl",
+  heading: "Questionnaire results",
+  language: "Language",
+  loading: "Loading questionnaire results…",
+  failed: "Questionnaire results did not load.",
+  stale: "The latest results did not load. The last loaded results are shown.",
+  retry: "Try again",
+  chart: "Chart",
+  table: "Table",
+  view: (title: string) => `View of ${title}`,
+  none: "No value",
+  scale: (min: string, max: string) => `Scale ${min} to ${max}`,
+  score: "Score",
+  topic: "Topic",
+  month: "Month",
+  date: "Date",
+  change: "Change",
+  reader: {
+    self: {
+      intro: "Your own answers over time. Only you, HR and General Admin can see this page.",
+      empty: "Your results appear here after you submit a questionnaire.",
+    },
+    hr: {
+      intro: "The employee sees the same results and the same analysis. Team leaders do not.",
+      empty: "Results appear here after the employee submits a questionnaire.",
+    },
+  },
+  emptyTitle: "No questionnaire results yet",
+  hidden: {
+    wellbeing: "Well-being results are not shown: your account does not have that permission.",
+  },
+  stats: {
+    title: "This month",
+    completed: "Completed",
+    due: "Still due",
+    streak: "Months answered in a row",
+    highest: "Highest topic",
+    lowest: "Lowest topic",
+    rise: "Biggest rise since last month",
+    fall: "Biggest fall since last month",
+    noneMonth: "No answers this month",
+    noneChange: "Needs answers in two months",
+    outOf: (max: string) => `out of ${max}`,
+    moved: (from: string, to: string) => `${from} to ${to}`,
+  },
+  trends: {
+    title: "Trends",
+    note: "One chart per topic, for questionnaires answered in more than one month. The change is since the previous answer.",
+    empty: "A trend appears when the same questionnaire is answered in a second month.",
+    stopped: (month: string) =>
+      `This history stops at ${month}. After that month the questionnaire became anonymous, so later answers are not linked to a person.`,
+    families: { person: "About the person", company: "About the company" },
+  },
+  profile: {
+    title: "Personal profile",
+    note: "Tendencies, not verdicts. There is no good or bad end of a scale.",
+    parts: {
+      personality: "Personality traits",
+      interests: "Work interests (RIASEC)",
+      aspiration: "Career aspiration",
+      orientation: "Career orientation",
+    },
+    submitted: (day: string) => `Answered ${day}`,
+  },
+  analysis: {
+    title: "Personal analysis",
+    note: "Written by AI from topic scores. The employee, HR and General Admin read the same text.",
+    states: {
+      none: "No analysis yet.",
+      waiting_for_answers:
+        "The analysis is written after a questionnaire about the person is submitted.",
+      queued: "The analysis is waiting to be written. It appears here by itself.",
+      working: "The analysis is being written. It appears here by itself.",
+      error: "The last analysis was not written.",
+      not_configured: "The personal analysis is not set up. The charts are complete without it.",
+    },
+    otherLanguage: {
+      en: "This analysis was written in English.",
+      ar: "This analysis was written in Arabic.",
+    },
+    written: (day: string) => `Written ${day}`,
+    write: "Write a new analysis",
+    requested: "A new analysis was requested",
+    failed: "The analysis was not requested. Try again.",
+    overview: "Overview",
+    strengths: "Strengths",
+    working_style: "Working style",
+    suits: {
+      self: "Tasks and environments that suit you",
+      hr: "Tasks and environments that suit the employee",
+    },
+    growth_areas: "Growth areas",
+    next_steps: "Suggested next steps",
+    changes: "What changed since the last analysis",
+  },
+  results: {
+    title: "All results",
+    note: "Topic scores only. Single answers are not shown.",
+    submitted: (day: string) => `Submitted ${day}`,
+  },
+};
+export type OwnStrings = typeof ownEn;
