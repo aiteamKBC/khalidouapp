@@ -8,6 +8,8 @@ cost anybody a meeting.
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 
 import pytest
@@ -32,6 +34,13 @@ def switch(request, monkeypatch):
 def old_id(request, world):
     """What the tracker still remembers: a task the removal command deleted, or one still there."""
     return SOME if request.param == "deleted" else str(world.old_task().id)
+
+
+@pytest.fixture()
+def folder():
+    """Shorter than pytest's own: with it the path of a picture is too long for Windows."""
+    with TemporaryDirectory(prefix="kh") as name:
+        yield Path(name)
 
 
 def data(response, status=200):
@@ -131,9 +140,9 @@ def test_a_meeting_on_an_old_task_is_kept_without_it(world, http, switch, old_id
     assert world.db.scalar(select(MeetingRecord.task_id)) is None
 
 
-def test_a_picture_of_a_session_on_an_old_task_arrives(world, http, switch, monkeypatch, tmp_path):
+def test_a_picture_of_a_session_on_an_old_task_arrives(world, http, switch, monkeypatch, folder):
     """The three calls of an installed tracker. It names the session, never a task."""
-    monkeypatch.setattr(settings, "screenshot_storage_path", str(tmp_path))
+    monkeypatch.setattr(settings, "screenshot_storage_path", folder)
     now = datetime.now(UTC)
     began = {"started_at": (now - timedelta(minutes=5)).isoformat()}
     session = data(http.post(f"{AGENT}/sessions/start", headers=http.agent, json=began))["session"]
@@ -157,4 +166,4 @@ def test_a_picture_of_a_session_on_an_old_task_arrives(world, http, switch, monk
     world.db.expire_all()
     row = world.db.get(Screenshot, UUID(shot))
     assert str(row.session_id) == session["id"]
-    assert (tmp_path / row.storage_path).read_bytes() == content
+    assert (folder / row.storage_path).read_bytes() == content
