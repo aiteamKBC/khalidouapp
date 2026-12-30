@@ -117,7 +117,8 @@ try:
                 if "--auth-refresh-only" in sys.argv
                 else [str(root / "e2e/tools/test_auction_houses_postgres.py"),
                       str(root / "e2e/tools/test_auction_houses_migrations.py"),
-                      str(root / "e2e/tools/test_old_task_removal.py"), "-q"]
+                      str(root / "e2e/tools/test_old_task_removal.py"),
+                      str(root / "e2e/tools/test_code_change_figures.py"), "-q"]
                 if "--auction-houses-only" in sys.argv
                 else [
                     str(root / "backend/tests/test_time_http_flow.py"),
@@ -148,6 +149,7 @@ try:
                     str(root / "e2e/tools/test_auction_houses_postgres.py"),
                     str(root / "e2e/tools/test_auction_houses_migrations.py"),
                     str(root / "e2e/tools/test_old_task_removal.py"),
+                    str(root / "e2e/tools/test_code_change_figures.py"),
                 ]
             ),
             "--tb=short",

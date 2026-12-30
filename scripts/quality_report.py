@@ -60,6 +60,7 @@ CONTRACTS = [
     ("old-tasks-removal-refused-over-points", "postgres-http.xml", "test_refused_while_there_are_old_points", 2),
     ("old-tasks-removal-only-the-old", "postgres-http.xml", "test_removes_the_old_system_and_nothing_else", 1),
     ("old-tasks-removal-hours-and-pay", "postgres-http.xml", "test_hours_and_pay_are_the_same_before_and_after", 1),
+    ("old-tasks-kept-by-the-new-code", "postgres-http.xml", "test_the_new_code_shows_the_same_hours_and_pay_and_leaves_every_old_row", 1),
     ("auction-houses-migrations-up", "postgres-http.xml", "test_auction_migrations_keep_every_old_row_on_the_way_up", 1),
     ("auction-houses-migrations-down-and-up", "postgres-http.xml", "test_auction_migrations_go_down_step_by_step_and_up_again", 1),
     ("auction-houses-migrations-refused", "postgres-http.xml", "test_auction_migrations_refuse_to_go_down_over_house_work", 9),

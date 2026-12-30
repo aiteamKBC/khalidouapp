@@ -207,6 +207,7 @@ The end-to-end specs were written with the milestones and run on 29 Dec 2026, on
 | `backend/tests/test_task_attachment_storage.py` | The same four checks, on files of house tasks |
 | `backend/tests/test_auction_tracking.py`, `test_auction_flag_off.py`, `test_metadata.py` | A task that is gone; no task at all while houses are off; the old tables have no model |
 | `e2e/tools/test_old_task_removal.py` | The removal command and the last migration on PostgreSQL, and hours and pay before and after |
+| `e2e/tools/test_code_change_figures.py` | The code of `main` and the new code read the same hours and pay from a company full of old tasks, and the new server leaves every old row alone |
 | `e2e/tools/test_auction_houses_migrations.py` | The new code on a database whose old rows are still there |
 | `e2e/web/auction-houses-off.spec.ts`, `e2e/desktop/auction-houses-off.spec.ts` | No tasks anywhere while houses are off; links of installed trackers still open |
 | Dashboard: `notices.test.ts`, `employee-query-policy.test.ts`, `task-label.test.ts`, `admin-navigation.test.ts` | Names of old and deleted tasks, old links, no menu entry |
