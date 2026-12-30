@@ -5,6 +5,8 @@ import {
   review,
   pair,
   type PairCommand,
+  type Note,
+  reviewChange,
   changeLink,
   type Assignment,
   type Filter,
@@ -23,7 +25,7 @@ export function useReview() {
   const [busy, setBusy] = useState(true);
   const active = useRef<AbortController | null>(null);
   const run = useCallback(
-    async function run(next: Filter, action?: Assignment | PairCommand) {
+    async function run(next: Filter, action?: Assignment | PairCommand | Note) {
       if (active.current) return;
       const owner = currentRequestScope();
       const task = new AbortController();
@@ -36,7 +38,10 @@ export function useReview() {
           await pair(action, task.signal);
           if (!current()) return;
           waitUntil("device_number" in action ? Date.now() + 180_000 : 0);
-        } else if (action) {
+        } else if (action && (action.action === "label" || action.action === "acknowledge")) {
+          await reviewChange(action, task.signal);
+          if (!current()) return;
+        } else if (action && (action.action === "link" || action.action === "unlink")) {
           await changeLink(action, task.signal);
           if (!current()) return;
           void cache.invalidateQueries({
@@ -64,7 +69,7 @@ export function useReview() {
           } else
             setError(
               action
-                ? "Could not verify the change. Refresh before trying again. Each ID and profile can only be linked once."
+                ? "Could not confirm the change. Refresh and check for a newer registration or an existing link."
                 : "Could not refresh this list. Check your access and connection.",
             );
         }

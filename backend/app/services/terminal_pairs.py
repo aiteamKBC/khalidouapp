@@ -3,12 +3,10 @@
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
@@ -16,15 +14,14 @@ from app.core.security import hash_token
 from app.models import (
     AdminUser,
     Company,
-    TerminalEvent,
     TerminalPair,
     TerminalRoster,
     TerminalRosterPerson,
 )
+from app.services.terminal_attendance import store_punches
 from app.services.audit import record_audit_log
 from app.services.terminal_roster import require_access
 
-START = datetime(2026, 12, 26)
 LIFETIME = timedelta(minutes=10)
 
 
@@ -183,13 +180,34 @@ def status(db: Session, token: str, mode: str) -> dict:
     pair.last_seen = datetime.now(UTC)
     if mode != "waiting":
         pair.mode = mode
-    result = {"approved": True, "needs_directory": pair.directory_at is None, "count": roster.count}
+    result = {
+        "approved": True,
+        "needs_directory": pair.directory_at is None or pair.refresh_directory,
+        "count": roster.count,
+    }
     db.commit()
     return result
 
 
+def _flag(person: TerminalRosterPerson, reason: str, now: datetime) -> None:
+    if person.change_token is None:
+        person.previous_name = None if reason == "added" else person.name
+    if reason in ("missing", "returned", "added"):
+        person.eligible_from = now.astimezone(ZoneInfo("Africa/Cairo")).replace(tzinfo=None)
+    person.change_kind = reason
+    person.change_token = uuid4()
+    person.changed_at = now
+
+
 def directory(db: Session, token: str, request_id: UUID, people: list[dict]) -> dict:
     pair, roster = _station(db, token)
+    # Serialize station snapshots with the administrator's identity decisions.
+    roster = db.scalars(
+        select(TerminalRoster)
+        .where(TerminalRoster.id == roster.id, TerminalRoster.company_id == pair.company_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
     if roster.request_id != request_id:
         current = {
             p.number: p
@@ -202,20 +220,35 @@ def directory(db: Session, token: str, request_id: UUID, people: list[dict]) -> 
         numbers = {p["number"] for p in people}
         if len(set(current) | numbers) > 4000:
             raise ApiError("ARCHIVE_FULL", "Review inactive terminal registrations.", 409)
+        now = datetime.now(UTC)
+        incoming = {item["number"]: item["name"] for item in people}
         for number, person in current.items():
-            person.present = number in numbers
-        for item in people:
-            existing = current.get(item["number"])
-            if existing is None:
-                db.add(TerminalRosterPerson(roster_id=roster.id, **item))
-            elif existing.employee_id is None:
-                existing.name = item["name"]
-            elif existing.name != item["name"]:
-                # A reused number cannot silently change the identity of a linked profile.
-                existing.present = False
-        roster.imported_at = datetime.now(UTC)
+            present = number in incoming
+            name = incoming.get(number, person.name)
+            if person.present == present and person.name == name and person.change_kind != "verify":
+                continue
+            if not present:
+                reason = "missing"
+            elif not person.present and not (
+                person.change_kind == "verify" and name != person.name
+            ):
+                reason = "returned"
+            else:
+                reason = "renamed"
+            _flag(person, reason, now)
+            person.present = present
+            person.name = name
+            # A registration label must not follow a reused number.
+            person.label = None
+        for number in numbers - current.keys():
+            person = TerminalRosterPerson(roster_id=roster.id, number=number, name=incoming[number])
+            if roster.imported_at is not None:
+                _flag(person, "added", now)
+            db.add(person)
+        roster.imported_at = now
         roster.request_id = request_id
         roster.count = len(set(current) | numbers)
+        pair.refresh_directory = False
     pair.directory_at = pair.last_seen = datetime.now(UTC)
     if pair.mode == "waiting":
         pair.mode = "directory"
@@ -228,11 +261,7 @@ def events(db: Session, token: str, request_id: UUID, items: list[dict], mode: s
     if pair.directory_at is None:
         raise ApiError("DIRECTORY_REQUIRED", "Sync directory first.", 409)
     now = datetime.now(ZoneInfo("Africa/Cairo")).replace(tzinfo=None)
-    if any(not START <= event["occurred_at"] <= now + timedelta(minutes=5) for event in items):
-        raise ApiError("CLOCK_RANGE", "Check terminal time.", 422)
-    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
-    values = [dict(item, roster_id=roster.id) for item in items]
-    db.execute(insert(TerminalEvent).values(values).on_conflict_do_nothing())
+    store_punches(db, roster, items, "terminal", now)
     pair.last_seen = datetime.now(UTC)
     pair.mode = mode
     db.commit()
