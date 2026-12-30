@@ -177,6 +177,42 @@ The end-to-end specs were written with the milestones and run on 29 Dec 2026, on
 | `backend/tests/test_auction_tasks.py` | changed: the counts beside the cards, the reader's id in the status |
 | `e2e/fixtures/houses.ts`, `e2e/fixtures/api.ts`, `scripts/test_khaliduo.py`, `scripts/quality_report.py` | changed: the invented column, one more person, the two specs in the stage and in what must have run |
 
+### M8: the old projects and tasks removed
+
+**Removed, because all they tested is gone:**
+
+| Test | What it tested |
+|---|---|
+| `backend/tests/test_project_queries.py`, `test_task_creation_responses.py` | Lists and answers of the old project and task addresses |
+| `backend/tests/test_task_delivery.py`, `test_task_points.py`, `e2e/tools/test_task_delivery_postgres.py` | Old points, auctions and approvals (spec 013) |
+| `backend/tests/test_task_metric_selection.py` | `/task-metrics` |
+| `test_project_permissions.py`: 2 of 4 | Project rights. The other two are now `test_tracking_settings_permissions.py` |
+| `test_team_authorization.py`: 17 | Old task lists, stages, workflow requests, approvals, the old picker and checklist, project scope |
+| `test_employee_portal.py`: 3 | Old stages, the deadline of an old task, the query for collaborators |
+| `test_employee_queries.py`: 2 | Collaborators and General Work in the preview on the employee page |
+| `test_auction_reviews.py`: 1 | House points against the old balance |
+| `test_auction_flag_off.py`: 10 | Old tasks while houses are off |
+| `test_auction_tracking.py`: 3, and the "old task" cases of two more | General Work, and an old task offered again after a restart |
+| Dashboard: `allocations.test.ts`, `task-collection.test.ts`, `task-time-metrics.test.ts`, 1 in `adapters.test.ts` | Dividing old points, the old board, old task times |
+| `e2e/chaos/`: `project-detail`, `project-readonly`, `projects-demand`, `task-time-precision` | The Projects & Tasks screens |
+| `e2e/chaos/web-demand.spec.ts`: 1 | The project list in the portal's old task form |
+| `e2e/web/task-delivery*.spec.ts`, `e2e/desktop/task-inbox.spec.ts` | Old points and auctions in the dashboard, the portal and the tracker |
+
+**Added or rewritten:**
+
+| Test | What |
+|---|---|
+| `backend/tests/test_old_tracker_addresses.py` | Every address an installed tracker still calls, with houses on and off; time, meetings and screenshots go on |
+| `backend/tests/test_removed_permissions.py` | Rights saved earlier for the old system do no harm |
+| `backend/tests/test_task_attachment_storage.py` | The same four checks, on files of house tasks |
+| `backend/tests/test_auction_tracking.py`, `test_auction_flag_off.py`, `test_metadata.py` | A task that is gone; no task at all while houses are off; the old tables have no model |
+| `e2e/tools/test_old_task_removal.py` | The removal command and the last migration on PostgreSQL, and hours and pay before and after |
+| `e2e/tools/test_auction_houses_migrations.py` | The new code on a database whose old rows are still there |
+| `e2e/web/auction-houses-off.spec.ts`, `e2e/desktop/auction-houses-off.spec.ts` | No tasks anywhere while houses are off; links of installed trackers still open |
+| Dashboard: `notices.test.ts`, `employee-query-policy.test.ts`, `task-label.test.ts`, `admin-navigation.test.ts` | Names of old and deleted tasks, old links, no menu entry |
+| Tracker: `houseTasksOnly.test.ts` | House tasks or "No task", nothing else |
+| `e2e/load`, `e2e/seed/seed_load.py` | The load test reads house tasks, with houses on |
+
 ## Commands
 
 From the repository root. Every suite runs in full, because shared task,
@@ -250,7 +286,7 @@ node lib/up.ts
 node lib/houses.ts on
 E2E_REUSE_STACK=1 npx playwright test web/auction-houses.spec.ts web/auction-houses-work.spec.ts web/auction-houses-points.spec.ts web/auction-houses-pages.spec.ts web/auction-houses-columns.spec.ts desktop/auction-houses.spec.ts desktop/auction-houses-screens.spec.ts
 node lib/houses.ts off
-E2E_REUSE_STACK=1 npx playwright test auction-houses-off web/task-delivery.spec.ts desktop/task-inbox.spec.ts
+E2E_REUSE_STACK=1 npx playwright test auction-houses-off
 node lib/down.ts
 ```
 
