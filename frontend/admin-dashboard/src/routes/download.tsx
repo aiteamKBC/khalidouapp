@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, Download, Laptop, ShieldCheck } from "lucide-react";
 import { API_BASE_URL } from "@/api/client";
 import { BrandLogo } from "@/components/ui/brand-logo";
+import { HrDownload } from "@/features/terminal-checks/components/hr-download";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -59,6 +60,7 @@ function DownloadPage() {
           </CardContent>
         </Card>
 
+        <HrDownload />
         <nav className="flex flex-wrap justify-center gap-4 text-sm">
           <a className="text-primary hover:underline" href="/employee">
             Employee dashboard
