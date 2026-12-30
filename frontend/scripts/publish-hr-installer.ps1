@@ -19,7 +19,8 @@ foreach ($file in @($path, (Join-Path (Split-Path $path -Parent) 'KhaliduoHR.exe
     $sig = Get-AuthenticodeSignature -LiteralPath $file
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $publisher.Thumbprint -or
         $sig.SignerCertificate.Subject -notlike 'CN=Kent Consultancy Internal Code Signing,*' -or
-        (Get-Item -LiteralPath $file).VersionInfo.ProductVersion -ne '1.0.1') {
+        (Get-Item -LiteralPath $file).VersionInfo.ProductVersion -ne '1.0.1' -or
+        (Get-Item -LiteralPath $file).VersionInfo.FileVersion -ne '1.0.1.2') {
         throw 'Invalid or unexpected HR signature/version.'
     }
 }

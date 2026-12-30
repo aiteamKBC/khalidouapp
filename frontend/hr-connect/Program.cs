@@ -10,8 +10,8 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyTitle("Khaliduo HR")]
 [assembly: AssemblyCompany("Kent Consultancy")]
 [assembly: AssemblyProduct("Khaliduo HR")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.1.2")]
+[assembly: AssemblyFileVersion("1.0.1.2")]
 [assembly: AssemblyInformationalVersion("1.0.1")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 

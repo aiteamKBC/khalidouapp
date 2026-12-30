@@ -13,8 +13,34 @@ namespace Khaliduo.HR
     // on disk, command line, environment or network service.
     internal static class VendorReader
     {
+        private static Type DriverType()
+        {
+            return Type.GetTypeFromProgID("zkemkeeper.ZKEM.1") ?? Type.GetTypeFromProgID("zkemkeeper.ZKEM");
+        }
+
+        internal static bool IsRegistered()
+        {
+            try { return DriverType() != null; }
+            catch (Exception) { return false; }
+        }
+
+        internal static Failure DriverFailure(int code)
+        {
+            switch (code)
+            {
+                case 2: return Failure.Sdk;
+                case 3: return Failure.DriverConnect;
+                case 4: return Failure.DriverKey;
+                case 5: return Failure.DriverTime;
+                case 6: return Failure.DriverName;
+                default: return Failure.Local;
+            }
+        }
+
         internal static async Task<ProbeResult> ReadAsync(Terminal device, CancellationToken stop)
         {
+            stop.ThrowIfCancellationRequested();
+            if (!IsRegistered()) throw new CheckFailure(Failure.Sdk, ReadStage.Driver);
             var info = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--vendor")
             {
                 UseShellExecute = false, CreateNoWindow = true,
@@ -29,11 +55,10 @@ namespace Khaliduo.HR
                 {
                     if (!proc.HasExited) proc.Kill();
                     proc.WaitForExit(2000);
-                    throw new CheckFailure(Failure.Timeout);
+                    throw new CheckFailure(Failure.Timeout, ReadStage.Driver);
                 }
                 stop.ThrowIfCancellationRequested();
-                if (proc.ExitCode == 2) throw new CheckFailure(Failure.Sdk);
-                if (proc.ExitCode != 0) throw new CheckFailure(Failure.Key);
+                if (proc.ExitCode != 0) throw new CheckFailure(DriverFailure(proc.ExitCode), ReadStage.Driver);
                 var name = proc.StandardOutput.ReadLine();
                 var ticks = long.Parse(proc.StandardOutput.ReadLine(), CultureInfo.InvariantCulture);
                 return new ProbeResult(name, new DateTime(ticks));
@@ -43,25 +68,31 @@ namespace Khaliduo.HR
         [STAThread]
         internal static int Run()
         {
-            var type = Type.GetTypeFromProgID("zkemkeeper.ZKEM.1") ?? Type.GetTypeFromProgID("zkemkeeper.ZKEM");
-            if (type == null) return 2;
+            int step = 2;
             dynamic sdk = null;
             try
             {
+                var type = DriverType();
+                if (type == null) return 2;
                 var target = Terminal.Parse(Console.ReadLine() ?? "", "4370", Console.ReadLine() ?? "");
                 sdk = Activator.CreateInstance(type);
-                if (!sdk.SetCommPassword(target.CommKey) ||
-                    !sdk.Connect_Net(target.Address.ToString(), target.Port)) return 3;
+                step = 4;
+                if (target.CommKey != 0 && !sdk.SetCommPassword(target.CommKey)) return step;
+                step = 3;
+                if (!sdk.Connect_Net(target.Address.ToString(), target.Port)) return step;
+                step = 5;
                 int y = 0, m = 0, d = 0, h = 0, min = 0, s = 0;
-                if (!sdk.GetDeviceTime(1, ref y, ref m, ref d, ref h, ref min, ref s)) return 3;
+                if (!sdk.GetDeviceTime(1, ref y, ref m, ref d, ref h, ref min, ref s)) return step;
+                var clock = new DateTime(y, m, d, h, min, s);
+                step = 6;
                 string model = "";
-                try { sdk.GetDeviceName(1, out model); } catch (Exception) { model = ""; }
-                var check = new ProbeResult(model ?? "", new DateTime(y, m, d, h, min, s));
+                if (!sdk.GetDeviceName(1, out model) || string.IsNullOrWhiteSpace(model)) return step;
+                var check = new ProbeResult(model, clock);
                 Console.WriteLine(check.Model);
                 Console.WriteLine(check.Clock.Ticks.ToString(CultureInfo.InvariantCulture));
                 return 0;
             }
-            catch (Exception) { return 3; }
+            catch (Exception) { return step; }
             finally
             {
                 if (sdk != null)

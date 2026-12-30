@@ -5,12 +5,19 @@ using System.Text.RegularExpressions;
 
 namespace Khaliduo.HR
 {
-    internal enum Failure { Settings, Photo, Network, Timeout, Protocol, Model, Key, Sdk, Storage, Rejected, Busy, Report }
+    internal enum Failure { Settings, Photo, Network, Timeout, Protocol, Model, Key, Sdk, Storage, Rejected, Busy, Report,
+                            Refused, Unreachable, DriverConnect, DriverKey, DriverTime, DriverName, Local }
+    internal enum ReadStage { Opening, Hello, Clock, Model, Driver }
 
     internal sealed class CheckFailure : Exception
     {
         internal readonly Failure Reason;
-        internal CheckFailure(Failure reason) { Reason = reason; }
+        internal readonly ReadStage Stage;
+        internal CheckFailure(Failure reason, ReadStage stage = ReadStage.Opening)
+        {
+            Reason = reason;
+            Stage = stage;
+        }
     }
 
     internal sealed class Terminal

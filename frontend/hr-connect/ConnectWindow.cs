@@ -26,6 +26,9 @@ namespace Khaliduo.HR
         private bool busy, reported, suppress;
         private DateTime nextReport;
         private readonly Func<Terminal, CancellationToken, Task<ProbeResult>> read;
+        private readonly Func<Terminal, CancellationToken, Task<ProbeResult>> driver;
+        private readonly Func<bool> hasDriver;
+        private bool monitorWithDriver;
         private readonly StackPanel settings, after;
         private bool hasSaved, verified;
         private const string ReportHelp = "Paste the 10-minute code from the download page to send only the check ID and app version.";
@@ -36,11 +39,15 @@ namespace Khaliduo.HR
         private Button Button(string name) { return Get<Button>(name); }
 
         internal ConnectWindow(Window window, LocalProfile profile,
-                               Func<Terminal, CancellationToken, Task<ProbeResult>> reader = null)
+                               Func<Terminal, CancellationToken, Task<ProbeResult>> reader = null,
+                               Func<Terminal, CancellationToken, Task<ProbeResult>> vendor = null,
+                               Func<bool> available = null)
         {
             this.view = window;
             this.profile = profile;
             read = reader ?? TerminalReader.ReadAsync;
+            driver = vendor ?? VendorReader.ReadAsync;
+            hasDriver = available ?? VendorReader.IsRegistered;
             ip = Get<TextBox>("Ip");
             key = Get<PasswordBox>("Key");
             ticket = Get<PasswordBox>("Ticket");
@@ -48,7 +55,7 @@ namespace Khaliduo.HR
             remember = Get<CheckBox>("Remember");
             settings = Get<StackPanel>("Settings");
             after = Get<StackPanel>("AfterCheck");
-            Label("Version").Text = "Khaliduo HR   " + Program.Version;
+            Label("Version").Text = "Khaliduo HR   " + Program.Version + "   ·   Build 2";
             ip.TextChanged += (s, e) =>
             {
                 if (suppress) return;
@@ -64,7 +71,8 @@ namespace Khaliduo.HR
             Button("Edit").Click += (s, e) => Expand(settings.Visibility != Visibility.Visible);
             Button("Defaults").Click += (s, e) => Populate(Terminal.FactoryDefaults(), "Default address");
             Button("Photo").Click += async (s, e) => await Photo();
-            Button("Connect").Click += async (s, e) => await Connect(false);
+            Button("Connect").Click += async (s, e) => await Connect(false, verified && monitorWithDriver);
+            Button("UseDriver").Click += async (s, e) => await Connect(false, true);
             Button("Forget").Click += (s, e) => Forget();
             Button("Send").Click += async (s, e) => await Confirm();
             ticket.GotKeyboardFocus += (s, e) => Button("Connect").IsDefault = false;
@@ -76,7 +84,7 @@ namespace Khaliduo.HR
             timer.Tick += async (s, e) =>
             {
                 timer.Stop();
-                if (!busy && monitor.IsChecked == true) await Connect(true);
+                if (!busy && monitor.IsChecked == true) await Connect(true, monitorWithDriver);
             };
 
             try
@@ -114,6 +122,7 @@ namespace Khaliduo.HR
             busy = value;
             Get<StackPanel>("Form").IsEnabled = !value;
             Button("Connect").IsEnabled = !value;
+            Button("UseDriver").IsEnabled = !value;
             Button("Forget").Visibility = hasSaved ? Visibility.Visible : Visibility.Collapsed;
             monitor.IsEnabled = !value && (verified || monitor.IsChecked == true);
             Get<Grid>("ReportForm").IsEnabled = !value && verified && currentCheck.HasValue && !reported;
@@ -142,6 +151,8 @@ namespace Khaliduo.HR
         private void Reset(string source)
         {
             monitor.IsChecked = false;
+            monitorWithDriver = false;
+            Button("UseDriver").Visibility = Visibility.Collapsed;
             schedule.Next(true);
             currentCheck = null;
             reported = verified = false;
@@ -206,11 +217,12 @@ namespace Khaliduo.HR
             finally { SetBusy(false); if (monitor.IsChecked == true) Schedule(true); }
         }
 
-        internal async Task Connect(bool automatic)
+        internal async Task Connect(bool automatic, bool useDriver = false)
         {
             if (busy || lifetime.IsCancellationRequested) return;
             timer.Stop();
             bool success = false;
+            Button("UseDriver").Visibility = Visibility.Collapsed;
             SetBusy(true);
             Notice("");
             if (!automatic)
@@ -227,9 +239,10 @@ namespace Khaliduo.HR
             try
             {
                 var device = Terminal.Parse(ip.Text.Trim(), Get<TextBox>("Port").Text, key.Password);
-                var result = await read(device, lifetime.Token);
+                var result = await (useDriver ? driver : read)(device, lifetime.Token);
                 lifetime.Token.ThrowIfCancellationRequested();
                 result.RequireMb20();
+                monitorWithDriver = useDriver;
                 success = verified = true;
                 if (!automatic)
                 {
@@ -247,25 +260,33 @@ namespace Khaliduo.HR
             }
             catch (Exception ex)
             {
-                var failure = ex as CheckFailure;
-                var reason = failure == null ? Failure.Network : failure.Reason;
+                var failure = ex as CheckFailure ?? new CheckFailure(Failure.Local);
+                var reason = failure.Reason;
+                var issue = ConnectionIssue.Explain(failure);
                 verified = false;
-                if (reason != Failure.Network && reason != Failure.Timeout)
+                if (reason != Failure.Network && reason != Failure.Timeout &&
+                    reason != Failure.Refused && reason != Failure.Unreachable)
                 {
                     monitor.IsChecked = false;
                     currentCheck = null;
                     ticket.Clear();
                     reported = false;
                 }
-                Label("Heading").Text = "Check your connection";
-                Label("Intro").Text = Message(reason);
+                Label("Heading").Text = issue.Title;
+                Label("Intro").Text = issue.Help;
                 Label("CheckId").Text = "";
                 Label("Fallback").Visibility = Visibility.Collapsed;
                 after.Visibility = monitor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
                 Get<Border>("ReportPanel").Visibility = Visibility.Collapsed;
-                Status(reason == Failure.Model ? "Model unverified" : "Check failed",
-                    "No new connection was confirmed.", "#FFB896", "");
-                if (!automatic || !currentCheck.HasValue) Expand(true);
+                Status("Support code " + issue.Code, "Share this code only. Keep your connection settings private.", "#FFB896", "");
+                if (!automatic || !currentCheck.HasValue)
+                {
+                    bool canUseDriver = !useDriver && issue.CanTryDriver && string.IsNullOrEmpty(key.Password) && hasDriver();
+                    Button("UseDriver").Visibility = canUseDriver ? Visibility.Visible : Visibility.Collapsed;
+                    Expand(!canUseDriver && (failure.Stage == ReadStage.Opening || reason == Failure.Key ||
+                           reason == Failure.Sdk || reason == Failure.DriverConnect || reason == Failure.DriverKey));
+                    Label("Fallback").Visibility = Visibility.Collapsed;
+                }
             }
             finally
             {
@@ -329,13 +350,7 @@ namespace Khaliduo.HR
         {
             switch (reason)
             {
-                case Failure.Settings: return "Enter a private IPv4 address and a Comm Key of up to six digits.";
                 case Failure.Photo: return "Choose a clear photo of the upper QR or enter the address manually. The previous settings are unchanged.";
-                case Failure.Protocol: return "The reply was incomplete or unexpected. Check the terminal address and try again.";
-                case Failure.Model: return "The device did not identify itself as an MB20. Check the model and IP on the terminal.";
-                case Failure.Timeout: return "The terminal took too long to reply. Check its power, cable and IP address.";
-                case Failure.Sdk: return "This key requires the 32-bit ZKTeco Standalone SDK on the PC.";
-                case Failure.Key: return "Check the Comm Key under PC Connection and verify the network address.";
                 case Failure.Storage: return "Connected, but Windows could not update the saved settings.";
                 case Failure.Rejected: return "The code is invalid or expired. Request a new one on the download page.";
                 case Failure.Busy: return "Khaliduo is busy. Try sending the confirmation in a minute.";

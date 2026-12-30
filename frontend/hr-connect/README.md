@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1
+# Khaliduo HR 1.0.1 · Build 2
 
 Windows connection pilot for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -43,6 +43,28 @@ terminal, an unsupported protocol or invalid key are separate setup issues.
 The direct adapter allows four standalone TCP operations (connect, read clock,
 read device name and exit). Never disable the device, clear records, set the
 clock or advance another reader's record marker.
+
+## Support codes
+
+The signed Windows file version is 1.0.1.2. Product version and optional
+receipt remain 1.0.1. Read the locally displayed code to support. No address,
+key, device identifiers or raw response are included in that code.
+
+* N1–N4 cover TCP timeout, refusal, unreachable route and other network errors.
+* H, T and R mark an open connection followed by failure during the initial
+  exchange, time read or name read. Digits 1–3 mean timeout, unexpected
+  response or interrupted connection. With a blank key and the registered
+  32-bit SDK, the operator can explicitly try the installed ZKTeco driver
+  for these failures. No automatic fallback or search is performed.
+* K1 means the terminal requested authorization. Confirm the PC Connection
+  setting with the administrator. M1 means the MB20 model was not verified.
+  Neither result offers an alternate driver or a confirmation receipt.
+* D1–D6 identify the missing driver, unsuccessful SDK connection, local key
+  configuration error, failed time read, failed name read or interrupted
+  driver. S1 means invalid input and L1 means an unexpected local error.
+
+After successful driver use, rechecks use that driver until settings are
+edited or the window is closed. The selected driver is not stored.
 
 ## Build and deployment
 

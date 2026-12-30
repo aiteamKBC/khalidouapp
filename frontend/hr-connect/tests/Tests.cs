@@ -36,6 +36,7 @@ namespace Khaliduo.HR
                 Program.Bootstrap();
                 Inputs(args);
                 Protocol();
+                SupportCodes();
                 Loopback();
                 Receipts();
                 Views(args[0]);
@@ -168,7 +169,7 @@ namespace Khaliduo.HR
                 using (var idle = listener.AcceptTcpClient())
                 {
                     Check(Task.WhenAny(pending, Task.Delay(2500)).Result == pending, "bounded wait");
-                    Reject(() => pending.GetAwaiter().GetResult(), Failure.Timeout);
+                    ExpectCode(() => pending.GetAwaiter().GetResult(), "H1");
                 }
                 using (var stop = new CancellationTokenSource())
                 {
@@ -183,6 +184,36 @@ namespace Khaliduo.HR
                 }
             }
             finally { listener.Stop(); }
+        }
+
+        private static void ExpectCode(Action action, string expected)
+        {
+            try { action(); }
+            catch (CheckFailure error)
+            {
+                Check(ConnectionIssue.Explain(error).Code == expected, "wrong diagnosis for " + expected);
+                return;
+            }
+            throw new Exception("expected support code " + expected);
+        }
+
+        private static void SupportCodes()
+        {
+            ExpectCode(() => Probe(new FixtureStream("0000000000000000")), "H2");
+            ExpectCode(() => Probe(new FixtureStream(Hello + Clock.Substring(0, 28))), "T2");
+            ExpectCode(() => Probe(new FixtureStream(Hello + Clock)), "R2");
+            ExpectCode(() => Probe(new FixtureStream("5050827208000000d507eef73c000000")), "K1");
+            foreach (var reason in new[] { Failure.Timeout, Failure.Refused, Failure.Unreachable, Failure.Network })
+            {
+                var issue = ConnectionIssue.Explain(new CheckFailure(reason));
+                Check(issue.Code.StartsWith("N") && !issue.CanTryDriver, "unreachable device is not a key failure");
+            }
+            foreach (int exit in new[] { 2, 3, 4, 5, 6 })
+            {
+                var issue = ConnectionIssue.Explain(new CheckFailure(VendorReader.DriverFailure(exit), ReadStage.Driver));
+                Check(issue.Code == "D" + (exit - 1) && !issue.CanTryDriver, "driver reporting step");
+            }
+            Check(VendorReader.DriverFailure(-1) == Failure.Local, "unknown exit is not bad credentials");
         }
 
         private sealed class Capture : HttpMessageHandler
@@ -287,13 +318,13 @@ namespace Khaliduo.HR
                 key.Password = "456";
                 reply = () => Task.FromResult(new ProbeResult("Other", DateTime.Now));
                 Click(window, "Connect");
-                Check(probes == 2 && state.Text == "Model unverified" && !report.IsEnabled,
+                Check(probes == 2 && state.Text == "Support code M1" && !report.IsEnabled,
                       "different terminal cannot connect or report");
                 Check(profile.Load().Address.Equals(Terminal.FactoryDefaults().Address), "keep last known good profile");
                 Render(window, Path.Combine(dir, "mismatch.png"), 832, 588);
                 reply = () => { throw new CheckFailure(Failure.Timeout); };
                 Click(window, "Connect");
-                Check(probes == 3 && state.Text == "Check failed" && !monitor.IsEnabled, "no hidden retries");
+                Check(probes == 3 && state.Text == "Support code N1" && !monitor.IsEnabled, "no hidden retries");
                 Check(settings.Visibility == Visibility.Visible, "settings open on failure");
                 Render(window, Path.Combine(dir, "compact.png"), 764, 485);
                 reply = () => Task.FromResult(new ProbeResult("mb20", DateTime.Now));
@@ -365,7 +396,7 @@ namespace Khaliduo.HR
                     Click(invalid, "Defaults");
                     reply = () => Task.FromResult(new ProbeResult("", DateTime.Now));
                     Click(invalid, "Connect");
-                    Check(probes == 9 && ((TextBlock)invalid.FindName("State")).Text == "Model unverified" &&
+                    Check(probes == 9 && ((TextBlock)invalid.FindName("State")).Text == "Support code M1" &&
                           !((Grid)invalid.FindName("ReportForm")).IsEnabled &&
                           File.ReadAllText(invalidPath) == "Unreadable profile",
                           "no name cannot replace an existing profile or enable reporting");
@@ -376,7 +407,56 @@ namespace Khaliduo.HR
                 }
             }
             finally { invalid.Close(); File.Delete(invalidPath); }
+            DriverView(dir);
             app.Shutdown();
+        }
+
+        private static void DriverView(string dir)
+        {
+            var window = Program.Window();
+            var profile = new LocalProfile(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".view-test"));
+            var state = (TextBlock)window.FindName("State");
+            var report = (Grid)window.FindName("ReportForm");
+            var alternative = (Button)window.FindName("UseDriver");
+            int attempts = 0;
+            int vendorCalls = 0;
+            bool installed = false;
+            var failure = new CheckFailure(Failure.Protocol, ReadStage.Clock);
+            using (var controller = new ConnectWindow(window, profile,
+                (terminal, stop) => { attempts++; throw failure; },
+                (terminal, stop) => {
+                    vendorCalls++;
+                    return Task.FromResult(new ProbeResult(vendorCalls == 1 ? "Other" : "MB20", DateTime.Now));
+                }, () => installed))
+            {
+                Click(window, "Connect");
+                Check(alternative.Visibility == Visibility.Collapsed && state.Text == "Support code T2", "no driver installed");
+                installed = true;
+                failure = new CheckFailure(Failure.Key, ReadStage.Hello);
+                Click(window, "Connect");
+                Check(alternative.Visibility == Visibility.Collapsed && state.Text == "Support code K1", "no fallback on authorization");
+                Render(window, Path.Combine(dir, "key.png"), 832, 588);
+                failure = new CheckFailure(Failure.Timeout, ReadStage.Hello);
+                Click(window, "Connect");
+                Check(attempts == 3 && vendorCalls == 0 && alternative.Visibility == Visibility.Visible, "driver is opt-in only");
+                Check(!report.IsEnabled && profile.Load() == null, "partial handshake never confirms");
+                Render(window, Path.Combine(dir, "handshake.png"), 832, 588);
+                Click(window, "UseDriver");
+                Check(vendorCalls == 1 && state.Text == "Support code M1" && !report.IsEnabled, "driver must verify MB20");
+                Check(alternative.Visibility == Visibility.Collapsed && profile.Load() == null, "no retry on model mismatch");
+                Click(window, "Connect");
+                Click(window, "UseDriver");
+                Check(attempts == 4 && vendorCalls == 2 && report.IsEnabled && state.Text == "MB20 connected", "successful driver check");
+                Check(profile.Load().Address.Equals(Terminal.FactoryDefaults().Address), "verified driver endpoint");
+                Click(window, "Connect");
+                Check(attempts == 4 && vendorCalls == 3, "recheck uses the verified transport");
+                Click(window, "Edit");
+                Click(window, "Defaults");
+                Click(window, "Connect");
+                Check(attempts == 5 && vendorCalls == 3, "editing resets the verified transport");
+                profile.Forget();
+            }
+            window.Close();
         }
     }
 }

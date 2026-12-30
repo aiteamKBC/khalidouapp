@@ -17,6 +17,7 @@ namespace Khaliduo.HR
         private readonly Stream stream;
         private readonly CancellationToken token;
         private ushort session, sequence;
+        private ReadStage stage = ReadStage.Opening;
         private static readonly byte[] ModelQuery = Encoding.ASCII.GetBytes("~DeviceName\0");
 
         internal TerminalReader(Stream stream, CancellationToken token)
@@ -42,19 +43,36 @@ namespace Khaliduo.HR
             using (var client = new TcpClient(AddressFamily.InterNetwork))
             using (timeout.Token.Register(client.Close))
             {
+                TerminalReader reader = null;
                 timeout.CancelAfter(limit);
                 try
                 {
                     await client.ConnectAsync(address, port).ConfigureAwait(false);
                     using (var net = client.GetStream())
-                        return await new TerminalReader(net, timeout.Token).IdentifyAsync().ConfigureAwait(false);
+                    {
+                        reader = new TerminalReader(net, timeout.Token);
+                        return await reader.IdentifyAsync().ConfigureAwait(false);
+                    }
                 }
                 catch (Exception e)
                 {
                     stop.ThrowIfCancellationRequested();
-                    if (timeout.IsCancellationRequested) throw new CheckFailure(Failure.Timeout);
+                    var at = reader == null ? ReadStage.Opening : reader.stage;
+                    if (timeout.IsCancellationRequested) throw new CheckFailure(Failure.Timeout, at);
+                    var socket = e as SocketException;
+                    if (socket != null && reader == null)
+                    {
+                        if (socket.SocketErrorCode == SocketError.ConnectionRefused)
+                            throw new CheckFailure(Failure.Refused);
+                        if (socket.SocketErrorCode == SocketError.TimedOut)
+                            throw new CheckFailure(Failure.Timeout);
+                        if (socket.SocketErrorCode == SocketError.NetworkUnreachable ||
+                            socket.SocketErrorCode == SocketError.HostUnreachable ||
+                            socket.SocketErrorCode == SocketError.NetworkDown)
+                            throw new CheckFailure(Failure.Unreachable);
+                    }
                     if (e is SocketException || e is IOException || e is ObjectDisposedException)
-                        throw new CheckFailure(Failure.Network);
+                        throw new CheckFailure(Failure.Network, at);
                     throw;
                 }
             }
@@ -62,10 +80,19 @@ namespace Khaliduo.HR
 
         internal async Task<ProbeResult> IdentifyAsync()
         {
+            try { return await ReadIdentityAsync().ConfigureAwait(false); }
+            catch (CheckFailure ex) { throw new CheckFailure(ex.Reason, stage); }
+        }
+
+        private async Task<ProbeResult> ReadIdentityAsync()
+        {
+            stage = ReadStage.Hello;
             await Exchange(Op.Hello).ConfigureAwait(false);
+            stage = ReadStage.Clock;
             var time = await Exchange(Op.Clock).ConfigureAwait(false);
             if (time.Length < 4) throw new CheckFailure(Failure.Protocol);
             var clock = ProbeResult.DecodeClock(BitConverter.ToUInt32(time, 0));
+            stage = ReadStage.Model;
             var label = await Exchange(Op.Model).ConfigureAwait(false);
             string name = Encoding.ASCII.GetString(label).Split('\0')[0].Trim();
             const string prefix = "~DeviceName=";
