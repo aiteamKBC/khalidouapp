@@ -1,5 +1,6 @@
 """Device-initiated pairing for the single-company MB20 pilot. No profile changes."""
 
+import hmac
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ from app.core.security import hash_token
 from app.models import (
     AdminUser,
     Company,
+    TerminalEvent,
     TerminalPair,
     TerminalRoster,
     TerminalRosterPerson,
@@ -173,7 +175,7 @@ def _station(db: Session, token: str, pending=False):
     return pair, roster
 
 
-def status(db: Session, token: str, mode: str) -> dict:
+def status(db: Session, token: str, mode: str, include_receipts: bool = False) -> dict:
     pair, roster = _station(db, token, pending=True)
     if not pair.active:
         return {"approved": False}
@@ -185,6 +187,23 @@ def status(db: Session, token: str, mode: str) -> dict:
         "needs_directory": pair.directory_at is None or pair.refresh_directory,
         "count": roster.count,
     }
+    if include_receipts:
+        # Reconnect only. Include raw repeats so the helper need not re-send them.
+        event = TerminalEvent
+        known = db.execute(
+            select(event.number, event.occurred_at, event.kind)
+            .where(event.roster_id == roster.id)
+            .order_by(event.occurred_at.desc())
+            .limit(4000)
+        )
+        result["receipts"] = [
+            hmac.digest(
+                token.encode(),
+                f"{number}|{at.isoformat(timespec='seconds')}|{kind}".encode(),
+                "sha256",
+            ).hex()[:32]
+            for number, at, kind in known
+        ]
     db.commit()
     return result
 
@@ -261,8 +280,12 @@ def events(db: Session, token: str, request_id: UUID, items: list[dict], mode: s
     if pair.directory_at is None:
         raise ApiError("DIRECTORY_REQUIRED", "Sync directory first.", 409)
     now = datetime.now(ZoneInfo("Africa/Cairo")).replace(tzinfo=None)
-    store_punches(db, roster, items, "terminal", now)
+    added = store_punches(db, roster, items, "terminal", now)
     pair.last_seen = datetime.now(UTC)
+    if added:
+        pair.last_delivery_at = pair.last_seen
+        latest = max(item["occurred_at"] for item in items)
+        pair.last_device_at = max(pair.last_device_at or latest, latest)
     pair.mode = mode
     db.commit()
     return {"request_id": str(request_id), "count": len(items)}

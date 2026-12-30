@@ -1,6 +1,6 @@
 """Review-only device ledger. All event timestamps are local terminal wall time."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from zoneinfo import ZoneInfo
 from uuid import UUID
@@ -21,6 +21,7 @@ from app.models import (
 )
 from app.services.audit import record_audit_log
 from app.services.permissions import has_capability
+from app.services.terminal_repeats import refresh_repeats
 
 FIRST = datetime(2026, 12, 26)
 FIRST_PUNCH = datetime(2026, 12, 30)
@@ -36,7 +37,7 @@ def wall_now():
 def attach_open_events(db: Session, person: TerminalRosterPerson):
     if person.employee_id is None or person.change_token or not person.present:
         return
-    db.execute(
+    changed = db.execute(
         update(TerminalEvent)
         .where(
             TerminalEvent.roster_id == person.roster_id,
@@ -45,7 +46,9 @@ def attach_open_events(db: Session, person: TerminalRosterPerson):
             TerminalEvent.occurred_at >= (person.eligible_from or FIRST),
         )
         .values(employee_id=person.employee_id)
+        .returning(TerminalEvent.number, TerminalEvent.occurred_at)
     )
+    refresh_repeats(db, person.roster_id, changed)
 
 
 def store_punches(
@@ -79,14 +82,28 @@ def store_punches(
         )
     }
     values = []
+    received_at = datetime.now(UTC)
     for item in items:
         owner = owners.get(item["number"])
         valid = owner and item["occurred_at"] >= (owner.eligible_from or FIRST)
         values.append(
-            dict(item, roster_id=roster.id, origin=origin, employee_id=owner.id if valid else None)
+            dict(
+                item,
+                roster_id=roster.id,
+                origin=origin,
+                employee_id=owner.id if valid else None,
+                received_at=received_at,
+            )
         )
     insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
-    return db.execute(insert(TerminalEvent).values(values).on_conflict_do_nothing()).rowcount
+    changed = db.execute(
+        insert(TerminalEvent)
+        .values(values)
+        .on_conflict_do_nothing()
+        .returning(TerminalEvent.number, TerminalEvent.occurred_at)
+    ).all()
+    refresh_repeats(db, roster.id, changed)
+    return len(changed)
 
 
 def import_rows(db: Session, admin: AdminUser, items: list[dict]):
@@ -153,6 +170,7 @@ def _personal_times(company_id: UUID, employee_id: UUID, start: datetime, end: d
         .where(
             TerminalRoster.company_id == company_id,
             event.employee_id == employee_id,
+            event.is_repeat.is_(False),
             event.occurred_at >= start,
             event.occurred_at < end,
         )
@@ -232,6 +250,7 @@ def ledger(
         )
         .where(
             TerminalRoster.company_id == admin.company_id,
+            event.is_repeat.is_(False),
             event.occurred_at >= max(FIRST, start),
             event.occurred_at < end,
         )
@@ -265,6 +284,10 @@ def ledger(
         "more": len(raw) > limit,
         "mode": pair.mode if pair else "offline",
         "last_seen": pair.last_seen.isoformat() if pair and pair.last_seen else None,
+        "last_delivery_at": pair.last_delivery_at.isoformat()
+        if pair and pair.last_delivery_at
+        else None,
+        "last_device_at": pair.last_device_at.isoformat() if pair and pair.last_device_at else None,
         "rows": [
             {
                 "time": r.occurred_at.isoformat(),

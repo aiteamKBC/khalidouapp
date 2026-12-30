@@ -199,7 +199,8 @@ export default function MyFingerprints({
         </div>
       )}
       <p className="px-5 py-3 text-xs text-ew-ink-2">
-        Only recorded punches appear here. A missing punch never confirms an absence or a checkout.
+        Repeats within 5 seconds show the first punch. A missing punch never confirms an absence or
+        a checkout.
       </p>
     </section>
   );

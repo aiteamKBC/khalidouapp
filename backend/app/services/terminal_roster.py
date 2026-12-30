@@ -164,6 +164,10 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
             "id": str(pair.id),
             "mode": pair.mode,
             "last_seen": pair.last_seen.isoformat() if pair.last_seen else None,
+            "last_delivery_at": pair.last_delivery_at.isoformat()
+            if pair.last_delivery_at
+            else None,
+            "last_device_at": pair.last_device_at.isoformat() if pair.last_device_at else None,
             "directory_at": pair.directory_at.isoformat() if pair.directory_at else None,
         }
         if pair
@@ -200,6 +204,7 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
                 .where(
                     TerminalEvent.roster_id == person.roster_id,
                     TerminalEvent.number == person.number,
+                    TerminalEvent.is_repeat.is_(False),
                 )
                 .order_by(TerminalEvent.occurred_at.desc())
                 .limit(1)
