@@ -96,7 +96,6 @@ def main():
             step("dashboard-types", [node, str(dashboard / "node_modules/typescript/bin/tsc"), "--noEmit"], dashboard)
             files = sorted(glob.glob(str(dashboard / "src/lib/*.test.ts")))
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
-            files.append(str(dashboard / "src/features/task-delivery/allocations.test.ts"))
             files.extend(sorted(glob.glob(str(dashboard / "src/features/assessments/*.test.ts"))))
             files.extend(sorted(glob.glob(str(dashboard / "src/features/auction-houses/*.test.ts"))))
             files.extend(sorted(glob.glob(str(dashboard / "scripts/*.test.mjs"))))

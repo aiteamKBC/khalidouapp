@@ -1,6 +1,5 @@
 export type WorkspaceTab =
   | "overview"
-  | "tasks"
   /** Auction-house work (spec 023); offered only while the server has the feature on. */
   | "house-work"
   | "attendance"
@@ -11,7 +10,17 @@ export type WorkspaceTab =
   | "assessments"
   | "profile";
 export type WorkspaceDrawer =
-  "none" | "breakdown" | "task" | "add-task" | "manual" | "holiday" | "profile" | "request-detail";
+  "none" | "breakdown" | "manual" | "holiday" | "profile" | "request-detail";
+
+/** The section a link opens. A link to a section that no longer exists, such as the old tasks, opens the overview. */
+export function entryTab(view: string | null): WorkspaceTab {
+  return view === "fingerprints" ||
+    view === "screenshots" ||
+    view === "assessments" ||
+    view === "profile"
+    ? view
+    : "overview";
+}
 
 export function employeePlaceholderInScope<Data>(
   previous: Data | undefined,
@@ -32,18 +41,12 @@ export function employeeWorkspaceNeeds(input: {
   trackerView: string;
 }) {
   const overview = !input.trackerMode && input.tab === "overview";
-  const tasksView = input.trackerMode
-    ? input.trackerView === "tracker" || input.trackerView === "tasks"
-    : input.tab === "tasks";
   const requestsView = input.trackerMode
     ? input.trackerView === "requests"
     : input.tab === "requests";
   const requests = overview || requestsView || input.drawer === "request-detail";
   return {
-    tasks: overview || tasksView || input.drawer === "task",
-    projects: input.drawer === "add-task" || (input.trackerMode && input.trackerView === "tracker"),
     timeRequests: requests,
     leaveRequests: requests || input.drawer === "holiday",
-    taskWorkspace: input.drawer === "task",
   };
 }

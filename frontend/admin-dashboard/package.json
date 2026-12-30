@@ -14,6 +14,8 @@
     "test:member-activity": "node --experimental-strip-types --test src/lib/member-activity-status.test.ts",
     "test:security": "node --experimental-strip-types --test src/lib/security-boundaries.test.ts",
     "test:timesheets": "node --experimental-strip-types --test src/lib/timesheet-pagination.test.ts",
+    "test:navigation": "node --experimental-strip-types --test src/lib/admin-navigation.test.ts src/lib/employee-query-policy.test.ts",
+    "test:work-names": "node --experimental-strip-types --test src/lib/task-label.test.ts src/lib/notices.test.ts",
     "lint": "eslint src",
     "format": "prettier --write .",
     "test:employee-workspace": "node --experimental-strip-types --test src/components/employee-workspace/adapters.test.ts",

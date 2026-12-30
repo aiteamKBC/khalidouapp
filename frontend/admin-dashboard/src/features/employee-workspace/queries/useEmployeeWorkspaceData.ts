@@ -3,13 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import {
   employeeMe,
   employeeSummary,
-  employeeTasks,
-  employeeProjects,
   employeeWorkProfile,
   employeeTimeRequests,
   employeeLeaveRequests,
   employeeNotifications,
-  employeeTaskWorkspace,
 } from "@/api/employee-portal";
 import { retryTransientRequest } from "@/api/client";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
@@ -28,7 +25,6 @@ export function useEmployeeWorkspaceData(
     drawer: WorkspaceDrawer;
     trackerMode: boolean;
     trackerView: string;
-    activeTaskId: string | null;
   },
 ) {
   const key = useMemo(() => ["employee-portal", jwtSubjectScopeKey(token)] as const, [token]);
@@ -53,19 +49,6 @@ export function useEmployeeWorkspaceData(
     queryKey: [...key, "summary"],
     queryFn: ({ signal }) => employeeSummary(token, signal),
     ...live,
-  });
-  const tasksQuery = useQuery({
-    queryKey: [...key, "tasks"],
-    queryFn: ({ signal }) => employeeTasks(token, signal),
-    ...live,
-    enabled: needs.tasks,
-  });
-  const projectsQuery = useQuery({
-    queryKey: [...key, "projects"],
-    queryFn: ({ signal }) => employeeProjects(token, signal),
-    staleTime: 300_000,
-    retry: retryTransientRequest,
-    enabled: needs.projects,
   });
   const workProfile = useQuery({
     queryKey: [...key, "work-profile"],
@@ -93,15 +76,7 @@ export function useEmployeeWorkspaceData(
     ...live,
     refetchInterval: 30_000,
   });
-  const workspace = useQuery({
-    queryKey: [...key, "task-workspace", view.activeTaskId],
-    queryFn: ({ signal }) => employeeTaskWorkspace(token, view.activeTaskId!, signal),
-    enabled: needs.taskWorkspace && Boolean(view.activeTaskId),
-    retry: retryTransientRequest,
-  });
   const sectionErrors = [
-    needs.tasks && tasksQuery,
-    needs.projects && projectsQuery,
     workProfile,
     needs.timeRequests && timeRequests,
     needs.leaveRequests && leaveRequests,
@@ -111,13 +86,10 @@ export function useEmployeeWorkspaceData(
     key,
     me,
     summaryQuery,
-    tasksQuery,
-    projectsQuery,
     workProfile,
     timeRequests,
     leaveRequests,
     notificationsQuery,
-    workspace,
     sectionErrors,
   };
 }
