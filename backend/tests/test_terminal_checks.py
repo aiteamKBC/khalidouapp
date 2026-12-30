@@ -66,17 +66,20 @@ def office():
     engine.dispose()
 
 
-def test_single_use_confirmation_and_safe_retry(office):
+@pytest.mark.parametrize("version", ["1.0.0", "1.0.1"])
+def test_single_use_confirmation_and_safe_retry(office, version):
     client, db, user = office
     assert client.get(BASE + "/latest").json()["data"]["last"] is None
     issued = client.post(BASE + "/codes")
     assert issued.status_code == 201
     assert "no-store" in issued.headers["cache-control"]
     code = issued.json()["data"]["code"]
-    query = {"check_id": str(uuid4()), "hr_version": "1.0.0"}
+    query = {"check_id": str(uuid4()), "hr_version": version}
     headers = {"X-Khaliduo-Check": code}
     url = BASE + "/confirm"
     assert client.post(url, json=query).status_code == 403
+    wrong_version = {**query, "hr_version": "unreleased"}
+    assert client.post(url, json=wrong_version, headers=headers).status_code == 422
     for extra in ("company_id", "name", "password", "logs", "ip"):
         assert client.post(url, json={**query, extra: "x"}, headers=headers).status_code == 422
     for _ in range(2):
@@ -88,7 +91,11 @@ def test_single_use_confirmation_and_safe_retry(office):
     assert len(rows) == 2
     assert all(code not in str(vars(row)) for row in rows)
     assert all(row.ip_address is None for row in rows)
-    assert client.get(BASE + "/latest").json()["data"]["last"]["check_id"] == query["check_id"]
+    latest = client.get(BASE + "/latest").json()["data"]["last"]
+    assert latest["check_id"] == query["check_id"]
+    assert latest["hr_version"] == version
+    other = "1.0.0" if version == "1.0.1" else "1.0.1"
+    assert client.post(url, json={**query, "hr_version": other}, headers=headers).status_code == 403
     user.company_id = uuid4()
     db.commit()
     assert client.get(BASE + "/latest").json()["data"]["last"] is None

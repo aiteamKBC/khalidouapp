@@ -21,7 +21,7 @@ Database = Annotated[Session, Depends(get_db)]
 class ConnectionReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
     check_id: UUID4
-    hr_version: Literal["1.0.0"]
+    hr_version: Literal["1.0.0", "1.0.1"]
 
 
 @router.post("/codes", status_code=201)
