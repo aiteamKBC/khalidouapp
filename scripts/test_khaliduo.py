@@ -84,7 +84,8 @@ def main():
             step("architecture", [sys.executable, str(ROOT / "scripts/check_architecture.py")])
             step("backend-static", [sys.executable, "-m", "ruff", "check", "--select", "F821", "app"], ROOT / "backend")
             check_harness()
-            step("backend", [sys.executable, "-m", "pytest", "-q", f"--hypothesis-seed={args.seed}",
+            # One worker needs longer than this step and the hosted job allow.
+            step("backend", [sys.executable, "-m", "pytest", "-q", "-n", "auto", "--maxprocesses=14", f"--hypothesis-seed={args.seed}",
                              f"--junitxml={report / 'backend.xml'}"], ROOT / "backend",
                  {"APP_ENV": "testing", "DATABASE_URL": "sqlite:///:memory:"})
             files = sorted(glob.glob(str(ROOT / "frontend/desktop-agent/tests/*.test.ts")))
