@@ -1069,10 +1069,11 @@ CONTRACTS = [
     # Spec 013 employee assessments.
     ("assessments-anonymous-survey-storage", "backend.xml", "test_anonymous_tables_carry_no_identity_or_time", 1),
     ("assessments-survey-response-unlinked", "backend.xml", "test_anonymous_response_carries_no_identity_and_the_id_is_never_returned", 1),
-    ("assessments-code-one-use-bound", "backend.xml", "test_code_is_bound_single_use_expiring_revocable_and_locks_out", 1),
+    ("assessments-code-one-use-bound", "backend.xml", "test_one_code_lists_every_ready_exam_and_none_made_ready_later", 1),
     ("assessments-code-hash-keyed", "backend.xml", "test_code_hash_is_keyed_and_company_bound", 1),
-    ("assessments-device-credential", "backend.xml", "test_device_credential_pairing_rotation_and_disable", 1),
-    ("assessments-station-token-separate", "backend.xml", "test_portal_and_station_tokens_are_not_interchangeable", 1),
+    ("assessments-code-lockout", "backend.xml", "test_wrong_codes_lock_code_entry_per_employee", 1),
+    ("assessments-no-exam-device", "backend.xml", "test_no_route_requires_an_exam_device", 1),
+    ("assessments-station-token-separate", "backend.xml", "test_portal_and_exam_tokens_are_not_interchangeable", 1),
     ("assessments-keys-never-leak", "backend.xml", "test_journey_auto_release_unlocks_next_level_and_never_leaks_keys", 1),
     ("assessments-leader-key-scope", "backend.xml", "test_leader_sees_keys_only_on_his_own_draft_and_hr_sees_all", 1),
     ("assessments-two-step-approval", "backend.xml", "test_two_step_approval_and_leader_scope", 1),
@@ -1081,7 +1082,7 @@ CONTRACTS = [
     (
         "assessments-exam-journey-browser",
         "hci-browser.xml",
-        "exam journey: request, leader then HR approval, one-use code, exam device",
+        "exam journey: request, leader then HR approval, one HR code at /exam",
         1,
     ),
     ("assessments-open-questionnaire-browser", "hci-browser.xml", "open questionnaire: HR rolls it out", 1),
@@ -1090,14 +1091,14 @@ CONTRACTS = [
     ("assessments-spreadsheet-import-browser", "hci-browser.xml", "spreadsheet import makes a draft", 1),
     ("assessments-development-plan-browser", "hci-browser.xml", "development plan: the leader generates", 1),
     # Spec 014 candidate assessments.
-    ("candidates-never-see-results", "backend.xml", "test_two_exams_with_one_code_and_never_a_result", 1),
+    ("candidates-never-see-results", "backend.xml", "test_two_exams_never_a_result_and_sign_in_closes_after_the_last", 1),
     ("candidates-not-staff", "backend.xml", "test_candidate_is_absent_from_employee_lists_and_lookups", 1),
     ("candidates-not-in-payroll", "backend.xml", "test_draft_payroll_never_includes_a_candidate", 1),
     ("candidates-expiry-keeps-running-exam", "backend.xml", "test_account_expiry_lets_a_running_exam_finish", 1),
     (
         "candidates-browser-journey",
         "hci-browser.xml",
-        "candidate: HR adds him, reveals one code, he takes two exams",
+        "candidate: email and password at /exam, two exams with only thank you",
         1,
     ),
 ]
