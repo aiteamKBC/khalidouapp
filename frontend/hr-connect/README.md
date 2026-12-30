@@ -1,0 +1,63 @@
+# Khaliduo HR 1.0.0
+
+Windows connection pilot for one MB20. The signed per-user add-on coexists with
+the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
+NSIS toolchain. There is no employee update, Windows service, account password,
+attendance pull, matching, biometric transfer or payroll effect in this release.
+
+## On the office PC
+
+1. Install Khaliduo HR from the official download page. The computer must be
+   able to reach the selected terminal over its internal network.
+2. Choose a local JPEG or PNG of the top "Scan to connect" code. The two-code
+   screen is supported. Alternatively enter the IPv4 address from Ethernet and
+   the key from PC Connection. Port 4370 is fixed for the pilot. A zero key can
+   stay blank. No camera or remote decoding service is used.
+3. Check the displayed destination and select Connect. A green fingerprint is a
+   successful read of the clock, independent of employee attendance. Check the
+   model and device time. A generic device name means the optional model name
+   was unavailable. A reported clock difference does not change device time.
+4. If company confirmation is desired, sign in as an authorized company admin
+   or HR manager with devices.manage and open /download. Get a 10-minute code.
+   Paste into the bottom field after a successful test and send. Check latest
+   report and compare the short reference. The server records the client report
+   and receive time in the company audit trail. It cannot remotely attest the
+   terminal from this report. Re-send the same reference on an uncertain reply.
+5. Close the app to stop checking. The local checkbox enables an optional check
+   one minute after the preceding check finishes. It never submits reports
+   automatically. Failures back off to 15 minutes. Local setup uses Windows
+   CurrentUser DPAPI. Use the clear button to forget a saved endpoint.
+
+Keep QR photos, addresses, keys and temporary codes private. A nonzero key uses
+the official 32-bit ZKTeco Standalone SDK if already registered on the PC.
+No third-party vendor binaries are redistributed. An absent SDK, unreachable
+terminal, an unsupported protocol or invalid key are separate setup issues.
+The direct adapter allows four standalone TCP operations (connect, read clock,
+read optional name and exit). Never disable the device, clear records, set the
+clock or advance another reader's record marker.
+
+## Build and deployment
+
+Run frontend/scripts/build-hr-installer.ps1 from Windows. Pass -TestOnly for
+local fixtures. Pass -LocalQrPhoto for an optional private in-memory decode
+test. It never contacts that machine. The output folder is ignored. Tests
+exercise fixed wire transcripts, fragmented loopback TCP, deadlines, user-bound
+storage, mocked report responses and offline WPF renders. For signing, supply
+-PublisherFile with the existing public publisher certificate when using a
+separate worktree. Keep the signing key in the Windows certificate store.
+
+Publish the reviewed API and dashboard with deploy-production.ps1 -SkipDesktop.
+Run publish-hr-installer.ps1 -PublisherFile with -ValidateOnly, then without it
+to update just the HR file. It verifies the source, signer, hashes and endpoint,
+backs up any previous HR installer and checks the employee manifest and files.
+Rollback by restoring that single prior HR file atomically, or withdrawing only
+that file on first release. The API returns unavailable when the file is absent.
+
+## Next milestone after the office confirms connection
+
+Use 2026-12-26 00:00 Africa/Cairo as the earliest authorized import point.
+Verify incremental reads and event identity before enabling any ingestion.
+Require separate enrollment with narrow credentials. The one-time report code
+cannot authorize that operation. The reader must not request the entire device
+history, even for local filtering. If incremental reads are unavailable, stop
+and review a supported source. Keep break rules and payroll unchanged.

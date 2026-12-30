@@ -1,0 +1,4 @@
+Khaliduo HR uses ZXing.Net 0.16.11 from https://github.com/micjahn/ZXing.Net
+Copyright ZXing authors and ZXing.Net contributors. Unmodified .NET Framework 4.8 assembly.
+Distributed under the Apache License, Version 2.0. See ZXing-LICENSE.txt.
+No ZKTeco binaries are bundled. ZKTeco is a trademark of its owner.

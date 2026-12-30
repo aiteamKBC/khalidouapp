@@ -1,0 +1,87 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Reflection;
+using System.Threading;
+using System.Windows;
+using System.Windows.Markup;
+using System.Windows.Media.Imaging;
+
+[assembly: AssemblyTitle("Khaliduo HR")]
+[assembly: AssemblyCompany("Kent Consultancy")]
+[assembly: AssemblyProduct("Khaliduo HR")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
+namespace Khaliduo.HR
+{
+    internal static class Program
+    {
+        internal const string Version = "1.0.0";
+
+        internal static void Bootstrap()
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+            {
+                if (new AssemblyName(args.Name).Name != "zxing") return null;
+                using (var stream = Resource("zxing.dll"))
+                using (var bytes = new MemoryStream())
+                {
+                    stream.CopyTo(bytes);
+                    return Assembly.Load(bytes.ToArray());
+                }
+            };
+        }
+
+        private static Stream Resource(string name)
+        {
+            return typeof(Program).Assembly.GetManifestResourceStream(name);
+        }
+
+        internal static Window Window()
+        {
+            using (var stream = Resource("Window.xaml"))
+            using (var logo = Resource("logo.png"))
+            {
+                var view = (Window)XamlReader.Load(stream);
+                var bitmap = BitmapFrame.Create(logo, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                ((System.Windows.Controls.Image)view.FindName("Brand")).Source = bitmap;
+                view.Icon = bitmap;
+                view.MaxHeight = Math.Max(480, SystemParameters.WorkArea.Height);
+                return view;
+            }
+        }
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            Bootstrap();
+            if (args.Length == 1 && args[0] == "--vendor") return VendorReader.Run();
+            bool owns;
+            using (var single = new Mutex(true, @"Local\Khaliduo.HR.Terminal.1", out owns))
+            {
+                if (!owns)
+                {
+                    MessageBox.Show("البرنامج مفتوح بالفعل. ارجع للنافذة المفتوحة.", "Khaliduo HR");
+                    return 0;
+                }
+                try
+                {
+                    var app = new Application();
+                    var window = Window();
+                    using (var controller = new ConnectWindow(window, LocalProfile.ForUser()))
+                        return app.Run(window);
+                }
+                catch (Exception)
+                {
+                    MessageBox.Show("تعذّر فتح البرنامج. تأكد من تثبيت ‎.NET Framework 4.8‎.", "Khaliduo HR");
+                    return 1;
+                }
+                finally { single.ReleaseMutex(); }
+            }
+        }
+    }
+}
