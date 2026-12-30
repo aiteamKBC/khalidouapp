@@ -1,3 +1,4 @@
+import os
 from logging.config import fileConfig
 
 from alembic import context
@@ -15,6 +16,10 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
+# How long a migration waits for a table that another connection is using. All revisions of one
+# upgrade share a transaction, so when this runs out nothing has changed and it can be run again.
+LOCK_TIMEOUT = os.environ.get("MIGRATION_LOCK_TIMEOUT", "5s")
+
 
 def run_migrations_offline() -> None:
     is_postgresql = settings.database_url.startswith("postgresql")
@@ -27,6 +32,8 @@ def run_migrations_offline() -> None:
     )
 
     with context.begin_transaction():
+        if is_postgresql:
+            context.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
         context.run_migrations()
 
 
@@ -50,7 +57,9 @@ def run_migrations_online() -> None:
                 # transaction before it looks up alembic_version or executes
                 # unqualified migration DDL.
                 connection.exec_driver_sql(
-                    "select set_config('search_path', 'public', true)"
+                    "select set_config('search_path', 'public', true), "
+                    "set_config('lock_timeout', %(wait)s, true)",
+                    {"wait": LOCK_TIMEOUT},
                 )
             context.run_migrations()
 

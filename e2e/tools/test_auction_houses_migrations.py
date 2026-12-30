@@ -9,6 +9,7 @@ the feature off on the upgraded database. Invented people only.
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -280,6 +281,28 @@ def test_auction_migrations_go_down_step_by_step_and_up_again(base):
         assert contents(base.engine, columns)[1] == before, revision
     move(base, "upgrade", HEAD)
     assert structure(base.engine) == seen[HEAD]
+    assert contents(base.engine, columns)[1] == before
+
+
+# ---------- a table that somebody else is using ----------
+
+
+@pytest.mark.parametrize("table", ["tasks", "admin_users"])
+def test_auction_migrations_give_up_soon_when_a_table_is_in_use(base, table):
+    """The first of the nine and the last but one: an open transaction elsewhere, even one that only reads."""
+    columns, before = contents(base.engine)
+    with base.engine.connect() as other:
+        other.execute(text(f"SELECT count(*) FROM {table}"))
+        started = time.monotonic()
+        done = alembic(base.name, "upgrade", HEAD)
+        waited = time.monotonic() - started
+    assert done.returncode != 0
+    assert "lock timeout" in done.stderr, done.stderr[-3000:]
+    assert waited < 60
+    # One transaction for all nine: not even the first of them is left behind.
+    assert version(base) == BEFORE
+    assert contents(base.engine)[1] == before
+    move(base, "upgrade", HEAD)
     assert contents(base.engine, columns)[1] == before
 
 
