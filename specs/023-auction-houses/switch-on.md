@@ -4,7 +4,7 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 
 ## 1. Before you deploy
 
-- [ ] The full test run has passed (`final-test-run.md`). It has not been run in full yet.
+- [ ] The full test run has passed (`final-test-run.md`). It passed on 30 December 2026. If `main` has moved since, run it again.
 - [ ] You have a fresh backup of the production database, and you know how to restore it.
 - [ ] Run the nine migrations **before** the new backend starts, even if the feature stays off. The new code reads
       the new columns either way. The new columns do not disturb the old backend.
@@ -32,9 +32,14 @@ python -m alembic current            # expect 20270104_000102
 
 If the first line shows another number, stop and ask: `main` has moved, and the order has to be checked again.
 
-- [ ] Deploy the backend and the dashboard with the feature still off. Check that the dashboard, the portal, the
-      tracker and the present task points work as before.
-- [ ] Publish the new tracker version. Older trackers keep working, but show nothing about houses.
+**The order of the release.** The portal goes first, then the tracker:
+
+- [ ] **First the backend, the dashboard and the portal**, together, with the feature still off. The deploy script stops
+      the API, migrates, and starts the API again only when the migrations are done. Check that the dashboard, the
+      portal, the tracker and the present task points work as before.
+- [ ] **Then the new tracker version.** Its Manage houses opens the portal's pages and signs in in a way that only the new
+      portal understands. With the old portal it would only say that the screens did not open. Older trackers keep
+      working with the new portal, but show nothing about houses.
 
 ## 2. Before you turn it on
 
@@ -124,7 +129,8 @@ Use one small real task, two employees and one manager.
       goes back. If they type another dashboard address, they are asked to sign in.
 - [ ] **The same manager in the tracker:** Work, then **Manage houses**. The manager screens open inside the tracker
       window, and **Back to my portal** leads back to Work. This needs the new tracker version, and the portal must be
-      deployed first. Try one file: attach it to a task and open it again.
+      deployed first. Files and links to
+      other places do not open in there; a line says to use the portal in the browser for them.
 - [ ] **A column with more than ten tasks:** press **See more**, filter it, open a task and close it.
 - [ ] **Windows notification.** Hide the tracker to the tray and give that person a task. A Windows notification
       appears within about 30 seconds. Click it: the tracker opens on that task. Repeat in Arabic and with the window

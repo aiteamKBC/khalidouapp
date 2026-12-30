@@ -158,6 +158,18 @@ Closing that gap means changing the screenshot code, which you asked not to touc
 | A house manager without a dashboard account gets **Manage houses** in the tracker. It shows the portal's own manager pages inside the tracker window, signed in by the one-time link that already opens the portal. | One set of manager screens, no second sign-in and no new right on the server. |
 | That view can load only the portal's sign-in and the auction houses, has no access to the tracker, may not open windows, and forgets everything when it closes. | It is a web page inside a program that can take screenshots. |
 
+## Manage houses in the tracker, made safer (30 December 2026)
+
+| Choice | Why |
+|---|---|
+| Files and new windows are refused in there, and a line says so: "Links and files open only in the browser." | You asked for no other address, window or download. Before, a click on a bidder's link did nothing and said nothing. |
+| The one-time sign-in goes after the `#` of the address. | A browser never sends that part, so it is in no server's log. |
+| When the page does not load, the tracker's log gets the number of the error only. | The full message repeats the whole address, with the sign-in in it. |
+| The view closes the moment signing out starts. | The next person at that computer must not see it. |
+| A page still opening after 45 seconds is treated as failed, with **Try again**. | A connection that dies half way tells nobody. |
+| A page that closes itself leads back to Work. | It left an empty space before. |
+| If the tracker's own window crashes after Manage houses was open, it loads again by itself. | It would stay blank until a restart. Time is counted elsewhere and goes on. |
+
 ## Settings checked against the server
 
 Every one of the 104 settings is used. How some of them read:
