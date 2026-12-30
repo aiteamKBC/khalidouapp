@@ -440,10 +440,9 @@ function Row({ card, onOpen }: { card: Card; onOpen: () => void }) {
           ref={button}
           type="button"
           className="card-open row-title"
-          dir="auto"
           title={card.title}
         >
-          {card.title}
+          <bdi>{card.title}</bdi>
         </button>
       </th>
       <td>
