@@ -1,0 +1,171 @@
+{% extends "base.html.j2" %}
+{% block body %}
+{% from "_icons.j2" import icon %}
+{% set start = 'right' if dir == 'rtl' else 'left' %}
+{% set end = 'left' if dir == 'rtl' else 'right' %}
+<style>
+/* Spec 024 monthly report: 017 tokens and parts. One hue for every bar (one measure);
+   the earlier month is a dark line with a white edge; changes are signed numbers, not
+   good or bad colours, because a rise is not good for every topic. */
+.mr .part { margin-top: 7mm; }
+.mr .part-title { margin-bottom: 1.2mm; break-after: avoid; page-break-after: avoid; }
+.mr .scale-note { break-after: avoid; page-break-after: avoid; margin-bottom: 2.5mm; }
+.mr .fill { background: #8c7fb3; }
+.mr .was { position: absolute; top: -0.7mm; bottom: -0.7mm; width: 0.6mm; margin-{{ start }}: -0.3mm; background: var(--ink); border: 0.4mm solid #fff; border-width: 0 0.4mm; box-sizing: content-box; }
+.mr .stats { margin-bottom: 4mm; }
+.mr .bar-row .val { flex-basis: 24mm; font-weight: 600; }
+.mr .bar-row.whole .who { font-weight: 700; color: var(--ink); }
+.mr h3.test { font-size: 10pt; color: var(--ink); margin: 0; }
+.mr h3.test small { font-weight: 400; font-size: 8pt; color: var(--muted); margin-{{ start }}: 2mm; }
+table.mt { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.5pt; margin-bottom: 4mm; }
+table.mt.one, table.mt tbody.keep { break-inside: avoid; page-break-inside: avoid; }
+table.mt thead { display: table-header-group; }
+table.mt tr { break-inside: avoid; page-break-inside: avoid; }
+table.mt th { font-size: 7.5pt; font-weight: 600; color: var(--muted); text-align: {{ end }}; vertical-align: bottom; padding: 1mm 1mm 1.2mm; border-bottom: 0.9pt solid var(--plum); line-height: 1.25; overflow-wrap: anywhere; }
+table.mt th.l, table.mt td.l { text-align: {{ start }}; padding-{{ start }}: 0; }
+table.mt td { text-align: {{ end }}; padding: 1.3mm 1mm; border-bottom: 0.6pt solid var(--line-2); color: var(--ink); }
+table.mt td.m { font-weight: 700; }
+table.mt td.mut, table.mt td small { color: var(--muted); }
+table.mt td small { font-size: 7.5pt; }
+table.mt .track { display: block; position: relative; height: 3.2mm; background: var(--line-2); border-radius: 1mm; }
+table.mt .fill { position: absolute; top: 0; bottom: 0; {{ start }}: 0; border-radius: 1mm; }
+table.mt tr.g td { text-align: {{ start }}; padding: 2.6mm 0 1mm; font-weight: 600; break-after: avoid; page-break-after: avoid; }
+table.mt tr.g + tr { break-before: avoid; page-break-before: avoid; }
+.moves { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.moves > tbody > tr > td { width: 50%; vertical-align: top; padding: 0; padding-{{ end }}: 8mm; }
+.moves h3 { font-size: 9.5pt; margin-bottom: 1mm; color: var(--ink); }
+.move { display: flex; gap: 3mm; border-top: 0.6pt solid var(--line); padding: 1.8mm 0; font-size: 9pt; break-inside: avoid; page-break-inside: avoid; }
+.move .d { flex: 0 0 11mm; font-weight: 700; color: var(--ink); }
+.move p { margin: 0; }
+.move .meta { font-size: 7.5pt; color: var(--muted); }
+</style>
+{% macro t(text) %}<span dir="{{ tdir(text) }}">{{ text }}</span>{% endmacro %}
+{% macro n(text) %}<bdi dir="ltr">{{ text }}</bdi>{% endmacro %}
+<main class="mr">
+<article class="cover" data-head="{{ title }}">
+  <header class="band">
+    <div class="brand">
+      <img src="{{ logo_uri }}" alt="Khaliduo">
+      <p class="org"><b>Kent Business College</b>Khaliduo</p>
+    </div>
+    <div class="doc">
+      <h1>{{ labels.title }}</h1>
+      <span class="conf">{{ labels.confidential }}</span>
+    </div>
+  </header>
+  <div class="who">
+    <h2 class="name">{{ month }}</h2>
+    <dl class="facts">
+      <div><dt>{{ labels.state }}</dt><dd>{{ state }}</dd></div>
+      <div><dt>{{ labels.compared }}</dt><dd>{{ before or labels.nothing }}</dd></div>
+      {% if as_of %}<div><dt>{{ labels.figures_as_of }}</dt><dd>{{ as_of }}</dd></div>{% endif %}
+      <div><dt>{{ labels.prepared }}</dt><dd>{{ prepared }}</dd></div>
+    </dl>
+  </div>
+
+  <section class="part">
+    <h2 class="part-title">{{ labels.participation }}</h2>
+    <p class="scale-note">{{ labels.participation_note }}</p>
+    {% if participation.total %}
+    <div class="stats">
+      <div><b>{{ n(participation.total.assigned) }}</b><span>{{ labels.sent }}</span></div>
+      <div><b>{{ n(participation.total.submitted) }}</b><span>{{ labels.answered }}</span></div>
+      <div><b>{{ n(participation.total.width | round | int ~ '%') }}</b><span>{{ labels.rate }}</span></div>
+    </div>
+    {% endif %}
+    {% for row in participation.rows if not row.company %}
+    <div class="bar-row">
+      <span class="who">{{ t(row.name) }}</span>
+      <span class="track">{% if row.width %}<span class="fill" style="width: {{ row.width }}%"></span>{% endif %}</span>
+      <span class="val">{{ labels.count_of.format(n=row.submitted, total=row.assigned) }}</span>
+    </div>
+    {% endfor %}
+  </section>
+</article>
+
+<section class="part">
+  <h2 class="part-title">{{ labels.company_results }}</h2>
+  <p class="scale-note">{{ labels.company_note }}{% if before %} {{ labels.marker_note.format(month=before) }} {{ labels.same_note }}{% endif %}</p>
+  {% for test in tests %}
+  <table class="mt one">
+    <colgroup><col style="width: 50mm"><col><col style="width: 16mm">{% if before %}<col style="width: 15mm"><col style="width: 23mm">{% endif %}<col style="width: 16mm"></colgroup>
+    <thead><tr>
+      <th class="l" colspan="2"><h3 class="test">{{ t(test.title) }}{% if test.scale %}<small>{{ labels.scale.format(low=test.scale[0], high=test.scale[1]) }}</small>{% endif %}</h3></th>
+      <th>{{ labels.average }}</th>{% if before %}<th>{{ labels.change }}</th><th>{{ labels.same_people }}</th>{% endif %}<th>{{ labels.answers }}</th>
+    </tr></thead>
+    <tbody>
+    {% for row in test.rows %}
+    <tr>
+      <td class="l">{{ t(row.name) }}</td>
+      <td><span class="track">{% if row.width %}<span class="fill" style="width: {{ row.width }}%"></span>{% endif %}{% if row.previous is not none %}<span class="was" style="{{ start }}: {{ row.previous }}%"></span>{% endif %}</span></td>
+      <td class="m">{{ n(row.mean) }}{{ '*' if row.small }}</td>
+      {% if before %}<td>{{ n(row.change) if row.change else '–' }}</td>
+      <td>{% if row.same %}{{ n(row.same) }} <small>({{ n(row.same_count) }})</small>{% else %}–{% endif %}</td>{% endif %}
+      <td class="mut">{{ n(row.count) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">{{ labels.no_results }}</p>
+  {% endfor %}
+</section>
+
+<section class="part">
+  <h2 class="part-title">{{ labels.team_results }}</h2>
+  <p class="scale-note">{{ labels.team_note }}{% if any_small %} {{ small_note }}{% endif %}</p>
+  {% for table in team_tables %}
+  {% if table.caption %}<p class="scale-note">{{ table.caption }}</p>{% endif %}
+  <table class="mt">
+    <colgroup><col style="width: 48mm"><col style="width: 17mm">{% for team in table.teams %}<col>{% endfor %}</colgroup>
+    <thead><tr><th class="l">{{ labels.topic }}</th><th>{{ labels.company }}</th>{% for team in table.teams %}<th>{{ t(team) }}</th>{% endfor %}</tr></thead>
+    {% for group in table.groups %}
+    <tbody class="keep">
+    <tr class="g"><td colspan="{{ table.teams | length + 2 }}">{{ t(group.title) }}</td></tr>
+    {% for row in group.rows %}
+    <tr><td class="l">{{ t(row.name) }}</td><td class="mut">{{ n(row.company) }}</td>{% for cell in row.cells %}<td>{% if cell %}{{ n(cell.mean ~ ('*' if cell.small else '')) }}{% else %}–{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="empty">{{ labels.no_teams }}</p>
+  {% endfor %}
+</section>
+
+<section class="part">
+  <h2 class="part-title">{{ labels.changes }}</h2>
+  {% if before %}
+  <p class="scale-note">{{ labels.changes_note.format(month=before) }}</p>
+  <table class="moves"><tbody><tr>
+    {% for heading, rows in ((labels.rises, rises), (labels.falls, falls)) %}
+    <td>
+      <h3>{{ heading }}</h3>
+      {% for row in rows %}
+      <div class="move"><span class="d">{{ n(row.change) }}</span><div><p>{{ t(row.topic) }}</p><p class="meta">{{ t(row.place) }}{{ labels.sep }}{{ row.now }}{{ labels.sep }}{{ row.answers }}</p></div></div>
+      {% else %}
+      <p class="empty">{{ labels.no_move }}</p>
+      {% endfor %}
+    </td>
+    {% endfor %}
+  </tr></tbody></table>
+  {% else %}
+  <p class="empty">{{ labels.no_compare }}</p>
+  {% endif %}
+</section>
+
+<section class="part">
+  <h2 class="part-title">{{ labels.actions }}</h2>
+  <p class="scale-note">{{ labels.actions_note }}</p>
+  {% for row in actions %}
+  <div class="point">
+    <p class="t">{{ t(row.title) }} <span class="chip plain {{ 'st-pass' if row.status == 'done' else 'st-muted' }}">{{ row.status_text }}</span></p>
+    <p>{{ t(row.topic) }}{{ labels.sep }}{{ t(row.place) }}</p>
+    <p class="meta">{{ row.found }}{% if row.due %}. {{ row.due }}{% endif %}{% if row.progress %}. {{ row.progress }}{% if row.change %} ({{ n(row.change) }}){% endif %}{% endif %}</p>
+  </div>
+  {% else %}
+  <p class="empty">{{ labels.no_actions }}</p>
+  {% endfor %}
+</section>
+</main>
+{% endblock %}

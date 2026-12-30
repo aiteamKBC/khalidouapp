@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from app.api.assessment_deps import Access, Database
 from app.api.hci_cache import no_store
 from app.core.exceptions import ApiError
+from app.services import assessment_company_insights, assessment_month_report
 from app.services import assessment_report_render as render
 from app.services import assessment_survey, assessment_survey_reading
 from app.services.assessment_access import require_assessments_enabled
@@ -120,3 +121,16 @@ def survey_report_download(
     db.commit()
     name = render.survey_file_name(insights.get("period") or "", date.today(), format)
     return _file(content, name, format)
+
+
+@router.get("/assessments/company-insights/report.pdf")
+def month_report_download(
+    db: Database,
+    access: Access,
+    period: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    language: Literal["en", "ar"] = Query("en"),
+):
+    content, name = assessment_month_report.download(
+        db, access, assessment_company_insights.parse_period(period), language
+    )
+    return _file(content, name, "pdf")
