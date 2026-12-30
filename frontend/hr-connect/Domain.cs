@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Khaliduo.HR
 {
-    internal enum Failure { Settings, Photo, Network, Timeout, Protocol, Key, Sdk, Storage, Rejected, Busy, Report }
+    internal enum Failure { Settings, Photo, Network, Timeout, Protocol, Model, Key, Sdk, Storage, Rejected, Busy, Report }
 
     internal sealed class CheckFailure : Exception
     {
@@ -15,6 +15,14 @@ namespace Khaliduo.HR
 
     internal sealed class Terminal
     {
+        // Public ZKTeco Ethernet defaults. Do not derive addresses from the PC
+        // or try additional destinations when the selected terminal fails.
+        // https://www.zkteco.me/download-file/1034#page=12
+        internal static Terminal FactoryDefaults()
+        {
+            return Parse("192.168.1.201", "4370", "");
+        }
+
         internal readonly IPAddress Address;
         internal readonly int Port;
         internal readonly int CommKey;
@@ -60,6 +68,12 @@ namespace Khaliduo.HR
         }
 
         internal string Reference { get { return CheckId.ToString("N").Substring(0, 8).ToUpperInvariant(); } }
+
+        internal void RequireMb20()
+        {
+            if (!string.Equals(Model.Trim(), "MB20", StringComparison.OrdinalIgnoreCase))
+                throw new CheckFailure(Failure.Model);
+        }
 
         internal static DateTime DecodeClock(uint raw)
         {

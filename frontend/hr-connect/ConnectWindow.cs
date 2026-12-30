@@ -25,26 +25,44 @@ namespace Khaliduo.HR
         private Guid? currentCheck;
         private bool busy, reported, suppress;
         private DateTime nextReport;
-        private const string Initial = "اختار صورة الكود أو اكتب عنوان الماكينة، وبعدها اضغط Connect.";
-        private const string ReportHelp = "بعد نجاح الاتصال، حط الكود المؤقت من صفحة التحميل بحساب الأدمن.";
+        private readonly Func<Terminal, CancellationToken, Task<ProbeResult>> read;
+        private readonly StackPanel settings, after;
+        private bool hasSaved, verified;
+        private const string ReportHelp = "Paste the 10-minute code from the download page to send only the check ID and app version.";
+        private const string PhotoHelp = "Optional. Choose a photo of “Scan to connect”. The photo stays on this PC.";
 
         private T Get<T>(string name) where T : FrameworkElement { return (T)view.FindName(name); }
         private TextBlock Label(string name) { return Get<TextBlock>(name); }
         private Button Button(string name) { return Get<Button>(name); }
 
-        internal ConnectWindow(Window window, LocalProfile profile)
+        internal ConnectWindow(Window window, LocalProfile profile,
+                               Func<Terminal, CancellationToken, Task<ProbeResult>> reader = null)
         {
             this.view = window;
             this.profile = profile;
+            read = reader ?? TerminalReader.ReadAsync;
             ip = Get<TextBox>("Ip");
             key = Get<PasswordBox>("Key");
             ticket = Get<PasswordBox>("Ticket");
             monitor = Get<CheckBox>("Monitor");
             remember = Get<CheckBox>("Remember");
-            ip.TextChanged += (s, e) => Reset();
-            key.PasswordChanged += (s, e) => Reset();
+            settings = Get<StackPanel>("Settings");
+            after = Get<StackPanel>("AfterCheck");
+            Label("Version").Text = "Khaliduo HR   " + Program.Version;
+            ip.TextChanged += (s, e) =>
+            {
+                if (suppress) return;
+                // A saved Comm Key belongs to one terminal, even while editing.
+                suppress = true;
+                key.Clear();
+                suppress = false;
+                Reset("Manual address");
+            };
+            key.PasswordChanged += (s, e) => { if (!suppress) Reset("Manual settings"); };
             monitor.Checked += (s, e) => Schedule(true);
             monitor.Unchecked += (s, e) => timer.Stop();
+            Button("Edit").Click += (s, e) => Expand(settings.Visibility != Visibility.Visible);
+            Button("Defaults").Click += (s, e) => Populate(Terminal.FactoryDefaults(), "Default address");
             Button("Photo").Click += async (s, e) => await Photo();
             Button("Connect").Click += async (s, e) => await Connect(false);
             Button("Forget").Click += (s, e) => Forget();
@@ -60,22 +78,45 @@ namespace Khaliduo.HR
                 timer.Stop();
                 if (!busy && monitor.IsChecked == true) await Connect(true);
             };
-            Reset();
+
             try
             {
                 var saved = profile.Load();
-                if (saved != null) Populate(saved, "الإعدادات محفوظة. اضغط Connect لإعادة الاختبار.");
+                hasSaved = saved != null;
+                Populate(saved ?? Terminal.FactoryDefaults(), hasSaved ? "Saved address" : "Default address");
             }
-            catch (Exception) { Label("Notice").Text = Message(Failure.Storage); }
+            catch (Exception)
+            {
+                // Do not silently replace an unreadable profile with another destination.
+                hasSaved = true;
+                Reset("Check saved settings");
+                Expand(true);
+                Notice("Saved settings could not be opened. Choose the default address or enter the terminal address.");
+            }
+        }
+
+        private void Expand(bool open)
+        {
+            settings.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            Button("Edit").Content = open ? "Hide settings" : "Connection settings";
+            Label("Fallback").Visibility = open || verified ? Visibility.Collapsed : Visibility.Visible;
+            Get<ScrollViewer>("Setup").ScrollToTop();
+        }
+
+        private void Notice(string text)
+        {
+            Label("Notice").Text = text;
+            Label("Notice").Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void SetBusy(bool value)
         {
             busy = value;
             Get<StackPanel>("Form").IsEnabled = !value;
-            Button("Connect").IsEnabled = Button("Forget").IsEnabled = !value;
-            monitor.IsEnabled = !value && (currentCheck.HasValue || monitor.IsChecked == true);
-            Get<Grid>("ReportForm").IsEnabled = !value && currentCheck.HasValue && !reported;
+            Button("Connect").IsEnabled = !value;
+            Button("Forget").Visibility = hasSaved ? Visibility.Visible : Visibility.Collapsed;
+            monitor.IsEnabled = !value && (verified || monitor.IsChecked == true);
+            Get<Grid>("ReportForm").IsEnabled = !value && verified && currentCheck.HasValue && !reported;
         }
 
         private void Schedule(bool success)
@@ -85,7 +126,8 @@ namespace Khaliduo.HR
             if (monitor.IsChecked != true || lifetime.IsCancellationRequested) return;
             timer.Interval = delay;
             timer.Start();
-            if (!success) Label("Notice").Text = "إعادة الفحص بعد " + (int)delay.TotalMinutes + " دقيقة.";
+            if (!success)
+                Notice("Next check in " + (int)delay.TotalMinutes + (delay.TotalMinutes == 1 ? " minute." : " minutes."));
         }
 
         private void Status(string title, string detail, string color, string time)
@@ -97,114 +139,137 @@ namespace Khaliduo.HR
             Get<Path>("Ridgelines").Stroke = (Brush)new BrushConverter().ConvertFromString(color);
         }
 
-        private void Reset()
+        private void Reset(string source)
         {
-            if (suppress) return;
             monitor.IsChecked = false;
             schedule.Next(true);
             currentCheck = null;
-            reported = false;
+            reported = verified = false;
             ticket.Clear();
-            Label("CheckId").Text = Label("Notice").Text = "";
+            Label("CheckId").Text = "";
+            Notice("");
             Label("ReportHint").Text = ReportHelp;
-            Label("PhotoHint").Text = "الصورة بتتقرأ على الكمبيوتر فقط.";
-            Status("في انتظار الاتصال", Initial, "#BCAEDD", "");
+            Label("PhotoHint").Text = PhotoHelp;
+            Label("Heading").Text = "Connect your MB20";
+            Label("Intro").Text = "Use a PC that can reach the attendance terminal on your office network.";
+            Label("AddressSource").Text = source;
+            Label("Destination").Text = ip.Text.Trim() == "" ? "Enter an IP address" :
+                ip.Text.Trim() + "   ·   TCP " + Get<TextBox>("Port").Text;
+            Button("Connect").Content = "Connect";
+            after.Visibility = Visibility.Collapsed;
+            Label("Fallback").Visibility = settings.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            Status("Ready to connect", "Select Connect to check the terminal’s model and time.", "#BCAEDD", "");
             SetBusy(false);
         }
 
-        private void Populate(Terminal device, string hint)
+        private void Populate(Terminal device, string source)
         {
             suppress = true;
             ip.Text = device.Address.ToString();
             key.Password = device.CommKey == 0 ? "" : device.CommKey.ToString(CultureInfo.InvariantCulture);
             suppress = false;
-            Reset();
-            Label("PhotoHint").Text = hint;
+            Reset(source);
         }
 
         private void Forget()
         {
             if (busy) return;
-            ip.Clear();
-            key.Clear();
-            Reset();
             try
             {
                 profile.Forget();
-                Label("PhotoHint").Text = "تم مسح إعدادات الاتصال من حساب ويندوز ده.";
+                hasSaved = false;
+                Populate(Terminal.FactoryDefaults(), "Default address");
+                Notice("Saved settings removed. The default address is ready.");
             }
-            catch (Exception) { Label("Notice").Text = "تعذّر مسح الإعدادات المحفوظة. راجع صلاحيات ويندوز."; }
+            catch (Exception) { Notice("Windows could not remove the saved settings."); }
         }
 
         private async Task Photo()
         {
             if (busy) return;
             var picker = new OpenFileDialog {
-                Title = "Scan to connect", Filter = "QR photo|*.jpg;*.jpeg;*.png",
+                Title = "Choose a local photo of the connection QR", Filter = "QR photo|*.jpg;*.jpeg;*.png",
                 Multiselect = false, CheckFileExists = true, DereferenceLinks = false
             };
             timer.Stop();
             if (picker.ShowDialog(view) != true) { Schedule(true); return; }
-            Reset();
-            ip.Clear();
-            key.Clear();
             string path = picker.FileName;
             SetBusy(true);
             try
             {
-                Label("PhotoHint").Text = "جاري قراءة الكود على الكمبيوتر…";
+                Label("PhotoHint").Text = "Reading the QR on this PC…";
                 var device = await Task.Run(() => PhotoReader.FromFile(path));
-                Populate(device, "الكود اتقرأ. راجع العنوان والمفتاح قبل الاتصال.");
+                Populate(device, "Address from QR");
+                Label("PhotoHint").Text = "Photo read. Check the address, then select Connect.";
             }
             catch (Exception) { Label("PhotoHint").Text = Message(Failure.Photo); }
-            finally { SetBusy(false); }
+            finally { SetBusy(false); if (monitor.IsChecked == true) Schedule(true); }
         }
 
-        private async Task Connect(bool automatic)
+        internal async Task Connect(bool automatic)
         {
             if (busy || lifetime.IsCancellationRequested) return;
             timer.Stop();
             bool success = false;
             SetBusy(true);
-            Label("Notice").Text = "";
+            Notice("");
             if (!automatic)
             {
                 currentCheck = null;
-                reported = false;
+                verified = reported = false;
+                after.Visibility = Visibility.Collapsed;
                 ticket.Clear();
                 Label("CheckId").Text = "";
                 Label("ReportHint").Text = ReportHelp;
-                Button("Connect").Content = "جاري الاتصال…";
-                Status("جاري الاتصال", "بنتحقق من رد ماكينة الحضور.", "#F4BEDB", "");
+                Button("Connect").Content = "Connecting…";
+                Status("Connecting", "Checking the selected terminal…", "#F4BEDB", "");
             }
             try
             {
                 var device = Terminal.Parse(ip.Text.Trim(), Get<TextBox>("Port").Text, key.Password);
-                var result = await TerminalReader.ReadAsync(device, lifetime.Token);
-                Present(result);
-                success = true;
+                var result = await read(device, lifetime.Token);
+                lifetime.Token.ThrowIfCancellationRequested();
+                result.RequireMb20();
+                success = verified = true;
                 if (!automatic)
                 {
+                    Expand(false);
                     try
                     {
                         if (remember.IsChecked == true) profile.Save(device);
                         else profile.Forget();
+                        hasSaved = remember.IsChecked == true;
+                        Label("AddressSource").Text = hasSaved ? "Saved address" : "Current address";
                     }
-                    catch (Exception) { Label("Notice").Text = Message(Failure.Storage); }
+                    catch (Exception) { Notice(Message(Failure.Storage)); }
                 }
+                Present(result);
             }
             catch (Exception ex)
             {
                 var failure = ex as CheckFailure;
                 var reason = failure == null ? Failure.Network : failure.Reason;
-                if (reason == Failure.Key || reason == Failure.Sdk || reason == Failure.Settings)
+                verified = false;
+                if (reason != Failure.Network && reason != Failure.Timeout)
+                {
                     monitor.IsChecked = false;
-                Status("تعذّر الاتصال", Message(reason), "#FFB896", "");
-                if (currentCheck.HasValue) Label("CheckId").Text = "Last check  " + Reference();
+                    currentCheck = null;
+                    ticket.Clear();
+                    reported = false;
+                }
+                Label("Heading").Text = "Check your connection";
+                Label("Intro").Text = Message(reason);
+                Label("CheckId").Text = "";
+                Label("Fallback").Visibility = Visibility.Collapsed;
+                after.Visibility = monitor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+                Get<Border>("ReportPanel").Visibility = Visibility.Collapsed;
+                Status(reason == Failure.Model ? "Model unverified" : "Check failed",
+                    "No new connection was confirmed.", "#FFB896", "");
+                if (!automatic || !currentCheck.HasValue) Expand(true);
             }
             finally
             {
-                Button("Connect").Content = "Connect";
+                Button("Connect").Content = success ? "Check again" : "Connect";
                 SetBusy(false);
                 Schedule(success);
             }
@@ -212,36 +277,41 @@ namespace Khaliduo.HR
 
         private string Reference() { return currentCheck.Value.ToString("N").Substring(0, 8).ToUpperInvariant(); }
 
-        internal void Present(ProbeResult result)
+        private void Present(ProbeResult result)
         {
             if (!currentCheck.HasValue) currentCheck = result.CheckId;
             string delta = Math.Abs((result.Clock - DateTime.Now).TotalMinutes) >= 5
-                ? "\nراجع فرق الوقت بين الماكينة والكمبيوتر." : "";
-            Status("نجح الاتصال", "وقت الماكينة  ·  " + result.Model + "\n" +
-                result.Clock.ToString("dd / MM / yyyy", CultureInfo.InvariantCulture) + delta,
+                ? "\nCheck the time difference with your PC." : "";
+            Status("MB20 connected", "Terminal time  ·  " +
+                result.Clock.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) + delta,
                 "#78F0BD", result.Clock.ToString("HH:mm:ss", CultureInfo.InvariantCulture));
-            Label("CheckId").Text = "Check  " + Reference();
-            if (!reported) Label("ReportHint").Text = "ابعت رقم الاختبار وإصدار البرنامج فقط بكود صفحة التحميل.";
-            SetBusy(false);
+            Label("CheckId").Text = "Check ID  " + Reference();
+            Label("Heading").Text = "Connection verified";
+            Label("Intro").Text = "The MB20 responded. Last checked on this PC at " +
+                result.ConfirmedUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ".";
+            Label("Fallback").Visibility = Visibility.Collapsed;
+            after.Visibility = Visibility.Visible;
+            Get<Border>("ReportPanel").Visibility = Visibility.Visible;
+            if (!reported) Label("ReportHint").Text = ReportHelp;
         }
 
         private async Task Confirm()
         {
-            if (busy || !currentCheck.HasValue || reported) return;
+            if (busy || !verified || !currentCheck.HasValue || reported) return;
             if (DateTime.UtcNow < nextReport)
             {
-                Label("ReportHint").Text = "استنى شوية قبل إعادة الإرسال.";
+                Label("ReportHint").Text = "Please wait a moment before sending again.";
                 return;
             }
             timer.Stop();
             string code = ticket.Password.Trim().ToLowerInvariant();
             SetBusy(true);
-            Label("ReportHint").Text = "جاري إرسال تأكيد الاتصال…";
+            Label("ReportHint").Text = "Sending confirmation…";
             try
             {
                 await reports.ConfirmAsync(currentCheck.Value, code, lifetime.Token);
                 reported = true;
-                Label("ReportHint").Text = "خالديو استلم تأكيد الاختبار رقم " + Reference();
+                Label("ReportHint").Text = "Khaliduo received check " + Reference() + ".";
                 ticket.Clear();
             }
             catch (Exception ex)
@@ -259,17 +329,18 @@ namespace Khaliduo.HR
         {
             switch (reason)
             {
-                case Failure.Settings: return "راجع عنوان الشبكة الداخلية ومفتاح الاتصال المكوّن من ٦ أرقام بالكتير.";
-                case Failure.Photo: return "اختار صورة واضحة للكود العلوي فقط، أو اكتب الإعدادات يدويًا.";
-                case Failure.Protocol: return "في رد على الشبكة لكن بيانات الماكينة غير مؤكدة. راجع العنوان والموديل.";
-                case Failure.Timeout: return "الماكينة اتأخرت في الرد. راجع الكابل وجرب تاني.";
-                case Failure.Sdk: return "المفتاح غير صفري. يلزم تثبيت ZKTeco Standalone SDK لإصدار ويندوز ٣٢ بت.";
-                case Failure.Key: return "راجع مفتاح الاتصال في قائمة PC Connection وإعدادات الشبكة.";
-                case Failure.Storage: return "تعذّر تحديث الإعدادات المحفوظة. راجع صلاحيات ويندوز.";
-                case Failure.Rejected: return "راجع كود خالديو أو اطلب كود جديد من الأدمن.";
-                case Failure.Busy: return "السيرفر مشغول. حاول إرسال التأكيد بعد دقيقة.";
-                case Failure.Report: return "تعذّر تأكيد الاستلام. راجع الإنترنت وأعد إرسال التأكيد بنفس الكود.";
-                default: return "راجع الكابل وعنوان الماكينة، واتأكد إن الكمبيوتر يقدر يوصل لها على الشبكة.";
+                case Failure.Settings: return "Enter a private IPv4 address and a Comm Key of up to six digits.";
+                case Failure.Photo: return "Choose a clear photo of the upper QR or enter the address manually. The previous settings are unchanged.";
+                case Failure.Protocol: return "The reply was incomplete or unexpected. Check the terminal address and try again.";
+                case Failure.Model: return "The device did not identify itself as an MB20. Check the model and IP on the terminal.";
+                case Failure.Timeout: return "The terminal took too long to reply. Check its power, cable and IP address.";
+                case Failure.Sdk: return "This key requires the 32-bit ZKTeco Standalone SDK on the PC.";
+                case Failure.Key: return "Check the Comm Key under PC Connection and verify the network address.";
+                case Failure.Storage: return "Connected, but Windows could not update the saved settings.";
+                case Failure.Rejected: return "The code is invalid or expired. Request a new one on the download page.";
+                case Failure.Busy: return "Khaliduo is busy. Try sending the confirmation in a minute.";
+                case Failure.Report: return "No receipt yet. Check your internet connection and retry with the same code.";
+                default: return "Check that this PC can reach the terminal and that the address matches its Ethernet settings.";
             }
         }
 

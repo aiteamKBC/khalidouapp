@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.0
+# Khaliduo HR 1.0.1
 
 Windows connection pilot for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -9,14 +9,22 @@ attendance pull, matching, biometric transfer or payroll effect in this release.
 
 1. Install Khaliduo HR from the official download page. The computer must be
    able to reach the selected terminal over its internal network.
-2. Choose a local JPEG or PNG of the top "Scan to connect" code. The two-code
-   screen is supported. Alternatively enter the IPv4 address from Ethernet and
-   the key from PC Connection. Port 4370 is fixed for the pilot. A zero key can
-   stay blank. No camera or remote decoding service is used.
-3. Check the displayed destination and select Connect. A green fingerprint is a
-   successful read of the clock, independent of employee attendance. Check the
-   model and device time. A generic device name means the optional model name
-   was unavailable. A reported clock difference does not change device time.
+2. Select **Connect**. The English window uses this Windows user's saved
+   settings first, or the [ZKTeco Ethernet defaults](https://www.zkteco.me/download-file/1034#page=12).
+   It contacts only the displayed address on TCP port 4370. There is no network
+   scan or automatic attempt on startup. No typing or photo is required when
+   these settings match the terminal.
+3. **MB20 connected** with the terminal time means the device reported the MB20
+   model and returned a valid clock. A clock difference is displayed without
+   setting the time. This verifies connectivity only. It does not distinguish
+   two units of the same model or confirm employee attendance.
+
+   If the address or key changed, open **Connection settings**. Enter the IPv4
+   address from Ethernet and the key from PC Connection (leave zero blank).
+   Alternatively choose a local JPEG or PNG of the top "Scan to connect" code.
+   The two-code screen is supported. No camera or remote decoding service is
+   used. Verify the destination and select Connect. Only verified settings
+   are saved. Changing the address clears the previous key.
 4. If company confirmation is desired, sign in as an authorized company admin
    or HR manager with devices.manage and open /download. Get a 10-minute code.
    Paste into the bottom field after a successful test and send. Check latest
@@ -26,14 +34,14 @@ attendance pull, matching, biometric transfer or payroll effect in this release.
 5. Close the app to stop checking. The local checkbox enables an optional check
    one minute after the preceding check finishes. It never submits reports
    automatically. Failures back off to 15 minutes. Local setup uses Windows
-   CurrentUser DPAPI. Use the clear button to forget a saved endpoint.
+   CurrentUser DPAPI. Use the Forget button to forget a saved endpoint.
 
 Keep QR photos, addresses, keys and temporary codes private. A nonzero key uses
 the official 32-bit ZKTeco Standalone SDK if already registered on the PC.
 No third-party vendor binaries are redistributed. An absent SDK, unreachable
 terminal, an unsupported protocol or invalid key are separate setup issues.
 The direct adapter allows four standalone TCP operations (connect, read clock,
-read optional name and exit). Never disable the device, clear records, set the
+read device name and exit). Never disable the device, clear records, set the
 clock or advance another reader's record marker.
 
 ## Build and deployment

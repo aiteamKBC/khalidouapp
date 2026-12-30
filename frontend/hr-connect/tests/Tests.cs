@@ -212,7 +212,7 @@ namespace Khaliduo.HR
                 Check(transport.Count == 0, "no request before valid code");
                 Action send = () => client.ConfirmAsync(id, new string('a', 32), CancellationToken.None).GetAwaiter().GetResult();
                 send();
-                Check(transport.Body == "{\"check_id\":\"" + id + "\",\"hr_version\":\"1.0.0\"}", "minimal receipt");
+                Check(transport.Body == "{\"check_id\":\"" + id + "\",\"hr_version\":\"1.0.1\"}", "minimal receipt");
                 transport.Reply = transport.Reply.Replace(id.ToString(), Guid.NewGuid().ToString());
                 Reject(send, Failure.Report);
                 transport.Status = (HttpStatusCode)429;
@@ -236,25 +236,146 @@ namespace Khaliduo.HR
             using (var stream = File.Create(file)) encoder.Save(stream);
         }
 
+        private static void Click(Window w, string name)
+        {
+            var button = (Button)w.FindName(name);
+            Check(button.IsEnabled, "button enabled: " + name);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
         private static void Views(string dir)
         {
             var app = new Application();
             var window = Program.Window();
-            using (var controller = new ConnectWindow(window, new LocalProfile(Path.Combine(dir, "test-only.blank"))))
+            var profile = new LocalProfile(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".view-test"));
+            int probes = 0;
+            Terminal last = null;
+            Func<Task<ProbeResult>> reply = () => Task.FromResult(new ProbeResult("MB20", DateTime.Now));
+            Func<Terminal, CancellationToken, Task<ProbeResult>> read = (terminal, stop) =>
             {
-                var report = (Grid)window.FindName("ReportForm");
-                Check(!report.IsEnabled, "no reports on blank screen");
-                var ip = (TextBox)window.FindName("Ip");
-                Render(window, Path.Combine(dir, "blank.png"), 832, 625);
+                probes++;
+                last = terminal;
+                return reply();
+            };
+            var ip = (TextBox)window.FindName("Ip");
+            var key = (PasswordBox)window.FindName("Key");
+            var report = (Grid)window.FindName("ReportForm");
+            var state = (TextBlock)window.FindName("State");
+            var settings = (StackPanel)window.FindName("Settings");
+            var check = (TextBlock)window.FindName("CheckId");
+            var monitor = (CheckBox)window.FindName("Monitor");
+            using (var controller = new ConnectWindow(window, profile, read))
+            {
+                Check(probes == 0 && !report.IsEnabled, "no implicit connection or report at launch");
+                Check(settings.Visibility == Visibility.Collapsed, "settings hidden by default");
+                Check(ip.Text == "192.168.1.201" && key.Password == "", "factory endpoint prefilled, no key");
+                Check(window.Title == "Khaliduo HR   |   Terminal connection", "English title");
+                Render(window, Path.Combine(dir, "blank.png"), 832, 588);
+                Click(window, "Connect");
+                Check(probes == 1 && last.Address.Equals(IPAddress.Parse("192.168.1.201")) &&
+                      last.Port == 4370 && last.CommKey == 0, "one click uses one destination");
+                Check(report.IsEnabled && state.Text == "MB20 connected", "report only after verification");
+                Check(profile.Load().Address.Equals(last.Address), "save verified profile");
+                Render(window, Path.Combine(dir, "success.png"), 832, 588);
+                Click(window, "Edit");
+                Check(settings.Visibility == Visibility.Visible, "settings open on demand");
+                key.Password = "654";
+                Check(!report.IsEnabled && check.Text == "", "key changes invalidate check");
                 ip.Text = "10.20.4.2";
-                controller.Present(new ProbeResult("MB20", DateTime.Now));
-                Check(report.IsEnabled, "report only after success");
-                Render(window, Path.Combine(dir, "success.png"), 832, 625);
+                Check(key.Password == "", "never send a saved key to a changed address");
+                Render(window, Path.Combine(dir, "advanced.png"), 832, 588);
+                key.Password = "456";
+                reply = () => Task.FromResult(new ProbeResult("Other", DateTime.Now));
+                Click(window, "Connect");
+                Check(probes == 2 && state.Text == "Model unverified" && !report.IsEnabled,
+                      "different terminal cannot connect or report");
+                Check(profile.Load().Address.Equals(Terminal.FactoryDefaults().Address), "keep last known good profile");
+                Render(window, Path.Combine(dir, "mismatch.png"), 832, 588);
+                reply = () => { throw new CheckFailure(Failure.Timeout); };
+                Click(window, "Connect");
+                Check(probes == 3 && state.Text == "Check failed" && !monitor.IsEnabled, "no hidden retries");
+                Check(settings.Visibility == Visibility.Visible, "settings open on failure");
+                Render(window, Path.Combine(dir, "compact.png"), 764, 485);
+                reply = () => Task.FromResult(new ProbeResult("mb20", DateTime.Now));
+                Click(window, "Connect");
+                Check(probes == 4 && profile.Load().CommKey == 456 && report.IsEnabled, "save after recovery");
+                Check(profile.Load().Address.ToString() == "10.20.4.2", "manual destination saved");
+                monitor.IsChecked = true;
+                reply = () => { throw new CheckFailure(Failure.Network); };
+                controller.Connect(true).GetAwaiter().GetResult();
+                Check(probes == 5 && !report.IsEnabled && check.Text == "", "failed recheck clears green state");
+                Check(monitor.IsChecked == true && monitor.IsEnabled, "can stop monitor during backoff");
+                monitor.IsChecked = false;
                 ip.Text = "10.20.4.3";
-                Check(!report.IsEnabled && ((TextBlock)window.FindName("CheckId")).Text == "", "reset on edit");
-                Render(window, Path.Combine(dir, "compact.png"), 764, 440);
+                Check(!report.IsEnabled && check.Text == "", "reset on edit");
             }
             window.Close();
+            var restored = Program.Window();
+            using (var controller = new ConnectWindow(restored, profile, read))
+            {
+                Check(probes == 5 && ((TextBox)restored.FindName("Ip")).Text == "10.20.4.2",
+                      "prefer saved address without probing");
+                Check(((PasswordBox)restored.FindName("Key")).Password == "456", "restore key for saved endpoint");
+                reply = () => Task.FromResult(new ProbeResult("MB20", DateTime.Now));
+                Click(restored, "Connect");
+                Check(probes == 6 && last.Address.ToString() == "10.20.4.2" && last.CommKey == 456,
+                      "only use saved endpoint on Connect");
+                Click(restored, "Edit");
+                Click(restored, "Defaults");
+                Check(((PasswordBox)restored.FindName("Key")).Password == "", "using defaults clears keyed access");
+                Click(restored, "Forget");
+                Check(profile.Load() == null, "forget saved profile");
+                Check(((TextBox)restored.FindName("Ip")).Text == "192.168.1.201", "forget restores default");
+                ((CheckBox)restored.FindName("Remember")).IsChecked = false;
+                Click(restored, "Connect");
+                Check(profile.Load() == null, "no persistence on opt out");
+                var gate = new TaskCompletionSource<ProbeResult>();
+                reply = () => gate.Task;
+                var first = controller.Connect(false);
+                var duplicate = controller.Connect(false);
+                Check(!first.IsCompleted && duplicate.IsCompleted && probes == 8, "coalesce overlapping attempts");
+                gate.SetResult(new ProbeResult("MB20", DateTime.Now));
+                if (!first.IsCompleted)
+                {
+                    var frame = new System.Windows.Threading.DispatcherFrame();
+                    var guard = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                    guard.Tick += (sender, e) => frame.Continue = false;
+                    var dispatcher = restored.Dispatcher;
+                    first.ContinueWith(t => dispatcher.BeginInvoke(new Action(() => frame.Continue = false)));
+                    guard.Start();
+                    System.Windows.Threading.Dispatcher.PushFrame(frame);
+                    guard.Stop();
+                }
+                Check(first.Status == TaskStatus.RanToCompletion && probes == 8, "one completed attempt");
+            }
+            restored.Close();
+            var invalidPath = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".view-test");
+            File.WriteAllText(invalidPath, "Unreadable profile");
+            var invalid = Program.Window();
+            try
+            {
+                using (var controller = new ConnectWindow(invalid, new LocalProfile(invalidPath), read))
+                {
+                    Check(probes == 8 && ((TextBox)invalid.FindName("Ip")).Text == "" &&
+                          ((StackPanel)invalid.FindName("Settings")).Visibility == Visibility.Visible,
+                          "unreadable profile does not silently select another endpoint");
+                    Click(invalid, "Connect");
+                    Check(probes == 8 && File.ReadAllText(invalidPath) == "Unreadable profile",
+                          "no implicit reset on failed validation");
+                    Click(invalid, "Defaults");
+                    reply = () => Task.FromResult(new ProbeResult("", DateTime.Now));
+                    Click(invalid, "Connect");
+                    Check(probes == 9 && ((TextBlock)invalid.FindName("State")).Text == "Model unverified" &&
+                          !((Grid)invalid.FindName("ReportForm")).IsEnabled &&
+                          File.ReadAllText(invalidPath) == "Unreadable profile",
+                          "no name cannot replace an existing profile or enable reporting");
+                    reply = () => Task.FromResult(new ProbeResult("MB20", DateTime.Now));
+                    Click(invalid, "Connect");
+                    Check(probes == 10 && new LocalProfile(invalidPath).Load().Address.Equals(Terminal.FactoryDefaults().Address),
+                          "explicit reset recovers after verified check");
+                }
+            }
+            finally { invalid.Close(); File.Delete(invalidPath); }
             app.Shutdown();
         }
     }

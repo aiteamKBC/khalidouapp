@@ -4,11 +4,11 @@ OutFile "${OUT}\KhaliduoHRSetup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Khaliduo HR"
 Icon "${OUT}\app.ico"
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.0.1.0"
 VIAddVersionKey "CompanyName" "Kent Consultancy"
 VIAddVersionKey "ProductName" "Khaliduo HR"
-VIAddVersionKey "ProductVersion" "1.0.0"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "ProductVersion" "1.0.1"
+VIAddVersionKey "FileVersion" "1.0.1"
 VIAddVersionKey "FileDescription" "Khaliduo HR installer"
 VIAddVersionKey "LegalCopyright" "Kent Consultancy"
 SetCompressor /SOLID lzma
@@ -40,7 +40,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Khaliduo HR.lnk" "$INSTDIR\KhaliduoHR.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayName" "Khaliduo HR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "Publisher" "Kent Consultancy"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayIcon" "$INSTDIR\KhaliduoHR.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   Exec '"$INSTDIR\KhaliduoHR.exe"'

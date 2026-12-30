@@ -10,16 +10,16 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyTitle("Khaliduo HR")]
 [assembly: AssemblyCompany("Kent Consultancy")]
 [assembly: AssemblyProduct("Khaliduo HR")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Khaliduo.HR
 {
     internal static class Program
     {
-        internal const string Version = "1.0.0";
+        internal const string Version = "1.0.1";
 
         internal static void Bootstrap()
         {
@@ -65,7 +65,7 @@ namespace Khaliduo.HR
             {
                 if (!owns)
                 {
-                    MessageBox.Show("البرنامج مفتوح بالفعل. ارجع للنافذة المفتوحة.", "Khaliduo HR");
+                    MessageBox.Show("Khaliduo HR is already open. Switch to the existing window.", "Khaliduo HR");
                     return 0;
                 }
                 try
@@ -77,7 +77,7 @@ namespace Khaliduo.HR
                 }
                 catch (Exception)
                 {
-                    MessageBox.Show("تعذّر فتح البرنامج. تأكد من تثبيت ‎.NET Framework 4.8‎.", "Khaliduo HR");
+                    MessageBox.Show("Unable to start. Check that .NET Framework 4.8 is installed.", "Khaliduo HR");
                     return 1;
                 }
                 finally { single.ReleaseMutex(); }
