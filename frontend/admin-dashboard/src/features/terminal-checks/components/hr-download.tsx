@@ -81,9 +81,9 @@ export function HrDownload() {
         <h2 className="text-xl font-semibold">Khaliduo HR for Windows</h2>
       </div>
       <p className="text-sm text-muted-foreground">
-        For the office PC that can reach the ZKTeco MB20. Install alongside Khaliduo. Choose a photo
-        of “Scan to connect” or enter the terminal settings, then select Connect. This pilot only
-        checks the connection. No attendance records are imported.
+        Install alongside Khaliduo on the office PC. Select Connect to check the MB20 using your
+        saved settings or the default address. If the address has changed, open Connection settings
+        to edit it or choose a QR photo. This check imports no attendance records.
       </p>
       <Button asChild variant="outline" size="lg">
         <a href={hrInstallerUrl} download="KhaliduoHRSetup.exe">
