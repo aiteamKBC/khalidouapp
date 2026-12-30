@@ -153,7 +153,8 @@ def main():
                 for state, specs in (
                     ("on", ["web/auction-houses.spec.ts", "web/auction-houses-work.spec.ts", "web/auction-houses-points.spec.ts",
                             "web/auction-houses-pages.spec.ts", "web/auction-houses-columns.spec.ts",
-                            "desktop/auction-houses.spec.ts", "desktop/auction-houses-screens.spec.ts"]),
+                            "desktop/auction-houses.spec.ts", "desktop/auction-houses-screens.spec.ts",
+                            "desktop/auction-houses-manager-view.spec.ts"]),
                     ("off", ["web/auction-houses-off.spec.ts", "desktop/auction-houses-off.spec.ts",
                              "web/task-delivery.spec.ts", "desktop/task-inbox.spec.ts"]),
                 ):
