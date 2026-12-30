@@ -157,12 +157,15 @@ export function matches(row: Row, filter: Filter) {
       return true;
   }
 }
-export function includesDay(d: Day, metric?: Detail["metric"]) {
+export function includesDay(
+  d: Omit<Day, "review"> & { review?: string[] },
+  metric?: Detail["metric"],
+) {
   switch (metric) {
     case undefined:
       return true;
     case "review":
-      return d.review.length > 0;
+      return !!d.review?.length;
     case "late_days":
       return d.status === "late";
     case "deductions":

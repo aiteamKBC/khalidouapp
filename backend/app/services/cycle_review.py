@@ -5,12 +5,13 @@ from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import DateTime, Uuid, and_, column, func, or_, select, values
 from sqlalchemy.orm import Session, load_only
 
 from app.core.exceptions import ApiError
 from app.domain.timekeeping.cycle_review import instant, review_day, summarize
 from app.models import (
+    ActivityEvent,
     AdminUser,
     AttendanceCorrection,
     AuditLog,
@@ -28,7 +29,10 @@ from app.models import (
     WorkScheduleOverride,
     WorkSession,
 )
-from app.services.attendance import attendance_timezones_bulk, calculate_daily_attendance_bulk
+from app.services.attendance import (
+    attendance_timezones_bulk,
+    calculate_daily_attendance_bulk,
+)
 from app.services.cycle_deductions import attach_deductions, cycle_deductions
 from app.services.employee_archive import cap_to_employment_end, staff_clause
 from app.services.financial_policy import company_financial_policy_periods, financial_policy_active
@@ -97,15 +101,17 @@ def _evidence(db, company, ids, dates, schedules, now):
     def touch(key, when):
         revisions[key] = max(revisions.get(key, instant(when)), instant(when))
 
-    for model, column in (
+    for model, date_column in (
         (AttendanceCorrection, AttendanceCorrection.work_date),
         (MeetingRecord, MeetingRecord.work_date),
         (OvertimeRecord, OvertimeRecord.work_date),
         (TimeAdjustmentRequest, TimeAdjustmentRequest.requested_date),
     ):
         for pid, day, updated in db.execute(
-            select(model.employee_id, column, model.updated_at).where(
-                model.company_id == company, model.employee_id.in_(ids), column.between(first, last)
+            select(model.employee_id, date_column, model.updated_at).where(
+                model.company_id == company,
+                model.employee_id.in_(ids),
+                date_column.between(first, last),
             )
         ):
             touch((pid, day), updated)
@@ -187,6 +193,49 @@ def _evidence(db, company, ids, dates, schedules, now):
     return revisions, leaves, connected
 
 
+def _changed_today(db, company, rows):
+    """Check one set of day windows. Session revisions are already in _evidence."""
+    if not rows:
+        return set()
+    windows = []
+    for _, day, row in rows:
+        zone = ZoneInfo(row.timezone)
+        windows.append(
+            (
+                row.id,
+                row.employee_id,
+                instant(row.calculated_at),
+                datetime.combine(day, time.min, zone).astimezone(UTC),
+                datetime.combine(day + timedelta(days=1), time.min, zone).astimezone(UTC),
+            )
+        )
+    changed = (
+        values(
+            column("row_id", Uuid),
+            column("pid", Uuid),
+            column("as_of", DateTime(timezone=True)),
+            column("lo", DateTime(timezone=True)),
+            column("hi", DateTime(timezone=True)),
+        )
+        .data(windows)
+        .cte("review_windows")
+    )
+    # No event payloads. Recompute conservatively even for events the canonical
+    # timeline may ultimately exclude, e.g. outside a closed session.
+    seen = (
+        select(ActivityEvent.id)
+        .where(
+            ActivityEvent.company_id == company,
+            ActivityEvent.employee_id == changed.c.pid,
+            ActivityEvent.event_timestamp >= changed.c.lo,
+            ActivityEvent.event_timestamp < changed.c.hi,
+            ActivityEvent.created_at > changed.c.as_of,
+        )
+        .exists()
+    )
+    return set(db.scalars(select(changed.c.row_id).where(seen)))
+
+
 def _projections(db, company, profiles, pairs, dates, schedules, now):
     revisions, leaves, connected = _evidence(db, company, list(profiles), dates, schedules, now)
     stored = {
@@ -201,6 +250,7 @@ def _projections(db, company, profiles, pairs, dates, schedules, now):
     }
     policies = company_financial_policy_periods(db, company)
     stale = defaultdict(list)
+    closed_today = []
     for person, day in pairs:
         key = person.id, day
         schedule = schedules[key]
@@ -212,7 +262,6 @@ def _projections(db, company, profiles, pairs, dates, schedules, now):
         src = (row.calculation_sources or {}) if row else {}
         if (
             not row
-            or today == day
             or src.get("is_running")
             or "worked_seconds" not in src
             or row.timezone != schedule["timezone"]
@@ -227,6 +276,21 @@ def _projections(db, company, profiles, pairs, dates, schedules, now):
             or "worked_paid_break_seconds" not in src
             or (key in revisions and instant(row.calculated_at) < revisions[key])
         ):
+            stale[(day - dates[0]).days // 7].append((person, day))
+        elif today == day:
+            # A completed shift with unchanged inputs does not need today's
+            # entire heartbeat stream. Crossing shift end can change early leave.
+            end = instant(row.scheduled_end_at)
+            if (end and instant(row.calculated_at) < end <= now) or not src.get("tracking_refresh"):
+                stale[(day - dates[0]).days // 7].append((person, day))
+            else:
+                closed_today.append((person, day, row))
+
+    # An offline client can deliver events without touching the session row.
+    # One bounded EXISTS batch covers all current-day candidates on this page.
+    newer = _changed_today(db, company, closed_today)
+    for person, day, row in closed_today:
+        if row.id in newer:
             stale[(day - dates[0]).days // 7].append((person, day))
 
     # The timeline assembler reads the bounding interval, so never pass sparse
@@ -315,7 +379,14 @@ def cycle_page(
     result = {"rows": [], "next": str(people[PAGE - 1].id) if len(people) > PAGE else None}
     if not people:
         return result
-    people = people[:PAGE]
+    result["rows"] = _review_people(db, company, people[:PAGE], dates, now, admin)
+    return result
+
+
+def _review_people(db, company, people, dates, now, admin: AdminUser | None):
+    """The caller supplies scoped employees. Only admins compare private payroll data."""
+    first, last = dates[0], dates[-1]
+    rows = []
     ids = [p.id for p in people]
     teams = defaultdict(dict)
     for pid, tid, name in db.execute(
@@ -324,7 +395,10 @@ def cycle_page(
         .where(
             TeamMember.status == "active",
             TeamMember.employee_id.in_(ids),
-            Team.id.in_(accessible_team_ids_statement(admin)),
+            Team.company_id == company,
+            Team.id.in_(accessible_team_ids_statement(admin))
+            if admin
+            else Team.status != "deleted",
         )
         .order_by(Team.name)
     ):
@@ -365,8 +439,8 @@ def cycle_page(
     ]
     schedules = _schedules(db, company, people, profiles, teams, dates, pairs)
     stored, leaves, connected = _projections(db, company, profiles, pairs, dates, schedules, now)
-    comparisons = _comparisons(db, company, ids, first, last)
-    deductions = cycle_deductions(db, company, people, pairs, stored, first, last)
+    comparisons = _comparisons(db, company, ids, first, last) if admin else {}
+    deductions = cycle_deductions(db, company, people, pairs, stored, first, last) if admin else {}
     for person in people:
         pid = person.id
         days = []
@@ -396,8 +470,9 @@ def cycle_page(
                     )
                 )
         summary = summarize(days, comparisons.get(pid))
-        attach_deductions(summary, days, pid, deductions)
-        result["rows"].append(
+        if admin:
+            attach_deductions(summary, days, pid, deductions)
+        rows.append(
             {
                 "id": str(pid),
                 "name": person.name,
@@ -408,4 +483,8 @@ def cycle_page(
                 **summary,
             }
         )
-    return result
+    return rows
+
+
+def employee_cycle_days(db: Session, employee: Employee, dates: list[date]) -> dict:
+    return _review_people(db, employee.company_id, [employee], dates, datetime.now(UTC), None)[0]
