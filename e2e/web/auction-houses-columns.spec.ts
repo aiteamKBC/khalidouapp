@@ -1,7 +1,7 @@
 // A column with 150 tasks (spec 023): the board draws ten, its page lists all of them, in the dashboard and the portal.
 import { expect, test } from "@playwright/test";
 import { employeeLogin, request } from "../fixtures/api.ts";
-import { dragPackedCard, employee, hardToRead, manager, needsHouses, packedHouse, walkPackedColumn } from "../fixtures/houses.ts";
+import { dragByHand, dragPackedCard, employee, hardToRead, manager, needsHouses, packedHouse, walkPackedColumn } from "../fixtures/houses.ts";
 
 test.beforeEach(() => needsHouses());
 
@@ -79,7 +79,7 @@ test("houses: a manager who drops a card on a capped column is told whose move i
     const taken = board.getByRole("group", { name: /^Taken / });
     await expect(taken.locator("h2 .num")).toHaveText("149", { timeout: 60_000 });
     await expect(taken.locator("[data-card]")).toHaveCount(10);
-    await board.getByRole("group", { name: /^In progress / }).locator("[data-card]").dragTo(taken);
+    await dragByHand(page, board.getByRole("group", { name: /^In progress / }).locator("[data-card]"), taken.locator("[data-card]").nth(2));
     await expect(page.getByText("Only the person doing the work can move it").first()).toBeVisible();
     await expect(taken.locator("h2 .num")).toHaveText("149");
     assertClean("dragging in the dashboard");

@@ -264,6 +264,17 @@ const middle = async (at: Locator, aside = 0): Promise<[number, number]> => {
   const box = (await at.boundingBox())!;
   return [box.x + box.width / 2 + aside, box.y + box.height / 2 + aside];
 };
+/** Picked up first and scrolled then, as a hand does: little of a long column is in view. Playwright's own dragTo jumps
+ *  to the middle of the column in one move, and the browser then does not always see a drop. */
+export async function dragByHand(page: Page, from: Locator, to: Locator) {
+  await from.hover();
+  await page.mouse.down();
+  await page.mouse.move(...(await middle(from, 6)));
+  await to.scrollIntoViewIfNeeded();
+  await page.mouse.move(...(await middle(to)), { steps: 4 });
+  await page.mouse.up();
+}
+
 /** A card leaves the capped column and is dropped back on it, by its own holder. Both columns count right each time. */
 export async function dragPackedCard(root: Locator, page: Page) {
   const column = (name: string) => root.getByRole("group", { name: new RegExp(`^${name}( |$)`) }).and(root.locator(".column"));
@@ -275,15 +286,7 @@ export async function dragPackedCard(root: Locator, page: Page) {
     await expect(taken.getByRole("button", { name: new RegExp(`^See more \\(${left - 10} more\\)`) })).toBeVisible();
     await expect(working.locator("[data-card]")).toHaveCount(drawn);
   };
-  // Picked up first and scrolled then, as a hand does: in the tracker's window little of a column is in view.
-  const drag = async (from: Locator, to: Locator) => {
-    await from.hover();
-    await page.mouse.down();
-    await page.mouse.move(...(await middle(from, 6)));
-    await to.scrollIntoViewIfNeeded();
-    await page.mouse.move(...(await middle(to)), { steps: 4 });
-    await page.mouse.up();
-  };
+  const drag = (from: Locator, to: Locator) => dragByHand(page, from, to);
   await expectCounts(PACKED_TASKS, 0, 0);
   const card = (at: Locator) => at.locator("[data-card]", { hasText: "Pack order 030" });
   await drag(card(taken), working.locator("h2"));
