@@ -6,14 +6,17 @@ cost anybody a meeting.
 
 # ruff: noqa: F811 - fixtures are imported by name
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from io import BytesIO
 from uuid import UUID, uuid4
 
 import pytest
+from PIL import Image
 from sqlalchemy import func, select
 
 from test_auction_tracking import START, factory, http, world  # noqa: F401 - fixtures
 from app.core.config import settings
-from app.models import MeetingRecord, WorkSession
+from app.models import MeetingRecord, Screenshot, WorkSession
 
 AGENT = "/api/v1/agent"
 SOME = "5e1f0000-0000-4000-8000-000000000001"
@@ -126,3 +129,32 @@ def test_a_meeting_on_an_old_task_is_kept_without_it(world, http, switch, old_id
         None, None, "No task",
     )  # fmt: skip
     assert world.db.scalar(select(MeetingRecord.task_id)) is None
+
+
+def test_a_picture_of_a_session_on_an_old_task_arrives(world, http, switch, monkeypatch, tmp_path):
+    """The three calls of an installed tracker. It names the session, never a task."""
+    monkeypatch.setattr(settings, "screenshot_storage_path", str(tmp_path))
+    now = datetime.now(UTC)
+    began = {"started_at": (now - timedelta(minutes=5)).isoformat()}
+    session = data(http.post(f"{AGENT}/sessions/start", headers=http.agent, json=began))["session"]
+    world.db.get(WorkSession, UUID(session["id"])).task_id = world.old_task().id
+    world.db.commit()
+    world.beat(session["id"], now, 300)
+    picture = BytesIO()
+    Image.new("RGB", (64, 36), "navy").save(picture, "JPEG")
+    content, checksum = picture.getvalue(), sha256(picture.getvalue()).hexdigest()
+    shot = str(uuid4())
+    body = {
+        "screenshot_id": shot, "session_id": session["id"], "width": 64, "height": 36,
+        "captured_at": (now - timedelta(minutes=2)).isoformat(), "file_size": len(content),
+        "mime_type": "image/jpeg", "checksum": checksum, "power_source": "ac",
+    }  # fmt: skip
+    data(http.post(f"{AGENT}/screenshots/initiate", headers=http.agent, json=body))
+    file = {"file": (f"{shot}.jpg", content, "image/jpeg")}
+    data(http.post(f"{AGENT}/screenshots/{shot}/upload", headers=http.agent, files=file))
+    done = {"checksum": checksum, "file_size": len(content)}
+    data(http.post(f"{AGENT}/screenshots/{shot}/complete", headers=http.agent, json=done))
+    world.db.expire_all()
+    row = world.db.get(Screenshot, UUID(shot))
+    assert str(row.session_id) == session["id"]
+    assert (tmp_path / row.storage_path).read_bytes() == content
