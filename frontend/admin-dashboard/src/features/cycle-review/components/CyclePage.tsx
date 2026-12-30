@@ -178,7 +178,7 @@ function Ledger({
   function sortBy(key: Metric | "name") {
     order({ key, dir: sort.key === key ? -sort.dir : key === "name" ? 1 : -1 });
   }
-  const ready = query.isSuccess && !query.isFetching;
+  const ready = query.isSuccess && !query.isFetching && !query.hasNextPage;
   return (
     <div className="studio-page-wide km">
       <PageHeader
@@ -188,7 +188,7 @@ function Ledger({
           <>
             <Button
               variant="outline"
-              disabled={query.isFetching}
+              disabled={query.isFetching || (query.hasNextPage && !query.isError)}
               onClick={() => query.refetch()}
               aria-label="Refresh sheet"
             >
@@ -226,29 +226,36 @@ function Ledger({
         </div>
       ) : (
         <>
-          <section className="km-stats" aria-label="Filtered totals">
-            {(
-              [
-                ["Employees", rows.length, "all"],
-                ["Absent days", sum("absent"), "absent"],
-                ["Late arrivals", sum("late_days"), "late"],
-                ["Worked", duration(sum("worked")), null],
-                ["Shift OT", duration(sum("extra")), "overtime"],
-                ["Rest days worked", sum("rest_days"), "rest"],
-                ["Needs review", rows.filter((r) => r.review.length).length, "review"],
-              ] as const
-            ).map(([label, value, key]) => (
-              <button
-                key={label}
-                disabled={!key}
-                aria-pressed={key === filter}
-                onClick={() => key && setFilter(filter === key ? "all" : key)}
-              >
-                <span>{label}</span>
-                <strong>{value}</strong>
-              </button>
-            ))}
-          </section>
+          {query.hasNextPage ? (
+            <p className="km-warning" role="status">
+              Loading more employees · {query.data.length} loaded. Totals and export will be
+              available when the sheet is complete.
+            </p>
+          ) : (
+            <section className="km-stats" aria-label="Filtered totals">
+              {(
+                [
+                  ["Employees", rows.length, "all"],
+                  ["Absent days", sum("absent"), "absent"],
+                  ["Late arrivals", sum("late_days"), "late"],
+                  ["Worked", duration(sum("worked")), null],
+                  ["Shift OT", duration(sum("extra")), "overtime"],
+                  ["Rest days worked", sum("rest_days"), "rest"],
+                  ["Needs review", rows.filter((r) => r.review.length).length, "review"],
+                ] as const
+              ).map(([label, value, key]) => (
+                <button
+                  key={label}
+                  disabled={!key}
+                  aria-pressed={key === filter}
+                  onClick={() => key && setFilter(filter === key ? "all" : key)}
+                >
+                  <span>{label}</span>
+                  <strong>{value}</strong>
+                </button>
+              ))}
+            </section>
+          )}
           {unresolved && (
             <p role="status" className="km-warning">
               Some days need verification. Totals include available evidence only. Check the ? days
@@ -327,6 +334,10 @@ function Ledger({
             </div>
             {rows.length ? (
               <LedgerTable {...{ rows, calendar, hidden, sort, sortBy, open }} />
+            ) : query.hasNextPage ? (
+              <p className="km-message" role="status">
+                Checking the remaining employees…
+              </p>
             ) : (
               <div className="km-message">
                 No employees match this selection.{" "}
