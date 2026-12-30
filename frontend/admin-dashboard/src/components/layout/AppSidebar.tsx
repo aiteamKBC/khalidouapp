@@ -9,6 +9,7 @@ import {
   ClockPlus,
   Banknote,
   MonitorSmartphone,
+  Fingerprint,
   BarChart3,
   Settings,
   ScrollText,
@@ -209,6 +210,13 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         permission: permissions.devicesView,
       },
       {
+        to: "/fingerprints",
+        label: "Fingerprints",
+        icon: Fingerprint,
+        permission: permissions.devicesManage,
+        superAdminOrHr: true,
+      },
+      {
         to: "/notifications",
         label: "Notifications",
         icon: Bell,
@@ -247,6 +255,8 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         (item) =>
           (!item.roles || (user && item.roles.includes(user.role))) &&
           (!item.superAdminOrHr || hasHrAuthority(user)) &&
+          (item.to !== "/fingerprints" ||
+            (user?.dataScope === "company" && can(permissions.peopleView))) &&
           (!item.assessments || assessmentsVisible) &&
           (!item.auctionHouses || auctionHousesVisible) &&
           (!item.auctionStrikes || auctionStrikesVisible) &&

@@ -28,6 +28,7 @@ import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppDeductionsRouteImport } from './routes/_app.deductions'
 import { Route as AppDevicesRouteImport } from './routes/_app.devices'
 import { Route as AppEmployeesRouteImport } from './routes/_app.employees'
+import { Route as AppFingerprintsRouteImport } from './routes/_app.fingerprints'
 import { Route as AppHistoryRouteImport } from './routes/_app.history'
 import { Route as AppHolidayRequestsRouteImport } from './routes/_app.holiday-requests'
 import { Route as AppKhaliduoMonitoringRouteImport } from './routes/_app.khaliduo-monitoring'
@@ -203,6 +204,11 @@ const AppDevicesRoute = AppDevicesRouteImport.update({
 const AppEmployeesRoute = AppEmployeesRouteImport.update({
   id: '/employees',
   path: '/employees',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFingerprintsRoute = AppFingerprintsRouteImport.update({
+  id: '/fingerprints',
+  path: '/fingerprints',
   getParentRoute: () => AppRoute,
 } as any)
 const AppHistoryRoute = AppHistoryRouteImport.update({
@@ -667,6 +673,7 @@ export interface FileRoutesByFullPath {
   '/deductions': typeof AppDeductionsRoute
   '/devices': typeof AppDevicesRouteWithChildren
   '/employees': typeof AppEmployeesRouteWithChildren
+  '/fingerprints': typeof AppFingerprintsRoute
   '/history': typeof AppHistoryRoute
   '/holiday-requests': typeof AppHolidayRequestsRoute
   '/khaliduo-monitoring': typeof AppKhaliduoMonitoringRoute
@@ -767,6 +774,7 @@ export interface FileRoutesByTo {
   '/deductions': typeof AppDeductionsRoute
   '/devices': typeof AppDevicesRouteWithChildren
   '/employees': typeof AppEmployeesRouteWithChildren
+  '/fingerprints': typeof AppFingerprintsRoute
   '/history': typeof AppHistoryRoute
   '/holiday-requests': typeof AppHolidayRequestsRoute
   '/khaliduo-monitoring': typeof AppKhaliduoMonitoringRoute
@@ -869,6 +877,7 @@ export interface FileRoutesById {
   '/_app/deductions': typeof AppDeductionsRoute
   '/_app/devices': typeof AppDevicesRouteWithChildren
   '/_app/employees': typeof AppEmployeesRouteWithChildren
+  '/_app/fingerprints': typeof AppFingerprintsRoute
   '/_app/history': typeof AppHistoryRoute
   '/_app/holiday-requests': typeof AppHolidayRequestsRoute
   '/_app/khaliduo-monitoring': typeof AppKhaliduoMonitoringRoute
@@ -973,6 +982,7 @@ export interface FileRouteTypes {
     | '/deductions'
     | '/devices'
     | '/employees'
+    | '/fingerprints'
     | '/history'
     | '/holiday-requests'
     | '/khaliduo-monitoring'
@@ -1073,6 +1083,7 @@ export interface FileRouteTypes {
     | '/deductions'
     | '/devices'
     | '/employees'
+    | '/fingerprints'
     | '/history'
     | '/holiday-requests'
     | '/khaliduo-monitoring'
@@ -1174,6 +1185,7 @@ export interface FileRouteTypes {
     | '/_app/deductions'
     | '/_app/devices'
     | '/_app/employees'
+    | '/_app/fingerprints'
     | '/_app/history'
     | '/_app/holiday-requests'
     | '/_app/khaliduo-monitoring'
@@ -1405,6 +1417,13 @@ declare module '@tanstack/react-router' {
       path: '/employees'
       fullPath: '/employees'
       preLoaderRoute: typeof AppEmployeesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/fingerprints': {
+      id: '/_app/fingerprints'
+      path: '/fingerprints'
+      fullPath: '/fingerprints'
+      preLoaderRoute: typeof AppFingerprintsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/history': {
@@ -2149,6 +2168,7 @@ interface AppRouteChildren {
   AppDeductionsRoute: typeof AppDeductionsRoute
   AppDevicesRoute: typeof AppDevicesRouteWithChildren
   AppEmployeesRoute: typeof AppEmployeesRouteWithChildren
+  AppFingerprintsRoute: typeof AppFingerprintsRoute
   AppHistoryRoute: typeof AppHistoryRoute
   AppHolidayRequestsRoute: typeof AppHolidayRequestsRoute
   AppKhaliduoMonitoringRoute: typeof AppKhaliduoMonitoringRoute
@@ -2186,6 +2206,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppDeductionsRoute: AppDeductionsRoute,
   AppDevicesRoute: AppDevicesRouteWithChildren,
   AppEmployeesRoute: AppEmployeesRouteWithChildren,
+  AppFingerprintsRoute: AppFingerprintsRoute,
   AppHistoryRoute: AppHistoryRoute,
   AppHolidayRequestsRoute: AppHolidayRequestsRoute,
   AppKhaliduoMonitoringRoute: AppKhaliduoMonitoringRoute,

@@ -56,6 +56,7 @@ export function requiredPermissionForPath(pathname: string): PermissionKey | und
   if (pathname.startsWith("/khaliduo-monitoring")) return permissions.payrollView;
   if (pathname.startsWith("/deductions")) return permissions.payrollView;
   if (pathname.startsWith("/devices")) return permissions.devicesView;
+  if (pathname.startsWith("/fingerprints")) return permissions.devicesManage;
   if (pathname.startsWith("/reports")) return permissions.reportsView;
   if (pathname.startsWith("/settings/tracking")) return permissions.settingsView;
   if (pathname.startsWith("/audit-log")) return permissions.auditView;

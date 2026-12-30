@@ -51,7 +51,7 @@ from e2e_port_config import port_layout  # noqa: E402
 URL = os.environ.get("KHALIDUO_TIME_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Only on the disposable PostgreSQL")
 
-BEFORE = "20261220_000093"  # the head of main
+BEFORE = "20261230_000095"  # the head of main
 REVISIONS = [
     "20261227_000094",  # houses
     "20261228_000095",  # auctions

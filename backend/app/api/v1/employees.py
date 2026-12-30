@@ -72,6 +72,7 @@ from app.services.permissions import (
 )
 from app.services.person_access import disable_employee_tracking
 from app.services.employee_archive import current_employee_clause, staff_clause
+from app.services.terminal_roster import include_terminal_number
 from app.services.employee_queries import employee_task_preview
 from app.services.request_notifications import employee_manager_summaries
 from app.services.input_integrity import summarize_input_integrity
@@ -293,6 +294,7 @@ def list_employee_overviews(
     team_id: UUID | None = None,
     employee_id: UUID | None = None,
     include_archived: bool = False,
+    include_terminal: bool = False,
 ):
     """Return the employee list and live status without per-employee API calls.
 
@@ -432,6 +434,8 @@ def list_employee_overviews(
     statement = apply_employee_scope(statement, db, current_admin, Employee.id, team_id)
     if employee_id is not None:
         statement = statement.where(Employee.id == employee_id)
+        if include_terminal:
+            statement = include_terminal_number(statement, current_admin)
     elif not include_archived:
         # Current views never list archived (fired/resigned) employees; the
         # People archive and a direct employee lookup still can.
@@ -479,7 +483,7 @@ def list_employee_overviews(
         # those materialized rows in one query keeps employee/team polling fast
         # and avoids rebuilding every employee timeline on each page load.
         expected_day_by_employee = {
-            row[0].id: local_today(row[-1] or row[0].timezone) for row in rows
+            row[0].id: local_today(row[15] or row[0].timezone) for row in rows
         }
         local_days = set(expected_day_by_employee.values())
         attendance_rows = db.scalars(
@@ -550,9 +554,11 @@ def list_employee_overviews(
             deducted_seconds,
             screenshot_at,
             device_timezone,
-        ) = row
+        ) = row[:16]
         invitation = invitations_by_employee.get(employee.id)
         employee_data = serialize_employee(employee, invitation)
+        if getattr(row, "terminal_number", None) is not None:
+            employee_data["terminal_number"] = row.terminal_number
         employee_data["timezone"] = device_timezone or employee.timezone
         employee_data["onboarding_status"] = employee_onboarding_status(
             employee,

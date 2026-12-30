@@ -106,6 +106,7 @@ export interface TaskChecklistItem {
 }
 
 export interface Employee {
+  terminalNumber?: string;
   id: string;
   name: string;
   code: string;

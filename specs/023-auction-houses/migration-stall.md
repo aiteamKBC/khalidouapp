@@ -44,7 +44,7 @@ After that the test ran 12 more times on its own and four times in the whole Pos
 
 ## A migration while somebody else uses the table
 
-From main's latest migration, with 5,000 tasks, 15,000 checklist items, 10,000 comments, 40,000 notices, 10,000 point
+From main's latest migration that day (`20261220_000093`; the two that came after it only make tables of their own), with 5,000 tasks, 15,000 checklist items, 10,000 comments, 40,000 notices, 10,000 point
 entries and 300 employees, and a second connection with an open transaction. **Before this change every "waits" had no end.**
 
 | The other transaction has | read it | written to it |

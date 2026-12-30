@@ -4,6 +4,7 @@ import { normalizeAiAcronym } from "@/lib/text";
 import type { Employee, EmployeeAccountStatus, EmployeeStatus, TeamMemberRole } from "@/types";
 
 type BackendEmployee = {
+  terminal_number?: string;
   id: string;
   name: string;
   email: string;
@@ -225,6 +226,7 @@ function mapEmployee(status: BackendEmployeeStatus, teamIds: string[]): Employee
     id: employee.id,
     name: employee.name,
     code: employee.employee_code,
+    terminalNumber: employee.terminal_number,
     email: employee.email,
     jobTitle: normalizeAiAcronym(employee.job_title ?? ""),
     timezone: employee.timezone || "Africa/Cairo",
@@ -338,7 +340,7 @@ export async function listMonitoringEmployees(
 
 export async function getEmployee(id: string, signal?: AbortSignal): Promise<Employee | undefined> {
   const statuses = await apiFetch<BackendEmployeeStatus[]>(
-    withQuery("/employees-overview", { employee_id: id }),
+    withQuery("/employees-overview", { employee_id: id, include_terminal: "true" }),
     { signal },
   );
   const status = statuses[0];

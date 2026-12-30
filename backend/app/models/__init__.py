@@ -10,6 +10,7 @@ from app.models.auction_house import (
     TeamArms,
     WorkFocusRequest,
 )
+from app.models.terminal_roster import TerminalEvent, TerminalPair, TerminalRoster, TerminalRosterPerson
 from app.models.audit_log import AuditLog
 from app.models.admin_refresh_token import AdminRefreshToken
 from app.models.admin_password_reset_token import AdminPasswordResetToken
@@ -113,6 +114,10 @@ __all__ = [
     "TaskMetricScore",
     "TeamArms",
     "WorkFocusRequest",
+    "TerminalRoster",
+    "TerminalPair",
+    "TerminalEvent",
+    "TerminalRosterPerson",
     "HciAccessPolicy",
     "HciDepartment",
     "HciEmployeeProfile",
