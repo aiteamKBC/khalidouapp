@@ -126,7 +126,7 @@
   background: var(--k-green) !important;
 }
 
-/* destructive confirmations (delete checklist items, sign out) */
+/* destructive confirmations (sign out) */
 .swal2-container .swal2-actions .swal2-confirm:is([style*="#dc2626"], [style*="#842029"]) {
   background: var(--k-rose) !important;
 }

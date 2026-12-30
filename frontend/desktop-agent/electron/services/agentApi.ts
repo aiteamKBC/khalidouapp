@@ -18,7 +18,7 @@ import { createTransportLookup } from "./transportLookup.js";
 import { busyReadRetryDelayMs } from "./busyReadRetryPolicy.js";
 import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
-import type { TaskBoardPage, TaskNoticeFeed } from "./taskDeliveryTypes.js";
+import type { TaskNoticeFeed } from "./taskDeliveryTypes.js";
 import type { LastTask } from "./taskMemory.js";
 import {
   MAX_SHOT_BYTES, auctionFilePath, auctionShotPath, pictureType,
@@ -241,7 +241,6 @@ export type SessionPayload = {
 export type AgentTask = {
   id: string;
   name: string;
-  description?: string | null;
   stage:
     | "new_requests"
     | "backlog"
@@ -252,26 +251,11 @@ export type AgentTask = {
     | "blocked"
     | "rejected"
     | "cancelled";
-  can_update_stage: boolean;
-  /** Null for auction-house work (spec 023), which belongs to a house instead. */
-  project_id: string | null;
+  /** The house the task belongs to. */
   project_name: string;
-  team_id: string | null;
-  team_name: string | null;
-  review_note?: string | null;
-  completion_note?: string | null;
-  checklist: Array<{
-    id: string;
-    title: string;
-    completed: boolean;
-    position: number;
-    assignee_employee_id: string | null;
-  }>;
   active_seconds: number;
   idle_seconds: number;
   tracked_seconds: number;
-  priority?: "low" | "medium" | "high" | "urgent" | null;
-  deadline?: string | null;
 };
 
 export type AgentRecentScreenshot = {
@@ -544,12 +528,6 @@ export async function getTaskNoticeFeed(context: SyncContext): Promise<TaskNotic
   return response.data.data;
 }
 
-export async function getTaskBoard(context: SyncContext, view: "tasks" | "auctions", page: number): Promise<TaskBoardPage> {
-  const response = await axios.get<ApiSuccess<TaskBoardPage>>(`${getApiBaseUrl()}/agent/task-board`, { headers: getAuthHeaders(context), params: { view, page, page_size: 25 } });
-  if (!syncContextIsCurrent(context)) throw new Error("Task board identity changed.");
-  return response.data.data;
-}
-
 /**
  * Records that the on-device diagnostics panel was opened, so the action lands
  * in the company audit log against this device. Transparent by design: this is
@@ -722,97 +700,6 @@ export async function downloadAgentScreenshot(screenshotId: string) {
     content: Buffer.from(response.data),
     mimeType: response.headers["content-type"] ?? "image/jpeg",
   };
-}
-
-export type AgentProject = {
-  id: string;
-  name: string;
-  team_id: string;
-  team_name: string;
-};
-
-export async function listAgentProjects() {
-  const response = await axios.get<ApiSuccess<AgentProject[]>>(
-    `${getApiBaseUrl()}/agent/projects`,
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function createAgentTask(options: {
-  name: string;
-  projectId?: string;
-  description?: string;
-  stage?: "assigned";
-  startDate?: string;
-  deadline?: string;
-  estimatedMinutes?: number;
-  priority?: "low" | "medium" | "high" | "urgent";
-}) {
-  const response = await axios.post<ApiSuccess<AgentTask>>(
-    `${getApiBaseUrl()}/agent/tasks`,
-    {
-      name: options.name,
-      project_id: options.projectId ?? null,
-      description: options.description ?? null,
-      stage: "assigned",
-      start_date: options.startDate || null,
-      deadline: options.deadline || null,
-      estimated_minutes: options.estimatedMinutes ?? null,
-      priority: options.priority ?? "medium",
-    },
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function updateAgentTaskStage(
-  taskId: string,
-  stage: string,
-  note?: string,
-) {
-  const response = await axios.patch<ApiSuccess<AgentTask>>(
-    `${getApiBaseUrl()}/agent/tasks/${taskId}`,
-    { stage, note: note ?? null },
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function createAgentTaskChecklistItem(
-  taskId: string,
-  title: string,
-) {
-  const response = await axios.post<ApiSuccess<AgentTask>>(
-    `${getApiBaseUrl()}/agent/tasks/${taskId}/checklist`,
-    { title },
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function updateAgentTaskChecklistItem(
-  taskId: string,
-  itemId: string,
-  completed: boolean,
-) {
-  const response = await axios.patch<ApiSuccess<AgentTask>>(
-    `${getApiBaseUrl()}/agent/tasks/${taskId}/checklist/${itemId}`,
-    { completed },
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function deleteAgentTaskChecklistItem(
-  taskId: string,
-  itemId: string,
-) {
-  const response = await axios.delete<ApiSuccess<{ deleted: boolean }>>(
-    `${getApiBaseUrl()}/agent/tasks/${taskId}/checklist/${itemId}`,
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
 }
 
 export async function recoverClosedSession(options: {
