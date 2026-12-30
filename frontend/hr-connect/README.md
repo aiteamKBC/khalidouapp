@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 10
+# Khaliduo HR 1.0.1 · Build 11
 
 Windows attendance connector for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -96,7 +96,9 @@ No screenshots are taken by this program.
 The driver runs in one isolated child process with a watchdog and an STA
 message loop. It listens for OnAttTransactionEx (attendance only) and, for
 an unambiguous canonical numeric roster, OnAttTransaction. Identical
-notifications share one queue key. It checks
+notifications share one queue key. A ten-second local timer also drains the SDK
+event buffer, at most 64 callbacks per pass. It makes no HTTP requests itself.
+The app checks
 the clock and registration names once per minute. When the SDK supports
 ReadTimeGLogData it requests a bounded window starting no earlier than
 30 Dec 2026 00:00 Cairo and advances at most a day per successful cycle.
@@ -105,31 +107,38 @@ days are attempted newest first (one per tick, up to 31 dates, at most one
 sweep per six hours per stalled window in a session). They never advance
 the checkpoint past a gap. The two-minute overlap is deduplicated. Older drivers may only provide
 live events. The UI indicates that earlier or missed punches are unconfirmed.
-Regular checks never request all records or change a shared read marker.
 Correct a clock offset above five minutes before relying on punch times.
 
-### One-time recovery for the 30 December pilot
+### Recovering missed punches on the pilot station
 
-The owner authorized one in-memory attendance buffer on the approved office PC
-for the first day only. Generic installers have no recovery permission. The
-optional build input `-RecoveryPermitFile` contains a non-credential fingerprint
-bound to one approved station and terminal. It is not an API key. Keep the
-input outside source control. The worker checks the current approval, saves
-the issued flag and verifies both the terminal and the Cairo date. A local
-create-new marker prevents replay. A failed or empty time-range read can then
-use one SDK buffer. Only valid punches from 30 December 2026 can leave the
-helper. The history cursor is never advanced by this fallback. A failed
-attempt cannot retry the full read. Use the dated file import for unresolved gaps.
-Normal live notifications and bounded reads continue on later days.
+Build 11 accepts a separate `-ResumePermitFile` bound to the original pairing
+and MB20. Keep this non-credential fingerprint outside source control. Neither
+a generic installer nor the former single-use permission enables this read.
+On startup the scoped app waits for live server authorization. It requests
+up to 4,000 recent token-bound receipt digests once. A revoked station cannot
+resume. Re-pairing or changing the device requires a new scoped build for this fallback.
+
+If the SDK rejects a time range or returns an empty buffer, check the attendance
+counter. Only a new session, a changed count or an incomplete read needs another
+read-only SDK buffer. Older records stay in the helper's temporary SDK memory.
+Only valid punches on or after 30 December 2026 Cairo time can leave it. The
+reader overlaps the last successful checkpoint by six hours and preserves the
+device date across midnight. The helper never changes the terminal or the
+shared unread marker. A partial buffer backs off without advancing the cursor.
+The device count is bounded at 200,000 records and an individual recovery at
+20,000 eligible records. A count check cannot detect in-place edits with an
+unchanged total. The status reports the last check separately from new uploads.
 
 Approval checks run every 12 seconds while pending. After approval an idle
-station checks in at most every ten minutes while its state is unchanged.
+station checks in every two minutes while its state is unchanged.
 The app update check is independent. Directory updates and punches are sent
 over HTTPS. A Windows DPAPI checkpoint keeps the cursor and at most 20,000
 pending events. Each upload carries at most 200 punches. Retry delays grow
 to five minutes and network restoration can bring a retry forward. The
 server deduplicates device number, local second and punch kind within a
-roster. Identical same-second events cannot be distinguished. Exit, sign-out,
+roster. Identical same-second events cannot be distinguished. The server keeps
+distinct raw timestamps but displays the earliest tap in a fixed five-second
+window per device number, profile, day and event kind. Exit, sign-out,
 sleep and power loss suspend capture. A live-only device cannot guarantee
 backfill. Confirm on site using one actual punch and a directory count.
 
@@ -145,7 +154,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.10. Product version and optional
+The signed Windows file version is 1.0.1.11. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 

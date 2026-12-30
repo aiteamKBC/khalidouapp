@@ -22,7 +22,7 @@ namespace Khaliduo.HR
         private readonly StationState state;
         private readonly StationStore store;
         private readonly Action<StationNotice> notify;
-        private readonly Dictionary<string,DateTime> recent = new Dictionary<string,DateTime>();
+        private readonly StationReceipts receipts = new StationReceipts();
         private string mode = "waiting";
         private long clock;
         private string lastText;
@@ -30,7 +30,7 @@ namespace Khaliduo.HR
         private int failures;
         private int wake;
         internal void NetworkRestored() { Interlocked.Exchange(ref wake, 1); }
-        private DateTime nextSend, nextCheck;
+        private DateTime nextSend, nextCheck, throttledUntil;
         private string reportedMode = "";
 
         internal StationSync(StationClient client, StationState state, StationStore store, Action<StationNotice> report)
@@ -114,9 +114,7 @@ namespace Khaliduo.HR
             }
             if (reading.Events != null)
             {
-                var expired = recent.Where(p => p.Value < DateTime.UtcNow).Select(p => p.Key).ToArray();
-                foreach (var key in expired) recent.Remove(key);
-                var events = reading.Events.Where(e => !recent.ContainsKey(e.Key())).ToArray();
+                var events = reading.Events.Where(e => !receipts.Has(state.Token, e)).ToArray();
                 if (state.Add(events, reading.Through)) changed = true;
             }
             if (changed) store.Save(state);
@@ -132,25 +130,28 @@ namespace Khaliduo.HR
                 state.DirectoryBatch = null;
                 state.BatchId = null;
                 store.Save(state);
-                nextCheck = DateTime.UtcNow.AddMinutes(10);
+                nextCheck = DateTime.UtcNow.AddMinutes(2);
                 if (reportedMode == "" && mode == "directory") reportedMode = "directory";
             }
             if (state.Pending.Count > 0)
             {
                 var batch = state.Pending.Take(200).ToArray();
-                string source = mode == "range" || mode == "live" ? mode : "gap";
+                string source = state.Pending.Count > batch.Length ? "reconciling" :
+                    mode == "range" || mode == "live" || mode == "checked" || mode == "reconciling" ? mode : "gap";
                 await api.UploadPunches(state.Token, batch, source, stop);
                 state.Pending.RemoveRange(0, batch.Length);
-                foreach (var item in batch) recent[item.Key()] = DateTime.UtcNow.AddMinutes(5);
-                store.Save(state);
-                nextCheck = DateTime.UtcNow.AddMinutes(10);
+                try { store.Save(state); }
+                catch { state.Pending.InsertRange(0, batch); throw; }
+                foreach (var item in batch) receipts.Remember(StationReceipts.Digest(state.Token, item));
+                nextCheck = DateTime.UtcNow.AddMinutes(2);
                 reportedMode = source;
+                if (state.Pending.Count != 0) return;
             }
             if (reportedMode != mode || DateTime.UtcNow >= nextCheck)
             {
                 if (!await api.Check(state, mode, stop)) throw new StationRejected();
                 reportedMode = mode;
-                nextCheck = DateTime.UtcNow.AddMinutes(10);
+                nextCheck = DateTime.UtcNow.AddMinutes(2);
             }
         }
 
@@ -158,6 +159,9 @@ namespace Khaliduo.HR
         {
             if (mode == "offline") { Report("Reconnecting", "MB20 unavailable. Retrying automatically."); return; }
             if (mode == "clock") { Report("Check terminal time", "Check the MB20 date and Cairo time. Punch recovery is paused."); return; }
+            if (state.Pending.Count != 0) { Report("Uploading", state.Pending.Count + " punches queued on this PC."); return; }
+            if (mode == "reconciling") { Report("Checking for missed punches", "The MB20 count changed. History is not yet confirmed."); return; }
+            if (mode == "checked") { Report("Sync running", "Log count verified. Watching for new punches."); return; }
             if (state.DirectoryBatch != null || mode == "waiting")
                 Report("Computer approved", "Reading the MB20 directory…");
             else if (mode == "directory")
@@ -186,8 +190,47 @@ namespace Khaliduo.HR
                 int seconds = Math.Min(300, 5 << failures);
                 if (error is StationBusy) seconds = Math.Max(seconds, 60);
                 nextSend = DateTime.UtcNow.AddSeconds(seconds);
+                if (error is StationBusy) throttledUntil = nextSend;
                 Report(error is ClockIssue ? "Check terminal time" : "Upload delayed",
                     "Pending data is saved on this PC. Retrying automatically.");
+            }
+        }
+
+        private async Task<string> Restore(CancellationToken stop)
+        {
+            string proof = AttendanceRecovery.Proof(state);
+            var permission = new AttendanceRecovery(proof, state.Tag, AttendanceRecovery.Permit());
+            if (!permission.Enabled) return null;
+            int retries = 0;
+            while (true)
+            {
+                bool busy = false;
+                stop.ThrowIfCancellationRequested();
+                try
+                {
+                    if (!await api.Check(state, "reconciling", stop, receipts)) throw new StationRejected();
+                    reportedMode = "reconciling";
+                    nextCheck = DateTime.UtcNow.AddMinutes(2);
+                    if (state.Pending.RemoveAll(p => receipts.Has(state.Token,p)) > 0)
+                        store.Save(state);
+                    return proof;
+                }
+                catch (StationRejected) { throw; }
+                catch (IOException) { throw; }
+                catch (Exception error)
+                {
+                    stop.ThrowIfCancellationRequested();
+                    Report("Waiting for server", "Saved punches are safe. Reconnecting automatically.");
+                    busy = error is StationBusy;
+                }
+                var delay = Math.Min(300, 10 << Math.Min(retries, 5));
+                if (busy) delay = Math.Max(delay,60);
+                retries = Math.Min(5, retries + 1);
+                while (delay-- > 0)
+                {
+                    await Task.Delay(1000,stop);
+                    if (Interlocked.Exchange(ref wake,0) == 1 && !busy) break;
+                }
             }
         }
 
@@ -200,23 +243,7 @@ namespace Khaliduo.HR
                 if (state.Pending.RemoveAll(p => String.CompareOrdinal(p.occurred_at,
                     Punch.First.ToString(Punch.Format,System.Globalization.CultureInfo.InvariantCulture))<0)>0)
                     store.Save(state);
-                string proof = null;
-                if (!state.RecoveryIssued && state.Count > 0 && state.Pending.Count == 0 &&
-                    AttendanceRecovery.Allowed(AttendanceRecovery.Proof(state),state.Tag,
-                        StationDriver.CairoNow(),AttendanceRecovery.Permit()))
-                {
-                    bool allowed = false;
-                    try { allowed = await api.Check(state, "gap", stop); }
-                    catch (StationRejected) { throw; }
-                    catch (Exception) { stop.ThrowIfCancellationRequested(); }
-                    if (allowed)
-                    {
-                        state.RecoveryIssued = true;
-                        state.DirectoryDigest = null;
-                        store.Save(state);
-                        proof = AttendanceRecovery.Proof(state);
-                    }
-                }
+                string proof = await Restore(stop);
                 Report("Computer approved", "Connecting to the saved MB20…");
                 var retry = new RetrySchedule();
                 var nextRead = DateTime.MinValue;
@@ -229,7 +256,8 @@ namespace Khaliduo.HR
                         {
                             // Only the worker schedules attempts. Resume never opens a second session.
                             if (reader == null) nextRead = DateTime.UtcNow.AddSeconds(3);
-                            if (failures != 0) nextSend = DateTime.UtcNow.AddSeconds(3);
+                            if (failures != 0 && DateTime.UtcNow >= throttledUntil)
+                                nextSend = DateTime.UtcNow.AddSeconds(3);
                         }
                         Reading update = null;
                         if (reader != null || DateTime.UtcNow >= nextRead)
@@ -239,7 +267,6 @@ namespace Khaliduo.HR
                                 if (reader == null)
                                 {
                                     reader = StationProcess.Open(terminal, state, proof);
-                                    proof = null;
                                 }
                                 update = await reader.Read(stop);
                             }

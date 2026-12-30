@@ -35,6 +35,8 @@ namespace Khaliduo.HR
         private readonly object driver;
         private readonly string tag;
         private readonly Forms.Timer timer = new Forms.Timer { Interval = 60000 };
+        private readonly Forms.Timer poll = new Forms.Timer { Interval = 10000 };
+        private readonly LivePump pump = new LivePump();
         private readonly List<Punch> pending = new List<Punch>();
         private OnAttendance handler;
         private OnNumericAttendance numericHandler;
@@ -74,7 +76,7 @@ namespace Khaliduo.HR
             if (operation != "--station" || !String.Equals(Console.ReadLine(), tag, StringComparison.Ordinal)) return 9;
             var service = new StationDriver(driver, tag);
             service.through = long.Parse(Console.ReadLine(), CultureInfo.InvariantCulture);
-            service.recoveryProof = Console.ReadLine();
+            service.counter = new AttendanceRecovery(Console.ReadLine(), tag, AttendanceRecovery.Permit());
             // Do not leave an orphaned SDK session after a crash or Windows logoff.
             int parentGone = 0;
             var parent = new Thread(new ThreadStart(() => {
@@ -90,6 +92,8 @@ namespace Khaliduo.HR
                 {
                     service.Tick(clock);
                     service.timer.Tick += (s, e) => service.Heartbeat();
+                    service.poll.Tick += (s, e) => service.Drain();
+                    if (service.live) service.poll.Start();
                     service.timer.Start();
                     shutdown.Start();
                     Forms.Application.Run();
@@ -98,6 +102,7 @@ namespace Khaliduo.HR
                 finally
                 {
                     service.timer.Dispose();
+                    service.poll.Dispose();
                     if (service.handler != null)
                         try { ComEventsHelper.Remove(driver, Events, AttendanceEvent, service.handler); } catch (Exception) { }
                     if (service.numericHandler != null)
@@ -156,7 +161,7 @@ namespace Khaliduo.HR
             {
                 var time = new DateTime(year, month, day, hour, minute, second);
                 if (time > CairoNow().AddMinutes(5) || mode == "clock") return;
-                var item = Punch.Create((user ?? "").Trim(), time, kind);
+                var item = Punch.Create((user ?? "").TrimEnd('\0').Trim(), time, kind);
                 if (item == null) return;
                 // COM may re-enter while a range read is running.
                 lock (pending)
@@ -169,8 +174,19 @@ namespace Khaliduo.HR
             catch (IOException) { Environment.Exit(8); }
         }
 
+        private bool usingSdk;
+        private void Drain()
+        {
+            if (usingSdk || mode == "clock") return;
+            usingSdk = true;
+            try { pump.Poll(driver); }
+            finally { usingSdk = false; }
+        }
+
         private void Heartbeat()
         {
+            if (usingSdk) return;
+            usingSdk = true;
             timer.Stop();
             try
             {
@@ -182,6 +198,7 @@ namespace Khaliduo.HR
                 timer.Start();
             }
             catch (Exception) { Forms.Application.ExitThread(); }
+            finally { usingSdk = false; }
         }
 
         private static void Send(Reading reading)
@@ -191,25 +208,7 @@ namespace Khaliduo.HR
             Console.Out.Flush();
         }
 
-        private string recoveryProof;
-
-        private bool RecoverOnce(DateTime clock, List<Punch> batch)
-        {
-            string proof = recoveryProof;
-            recoveryProof = null;
-            if (clock.Date != Punch.First ||
-                !AttendanceRecovery.Allowed(proof,tag,CairoNow(),AttendanceRecovery.Permit())) return false;
-            if (!AttendanceRecovery.Claim(LocalProfile.ForUser().StationPath + ".20261230.used")) return false;
-            try
-            {
-                var today = new List<Punch>();
-                if (!AttendanceRecovery.ReadToday(driver, clock, today) || Tag(driver) != tag) return false;
-                batch.AddRange(today);
-                return true;
-            }
-            catch (COMException) { return false; }
-            catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return false; }
-        }
+        private AttendanceRecovery counter;
 
         private void Tick(DateTime clock)
         {
@@ -238,28 +237,35 @@ namespace Khaliduo.HR
                             unsupported = true;
                     }
                 }
-                bool recovered = false;
-                if (!string.IsNullOrEmpty(recoveryProof))
+                // Some versions accept a time query yet return an empty buffer.
+                // A changed device counter still needs independent confirmation.
+                if (counter.Enabled && (!read || batch.Count == 0))
                 {
-                    if (!read || batch.Count == 0) recovered = RecoverOnce(clock, batch);
-                    recoveryProof = null;
+                    mode = counter.Check(driver, clock, ref through, batch) ? "checked" : "reconciling";
                 }
-                if (read && contiguous) through = Math.Max(through, end.Ticks);
-                if (!read && contiguous && !unsupported) recovery.Blocked(since, end, clock);
-                if (!read && !live && !recovered) throw new IOException();
-                mode = read && contiguous && end == clock ? "range" : live ? "gap" : "directory";
+                else
+                {
+                    if (read && contiguous) through = Math.Max(through, end.Ticks);
+                    if (!read && contiguous && !unsupported) recovery.Blocked(since, end, clock);
+                    if (!read && !live) throw new IOException();
+                    mode = read && contiguous && end == clock ? "range" : live ? "gap" : "reconciling";
+                }
+                if (Tag(driver) != tag) throw new IOException();
             }
             lock (pending)
             {
                 batch.AddRange(pending);
                 pending.Clear();
+                // Only the final frame may advance the parent's durable cursor.
+                for (int offset = 0; batch.Count - offset > 1000; offset += 1000)
+                    Send(new Reading { Events = batch.GetRange(offset, 1000).ToArray(), Mode = "reconciling" });
+                if (batch.Count > 1000) batch.RemoveRange(0, ((batch.Count-1)/1000)*1000);
                 Send(new Reading { Clock = clock.Ticks, Events = batch.ToArray(), Through = through, Mode = mode });
                 checking = false;
             }
         }
 
-        // Normal polling never reads all logs or marks logs as read. Older SDKs support
-        // live callbacks but may not expose date-range recovery.
+        // Prefer time ranges whenever the installed driver supports them.
         internal static bool ReadRange(object driver, DateTime from, DateTime to, List<Punch> result)
         {
             if (from < Punch.First || to <= from || to > from.AddDays(1)) throw new InvalidDataException();
@@ -275,7 +281,7 @@ namespace Khaliduo.HR
             {
                 var time = new DateTime(y,m,d,h,min,sec);
                 if (time < from || time > to || records.Count >= 4000) return false;
-                var item = Punch.Create((number ?? "").Trim(), time, kind);
+                var item = Punch.Create((number ?? "").TrimEnd('\0').Trim(), time, kind);
                 if (item == null) return false;
                 records.Add(item);
             }

@@ -622,6 +622,8 @@ namespace Khaliduo.HR
             }
             bool waiting = update.Number != null;
             bool warning = update.Heading == "Sync paused" || update.Heading == "Check terminal time" ||
+                update.Heading == "Checking for missed punches" || update.Heading == "Live events only" ||
+                update.Heading == "Waiting for server" ||
                 update.Heading == "Different MB20" || update.Heading == "Reconnecting" || update.Heading == "Upload delayed";
             Label("Heading").Text = waiting ? "Approve this computer" : update.Heading;
             Label("Intro").Text = waiting ? "Ask your admin to open Fingerprints and enter the number below on their own computer." :

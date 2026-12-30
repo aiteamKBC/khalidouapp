@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([string]$PublisherFile, [string]$MakeNsis, [switch]$TestOnly, [string]$LocalQrPhoto,
-      [string]$RecoveryPermitFile)
+      [string]$ResumePermitFile)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -49,10 +49,10 @@ $flags = @('/nologo','/warnaserror+','/optimize+','/platform:x86','/codepage:650
     '/reference:Microsoft.CSharp.dll', "/reference:$deps\zxing.dll", "/resource:$deps\zxing.dll,zxing.dll",
     "/resource:$src\Window.xaml,Window.xaml", "/resource:$icon,logo.png", "/win32icon:$build\app.ico",
     "/win32manifest:$src\KhaliduoHR.manifest")
-if ($RecoveryPermitFile) {
-    $permit = (Resolve-Path -LiteralPath $RecoveryPermitFile).Path
+if ($ResumePermitFile) {
+    $permit = (Resolve-Path -LiteralPath $ResumePermitFile).Path
     if ([IO.File]::ReadAllText($permit) -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Invalid recovery permit.' }
-    $flags += "/resource:$permit,attendance.once"
+    $flags += "/resource:$permit,attendance.resume"
 }
 & $compiler @flags /target:winexe "/out:$build\KhaliduoHR.exe" @sources
 if ($LASTEXITCODE -ne 0) { throw 'HR app compilation failed.' }

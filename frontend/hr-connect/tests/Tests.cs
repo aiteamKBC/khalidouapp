@@ -500,6 +500,9 @@ namespace Khaliduo.HR
         {
             internal int Calls;
             internal bool Offline, Rejected, BadReceipt, Approved;
+            internal bool Throttled;
+            internal int Size;
+            internal string LastMode;
             internal string FirstBody;
             internal string Secret=new string('b',64);
             private static HttpResponseMessage Ok(object data)
@@ -524,6 +527,8 @@ namespace Khaliduo.HR
                 Check(req.Headers.GetValues("X-Khaliduo-Station").Single()==Secret,"station approval bound to token");
                 if(Rejected) return new HttpResponseMessage(HttpStatusCode.Forbidden) {
                     Content=new StringContent("{\"error\":{\"code\":\"PAIR_INVALID\"}}") };
+                if(uri.AbsolutePath.EndsWith("/status") && body.Contains("include_receipts"))
+                    return Ok(new {approved=Approved, needs_directory=false, receipts=new[]{"9b622603f477f3605ce6e67a85a69671"}});
                 if(uri.AbsolutePath.EndsWith("/status"))return Ok(new {approved=Approved, needs_directory=false});
                 if(Offline)throw new HttpRequestException();
                 var data=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(body);
@@ -534,7 +539,10 @@ namespace Khaliduo.HR
                     return Ok(new {request_id=data["request_id"],count=BadReceipt?99:2});
                 }
                 Check(uri.AbsolutePath.EndsWith("/events")&&body.Contains("007")&&!body.Contains("Example"),"no directory with events");
-                return Ok(new {request_id=data["request_id"],count=1});
+                if(Throttled) return new HttpResponseMessage((HttpStatusCode)429);
+                Size=((System.Collections.ArrayList)data["events"]).Count;
+                LastMode=(string)data["mode"];
+                return Ok(new {request_id=data["request_id"],count=BadReceipt?0:Size});
             }
         }
 
@@ -546,7 +554,7 @@ namespace Khaliduo.HR
             {
                 number=Count; return machine==1 && status==6;
             }
-            public bool ReadGeneralLogData(int machine) { Requests++;return machine==1; }
+            public bool ReadGeneralLogData(int machine) { Requests++;Index=0;return machine==1; }
             public bool SSR_GetGeneralLogData(int machine,out string id,out int method,out int kind,
                 out int y,out int m,out int d,out int h,out int min,out int s,ref int code)
             {
@@ -556,30 +564,67 @@ namespace Khaliduo.HR
             }
         }
 
+        internal sealed class ExampleLive
+        {
+            internal int Calls, Events;
+            internal LivePump Pump;
+            public bool ReadRTLog(int device)
+            {
+                Calls++;
+                Pump.Poll(this);
+                return device==1;
+            }
+            public bool GetRTLog(int device) { return device == 1 && ++Events <= 70; }
+        }
+
         private static void StationChecks(string dir)
         {
+            var mock = new ExampleLive {Pump=new LivePump()};
+            mock.Pump.Poll(mock);
+            Check(mock.Calls==1 && mock.Events==64,"one bounded SDK poll without re-entry");
+            mock.Pump.Poll(mock);
+            Check(mock.Calls==1 && mock.Events==71,"finish active buffer before new request");
+            new LivePump().Poll(new object());
+            Check(mock.Calls==1,"driver without active polling keeps normal notifications");
             var now = new DateTime(2026,12,30,15,00,00);
             var testStation=new StationState { Token=new string('a',64),Tag=new string('b',64) };
             var proof=AttendanceRecovery.Proof(testStation);
-            const string testPermit="914d7aa997e470e61c7dd8a9da864c58c9058fa5e4582b3deabf14c25c371c08";
-            Check(AttendanceRecovery.Allowed(proof,testStation.Tag,now,testPermit),"scoped permit");
-            Check(!AttendanceRecovery.Allowed(proof,testStation.Tag,now,null),"no generic recovery");
-            Check(!AttendanceRecovery.Allowed(proof,new string('c',64),now,testPermit),"different device");
-            Check(!AttendanceRecovery.Allowed(proof,testStation.Tag,now.AddDays(1),testPermit),"expired permit");
+            const string testPermit="6cb64fbfe2066a46aa6a1ddd1f9c80c774cb995074014d6fd78d7b6499752f51";
+            var counter = new AttendanceRecovery(proof,testStation.Tag,testPermit);
+            Check(counter.Enabled,"scoped permit");
+            Check(!new AttendanceRecovery(proof,testStation.Tag,null).Enabled,"no generic recovery");
+            Check(!new AttendanceRecovery(proof,new string('c',64),testPermit).Enabled,"different device");
+            Check(!new AttendanceRecovery(proof,testStation.Tag,
+                "914d7aa997e470e61c7dd8a9da864c58c9058fa5e4582b3deabf14c25c371c08").Enabled,
+                "one-time permit cannot authorize repeat scans");
             testStation.Token=new string('d',64);
-            Check(!AttendanceRecovery.Allowed(AttendanceRecovery.Proof(testStation),testStation.Tag,now,testPermit),"new station");
-            var flag=Path.Combine(dir,Guid.NewGuid().ToString("N")+".once");
-            Check(AttendanceRecovery.Claim(flag) && !AttendanceRecovery.Claim(flag),"no replay");
-            File.Delete(flag);
+            Check(!new AttendanceRecovery(AttendanceRecovery.Proof(testStation),testStation.Tag,testPermit).Enabled,"new station");
+            long cursor = 0;
             var history=new HistoryBuffer();
             var today=new System.Collections.Generic.List<Punch>();
-            Check(!AttendanceRecovery.ReadToday(history,now.AddDays(-1),today) && history.Requests==0,"no earlier date");
-            Check(AttendanceRecovery.ReadToday(history,now,today) && history.Requests==1,"single buffer");
+            Check(!counter.Check(history,now.AddDays(-1),ref cursor,today) && history.Requests==0,"no earlier date");
+            Check(counter.Check(history,now,ref cursor,today) && history.Requests==1,"first connection");
             Check(today.Count==2 && today[0].number=="14" && today[0].occurred_at=="2026-12-30T00:00:00" &&
                 today[1].number=="007" && today[1].occurred_at=="2026-12-30T10:00:00","only confirmed times today");
-            Check(!AttendanceRecovery.ReadToday(new HistoryBuffer{ Count=7 },now,today) && today.Count==2,"partial buffer");
+            Check(counter.Check(history,now.AddMinutes(1),ref cursor,today) && today.Count==2 &&
+                history.Requests==1 && cursor==now.Ticks,"no scan or cursor write on idle heartbeat");
+            history.Count=7;
+            Check(!counter.Check(history,now.AddMinutes(2),ref cursor,today) && today.Count==2 &&
+                cursor==now.Ticks && history.Requests==2,"reject partial reads and retry without skipping");
+            Check(!counter.Check(history,now.AddMinutes(2).AddSeconds(10),ref cursor,today) &&
+                history.Requests==2,"backoff prevents tight read loop");
+            history.Count=6;
+            var resumed = new AttendanceRecovery(proof,testStation.Tag,testPermit);
+            today.Clear();
+            Check(resumed.Check(history,now.AddDays(1),ref cursor,today) && history.Requests==3 &&
+                today.Count==3 && today[1].occurred_at=="2026-12-30T19:00:00" &&
+                today[2].occurred_at=="2026-12-31T00:00:00","resume preserves each original work date");
+            history.Count=0;
+            Check(resumed.Check(history,now.AddDays(1).AddMinutes(1),ref cursor,today) &&
+                history.Requests==3,"zero count makes no buffer call");
             var excessive=new HistoryBuffer{ Count=200001 };
-            Check(!AttendanceRecovery.ReadToday(excessive,now,today) && excessive.Requests==0,"bounded SDK buffer");
+            Check(!resumed.Check(excessive,now.AddDays(1).AddMinutes(2),ref cursor,today) &&
+                excessive.Requests==0,"bounded SDK buffer");
             var canonical = new[] { new Registration {number="7"}, new Registration {number="44"} };
             Check(StationDriver.NumericRoster(canonical).SetEquals(new[] {7,44}),"unambiguous legacy callbacks");
             foreach (var invalid in new[] {"007","7","0","-1","7a"," 7","2147483648"})
@@ -629,6 +674,13 @@ namespace Khaliduo.HR
                 transport.Approved=true;
                 Check(api.Check(state,"waiting",none).GetAwaiter().GetResult(),"remote approval acknowledged");
                 state.Number=null;
+                var receipts = new StationReceipts();
+                Check(api.Check(state,"reconciling",none,receipts).GetAwaiter().GetResult() &&
+                    receipts.Has(state.Token,items[0]),"cross-platform acknowledgement on restart");
+                Check(!receipts.Has(state.Token,Punch.Create("007",Punch.First.AddHours(12).AddSeconds(6),0))
+                    && !receipts.Has(new string('c',64),items[0]),"preserve distinct seconds and isolate stations");
+                try { receipts.Restore(new System.Collections.ArrayList {"wrong"}); throw new Exception("invalid receipt"); }
+                catch(HttpRequestException){Check(true,"invalid acknowledgement");}
                 sync.Accept(new Reading {People=RosterReader.Read(new DirectoryDriver()),Mode="directory"});
                 sync.Accept(new Reading {Events=new[]{items[0],items[0]},Through=end.Ticks,Mode="range"});
                 var raw=System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file));
@@ -672,6 +724,32 @@ namespace Khaliduo.HR
                 transport.FirstBody=null;
                 sync.Flush(none).GetAwaiter().GetResult();
                 Check(transport.Calls==before+2,"single ID change request");
+                var midnight = Punch.First.AddDays(1);
+                var delayed = Enumerable.Range(-201,401).Select(i=>Punch.Create("007",midnight.AddSeconds(i),0)).ToArray();
+                sync.Accept(new Reading {Mode="checked",Events=delayed,Through=midnight.AddHours(1).Ticks});
+                transport.Throttled=true;
+                try {sync.Flush(none).GetAwaiter().GetResult();throw new Exception("accepted 429");}
+                catch(StationBusy){Check(store.Load().Pending.Count==401,"throttled queue intact");}
+                transport.Throttled=false;
+                transport.BadReceipt=true;
+                try {sync.Flush(none).GetAwaiter().GetResult();throw new Exception("accepted bad count");}
+                catch(HttpRequestException){Check(store.Load().Pending.Count==401,"unconfirmed batch retained");}
+                transport.BadReceipt=false;
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Size==200 && transport.LastMode=="reconciling" &&
+                    store.Load().Pending.Count==201,"queue drains one bounded batch per cycle");
+                sync.Accept(new Reading {Mode="checked",Events=delayed});
+                Check(state.Pending.Count==201,"no duplicate on live + recovered overlap");
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Size==200 && transport.LastMode=="reconciling" &&
+                    store.Load().Pending.Count==1,"continue ordered delivery");
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Size==1 && transport.LastMode=="checked" &&
+                    store.Load().Pending.Count==0,"healthy only after final receipt");
+                before=transport.Calls;
+                sync.Accept(new Reading {Mode="checked",Events=delayed});
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Calls==before && state.Pending.Count==0,"no redundant requests after recovery");
                 transport.Rejected=true;
                 try {api.Check(state,"range",none).GetAwaiter().GetResult();throw new Exception("revocation missed");}
                 catch(StationRejected){Check(true,"revocation");}
@@ -703,7 +781,7 @@ namespace Khaliduo.HR
             if (Console.ReadLine() != Terminal.FactoryDefaults().Address.ToString() ||
                 Console.ReadLine() != "0" || Console.ReadLine() != StationDriver.Tag(new ExampleHistory())) return 9;
             Console.ReadLine(); // Last confirmed punch cursor
-            if (Console.ReadLine() != "") return 9; // This fixture has no one-time permit.
+            if (Console.ReadLine() != "") return 9; // This fixture has no recovery permission.
             var json = new System.Web.Script.Serialization.JavaScriptSerializer();
             var people = RosterReader.Read(new DirectoryDriver());
             var time = new DateTime(2026,12,30,10,0,0);

@@ -22,7 +22,7 @@ namespace Khaliduo.HR
         internal StationClient(HttpMessageHandler handler = null)
         {
             http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-            { Timeout = TimeSpan.FromSeconds(18), MaxResponseContentBufferSize = 4096 };
+            { Timeout = TimeSpan.FromSeconds(18), MaxResponseContentBufferSize = 160 * 1024 };
         }
 
         private async Task<Dictionary<string,object>> Post(string action, string token, object body, CancellationToken stop)
@@ -65,12 +65,16 @@ namespace Khaliduo.HR
             return new StationState { Number = number, Token = token, Tag = tag, Expires = DateTime.UtcNow.AddMinutes(10).Ticks };
         }
 
-        internal async Task<bool> Check(StationState state, string mode, CancellationToken stop)
+        internal async Task<bool> Check(StationState state, string mode, CancellationToken stop,
+            StationReceipts receipts = null)
         {
-            var data = await Post("status", state.Token, new { mode = mode }, stop).ConfigureAwait(false);
+            object request = new { mode = mode };
+            if (receipts != null) request = new { mode = mode, include_receipts = true };
+            var data = await Post("status", state.Token, request, stop).ConfigureAwait(false);
             if (object.Equals(data["approved"], false)) return false;
             if (!object.Equals(data["approved"], true) || !(data["needs_directory"] is bool)) throw new HttpRequestException();
             if ((bool)data["needs_directory"]) state.DirectoryDigest = null;
+            if (receipts != null) receipts.Restore(data["receipts"]);
             return true;
         }
 
