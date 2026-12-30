@@ -228,6 +228,25 @@ index b08d0fff..8d1f5812 100644
      assert result["repeat_months"] == 1 and result["pauses_screenshots"] is True
      row = campaign_row(h, result["campaign_id"])
      assert row.privacy_notice == CHECKIN_NOTICE and row.classification == "restricted"
+diff --git a/e2e/journey/workday.spec.ts b/e2e/journey/workday.spec.ts
+index 65de2e5c..29f11754 100644
+--- a/e2e/journey/workday.spec.ts
++++ b/e2e/journey/workday.spec.ts
+@@ -532,10 +532,12 @@ test("18 · HR reviews everything Dina sent", async ({ browser }) => {
+   await hr.patch(`/time-adjustment-requests/${early.id}`, { status: "rejected", admin_note: "Busy release evening." });
+ 
+   // Annual leave: approved, and the balance drops by one day.
+-  const balanceBefore = await hr.get(`/leave-requests/balances/${dina().id}`);
+   const leave = listOf(await hr.get(`/leave-requests?employee_id=${dina().id}`)).find((r) => r.status === "pending");
++  // The balance of the leave's own year: a week from 25-31 December is next year.
++  const balanceUrl = `/leave-requests/balances/${dina().id}?year=${leave.start_date.slice(0, 4)}`;
++  const balanceBefore = await hr.get(balanceUrl);
+   await hr.patch(`/leave-requests/${leave.id}`, { status: "approved" });
+-  const balanceAfter = await hr.get(`/leave-requests/balances/${dina().id}`);
++  const balanceAfter = await hr.get(balanceUrl);
+   expect(JSON.stringify(balanceAfter)).not.toEqual(JSON.stringify(balanceBefore));
+ 
+   // Shift reschedule and meeting: approved.
 diff --git a/e2e/tools/postgres_contracts.py b/e2e/tools/postgres_contracts.py
 index ec7fd45a..7e08cc72 100644
 --- a/e2e/tools/postgres_contracts.py

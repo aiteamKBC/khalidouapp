@@ -22,8 +22,11 @@ test.skip(!("questionnaires" in (seed() as object)), "The questionnaire seed is 
 test.afterEach(async () => {
   await setNetwork({ kind: "online" }).catch(() => {});
   await admin?.patch("/settings/tracking", { screenshot_enabled: false, screenshot_interval_minutes: 10 }).catch(() => {});
-  desktop?.kill();
+  // Quit as a person does, also after a failure: later specs use the same
+  // employee and need the work session closed.
+  const open = desktop;
   desktop = undefined;
+  await open?.quit().catch(() => open.kill());
 });
 
 type Counters = { captures: number; worstLagMs: number; times: number[] };
@@ -82,6 +85,7 @@ test("a full tracking session is the same with the results page open", async () 
   const read = async () => ({ at: Date.now(), active: Number((await session()).active_seconds), shots: await shots(), ...(await counters()) });
 
   async function part(work: (until: number) => Promise<void>) {
+    await poll("session on the server", async () => (await session()) ?? null, (row) => row !== null, { timeoutMs: 60_000 });
     // Start just after a server update, so both parts are read the same way.
     const from = Number((await session()).active_seconds);
     await poll("next server update", session, (row) => Number(row.active_seconds) > from, { timeoutMs: 60_000 });
@@ -148,5 +152,11 @@ test("a full tracking session is the same with the results page open", async () 
   // Every picture taken arrives, also those taken while offline.
   const taken = (await counters()).captures;
   await poll("all screenshots stored", shots, (count) => count >= taken, { timeoutMs: 90_000 });
-  expect(desktop.pageErrors).toEqual([]);
+
+  // Quitting ends the work session on the server.
+  const { pageErrors } = desktop;
+  await desktop.quit();
+  desktop = undefined;
+  await poll("session ended", async () => (await session()) ?? null, (open) => open === null);
+  expect(pageErrors).toEqual([]);
 });

@@ -140,6 +140,10 @@ test("assign: a title of your own, and Everyone says who is included before savi
   await expect(dialog).toContainText(`Shown as “${own}”`);
   await expect(dialog.getByRole("note")).toContainText("People hired before the due date");
   await dialog.getByRole("button", { name: /^Assign 1 test to/ }).click();
+  // A draft was published in the same step, so the dialog says what happened.
+  await expect(dialog).toContainText("1 test went out.");
+  await expect(dialog.getByRole("heading", { name: "Published now (1)" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(dialog).toHaveCount(0);
 
   const context = await browser.newContext();
