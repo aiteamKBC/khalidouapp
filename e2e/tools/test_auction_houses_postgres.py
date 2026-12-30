@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from app.models import (
+    AdminUser,
     AuctionHouse,
     AuctionHouseManager,
     AuctionHouseTeam,
@@ -57,7 +58,7 @@ from auction_world import (
     split,
     task_row,
 )
-from test_auction_tasks import h, rows, send_task  # noqa: F401 - ``h`` is a fixture
+from test_auction_tasks import dash, h, rows, send_task  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
 
 
@@ -105,6 +106,44 @@ def one_of(responses, *refusals):
     winner = found.index("ok")
     assert found[1 - winner] in refusals, found
     return winner
+
+
+# ---- bidding and linking ---------------------------------------------------------------
+
+
+def test_two_people_bid_together(pg):
+    task_id = publish_new(pg)["id"]
+    answers = race(
+        lambda: send_bid(pg, task_id, "ana", 20), lambda: send_bid(pg, task_id, "ben", 21)
+    )
+    assert [result(answer) for answer in answers] == ["ok", "ok"]
+    assert sorted((bid.employee_id, float(bid.points)) for bid in bids(pg, task_id)) == sorted(
+        [(pg.employees["ana"].id, 20.0), (pg.employees["ben"].id, 21.0)]
+    )
+
+
+def test_one_person_bids_twice_together(pg):
+    """The same person in the portal and in the tracker. One bid remains, one of the two."""
+    task_id = publish_new(pg)["id"]
+    answers = race(
+        lambda: send_bid(pg, task_id, "ana", 20), lambda: send_bid(pg, task_id, "ana", 25)
+    )
+    assert "ok" in [result(answer) for answer in answers]
+    (bid,) = [one for one in bids(pg, task_id) if one.state == "sent"]
+    assert float(bid.points) in {20.0, 25.0}
+
+
+def test_two_accounts_linked_to_one_employee_together(pg):
+    body = {"employee_id": person_id(pg, "ana")}
+
+    def link(account):
+        path = f"/accounts/{person_id(pg, f'admin {account}')}/employee"
+        return lambda: dash(pg, "PUT", path, "owner", json=body)
+
+    answers = race(link("lead"), link("empty"))
+    assert [result(answer) for answer in answers].count("ok") == 1
+    linked = rows(pg, AdminUser, AdminUser.employee_id == UUID(person_id(pg, "ana")))
+    assert len(linked) == 1
 
 
 # ---- awarding --------------------------------------------------------------------------

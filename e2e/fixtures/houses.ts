@@ -86,6 +86,8 @@ export async function employee(browser: Browser, key: EmployeeKey, lang: Lang = 
   // (HTTP 500 from /employee-portal/summary, an older fault outside this feature). One quiet request first.
   await request("GET", "/employee-portal/summary", { token });
   await page.addInitScript(([auth, name, value]) => {
+    // The list of what the page loaded holds 250 entries, and the development server alone fills that.
+    performance.setResourceTimingBufferSize(5000);
     sessionStorage.setItem("khaliduo.employee.auth", auth!);
     localStorage.getItem(name!) ?? localStorage.setItem(name!, value!);
   }, [token, LANGUAGE.portal, lang]);
@@ -173,8 +175,15 @@ export async function packedHouse(): Promise<{ id: string; column: string }> {
   const { id } = found ?? await admin.post(HOUSES, {
     name: { en: PACKED, ar: "بيت التغليف" }, team_ids: [seed().teams.b.id], manager_ids: [seed().employees["mona" as EmployeeKey].id],
   });
-  const board = await admin.get(`${HOUSES}/${id}/board`);
+  let board = await admin.get(`${HOUSES}/${id}/board`);
   const column = board.columns.find((one: any) => one.meaning === "held").id;
+  // A run that stopped half way may have left a card elsewhere.
+  const astray = board.cards.filter((one: any) => one.column_id !== column);
+  if (astray.length) {
+    const token = await employeeLogin("other");
+    for (const one of astray) await request("POST", `/employee-portal/auction-houses/tasks/${one.id}/move`, { token, body: { column_id: column } });
+    board = await admin.get(`${HOUSES}/${id}/board`);
+  }
   const missing = Array.from({ length: PACKED_TASKS - board.counts[column] }, (_, at) => PACKED_TASKS - at);
   const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
   const add = async (at: number) => form(`${HOUSES}/${id}/tasks`, admin.session.accessToken, "task", {
@@ -197,7 +206,8 @@ export async function walkPackedColumn(root: Locator, page: Page) {
   await expect(column.locator("[data-card]")).toHaveCount(10);
   await expect(column.getByRole("heading", { level: 2 })).toContainText(String(PACKED_TASKS));
   // Late work comes first, the urgent of it before the rest.
-  await expect(column.locator("[data-card]").first()).toContainText("Pack order 030");
+  await expect(column.locator("[data-card]").first()).toContainText(/Urgent.*Pack order.*late/s);
+  await expect(column.locator("[data-card]").nth(5)).toContainText(/^Pack order.*late/s);
   await column.getByRole("button", { name: /^See more \(140 more\)/ }).click();
 
   await expect(root.getByRole("heading", { level: 1, name: "All work in Taken" })).toBeVisible();
@@ -249,3 +259,127 @@ export async function walkPackedColumn(root: Locator, page: Page) {
   await root.locator(".empty").getByRole("button", { name: "Clear search and filters" }).click();
   await expect(count).toContainText("150 of 150 tasks");
 }
+
+const middle = async (at: Locator, aside = 0): Promise<[number, number]> => {
+  const box = (await at.boundingBox())!;
+  return [box.x + box.width / 2 + aside, box.y + box.height / 2 + aside];
+};
+/** A card leaves the capped column and is dropped back on it, by its own holder. Both columns count right each time. */
+export async function dragPackedCard(root: Locator, page: Page) {
+  const column = (name: string) => root.getByRole("group", { name: new RegExp(`^${name}( |$)`) }).and(root.locator(".column"));
+  const taken = column("Taken"), working = column("In progress");
+  const expectCounts = async (left: number, moved: number, drawn: number) => {
+    await expect(taken.locator("h2 .num")).toHaveText(String(left));
+    await expect(working.locator("h2 .num")).toHaveText(String(moved));
+    await expect(taken.locator("[data-card]")).toHaveCount(10);
+    await expect(taken.getByRole("button", { name: new RegExp(`^See more \\(${left - 10} more\\)`) })).toBeVisible();
+    await expect(working.locator("[data-card]")).toHaveCount(drawn);
+  };
+  // Picked up first and scrolled then, as a hand does: in the tracker's window little of a column is in view.
+  const drag = async (from: Locator, to: Locator) => {
+    await from.hover();
+    await page.mouse.down();
+    await page.mouse.move(...(await middle(from, 6)));
+    await to.scrollIntoViewIfNeeded();
+    await page.mouse.move(...(await middle(to)), { steps: 4 });
+    await page.mouse.up();
+  };
+  await expectCounts(PACKED_TASKS, 0, 0);
+  const card = (at: Locator) => at.locator("[data-card]", { hasText: "Pack order 030" });
+  await drag(card(taken), working.locator("h2"));
+  await expect(card(working)).toBeVisible();
+  // The eleventh card takes the free place.
+  await expectCounts(PACKED_TASKS - 1, 1, 1);
+  // Onto the full column, both on a card and on its button.
+  await drag(card(working), taken.locator("[data-card]").nth(2));
+  await expect(card(taken)).toBeVisible();
+  await expectCounts(PACKED_TASKS, 0, 0);
+  await drag(card(taken), working.locator("h2"));
+  await expect(card(working)).toBeVisible();
+  await drag(card(working), taken.getByRole("button", { name: /^See more/ }));
+  await expect(card(taken)).toBeVisible();
+  await expectCounts(PACKED_TASKS, 0, 0);
+  // The server says the same.
+  const board = await (await asAdmin("super")).get(`${HOUSES}/${(await packedHouse()).id}/board`);
+  expect(Object.values(board.counts as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(PACKED_TASKS);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+/** Texts that are hard to read on what is behind them. WCAG AA: 4.5, and 3 for large text. A gradient counts by
+ *  the worst of its colours at first; whatever that finds is measured again on the picture itself. */
+export async function hardToRead(root: Locator): Promise<string[]> {
+  const doubtful = await root.evaluate(markDoubtful);
+  const bad: string[] = [];
+  for (const { mark, text, least } of doubtful) {
+    const one = root.locator(`[data-doubtful="${mark}"]`);
+    // The same place without its words: what is really behind them.
+    const picture = await one.screenshot({ animations: "disabled", style: `[data-doubtful="${mark}"], [data-doubtful="${mark}"] * { color: transparent !important; }` });
+    const contrast = await one.evaluate(contrastOn, [...picture]);
+    if (contrast < least) bad.push(`${contrast.toFixed(2)} ${text}`);
+  }
+  await root.evaluate((top) => top.querySelectorAll("[data-doubtful]").forEach((one) => one.removeAttribute("data-doubtful")));
+  return bad;
+}
+/** The contrast of an element's text with a picture of what is behind it, by the worst twentieth of its points. */
+async function contrastOn(element: Element, bytes: number[]) {
+  const picture = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [picture.width, picture.height];
+  const pen = canvas.getContext("2d", { willReadFrequently: true })!;
+  pen.drawImage(picture, 0, 0);
+  const points = pen.getImageData(0, 0, canvas.width, canvas.height).data;
+  pen.clearRect(0, 0, 1, 1);
+  pen.fillStyle = getComputedStyle(element).color;
+  pen.fillRect(0, 0, 1, 1);
+  const light = (rgb: Uint8ClampedArray) => Array.from(rgb.slice(0, 3), (one) => one / 255)
+    .map((one) => (one <= 0.04045 ? one / 12.92 : ((one + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, one, i) => sum + one * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const ink = light(pen.getImageData(0, 0, 1, 1).data);
+  const all: number[] = [];
+  for (let i = 0; i < points.length; i += 4) {
+    const back = light(points.slice(i, i + 4));
+    all.push((Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05));
+  }
+  return all.sort((a, b) => a - b)[Math.floor(all.length / 20)]!;
+}
+const markDoubtful = (top: Element) => {
+  const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  type Colour = [number, number, number, number];
+  const read = (css: string): Colour => {
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillStyle = "#000";
+    pen.fillStyle = css;
+    pen.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+    return [r!, g!, b!, a! / 255];
+  };
+  const over = (a: Colour, b: Colour): Colour => [0, 1, 2].map((i) => a[i]! * a[3] + b[i]! * (1 - a[3])).concat(1) as Colour;
+  const light = ([r, g, b]: Colour) => [r, g, b].map((one) => one / 255).map((one) => (one <= 0.04045 ? one / 12.92 : ((one + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, one, i) => sum + one * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const behind = (element: Element | null): Colour[] => {
+    if (!element) return [read(getComputedStyle(document.documentElement).colorScheme.includes("dark") ? "#121212" : "#fff")];
+    const { backgroundColor, backgroundImage } = getComputedStyle(element);
+    const flat = read(backgroundColor);
+    const drawn = backgroundImage.includes("gradient") ? (backgroundImage.match(/(?:rgba?|oklch|oklab|color|lab|lch)\([^()]*\)/g) ?? []).map(read) : [];
+    if (flat[3] > 0.99 && !drawn.length) return [flat];
+    if (drawn.length && drawn.every((one) => one[3] > 0.99)) return drawn;
+    const below = behind(element.parentElement).map((one) => over(flat, one));
+    return drawn.length ? below.flatMap((one) => drawn.map((colour) => over(colour, one))) : below;
+  };
+  const bad: { mark: number; text: string; least: number }[] = [];
+  for (const element of Array.from(top.querySelectorAll<HTMLElement>("*"))) {
+    const text = Array.from(element.childNodes).filter((one) => one.nodeType === 3).map((one) => one.textContent!.trim()).join(" ").trim();
+    const box = element.getBoundingClientRect();
+    if (!text || box.width < 2 || box.height < 2 || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || element.closest(".sr, :disabled, option")) continue;
+    const style = getComputedStyle(element), size = parseFloat(style.fontSize);
+    const least = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
+    const worst = Math.min(...behind(element).map((back) => {
+      const [a, b] = [light(over(read(style.color), back)), light(back)];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }));
+    if (worst >= least) continue;
+    element.dataset.doubtful = String(bad.length);
+    bad.push({ mark: bad.length, least, text: `"${text.slice(0, 40)}" ${element.tagName.toLowerCase()}.${element.className} ${style.color}` });
+  }
+  return bad;
+};

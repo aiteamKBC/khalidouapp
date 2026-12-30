@@ -40,7 +40,10 @@ test("houses: a published task takes one sealed bid each, and a dearer bid wins 
   await mona.page.getByRole("button", { name: "Publish", exact: true }).click();
   const taskId = (await (await sent).json()).data.id as string;
   await expect(mona.page.getByText("Published", { exact: true })).toBeVisible();
-  await expect(mona.page.getByRole("region", { name: "Task board" }).getByRole("button", { name: title })).toBeVisible();
+  await expect(mona.page.getByRole("region", { name: "Task board" })).toBeVisible();
+  // The board draws the first ten of a column and this one has no deadline, so it is looked for among all of them.
+  await mona.page.goto(`/auction-houses/${houses().design.id}/column/c1?q=${encodeURIComponent(title)}`);
+  await expect(mona.page.getByRole("button", { name: title })).toBeVisible();
 
   const karim = await employee(browser, "karim");
   const work = await openWork(karim.page, "Auctions");

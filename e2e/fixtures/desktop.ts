@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { _electron, expect, type ElectronApplication, type Page } from "@playwright/test";
+import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { DEAD_PORT, DESKTOP_API_URL, DESKTOP_DIR, PROXY_PORT, SEED_FILE, WEB_URL, assertIsolated, readJson } from "../lib/env.ts";
 import { installAcknowledgedNativeSeams } from "./nativeSeamAcknowledgement.ts";
 
@@ -248,6 +248,19 @@ export async function signIn(window: Page, email: string, password: string) {
   await window.locator('input[type="email"]').fill(email);
   await window.locator('input[type="password"]').fill(password);
   await window.getByRole("button", { name: "Sign in and link device" }).click();
+}
+
+/** The same, for specs that sign in often: the server takes fifteen of them from one address in five minutes, and
+ *  this waits its turn as a person would. */
+export async function signInInTurn(window: Page, email: string, password: string) {
+  for (;;) {
+    await signIn(window, email, password);
+    const wait = window.getByText("Too many attempts. Please wait and try again.");
+    await expect(wait.or(window.locator(".swal2-popup:visible")).first()).toBeVisible({ timeout: 30_000 });
+    if (!(await wait.isVisible())) return;
+    test.setTimeout(test.info().timeout + 40_000);
+    await window.waitForTimeout(30_000);
+  }
 }
 
 /** The SweetAlert2 popup currently on screen. */

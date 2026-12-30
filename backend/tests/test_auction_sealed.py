@@ -625,7 +625,7 @@ def test_an_employee_token_opens_no_dashboard_route(world, side):
     headers = headers_for(world, side, "ana")
     names = ("team_id", "routine_id", "strike_id", "employee_id", "account_id")
     ids = dict.fromkeys(names, nobody())
-    ids["house_id"] = world.h.house
+    ids |= {"house_id": world.h.house, "column_id": "c2"}
     requests = [
         *managed_requests(world),
         *(

@@ -44,7 +44,7 @@ def many(h, number, person="visible"):
             db.add(
                 Task(
                     company_id=task.company_id, house_id=task.house_id, name=f"Task {at:03}",
-                    status="active", stage="held", position=task.position + at,
+                    status="active", stage="held", position=task.position + at, priority=task.priority,
                     assignee_employee_id=task.assignee_employee_id,
                 )
             )  # fmt: skip

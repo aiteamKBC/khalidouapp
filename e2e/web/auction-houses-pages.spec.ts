@@ -127,3 +127,23 @@ test("houses: the old request-a-task address opens the request form", async ({ b
   assertClean("the old request-a-task address");
   await context.close();
 });
+
+test("houses: a manager without a dashboard account opens Manage houses from the portal, and nothing else", async ({ browser }) => {
+  const { context, page, assertClean } = await employee(browser, "laila", "en");
+  await page.goto("/employee");
+  await page.getByRole("tab", { name: /^My work/ }).click({ timeout: 60_000 });
+  await page.getByRole("button", { name: /^Manage houses/ }).click();
+  await expect(page).toHaveURL(/\/auction-houses$/);
+  const menu = page.getByRole("navigation", { name: "Manage houses" });
+  await expect(menu).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".ah").getByText(houses().design.name).first()).toBeVisible();
+  await expect(page.locator(".ah").getByText(houses().ai.name)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Attendance" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to my portal" }).click();
+  await expect(page.getByRole("tab", { name: /^My work/ })).toBeVisible({ timeout: 30_000 });
+  assertClean("Manage houses from the portal");
+  // The portal's sign-in opens no other page of the dashboard.
+  await page.goto("/payroll");
+  await expect(page).toHaveURL(/login/, { timeout: 30_000 });
+  await context.close();
+});

@@ -2,8 +2,8 @@
 // somebody in none, and for a house manager without a dashboard account. Nothing opens the browser.
 import { expect, test, type Page } from "@playwright/test";
 import { seed, type EmployeeKey } from "../fixtures/api.ts";
-import { launchDesktop, newDesktopProfile, signIn, swal, type Desktop } from "../fixtures/desktop.ts";
-import { houses, needsHouses, packedHouse, walkPackedColumn } from "../fixtures/houses.ts";
+import { launchDesktop, newDesktopProfile, signInInTurn, swal, type Desktop } from "../fixtures/desktop.ts";
+import { dragPackedCard, houses, needsHouses, packedHouse, walkPackedColumn } from "../fixtures/houses.ts";
 
 let desktop: Desktop | undefined;
 test.beforeEach(() => needsHouses());
@@ -24,7 +24,7 @@ async function openWork(key: EmployeeKey) {
     const sent: string[] = ((globalThis as any).__sentToBrowser = []);
     shell.openExternal = async (address: string) => void sent.push(address);
   });
-  await signIn(window, seed().employees[key].email, seed().employeePassword);
+  await signInInTurn(window, seed().employees[key].email, seed().employeePassword);
   await swal(window).click("Not working");
   await window.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Work", exact: true }).click();
   const work = window.locator(".work-view");
@@ -101,6 +101,10 @@ test("tracker: 150 cards in one column", async () => {
   const { window, work, browser } = await openWork("other");
   const root = work.locator('[data-view="work"]');
   await root.getByRole("group", { name: "Choose a house" }).getByRole("button", { name: "Packing house" }).click();
+  // Omar Other is in this one house only, and its board opens.
+  await expect(root.getByRole("group", { name: "Choose a house" }).getByRole("button")).toHaveCount(2);
+  await expect(root.getByRole("heading", { level: 1, name: "Packing house" })).toBeVisible();
+  await dragPackedCard(root, window);
   await walkPackedColumn(root, window);
   expect(await window.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("column"))).toBe(column);
   await root.getByRole("button", { name: "Back to board" }).click();
@@ -113,7 +117,7 @@ test("tracker: 150 cards in one column", async () => {
 test("tracker: an employee in no house has the Work view and is told what to do", async () => {
   test.setTimeout(4 * 60_000);
   const { work, view, title, browser } = await openWork("day");
-  await expect(work.getByText("You are not in an auction house yet")).toBeVisible();
+  await expect(work.getByText("You are not in an auction house yet").locator("visible=true")).toBeVisible();
   await expect(work.getByRole("button", { name: "Manage houses" })).toHaveCount(0);
   await view(/^Auctions/);
   await title("Auctions");
@@ -146,9 +150,15 @@ test("tracker: a house manager without a dashboard account manages the houses in
   await expect(inside.locator(".board")).toBeVisible({ timeout: 30_000 });
   // The rest of the dashboard and other addresses stay shut, and the page has nothing of the tracker's.
   expect(await inside.evaluate(() => [typeof (window as any).khaliduo, typeof (window as any).require])).toEqual(["undefined", "undefined"]);
-  await inside.evaluate(() => { location.href = "/payroll"; }).catch(() => undefined);
+  await inside.evaluate(() => void setTimeout(() => { location.href = "/payroll"; }));
+  await inside.waitForTimeout(500);
   await expect.poll(() => inside.url()).toContain("/auction-houses");
-  await inside.getByRole("link", { name: "Back to my portal" }).click();
+  // The page goes away with its own click, so nothing in there can report back.
+  // Asked of the page itself: for a locator, the refused address above still counts as on its way.
+  await inside.evaluate(() => {
+    const back = Array.from(document.querySelectorAll("a")).find((link) => link.textContent!.includes("Back to my portal"))!;
+    setTimeout(() => back.click());
+  });
   await expect(work.locator("webview")).toHaveCount(0);
   await expect(work.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
   inside = await enter();

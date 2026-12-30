@@ -18,7 +18,17 @@ from auction_manager_world import (
     house_only,
     managers_of,
 )
-from auction_world import accept, fixture_team, handed_in, ledger, person_id, refused
+from auction_routine_world import again, bid_and_win, next_form, start
+from auction_world import (
+    accept,
+    fixture_team,
+    hand_in,
+    handed_in,
+    ledger,
+    person_id,
+    refused,
+    task_row,
+)
 from test_auction_tasks import dash, h, rows  # noqa: F401 - ``h`` is a fixture
 from test_hci_foundation import data, hci_api  # noqa: F401
 from test_identity_workflows import employee_onboarding_payload
@@ -289,3 +299,20 @@ def test_a_new_role_brings_back_an_earlier_account_with_the_same_email(h, mia):
     assert (old.status, old.employee_id) == ("deleted", None)
     # Their house came along.
     assert earlier_id in managers_of(h) and mia.id not in managers_of(h)
+
+
+def test_a_routine_keeps_a_house_only_manager_who_accepts(h):
+    """Version 1 names them; the next version, published with what the form offers, still does."""
+    house_only(h)
+    account = f"admin:{person_id(h, 'admin mia')}"
+    first, routine_id = start(h, task_settings={"acceptance.steps": [account]})
+    offered = data(next_form(h, routine_id))["task_settings"]
+    assert offered["acceptance.steps"] == [account]
+    second = again(h, routine_id, 2, task_settings=offered)
+    for task_id in (first, second):
+        bid_and_win(h, task_id, "visible", visible=20)
+        hand_in(h, task_id)
+        assert task_id in str(data(from_portal(h, "GET", "/reviews")))
+        data(accept(h, task_id, "admin mia"))
+        data(accept(h, task_id))  # the managers of the house come after the named step
+        assert task_row(h, task_id).stage == "done"
