@@ -3,6 +3,8 @@ export type Period = { period: string; page: number; search: string; employee_id
 export type Sheet = {
   mode: string;
   last_seen: string | null;
+  last_delivery_at?: string | null;
+  last_device_at?: string | null;
   total: number;
   more: boolean;
   rows: {

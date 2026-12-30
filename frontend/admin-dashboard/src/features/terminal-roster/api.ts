@@ -22,6 +22,8 @@ export type Review = {
   connection: {
     id: string;
     last_seen: string | null;
+    last_delivery_at?: string | null;
+    last_device_at?: string | null;
     directory_at: string | null;
     mode: string;
   } | null;

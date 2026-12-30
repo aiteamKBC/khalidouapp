@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { SyncHealth } from "./sync-health";
 import {
   Dialog,
   DialogContent,
@@ -88,15 +89,6 @@ function ReviewPage() {
         }}
       />
     );
-  const status: Record<string, string> = {
-    waiting: "Waiting for the HR computer",
-    directory: "Directory received",
-    range: "Minute sync enabled",
-    live: "Live events enabled",
-    gap: "Live events only. Earlier records may be missing.",
-    offline: "Terminal unavailable",
-    clock: "Check terminal time",
-  };
   return (
     <div className="space-y-5" aria-busy={busy}>
       <PageHeader
@@ -327,11 +319,7 @@ function ReviewPage() {
                       <Fingerprint className="text-primary" size={28} />
                       <div>
                         <h2 className="font-semibold">HR computer approved</h2>
-                        <p role="status" className="text-sm text-muted-foreground">
-                          {status[station.mode] || "Waiting for the HR computer"}
-                          {station.last_seen &&
-                            " · Last contact " + new Date(station.last_seen).toLocaleString()}
-                        </p>
+                        <SyncHealth status={station} failed={!!error} />
                       </div>
                     </div>
                     <Button
