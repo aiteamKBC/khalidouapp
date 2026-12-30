@@ -52,7 +52,7 @@ from app.models import (
 from app.services.audit import record_audit_log
 from app.services.employee_archive import staff_clause
 from app.services.permissions import HR_AUTHORITY_ROLES, has_hr_authority
-from app.services.task_workflow import create_notification
+from app.services.task_records import create_notification
 
 logger = logging.getLogger(__name__)
 

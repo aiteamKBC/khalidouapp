@@ -39,7 +39,6 @@ import { Route as AppNotificationsRouteImport } from './routes/_app.notification
 import { Route as AppPayrollRouteImport } from './routes/_app.payroll'
 import { Route as AppPeopleRouteImport } from './routes/_app.people'
 import { Route as AppProfileRouteImport } from './routes/_app.profile'
-import { Route as AppProjectsRouteImport } from './routes/_app.projects'
 import { Route as AppReportsRouteImport } from './routes/_app.reports'
 import { Route as AppScreenshotsRouteImport } from './routes/_app.screenshots'
 import { Route as AppShiftReschedulesRouteImport } from './routes/_app.shift-reschedules'
@@ -75,7 +74,6 @@ import { Route as AppAuctionHousesStrikesRouteImport } from './routes/_app.aucti
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
 import { Route as AppPeopleQueueRouteImport } from './routes/_app.people_.queue'
-import { Route as AppProjectsProjectIdRouteImport } from './routes/_app.projects.$projectId'
 import { Route as AppSettingsTrackingRouteImport } from './routes/_app.settings.tracking'
 import { Route as AppTeamsTeamIdRouteImport } from './routes/_app.teams.$teamId'
 import { Route as WorkspaceHciIndexRouteImport } from './routes/_workspace.hci.index'
@@ -261,11 +259,6 @@ const AppProfileRoute = AppProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsRoute = AppProjectsRouteImport.update({
-  id: '/projects',
-  path: '/projects',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppReportsRoute = AppReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -445,11 +438,6 @@ const AppPeopleQueueRoute = AppPeopleQueueRouteImport.update({
   id: '/people_/queue',
   path: '/people/queue',
   getParentRoute: () => AppRoute,
-} as any)
-const AppProjectsProjectIdRoute = AppProjectsProjectIdRouteImport.update({
-  id: '/$projectId',
-  path: '/$projectId',
-  getParentRoute: () => AppProjectsRoute,
 } as any)
 const AppSettingsTrackingRoute = AppSettingsTrackingRouteImport.update({
   id: '/settings/tracking',
@@ -684,7 +672,6 @@ export interface FileRoutesByFullPath {
   '/payroll': typeof AppPayrollRoute
   '/people': typeof AppPeopleRoute
   '/profile': typeof AppProfileRoute
-  '/projects': typeof AppProjectsRouteWithChildren
   '/reports': typeof AppReportsRoute
   '/screenshots': typeof AppScreenshotsRoute
   '/shift-reschedules': typeof AppShiftReschedulesRoute
@@ -718,7 +705,6 @@ export interface FileRoutesByFullPath {
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/people/queue': typeof AppPeopleQueueRoute
-  '/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/settings/tracking': typeof AppSettingsTrackingRoute
   '/teams/$teamId': typeof AppTeamsTeamIdRoute
   '/hci/access': typeof WorkspaceHciAccessRoute
@@ -785,7 +771,6 @@ export interface FileRoutesByTo {
   '/payroll': typeof AppPayrollRoute
   '/people': typeof AppPeopleRoute
   '/profile': typeof AppProfileRoute
-  '/projects': typeof AppProjectsRouteWithChildren
   '/reports': typeof AppReportsRoute
   '/screenshots': typeof AppScreenshotsRoute
   '/shift-reschedules': typeof AppShiftReschedulesRoute
@@ -818,7 +803,6 @@ export interface FileRoutesByTo {
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/people/queue': typeof AppPeopleQueueRoute
-  '/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/settings/tracking': typeof AppSettingsTrackingRoute
   '/teams/$teamId': typeof AppTeamsTeamIdRoute
   '/hci/access': typeof WorkspaceHciAccessRoute
@@ -888,7 +872,6 @@ export interface FileRoutesById {
   '/_app/payroll': typeof AppPayrollRoute
   '/_app/people': typeof AppPeopleRoute
   '/_app/profile': typeof AppProfileRoute
-  '/_app/projects': typeof AppProjectsRouteWithChildren
   '/_app/reports': typeof AppReportsRoute
   '/_app/screenshots': typeof AppScreenshotsRoute
   '/_app/shift-reschedules': typeof AppShiftReschedulesRoute
@@ -922,7 +905,6 @@ export interface FileRoutesById {
   '/_app/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
   '/_app/people_/queue': typeof AppPeopleQueueRoute
-  '/_app/projects/$projectId': typeof AppProjectsProjectIdRoute
   '/_app/settings/tracking': typeof AppSettingsTrackingRoute
   '/_app/teams/$teamId': typeof AppTeamsTeamIdRoute
   '/_workspace/hci/access': typeof WorkspaceHciAccessRoute
@@ -993,7 +975,6 @@ export interface FileRouteTypes {
     | '/payroll'
     | '/people'
     | '/profile'
-    | '/projects'
     | '/reports'
     | '/screenshots'
     | '/shift-reschedules'
@@ -1027,7 +1008,6 @@ export interface FileRouteTypes {
     | '/devices/$deviceId'
     | '/employees/$employeeId'
     | '/people/queue'
-    | '/projects/$projectId'
     | '/settings/tracking'
     | '/teams/$teamId'
     | '/hci/access'
@@ -1094,7 +1074,6 @@ export interface FileRouteTypes {
     | '/payroll'
     | '/people'
     | '/profile'
-    | '/projects'
     | '/reports'
     | '/screenshots'
     | '/shift-reschedules'
@@ -1127,7 +1106,6 @@ export interface FileRouteTypes {
     | '/devices/$deviceId'
     | '/employees/$employeeId'
     | '/people/queue'
-    | '/projects/$projectId'
     | '/settings/tracking'
     | '/teams/$teamId'
     | '/hci/access'
@@ -1196,7 +1174,6 @@ export interface FileRouteTypes {
     | '/_app/payroll'
     | '/_app/people'
     | '/_app/profile'
-    | '/_app/projects'
     | '/_app/reports'
     | '/_app/screenshots'
     | '/_app/shift-reschedules'
@@ -1230,7 +1207,6 @@ export interface FileRouteTypes {
     | '/_app/devices/$deviceId'
     | '/_app/employees/$employeeId'
     | '/_app/people_/queue'
-    | '/_app/projects/$projectId'
     | '/_app/settings/tracking'
     | '/_app/teams/$teamId'
     | '/_workspace/hci/access'
@@ -1496,13 +1472,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProfileRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/projects': {
-      id: '/_app/projects'
-      path: '/projects'
-      fullPath: '/projects'
-      preLoaderRoute: typeof AppProjectsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/reports': {
       id: '/_app/reports'
       path: '/reports'
@@ -1747,13 +1716,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/people/queue'
       preLoaderRoute: typeof AppPeopleQueueRouteImport
       parentRoute: typeof AppRoute
-    }
-    '/_app/projects/$projectId': {
-      id: '/_app/projects/$projectId'
-      path: '/$projectId'
-      fullPath: '/projects/$projectId'
-      preLoaderRoute: typeof AppProjectsProjectIdRouteImport
-      parentRoute: typeof AppProjectsRoute
     }
     '/_app/settings/tracking': {
       id: '/_app/settings/tracking'
@@ -2133,18 +2095,6 @@ const AppEmployeesRouteWithChildren = AppEmployeesRoute._addFileChildren(
   AppEmployeesRouteChildren,
 )
 
-interface AppProjectsRouteChildren {
-  AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRoute
-}
-
-const AppProjectsRouteChildren: AppProjectsRouteChildren = {
-  AppProjectsProjectIdRoute: AppProjectsProjectIdRoute,
-}
-
-const AppProjectsRouteWithChildren = AppProjectsRoute._addFileChildren(
-  AppProjectsRouteChildren,
-)
-
 interface AppTeamsRouteChildren {
   AppTeamsTeamIdRoute: typeof AppTeamsTeamIdRoute
 }
@@ -2179,7 +2129,6 @@ interface AppRouteChildren {
   AppPayrollRoute: typeof AppPayrollRoute
   AppPeopleRoute: typeof AppPeopleRoute
   AppProfileRoute: typeof AppProfileRoute
-  AppProjectsRoute: typeof AppProjectsRouteWithChildren
   AppReportsRoute: typeof AppReportsRoute
   AppScreenshotsRoute: typeof AppScreenshotsRoute
   AppShiftReschedulesRoute: typeof AppShiftReschedulesRoute
@@ -2217,7 +2166,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppPayrollRoute: AppPayrollRoute,
   AppPeopleRoute: AppPeopleRoute,
   AppProfileRoute: AppProfileRoute,
-  AppProjectsRoute: AppProjectsRouteWithChildren,
   AppReportsRoute: AppReportsRoute,
   AppScreenshotsRoute: AppScreenshotsRoute,
   AppShiftReschedulesRoute: AppShiftReschedulesRoute,

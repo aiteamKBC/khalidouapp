@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.security import create_device_token, hash_token
 from app.database.session import get_sessionmaker
 from app.models import (
-    ActivityEvent, Company, Device, DeviceToken, Employee, Project, Task,
+    ActivityEvent, AdminUser, AuctionHouse, Company, Device, DeviceToken, Employee, Task,
     Team, TeamMember, TrackingSettings, WorkSession,
 )
 from app.services.work_profiles import get_or_create_work_profile
@@ -34,7 +34,7 @@ def bounded_integer(name: str, default: int, minimum: int, maximum: int) -> int:
     return value
 
 
-def seed_history(db, *, company, employee, device, task, team, project, now, days, hours):
+def seed_history(db, *, company, employee, device, task, team, now, days, hours):
     """Synthetic relevant history, bounded by days/hours and 500-row insert batches."""
     zone = ZoneInfo("Africa/Cairo")
     midnight = datetime.combine(now.astimezone(zone).date(), time.min, tzinfo=zone).astimezone(UTC)
@@ -55,7 +55,7 @@ def seed_history(db, *, company, employee, device, task, team, project, now, day
         )
         session = WorkSession(
             company_id=company.id, employee_id=employee.id, device_id=device.id,
-            team_id=team.id, project_id=project.id, task_id=task.id,
+            team_id=team.id, task_id=task.id,
             timezone=zone.key, started_at=start, ended_at=None if age == 0 else end,
             status="active" if age == 0 else "ended", active_seconds=duration - idle_seconds,
             idle_seconds=idle_seconds,
@@ -132,8 +132,13 @@ def main():
             team = Team(company_id=company.id, name="Synthetic load team", status="active")
             db.add(team)
             db.flush()
-            project = Project(company_id=company.id, team_id=team.id, name="Synthetic load project", status="active")
-            db.add(project)
+            admin = AdminUser(company_id=company.id, name="Synthetic owner", email=f"{uuid4()}@example.com",
+                              password_hash="unused", role="general_admin", status="active")
+            db.add(admin)
+            db.flush()
+            house = AuctionHouse(company_id=company.id, name_en="Synthetic load house", everyone=True,
+                                 status="active", created_by_admin_id=admin.id)
+            db.add(house)
             db.flush()
         for index in range(count):
             employee = Employee(company_id=company.id, name=f"Load {index}", email=f"{uuid4()}@example.com",
@@ -154,14 +159,14 @@ def main():
                 # production policy is never imported or modified.
                 profile.working_days = list(range(7))
                 profile.weekly_off_days = []
-                task = Task(company_id=company.id, project_id=project.id,
+                task = Task(company_id=company.id, house_id=house.id,
                             assignee_employee_id=employee.id, name=f"Synthetic task {index}",
-                            stage="in_progress", status="active")
+                            stage="working", status="active")
                 db.add_all([task, TeamMember(team_id=team.id, employee_id=employee.id, status="active")])
                 db.flush()
                 session, rows, hot_seconds, day_end = seed_history(
                     db, company=company, employee=employee, device=device, task=task,
-                    team=team, project=project, now=now, days=days, hours=hours,
+                    team=team, now=now, days=days, hours=hours,
                 )
                 seeded_rows += rows
                 user.update(session_id=str(session.id), started_at=session.started_at.isoformat(),
@@ -174,7 +179,7 @@ def main():
             # statistics until autoanalyze happens during the measured workload.
             db.execute(text(
                 "ANALYZE activity_events, work_sessions, employees, devices, "
-                "device_tokens, employee_work_profiles, teams, team_members, projects, tasks"
+                "device_tokens, employee_work_profiles, teams, team_members, auction_houses, tasks"
             ))
             db.commit()
         fixture = {

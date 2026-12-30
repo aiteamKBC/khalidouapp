@@ -1,4 +1,4 @@
-"""Auction houses (spec 023): the eight migrations over a database that already holds work.
+"""Auction houses (spec 023): the nine migrations over a database that already holds work.
 
 Runs only in the disposable PostgreSQL harness (``postgres_contracts.py``). A template database stands where
 ``main`` stands today, with a company, a project task, points, notices and comments in it. Each test works on
@@ -154,8 +154,18 @@ def old_rows(engine):
 
     def add(connection, table_name, **values):
         present = tables.tables[table_name]
-        row = {}
-        for column in Base.metadata.tables[table_name].columns:
+        now = datetime.now(UTC)
+        # The old projects have no model any more (M8), so what theirs filled in by itself is said here.
+        known = {"id": uuid4(), "created_at": now, "updated_at": now}
+        if table_name == "task_deliveries":
+            known |= {
+                "mode": "direct", "allocations": [], "eligible_employee_ids": [], "complexity": "medium",
+                "creativity_mode": "none", "auction_round": 1, "auction_state": "not_applicable",
+                "submission_revision": 0, "bonus_percent": 0,
+            }  # fmt: skip
+        row = {key: value for key, value in known.items() if key in present.columns}
+        modelled = Base.metadata.tables.get(table_name)
+        for column in modelled.columns if modelled is not None else ():
             if column.name not in present.columns or column.default is None:
                 continue
             default = column.default
@@ -255,7 +265,9 @@ def test_auction_migrations_keep_every_old_row_on_the_way_up(base):
         assert contents(base.engine, columns)[1] == before, revision
     with Session(base.engine) as db:
         task = db.get(Task, base.ids.task)
-        assert (task.project_id, task.house_id, task.house_column_id) == (base.ids.project, None, None)
+        assert (task.house_id, task.house_column_id) == (None, None)
+        project = db.scalar(text("SELECT project_id FROM tasks"))
+        assert str(project) == str(base.ids.project)
         entry = db.scalars(select(TaskPointEntry)).one()
         assert (entry.house_id, entry.amount) == (None, Decimal("12.50"))
         for column in (
@@ -453,13 +465,12 @@ def test_auction_migrations_refuse_to_go_down_over_house_work(base, put, says):
     assert contents(base.engine) == kept
 
 
-# ---------- the old screens, with the feature off ----------
+# ---------- the screens, with the feature off ----------
 
 
-def test_old_screens_answer_on_the_upgraded_database_with_the_feature_off(base, monkeypatch):
+def test_screens_answer_on_the_upgraded_database_before_the_old_rows_are_removed(base, monkeypatch):
     move(base, "upgrade", HEAD)
     monkeypatch.setattr(settings, "auction_houses_enabled", False)
-    monkeypatch.setattr(settings, "task_points_enabled", True)
     ids = base.ids
     factory = sessionmaker(base.engine, expire_on_commit=False, autoflush=False)
 
@@ -486,30 +497,18 @@ def test_old_screens_answer_on_the_upgraded_database_with_the_feature_off(base, 
         assert answer.status_code == 200, (who, path, answer.text[:500])
         return answer.json()["data"]
 
-    task = f"/tasks/{ids.task}"
-    assert [row["name"] for row in call("admin", "GET", "/tasks")] == ["Old task"]
-    assert [row["name"] for row in call("admin", "GET", f"/projects/{ids.project}/tasks")] == ["Old task"]
-    history = call("admin", "GET", f"/employees/{ids.employee}/task-history")
-    assert (history["balance"], history["total"]) == (12.5, 1)
-    for path in ("/projects", "/task-metrics", f"{task}/workspace", f"{task}/delivery"):
-        call("admin", "GET", path)
-
     portal = "/employee-portal"
-    assert "Old task" in [row["name"] for row in call("employee", "GET", f"{portal}/tasks")]
-    mine = call("employee", "GET", f"{portal}/task-history")
-    assert (mine["balance"], mine["items"][0]["earned_points"]) == (12.5, 12.5)
-    notices = call("employee", "GET", f"{portal}/notifications")
-    assert "Old notice" in [row["title"] for row in notices]
-    for path in ("/projects", f"{task}/workspace", f"{task}/delivery"):
-        call("employee", "GET", f"{portal}{path}")
-
-    # The old way of making a task, without points, still works beside the new columns.
-    monkeypatch.setattr(settings, "task_points_enabled", False)
-    made = {"project_id": str(ids.project), "name": "Made after the upgrade"}
-    call("admin", "POST", "/tasks", json=made)
-    with factory() as db:
-        row = db.scalars(select(Task).where(Task.name == made["name"])).one()
-        assert (row.project_id, row.house_id) == (ids.project, None)
+    # The server runs without the old projects while their rows still stand.
+    preview = call("admin", "GET", f"/employees/{ids.employee}/task-preview")
+    assert preview == {"items": [], "total": 0}
+    assert call("employee", "GET", f"{portal}/notifications") == []  # it leads to an old task
+    for who, path in (
+        ("admin", "/employees-overview"), ("admin", "/notifications"), ("admin", "/screenshots"),
+        ("admin", "/sessions"), ("employee", f"{portal}/summary"),
+    ):  # fmt: skip
+        call(who, "GET", path)
+    for path in ("/projects", "/tasks", f"/tasks/{ids.task}/workspace"):
+        assert client.get(f"/api/v1{path}", headers=headers["admin"]).status_code == 404, path
 
     for who, path in (
         ("admin", "/auction-houses"),

@@ -24,7 +24,7 @@ from app.models import (
 from app.services.auction_scope import in_use, is_house_admin
 from app.services.auction_task_common import Actor, number
 from app.services.auction_viewers import veiled_accounts
-from app.services.task_workflow import create_notification
+from app.services.task_records import create_notification
 
 
 Say = tuple[str, str]  # English, Arabic

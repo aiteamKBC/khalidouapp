@@ -29,12 +29,11 @@ from app.services.auction_labels import house_name
 from app.services.auction_paging import before_mark, page_mark
 from app.services.auction_request_common import open_or_named, workable
 from app.services.auction_scope import REQUESTED, get_held_task, works_on
-from app.services.projects import get_employee_task_context, serialize_task
 from app.services.session_tracking import ACTIVE_SESSION_STATUSES, utc
-from app.services.task_workflow import notification_arabic
+from app.services.task_records import notification_arabic
 from app.services.task_time import employee_task_time_totals
 
-# The tracker knows only the old stage names.
+# The tracker knows only these stage names.
 TRACKER_STAGE = {board.HELD: "assigned", board.WORKING: "in_progress"}
 NOTICES_ON_A_PAGE = 30
 
@@ -63,6 +62,57 @@ def selectable_task(
     return asked[0] if asked else None
 
 
+def _tracker_fields(task: Task) -> dict[str, Any]:
+    """The names installed trackers read. Those of the old projects stay, empty."""
+    return {
+        "id": str(task.id),
+        "company_id": str(task.company_id),
+        "project_id": None,
+        "assignee_employee_id": str(task.assignee_employee_id)
+        if task.assignee_employee_id
+        else None,
+        "created_by_employee_id": str(task.created_by_employee_id)
+        if task.created_by_employee_id
+        else None,
+        "collaborator_employee_ids": [],
+        "team_id": None,
+        "name": task.name,
+        "description": task.description,
+        "status": task.status,
+        "reward_points": None,
+        "delivery_mode": None,
+        "auction_state": None,
+        "position": task.position,
+        "completed_at": task.completed_at.isoformat() if task.completed_at else None,
+        "start_date": task.start_date.isoformat() if task.start_date else None,
+        "deadline": task.deadline.isoformat() if task.deadline else None,
+        "estimated_minutes": task.estimated_minutes,
+        "labels": task.labels or [],
+        "recurrence_rule": None,
+        "priority": task.priority,
+        "blocked_reason": task.blocked_reason,
+        "blocked_at": task.blocked_at.isoformat() if task.blocked_at else None,
+        "block_resolution_note": task.block_resolution_note,
+        "review_note": None,
+        "completion_note": None,
+        "is_system_default": False,
+        "checklist": [
+            {
+                "id": str(item.id),
+                "title": item.title,
+                "completed": item.completed,
+                "position": item.position,
+                "assignee_employee_id": str(item.assignee_employee_id)
+                if item.assignee_employee_id
+                else None,
+            }
+            for item in task.checklist_items
+        ],
+        "created_at": task.created_at.isoformat(),
+        "updated_at": task.updated_at.isoformat(),
+    }
+
+
 def tracker_tasks(db: Session, employee: Employee) -> list[dict[str, Any]]:
     """House work this person does, in the shape the tracker already reads."""
     held = db.execute(_selectable(employee).order_by(Task.name, Task.id)).unique().all()
@@ -76,9 +126,8 @@ def tracker_tasks(db: Session, employee: Employee) -> list[dict[str, Any]]:
     )
     return [
         {
-            **serialize_task(task),
+            **_tracker_fields(task),
             "stage": TRACKER_STAGE[task.stage],
-            "project_id": None,
             "project_name": house_name(house),
             "team_name": None,
             "house_id": str(house.id),
@@ -112,11 +161,7 @@ def session_context(db: Session, device: Device, task_id: UUID) -> dict[str, Any
 
 def carried_task(db: Session, device: Device, task_id: UUID | None) -> UUID | None:
     """The task a restarted session keeps: the same one while it can still be selected, else none."""
-    if task_id is None or session_context(db, device, task_id):
-        return task_id
-    try:
-        get_employee_task_context(db, device, task_id)
-    except ApiError:
+    if task_id is None or session_context(db, device, task_id) is None:
         return None
     return task_id
 
@@ -179,20 +224,14 @@ def last_task(db: Session, employee: Employee) -> dict[str, Any] | None:
     if task_id is None:
         return None
     found = selectable_task(db, employee, task_id)
-    if found is not None:
-        task, house = found
-        return {
-            "id": str(task.id),
-            "title": task.name,
-            "house": {"en": house.name_en or house.name_ar, "ar": house.name_ar or house.name_en},
-        }
-    try:  # A task from the old projects, checked exactly as the tracker's own choice is.
-        old, _project, _team = get_employee_task_context(
-            db, Device(company_id=employee.company_id, employee_id=employee.id), task_id
-        )
-    except ApiError:
+    if found is None:
         return None
-    return {"id": str(old.id), "title": old.name, "house": None}
+    task, house = found
+    return {
+        "id": str(task.id),
+        "title": task.name,
+        "house": {"en": house.name_en or house.name_ar, "ar": house.name_ar or house.name_en},
+    }
 
 
 def focus(db: Session, employee: Employee) -> dict[str, Any]:
@@ -218,8 +257,6 @@ def focus(db: Session, employee: Employee) -> dict[str, Any]:
         pending = None
     return {
         "current_task_id": str(current) if current else None,
-        # A task from the old projects: the screens say so instead of "No task".
-        "other_work": bool(session and session.task_id and not current),
         "tracker_running": session is not None,
         "last_task": last_task(db, employee)
         if pending is None and (session is None or session.task_id is None)
@@ -260,7 +297,7 @@ def request_focus(db: Session, employee: Employee, task_id: UUID | None) -> dict
 
 
 def notices(db: Session, employee: Employee) -> dict[str, Any]:
-    """Unread house notices, in the shape of ``task_delivery.device_notifications``."""
+    """Unread house notices, in the shape the tracker already read."""
     query = (
         select(TaskNotification)
         .outerjoin(Task, Task.id == TaskNotification.task_id)

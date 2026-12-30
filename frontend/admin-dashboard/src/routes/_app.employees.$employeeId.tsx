@@ -117,7 +117,6 @@ export const Route = createFileRoute("/_app/employees/$employeeId")({
       : {},
   component: EmployeeDetailPage,
 });
-const TaskPointHistory = lazy(() => import("@/features/task-delivery/components/TaskHistory"));
 
 function EmployeeDetailPage() {
   const { employeeId } = Route.useParams();
@@ -404,15 +403,6 @@ function EmployeeDetailPage() {
               </CardContent>
             </Card>
 
-            {can("projects.view") && (
-              <Suspense fallback={<p role="status">Loading task history…</p>}>
-                <TaskPointHistory
-                  key={employeeId}
-                  employeeId={employeeId}
-                  identity={`${currentUser?.id}:${scope?.join(",") ?? "company"}`}
-                />
-              </Suspense>
-            )}
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
               <Card>
                 <CardHeader>
@@ -421,7 +411,7 @@ function EmployeeDetailPage() {
                     Assigned tasks
                   </CardTitle>
                   <p className="text-sm text-muted-foreground">
-                    Tasks currently assigned to this employee or owned through checklist items.
+                    House tasks currently assigned to this employee.
                   </p>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -433,16 +423,18 @@ function EmployeeDetailPage() {
                       <div className="min-w-0">
                         <div className="truncate font-semibold">{task.name}</div>
                         <div className="text-sm text-muted-foreground">
-                          {task.projectName || "No project"} · {task.teamName || "No team"}
+                          {task.houseName || "No house"} · {task.teamName || "No team"}
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold capitalize text-primary">
                           {task.stage.replace(/_/g, " ")}
                         </span>
-                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold capitalize text-muted-foreground">
-                          {task.priority}
-                        </span>
+                        {task.priority && (
+                          <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold capitalize text-muted-foreground">
+                            {task.priority}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}

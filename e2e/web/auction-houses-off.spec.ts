@@ -1,6 +1,5 @@
 // With AUCTION_HOUSES_ENABLED off again, after houses, work and points were made: nothing of the feature is
-// left to see or to call. The stage then runs the older points and task-inbox specs, unchanged, on the same
-// data (scripts/test_khaliduo.py), which is what "as before" means here.
+// left to see or to call. There is no other task system, so there are no tasks at all then.
 import { expect, test } from "@playwright/test";
 import { asAdmin, employeeLogin, request, seed } from "../fixtures/api.ts";
 import { employee, houses, manager, needsHouses } from "../fixtures/houses.ts";
@@ -10,8 +9,8 @@ test.beforeEach(() => needsHouses(false));
 test("houses off: the dashboard has no entry and its addresses do not exist", async ({ browser }) => {
   const { page, assertClean } = await manager(browser, "super");
   await page.goto("/dashboard");
-  await expect(page.getByRole("link", { name: "Projects & Tasks", exact: true })).toBeVisible({ timeout: 60_000 });
-  for (const name of ["Auction houses", "Strikes"]) await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Screenshot library", exact: true })).toBeVisible({ timeout: 60_000 });
+  for (const name of ["Auction houses", "Strikes", "Projects & Tasks"]) await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
   const { design } = houses();
   for (const address of ["", `/${design.id}`, `/${design.id}/new`, `/task/${design.tasks.waiting}/bids`, "/reviews", "/strikes", "/leaderboard", "/statistics", "/settings"]) {
     await page.goto(`/auction-houses${address}`);
@@ -43,12 +42,17 @@ test("houses off: every route is closed to managers, employees and admins", asyn
   }
 });
 
-test("houses off: the portal has its old tasks tab and no other work tab", async ({ browser }) => {
+test("houses off: the portal has no tab for work", async ({ browser }) => {
   const { page, assertClean } = await employee(browser, "yara");
   await page.goto("/employee");
-  await expect(page.getByRole("tab", { name: /^My tasks/ })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("tab", { name: /^My work/ })).toHaveCount(0);
-  await page.getByRole("tab", { name: /^My tasks/ }).click();
-  await expect(page.locator(".ah")).toHaveCount(0);
+  const overview = page.getByRole("tab", { name: "Overview", exact: true });
+  await expect(overview).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("tab", { name: /^My (work|tasks)/ })).toHaveCount(0);
+  // Addresses that trackers installed earlier still open.
+  for (const view of ["tasks", "auctions", "task-history", "request-task"]) {
+    await page.goto(`/employee?view=${view}`);
+    await expect(overview, view).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".ah"), view).toHaveCount(0);
+  }
   assertClean("portal without houses");
 });

@@ -504,11 +504,9 @@ export type OwnBid = {
 export type Focus = {
   /** The house task the running tracker session is linked to, if any. */
   current_task_id: string | null;
-  /** The running session is linked to a task from the old projects. */
-  other_work: boolean;
   tracker_running: boolean;
   /** Offered with one click while the tracker has no task. Never selected without being asked. */
-  last_task: { id: string; title: string; house: Name | null } | null;
+  last_task: { id: string; title: string; house: Name } | null;
   /** Chosen in the portal and not yet picked up by the tracker. */
   pending: { task_id: string | null; requested_at: string } | null;
 };

@@ -108,7 +108,6 @@ def test_capture_does_not_require_timer_and_off_shift_is_categorized(screenshot_
     assert result["duplicate"] is False
     assert screenshot is not None
     assert screenshot.session_id is None
-    assert screenshot.project_id is None
     assert screenshot.task_id is None
     assert screenshot.work_category == "off_shift"
     assert screenshot.power_source == "ac"

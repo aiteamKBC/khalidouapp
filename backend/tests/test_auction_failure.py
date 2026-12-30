@@ -96,7 +96,7 @@ from app.models import (
     TaskTicket,
     WorkSession,
 )
-from app.services.projects import list_employee_tasks
+from app.services.auction_tracking import tracker_tasks
 
 RETURNED_KEYS = {"person", "reason", "at", "by", "strikes", "banned", "earlier", "sealed"}
 EARLIER_KEYS = {
@@ -266,7 +266,7 @@ def test_a_tracker_still_on_it_falls_to_no_task(world, http, houses, change):
 
     session = world.db.get(WorkSession, UUID(first["id"]))
     assert (session.task_id, session.active_seconds, session.ended_at) == (task.id, 300, None)
-    assert list_employee_tasks(world.db, world.device) == []
+    assert tracker_tasks(world.db, world.employee) == []
     lose_connection(world, first["id"])
     again = world.beat(first["id"], START + timedelta(hours=1), 300)
     assert (again["restarted"], again["session"]["task_id"]) == (True, None)

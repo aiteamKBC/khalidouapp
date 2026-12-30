@@ -179,16 +179,6 @@ textarea:disabled {
   color: var(--brand);
 }
 
-.k-sidebar b {
-  min-width: 22px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--surface-3);
-  color: var(--text-2);
-  font-size: 10px;
-  text-align: center;
-}
-
 .k-user {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

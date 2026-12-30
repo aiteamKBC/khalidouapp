@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { adminLoginDestination, adminLoginReturn } from "./admin-navigation.ts";
+import { permissions, requiredPermissionForPath } from "./permissions.ts";
 
 test("admin entry defaults to HR", () => {
   for (const value of [undefined, null, "", "/", 123]) {
@@ -67,4 +69,32 @@ test("default and retired entry links do not force dashboard access after sign-i
     adminLoginReturn("/timesheets?date=2026-12-11#summary"),
     "/timesheets?date=2026-12-11#summary",
   );
+});
+
+test("the old projects have no permission, no page and no way back after sign-in", () => {
+  for (const key of Object.values(permissions)) assert.doesNotMatch(key, /^(projects|tasks)\./);
+  for (const path of ["/projects", "/projects/p1", "/projects?taskId=t1"]) {
+    assert.equal(requiredPermissionForPath(path), undefined, path);
+    assert.equal(adminLoginDestination(path), "/dashboard", path);
+    assert.equal(adminLoginReturn(path), undefined, path);
+  }
+  assert.equal(requiredPermissionForPath("/teams/t1"), "teams.view");
+  assert.equal(requiredPermissionForPath("/notifications"), "notifications.view");
+});
+
+test("every entry of the menu has a page", () => {
+  const read = (path: string) => new URL(path, import.meta.url);
+  const menu = readFileSync(read("../components/layout/AppSidebar.tsx"), "utf8");
+  // "people_.queue" is the page /people/queue without the frame of /people.
+  const pages = readdirSync(read("../routes/")).map((file) => file.replaceAll("_.", "."));
+  const links = [...menu.matchAll(/\bto: "\/([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(links.length > 20);
+  assert.ok(!links.includes("projects"));
+  for (const link of links) {
+    const page = `_app.${link.replaceAll("/", ".")}`;
+    assert.ok(
+      pages.some((file) => file.startsWith(`${page}.`)),
+      link,
+    );
+  }
 });

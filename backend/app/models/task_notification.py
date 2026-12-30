@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
 from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
@@ -22,9 +22,6 @@ class TaskNotification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     task_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("tasks.id", ondelete="CASCADE"), nullable=True, index=True
     )
-    workflow_request_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("task_workflow_requests.id", ondelete="SET NULL"), nullable=True, index=True
-    )
     notification_type: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     message: Mapped[str] = mapped_column(String(1000), nullable=False)
@@ -34,8 +31,4 @@ class TaskNotification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     dedupe_key: Mapped[str] = mapped_column(String(255), nullable=False)
     read_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
-    )
-
-    workflow_request = relationship(
-        "TaskWorkflowRequest", back_populates="notifications", lazy="joined"
     )

@@ -74,7 +74,7 @@ Notices about profiles and job descriptions use the same table and stay.
 | `GET /agent/projects` | An empty list |
 | `GET /agent/tasks`, `/agent/tasks/recent` | The person's house tasks, or an empty list |
 | `GET /agent/task-board` | "Not enabled", an empty page |
-| `GET /agent/task-notifications` | House notices |
+| `GET /agent/task-notifications` | An empty list, and the arrival times it also carried. Installed trackers read house notices at their own address already; here they would come twice |
 | `POST /agent/tasks`, `PATCH /agent/tasks/…`, its checklist | 410 and "Update Khaliduo…", in plain words |
 | Start, switch or a meeting that names an old or deleted task | It works, with no task. Time is never refused because of a task |
 

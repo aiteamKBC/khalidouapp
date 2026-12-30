@@ -412,14 +412,12 @@ def test_employee_reads_only_personal_times_and_today_feed(office, monkeypatch):
     from app.api.deps import get_current_employee, get_current_device
     from app.main import app
     from app.services import terminal_attendance
-    from app.core.config import settings
 
     client, db, admin = office
     setup_review(office)
     roster = db.query(TerminalRoster).one()
     now = datetime(2026, 12, 30, 17)
     monkeypatch.setattr(terminal_attendance, "wall_now", lambda: now)
-    monkeypatch.setattr(settings, "task_points_enabled", False)
     a, b = [
         Employee(
             name="Test",

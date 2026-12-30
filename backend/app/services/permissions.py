@@ -171,22 +171,10 @@ PERMISSION_CATALOG: tuple[dict[str, str], ...] = (
         "description": "Enroll, update, or revoke devices and backup codes.",
     },
     {
-        "key": "projects.view",
-        "label": "View projects and tasks",
-        "group": "Work",
-        "description": "View projects and tasks inside the assigned data scope.",
-    },
-    {
-        "key": "projects.manage",
-        "label": "Manage projects and tasks",
-        "group": "Work",
-        "description": "Create and update projects and tasks inside the assigned data scope.",
-    },
-    {
         "key": "notifications.view",
         "label": "View notifications",
         "group": "Work",
-        "description": "View task and workflow notifications.",
+        "description": "View notifications.",
     },
     {
         "key": "reports.view",
@@ -202,14 +190,6 @@ PERMISSION_CATALOG: tuple[dict[str, str], ...] = (
     },
 )
 
-PERMISSION_CATALOG += tuple(
-    {"key": key, "label": label, "group": "Work", "description": description}
-    for key, label, description in (
-        ("tasks.auctions.manage", "Manage task auctions", "Configure task points, publish auctions and choose winners inside the assigned scope."),
-        ("tasks.quality.review", "Test task deliveries", "Review submitted evidence and test acceptance criteria inside the assigned scope."),
-        ("tasks.rewards.approve", "Approve task points", "Approve achievement points and bonuses inside the assigned scope."),
-    )
-)
 MANAGED_PERMISSION_KEYS = frozenset(item["key"] for item in PERMISSION_CATALOG)
 PAYROLL_PERMISSION_KEYS = frozenset({"payroll.view", "payroll.manage"})
 
@@ -255,11 +235,6 @@ ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
             "leave_requests.view",
             "leave_requests.manage",
             "devices.view",
-            "projects.view",
-            "projects.manage",
-            "tasks.auctions.manage",
-            "tasks.quality.review",
-            "tasks.rewards.approve",
             "notifications.view",
             "reports.view",
             "reports.export",
@@ -296,12 +271,19 @@ def permission_overrides_for_admin(admin: AdminUser) -> dict[str, bool]:
     session = object_session(admin)
     if session is None or admin.id is None:
         return {
-            row.permission_key: row.allowed for row in getattr(admin, "permission_overrides", [])
+            row.permission_key: row.allowed
+            for row in getattr(admin, "permission_overrides", [])
+            if row.permission_key in VALID_PERMISSION_KEYS
         }
     rows = session.scalars(
         select(AdminPermissionOverride).where(AdminPermissionOverride.admin_user_id == admin.id)
     ).all()
-    return {row.permission_key: row.allowed for row in rows}
+    # A key of a screen that no longer exists may still be saved for somebody.
+    return {
+        row.permission_key: row.allowed
+        for row in rows
+        if row.permission_key in VALID_PERMISSION_KEYS
+    }
 
 
 def capabilities_for_admin(admin: AdminUser) -> list[str]:

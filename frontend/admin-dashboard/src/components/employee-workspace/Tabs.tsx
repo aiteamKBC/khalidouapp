@@ -14,7 +14,6 @@ type Props = {
 
 const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "overview", label: "Overview", icon: "ri-layout-grid-line" },
-  { key: "tasks", label: "My tasks", icon: "ri-task-line" },
   { key: "house-work", label: "My work", icon: "ri-award-line" },
   { key: "attendance", label: "Attendance", icon: "ri-time-line" },
   { key: "fingerprints", label: "Fingerprints", icon: "ri-fingerprint-line" },

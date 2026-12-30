@@ -1,11 +1,10 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { WorkspaceIcon } from "./WorkspaceIcon";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import Drawer from "@/components/employee-workspace/Drawer";
 import type { Employee } from "@/components/employee-workspace/model";
 
 type Props = {
-  historyPanel?: ReactNode;
   busy: boolean;
   open: boolean;
   employee: Employee;
@@ -13,7 +12,7 @@ type Props = {
   onSave: (values: { name: string; role: string; email: string; avatar: string }) => void;
 };
 
-export default function ProfileDrawer({ open, employee, onClose, onSave, busy, historyPanel }: Props) {
+export default function ProfileDrawer({ open, employee, onClose, onSave, busy }: Props) {
   const [name, setName] = useState(employee.name);
   const role = employee.role;
   const email = employee.email;
@@ -62,7 +61,6 @@ export default function ProfileDrawer({ open, employee, onClose, onSave, busy, h
         </div>
       }
     >
-      {historyPanel}
       <div className="flex items-center gap-3">
         <Avatar className="h-16 w-16 rounded-xl">
           <AvatarImage src={avatar || undefined} alt="" />

@@ -38,7 +38,7 @@ def main():
     initial_source = fingerprint()
     result = {"profile": args.profile, "suite": args.suite, "seed": args.seed, "status": "running", "steps": [], "source_fingerprint": initial_source, "e2e_port_offset": ports["offset"]}
     env = dict(os.environ, KHALIDUO_TEST_PROFILE=args.profile, FC_SEED=str(args.seed), PYTHONUTF8="1",
-               KHALIDUO_TEST_PYTHON=sys.executable, E2E_WEB_MODE="production", KHALIDUO_E2E_TASK_POINTS="false",
+               KHALIDUO_TEST_PYTHON=sys.executable, E2E_WEB_MODE="production",
                KHALIDUO_E2E_AUCTION_HOUSES="false")
     node = shutil.which("node")
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
@@ -96,7 +96,6 @@ def main():
             step("dashboard-types", [node, str(dashboard / "node_modules/typescript/bin/tsc"), "--noEmit"], dashboard)
             files = sorted(glob.glob(str(dashboard / "src/lib/*.test.ts")))
             files.append(str(dashboard / "src/components/employee-workspace/adapters.test.ts"))
-            files.append(str(dashboard / "src/features/task-delivery/allocations.test.ts"))
             files.extend(sorted(glob.glob(str(dashboard / "src/features/assessments/*.test.ts"))))
             files.extend(sorted(glob.glob(str(dashboard / "src/features/auction-houses/*.test.ts"))))
             files.extend(sorted(glob.glob(str(dashboard / "scripts/*.test.mjs"))))
@@ -138,25 +137,13 @@ def main():
             if args.suite in ("all", "load"):
                 step("load", [node, str(ROOT / "e2e/lib/load.ts")], extra={"KHALIDUO_K6_REPORT": str(report / "k6.json")})
             if args.suite in ("all", "integration"):
-                step("task-delivery-enable", [node, str(ROOT / "e2e/lib/task-delivery.ts")])
-                step("task-delivery-browser", [npx, "playwright", "test", "web/task-delivery.spec.ts",
-                     "web/task-delivery-release.spec.ts", "desktop/task-inbox.spec.ts"], ROOT / "e2e",
-                     {"E2E_REUSE_STACK": "1"}, timeout=1800)
-                shutil.copyfile(ROOT / "e2e/test-results/results.xml", report / "task-delivery-browser.xml")
-                # Integration CI also requires executed scenarios; skipped
-                # opt-in cases cannot satisfy this stage.
-                points_coverage = business_contracts(report, filenames={"task-delivery-browser.xml"})
-                result["steps"].append({"name": "task-delivery-contracts", "status": "passed", "contracts": points_coverage})
-                save()
                 # Spec 023: with auction houses on, then off again over what the first run left behind.
-                # The off run repeats the older points specs, which have to pass as they did before.
                 for state, specs in (
                     ("on", ["web/auction-houses.spec.ts", "web/auction-houses-work.spec.ts", "web/auction-houses-points.spec.ts",
                             "web/auction-houses-pages.spec.ts", "web/auction-houses-columns.spec.ts",
                             "desktop/auction-houses.spec.ts", "desktop/auction-houses-screens.spec.ts",
                             "desktop/auction-houses-manager-view.spec.ts"]),
-                    ("off", ["web/auction-houses-off.spec.ts", "desktop/auction-houses-off.spec.ts",
-                             "web/task-delivery.spec.ts", "desktop/task-inbox.spec.ts"]),
+                    ("off", ["web/auction-houses-off.spec.ts", "desktop/auction-houses-off.spec.ts"]),
                 ):
                     step(f"auction-houses-{state}", [node, str(ROOT / "e2e/lib/houses.ts"), state])
                     step(f"auction-houses-{state}-browser", [npx, "playwright", "test", *specs], ROOT / "e2e",

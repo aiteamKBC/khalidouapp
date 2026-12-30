@@ -14,7 +14,7 @@ from app.services.auction_round_common import CLOSED, OPEN, in_utc
 from app.services.auction_rounds import tell_closed, tell_round
 from app.services.auction_task_common import task_values
 from app.services.auction_task_notices import named
-from app.services.task_workflow import record_task_activity
+from app.services.task_records import record_task_activity
 
 logger = logging.getLogger(__name__)
 

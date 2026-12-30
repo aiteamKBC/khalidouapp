@@ -34,7 +34,6 @@ from app.models import AdminUser, Device, Employee, Screenshot, ScreenshotCaptur
 from app.services.auction_labels import check_task_filter, house_links, link_label
 from app.services.audit import record_audit_log
 from app.services.permissions import require_capability
-from app.services.projects import get_project_or_404
 from app.services.screenshot_deletion import delete_screenshot_with_time
 from app.services.screenshots import (
     available_screenshot_preview_path,
@@ -151,8 +150,8 @@ def serialize_with_url(screenshot: Screenshot) -> dict:
 
 
 def serialize_page(db: Session, company_id: UUID, screenshots: Sequence[Screenshot]) -> list[dict]:
-    """A house task, or no task, says so by name; old project tasks are named by the page."""
-    names = house_links(db, company_id, ((one.task_id, one.project_id) for one in screenshots))
+    """Each one says which task and house it belongs to, or that it has no task."""
+    names = house_links(db, company_id, (one.task_id for one in screenshots))
     return [serialize_with_url(one) | link_label(one.task_id, names) for one in screenshots]
 
 
@@ -163,7 +162,6 @@ def list_screenshots(
     employee_id: UUID | None = None,
     session_id: UUID | None = None,
     team_id: UUID | None = None,
-    project_id: UUID | None = None,
     task_id: UUID | None = None,
     day: date | None = None,
     start_time: date | None = None,
@@ -207,9 +205,6 @@ def list_screenshots(
         statement = statement.where(Screenshot.employee_id == employee_id)
     if session_id:
         statement = statement.where(Screenshot.session_id == session_id)
-    if project_id:
-        get_project_or_404(db, current_admin, project_id)
-        statement = statement.where(Screenshot.project_id == project_id)
     if task_id:
         check_task_filter(db, current_admin, task_id)
         statement = statement.where(Screenshot.task_id == task_id)

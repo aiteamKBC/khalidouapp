@@ -14,7 +14,6 @@ import {
 import { StatusBadge } from "@/components/admin/status-badge";
 import { listMonitoringEmployees } from "@/api/employees";
 import { listTeams } from "@/api/teams";
-import { listTasks } from "@/api/projects";
 import { useAdminLanguage } from "@/features/assessments/i18n/admin";
 import { useAuth } from "@/lib/auth";
 import { linkedWork } from "@/lib/task-label";
@@ -43,13 +42,6 @@ export function LiveActivityPage({ embedded = false }: { embedded?: boolean }) {
     gcTime: 30 * 60_000,
     refetchOnWindowFocus: false,
   });
-  const tasks = useQuery({
-    queryKey: ["tasks", scope],
-    queryFn: ({ signal }) => listTasks({ scopedTeamIds: scope }, signal),
-    staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
-  });
-
   return (
     <div>
       {!embedded && (
@@ -71,7 +63,7 @@ export function LiveActivityPage({ embedded = false }: { embedded?: boolean }) {
             <TableRow>
               <TableHead>Employee</TableHead>
               <TableHead>Team</TableHead>
-              <TableHead>Project</TableHead>
+              <TableHead>House</TableHead>
               <TableHead>Task</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Session</TableHead>
@@ -83,7 +75,6 @@ export function LiveActivityPage({ embedded = false }: { embedded?: boolean }) {
           <TableBody>
             {(emps.data ?? []).map((employee) => {
               const work = linkedWork(
-                (tasks.data ?? []).find((item) => item.id === employee.currentTaskId),
                 {
                   taskId: employee.currentTaskId,
                   taskName: employee.currentTaskName,
@@ -101,7 +92,7 @@ export function LiveActivityPage({ embedded = false }: { embedded?: boolean }) {
                 <TableRow key={employee.id}>
                   <TableCell className="font-medium">{employee.name}</TableCell>
                   <TableCell className="text-sm">{team?.name ?? "-"}</TableCell>
-                  <TableCell className="text-sm">{work.project ?? "-"}</TableCell>
+                  <TableCell className="text-sm">{work.house ?? "-"}</TableCell>
                   <TableCell className="text-sm">{work.task ?? "-"}</TableCell>
                   <TableCell>
                     <StatusBadge status={employee.status} />

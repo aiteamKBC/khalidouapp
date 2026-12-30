@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import delete, event, select
 
 from app.models import ActivityEvent, WorkSession
-from app.services.projects import employee_task_time_totals
+from app.services.task_time import employee_task_time_totals
 from app.services import task_time
 from app.services.work_profiles import get_or_create_work_profile
 from test_team_authorization import team_client  # noqa: F401
@@ -37,7 +37,6 @@ def _session(db, data, employee, *, start, end, active, idle, transitions):
         employee_id=employee.id,
         device_id=data["session_a"].device_id,
         team_id=data["team_a"].id,
-        project_id=data["project_a"].id,
         task_id=data["task_a"].id,
         timezone=employee.timezone,
         started_at=start,

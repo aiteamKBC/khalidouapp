@@ -300,6 +300,6 @@ def test_17_switched_off(h, monkeypatch):
         for path in ("/work", "/auctions", f"/auctions/{lot_id}", "/points", "/leaderboard"):
             refused(side(h, "GET", path), "NOT_FOUND", 404)
         refused(side(h, "POST", f"/auctions/{lot_id}/withdraw"), "NOT_FOUND", 404)
-    # The old task page still opens, without the work of the houses.
+    # There is no other task page left for the work to appear on.
     old = h.client.get("/api/v1/employee-portal/tasks", headers=employee_headers(h))
-    assert old.status_code == 200 and "Quillfeather" not in old.text
+    assert old.status_code == 404

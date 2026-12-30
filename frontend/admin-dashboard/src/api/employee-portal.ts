@@ -94,31 +94,6 @@ export type PortalWorkProfile = {
   }> | null;
 };
 
-export type PortalTask = {
-  reward_points?: number | null;
-  delivery_mode?: string | null;
-  id: string;
-  name: string;
-  project_name: string;
-  team_name: string;
-  stage: string;
-  description?: string;
-  project_id: string;
-  start_date?: string | null;
-  deadline?: string | null;
-  estimated_minutes?: number | null;
-  checklist?: Array<{ id: string; title: string; completed: boolean; position: number }>;
-  priority: "low" | "medium" | "high" | "urgent";
-  can_update_stage: boolean;
-  blocked_reason?: string | null;
-  review_note?: string | null;
-  active_seconds: number;
-  idle_seconds: number;
-  tracked_seconds: number;
-};
-
-export type PortalProject = { id: string; name: string; team_id: string };
-
 export type PortalScreenshot = {
   id: string;
   captured_at: string;
@@ -157,10 +132,6 @@ function mapPortalEmployee(employee: PortalEmployee): PortalEmployee {
     ...employee,
     job_title: employee.job_title ? normalizeAiAcronym(employee.job_title) : employee.job_title,
   };
-}
-
-function mapPortalTask(task: PortalTask): PortalTask {
-  return { ...task, team_name: normalizeAiAcronym(task.team_name) };
 }
 
 export function readEmployeeToken() {
@@ -247,75 +218,6 @@ export async function employeeDay(
 export const employeeWorkProfile = (token: string, signal?: AbortSignal) =>
   apiFetch<PortalWorkProfile>("/employee-portal/work-profile", { signal }, token);
 
-export const employeeTasks = (token: string, signal?: AbortSignal) =>
-  apiFetch<PortalTask[]>("/employee-portal/tasks", { signal }, token).then((tasks) =>
-    tasks.map(mapPortalTask),
-  );
-
-export const employeeProjects = (token: string, signal?: AbortSignal) =>
-  apiFetch<PortalProject[]>("/employee-portal/projects", { signal }, token);
-
-export const createEmployeeTask = (
-  token: string,
-  input: {
-    projectId: string;
-    name: string;
-    description?: string;
-    stage?: "assigned";
-    startDate?: string;
-    deadline?: string;
-    estimatedMinutes?: number;
-    priority?: "low" | "medium" | "high" | "urgent";
-  },
-) =>
-  apiFetch<PortalTask>(
-    "/employee-portal/tasks",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        project_id: input.projectId,
-        name: input.name,
-        description: input.description,
-        stage: "assigned",
-        start_date: input.startDate,
-        deadline: input.deadline,
-        estimated_minutes: input.estimatedMinutes,
-        priority: input.priority ?? "medium",
-      }),
-    },
-    token,
-  ).then(mapPortalTask);
-
-export const updateEmployeeTask = (
-  token: string,
-  taskId: string,
-  input: Partial<{
-    name: string;
-    description: string;
-    stage: string;
-    startDate: string;
-    deadline: string;
-    estimatedMinutes: number;
-    note: string;
-  }>,
-) =>
-  apiFetch<PortalTask>(
-    `/employee-portal/tasks/${taskId}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({
-        name: input.name,
-        description: input.description,
-        stage: input.stage,
-        start_date: input.startDate,
-        deadline: input.deadline,
-        estimated_minutes: input.estimatedMinutes,
-        note: input.note,
-      }),
-    },
-    token,
-  ).then(mapPortalTask);
-
 export type PortalNotification = {
   id: string;
   task_id?: string | null;
@@ -333,55 +235,6 @@ export const employeeNotifications = (token: string, signal?: AbortSignal) =>
 
 export const readEmployeeNotification = (token: string, id: string) =>
   apiFetch(`/employee-portal/notifications/${id}/read`, { method: "PATCH" }, token);
-
-export const createEmployeeChecklistItem = (token: string, taskId: string, title: string) =>
-  apiFetch<PortalTask>(
-    `/employee-portal/tasks/${taskId}/checklist`,
-    {
-      method: "POST",
-      body: JSON.stringify({ title }),
-    },
-    token,
-  ).then(mapPortalTask);
-
-export const updateEmployeeChecklistItem = (
-  token: string,
-  taskId: string,
-  itemId: string,
-  input: { title?: string; completed?: boolean; position?: number },
-) =>
-  apiFetch<PortalTask>(
-    `/employee-portal/tasks/${taskId}/checklist/${itemId}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify(input),
-    },
-    token,
-  );
-
-export type PortalTaskWorkspace = {
-  comments: Array<{ id: string; body: string; author_name: string; created_at: string }>;
-  attachments: Array<{ id: string; file_name: string; size_bytes: number; created_at: string }>;
-};
-
-export const employeeTaskWorkspace = (token: string, taskId: string, signal?: AbortSignal) =>
-  apiFetch<PortalTaskWorkspace>(`/employee-portal/tasks/${taskId}/workspace`, { signal }, token);
-
-export const createEmployeeTaskComment = (token: string, taskId: string, body: string) =>
-  apiFetch(
-    `/employee-portal/tasks/${taskId}/comments`,
-    {
-      method: "POST",
-      body: JSON.stringify({ body }),
-    },
-    token,
-  );
-
-export const uploadEmployeeTaskAttachment = (token: string, taskId: string, file: File) => {
-  const body = new FormData();
-  body.append("file", file);
-  return apiFetch(`/employee-portal/tasks/${taskId}/attachments`, { method: "POST", body }, token);
-};
 
 export const employeeTimeRequests = (token: string, signal?: AbortSignal) =>
   apiFetch<PortalTimeRequest[]>("/employee-portal/time-adjustment-requests", { signal }, token);

@@ -13,7 +13,6 @@ export type MeetingRecord = {
   reason: string;
   deviceName?: string | null;
   workSessionId?: string | null;
-  projectId?: string | null;
   projectName?: string | null;
   taskId?: string | null;
   taskName?: string | null;
@@ -38,7 +37,6 @@ type BackendMeeting = {
   reason: string;
   device_name?: string | null;
   work_session_id?: string | null;
-  project_id?: string | null;
   project_name?: string | null;
   task_id?: string | null;
   task_name?: string | null;
@@ -64,7 +62,6 @@ function mapMeeting(row: BackendMeeting): MeetingRecord {
     reason: row.reason,
     deviceName: row.device_name ?? undefined,
     workSessionId: row.work_session_id ?? undefined,
-    projectId: row.project_id ?? undefined,
     projectName: row.project_name ?? undefined,
     taskId: row.task_id ?? undefined,
     taskName: row.task_name ?? undefined,
@@ -103,7 +100,6 @@ type BackendScreenshot = {
   device_id: string;
   session_id?: string | null;
   team_id?: string | null;
-  project_id?: string | null;
   task_id?: string | null;
   captured_at: string;
   temporary_url: string;
@@ -130,7 +126,6 @@ export async function listMeetingScreenshots(
     id: row.id,
     employeeId: row.employee_id,
     teamId: row.team_id ?? "",
-    projectId: row.project_id ?? undefined,
     taskId: row.task_id ?? undefined,
     sessionId: row.session_id ?? undefined,
     deviceId: row.device_id,

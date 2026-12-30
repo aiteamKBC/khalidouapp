@@ -161,3 +161,24 @@ def ensure_employee_access(
     if db.scalar(scoped) is None:
         raise ApiError("FORBIDDEN_EMPLOYEE", "You do not have access to this employee.", 403)
     return employee
+
+
+def team_owner_admin_for_employee(
+    db: Session,
+    *,
+    company_id: UUID,
+    team_id: UUID,
+    employee_id: UUID,
+) -> AdminUser | None:
+    return db.scalar(
+        select(AdminUser)
+        .join(TeamOwner, TeamOwner.admin_user_id == AdminUser.id)
+        .where(
+            AdminUser.company_id == company_id,
+            AdminUser.employee_id == employee_id,
+            AdminUser.role == "team_owner",
+            AdminUser.status == "active",
+            TeamOwner.team_id == team_id,
+        )
+        .limit(1)
+    )

@@ -5,6 +5,7 @@ from app.api.v1 import (
     agent,
     agent_assessment_notifications,
     agent_capture_pause,
+    agent_retired,
     agent_exams,
     assessments_access,
     assessments_candidates,
@@ -59,8 +60,7 @@ from app.api.v1 import (
     people,
     payroll,
     cycle_review,
-    projects,
-    task_delivery,
+    notifications,
     reports,
     screenshots,
     sessions,
@@ -96,6 +96,7 @@ api_router.include_router(assessments_exam.router)
 api_router.include_router(assessments_corrections.router)
 api_router.include_router(exam_station.router)
 api_router.include_router(assessments_open.router)
+api_router.include_router(agent_retired.router)
 api_router.include_router(agent_capture_pause.router)
 api_router.include_router(agent_exams.router)
 api_router.include_router(agent_assessment_notifications.router)
@@ -160,8 +161,7 @@ api_router.include_router(audit.router)
 api_router.include_router(employees.router)
 api_router.include_router(screenshots.router)
 api_router.include_router(devices.router)
-api_router.include_router(projects.router)
-api_router.include_router(task_delivery.router)
+api_router.include_router(notifications.router)
 api_router.include_router(auction_focus.router)
 api_router.include_router(time_adjustments.router)
 api_router.include_router(meetings.router)

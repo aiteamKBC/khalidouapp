@@ -20,22 +20,12 @@ async function openEmployee(page: Page, search = "") {
 test("employee screenshot entry loads only visible data until another section is opened", async ({ page }) => {
   const { calls, watch } = await openEmployee(page, "?view=screenshots");
   await expect(page.getByRole("tab", { name: "Screenshots", exact: true })).toHaveAttribute("aria-selected", "true");
-  for (const path of ["/employee-portal/tasks", "/employee-portal/projects", "/employee-portal/time-adjustment-requests", "/employee-portal/leave-requests"]) {
+  for (const path of ["/employee-portal/time-adjustment-requests", "/employee-portal/leave-requests"]) {
     expect(calls, `unopened section fetched ${path}`).not.toContain(path);
   }
   await page.getByRole("tab", { name: "Requests", exact: true }).click();
   await expect.poll(() => calls.includes("/employee-portal/time-adjustment-requests")).toBe(true);
   await expect.poll(() => calls.includes("/employee-portal/leave-requests")).toBe(true);
-  expect(calls).not.toContain("/employee-portal/projects");
-  await watch.assertClean();
-});
-
-test("employee project choices are fetched on opening task creation and remain available", async ({ page }) => {
-  const { calls, watch } = await openEmployee(page);
-  expect(calls).not.toContain("/employee-portal/projects");
-  await page.getByRole("button", { name: "Add task", exact: true }).first().click();
-  await expect.poll(() => calls.includes("/employee-portal/projects")).toBe(true);
-  await expect(page.getByRole("heading", { name: /Add task/i })).toBeVisible();
   await watch.assertClean();
 });
 

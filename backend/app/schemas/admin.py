@@ -4,7 +4,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
-from app.schemas.task_delivery import DeliveryConfig
 
 
 class EmployeeCreate(BaseModel):
@@ -155,107 +154,6 @@ class TeamMemberUpdate(BaseModel):
 
 class TeamOwnerCreate(BaseModel):
     admin_user_id: UUID
-
-
-class ProjectCreate(BaseModel):
-    team_id: UUID
-    name: str = Field(min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=1000)
-    status: str = Field(default="active", max_length=50)
-
-
-class ProjectUpdate(BaseModel):
-    team_id: UUID | None = None
-    name: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=1000)
-    status: str | None = Field(default=None, max_length=50)
-
-
-
-
-class TaskCreate(BaseModel):
-    delivery: DeliveryConfig | None = None
-    project_id: UUID
-    assignee_employee_id: UUID | None = None
-    collaborator_employee_ids: list[UUID] = Field(default_factory=list)
-    name: str = Field(min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=1000)
-    status: str = Field(default="active", max_length=50)
-    stage: Literal["backlog", "assigned", "in_progress"] = "backlog"
-    start_date: date | None = None
-    deadline: date | None = None
-    estimated_minutes: int | None = Field(default=None, ge=1, le=100000)
-    labels: list[str] = Field(default_factory=list, max_length=20)
-    recurrence_rule: str | None = Field(default=None, max_length=80)
-    priority: str = Field(default="medium", pattern="^(low|medium|high|urgent)$")
-
-
-class TaskUpdate(BaseModel):
-    project_id: UUID | None = None
-    assignee_employee_id: UUID | None = None
-    collaborator_employee_ids: list[UUID] | None = None
-    name: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=1000)
-    status: str | None = Field(default=None, max_length=50)
-    stage: (
-        Literal[
-            "backlog",
-            "assigned",
-            "in_progress",
-            "ready_for_review",
-            "completed",
-            "blocked",
-            "rejected",
-            "cancelled",
-        ]
-        | None
-    ) = None
-    position: int | None = Field(default=None, ge=0)
-    start_date: date | None = None
-    deadline: date | None = None
-    estimated_minutes: int | None = Field(default=None, ge=1, le=100000)
-    labels: list[str] | None = Field(default=None, max_length=20)
-    recurrence_rule: str | None = Field(default=None, max_length=80)
-    priority: str | None = Field(default=None, pattern="^(low|medium|high|urgent)$")
-    blocked_reason: str | None = Field(default=None, max_length=1000)
-    block_resolution_note: str | None = Field(default=None, max_length=1000)
-    review_note: str | None = Field(default=None, max_length=1000)
-    completion_note: str | None = Field(default=None, max_length=1000)
-
-
-class TaskApprovalRequest(BaseModel):
-    delivery: DeliveryConfig | None = None
-    target_stage: Literal["assigned"] = "assigned"
-
-
-class TaskDecisionRequest(BaseModel):
-    bonus_percent: int = Field(default=0, ge=0, le=20)
-    note: str | None = Field(default=None, max_length=1000)
-
-
-class TaskReviewReturnRequest(BaseModel):
-    note: str | None = Field(default=None, max_length=1000)
-    target_stage: Literal["backlog", "assigned", "in_progress", "blocked"] = "in_progress"
-
-
-class TaskCommentCreate(BaseModel):
-    body: str = Field(min_length=1, max_length=4000)
-
-
-class TaskDependencyCreate(BaseModel):
-    depends_on_task_id: UUID
-
-
-class ChecklistItemCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=500)
-    assignee_employee_id: UUID | None = None
-
-
-class ChecklistItemUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=500)
-    completed: bool | None = None
-    assignee_employee_id: UUID | None = None
-    position: int | None = Field(default=None, ge=0)
 
 
 class AdminUserCreate(BaseModel):

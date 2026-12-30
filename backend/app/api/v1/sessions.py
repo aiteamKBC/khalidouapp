@@ -24,8 +24,7 @@ from app.api.v1.team_auth import (
 from app.core.responses import success_response
 from app.database.session import get_db
 from app.models import AdminUser, Screenshot, WorkSession
-from app.services.auction_labels import check_task_filter
-from app.services.projects import get_project_or_404
+from app.services.auction_labels import check_task_filter, house_links, link_label
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -49,7 +48,6 @@ def list_sessions(
     db: Annotated[Session, Depends(get_db)],
     employee_id: UUID | None = None,
     team_id: UUID | None = None,
-    project_id: UUID | None = None,
     task_id: UUID | None = None,
     start_date: date | None = None,
     end_date: date | None = None,
@@ -73,9 +71,6 @@ def list_sessions(
     if employee_id:
         ensure_employee_access(db, current_admin, employee_id, team_id)
         statement = statement.where(WorkSession.employee_id == employee_id)
-    if project_id:
-        get_project_or_404(db, current_admin, project_id)
-        statement = statement.where(WorkSession.project_id == project_id)
     if task_id:
         check_task_filter(db, current_admin, task_id)
         statement = statement.where(WorkSession.task_id == task_id)
@@ -86,7 +81,11 @@ def list_sessions(
     statement = statement.order_by(WorkSession.started_at.desc())
     total = count_for(db, statement)
     sessions = db.scalars(apply_pagination(statement, page, page_size)).all()
+    names = house_links(db, current_admin.company_id, (session.task_id for session in sessions))
     return success_response(
-        data=[serialize_session_with_counts(db, session) for session in sessions],
+        data=[
+            serialize_session_with_counts(db, session) | link_label(session.task_id, names)
+            for session in sessions
+        ],
         meta=pagination_meta(total, page, page_size),
     )

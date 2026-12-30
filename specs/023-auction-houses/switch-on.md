@@ -1,6 +1,20 @@
 # Switching on auction houses: your checklist
 
-Everything is off until step 3. Work from top to bottom and tick as you go.
+Work from top to bottom and tick as you go.
+
+**This version no longer has the old projects and tasks (M8).** From the moment it is deployed until you turn auction
+houses on in step 3, nobody has any task. Time, attendance and screenshots go on as usual. So do steps 1 to 3 in one
+quiet hour. The whole order is:
+
+1. Back up the live database (step 1).
+2. Deploy `feat/023-m8-remove-old`, once you have merged it (step 1).
+3. Turn auction houses on (step 3), and set them up (steps 4 to 8).
+4. Check that the trackers are updated (step 9).
+5. Run the dry run and read the counts (step 10).
+6. Run the deletion (step 10).
+7. Merge and deploy `feat/023-m8-drop-old-tables`, which drops the old tables (step 11).
+
+Stay at 3 for as long as you like. Nothing old is deleted before you do step 10 yourself.
 
 ## 1. Before you deploy
 
@@ -51,8 +65,8 @@ FROM pg_stat_activity WHERE xact_start < now() - interval '10 seconds' AND pid <
 **The order of the release.** The portal goes first, then the tracker:
 
 - [ ] **First the backend, the dashboard and the portal**, together, with the feature still off. The deploy script stops
-      the API, migrates, and starts the API again. Check that the dashboard, the portal, the tracker and the present task
-      points work as before.
+      the API, migrates, and starts the API again. Check that the dashboard, the portal and the tracker open and that
+      time is counted. Projects & Tasks is gone from the menu.
 - [ ] **Then the new tracker version.** Its Manage houses opens the portal's pages and signs in in a way that only the new
       portal understands. With the old portal it would only say that the screens did not open. Older trackers keep
       working with the new portal, but show nothing about houses.
@@ -67,7 +81,7 @@ FROM pg_stat_activity WHERE xact_start < now() - interval '10 seconds' AND pid <
 ## 3. Turn it on
 
 - [ ] Set `AUCTION_HOUSES_ENABLED=true` in the backend's environment on the server, then restart the backend.
-      Leave `TASK_POINTS_ENABLED` as it is.
+      A line `TASK_POINTS_ENABLED` may stay or go. Nothing reads it any more.
 - [ ] Sign in to the dashboard as a company admin. **Auction houses** is in the menu. Nobody else sees it until a
       house exists.
 
@@ -139,8 +153,8 @@ Use one small real task, two employees and one manager.
 - [ ] **A task request.** An employee asks for a task from **My work** and works on it while it waits. The manager opens
       **Requests**, changes the points, and the employee accepts. The task is on the board, marked "Requested". Then
       decline another one: the time stays in the person's hours, without a task.
-- [ ] **The old "Request a task" buttons**, in the portal's My tasks and in the tracker's Tasks, open the same form. A
-      tracker that was not updated still shows its old form and answers "Choose a project for this task".
+- [ ] **A tracker that was not updated** still shows its old task screens, empty. Creating or changing an old task there
+      answers "Update Khaliduo". Its time, attendance and screenshots go on as usual.
 - [ ] **A manager without a dashboard account** opens Manage houses from the portal, sees only their own house, and
       goes back. If they type another dashboard address, they are asked to sign in.
 - [ ] **The same manager in the tracker:** Work, then **Manage houses**. The manager screens open inside the tracker
@@ -157,7 +171,58 @@ Use one small real task, two employees and one manager.
 
 The longer list for the final test run is at the end of `final-test-run.md`.
 
-## 9. Turning it off again
+## 9. Check that the trackers are updated
+
+- [ ] Publish the new tracker version, and wait a few working days.
+- [ ] Dashboard, **Devices**: the installed version of each computer is the new one. Old versions keep counting time and
+      need nothing from you, but their people cannot see their work in the tracker.
+
+## 10. Remove the old projects and tasks
+
+This cannot be undone. You run it by hand, on the server. No deploy ever runs it.
+
+- [ ] Auction houses are on, and nobody needs the old tasks any more, not even to read them.
+- [ ] Take a **fresh backup** of the live database, and of the folder `backend/storage`, where the attachments are.
+- [ ] Choose a quiet hour. The API may keep running.
+- [ ] **Dry run.** It only counts:
+
+```
+cd /var/www/khalidouapp/backend
+../venv/bin/python -m app.cli.remove_old_tasks --company "The exact company name"
+```
+
+- [ ] **Read the first lines and the counts.** The database and the company must be the right ones. Projects and tasks should
+      be about what you remember. "Would stay" is the number of sessions, screenshots and meetings that lose only the link.
+- [ ] If it says **REFUSED**, it also says why, and nothing was changed:
+
+| Reason | What to do |
+|---|---|
+| Auction houses are off | Turn them on first (step 3) |
+| Old points were posted | Stop. It prints them. It has to be decided first what should happen to them; the command never deletes points |
+| Work is still being recorded on an old task | That person stops and starts the tracker, then run it again |
+
+- [ ] **The deletion**, only when the counts are right:
+
+```
+../venv/bin/python -m app.cli.remove_old_tasks --company "The exact company name" --confirm DELETE-OLD-TASKS
+```
+
+- [ ] It ends with what was deleted and what lost its link. Keep that text. Attachment files it could not delete are listed;
+      the rest is complete all the same.
+- [ ] If the connection drops while it saves, run the dry run again. It says whether anything is left.
+- [ ] Open Timesheets and Payroll for a past month. The figures are the ones from before. Old work now says "No task".
+- [ ] Repeat for every other company in the database, if there is one. The next step refuses while any old row is left.
+
+## 11. Drop the old tables
+
+- [ ] Take one more backup.
+- [ ] Merge `feat/023-m8-drop-old-tables` and deploy as usual. It holds one migration, `20270105_000103`.
+- [ ] If old rows still exist, that migration refuses and says to run the command first. The deploy then puts the
+      previous code back, and everything goes on working.
+
+It has no hurry. Khaliduo runs the same with the empty old tables and without them.
+
+## 12. Turning it off again
 
 Set `AUCTION_HOUSES_ENABLED=false` and restart the backend. **Do not take the migrations back**: that is not needed,
 and once there is data most of them refuse, because it would be lost.
@@ -166,19 +231,16 @@ What happens then:
 
 - The houses disappear from the dashboard, the portal and the tracker. Managers without a dashboard account go back
   to being ordinary employees.
-- The old projects, tasks and task points work as before.
+- **Nobody has any task.** The old projects do not come back: their screens are gone. People work with "No task".
 - Nothing is deleted. Houses, tasks, bids, points, strikes and settings wait and are there when you turn it on again.
 
 What stays behind while it is off:
 
-- **Hours and screenshots** of house work stay and count as always, without the name of the task.
-- **House points** are not in the old balance or history.
-- **House notices** already sent are hidden from the old notice lists.
+- **Hours and screenshots** of house work stay and count as always.
+- **House notices** already sent are hidden from the notice lists.
 - **Running time** on a house task keeps running until the person stops it.
 - **Auctions** whose time runs out are closed when you turn it on again. Extend them first if they should go on.
-- A team made while it was on may have no General Work project. An own task without a project makes it again.
 
 Accounts linked to an employee stay linked.
 
-The old projects, tasks and points are still there beside the houses. Removing them (M8) is a separate step that
-starts only when you say the new system is in use.
+To get the old projects back you would have to deploy the version before this one, and that only helps before step 10.

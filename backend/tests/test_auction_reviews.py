@@ -44,7 +44,6 @@ from auction_world import (
     told,
     tracker,
 )
-from test_assessment_survey import employee_headers
 from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
     dash,
     h,
@@ -55,7 +54,6 @@ from test_auction_tasks import (  # noqa: F401 - ``h`` is a fixture
     rule,
 )
 from test_hci_foundation import data, hci_api  # noqa: F401
-from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.models import (
     AdminUser,
@@ -491,29 +489,6 @@ def test_my_points_come_from_the_houses(h, tested):
     assert set(house) == {"house", "points", "pending"}
     assert (house["house"]["id"], house["points"], house["pending"]) == (str(h.house), 46.2, 0)
     assert data(tracker(h, "GET", "/points")) == after
-
-
-def test_the_old_balance_never_counts_house_points(h, monkeypatch):
-    monkeypatch.setattr(settings, "task_points_enabled", True)
-    history = "/api/v1/employee-portal/task-history"
-
-    def old():
-        return data(h.client.get(history, headers=employee_headers(h)))
-
-    before = old()
-    task_id = handed_in(h)
-    data(accept(h, task_id))
-    assert old() == before
-    with h.factory() as db:  # an entry of the old feature has no house
-        db.add(
-            TaskPointEntry(
-                company_id=h.company_id, task_id=UUID(task_id), employee_id=h.employees["visible"].id,
-                amount=Decimal(7), entry_key="old", reason="Invented", admin_user_id=h.admins["lead"].id,
-            )
-        )  # fmt: skip
-        db.commit()
-    assert old()["balance"] == 7
-    assert data(portal(h, "GET", "/points"))["balance"] == 55
 
 
 def test_points_of_this_month_are_counted_in_the_houses_listed(h):

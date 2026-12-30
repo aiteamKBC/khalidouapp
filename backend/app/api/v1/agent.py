@@ -31,25 +31,16 @@ from app.models import (
     Employee,
     LeaveRequest,
     PauseSession,
-    Project,
     Screenshot,
-    Task,
-    TaskChecklistItem,
     ShiftRescheduleRequest,
-    Team,
-    TeamMember,
     TimeAdjustmentRequest,
 )
 from app.schemas.agent import (
-    AgentChecklistItemCreate,
     AgentSyncOwnershipRequest,
-    AgentChecklistItemUpdate,
     AgentLeaveRequestCreate,
     AgentMeetingEnd,
     AgentMeetingStart,
     AgentShiftRescheduleCreate,
-    AgentTaskCreate,
-    AgentTaskUpdate,
     AgentTimeAdjustmentRequestCreate,
     AuthenticatedEnrollmentRequest,
     RefreshDeviceTokenRequest,
@@ -105,22 +96,6 @@ from app.services.screenshots import (
 )
 from app.storage.local import LocalScreenshotStorage
 from app.services.request_notifications import enqueue_request_review_emails
-from app.services.projects import (
-    ensure_general_work_project,
-    list_employee_tasks,
-    serialize_task,
-    validate_task_dates,
-)
-from app.services.task_workflow import (
-    create_workflow_request,
-    mark_task_blocked,
-    notify_project_admins,
-    record_task_activity,
-    resolve_task_block,
-    team_owner_admin_for_employee,
-    validate_employee_stage_change,
-    stop_task_tracking,
-)
 from app.services.activity_timeline import local_today
 from app.services.leave_management import (
     requested_workdays,
@@ -396,43 +371,21 @@ def config(
     )
 
 
+def _house_tasks(db: Session, context: DeviceAuthContext) -> list[dict]:
+    if not settings.auction_houses_enabled:
+        return []
+    from app.services import auction_tracking
+
+    employee = db.get(Employee, context.device.employee_id)
+    return auction_tracking.tracker_tasks(db, employee) if employee else []
+
+
 @router.get("/tasks")
 def tasks(
     context: Annotated[DeviceAuthContext, Depends(get_current_device)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    return success_response(data=list_employee_tasks(db, context.device))
-
-
-@router.get("/projects")
-def projects(
-    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
-    db: Annotated[Session, Depends(get_db)],
-):
-    rows = db.execute(
-        select(Project, Team)
-        .join(Team, Team.id == Project.team_id)
-        .join(TeamMember, TeamMember.team_id == Team.id)
-        .where(
-            Project.company_id == context.device.company_id,
-            Project.status == "active",
-            Team.status == "active",
-            TeamMember.employee_id == context.device.employee_id,
-            TeamMember.status == "active",
-        )
-        .order_by(Team.name, Project.name)
-    ).all()
-    return success_response(
-        data=[
-            {
-                "id": str(project.id),
-                "name": project.name,
-                "team_id": str(team.id),
-                "team_name": team.name,
-            }
-            for project, team in rows
-        ]
-    )
+    return success_response(data=_house_tasks(db, context))
 
 
 def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
@@ -706,7 +659,7 @@ def recent_tasks(
     db: Annotated[Session, Depends(get_db)],
     limit: int = Query(default=3, ge=1, le=8),
 ):
-    tasks = list_employee_tasks(db, context.device)
+    tasks = _house_tasks(db, context)
     ordered = sorted(
         tasks,
         key=lambda task: (
@@ -717,371 +670,6 @@ def recent_tasks(
         reverse=True,
     )
     return success_response(data=ordered[:limit])
-
-
-@router.post("/tasks")
-def create_own_task(
-    payload: AgentTaskCreate,
-    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
-    db: Annotated[Session, Depends(get_db)],
-):
-    memberships = db.scalars(
-        select(TeamMember).where(
-            TeamMember.employee_id == context.device.employee_id,
-            TeamMember.status == "active",
-        )
-    ).all()
-    if not memberships:
-        from app.core.exceptions import ApiError
-
-        raise ApiError("TEAM_REQUIRED", "Ask an administrator to assign you to a team first.", 400)
-    team_ids = {membership.team_id for membership in memberships}
-    if payload.project_id:
-        project = db.scalar(
-            select(Project).where(
-                Project.id == payload.project_id,
-                Project.company_id == context.device.company_id,
-                Project.team_id.in_(team_ids),
-                Project.status == "active",
-            )
-        )
-        if project is None:
-            from app.core.exceptions import ApiError
-
-            raise ApiError("INVALID_PROJECT", "Project is not available to your teams.", 400)
-    elif settings.auction_houses_enabled:
-        from app.core.exceptions import ApiError
-
-        raise ApiError("PROJECT_REQUIRED", "Choose a project for this task.", 400)
-    else:
-        team_id = sorted(team_ids, key=str)[0]
-        project = ensure_general_work_project(
-            db, company_id=context.device.company_id, team_id=team_id
-        )
-    clean_name = " ".join(payload.name.split())
-    validate_task_dates(payload.start_date, payload.deadline)
-    existing = db.scalar(
-        select(Task).where(
-            Task.company_id == context.device.company_id,
-            Task.project_id == project.id,
-            Task.name == clean_name,
-            Task.status == "active",
-        )
-    )
-    if existing is None:
-        team_leader_admin = team_owner_admin_for_employee(
-            db,
-            company_id=context.device.company_id,
-            team_id=project.team_id,
-            employee_id=context.device.employee_id,
-        )
-        if settings.task_points_enabled:
-            team_leader_admin = None
-        existing = Task(
-            company_id=context.device.company_id,
-            project_id=project.id,
-            assignee_employee_id=context.device.employee_id,
-            name=clean_name,
-            description=payload.description or "Created by employee from the desktop app.",
-            status="active",
-            stage="assigned" if team_leader_admin is not None else "new_requests",
-            created_by_employee_id=context.device.employee_id,
-            start_date=payload.start_date,
-            deadline=payload.deadline,
-            estimated_minutes=payload.estimated_minutes,
-            priority=payload.priority,
-            completed_at=None,
-        )
-        db.add(existing)
-        db.flush()
-        employee = db.get(Employee, context.device.employee_id)
-        if team_leader_admin is not None:
-            record_task_activity(
-                db,
-                existing,
-                "team_leader_task_created",
-                employee=employee,
-                details={"stage": "assigned"},
-            )
-        else:
-            workflow_request = create_workflow_request(
-                db,
-                existing,
-                requested_by_employee_id=context.device.employee_id,
-                request_type="task_creation",
-                from_stage="new_requests",
-                requested_stage="assigned",
-            )
-            record_task_activity(
-                db,
-                existing,
-                "employee_task_requested",
-                employee=employee,
-                details={"workflow_request_id": str(workflow_request.id)},
-            )
-            notify_project_admins(
-                db,
-                existing,
-                project,
-                "task_approval_requested",
-                "New task needs approval",
-                f"{employee.name if employee else 'An employee'} requested: {existing.name}",
-                "employee-task-requested",
-                workflow_request_id=workflow_request.id,
-            )
-    elif existing.assignee_employee_id != context.device.employee_id:
-        from app.core.exceptions import ApiError
-
-        raise ApiError(
-            "TASK_NAME_IN_USE", "A task with this name already exists in the project.", 409
-        )
-    team = db.scalar(select(Team).where(Team.id == project.team_id))
-    db.commit()
-    db.refresh(existing)
-    return success_response(data=serialize_task(existing, project, team))
-
-
-@router.patch("/tasks/{task_id}")
-def update_own_task(
-    task_id: UUID,
-    payload: AgentTaskUpdate,
-    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
-    db: Annotated[Session, Depends(get_db)],
-):
-    from app.core.exceptions import ApiError
-
-    task = db.scalar(
-        select(Task).where(
-            Task.id == task_id,
-            Task.company_id == context.device.company_id,
-            Task.assignee_employee_id == context.device.employee_id,
-            Task.status == "active",
-            Task.house_id.is_(None),
-        )
-    )
-    if task is None:
-        raise ApiError("TASK_NOT_FOUND", "You can only update your own task.", 404)
-    changes = payload.model_dump(exclude_unset=True)
-    from app.services import task_delivery as delivery_service
-    if settings.task_points_enabled:
-        task = delivery_service.lock_task(db, task)
-    delivery_service.guard_changes(db, task, changes)
-    note = changes.pop("note", None)
-    if "name" in changes:
-        changes["name"] = " ".join(changes["name"].split())
-    previous_stage = task.stage
-    if task.created_by_employee_id == context.device.employee_id and task.stage == "new_requests":
-        forbidden = set(changes) - {
-            "name",
-            "description",
-            "start_date",
-            "deadline",
-            "estimated_minutes",
-        }
-        if forbidden:
-            raise ApiError(
-                "TASK_AWAITING_APPROVAL",
-                "A team manager or company admin must approve this task first.",
-                409,
-            )
-    else:
-        forbidden = set(changes) - {"stage"}
-        if forbidden:
-            raise ApiError("TASK_FIELDS_FORBIDDEN", "Only managers can change task details.", 403)
-    if "stage" in changes:
-        employee = db.get(Employee, context.device.employee_id)
-        project = db.scalar(select(Project).where(Project.id == task.project_id))
-        validate_employee_stage_change(task, changes["stage"], note)
-        if changes["stage"] == "ready_for_review":
-            workflow_request = create_workflow_request(
-                db,
-                task,
-                requested_by_employee_id=context.device.employee_id,
-                request_type="completion",
-                from_stage=task.stage,
-                requested_stage="completed",
-                request_note=note,
-            )
-            task.review_note = note
-        elif changes["stage"] == "blocked":
-            mark_task_blocked(task, note or "", employee=employee)
-            stop_task_tracking(db, task, reason="task_blocked")
-            notify_project_admins(
-                db,
-                task,
-                project,
-                "task_blocked",
-                "Task blocked",
-                f"{employee.name if employee else 'An employee'} blocked {task.name}: {note}",
-                f"blocked:{datetime.now(UTC).isoformat()}",
-            )
-        elif changes["stage"] == "in_progress":
-            if previous_stage == "blocked":
-                resolve_task_block(task, note or "")
-    for field, value in changes.items():
-        setattr(task, field, value)
-    validate_task_dates(task.start_date, task.deadline)
-    project = db.scalar(select(Project).where(Project.id == task.project_id))
-    team = db.scalar(select(Team).where(Team.id == project.team_id))
-    if task.stage != previous_stage:
-        employee = db.get(Employee, context.device.employee_id)
-        activity_details = {"from": previous_stage, "to": task.stage, "note": note}
-        if task.stage == "ready_for_review":
-            activity_details["workflow_request_id"] = str(workflow_request.id)
-        record_task_activity(
-            db,
-            task,
-            "stage_changed",
-            employee=employee,
-            details=activity_details,
-        )
-        if task.stage == "ready_for_review":
-            stop_task_tracking(db, task, reason="submitted_for_review")
-            notify_project_admins(
-                db,
-                task,
-                project,
-                "task_review_requested",
-                "Task ready for review",
-                f"{employee.name if employee else 'An employee'} submitted {task.name} for review.",
-                f"review-requested:{datetime.now(UTC).isoformat()}",
-                workflow_request_id=workflow_request.id,
-            )
-    db.commit()
-    db.refresh(task)
-    return success_response(data=serialize_task(task, project, team))
-
-
-@router.post("/tasks/{task_id}/checklist")
-def create_own_task_checklist_item(
-    task_id: UUID,
-    payload: AgentChecklistItemCreate,
-    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
-    db: Annotated[Session, Depends(get_db)],
-):
-    task = db.scalar(
-        select(Task).where(
-            Task.id == task_id,
-            Task.company_id == context.device.company_id,
-            Task.assignee_employee_id == context.device.employee_id,
-            Task.status == "active",
-            Task.house_id.is_(None),
-        )
-    )
-    if task is None:
-        raise ApiError("TASK_NOT_FOUND", "You can only update your own task.", 404)
-    if task.stage in {"completed", "rejected", "cancelled", "ready_for_review"}:
-        raise ApiError("TASK_STAGE_LOCKED", "Closed or submitted tasks cannot be changed.", 409)
-    item = TaskChecklistItem(
-        task_id=task.id,
-        title=payload.title.strip(),
-        assignee_employee_id=context.device.employee_id,
-        position=max((entry.position for entry in task.checklist_items), default=-1) + 1,
-    )
-    db.add(item)
-    employee = db.get(Employee, context.device.employee_id)
-    project = db.scalar(select(Project).where(Project.id == task.project_id))
-    team = db.scalar(select(Team).where(Team.id == project.team_id))
-    record_task_activity(
-        db,
-        task,
-        "checklist_item_added",
-        employee=employee,
-        details={"item": item.title},
-    )
-    db.commit()
-    db.refresh(task)
-    return success_response(data=serialize_task(task, project, team))
-
-
-@router.patch("/tasks/{task_id}/checklist/{item_id}")
-def update_own_task_checklist_item(
-    task_id: UUID,
-    item_id: UUID,
-    payload: AgentChecklistItemUpdate,
-    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
-    db: Annotated[Session, Depends(get_db)],
-):
-    task = db.scalar(
-        select(Task).where(
-            Task.id == task_id,
-            Task.company_id == context.device.company_id,
-            Task.assignee_employee_id == context.device.employee_id,
-            Task.status == "active",
-            Task.house_id.is_(None),
-        )
-    )
-    if task is None:
-        raise ApiError("TASK_NOT_FOUND", "You can only update your own task.", 404)
-    if task.stage in {"completed", "rejected", "cancelled", "ready_for_review"}:
-        raise ApiError("TASK_STAGE_LOCKED", "Closed or submitted tasks cannot be changed.", 409)
-    item = db.scalar(
-        select(TaskChecklistItem).where(
-            TaskChecklistItem.id == item_id, TaskChecklistItem.task_id == task.id
-        )
-    )
-    if item is None:
-        raise ApiError("CHECKLIST_ITEM_NOT_FOUND", "Checklist item was not found.", 404)
-    changes = payload.model_dump(exclude_unset=True)
-    for field, value in changes.items():
-        setattr(item, field, value)
-    employee = db.get(Employee, context.device.employee_id)
-    project = db.scalar(select(Project).where(Project.id == task.project_id))
-    team = db.scalar(select(Team).where(Team.id == project.team_id))
-    record_task_activity(
-        db,
-        task,
-        "checklist_item_completed"
-        if changes.get("completed") is True
-        else "checklist_item_updated",
-        employee=employee,
-        details={"item": item.title, **changes},
-    )
-    db.commit()
-    db.refresh(task)
-    return success_response(data=serialize_task(task, project, team))
-
-
-@router.delete("/tasks/{task_id}/checklist/{item_id}")
-def delete_own_task_checklist_item(
-    task_id: UUID,
-    item_id: UUID,
-    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
-    db: Annotated[Session, Depends(get_db)],
-):
-    task = db.scalar(
-        select(Task).where(
-            Task.id == task_id,
-            Task.company_id == context.device.company_id,
-            Task.assignee_employee_id == context.device.employee_id,
-            Task.status == "active",
-            Task.house_id.is_(None),
-        )
-    )
-    if task is None:
-        raise ApiError("TASK_NOT_FOUND", "You can only update your own task.", 404)
-    if task.stage in {"completed", "rejected", "cancelled", "ready_for_review"}:
-        raise ApiError("TASK_STAGE_LOCKED", "Closed or submitted tasks cannot be changed.", 409)
-    item = db.scalar(
-        select(TaskChecklistItem).where(
-            TaskChecklistItem.id == item_id,
-            TaskChecklistItem.task_id == task.id,
-        )
-    )
-    if item is None:
-        raise ApiError("CHECKLIST_ITEM_NOT_FOUND", "Checklist item was not found.", 404)
-    title = item.title
-    db.delete(item)
-    employee = db.get(Employee, context.device.employee_id)
-    record_task_activity(
-        db,
-        task,
-        "checklist_item_deleted",
-        employee=employee,
-        details={"item": title},
-    )
-    db.commit()
-    return success_response(data={"deleted": True})
 
 
 @router.post("/refresh-token")
@@ -1531,7 +1119,6 @@ def start_meeting_endpoint(
         claimed_device_id=payload.device_id,
         started_at=payload.started_at,
         work_session_id=payload.work_session_id,
-        project_id=payload.project_id,
         task_id=payload.task_id,
     )
     return success_response(data=serialize_meeting(row))

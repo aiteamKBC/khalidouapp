@@ -51,27 +51,19 @@ export function Card({
   );
 }
 
-/* ---------- quick bar: project, task, note ---------- */
+/* ---------- quick bar: task, note ---------- */
 export function QuickBar({
-  projects,
-  projectId,
-  onProjectChange,
   tasks,
   taskId,
   taskDisabled,
-  noTaskLabel = "Choose a task",
   continueTask = null,
   onTaskChange,
   note,
   onNoteChange,
 }: {
-  projects: Array<{ id: string; name: string }>;
-  projectId: string;
-  onProjectChange: (projectId: string) => void;
   tasks: Array<{ id: string; name: string }>;
   taskId: string;
   taskDisabled: boolean;
-  noTaskLabel?: string;
   /** Spec 023: the last task, offered while nothing is selected. Only a click selects it. */
   continueTask?: LastTask | null;
   onTaskChange: (taskId: string) => void;
@@ -84,23 +76,6 @@ export function QuickBar({
   return (
     <section className="flex min-w-0 items-center gap-2.5">
       <label className="tp-pill w-[230px] flex-none">
-        <span className="h-2 w-2 flex-none rounded-full bg-plum-2" aria-hidden="true" />
-        <span className="tp-pill-key">Project</span>
-        <select
-          className="tp-select"
-          aria-label="Project"
-          value={projectId}
-          onChange={(event) => onProjectChange(event.target.value)}
-        >
-          <option value="">All projects</option>
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="tp-pill w-[230px] flex-none">
         <i className="ri-focus-3-line text-[13px] text-plum-2" aria-hidden="true" />
         <span className="tp-pill-key">Task</span>
         <select
@@ -110,7 +85,7 @@ export function QuickBar({
           disabled={taskDisabled}
           onChange={(event) => onTaskChange(event.target.value)}
         >
-          <option value="none">{noTaskLabel}</option>
+          <option value="none">No task</option>
           {tasks.map((task) => (
             <option key={task.id} value={task.id}>
               {task.name}
@@ -178,7 +153,7 @@ export function HeroCard({
   remainingLabel,
   live,
   timerAriaLabel,
-  projectTaskLabel,
+  workLabel,
   toggleLabel,
   toggleResumes,
   toggleDisabled,
@@ -211,7 +186,8 @@ export function HeroCard({
   remainingLabel: string;
   live: boolean;
   timerAriaLabel: string;
-  projectTaskLabel: string;
+  /** The selected task and its house. */
+  workLabel: string;
   toggleLabel: string;
   toggleResumes: boolean;
   toggleDisabled: boolean;
@@ -295,8 +271,8 @@ export function HeroCard({
 
       {overtimeHelp ? <p className="m-0 max-w-[420px] text-[10.5px] text-muted">{overtimeHelp}</p> : null}
 
-      <p className="m-0 max-w-full truncate text-[11px] font-medium text-ink-2" title={projectTaskLabel}>
-        {projectTaskLabel}
+      <p className="m-0 max-w-full truncate text-[11px] font-medium text-ink-2" title={workLabel}>
+        {workLabel}
       </p>
 
       <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -608,7 +584,7 @@ export function RecentTasksCard({
   tasks,
   onPick,
 }: {
-  tasks: Array<{ id: string; name: string; project: string; tracked: string }>;
+  tasks: Array<{ id: string; name: string; house: string; tracked: string }>;
   onPick: (taskId: string) => void;
 }) {
   return (
@@ -618,7 +594,7 @@ export function RecentTasksCard({
           <button key={task.id} type="button" className="tp-recent" onClick={() => onPick(task.id)}>
             <span className="min-w-0 flex-1 text-left">
               <span className="block truncate text-[12px] font-semibold text-ink">{task.name}</span>
-              <span className="block truncate text-[10.5px] text-muted">{task.project}</span>
+              <span className="block truncate text-[10.5px] text-muted">{task.house}</span>
             </span>
             <span className="app-num flex-none text-[11px] font-semibold text-ink-2">{task.tracked}</span>
           </button>

@@ -6,7 +6,7 @@ export type EmployeeTaskPreview = {
     name: string;
     stage: string;
     priority: string;
-    projectName: string;
+    houseName: string;
     teamName: string;
   }>;
   total: number;
@@ -25,6 +25,7 @@ export async function getEmployeeTaskPreview(
       name: string;
       stage: string;
       priority: string;
+      /** The name of the house. */
       project_name: string;
       team_name: string;
     }>;
@@ -34,7 +35,7 @@ export async function getEmployeeTaskPreview(
     total: data.total,
     items: data.items.map(({ project_name, team_name, ...task }) => ({
       ...task,
-      projectName: project_name,
+      houseName: project_name,
       teamName: team_name,
     })),
   };
