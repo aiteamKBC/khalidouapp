@@ -3,7 +3,7 @@ import { seed } from "../fixtures/api.ts";
 import { signInAs, watchPage } from "../fixtures/web.ts";
 import { API_URL } from "../lib/env.ts";
 
-test("employee details request a bounded assignment preview instead of the company task page", async ({ page }) => {
+test("employee details request a bounded assignment preview and nothing of the sections that are not open", async ({ page }) => {
   await signInAs(page, "super");
   const calls: string[] = [];
   page.on("request", request => {
@@ -13,7 +13,6 @@ test("employee details request a bounded assignment preview instead of the compa
   await expect(page.getByRole("heading", { name: seed().employees.day.name, exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(calls).toContain(`/api/v1/employees/${seed().employees.day.id}/task-preview`);
-  expect(calls).not.toContain("/api/v1/tasks");
   for (const path of ["/api/v1/screenshots", "/api/v1/devices", "/api/v1/payroll/sheet"]) expect(calls).not.toContain(path);
 });
 

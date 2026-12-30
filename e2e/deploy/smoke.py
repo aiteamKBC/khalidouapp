@@ -54,7 +54,10 @@ e = want(
 if a and e:
     A, E = a["access_token"], e["access_token"]
     tag = uuid.uuid4().hex[:6]
-    p = want("make a project", call("POST", "/projects", A, {"name": "P " + tag, "team_id": S["teams"]["a"]["id"]}))
+    made = call("POST", "/projects", A, {"name": "P " + tag, "team_id": S["teams"]["a"]["id"]})
+    # From M8 of spec 023 on there are no projects: the tracker then works with no task.
+    removed = made[0] == 404
+    p = None if removed else want("make a project", made)
     t = (
         want(
             "make a task",
@@ -99,12 +102,16 @@ if a and e:
         ),
     )
     X = (d or {}).get("device_token")
-    if X and t:
+    if X and (t or removed):
         now = lambda: dt.datetime.now(dt.timezone.utc).isoformat()
         want("tracker reads tasks", call("GET", "/agent/tasks", X))
         s0 = want("tracker starts", call("POST", "/agent/sessions/start", X, {})) or {}
         sid = s0.get("id") or (s0.get("session") or {}).get("id")
-        want("tracker works on the task", call("POST", f"/agent/sessions/{sid}/task", X, {"task_id": i}))
+        gone = str(uuid.uuid4())
+        want(
+            "tracker works on the task",
+            call("POST", f"/agent/sessions/{sid}/task", X, {"task_id": gone if removed else i}),
+        )
         want(
             "tracker heartbeat",
             call(
@@ -120,7 +127,10 @@ if a and e:
                 },
             ),
         )
-        want("tracker checklist", call("POST", f"/agent/tasks/{i}/checklist", X, {"title": "two"}))
+        if removed:
+            want("tracker is told to update", call("POST", f"/agent/tasks/{gone}/checklist", X, {"title": "two"}), (410,))
+        else:
+            want("tracker checklist", call("POST", f"/agent/tasks/{i}/checklist", X, {"title": "two"}))
         want(
             "tracker ends",
             call(

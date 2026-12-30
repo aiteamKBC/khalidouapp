@@ -60,7 +60,7 @@ they are not an authorization or sandbox mechanism.
 HTTP routers handle authentication, capability/scope checks, input validation
 and response envelopes. Reusable reads belong in services rather than another
 router. New examples are `employee_workspace`, `employee_queries`,
-`project_queries`, `timesheets`, and `team_scope`. SQLAlchemy remains the data
+`timesheets`, and `team_scope`. SQLAlchemy remains the data
 access layer; do not add repository wrappers that only forward ORM methods.
 
 Keep tracking facts, schedule policy and projections separate. Attendance and
@@ -70,16 +70,14 @@ missing evidence must never be relabelled idle. Closed tracking facts stay
 immutable. Overnight sessions must be split using actual employee-local day
 boundaries, including daylight-saving transitions.
 
-Project summaries select only visible project IDs, authorize those IDs on the
-server, and return small scalar read models. They reuse canonical task-time
-calculations. Administrative employee task previews filter participation before
-their five-item limit. Names still require People access.
+Administrative employee task previews list the house work a person holds, five
+items at most. Tasks exist only in auction houses (spec 023); there are no
+projects. Recorded time names its task through `auction_labels`, and says
+"No task" where there is none.
 
 Task-time reads batch historical evidence by calendar month through the same
 canonical timeline assembler and resolve historical schedules once per range.
 Avoid querying each employee-day separately; keep the batch window bounded.
-Selected-task drawers request just that task's metrics. Project summaries and
-web boards omit hidden system defaults before loading time evidence.
 
 Task files share one staging service. Preserve their display names in the
 database and use opaque storage names so long Arabic/Latin filenames work on
@@ -105,17 +103,6 @@ signals and tab/drawer `enabled` conditions. Same-key refreshes retain their own
 cache. Changed identities, employees or dates must not display the previous
 result as current. Render pending/error states instead of misleading zeroes.
 Lazy-load heavy views and mount drawers when needed.
-
-Project entry reads summaries, then fetches task details for task views.
-Task boards consume all pages using stable IDs; failures/cancellation cannot
-publish a successful partial collection. Summaries round only after aggregating
-seconds, preserving work across short tasks.
-
-Project route parents render their detail outlet instead of mounting the board
-for a child URL. Project detail opens its summary first; tasks, employee names,
-member metrics and editable team choices load only when that view needs them.
-View-only project accounts can inspect without People-directory access. Summary
-failures retain an unavailable state and offer retry rather than displaying zero.
 
 Administrative employee period cards use their authoritative timesheet ranges.
 Never select the larger raw/live counter or borrow a different period's total.
@@ -249,10 +236,8 @@ preserves the selected device's scope instead of substituting employee totals.
 Use the exact-source all-suite gate, company/team/identity regression tests,
 PostgreSQL HTTP contracts, real browser workflows and authenticated load checks.
 Undefined backend names (Ruff F821) and strict frontend type checks are required
-checks before the scenario suites. Project reads and edits have separate server
-capability dependencies; view-only accounts receive an inspection UI with file
-downloads, without editing controls. The settings route follows the same view
-and management distinction.
+checks before the scenario suites. The settings route separates viewing from
+management.
 Measure cold page request counts on the isolated stack; development latency is
 not a production SLA. Deploy backend before the web bundle, with an independent
 recovery copy and verified restore procedure.

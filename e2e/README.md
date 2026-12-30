@@ -65,17 +65,11 @@ checks that a passing `-Suite all` run matches the current source.
 Local deployment accepts `-IdentityFile` and otherwise uses the project-specific
 `~/.ssh/khaliduo_deploy` key when present; it never prompts for or stores a password.
 
-Task achievement points run in a separately reported mandatory stage after the
-ordinary regression/load stages. The baseline explicitly disables points;
-`task-delivery-enable` then restarts only the disposable backend with the feature
-enabled, and `task-delivery-browser.xml` must contain the named passing browser
-and desktop contracts. Skipped points scenarios cannot satisfy the release gate.
-The dashboard stage also executes the fractional allocation regression.
-
-Auction houses (spec 023) follow in the same way, twice. `lib/houses.ts on` adds an
+Auction houses (spec 023) run in a separately reported mandatory stage after the
+ordinary regression/load stages, twice. `lib/houses.ts on` adds an
 invented seed of two houses (`seed/seed_houses.py`) and restarts the disposable
 backend with the feature; `lib/houses.ts off` restarts it without, on the same data.
-The off run also repeats the older points and task-inbox specs. The contracts in
+The contracts in
 `scripts/quality_report.py` name each scenario, so a skipped one fails the stage.
 In the ordinary `playwright` stage these specs skip themselves.
 
@@ -161,8 +155,8 @@ node e2e/lib/load.ts
 This first runs one simultaneous reconnect observation and an idempotent retry
 per device. After that wave completes, the steady profile offers one checkpoint
 per device per ten seconds using an **open arrival rate**. Independent schedules
-offer each device's summary/config/tasks/projects bundle and foreground event
-once per minute; the summary is followed by concurrent config/tasks/projects
+offer each device's summary/config/tasks bundle and foreground event
+once per minute; the summary is followed by concurrent config/tasks
 requests. Each original batch response is included once in deadline, retry and
 logical-completion metrics. A slow response therefore does not silently reduce the intended
 checkpoint rate. The request deadline is the installed agent's six seconds;
@@ -258,7 +252,7 @@ observation must exist under its expected device/session with matching evidence,
 and accepted cumulative work counters cannot fall short. The queue must empty;
 p95 capture-to-persistence must remain below 15 seconds and p99 below 60 seconds.
 Every client in a two-minute run must obtain at least one successful summary,
-configuration, tasks and projects refresh. The generator must also keep p95
+configuration and tasks refresh. The generator must also keep p95
 timer lateness below 500ms, so late captures cannot silently reduce offered load.
 All read attempts and failures remain
 visible; display requests follow their next scheduled refresh rather than an

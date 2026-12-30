@@ -78,7 +78,6 @@ export function backendEnv(secrets: Secrets): NodeJS.ProcessEnv {
     APP_ENV: "development",
     // Preview only: production defaults this new personal view to disabled.
     EMPLOYEE_DAY_RIBBON_ENABLED: "true",
-    TASK_POINTS_ENABLED: process.env.KHALIDUO_E2E_TASK_POINTS === "true" ? "true" : "false",
     AUCTION_HOUSES_ENABLED: process.env.KHALIDUO_E2E_AUCTION_HOUSES === "true" ? "true" : "false",
     DATABASE_URL,
     JWT_SECRET_KEY: secrets.jwt,

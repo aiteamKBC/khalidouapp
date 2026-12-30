@@ -2,7 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { E2E_DIR, PYTHON, RUNTIME_DIR, backendEnv } from "./env.ts";
-import { loadSecrets } from "./stack.ts";
+import { killRecorded, loadSecrets, startBackend } from "./stack.ts";
 
 const fixture = path.join(RUNTIME_DIR, "load-fixture.json");
 const scenario = process.env.KHALIDUO_LOAD_SCENARIO || "baseline";
@@ -42,10 +42,22 @@ if (scenario === "production") {
         [name, { preallocated: steadyVus, max: steadyVus }])),
     },
   }, null, 2));
+  // Every tracker also reads its tasks with the time spent on each, as in a company with auction houses.
+  const houses = process.env.KHALIDUO_E2E_AUCTION_HOUSES;
+  const restart = async (on: string | undefined) => {
+    process.env.KHALIDUO_E2E_AUCTION_HOUSES = on ?? "false";
+    killRecorded(["backend"]);
+    await startBackend(loadSecrets());
+  };
+  await restart("true");
   // Completing the reconnect wave first avoids a synthetic newer-session race
   // between independent VU pools sharing a device. Its failures stop the gate.
-  run("production.js", companionReport("reconnect"), "reconnect");
-  run("production.js", report, "steady");
+  try {
+    run("production.js", companionReport("reconnect"), "reconnect");
+    run("production.js", report, "steady");
+  } finally {
+    await restart(houses);
+  }
 } else {
   run("tracking.js", report);
 }
