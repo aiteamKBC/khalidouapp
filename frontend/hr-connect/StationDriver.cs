@@ -26,7 +26,10 @@ namespace Khaliduo.HR
     {
         private static readonly Guid Events = new Guid("cf83b580-5d32-4c65-b44e-bedc750cdfa8");
         private const int AttendanceEvent = 17;
+        private const int NumericEvent = 1;
         private const int AttendanceMask = 1;
+        private delegate void OnNumericAttendance(int user, int invalid, int kind, int method,
+            int year, int month, int day, int hour, int minute, int second);
         private delegate void OnAttendance(string user, int invalid, int kind, int method,
             int year, int month, int day, int hour, int minute, int second, int workCode);
         private readonly object driver;
@@ -34,6 +37,9 @@ namespace Khaliduo.HR
         private readonly Forms.Timer timer = new Forms.Timer { Interval = 60000 };
         private readonly List<Punch> pending = new List<Punch>();
         private OnAttendance handler;
+        private OnNumericAttendance numericHandler;
+        private volatile HashSet<int> numericUsers;
+        private readonly RecoverySchedule recovery = new RecoverySchedule();
         private bool live, unsupported, checking;
         private long through;
         private string mode = "directory";
@@ -93,6 +99,8 @@ namespace Khaliduo.HR
                     service.timer.Dispose();
                     if (service.handler != null)
                         try { ComEventsHelper.Remove(driver, Events, AttendanceEvent, service.handler); } catch (Exception) { }
+                    if (service.numericHandler != null)
+                        try { ComEventsHelper.Remove(driver, Events, NumericEvent, service.numericHandler); } catch (Exception) { }
                 }
             }
         }
@@ -104,9 +112,39 @@ namespace Khaliduo.HR
                 dynamic sdk = driver;
                 handler = Received;
                 ComEventsHelper.Combine(driver, Events, AttendanceEvent, handler);
+                // Some drivers raise only the numeric event, others raise both.
+                // Both use the same attendance mask and the same durable event key.
+                try
+                {
+                    numericHandler = ReceivedNumeric;
+                    ComEventsHelper.Combine(driver, Events, NumericEvent, numericHandler);
+                }
+                catch (Exception) { numericHandler = null; }
                 live = sdk.RegEvent(1, AttendanceMask);
             }
             catch (Exception) { live = false; }
+        }
+
+        internal static HashSet<int> NumericRoster(Registration[] people)
+        {
+            var known = new HashSet<int>();
+            foreach (var person in people)
+            {
+                int id;
+                if (!int.TryParse(person.number, NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
+                    id <= 0 || person.number != id.ToString(CultureInfo.InvariantCulture) || !known.Add(id))
+                    return null;
+            }
+            return known;
+        }
+
+        private void ReceivedNumeric(int user, int invalid, int kind, int method,
+            int year, int month, int day, int hour, int minute, int second)
+        {
+            var known = numericUsers;
+            if (known != null && known.Contains(user))
+                Received(user.ToString(CultureInfo.InvariantCulture), invalid, kind, method,
+                    year, month, day, hour, minute, second, 0);
         }
 
         private void Received(string user, int invalid, int kind, int method,
@@ -159,15 +197,15 @@ namespace Khaliduo.HR
             // Tick runs serially on the SDK thread. A partial directory never leaves the helper.
             var list = RosterReader.Read(driver);
             if (Tag(driver) != tag) throw new IOException();
+            numericUsers = NumericRoster(list);
             Send(new Reading { Clock = clock.Ticks, People = list });
             var now = CairoNow();
             var batch = new List<Punch>();
             if (Math.Abs((clock - now).TotalMinutes) > 5) mode = "clock";
             else
             {
-                DateTime since = through < Punch.First.Ticks ? Punch.First :
-                    new DateTime(Math.Max(Punch.First.Ticks, through - TimeSpan.FromMinutes(2).Ticks));
-                DateTime end = clock > since.AddDays(1) ? since.AddDays(1) : clock;
+                DateTime since, end;
+                bool contiguous = recovery.Next(through, clock, out since, out end);
                 bool read = false;
                 if (!unsupported && end > since)
                 {
@@ -179,9 +217,10 @@ namespace Khaliduo.HR
                             unsupported = true;
                     }
                 }
-                if (read) through = Math.Max(through, end.Ticks);
+                if (read && contiguous) through = Math.Max(through, end.Ticks);
+                if (!read && contiguous && !unsupported) recovery.Blocked(since, end, clock);
                 if (!read && !live) throw new IOException();
-                mode = read && end == clock ? "range" : live ? "gap" : "directory";
+                mode = read && contiguous && end == clock ? "range" : live ? "gap" : "directory";
             }
             lock (pending)
             {

@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 8
+# Khaliduo HR 1.0.1 · Build 9
 
 Windows attendance connector for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -94,11 +94,16 @@ The station cannot read employee profiles, manage links or change the terminal.
 No screenshots are taken by this program.
 
 The driver runs in one isolated child process with a watchdog and an STA
-message loop. It listens for OnAttTransactionEx (attendance only) and checks
+message loop. It listens for OnAttTransactionEx (attendance only) and, for
+an unambiguous canonical numeric roster, OnAttTransaction. Identical
+notifications share one queue key. It checks
 the clock and registration names once per minute. When the SDK supports
 ReadTimeGLogData it requests a bounded window starting no earlier than
 26 Dec 2026 00:00 Cairo and advances at most a day per successful cycle.
-The two-minute overlap is deduplicated. Older drivers may only provide
+If a date window fails while older dates remain outstanding, later permitted
+days are attempted newest first (one per tick, up to 31 dates, at most one
+sweep per six hours per stalled window in a session). They never advance
+the checkpoint past a gap. The two-minute overlap is deduplicated. Older drivers may only provide
 live events. The UI indicates that earlier or missed punches are unconfirmed.
 Never fall back to a full history read or change a shared read marker.
 Correct a clock offset above five minutes before relying on punch times.
@@ -126,7 +131,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.8. Product version and optional
+The signed Windows file version is 1.0.1.9. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 

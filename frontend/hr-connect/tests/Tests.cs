@@ -540,6 +540,29 @@ namespace Khaliduo.HR
 
         private static void StationChecks(string dir)
         {
+            var canonical = new[] { new Registration {number="7"}, new Registration {number="44"} };
+            Check(StationDriver.NumericRoster(canonical).SetEquals(new[] {7,44}),"unambiguous legacy callbacks");
+            foreach (var invalid in new[] {"007","7","0","-1","7a"," 7","2147483648"})
+                Check(StationDriver.NumericRoster(new[]{canonical[0],new Registration{number=invalid}})==null,
+                    "ambiguous numeric event rejected");
+            var recovery=new RecoverySchedule();
+            DateTime first,last;
+            var clock=new DateTime(2026,12,30,16,20,0);
+            Check(recovery.Next(0,clock,out first,out last) && first==Punch.First && last==Punch.First.AddDays(1),
+                "first recovery starts on the agreed date");
+            recovery.Blocked(first,last,clock);
+            for(int day=30;day>=27;day--)
+                Check(!recovery.Next(0,clock,out first,out last) && first==new DateTime(2026,12,day) &&
+                    last==(day==30?clock:first.AddDays(1)),"later dates recover without skipping the failed date");
+            Check(recovery.Next(0,clock,out first,out last) && first==Punch.First,"missing day stays unconfirmed");
+            recovery.Blocked(first,last,clock.AddMinutes(5));
+            Check(recovery.Next(0,clock,out first,out last) && first==Punch.First,"no repeated recovery sweep");
+            Check(recovery.Next(clock.Ticks,clock.AddMinutes(1),out first,out last) &&
+                first==clock.AddMinutes(-2) && last==clock.AddMinutes(1),"normal two minute overlap");
+            var duplicate = Punch.Create("7",clock,1);
+            var buffer = new StationState();
+            Check(buffer.Add(new[]{duplicate},0) && !buffer.Add(new[]{Punch.Create("7",clock,1)},0)
+                && buffer.Pending.Count==1,"one punch for both SDK notifications");
             var driver=new ExampleHistory();
             var tag=StationDriver.Tag(driver);
             Check(StationStore.ValidTag(tag),"hashed serial");
