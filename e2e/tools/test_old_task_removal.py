@@ -506,7 +506,7 @@ def test_large_company_is_quick_enough(base):
             db.execute(text(
                 f"INSERT INTO {table} SELECT new.* FROM {table} s"
                 f" CROSS JOIN generate_series(1, {count}) g JOIN many ON many.n = g % 5000"
-                " CROSS JOIN LATERAL jsonb_populate_record(s, jsonb_build_object('id', gen_random_uuid(),"
+                " CROSS JOIN LATERAL jsonb_populate_record(s, jsonb_build_object('id', md5('many' || g),"
                 " 'project_id', cast(:project AS uuid), 'task_id', many.id)) new"
                 f" WHERE s.id = (SELECT id FROM {table} {only} LIMIT 1)"), values)  # fmt: skip
     change(base, "ANALYZE")
