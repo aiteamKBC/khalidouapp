@@ -14,7 +14,7 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 | 1 | `20261227_000094` | Houses, settings, house tasks. A task may have no project |
 | 2 | `20261228_000095` | Auctions, bids and awards |
 | 3 | `20261229_000096` | Helpers' shares, handing in, acceptance, tickets |
-| 4 | `20261230_000097` | Bulk and split tasks |
+| 4 | `20261230_000097_lots` | Bulk and split tasks |
 | 5 | `20261231_000098` | Routine tasks |
 | 6 | `20270101_000099` | Work taken back, strikes and bans |
 | 7 | `20270102_000100` | Comments a manager shows to the person doing the work |
@@ -24,8 +24,8 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 From `backend`, with the production settings:
 
 ```
-python -m alembic current            # expect 20261230_000095
-python -m alembic upgrade 20261230_000095:head --sql   # prints the SQL, changes nothing
+python -m alembic current            # expect 20261230_000097
+python -m alembic upgrade 20261230_000097:head --sql   # prints the SQL, changes nothing
 python -m alembic upgrade head       # runs all nine, in order
 python -m alembic current            # expect 20270104_000102
 ```

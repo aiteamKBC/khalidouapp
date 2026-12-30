@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from sqlalchemy import select
+from app.models.terminal_roster import TerminalProfileLabel
 from app.services.terminal_roster import include_terminal_number
 from app.models import (
     Company,
@@ -27,6 +28,7 @@ def setup_review(office):
         TerminalRosterPerson,
         TerminalPair,
         TerminalEvent,
+        TerminalProfileLabel,
     ]:
         model.__table__.create(db.get_bind())
     db.add(Company(id=admin.company_id, name="Test office"))
@@ -275,3 +277,269 @@ def test_pairing_fails_closed_for_expiry_or_ambiguous_company(office):
     db.add(Company(name="Another office"))
     db.commit()
     assert client.post(PAIR + "/start", json={"terminal_tag": "c" * 64}).status_code == 409
+
+
+def test_name_edit_and_number_reuse_are_reviewed_before_linking(office):
+    client, db, admin = office
+    setup_review(office)
+    pending = client.post(PAIR + "/start", json={"terminal_tag": "a" * 64}).json()["data"]
+    headers = {"X-Khaliduo-Station": pending["token"]}
+    assert (
+        client.post(PAIR + "/approve", json={"device_number": pending["device_number"]}).status_code
+        == 200
+    )
+
+    def send(people):
+        response = client.post(
+            PAIR + "/directory",
+            headers=headers,
+            json={
+                "request_id": str(uuid4()),
+                "people": [{"name": n, "number": k} for k, n in people.items()],
+            },
+        )
+        assert response.status_code == 200
+
+    def changes():
+        return client.post(BASE + "/review", json={"tab": "changes"}).json()["data"]
+
+    send({"01": "First", "02": "Second"})
+    assert changes()["alerts"] == 0
+    employee = Employee(
+        name="Example",
+        employee_code="EMP",
+        company_id=admin.company_id,
+        email="emp@example.invalid",
+    )
+    db.add(employee)
+    db.commit()
+    eid = str(employee.id)
+    link = {"action": "link", "employee_id": eid, "number": "01", "expected_name": "First"}
+    assert client.post(BASE + "/link", json=link).status_code == 200
+    label = {"expected_name": "Second", "number": "02", "label": "IT"}
+    assert client.post(BASE + "/label", json=label).status_code == 200
+    assert client.post(BASE + "/label", json={**label, "employee_id": eid}).status_code == 422
+    assert (
+        client.post(
+            BASE + "/label",
+            json={"expected_name": "Example", "employee_id": eid, "label": "Remote"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(BASE + "/review", json={"tab": "employees"}).json()["data"]["rows"][0]["label"]
+        == "Remote"
+    )
+    assert (
+        client.post(BASE + "/review", json={"search": "02"}).json()["data"]["rows"][0]["label"]
+        == "IT"
+    )
+    send({"01": "Edited", "02": "Second"})
+    row = changes()["rows"][0]
+    assert (
+        row["change"]["before"] == "First"
+        and row["name"] == "Edited"
+        and row["employee"]["id"] == eid
+    )
+    token = row["change"]["token"]
+    send({"02": "Second", "01": "Edited"})
+    assert changes()["rows"][0]["change"]["token"] == token
+    review = {"employee_id": eid, "number": "01", "token": token}
+    send({"01": "Edited again", "03": "Third"})
+    assert client.post(BASE + "/acknowledge", json=review).status_code == 409
+    altered = {r["number"]: r for r in changes()["rows"]}
+    assert {r["change"]["kind"] for r in altered.values()} == {"added", "missing", "renamed"}
+    assert "label" not in altered["02"] and altered["01"]["change"]["before"] == "First"
+    assert client.post(BASE + "/link", json=link).status_code == 409
+    review["token"] = altered["01"]["change"]["token"]
+    assert (
+        client.post(BASE + "/acknowledge", json={**review, "employee_id": None}).status_code == 409
+    )
+    assert client.post(BASE + "/acknowledge", json=review).status_code == 200
+    assert changes()["alerts"] == 2
+    send({"02": "Second", "03": "Third"})
+    data = {r["number"]: r for r in changes()["rows"]}
+    assert data["02"]["change"]["kind"] == "returned"
+    assert (
+        client.post(
+            BASE + "/acknowledge", json={**review, "token": data["01"]["change"]["token"]}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            BASE + "/link", json={"action": "unlink", "employee_id": eid, "number": "01"}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            BASE + "/link", json={**link, "number": "02", "expected_name": "Second"}
+        ).status_code
+        == 409
+    )
+    admin.data_scope = "assigned_teams"
+    db.commit()
+    assert client.post(BASE + "/label", json=label).status_code == 403
+    assert client.post(BASE + "/acknowledge", json=review).status_code == 403
+
+
+def test_employee_reads_only_personal_times_and_today_feed(office, monkeypatch):
+    from types import SimpleNamespace
+    from app.api.deps import get_current_employee, get_current_device
+    from app.main import app
+    from app.services import terminal_attendance
+    from app.core.config import settings
+
+    client, db, admin = office
+    setup_review(office)
+    roster = db.query(TerminalRoster).one()
+    now = datetime(2026, 12, 30, 17)
+    monkeypatch.setattr(terminal_attendance, "wall_now", lambda: now)
+    monkeypatch.setattr(settings, "task_points_enabled", False)
+    a, b = [
+        Employee(
+            name="Test",
+            company_id=admin.company_id,
+            employee_code=code,
+            email=f"{code}@example.invalid",
+        )
+        for code in ("EA", "EB")
+    ]
+    db.add_all([a, b])
+    db.flush()
+    for i, (person, stamp) in enumerate(
+        [
+            (a, now - timedelta(days=1)),
+            (a, now),
+            (b, now + timedelta(seconds=1)),
+            (None, now + timedelta(seconds=2)),
+        ]
+    ):
+        db.add(
+            TerminalEvent(
+                roster_id=roster.id,
+                number=str(i),
+                employee_id=person.id if person else None,
+                occurred_at=stamp,
+                origin="terminal",
+                kind=0,
+            )
+        )
+    db.commit()
+    uri = "/api/v1/employee-portal/fingerprints?period="
+    feed = "/api/v1/agent/task-notifications"
+    assert client.get(uri + "2026-12").status_code == 401
+    assert client.get(feed + "?include_punch=true").status_code == 401
+    app.dependency_overrides[get_current_employee] = lambda: a
+    device = SimpleNamespace(company_id=a.company_id, employee_id=a.id)
+    app.dependency_overrides[get_current_device] = lambda: SimpleNamespace(device=device)
+    response = client.get(uri + "2026-12&employee_id=" + str(b.id))
+    assert "no-store" in response.headers["cache-control"]
+    assert response.json()["data"] == {
+        "times": ["2026-12-30T17:00:00", "2026-12-29T17:00:00"],
+        "more": False,
+    }
+    assert client.get(uri + "2026-12-29").json()["data"]["times"] == ["2026-12-29T17:00:00"]
+    assert client.get(uri + "2026-12-25").status_code == 422
+    assert client.get(uri + "2026-12-32").status_code == 422
+    assert client.get(uri + "2026-12&page=0").status_code == 422
+    assert "last_punch" not in client.get(feed).json()["data"]
+
+    def latest():
+        return client.get(feed + "?include_punch=true").json()["data"]["last_punch"]
+
+    assert latest() == "2026-12-30T17:00:00"
+    device.employee_id = b.id
+    app.dependency_overrides[get_current_employee] = lambda: b
+    assert latest() == "2026-12-30T17:00:01"
+    assert client.get(uri + "2026-12-29").json()["data"]["times"] == []
+    now += timedelta(days=1)
+    assert latest() is None
+    device.company_id = uuid4()
+    b.company_id = device.company_id
+    now -= timedelta(days=1)
+    assert latest() is None
+    assert client.get(uri + "2026-12").json()["data"]["times"] == []
+
+
+def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, monkeypatch):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.services import terminal_attendance
+
+    monkeypatch.setattr(terminal_attendance, "wall_now", lambda: datetime(2026, 12, 30, 18))
+    client, db, admin = office
+    setup_review(office)
+    pending = client.post(PAIR + "/start", json={"terminal_tag": "a" * 64}).json()["data"]
+    headers = {"X-Khaliduo-Station": pending["token"]}
+    assert (
+        client.post(PAIR + "/approve", json={"device_number": pending["device_number"]}).status_code
+        == 200
+    )
+    names = {"request_id": str(uuid4()), "people": [{"number": "007", "name": "Test"}]}
+    assert client.post(PAIR + "/directory", headers=headers, json=names).status_code == 200
+    for i in (1, 2):
+        db.add(
+            Employee(
+                company_id=admin.company_id,
+                name=f"=Test{i}",
+                employee_code=f"E{i}",
+                email=f"e{i}@example.invalid",
+            )
+        )
+    db.commit()
+    a, b = [str(row.id) for row in db.scalars(select(Employee).order_by(Employee.employee_code))]
+    event = {"number": "007", "occurred_at": "2026-12-26T15:00:00", "kind": 0}
+
+    def upload(items):
+        return client.post(PAIR + "/import-file", json={"events": items})
+
+    def rows(**kw):
+        return client.post(PAIR + "/ledger", json={"period": "2026-12", **kw}).json()["data"]
+
+    for bad in [
+        {**event, "number": "9"},
+        {**event, "occurred_at": "2026-12-25T23:59:59"},
+        {**event, "occurred_at": "2026-12-31T00:00:00"},
+        {**event, "photo": "x"},
+    ]:
+        assert upload([event, bad]).status_code == 422
+    assert rows()["total"] == 0
+    assert upload([event, event]).json()["data"] == {"added": 1, "duplicates": 1}
+    assert rows()["rows"][0]["employee"] is None
+    assert client.post(PAIR + "/ledger", json={"period": "2026-11"}).status_code == 422
+    assert rows(period="2026-12-27")["total"] == 0
+
+    def link(employee, action):
+        assert (
+            client.post(
+                BASE + "/link", json={"employee_id": employee, "number": "007", "action": action}
+            ).status_code
+            == 200
+        )
+
+    link(a, "link")
+    assert rows(employee_id=a)["total"] == 1
+    assert rows(employee_id=b)["total"] == 0
+    more = [{**event, "occurred_at": f"2026-12-27T10:00:{i:02d}"} for i in range(51)]
+    assert upload(more).json()["data"]["added"] == 51
+    assert rows()["more"] and rows(page=2)["rows"][0]["punches"] == 51
+    assert rows(search="missing")["total"] == 0
+    assert rows(search="007")["rows"][0]["position"] == 1
+    file = client.post(PAIR + "/ledger.xlsx", json={"period": "2026-12-26"})
+    assert "no-store" in file.headers["cache-control"]
+    tab = load_workbook(BytesIO(file.content)).active
+    assert tab["C2"].value == "007" and tab["D2"].data_type == "s" and tab["D2"].value == "=Test1"
+    link(a, "unlink")
+    link(b, "link")
+    assert upload([{**event, "occurred_at": "2026-12-28T09:00:00"}]).status_code == 200
+    assert rows(employee_id=a)["total"] == 52 and rows(employee_id=b)["total"] == 0
+    assert rows()["rows"][0]["id"] is None
+    admin.company_id = uuid4()
+    db.commit()
+    assert rows()["total"] == 0
+    admin.data_scope = "assigned_teams"
+    db.commit()
+    assert client.post(PAIR + "/ledger", json={"period": "2026-12"}).status_code == 403
+    assert upload([event]).status_code == 403

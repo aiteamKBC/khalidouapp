@@ -10,6 +10,7 @@ export type TaskNotice = {
   created_at: string;
 };
 export type TaskNoticeFeed = {
+  last_punch?: string | null;
   enabled: boolean;
   unread_count: number;
   items: TaskNotice[];
@@ -38,4 +39,4 @@ export type TaskBoardPage = {
   page_size: number;
 };
 export type EmployeePortalSection =
-  "screenshots" | "tasks" | "auctions" | "task-history" | "request-task";
+  "screenshots" | "fingerprints" | "tasks" | "auctions" | "task-history" | "request-task";

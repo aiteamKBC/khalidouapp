@@ -17,6 +17,7 @@ const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "tasks", label: "My tasks", icon: "ri-task-line" },
   { key: "house-work", label: "My work", icon: "ri-award-line" },
   { key: "attendance", label: "Attendance", icon: "ri-time-line" },
+  { key: "fingerprints", label: "Fingerprints", icon: "ri-fingerprint-line" },
   { key: "deductions", label: "Deductions", icon: "ri-file-list-3-line" },
   { key: "screenshots", label: "Screenshots", icon: "ri-image-line" },
   { key: "requests", label: "Requests", icon: "ri-inbox-archive-line" },

@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "20261230_000097"
+revision = "20261230_000097_lots"  # main has a 20261230_000097 of its own
 down_revision = "20261229_000096"
 branch_labels = None
 depends_on = None

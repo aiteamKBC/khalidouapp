@@ -6,6 +6,7 @@ import type { AuctionHost } from "../ui/auctions/auctionClient";
 import type { AssessmentsSummary, Catalogue, IpcResult, JobDescriptionView, Profile } from "./spec022";
 
 export type AgentStatus = {
+  noticeOwner?: string | null;
   trackingHealth?: TrackingHealth;
   /** Spec 022: idle prompts wait while an exam is in progress. */
   examHoldActive?: boolean;

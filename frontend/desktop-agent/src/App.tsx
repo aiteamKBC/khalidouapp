@@ -77,6 +77,7 @@ import { initialThemePreference } from "./themePreference";
 import { continueOffer, workName } from "./continueTask";
 import { TaskInbox } from "./ui/pages/TaskInbox";
 import type { EmployeePortalSection, TaskNoticeFeed } from "../electron/services/taskDeliveryTypes";
+import { todayPunchTime } from "./ui/tracker/punchTime";
 import "./ui/pages/task-inbox.css";
 import { AssessmentsPage } from "./ui/pages/AssessmentsPage";
 import { ProfilePage } from "./ui/pages/ProfilePage";
@@ -556,7 +557,7 @@ function App() {
     const unsubscribe = window.khaliduo?.onTaskNotifications?.((feed) => { if (!cancelled) setTaskNoticeFeed(feed); });
     void window.khaliduo?.getTaskNotifications?.().then((feed) => { if (!cancelled) setTaskNoticeFeed(feed); }).catch(() => {});
     return () => { cancelled = true; unsubscribe?.(); };
-  }, [statusSnapshot.enrolled, statusSnapshot.deviceId, statusSnapshot.employeeEmail]);
+  }, [statusSnapshot.enrolled, statusSnapshot.deviceId, statusSnapshot.employeeEmail, statusSnapshot.noticeOwner]);
   const [runtimeUnresponsive, setRuntimeUnresponsive] = useState(false);
   const status = runtimeUnresponsive && statusSnapshot.enrolled && statusSnapshot.trackingHealth
     ? { ...statusSnapshot, trackingHealth: unconfirmedTrackingHealth(statusSnapshot.trackingHealth) }
@@ -2104,6 +2105,9 @@ function App() {
               onTrackingToggle={() => void handleTrackingToggle()}
               onLoadScreenshots={() => void handleLoadRecentScreenshots()}
               onOpenScreenshots={() => void handleOpenDashboard("screenshots")}
+              punchTime={todayPunchTime(taskNoticeFeed, status.enrolled ? status.noticeOwner : null, displayNowMs)}
+              onOpenPunches={() => void handleOpenDashboard("fingerprints")}
+              openingPortal={isOpeningDashboard}
               idleRequestOptions={idleRequestOptions}
               onRequestManualTime={(option) => {
                 if (option) {
@@ -2537,6 +2541,9 @@ function HomeView({
   onTrackingToggle,
   onLoadScreenshots,
   onOpenScreenshots,
+  punchTime,
+  onOpenPunches,
+  openingPortal,
   idleRequestOptions,
   onRequestManualTime,
 }: {
@@ -2580,6 +2587,9 @@ function HomeView({
   onTrackingToggle: () => void;
   onLoadScreenshots: () => void;
   onOpenScreenshots: () => void;
+  punchTime: string | null;
+  onOpenPunches: () => void;
+  openingPortal: boolean;
   idleRequestOptions: IdleRequestOption[];
   onRequestManualTime: (option?: IdleRequestOption) => void;
 }) {
@@ -2677,6 +2687,9 @@ function HomeView({
           <div className="flex min-w-0 flex-col gap-3.5">
             <HeroCard
               mode={heroMode}
+              punchTime={punchTime}
+              onOpenPunches={onOpenPunches}
+              openingPortal={openingPortal}
               statusText={status.trackingHealth?.tracking.state === "interrupted" ? status.trackingHealth.tracking.label : statusText}
               shiftLabel={paidShiftLabel}
               breaks={breaksToday.map((item) => ({

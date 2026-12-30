@@ -326,7 +326,7 @@ Original questions:
 
 - `contract-m4.md` is the contract. Every won quantity, won part, assigned rest and relisted lot is an ordinary task,
   so delivery, acceptance, helpers, points and tracking did not change. A split task won whole stays one task.
-- Migration `20261230_000097` (not run): `auction_parts`, `task_lots`, `house_bid_parts`, and columns on
+- Migration `20261230_000097_lots` (not run): `auction_parts`, `task_lots`, `house_bid_parts`, and columns on
   `task_auctions` and `house_bids`. The shared `tasks` table is unchanged.
 - Four settings, now 90: `bulk.award_fewer`, `bulk.relist_lot`, `split.whole_bids`, `acceptance.employee_screenshots`.
 - Metrics and acceptance come from the task; the plan's "unless changed on the part" is done on the part's own card

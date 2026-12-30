@@ -1,10 +1,9 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Annotated
-from uuid import UUID, uuid4
-from pathlib import Path
+from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -84,8 +83,21 @@ from app.services.leave_management import (
     serialize_leave_request,
 )
 from app.services.request_notifications import enqueue_request_review_emails
+from app.services.terminal_attendance import my_punches
 
 router = APIRouter(prefix="/employee-portal", tags=["employee-portal"])
+
+
+@router.get("/fingerprints")
+def personal_punches(
+    response: Response,
+    current_employee: Annotated[Employee, Depends(get_current_employee)],
+    db: Annotated[Session, Depends(get_db)],
+    period: Annotated[str, Query(pattern=r"^\d{4}-\d{2}(-\d{2})?$")],
+    page: Annotated[int, Query(ge=1, le=1000)] = 1,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return success_response(data=my_punches(db, current_employee, period, page))
 
 
 def employee_task_participation(employee_id: UUID):

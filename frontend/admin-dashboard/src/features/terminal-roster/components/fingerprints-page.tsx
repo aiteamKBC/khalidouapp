@@ -6,13 +6,14 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { useState } from "react";
-import { Fingerprint, RefreshCw, Search, UsersRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Fingerprint, RefreshCw, Search, UsersRound, Info } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { permissions, hasHrAuthority } from "@/lib/permissions";
+import { PunchLedger } from "./punch-ledger";
 import { useReview } from "../use-review";
 
 export function FingerprintsPage() {
@@ -28,6 +29,14 @@ export function FingerprintsPage() {
   return <ReviewPage key={user.id} />;
 }
 
+const changeNames: Record<string, string> = {
+  renamed: "Name changed",
+  missing: "ID missing",
+  added: "New ID",
+  returned: "ID returned",
+  verify: "Waiting for verification",
+};
+
 type Registration = { number: string; name: string };
 type Decision = {
   person: Registration;
@@ -42,11 +51,43 @@ function ReviewPage() {
   const [choosing, choose] = useState<Registration>();
   const [decision, confirm] = useState<Decision>();
   const [search, setSearch] = useState("");
-  const terminal = filter.tab === "terminal";
+  const terminal = filter.tab !== "employees";
+  const changes = filter.tab === "changes";
+  const [resolving, resolve] = useState<{
+    number: string;
+    token: string;
+    employee_id: string | null;
+    name: string;
+    profile?: string;
+  }>();
+  const [editing, edit] = useState<{
+    name: string;
+    number?: string;
+    employee_id?: string;
+    label: string;
+  }>();
+  const [ledger, showLedger] = useState(false);
+  const paused = Boolean(ledger || choosing || decision || editing || resolving);
+  useEffect(() => {
+    if (paused || !data?.connection?.directory_at) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void run(filter);
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [paused, filter, run, data?.connection?.directory_at]);
   const ready = Boolean(data?.imported_at);
   const [digits, setDigits] = useState("");
   const [disconnect, setDisconnect] = useState<string>();
   const station = data?.connection;
+  if (ledger)
+    return (
+      <PunchLedger
+        onBack={() => {
+          showLedger(false);
+          void run(filter);
+        }}
+      />
+    );
   const status: Record<string, string> = {
     waiting: "Waiting for the HR computer",
     directory: "Directory received",
@@ -76,7 +117,11 @@ function ReviewPage() {
       {data && (
         <>
           <div className="flex items-center flex-wrap gap-2">
-            {(["terminal", "employees"] as const).map((tab) => (
+            <Button disabled={busy} variant="outline" onClick={() => showLedger(true)}>
+              <Fingerprint />
+              Attendance
+            </Button>
+            {(["terminal", "employees", "changes"] as const).map((tab) => (
               <Button
                 key={tab}
                 disabled={busy}
@@ -88,7 +133,12 @@ function ReviewPage() {
                   void run({ tab, page: 1, search: "" });
                 }}
               >
-                {tab === "terminal" ? (
+                {tab === "changes" ? (
+                  <>
+                    <Info className={data.alerts ? "text-amber-500" : ""} />
+                    Changes · {data.alerts ?? 0}
+                  </>
+                ) : tab === "terminal" ? (
                   <>
                     <Fingerprint />
                     Terminal · {data.count}
@@ -102,6 +152,97 @@ function ReviewPage() {
               </Button>
             ))}
           </div>
+          <Dialog
+            open={Boolean(resolving)}
+            onOpenChange={(v) => {
+              if (!v && !busy) resolve(undefined);
+            }}
+          >
+            {resolving && (
+              <DialogContent>
+                <DialogTitle>Review terminal ID #{resolving.number}</DialogTitle>
+                <DialogDescription>
+                  Check the registration before clearing this alert. If it belongs to a different
+                  person, cancel and unlink the old profile first.
+                </DialogDescription>
+                <p className="rounded-lg bg-muted p-4">
+                  <bdi>{resolving.name || "Unnamed"}</bdi> ·{" "}
+                  <bdi>{resolving.profile || "Unlinked"}</bdi>
+                </p>
+                <DialogFooter>
+                  <Button variant="outline" disabled={busy} onClick={() => resolve(undefined)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    onClick={async () => {
+                      await run(
+                        { ...filter, page: 1 },
+                        {
+                          action: "acknowledge",
+                          number: resolving.number,
+                          employee_id: resolving.employee_id,
+                          token: resolving.token,
+                        },
+                      );
+                      resolve(undefined);
+                    }}
+                  >
+                    {resolving.employee_id ? "Keep current link" : "Mark reviewed"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            )}
+          </Dialog>
+          <Dialog
+            open={Boolean(editing)}
+            onOpenChange={(v) => {
+              if (!v && !busy) edit(undefined);
+            }}
+          >
+            {editing && (
+              <DialogContent>
+                <DialogTitle>Directory label</DialogTitle>
+                <DialogDescription>
+                  Shown in Fingerprints only. This will not change the terminal, role, or
+                  attendance.
+                </DialogDescription>
+                <label className="grid gap-2">
+                  <bdi>{editing.name || editing.number}</bdi>
+                  <select
+                    className="rounded-md border bg-background p-2"
+                    value={editing.label}
+                    onChange={(e) => edit({ ...editing, label: e.target.value })}
+                  >
+                    <option value="">No label</option>
+                    {["IT", "Sales", "Remote", "Terminal only"].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                <DialogFooter>
+                  <Button variant="outline" disabled={busy} onClick={() => edit(undefined)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    onClick={async () => {
+                      await run(filter, {
+                        action: "label",
+                        expected_name: editing.name,
+                        number: editing.number,
+                        employee_id: editing.employee_id,
+                        label: editing.label || null,
+                      });
+                      edit(undefined);
+                    }}
+                  >
+                    Save label
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            )}
+          </Dialog>
           {choosing && !terminal && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-primary/5 rounded-lg border p-4">
               <div>
@@ -160,6 +301,7 @@ function ReviewPage() {
                         {
                           action: decision.action,
                           employee_id: decision.employee.id,
+                          expected_name: decision.person.name,
                           number: decision.person.number,
                         },
                       );
@@ -176,7 +318,7 @@ function ReviewPage() {
               </DialogContent>
             )}
           </Dialog>
-          {terminal && (
+          {filter.tab === "terminal" && (
             <section className="rounded-xl border bg-card p-5 space-y-3">
               {station ? (
                 <>
@@ -298,12 +440,18 @@ function ReviewPage() {
               <div className="flex flex-wrap items-center gap-3 justify-between p-4">
                 <div>
                   <h2 className="font-semibold">
-                    {terminal ? "Terminal registrations" : "Active employees"}
+                    {changes
+                      ? "Changes to review"
+                      : terminal
+                        ? "Terminal registrations"
+                        : "Active employees"}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    {terminal
-                      ? "Received " + new Date(data.imported_at!).toLocaleString()
-                      : "Company directory"}
+                    {changes
+                      ? "A missing ID and a new ID may belong to different people. Review both before linking."
+                      : terminal
+                        ? "Last directory update " + new Date(data.imported_at!).toLocaleString()
+                        : "Company directory"}
                   </p>
                 </div>
                 <form
@@ -347,7 +495,69 @@ function ReviewPage() {
                         <td className="p-4 font-mono">{row.number}</td>
                         <td className="p-4 font-medium">
                           <bdi>{row.name || "Unnamed"}</bdi>
-                          {terminal && row.present === false && (
+                          {row.label && (
+                            <span className="ml-2 rounded-md bg-muted px-2 py-1 text-xs">
+                              {row.label}
+                            </span>
+                          )}
+                          {row.change && (
+                            <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                              <p className="flex items-center gap-2">
+                                <Info size={15} />
+                                {changeNames[row.change.kind] ?? "Review change"}
+                              </p>
+                              {row.change.before != null && row.change.before !== row.name && (
+                                <p className="mt-1">
+                                  Previously <bdi>{row.change.before || "Unnamed"}</bdi>
+                                </p>
+                              )}
+                              {row.change.at && (
+                                <p className="text-xs font-normal">
+                                  {new Date(row.change.at).toLocaleString()}
+                                </p>
+                              )}
+                              {manage &&
+                                (row.employee && !row.present ? (
+                                  <p className="text-xs">Check the old link before removing it.</p>
+                                ) : (
+                                  <Button
+                                    className="mt-2"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy || row.change.kind === "verify"}
+                                    onClick={() =>
+                                      resolve({
+                                        token: row.change!.token,
+                                        number: row.number,
+                                        employee_id: row.employee?.id ?? null,
+                                        name: row.name,
+                                        profile: row.employee?.name,
+                                      })
+                                    }
+                                  >
+                                    Review change
+                                  </Button>
+                                ))}
+                            </div>
+                          )}
+                          {manage && !row.change && row.present !== false && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="ml-1 text-xs text-muted-foreground"
+                              disabled={busy}
+                              onClick={() =>
+                                edit({
+                                  name: row.name,
+                                  ...(terminal ? { number: row.number } : { employee_id: row.id }),
+                                  label: row.label ?? "",
+                                })
+                              }
+                            >
+                              {row.label ? "Edit label" : "Add label"}
+                            </Button>
+                          )}
+                          {terminal && row.present === false && !row.change && (
                             <p className="text-xs text-muted-foreground">
                               Registration missing or changed
                             </p>
@@ -387,7 +597,7 @@ function ReviewPage() {
                                     </Button>
                                   )}
                                 </>
-                              ) : manage && row.present !== false ? (
+                              ) : manage && row.present !== false && !row.change ? (
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -432,7 +642,9 @@ function ReviewPage() {
                 </table>
               </div>
               {!data.rows.length && (
-                <p className="p-6 text-center text-sm text-muted-foreground">No results</p>
+                <p className="p-6 text-center text-sm text-muted-foreground">
+                  {changes ? "No changes to review" : "No results"}
+                </p>
               )}
               <div className="flex items-center justify-end gap-3 p-3 text-sm">
                 <Button

@@ -60,6 +60,7 @@ const EmployeeAssessments = lazy(
   () => import("@/features/assessments/components/employee/EmployeeAssessments"),
 );
 const EmployeeProfile = lazy(() => import("@/features/profile/components/EmployeeProfile"));
+const MyFingerprints = lazy(() => import("@/features/terminal-roster/components/my-fingerprints"));
 const DayRibbon = lazy(() => import("@/features/employee-workspace/components/DayRibbon"));
 const ActivityCard = lazy(() => import("./ActivityCard"));
 const EmployeeTracker = lazy(() => import("./EmployeeTracker"));
@@ -127,7 +128,10 @@ export default function EmployeeWorkspace({
   // The desktop app opens ?view=assessments from an assessment notification;
   // spec 022 links to ?view=profile.
   const [tab, setTab] = useState<TabKey>(() =>
-    entryView === "screenshots" || entryView === "assessments" || entryView === "profile"
+    entryView === "fingerprints" ||
+    entryView === "screenshots" ||
+    entryView === "assessments" ||
+    entryView === "profile"
       ? entryView
       : ["tasks", "auctions", "request-task"].includes(entryView ?? "")
         ? "tasks"
@@ -721,6 +725,11 @@ export default function EmployeeWorkspace({
             </div>
 
             <Suspense fallback={<SectionLoading />}>
+              {tab === "fingerprints" && (
+                <div role="tabpanel" id="panel-fingerprints" aria-labelledby="tab-fingerprints">
+                  <MyFingerprints key={me.data.id} token={token} employeeId={me.data.id} />
+                </div>
+              )}
               {tab === "profile" && (
                 <div role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">
                   <EmployeeProfile key={me.data.id} token={token} />

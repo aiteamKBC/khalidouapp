@@ -376,6 +376,7 @@ function refreshStorageBudget(): Promise<void> {
 }
 
 type AgentRuntimeStatus = {
+  noticeOwner?: string | null;
   enrolled: boolean;
   employeeName: string;
   employeeEmail: string | null;
@@ -1180,6 +1181,7 @@ function isDeviceIdentityMismatch(error: unknown) {
 // intentionally not cleared here.
 function clearedPersonalRuntimeStatus(): Partial<AgentRuntimeStatus> {
   return {
+    noticeOwner: null,
     enrolled: false,
     employeeName: "Not enrolled",
     employeeEmail: null,
@@ -1280,6 +1282,13 @@ function resetForDeviceReenrollment() {
   notifyRendererStatus();
 }
 
+function noticeOwner(identity: StoredIdentity) {
+  const { companyId, employeeId, deviceId } = identity;
+  return companyId && employeeId && deviceId
+    ? syncOwnerKey({ companyId, employeeId, deviceId })
+    : null;
+}
+
 function hydrateIdentityStatus() {
   if (discardUndecryptableEnrollment()) {
     log.warn(
@@ -1288,6 +1297,7 @@ function hydrateIdentityStatus() {
   }
   const identity = loadIdentity();
   runtimeStatus.enrolled = isEnrolled(identity);
+  runtimeStatus.noticeOwner = noticeOwner(identity);
   runtimeStatus.employeeName = identity.employeeName ?? "Not enrolled";
   runtimeStatus.employeeEmail = identity.employeeEmail ?? null;
   runtimeStatus.deviceName =
@@ -1313,6 +1323,7 @@ async function activateEnrolledDevice(identity: StoredIdentity) {
   isSigningOut = false;
   runtimeStatus.enrolled = true;
   runtimeStatus.employeeName = identity.employeeName ?? "Enrolled employee";
+  runtimeStatus.noticeOwner = noticeOwner(identity);
   runtimeStatus.employeeEmail = identity.employeeEmail ?? null;
   runtimeStatus.deviceName = identity.deviceName ?? runtimeStatus.deviceName;
   runtimeStatus.deviceId = identity.deviceId ?? null;
@@ -8485,7 +8496,7 @@ async function openEmployeePortal(section?: string, taskId?: string, notificatio
     if (!context || !syncContextIsCurrent(context)) throw new Error("The employee account changed while opening the portal.");
     const portalUrl = new URL(employeePortalUrl());
     portalUrl.searchParams.set("handoff", handoffToken);
-    if (section && ["screenshots", "assessments", "tasks", "auctions", "task-history", "request-task"].includes(section)) {
+    if (section && ["screenshots", "fingerprints", "assessments", "tasks", "auctions", "task-history", "request-task"].includes(section)) {
       portalUrl.searchParams.set("view", section);
     }
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -158,6 +158,9 @@ export type BreakChip = {
 
 export function HeroCard({
   mode,
+  punchTime,
+  onOpenPunches,
+  openingPortal,
   statusText,
   shiftLabel,
   breaks,
@@ -185,6 +188,9 @@ export function HeroCard({
   onTimerStyle,
 }: {
   mode: HeroMode;
+  punchTime: string | null;
+  onOpenPunches: () => void;
+  openingPortal: boolean;
   statusText: string;
   shiftLabel: string;
   breaks: BreakChip[];
@@ -229,7 +235,21 @@ export function HeroCard({
           <span className="tp-tag-dot" aria-hidden="true" />
           {statusText}
         </span>
-        <TimerStylePicker value={timerStyle} onChange={onTimerStyle} />
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenPunches}
+            disabled={openingPortal}
+            className="tp-punch"
+            data-confirmed={Boolean(punchTime)}
+            title={punchTime ? `Latest punch today at ${punchTime} (Cairo). View my fingerprints` : "View my fingerprint records"}
+            aria-label={punchTime ? `My fingerprints, latest punch today at ${punchTime} Cairo time` : "My fingerprints"}
+          >
+            <i aria-hidden="true" className="ri-fingerprint-line" />
+            {punchTime && <span className="app-num">{punchTime}</span>}
+          </button>
+          <TimerStylePicker value={timerStyle} onChange={onTimerStyle} />
+        </div>
       </div>
 
       {breaks.length > 0 || savedBreak || breakBank ? (

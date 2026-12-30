@@ -30,7 +30,7 @@ Database = Annotated[Session, Depends(get_db)]
 
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    tab: Literal["terminal", "employees"] = "terminal"
+    tab: Literal["terminal", "employees", "changes"] = "terminal"
     page: int = Field(default=1, ge=1, le=1000)
     search: str = Field(default="", max_length=80)
 
@@ -112,12 +112,42 @@ class Link(BaseModel):
     number: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     employee_id: UUID
     action: Literal["link", "unlink"]
+    expected_name: str | None = Field(default=None, max_length=100)
 
 
 @router.post("/link")
 def change_link(payload: Link, db: Database, admin: Admin):
     return success_response(
         data=terminal_roster.change_link(
-            db, admin, payload.number, payload.employee_id, payload.action
+            db, admin, payload.number, payload.employee_id, payload.action, payload.expected_name
         )
+    )
+
+
+class Acknowledge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    number: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
+    token: UUID
+    employee_id: UUID | None
+
+
+class RegistrationLabel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    number: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,32}$")
+    employee_id: UUID | None = None
+    label: Literal["IT", "Remote", "Sales", "Terminal only"] | None
+    expected_name: str = Field(max_length=100)
+
+
+@router.post("/acknowledge")
+def acknowledge(payload: Acknowledge, db: Database, admin: Admin):
+    return success_response(
+        data=terminal_roster.update_registration(db, admin, **payload.model_dump())
+    )
+
+
+@router.post("/label")
+def edit_label(payload: RegistrationLabel, db: Database, admin: Admin):
+    return success_response(
+        data=terminal_roster.label_registration(db, admin, **payload.model_dump())
     )

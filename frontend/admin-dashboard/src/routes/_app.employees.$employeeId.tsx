@@ -79,7 +79,8 @@ import { useAuth } from "@/lib/auth";
 import { archivePerson, restorePerson, type PersonArchiveInput } from "@/api/people";
 import { ArchiveEmployeeDialog } from "@/components/people/archive-employee-dialog";
 import { ARCHIVE_REASON_LABELS, canArchiveEmployees } from "@/lib/employee-archive";
-import { permissions } from "@/lib/permissions";
+import { permissions, hasHrAuthority } from "@/lib/permissions";
+import { PunchLedger } from "@/features/terminal-roster/components/punch-ledger";
 import { retryTransientRequest } from "@/api/client";
 import { employeePeriodTotals } from "@/lib/employee-period-summary";
 import { EmployeeMetricCard } from "@/features/employee-detail/components/EmployeeMetricCard";
@@ -101,6 +102,7 @@ const PROFILE_TABS = [
   "workday",
   "schedule",
   "attendance",
+  "fingerprints",
   "requests",
   "payroll",
   "sessions",
@@ -137,6 +139,7 @@ function EmployeeDetailPage() {
   const [applicationHistoryDay, setApplicationHistoryDay] = useState(() => toDateKey(new Date()));
   const [showAmounts, setShowAmounts] = useState(false);
   const canManageSchedule = can(permissions.breaksManage);
+  const canSeeTerminal = currentUser && hasHrAuthority(currentUser) && currentUser.dataScope === "company" && can(permissions.devicesManage) && can(permissions.peopleView);
   const canViewPayroll = can(permissions.payrollView);
   const canManagePayroll = can(permissions.payrollManage);
   const scope = scopedTeamIds();
@@ -336,6 +339,7 @@ function EmployeeDetailPage() {
           <TabsTrigger value="workday">Workday</TabsTrigger>
           <TabsTrigger value="schedule">Schedule & breaks</TabsTrigger>
           <TabsTrigger value="attendance">Attendance ledger</TabsTrigger>
+          {canSeeTerminal && <TabsTrigger value="fingerprints">Fingerprints</TabsTrigger>}
           <TabsTrigger value="requests">Requests & leave</TabsTrigger>
           {canViewPayroll && <TabsTrigger value="payroll">Monthly payroll</TabsTrigger>}
           <TabsTrigger value="sessions">Sessions</TabsTrigger>
@@ -557,6 +561,11 @@ function EmployeeDetailPage() {
           />
         </TabsContent>
 
+        {canSeeTerminal && activeTab === "fingerprints" && (
+          <TabsContent value="fingerprints">
+            <PunchLedger key={currentUser.id + employeeId} employeeId={employeeId} />
+          </TabsContent>
+        )}
         <TabsContent value="attendance">
           <div className="space-y-4">
             <Card>

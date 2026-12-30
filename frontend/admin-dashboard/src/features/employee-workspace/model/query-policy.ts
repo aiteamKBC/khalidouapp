@@ -4,6 +4,7 @@ export type WorkspaceTab =
   /** Auction-house work (spec 023); offered only while the server has the feature on. */
   | "house-work"
   | "attendance"
+  | "fingerprints"
   | "requests"
   | "screenshots"
   | "deductions"

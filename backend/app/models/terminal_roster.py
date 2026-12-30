@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, true
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -31,6 +31,21 @@ class TerminalRosterPerson(Base):
     name: Mapped[str] = mapped_column(String(100))
     employee_id: Mapped[UUID | None] = mapped_column(ForeignKey("employees.id"), unique=True)
     present: Mapped[bool] = mapped_column(server_default=true())
+    label: Mapped[str | None] = mapped_column(String(32))
+    previous_name: Mapped[str | None] = mapped_column(String(100))
+    change_kind: Mapped[str | None] = mapped_column(String(16))
+    change_token: Mapped[UUID | None]
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    eligible_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
+
+
+class TerminalProfileLabel(Base):
+    __tablename__ = "terminal_profile_labels"
+    employee_id: Mapped[UUID] = mapped_column(
+        ForeignKey("employees.id", ondelete="CASCADE"), primary_key=True
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    label: Mapped[str] = mapped_column(String(32))
 
 
 class TerminalPair(UUIDPrimaryKeyMixin, Base):
@@ -46,6 +61,7 @@ class TerminalPair(UUIDPrimaryKeyMixin, Base):
     approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("admin_users.id"))
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     directory_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refresh_directory: Mapped[bool] = mapped_column(server_default=true())
     mode: Mapped[str] = mapped_column(String(20), default="waiting")
 
 
@@ -53,6 +69,14 @@ class TerminalEvent(Base):
     """Raw device time in Cairo. Never updates a work session or payroll."""
 
     __tablename__ = "terminal_events"
+    __table_args__ = (
+        Index("ix_terminal_event_dates", "roster_id", "occurred_at"),
+        Index("ix_terminal_event_owner", "roster_id", "employee_id", "occurred_at"),
+    )
+    employee_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL")
+    )
+    origin: Mapped[str] = mapped_column(String(16), server_default="terminal")
     roster_id: Mapped[UUID] = mapped_column(ForeignKey("terminal_rosters.id"), primary_key=True)
     number: Mapped[str] = mapped_column(String(32), primary_key=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), primary_key=True)
