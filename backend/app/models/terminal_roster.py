@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, true
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -60,6 +60,8 @@ class TerminalPair(UUIDPrimaryKeyMixin, Base):
     active: Mapped[bool | None]
     approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("admin_users.id"))
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_delivery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_device_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
     directory_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     refresh_directory: Mapped[bool] = mapped_column(server_default=true())
     mode: Mapped[str] = mapped_column(String(20), default="waiting")
@@ -77,6 +79,8 @@ class TerminalEvent(Base):
         ForeignKey("employees.id", ondelete="SET NULL")
     )
     origin: Mapped[str] = mapped_column(String(16), server_default="terminal")
+    is_repeat: Mapped[bool] = mapped_column(server_default=false())
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     roster_id: Mapped[UUID] = mapped_column(ForeignKey("terminal_rosters.id"), primary_key=True)
     number: Mapped[str] = mapped_column(String(32), primary_key=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), primary_key=True)

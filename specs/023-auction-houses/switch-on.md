@@ -24,8 +24,8 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 From `backend`, with the production settings:
 
 ```
-python -m alembic current            # expect 20261230_000097
-python -m alembic upgrade 20261230_000097:head --sql   # prints the SQL, changes nothing
+python -m alembic current            # expect 20261230_000098
+python -m alembic upgrade 20261230_000098:head --sql   # prints the SQL, changes nothing
 python -m alembic upgrade head       # runs all nine, in order
 python -m alembic current            # expect 20270104_000102
 ```

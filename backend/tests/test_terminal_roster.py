@@ -239,6 +239,29 @@ def test_device_approval_directory_and_revocation(office, monkeypatch):
         assert push(data).status_code == 200
     assert db.query(TerminalEvent).count() == 1
     review = client.post(BASE + "/review", json={}).json()["data"]
+    assert review["connection"]["last_delivery_at"]
+    assert review["connection"]["last_device_at"] == event["occurred_at"]
+    import hmac
+
+    report = client.post(
+        PAIR + "/status", headers=headers, json={"mode": "checked", "include_receipts": True}
+    ).json()["data"]
+    assert report["receipts"] == [
+        hmac.digest(
+            headers["X-Khaliduo-Station"].encode(), b"07|2026-12-30T00:00:00|0", "sha256"
+        ).hex()[:32]
+    ]
+    assert (
+        "receipts"
+        not in client.post(PAIR + "/status", headers=headers, json={"mode": "checked"}).json()[
+            "data"
+        ]
+    )
+    assert push(data).status_code == 200
+    assert (
+        client.post(BASE + "/review", json={}).json()["data"]["connection"]["last_delivery_at"]
+        == review["connection"]["last_delivery_at"]
+    )
     assert (
         review["rows"][0]["employee"] is None
         and review["rows"][0]["last_punch"] == event["occurred_at"]
@@ -431,6 +454,7 @@ def test_employee_reads_only_personal_times_and_today_feed(office, monkeypatch):
     feed = "/api/v1/agent/task-notifications"
     assert client.get(uri + "2026-12").status_code == 401
     assert client.get(feed + "?include_punch=true").status_code == 401
+    assert client.get(feed + "?include_punches=true").status_code == 401
     app.dependency_overrides[get_current_employee] = lambda: a
     device = SimpleNamespace(company_id=a.company_id, employee_id=a.id)
     app.dependency_overrides[get_current_device] = lambda: SimpleNamespace(device=device)
@@ -445,21 +469,64 @@ def test_employee_reads_only_personal_times_and_today_feed(office, monkeypatch):
     assert client.get(uri + "2026-12-32").status_code == 422
     assert client.get(uri + "2026-12&page=0").status_code == 422
     assert "last_punch" not in client.get(feed).json()["data"]
+    assert "punches_today" not in client.get(feed).json()["data"]
+
+    def dropdown():
+        reply = client.get(feed + "?include_punches=true&employee_id=" + str(b.id))
+        assert "no-store" in reply.headers["cache-control"]
+        assert "last_punch" not in reply.json()["data"]
+        return reply.json()["data"]["punches_today"]
+
+    for hour in (15, 9, 14, 11, 13):
+        db.add(
+            TerminalEvent(
+                roster_id=roster.id,
+                number="1",
+                employee_id=a.id,
+                occurred_at=now.replace(hour=hour),
+                origin="terminal",
+                kind=0,
+            )
+        )
+    db.commit()
+    assert dropdown() == {
+        "day": "2026-12-30",
+        "times": ["09:00:00", "11:00:00", "13:00:00", "14:00:00", "15:00:00", "17:00:00"],
+        "more": False,
+    }
 
     def latest():
         return client.get(feed + "?include_punch=true").json()["data"]["last_punch"]
 
     assert latest() == "2026-12-30T17:00:00"
+    db.add_all(
+        TerminalEvent(
+            roster_id=roster.id,
+            number="1",
+            employee_id=a.id,
+            occurred_at=now.replace(hour=10) + timedelta(seconds=i),
+            origin="terminal",
+            kind=0,
+        )
+        for i in range(500)
+    )
+    db.commit()
+    page = dropdown()
+    assert page["more"] and len(page["times"]) == 500
+    assert page["times"][0] == "09:00:00"
     device.employee_id = b.id
     app.dependency_overrides[get_current_employee] = lambda: b
     assert latest() == "2026-12-30T17:00:01"
+    assert dropdown()["times"] == ["17:00:01"]
     assert client.get(uri + "2026-12-29").json()["data"]["times"] == []
     now += timedelta(days=1)
     assert latest() is None
+    assert dropdown() == {"day": "2026-12-31", "times": [], "more": False}
     device.company_id = uuid4()
     b.company_id = device.company_id
     now -= timedelta(days=1)
     assert latest() is None
+    assert dropdown()["times"] == []
     assert client.get(uri + "2026-12").json()["data"]["times"] == []
 
 
@@ -520,10 +587,21 @@ def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, m
             == 200
         )
 
+    assert upload([{**event, "occurred_at": "2026-12-30T09:00:05"}]).json()["data"]["added"] == 1
     link(a, "link")
     assert rows(employee_id=a)["total"] == 1
+    person = db.scalar(select(Employee).where(Employee.employee_code == "E1"))
+    assert terminal_attendance.tracker_punches(db, admin.company_id, person.id)["times"] == [
+        "09:00:00"
+    ]
+    assert terminal_attendance.my_punches(db, person, "2026-12", 1)["times"] == [
+        "2026-12-30T09:00:00"
+    ]
+    assert (
+        terminal_attendance.latest_today(db, admin.company_id, person.id) == "2026-12-30T09:00:00"
+    )
     assert rows(employee_id=b)["total"] == 0
-    more = [{**event, "occurred_at": f"2026-12-30T10:00:{i:02d}"} for i in range(51)]
+    more = [{**event, "occurred_at": f"2026-12-30T10:{i:02d}:00"} for i in range(51)]
     assert upload(more).json()["data"]["added"] == 51
     assert rows()["more"] and rows(page=2)["rows"][0]["punches"] == 52
     assert rows(search="missing")["total"] == 0
@@ -531,6 +609,7 @@ def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, m
     file = client.post(PAIR + "/ledger.xlsx", json={"period": "2026-12-30"})
     assert "no-store" in file.headers["cache-control"]
     tab = load_workbook(BytesIO(file.content)).active
+    assert tab.max_row == 53
     assert tab["C2"].value == "007" and tab["D2"].data_type == "s" and tab["D2"].value == "=Test1"
     link(a, "unlink")
     link(b, "link")
@@ -544,3 +623,60 @@ def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, m
     db.commit()
     assert client.post(PAIR + "/ledger", json={"period": "2026-12"}).status_code == 403
     assert upload([event]).status_code == 403
+
+
+def test_repeat_windows_are_anchored_reversible_and_batched(office):
+    from sqlalchemy import event
+    from app.services.terminal_attendance import store_punches
+
+    _, db, _admin = office
+    setup_review(office)
+    roster = db.query(TerminalRoster).one()
+    now = datetime(2026, 12, 31, 12)
+
+    def punch(clock, number="007", kind=0):
+        return dict(
+            number=number, occurred_at=datetime.fromisoformat("2026-12-" + clock), kind=kind
+        )
+
+    def send(items):
+        return store_punches(db, roster, items, "terminal", now)
+
+    def visible():
+        return list(
+            db.scalars(
+                select(TerminalEvent.occurred_at)
+                .where(TerminalEvent.is_repeat.is_(False))
+                .order_by(TerminalEvent.occurred_at)
+            )
+        )
+
+    assert send([punch("30T10:20:24"), punch("30T10:20:20")]) == 2
+    assert visible() == [datetime(2026, 12, 30, 10, 20, 20)]
+    entries = [punch("30T10:20:16"), punch("30T10:20:18"), punch("30T10:20:21")]
+    assert send(entries) == 3 and send(entries) == 0
+    assert visible() == [datetime(2026, 12, 30, 10, 20, s) for s in (16, 24)]
+    assert (
+        send(
+            [
+                punch("30T10:20:17", kind=1),
+                punch("30T10:20:17", "7"),
+                punch("30T23:59:59"),
+                punch("31T00:00:00"),
+            ]
+        )
+        == 4
+    )
+    assert len(visible()) == 6 and db.query(TerminalEvent).count() == 9
+    calls = []
+
+    def record(*args):
+        calls.append(1)
+
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        assert send([punch("30T11:00:0" + str(i % 2), str(i // 2)) for i in range(200)]) == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert len(calls) <= 5 and len(visible()) == 106

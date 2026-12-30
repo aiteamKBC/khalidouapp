@@ -199,7 +199,7 @@ Backend:
 ```
 cd backend
 python -m pytest
-python -m alembic upgrade 20261230_000097:head --sql
+python -m alembic upgrade 20261230_000098:head --sql
 ```
 
 The `alembic` line only prints the SQL. The migrations also have to be applied

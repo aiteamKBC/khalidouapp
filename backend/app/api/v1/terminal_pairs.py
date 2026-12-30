@@ -33,7 +33,10 @@ class Disconnect(Strict):
 
 
 class Status(Strict):
-    mode: Literal["waiting", "directory", "live", "range", "gap", "offline", "clock"]
+    include_receipts: bool = Field(default=False, strict=True)
+    mode: Literal[
+        "waiting", "directory", "live", "range", "gap", "offline", "clock", "checked", "reconciling"
+    ]
 
 
 class Punch(Strict):
@@ -51,7 +54,7 @@ class Punch(Strict):
 
 class Punches(Strict):
     request_id: UUID4
-    mode: Literal["live", "range", "gap"]
+    mode: Literal["live", "range", "gap", "checked", "reconciling"]
     events: list[Punch] = Field(min_length=1, max_length=200)
 
 
@@ -82,7 +85,9 @@ def disconnect(payload: Disconnect, db: Database, admin: Admin):
 
 @router.post("/status")
 def status(payload: Status, db: Database, token: Token):
-    return success_response(data=terminal_pairs.status(db, token, payload.mode))
+    return success_response(
+        data=terminal_pairs.status(db, token, payload.mode, payload.include_receipts)
+    )
 
 
 @router.post("/directory")

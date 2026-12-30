@@ -4,10 +4,21 @@ const cairoDay = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
 });
 
-// Terminal timestamps are already Cairo wall time, never parse as the PC's zone.
-export function todayPunchTime(feed: TaskNoticeFeed, owner: string | null | undefined, now: number) {
-  const stamp = feed.last_punch;
-  if (!owner || feed.ownerKey !== owner || feed.unavailable || !stamp) return null;
-  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(stamp)) return null;
-  return stamp.slice(0, 10) === cairoDay.format(now) ? stamp.slice(11, 16) : null;
+export type PunchDay = {
+  scope: string;
+  times: readonly string[] | null;
+  more: boolean;
+};
+
+export function todayPunches(feed: TaskNoticeFeed, owner: string | null | undefined, now: number): PunchDay {
+  const day = cairoDay.format(now);
+  const scope = JSON.stringify([owner, day]);
+  const data = feed.punches_today;
+  const unavailable = { scope, times: null, more: false };
+  if (!owner || feed.ownerKey !== owner || feed.unavailable || data?.day !== day) return unavailable;
+  // An old server's last_punch alone is never evidence of the first punch.
+  if (!Array.isArray(data.times) || data.times.length > 500 || typeof data.more !== "boolean") return unavailable;
+  if (data.times.some(t => typeof t !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(t)))
+    return unavailable;
+  return { scope, times: [...data.times].sort(), more: data.more };
 }

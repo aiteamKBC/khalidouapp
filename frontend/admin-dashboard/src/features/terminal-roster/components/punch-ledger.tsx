@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { permissions } from "@/lib/permissions";
 import { cairoDate, readPunches, regularPeriod, type Punch } from "../model/punches";
 import { useLedger } from "../use-ledger";
+import { SyncHealth } from "./sync-health";
 
 export function PunchLedger({
   employeeId,
@@ -32,18 +33,6 @@ export function PunchLedger({
   const today = cairoDate();
   const month = query.period.length === 7;
   const regular = regularPeriod(query.period);
-  const last = result?.last_seen ? new Date(result.last_seen) : null;
-  const stale = !last || Date.now() - last.getTime() > 15 * 60000;
-  const status =
-    stale || result?.mode === "offline"
-      ? "Waiting for the HR computer"
-      : result?.mode === "range"
-        ? "Minute sync"
-        : result?.mode === "clock"
-          ? "Check the terminal clock"
-          : result?.mode === "gap" || result?.mode === "live"
-            ? "Live only · history may be incomplete"
-            : "Awaiting punches";
   const go = (period: string) => {
     if (period && period >= (period.length === 7 ? "2026-12" : "2026-12-26"))
       void run({ ...query, period, page: 1 });
@@ -102,16 +91,10 @@ export function PunchLedger({
             {result ? result.total.toLocaleString() : "—"}
           </p>
         </div>
-        <div>
-          <p className="text-sm font-medium">{status}</p>
-          <p className="text-xs text-muted-foreground">
-            Last contact ·{" "}
-            {last ? last.toLocaleString("en-GB", { timeZone: "Africa/Cairo" }) : "Unknown"}
-          </p>
-        </div>
+        <SyncHealth status={result} failed={!!error} />
         <div className="text-xs text-muted-foreground max-w-sm">
-          A punch records a moment. The last punch may be a break or a return. A missing punch does
-          not establish absence or checkout.
+          Repeats within 5 seconds of the first punch are grouped. A missing punch does not
+          establish absence or checkout.
         </div>
       </div>
       {error && (
