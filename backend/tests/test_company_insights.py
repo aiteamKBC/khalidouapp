@@ -449,6 +449,14 @@ def test_arabic_text_does_not_use_the_english_levels(world, model):
     assert "English words" in model.calls[1][1]
 
 
+@pytest.mark.parametrize("text", ["One person is low.", "يوجد فرد واحد منخفض."])
+def test_a_reading_never_singles_out_a_person(world, model, text):
+    model.replies = [{**GOOD, "stands_out": [text]}, GOOD]
+    ask(world)
+    assert work(world) == {"ready": 1}
+    assert "singled out" in model.calls[1][1]
+
+
 def test_a_change_must_name_its_topic(world, model):
     unnamed = {**GOOD["changes"][0], "text": "انخفض متوسط هذا الموضوع."}
     model.replies = [{**GOOD, "changes": [unnamed]}, GOOD]

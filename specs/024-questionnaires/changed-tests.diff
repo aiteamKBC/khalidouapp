@@ -1,0 +1,551 @@
+diff --git a/backend/tests/test_assessment_bulk_assign.py b/backend/tests/test_assessment_bulk_assign.py
+index 321ef405..2ecc14a0 100644
+--- a/backend/tests/test_assessment_bulk_assign.py
++++ b/backend/tests/test_assessment_bulk_assign.py
+@@ -21,6 +21,8 @@ from app.models.assessments import (
+     AssessmentCandidate,
+     AssessmentExamRequest,
+ )
++from app.models.hci_content import HciInstrument
++from app.services import assessment_delivery
+ from test_assessment_exam import (  # noqa: F401
+     exam,
+     paper,
+@@ -249,19 +251,156 @@ def test_leader_is_refused_outside_his_limits(exam):
+     candidate = {"instrument_ids": [own], "employee_ids": ids(add_candidate(h))}
+     assert preview(h, candidate, "lead", status=403)["code"] == forbidden
+     assert save(h, {**candidate, "confirmed_reach": 1}, "lead", status=403)["code"] == forbidden
+-    # A test he did not write: listed as refused, and the save refuses everything.
++    # A test he did not write: listed as refused, and the others are assigned (spec 024).
+     mixed = {"instrument_ids": [own, hr_test], "team_id": str(h.team_id)}
+-    shown = preview(h, mixed, "lead")
+-    assert shown["refused"] == [
+-        {"instrument_id": hr_test, "reason": "You can assign only tests you wrote."}
++    listed = [
++        {
++            "instrument_id": hr_test,
++            "title": "",
++            "reason": "You can assign only tests you wrote.",
++            "code": "not_yours",
++            "problems": [],
++        }
+     ]
+-    assert shown["reach"] == 2
+-    refused = save(h, {**mixed, "confirmed_reach": 2}, "lead", status=409)
+-    assert refused["code"] == "ASSESSMENT_BULK_REFUSED"
+-    assert refused["details"]["refused"][0]["instrument_id"] == hr_test
+-    assert rules_of(h, own) == [] and rules_of(h, hr_test) == []
+-    assert created_audits(h) == []
++    shown = preview(h, mixed, "lead")
++    assert shown["refused"] == listed and shown["reach"] == 2
++    made = save(h, {**mixed, "confirmed_reach": 2}, "lead")
++    assert made["refused"] == listed
++    assert [row["instrument_id"] for row in made["rules"]] == [own]
++    assert len(rules_of(h, own)) == 1 and rules_of(h, hr_test) == []
++    # Nothing left to assign refuses the save, with the same lists.
++    only = {"instrument_ids": [hr_test], "team_id": str(h.team_id), "confirmed_reach": 2}
++    refused = save(h, only, "lead", status=422)
++    assert refused["code"] == "ASSESSMENT_BULK_NOTHING"
++    assert refused["details"] == {"refused": listed, "skipped": []}
++    # Never everyone, and never several teams with one he does not lead.
++    everyone = {"instrument_ids": [own], "everyone": True}
++    assert preview(h, everyone, "lead", status=403)["code"] == forbidden
++    both = {"instrument_ids": [own], "team_ids": ids(h.team_id, h.other_team_id)}
++    assert preview(h, both, "lead", status=403)["code"] == forbidden
+     # Another company's admin cannot use this company's tests or teams.
+     assert h.api("POST", PREVIEW, "foreign", json=other).status_code in (403, 404)
+     # An admin with no assessment role is refused.
+     assert h.api("POST", PREVIEW, "empty", json=other).status_code == 403
++
++
++# ---- spec 024: never twice, everyone, several teams, drafts ---------------------------------
++
++
++def test_the_same_test_for_the_same_people_is_skipped_this_month(exam):
++    h = exam
++    first, second = paper(h, "PY-1", team=None), paper(h, "PY-2", team=None)
++    team = {"team_id": str(h.team_id), "confirmed_reach": 2}
++    made = save(h, {"instrument_ids": [first], **team})
++    body = {"instrument_ids": [first, second], "team_id": str(h.team_id)}
++    shown = preview(h, body)
++    assert [row["instrument_id"] for row in shown["skipped"]] == [first]
++    assert shown["skipped"][0]["rule_id"] == made["rules"][0]["rule_id"]
++    assert shown["skipped"][0]["code"] == "already_assigned"
++    saved = save(h, {**body, "confirmed_reach": 2})
++    assert [row["instrument_id"] for row in saved["rules"]] == [second]
++    assert len(rules_of(h, first)) == 1
++    # Everything repeated: nothing is made, and the lists say why.
++    again = save(h, {**body, "confirmed_reach": 2}, status=422)
++    assert [row["instrument_id"] for row in again["details"]["skipped"]] == [first, second]
++    # The single "Who is this for" save has the same guard.
++    audience = {"conditions": [{"type": "teams", "team_ids": [str(h.team_id)]}]}
++    single = h.api(
++        "POST",
++        "/assessments/rules",
++        json={
++            "instrument_id": first,
++            "audience": {"include": [audience]},
++            "delivery": "assigned",
++            "request_key": "single-save-1",
++        },
++    )
++    assert single.status_code == 409
++    assert single.json()["error"]["code"] == "ASSESSMENT_RULE_DUPLICATE"
++    # Another audience is another assignment.
++    other = {"instrument_ids": [first], "team_ids": ids(h.team_id, h.other_team_id)}
++    assert preview(h, other)["skipped"] == []
++
++
++def test_an_exam_nobody_has_left_to_take_can_be_assigned_again(exam):
++    h = exam
++    test = paper(h, "PY-1", team=None)
++    body = {"instrument_ids": [test], "team_id": str(h.team_id), "confirmed_reach": 2}
++    save(h, body)
++    with h.factory() as db:
++        db.execute(AssessmentExamRequest.__table__.update().values(status="completed"))
++        db.commit()
++    assert len(save(h, body)["rules"]) == 1
++
++
++def test_hr_assigns_to_everyone_and_later_hires_get_it(exam):
++    h = exam
++    test = paper(h, "PY-1", team=None)
++    body = {"instrument_ids": [test], "everyone": True}
++    shown = preview(h, body)
++    assert shown["reach"] == 3 and shown["needs_confirmation"] is True
++    save(h, {**body, "confirmed_reach": 3})
++    (rule,) = rules_of(h, test)
++    assert rule.include_future is True and rule.next_run_at is not None
++
++
++def test_everyone_with_a_due_date_includes_later_hires_until_that_day(exam):
++    h = exam
++    dated = paper(h, "PY-2", team=None)
++    due = datetime.now(UTC) + timedelta(days=7)
++    save(
++        h,
++        {
++            "instrument_ids": [dated],
++            "everyone": True,
++            "due_at": due.isoformat(),
++            "confirmed_reach": 3,
++        },
++    )
++    (rule,) = rules_of(h, dated)
++    assert rule.include_future is True and rule.next_run_at is not None
++
++    def hire(name):
++        with h.factory() as db:
++            person = Employee(
++                company_id=h.company_id,
++                name=name,
++                email=f"{uuid4()}@example.test",
++                employee_code=str(uuid4())[:12],
++                status="active",
++            )
++            db.add(person)
++            db.commit()
++            return person.id
++
++    def deliver(at):
++        with h.factory() as db:
++            row = db.get(AssessmentAssignmentRule, rule.id)
++            outcome = assessment_delivery.deliver(db, row, db.get(HciInstrument, UUID(dated)), at)
++            assessment_delivery.schedule_next(row, at, outcome)
++            db.commit()
++            return outcome.granted, row.next_run_at
++
++    hire("Later One")
++    granted, again = deliver(datetime.now(UTC))
++    assert granted == 1 and again is not None
++    # After the due date nobody is given a test that is already overdue.
++    hire("Later Two")
++    assert deliver(due + timedelta(minutes=1)) == (0, None)
++
++
++def test_bulk_publishes_ready_drafts_and_lists_the_others(exam):
++    from test_questionnaire_schedules import draft
++
++    h = exam
++    ready, empty = draft(h, "NEW-1"), draft(h, "NEW-2", ready=False)
++    body = {"instrument_ids": [ready, empty], "team_id": str(h.team_id), "publish_ready": True}
++    shown = preview(h, body)
++    assert [row["title"] for row in shown["to_publish"]] == ["Draft NEW-1"]
++    assert [row["code"] for row in shown["refused"]] == ["draft_not_ready"]
++    assert shown["refused"][0]["problems"]
++    made = save(h, {**body, "confirmed_reach": 2})
++    assert made["published"] == [ready] and len(made["rules"]) == 1
++    # Nobody published the other one.
++    left = h.api("GET", f"/assessments/bank/{empty}").json()["data"]
++    assert left["state"] == "draft"
+diff --git a/backend/tests/test_assessment_open.py b/backend/tests/test_assessment_open.py
+index b08d0fff..8d1f5812 100644
+--- a/backend/tests/test_assessment_open.py
++++ b/backend/tests/test_assessment_open.py
+@@ -1,9 +1,9 @@
+ """Spec 013 open track: HR rollouts, check-ins, schedule, deletion, notifications.
+ 
+ Synthetic data only. Expected values come from spec.md: rollouts reach all
+-current employees (conduct: the teams its assignment rules name), the check-in opens on the 20th
+-at 09:00 London for seven days and repeats monthly, PCO every three months,
+-BFT once; answers are kept until HR or an admin deletes them.
++current employees (conduct: the teams its assignment rules name), open at once and close
++on the chosen date (spec 024: no fixed day for check-ins), check-ins repeat monthly, PCO
++every three months, BFT once; answers are kept until HR or an admin deletes them.
+ """
+ 
+ from datetime import UTC, date, datetime, timedelta
+@@ -220,23 +220,19 @@ def test_pco_repeats_every_three_months(h):
+     assert result["repeat_months"] == 3 and result["next_cycle_at"]
+ 
+ 
+-# ---- check-in: 20th for seven days, monthly, screenshot pause ----------------------
++# ---- check-in: opens like any other rollout, monthly, screenshot pause -----------------
+ 
+ 
+-def checkin_window():
+-    _period, opens, closes = open_schedule.current_or_next_window(
+-        datetime.now(UTC), 20, 7, "Europe/London"
+-    )
+-    return opens, closes
+-
+-
+-def test_checkin_opens_on_the_twentieth_repeats_monthly_and_pauses_screenshots(h, monkeypatch):
++def test_checkin_opens_when_it_is_sent_repeats_monthly_and_pauses_screenshots(h, monkeypatch):
+     version = source(h, code="PSY", module="M2", classification="restricted")
++    before = datetime.now(UTC)
+     result = roll(h, version)
+-    opens, closes = checkin_window()
+-    assert result["opens_at"] == opens.isoformat() and result["closes_at"] == closes.isoformat()
+-    local = opens.astimezone(open_schedule.ZoneInfo("Europe/London"))
+-    assert (local.day, local.hour) == (20, 9) and closes - opens <= timedelta(days=7, hours=1)
++    opens = datetime.fromisoformat(result["opens_at"])
++    closes = datetime.fromisoformat(result["closes_at"])
++    assert before - timedelta(minutes=2) <= opens <= before
++    local = closes.astimezone(open_schedule.ZoneInfo("Europe/London"))
++    assert local.date() == london_today() + timedelta(days=14)
++    assert (local.hour, local.minute) == (23, 59)
+     assert result["repeat_months"] == 1 and result["pauses_screenshots"] is True
+     row = campaign_row(h, result["campaign_id"])
+     assert row.privacy_notice == CHECKIN_NOTICE and row.classification == "restricted"
+diff --git a/e2e/tools/postgres_contracts.py b/e2e/tools/postgres_contracts.py
+index ec7fd45a..7e08cc72 100644
+--- a/e2e/tools/postgres_contracts.py
++++ b/e2e/tools/postgres_contracts.py
+@@ -140,6 +140,7 @@ try:
+                     str(root / "e2e/tools/test_hci_postgres_concurrency.py"),
+                     str(root / "e2e/tools/test_screenshot_retention_postgres.py"),
+                     str(root / "e2e/tools/test_survey_storage_postgres.py"),
++                    str(root / "e2e/tools/test_questionnaire_postgres.py"),
+                     str(root / "e2e/tools/test_task_delivery_postgres.py"),
+                     str(root / "backend/tests/test_admin_refresh_retry.py"),
+                     str(root / "e2e/tools/test_admin_refresh_postgres.py"),
+diff --git a/e2e/tools/test_survey_storage_postgres.py b/e2e/tools/test_survey_storage_postgres.py
+index 734b526c..30d16569 100644
+--- a/e2e/tools/test_survey_storage_postgres.py
++++ b/e2e/tools/test_survey_storage_postgres.py
+@@ -28,6 +28,7 @@ from types import SimpleNamespace
+ from uuid import uuid4
+ 
+ import pytest
++from e2e_port_config import port_layout
+ from sqlalchemy import create_engine, text
+ from sqlalchemy.engine import make_url
+ from sqlalchemy.orm import Session
+@@ -89,7 +90,7 @@ def test_flag_and_response_use_separate_transactions_and_columns_stay_unlinkable
+     scoring, monkeypatch
+ ):
+     url = make_url(os.environ["KHALIDUO_TIME_TEST_DATABASE_URL"])
+-    assert url.host == "127.0.0.1" and url.port == 55432
++    assert url.host == "127.0.0.1" and url.port == port_layout()["db"]
+     assert url.database.startswith("khaliduo_time_test_")
+     engine = create_engine(url)
+     company_id, window_id = uuid4(), uuid4()
+diff --git a/e2e/web/assessments.spec.ts b/e2e/web/assessments.spec.ts
+index 3e690a84..95045436 100644
+--- a/e2e/web/assessments.spec.ts
++++ b/e2e/web/assessments.spec.ts
+@@ -382,22 +382,16 @@ test("open questionnaire: HR rolls it out, the employee answers on his own devic
+   const hr = await asAdmin("hr");
+   const paper = await publishOpen(hr, `QN${suffix}`, "questionnaire");
+ 
+-  // H8: roll out from the schedule screen.
++  // H8: tick the paper in the bank and assign it to everyone.
+   await signInAs(page, "hr");
+-  await page.goto("/assessments/schedule");
+-  await page.getByRole("button", { name: "Roll out", exact: true }).click();
+-  const dialog = page.getByRole("dialog", { name: "Roll out a paper" });
+-  await dialog.getByRole("combobox", { name: "Type" }).click();
+-  await page.getByRole("option", { name: /Questionnaire/ }).click();
+-  await dialog.getByRole("combobox", { name: "Published paper" }).click();
+-  await page.getByRole("option", { name: new RegExp(paper.title) }).click();
+-  await dialog.getByLabel("Title employees see").fill(`Team pulse ${suffix}`);
+-  const closes = new Date(Date.now() + 7 * 86_400_000)
+-    .toISOString()
+-    .slice(0, 10);
+-  await dialog.getByLabel("Closes on").fill(closes);
+-  await dialog.getByRole("button", { name: "Roll out", exact: true }).click();
+-  await expect(page.getByText(`Team pulse ${suffix}`).first()).toBeVisible();
++  await page.goto("/assessments/bank");
++  await page.getByLabel("Search tests").fill(paper.code);
++  await page.getByRole("checkbox", { name: `Tick ${paper.title}` }).check();
++  await page.getByRole("button", { name: "Assign", exact: true }).click();
++  await page.getByRole("radio", { name: "Everyone", exact: true }).click();
++  await page.getByRole("button", { name: "Review", exact: true }).click();
++  await page.getByRole("button", { name: /^Assign 1 test to/ }).click();
++  await expect(page.getByRole("dialog")).toHaveCount(0);
+ 
+   // E: the employee answers it in the portal.
+   const employee = await employeePage(browser, "late");
+@@ -405,7 +399,7 @@ test("open questionnaire: HR rolls it out, the employee answers on his own devic
+   await openMyAssessments(employee);
+   await employee
+     .getByRole("listitem")
+-    .filter({ hasText: `Team pulse ${suffix}` })
++    .filter({ hasText: paper.title })
+     .getByRole("button", { name: /^Open/ })
+     .click();
+   await expect(
+@@ -529,7 +523,7 @@ test("staff survey: anonymous answers, screenshots paused while it is open, coun
+ 
+   // HR sees "1 answered of N eligible", never who.
+   await signInAs(page, "hr");
+-  await page.goto("/assessments/schedule");
++  await page.goto("/assessments/schedule?tab=survey");
+   await expect(
+     page.getByText(/1 answered of \d+ eligible/).first(),
+   ).toBeVisible();
+@@ -537,7 +531,7 @@ test("staff survey: anonymous answers, screenshots paused while it is open, coun
+ 
+   // Results are live; after closing, insights still show the response count next to figures.
+   closeSurveyWindowNow(seed().companyId);
+-  await page.goto("/assessments/insights");
++  await page.goto("/assessments/insights?source=survey");
+   await expect(page.getByText(/read with care/i).first()).toBeVisible();
+ });
+ 
+diff --git a/e2e/web/devices.spec.ts b/e2e/web/devices.spec.ts
+index 39df136f..9769dbc3 100644
+--- a/e2e/web/devices.spec.ts
++++ b/e2e/web/devices.spec.ts
+@@ -57,6 +57,10 @@ test("Devices: counts add up, the exam device filter, search and the row menu",
+     await page.goto("/devices");
+     await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
+     const table = page.getByRole("table");
++    // A row is found by its own name cell: another computer of the same person may
++    // say "Online on <this one>" in its row.
++    const rowOf = (name: string) =>
++      table.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
+     await expect(table.getByRole("cell", { name: office, exact: true })).toBeVisible();
+ 
+     // The headline numbers add up: online + offline + revoked = registered.
+@@ -76,7 +80,7 @@ test("Devices: counts add up, the exam device filter, search and the row menu",
+     await expect(page).toHaveURL(/exam=unchosen/);
+     await expect(page.getByText("Until you mark one they can open exams only with an HR code.")).toBeVisible();
+     for (const name of [office, home]) {
+-      const row = table.getByRole("row").filter({ hasText: name });
++      const row = rowOf(name);
+       await expect(row).toContainText(lamia);
+       await expect(row).toContainText("Several devices, none chosen");
+       await expect(row.getByRole("button", { name: "Mark as exam device" })).toBeVisible();
+@@ -86,8 +90,8 @@ test("Devices: counts add up, the exam device filter, search and the row menu",
+     // Search narrows to one computer; the URL keeps it.
+     await page.getByLabel("Search").fill(home.toLowerCase());
+     await expect(page).toHaveURL(/q=/);
+-    await expect(table.getByRole("row").filter({ hasText: home })).toHaveCount(1);
+-    await expect(table.getByRole("row").filter({ hasText: office })).toHaveCount(0);
++    await expect(rowOf(home)).toHaveCount(1);
++    await expect(rowOf(office)).toHaveCount(0);
+ 
+     // The rarer actions are in the ⋯ menu.
+     await table.getByRole("button", { name: `More actions for ${home}` }).click();
+@@ -97,21 +101,21 @@ test("Devices: counts add up, the exam device filter, search and the row menu",
+     await page.keyboard.press("Escape");
+ 
+     // Mark the home computer: Lamia leaves the filter and the count drops.
+-    await table.getByRole("button", { name: "Mark as exam device" }).click();
++    await rowOf(home).getByRole("button", { name: "Mark as exam device" }).click();
+     await page.getByRole("button", { name: "Mark as exam device" }).last().click();
+     await expect(page.getByText(`${home} is now ${lamia}'s exam device.`)).toBeVisible();
+     await page.getByLabel("Search").fill("");
+-    await expect(table.getByRole("row").filter({ hasText: office })).toHaveCount(0);
++    await expect(rowOf(office)).toHaveCount(0);
+ 
+     // Show: All devices. Her office PC now offers the move only in the menu.
+     await page.getByLabel("Show").click();
+     await page.getByRole("option", { name: "All devices" }).click();
+-    const officeRow = table.getByRole("row").filter({ hasText: office });
++    const officeRow = rowOf(office);
+     await expect(officeRow.getByRole("button", { name: "Mark as exam device" })).toHaveCount(0);
+     await officeRow.getByRole("button", { name: `More actions for ${office}` }).click();
+     await expect(page.getByRole("menuitem", { name: "Mark as exam device" })).toBeVisible();
+     await page.keyboard.press("Escape");
+-    await expect(table.getByRole("row").filter({ hasText: home })).toContainText("Exam device");
++    await expect(rowOf(home)).toContainText("Exam device");
+ 
+     await watch.assertClean();
+   } finally {
+diff --git a/e2e/web/reports.spec.ts b/e2e/web/reports.spec.ts
+index dcb60202..270fbe9b 100644
+--- a/e2e/web/reports.spec.ts
++++ b/e2e/web/reports.spec.ts
+@@ -715,7 +715,7 @@ test("survey insights: HR downloads PDF and HTML with the page's response counts
+ 
+   const watch = watchPage(page);
+   await signInAs(page, "hr");
+-  await page.goto("/assessments/insights");
++  await page.goto("/assessments/insights?source=survey");
+   await expect(page.getByText(/read with care/i).first()).toBeVisible();
+   // The page's own table shows the company row count the file must carry.
+   const companyRow = page.getByRole("row").filter({ hasText: "Whole company" });
+diff --git a/frontend/admin-dashboard/src/features/assessments/admin-models.test.ts b/frontend/admin-dashboard/src/features/assessments/admin-models.test.ts
+index 8e7f8a06..334f2cf7 100644
+--- a/frontend/admin-dashboard/src/features/assessments/admin-models.test.ts
++++ b/frontend/admin-dashboard/src/features/assessments/admin-models.test.ts
+@@ -120,14 +120,16 @@ test("capability gating: leader never sees HR-only sections", () => {
+     "plans",
+     // Spec 020: leaders see the Employees list, scoped to the teams they lead.
+     "employees",
++    // Spec 024: a leader makes schedules with their own tests, for their teams.
++    "schedule",
+   ]);
+   // Owner decision 2026-12-13: candidates and access & mapping are HR only.
+-  for (const hidden of ["sessions", "schedule", "insights", "candidates", "settings", "logs"])
++  for (const hidden of ["sessions", "insights", "team_analysis", "candidates", "settings", "logs"])
+     assert.ok(!keys.includes(hidden as never), hidden);
+   // Spec 015: the Exam devices section is gone.
+   // Spec 020 adds the Employees list (13 sections).
+-  // Spec 021 adds Logs (HR only): 14 sections.
+-  assert.equal(visibleSections(HR).length, 14);
++  // Spec 021 adds Logs, spec 024 adds Team analysis (both HR only): 15 sections.
++  assert.equal(visibleSections(HR).length, 15);
+   assert.ok(!visibleSections(HR).some((section) => section.path === "/assessments/devices"));
+ });
+ 
+diff --git a/frontend/admin-dashboard/src/features/assessments/admin-nav.test.ts b/frontend/admin-dashboard/src/features/assessments/admin-nav.test.ts
+index 616a6b9e..62359f82 100644
+--- a/frontend/admin-dashboard/src/features/assessments/admin-nav.test.ts
++++ b/frontend/admin-dashboard/src/features/assessments/admin-nav.test.ts
+@@ -111,12 +111,13 @@ test("second-level items per role", () => {
+     "marking",
+     "plans",
+     "insights",
++    "team_analysis",
+     "logs",
+   ]);
+-  assert.deepEqual(itemKeys(LEADER, "exams"), ["requests", "assignments"]);
++  assert.deepEqual(itemKeys(LEADER, "exams"), ["requests", "assignments", "schedule"]);
+   assert.deepEqual(itemKeys(LEADER, "tests"), ["bank", "import"]);
+   assert.deepEqual(itemKeys(LEADER, "results"), ["results", "grid", "marking", "plans"]);
+-  assert.deepEqual(itemKeys(LEADER_MARKING_ONLY, "exams"), ["assignments"]);
++  assert.deepEqual(itemKeys(LEADER_MARKING_ONLY, "exams"), ["assignments", "schedule"]);
+   assert.deepEqual(itemKeys(LEADER_MARKING_ONLY, "results"), ["marking"]);
+   assert.deepEqual(itemKeys(HR_NO_CANDIDATES, "candidates"), []);
+ });
+diff --git a/frontend/admin-dashboard/src/features/assessments/bulk-assign.test.ts b/frontend/admin-dashboard/src/features/assessments/bulk-assign.test.ts
+index a8b8141f..cdd1f831 100644
+--- a/frontend/admin-dashboard/src/features/assessments/bulk-assign.test.ts
++++ b/frontend/admin-dashboard/src/features/assessments/bulk-assign.test.ts
+@@ -1,16 +1,9 @@
+ // Bulk assignment helpers (spec 015 section 6). Run by `npm run test:assessments-admin`.
+ import assert from "node:assert/strict";
+ import test from "node:test";
+-import {
+-  BULK_LIMITS,
+-  bulkBody,
+-  bulkProblems,
+-  changedReach,
+-  dayToIso,
+-  peopleCount,
+-  reachText,
+-  testsCount,
+-} from "./model/assignments.ts";
++import { assignAr } from "./i18n/questionnaires-assign-ar.ts";
++import { assignEn } from "./i18n/questionnaires-assign-en.ts";
++import { BULK_LIMITS, bulkBody, bulkIssues, changedReach, dayToIso } from "./model/assignments.ts";
+ 
+ const TODAY = "2026-12-14";
+ 
+@@ -23,39 +16,43 @@ test("the body names people or one team, without repeats, and the due day's end"
+   assert.equal(team.team_id, "team-1");
+   assert.equal("employee_ids" in team, false);
+   assert.equal(team.due_at, dayToIso("2026-12-20", true));
++  assert.deepEqual(bulkBody({ teamIds: ["x", "y", "x"] }, ["t1"], ""), {
++    instrument_ids: ["t1"],
++    team_ids: ["x", "y"],
++  });
++  assert.deepEqual(bulkBody({ everyone: true }, ["t1"], ""), {
++    instrument_ids: ["t1"],
++    everyone: true,
++  });
+ });
+ 
+ test("problems: tests, people, team and the due date", () => {
+-  assert.deepEqual(bulkProblems({ employeeIds: ["a"] }, ["t1"], "", TODAY), []);
+-  assert.deepEqual(bulkProblems({ employeeIds: ["a"] }, [], "", TODAY), [
+-    "Choose at least one test.",
+-  ]);
++  assert.deepEqual(bulkIssues({ employeeIds: ["a"] }, ["t1"], "", TODAY), []);
++  assert.deepEqual(bulkIssues({ employeeIds: ["a"] }, [], "", TODAY), ["tests_none"]);
+   const many = Array.from({ length: BULK_LIMITS.tests + 1 }, (_, index) => `t${index}`);
+-  assert.deepEqual(bulkProblems({ teamId: "x" }, many, "", TODAY), ["Choose at most 20 tests."]);
++  assert.deepEqual(bulkIssues({ teamId: "x" }, many, "", TODAY), ["tests_many"]);
+   const crowd = Array.from({ length: BULK_LIMITS.people + 1 }, (_, index) => `p${index}`);
+-  assert.deepEqual(bulkProblems({ employeeIds: crowd }, ["t1"], "", TODAY), [
+-    "Choose at most 500 people at a time.",
+-  ]);
+-  assert.deepEqual(bulkProblems({ employeeIds: [] }, ["t1"], "", TODAY), [
+-    "Choose at least one person.",
+-  ]);
+-  assert.deepEqual(bulkProblems({ teamId: "" }, ["t1"], "", TODAY), ["Choose a team."]);
+-  assert.deepEqual(bulkProblems({ teamId: "x" }, ["t1"], "2026-12-13", TODAY), [
+-    "Choose a due date from today on.",
+-  ]);
+-  assert.deepEqual(bulkProblems({ teamId: "x" }, ["t1"], TODAY, TODAY), []);
+-  assert.deepEqual(bulkProblems({ teamId: "x" }, ["t1"], "2026-1", TODAY), [
+-    "Enter the due date as a full date.",
+-  ]);
++  assert.deepEqual(bulkIssues({ employeeIds: crowd }, ["t1"], "", TODAY), ["people_many"]);
++  assert.deepEqual(bulkIssues({ employeeIds: [] }, ["t1"], "", TODAY), ["people_none"]);
++  assert.deepEqual(bulkIssues({ teamId: "" }, ["t1"], "", TODAY), ["team_none"]);
++  assert.deepEqual(bulkIssues({ teamIds: [] }, ["t1"], "", TODAY), ["team_none"]);
++  assert.deepEqual(bulkIssues({ everyone: true }, ["t1"], "", TODAY), []);
++  assert.deepEqual(bulkIssues({ teamId: "x" }, ["t1"], "2026-12-13", TODAY), ["due_past"]);
++  assert.deepEqual(bulkIssues({ teamId: "x" }, ["t1"], TODAY, TODAY), []);
++  assert.deepEqual(bulkIssues({ teamId: "x" }, ["t1"], "2026-1", TODAY), ["due_format"]);
++});
++
++test("reach wording, singular and plural", () => {
++  assert.equal(assignEn.reach.nobody, "This reaches nobody");
++  assert.equal(assignEn.reach.reaches(assignEn.people(1)), "This reaches 1 person");
++  assert.equal(assignEn.reach.reaches(assignEn.people(12)), "This reaches 12 people");
++  assert.equal(assignEn.people(2), "2 people");
++  assert.equal(assignEn.tests(1), "1 test");
++  assert.equal(assignEn.tests(3), "3 tests");
++  assert.match(assignAr.reach.reaches(assignAr.people(12)), /^يصل هذا إلى .*12/);
+ });
+ 
+-test("reach wording and the changed reach from a 409", () => {
+-  assert.equal(reachText(0), "This reaches nobody");
+-  assert.equal(reachText(1), "This reaches 1 person");
+-  assert.equal(reachText(12), "This reaches 12 people");
+-  assert.equal(peopleCount(2), "2 people");
+-  assert.equal(testsCount(1), "1 test");
+-  assert.equal(testsCount(3), "3 tests");
++test("the changed reach from a 409", () => {
+   assert.equal(changedReach({ reach: 4 }), 4);
+   assert.equal(changedReach({ reach: 0 }), 0);
+   assert.equal(changedReach({ reach: "4" }), null);
+diff --git a/frontend/desktop-agent/tests/spec022ReviewFixes.test.ts b/frontend/desktop-agent/tests/spec022ReviewFixes.test.ts
+index 1d2645a5..0b017213 100644
+--- a/frontend/desktop-agent/tests/spec022ReviewFixes.test.ts
++++ b/frontend/desktop-agent/tests/spec022ReviewFixes.test.ts
+@@ -58,7 +58,7 @@ test("every spec 022 API call has an explicit 20 s bound", () => {
+   assert.match(section, /export const SPEC022_TIMEOUT_MS = 20_000;/);
+   const calls = section.match(/axios\.(get|post|patch)/g) ?? [];
+   const bounded = section.match(/timeout: SPEC022_TIMEOUT_MS/g) ?? [];
+-  assert.equal(calls.length, 14);
++  assert.equal(calls.length, 15); // 14 of spec 022, 1 of spec 024 (own questionnaire results)
+   assert.equal(bounded.length, calls.length);
+ });
+ 

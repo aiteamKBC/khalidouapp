@@ -254,7 +254,12 @@ def _moves(payload: dict) -> dict[tuple[str, str], set[str]]:
     return found
 
 
-_ENGLISH_LEVELS = re.compile(r"\b(?:low|middle|high)\b", re.IGNORECASE)
+_ENGLISH_LEVELS = re.compile(r"\b(?:low|middle|high|mostly|mixed|average)\b", re.IGNORECASE)
+_ONE_PERSON = re.compile(
+    r"\b(?:one|a single|only one) (?:person|member|employee|individual|colleague)\b|"
+    r"(?:فرد|شخص|عضو|موظف)(?:ا|اً|ًا)? واحد",
+    re.IGNORECASE,
+)
 
 
 def _check_language(texts: list[str], payload: dict, language: str) -> None:
@@ -330,13 +335,16 @@ def validate(reply, payload: dict, kind: str, language: str = "en") -> dict:
         row if isinstance(row, str) else row["text"] for name in fields for row in result[name]
     ]
     _check_language([result["summary"], *texts], payload, language)
+    if any(_ONE_PERSON.search(text) for text in [result["summary"], *texts]):
+        raise InvalidReply("single_person")
     if kind != MIX:
         _check_text(result, moves, main)
     return result
 
 
 REFUSALS = {
-    "mixed_language": "it used the English words low, middle or high in an Arabic text",
+    "single_person": "it singled out one person",
+    "mixed_language": "it used English words such as low, middle, high or mostly in an Arabic text",
     "invalid_reply": "it did not have exactly the agreed fields and lengths",
     "invented_number": "it stated a number that is not allowed",
     "unnamed_topic": "the text of a change did not name its topic, or its team, as "

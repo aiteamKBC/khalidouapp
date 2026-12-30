@@ -110,7 +110,8 @@ Reading: `{state: none|queued|working|ready|error|not_configured|too_small, lang
 result: {summary, changes: [{text}], stands_out: [{text}], watch: [{text}]}|null}`.
 The model returns `changes` as `[{about, topic, direction, text}]`. The reply is refused when a direction
 does not match the figures or when the text does not name its topic and team (`wrong_direction`,
-`unnamed_topic`). A team mix is written without digits.
+`unnamed_topic`). A team mix is written without digits. No reading may single out one person,
+and an Arabic one may not use the English level words.
 
 ## 4. Own results (service `questionnaire_results.py`, one function `own_view`)
 
