@@ -210,16 +210,16 @@
 .tp-punch {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-height: 32px;
   padding: 0 8px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   color: var(--k-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
-.tp-punch i { font-size: 19px; line-height: 1; }
+.tp-punch i { font-size: 25px; line-height: 1; }
 .tp-punch[data-confirmed="true"] {
   color: #047047;
   background: color-mix(in srgb, #10b981 10%, var(--k-card));
