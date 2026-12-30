@@ -1,9 +1,24 @@
 import { apiFetch } from "@/api/client";
 
-export type Filter = { tab: "terminal" | "employees"; page: number; search: string };
-export type Assignment = { action: "link" | "unlink"; employee_id: string; number: string };
+export type Filter = { tab: "terminal" | "employees" | "changes"; page: number; search: string };
+export type Assignment = {
+  action: "link" | "unlink";
+  expected_name: string;
+  employee_id: string;
+  number: string;
+};
 export type PairCommand = { device_number: string } | { connection_id: string };
+export type Note =
+  | {
+      action: "label";
+      expected_name: string;
+      label: string | null;
+      number?: string;
+      employee_id?: string;
+    }
+  | { action: "acknowledge"; token: string; number: string; employee_id: string | null };
 export type Review = {
+  alerts: number;
   connection: {
     id: string;
     last_seen: string | null;
@@ -21,6 +36,8 @@ export type Review = {
     last_punch?: string | null;
     present?: boolean;
     linked?: string | null;
+    label?: string;
+    change?: { token: string; before: string | null; kind: string; at: string | null };
   }[];
   more: boolean;
 };
@@ -42,6 +59,13 @@ export function pair(command: PairCommand, signal: AbortSignal) {
 }
 export function changeLink(payload: Assignment, signal: AbortSignal) {
   return apiFetch<{ linked: boolean }>("/terminal-roster/link", {
+    method: "POST",
+    signal,
+    body: JSON.stringify(payload),
+  });
+}
+export function reviewChange({ action, ...payload }: Note, signal: AbortSignal) {
+  return apiFetch("/terminal-roster/" + action, {
     method: "POST",
     signal,
     body: JSON.stringify(payload),

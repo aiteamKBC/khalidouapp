@@ -31,6 +31,20 @@ class TerminalRosterPerson(Base):
     name: Mapped[str] = mapped_column(String(100))
     employee_id: Mapped[UUID | None] = mapped_column(ForeignKey("employees.id"), unique=True)
     present: Mapped[bool] = mapped_column(server_default=true())
+    label: Mapped[str | None] = mapped_column(String(32))
+    previous_name: Mapped[str | None] = mapped_column(String(100))
+    change_kind: Mapped[str | None] = mapped_column(String(16))
+    change_token: Mapped[UUID | None]
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TerminalProfileLabel(Base):
+    __tablename__ = "terminal_profile_labels"
+    employee_id: Mapped[UUID] = mapped_column(
+        ForeignKey("employees.id", ondelete="CASCADE"), primary_key=True
+    )
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    label: Mapped[str] = mapped_column(String(32))
 
 
 class TerminalPair(UUIDPrimaryKeyMixin, Base):
@@ -46,6 +60,7 @@ class TerminalPair(UUIDPrimaryKeyMixin, Base):
     approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("admin_users.id"))
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     directory_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refresh_directory: Mapped[bool] = mapped_column(server_default=true())
     mode: Mapped[str] = mapped_column(String(20), default="waiting")
 
 

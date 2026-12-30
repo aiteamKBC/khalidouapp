@@ -19,6 +19,7 @@ from app.models import (
     TerminalRoster,
     TerminalRosterPerson,
 )
+from app.models.terminal_roster import TerminalProfileLabel
 from app.services.audit import record_audit_log
 from app.services.permissions import has_capability, has_company_data_scope, has_hr_authority
 
@@ -171,15 +172,29 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
         "rows": [],
         "more": False,
     }
-    if tab == "terminal" and not imported:
+    person = TerminalRosterPerson
+    data["alerts"] = (
+        db.scalar(
+            select(func.count())
+            .select_from(person)
+            .where(person.roster_id == roster.id, person.change_token.is_not(None))
+        )
+        if imported
+        else 0
+    )
+    if tab != "employees" and not imported:
         return data
-    if tab == "terminal":
-        person = TerminalRosterPerson
+    if tab != "employees":
         query = (
             select(
                 person.number,
                 person.name,
                 person.present,
+                person.label,
+                person.previous_name,
+                person.changed_at,
+                person.change_kind,
+                person.change_token,
                 select(TerminalEvent.occurred_at)
                 .where(
                     TerminalEvent.roster_id == person.roster_id,
@@ -200,15 +215,27 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
             )
             .where(person.roster_id == roster.id)
         )
+        if tab == "changes":
+            query = query.where(person.change_token.is_not(None))
         name, number = person.name, person.number
     else:
-        query = employees.outerjoin(
-            TerminalRosterPerson,
-            and_(
-                TerminalRosterPerson.employee_id == Employee.id,
-                TerminalRosterPerson.roster_id == (roster.id if roster else None),
-            ),
-        ).add_columns(TerminalRosterPerson.number)
+        query = (
+            employees.outerjoin(
+                TerminalRosterPerson,
+                and_(
+                    TerminalRosterPerson.employee_id == Employee.id,
+                    TerminalRosterPerson.roster_id == (roster.id if roster else None),
+                ),
+            )
+            .outerjoin(
+                TerminalProfileLabel,
+                and_(
+                    TerminalProfileLabel.employee_id == Employee.id,
+                    TerminalProfileLabel.company_id == admin.company_id,
+                ),
+            )
+            .add_columns(TerminalRosterPerson.number, TerminalProfileLabel.label)
+        )
         name, number = Employee.name, Employee.employee_code
     if search.strip():
         value = search.strip().lower()
@@ -224,7 +251,13 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
     data["more"] = len(rows) > LIMIT
     if tab == "employees":
         data["rows"] = [
-            {"id": str(e.id), "name": e.name, "number": e.employee_code, "linked": e.number}
+            {
+                "id": str(e.id),
+                "name": e.name,
+                "number": e.employee_code,
+                "linked": e.number,
+                **({"label": e.label} if e.label else {}),
+            }
             for e in rows[:LIMIT]
         ]
     else:
@@ -233,6 +266,19 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
                 "number": row.number,
                 "name": row.name,
                 "present": row.present,
+                **({"label": row.label} if row.label else {}),
+                **(
+                    {
+                        "change": {
+                            "token": str(row.change_token),
+                            "kind": row.change_kind,
+                            "before": row.previous_name,
+                            "at": row.changed_at.isoformat() if row.changed_at else None,
+                        }
+                    }
+                    if row.change_token
+                    else {}
+                ),
                 "last_punch": row.last_punch.isoformat() if row.last_punch else None,
                 "employee": (
                     {"id": str(row.id), "name": row.profile, "code": row.employee_code}
@@ -262,7 +308,14 @@ def include_terminal_number(statement, admin: AdminUser):
     return statement.add_columns(number.label("terminal_number"))
 
 
-def change_link(db: Session, admin: AdminUser, number: str, employee_id: UUID, action: str) -> dict:
+def change_link(
+    db: Session,
+    admin: AdminUser,
+    number: str,
+    employee_id: UUID,
+    action: str,
+    expected_name: str | None = None,
+) -> dict:
     require_access(admin)
     if not has_capability(admin, "people.manage"):
         raise ApiError("FORBIDDEN", "People management required.", 403)
@@ -288,7 +341,11 @@ def change_link(db: Session, admin: AdminUser, number: str, employee_id: UUID, a
         or db.scalar(query.with_for_update()) is None
     ):
         raise ApiError("UNAVAILABLE", "Check the terminal ID and employee.", 404)
+    if expected_name is not None and person.name != expected_name:
+        raise ApiError("STALE_LINK", "Registration changed. Refresh.", 409)
     if action == "link":
+        if person.change_token:
+            raise ApiError("REVIEW_FIRST", "Review the changed registration first.", 409)
         if person.employee_id == employee_id:
             return {"linked": True}
         taken = db.scalar(
@@ -314,3 +371,101 @@ def change_link(db: Session, admin: AdminUser, number: str, employee_id: UUID, a
     )
     db.commit()
     return {"linked": action == "link"}
+
+
+def update_registration(
+    db: Session, admin: AdminUser, number: str, token: UUID, employee_id: UUID | None
+) -> dict:
+    """Acknowledge exactly the change shown, never create or transfer a link."""
+    require_access(admin)
+    if not has_capability(admin, "people.manage"):
+        raise ApiError("FORBIDDEN", "People management required.", 403)
+    roster = db.scalar(
+        select(TerminalRoster)
+        .where(TerminalRoster.company_id == admin.company_id)
+        .with_for_update()
+    )
+    person = db.get(TerminalRosterPerson, (roster.id, number)) if roster else None
+    if (
+        not person
+        or person.change_token != token
+        or person.employee_id != employee_id
+        or (employee_id and not person.present)
+    ):
+        raise ApiError("STALE_LINK", "Check the current registration and profile.", 409)
+    record_audit_log(
+        db,
+        admin,
+        "registration_reviewed",
+        KIND,
+        entity_id=roster.id,
+        details={"number": number, "kind": person.change_kind, "kept_link": bool(employee_id)},
+    )
+    person.change_token = person.previous_name = person.change_kind = person.changed_at = None
+    db.commit()
+    return {"reviewed": True}
+
+
+def label_registration(
+    db: Session,
+    admin: AdminUser,
+    number: str | None,
+    employee_id: UUID | None,
+    label: str | None,
+    expected_name: str,
+) -> dict:
+    require_access(admin)
+    if not has_capability(admin, "people.manage"):
+        raise ApiError("FORBIDDEN", "People management required.", 403)
+    roster = db.scalar(
+        select(TerminalRoster)
+        .where(TerminalRoster.company_id == admin.company_id)
+        .with_for_update()
+    )
+    if not roster or (number is None) == (employee_id is None):
+        raise ApiError("INVALID_TARGET", "Select one registration or profile.", 422)
+    if number:
+        person = db.get(TerminalRosterPerson, (roster.id, number))
+        if not person or not person.present or person.change_token or person.name != expected_name:
+            raise ApiError("STALE_LINK", "Check the registration first.", 409)
+        person.label = label
+    else:
+        person = db.scalar(
+            select(Employee)
+            .where(
+                Employee.id == employee_id,
+                Employee.company_id == admin.company_id,
+                Employee.archived_at.is_(None),
+                Employee.status == "active",
+                Employee.name == expected_name,
+            )
+            .with_for_update()
+        )
+        if not person:
+            raise ApiError("UNAVAILABLE", "Check the employee.", 404)
+        tag = db.scalar(
+            select(TerminalProfileLabel).where(
+                TerminalProfileLabel.employee_id == employee_id,
+                TerminalProfileLabel.company_id == admin.company_id,
+            )
+        )
+        if tag and not label:
+            db.delete(tag)
+        elif tag:
+            tag.label = label
+        elif label:
+            db.add(
+                TerminalProfileLabel(
+                    company_id=admin.company_id, employee_id=employee_id, label=label
+                )
+            )
+    record_audit_log(
+        db,
+        admin,
+        "registration_label",
+        KIND,
+        entity_id=employee_id or roster.id,
+        details={"number": number, "label": label},
+    )
+    db.commit()
+    return {"saved": True}
