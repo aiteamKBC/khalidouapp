@@ -436,12 +436,7 @@ function Row({ card, onOpen }: { card: Card; onOpen: () => void }) {
       }}
     >
       <th scope="row">
-        <button
-          ref={button}
-          type="button"
-          className="card-open row-title"
-          title={card.title}
-        >
+        <button ref={button} type="button" className="card-open row-title" title={card.title}>
           <bdi>{card.title}</bdi>
         </button>
       </th>
